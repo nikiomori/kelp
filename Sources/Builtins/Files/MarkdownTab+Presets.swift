@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import DesignKit
 import KelpKit
 
 /// A motion page's element entrance and exit by hand (`MotionPresets`), from Edit's column: which, how long, how
@@ -39,7 +40,7 @@ extension MarkdownTab {
                     .state = had && now.name == name ? .on : .off
             }
         }
-        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        menu.popUpAtPointer()
         return true
     }
 

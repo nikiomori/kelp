@@ -60,7 +60,6 @@ struct SubagentJournalView: View {
         VStack(spacing: 0) {
             if let journal = model.journal {
                 header(journal)
-                Divider()
                 // A read that fails over steps already shown leaves them there, with one line saying so.
                 if let failed = model.failed {
                     FailureLine(failed) { Task { await load() } }.padding(.horizontal, Metrics.inset)

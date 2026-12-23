@@ -119,7 +119,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +4: merging a pull request, with its question, from Issues & PRs and from Agents Overview (`PRMerging`).
     // +9: what a chat's rows of artifact pages do (`ListedPages`), forking a chat, and undoing a turn (`TurnUndo`).
     // +1: a tab's control in its wide or narrow form, in a tab strip and in Agents Overview's pane (`TabControl.fit`).
-    #expect(declared == 587, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +8: the comments that wait in a chat's field, which the diff (Git) and the chat (Agents) share (`ReviewComments`),
+    // and a group's only chat, whose name stands for it.
+    #expect(declared == 595, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -382,7 +384,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             1,
             "the daemon's state read again, three times at most, after a read that failed, while that daemon is still there"
         ),
-        "KelpKit/Inspector/InspectorParts.swift": (
+        "DesignKit/MenuCard.swift": (
             1, "a menu the pointer opened looks, while it's open, whether the pointer left it: tracking sends no exit"
         ),
         "Builtins/Browser/AgentPages.swift": (1, "a page an agent acted on stays lit for ten seconds, then goes grey"),
@@ -807,7 +809,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             #"(constant: *-?|(?<!-)\b\w*[sS]pacing(?: =|:) *|\.padding\((?:\.\w+, *)?|EdgeInsets\([^)]*?: *-?)"#
                 + #"(?:[2-9]|[1-9]\d+)(?:\.\d+)?\b"#,
             in: chromeDirs),
-        138, "gaps and insets")
+        133, "gaps and insets")
     // A dev aid's, and key bindings read back: neither is motion.
     exactly(try matches(#"\.now\(\) \+ 0\.\d"#, in: chromeDirs), 2, "delays")
     let pictures = ["SettingPictures", "SettingPreviews", "ThemeGallery", "DockStripPicture"]

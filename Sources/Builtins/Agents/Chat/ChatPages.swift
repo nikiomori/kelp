@@ -22,13 +22,10 @@ struct ChatPageRow: View {
                 Spacer(minLength: 0)
                 if pointed { Text("Open").font(.ui(TextSize.row, weight: .medium)) }
             }
-            .font(.ui(TextSize.row)).padding(.horizontal, Metrics.gapWide)
+            .font(.ui(TextSize.row)).padding(.horizontal, Metrics.gapTight)   // and as much again from the style
             .frame(minHeight: TextSize.of(Metrics.rowSection))
-            .background(
-                Color(nsColor: pointed ? .fillRest : .clear),
-                in: RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous))
         }
-        .buttonStyle(PointerButtonStyle(flush: true))
+        .buttonStyle(PointerButtonStyle())
         .padding(.horizontal, -Metrics.gapWide)
         .onHover { pointed = $0 }
         .overlay { RightClick { model.pages?.menu(page.item, model.session?.worktreeId) } }

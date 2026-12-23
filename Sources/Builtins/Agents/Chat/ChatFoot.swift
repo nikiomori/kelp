@@ -4,8 +4,9 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// Under the conversation: the step of the agent's plan, the field for the next message with its files, and what the
-/// chat runs with. A list of commands or files opens over the field while one is typed.
+/// Under the conversation: the step of the agent's plan, and the field. What the agent asks is in the field, over the
+/// words, because it is answered there; under them is what the chat runs with. A list of commands or files opens over
+/// the field while one is typed.
 struct ChatFoot: View {
     let model: ChatModel, field: ChatField.Handle
     @State private var picker: ChatPicker
@@ -20,29 +21,74 @@ struct ChatFoot: View {
         VStack(spacing: Metrics.gapWide) {
             if let plan = model.session?.shownPlan { step(plan) }
             ChatNext(model: model, field: field)
-            VStack(alignment: .leading, spacing: Metrics.gapWide) {
-                if !model.draft.files.isEmpty { ChatFiles(model: model).padding(.top, Metrics.gapTight) }
-                HStack(alignment: .bottom, spacing: Metrics.gapWide) {
-                    ChatField(model: model, handle: field, picker: picker, placeholder: placeholder)
-                        .padding(.vertical, Metrics.gapTight)
-                    button
+            box
+                .overlay(alignment: .top) {
+                    // Its foot over the field's top. The guide is read off the outermost view, so not off the `if`'s.
+                    ZStack { if picker.isOpen { ChatPickList(picker: picker) { field.take($0) } } }
+                        .alignmentGuide(.top) { $0[.bottom] + Metrics.gap }
+                }
+        }
+        .padding(.horizontal, Metrics.chatInset).padding(.bottom, Metrics.chatInset)
+        .task(id: model.session?.status) { await model.readComments() }
+        .onAppear { model.app.reviewComments.fields[model.id] = model.session?.worktreeId }
+        .onDisappear { model.app.reviewComments.fields[model.id] = nil }
+    }
+
+    private var box: some View {
+        let shape = RoundedRectangle(cornerRadius: Metrics.radiusXL, style: .continuous)
+        return VStack(alignment: .leading, spacing: Metrics.inset) {
+            if let asks = model.asks, let session = model.session {
+                let card = AskCard(model: model, session: session, kind: asks)
+                // One too long for the pane scrolls, so the field under it is always there.
+                ViewThatFits(in: .vertical) {
+                    card
+                    ScrollView { card }
                 }
             }
-            .padding(.leading, Metrics.inset).padding(.trailing, Metrics.gap).padding(.vertical, Metrics.gap)
-            .overlay(
-                RoundedRectangle(cornerRadius: Metrics.radiusLG, style: .continuous)
-                    .strokeBorder(Color(nsColor: .tertiaryLabelColor), lineWidth: Metrics.hairline)
-            )
-            .overlay(alignment: .top) {
-                // Its foot over the field's top. The guide is read off the outermost view, so not off the `if`'s.
-                ZStack { if picker.isOpen { ChatPickList(picker: picker) { field.take($0) } } }
-                    .alignmentGuide(.top) { $0[.bottom] + Metrics.gap }
+            if !model.comments.isEmpty || !model.draft.files.isEmpty {
+                HStack(spacing: Metrics.gapWide) {
+                    if !model.comments.isEmpty { ChatComments(model: model) }
+                    if !model.draft.files.isEmpty { ChatFiles(model: model) }
+                }
+                .padding(.horizontal, Metrics.gapWide)
             }
-            if let setup = model.conversation?.setup, setup != ChatSetup() {
-                ChatSetupLine(model: model, setup: setup).padding(.horizontal, Metrics.gapTight)
+            ChatField(model: model, handle: field, picker: picker, placeholder: placeholder)
+                .padding(.horizontal, model.asks == nil ? Metrics.gapWide : Metrics.inset)
+            foot.padding(.leading, Metrics.gapTight)
+        }
+        .padding(.top, Metrics.pageTop).padding([.horizontal, .bottom], Metrics.gapWide)
+        .background(Color(nsColor: .fillRest), in: shape)
+        .overlay(shape.strokeBorder(Color(nsColor: .separatorColor), lineWidth: Metrics.sheetEdge))
+    }
+
+    /// The + and Send, with the chat's settings between them, on two lines in a pane too narrow for one.
+    @ViewBuilder private var foot: some View {
+        if let setup = model.conversation?.setup, setup != ChatSetup() {
+            let settings = ChatSetupLine(model: model, setup: setup)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Metrics.inset) {
+                    attach
+                    settings
+                    button
+                }
+                settings.stacked(attach, button)
+            }
+        } else {
+            HStack(spacing: Metrics.inset) {
+                attach
+                Spacer(minLength: 0)
+                button
             }
         }
-        .padding(.horizontal, Metrics.pageInset).padding(.bottom, Metrics.pageTop)
+    }
+
+    private var attach: some View {
+        Button {
+            field.attach?()
+        } label: {
+            Image(systemName: "plus")
+        }
+        .buttonStyle(IconButtonStyle(String(localized: "Insert File…")))
     }
 
     private func step(_ plan: SessionPlan) -> some View {
@@ -56,14 +102,16 @@ struct ChatFoot: View {
 
     /// Sends, or stops the agent while it works and nothing is typed.
     private var button: some View {
-        let stops = model.working && model.draft.isEmpty
+        let empty = model.draft.isEmpty && model.comments.isEmpty, stops = model.working && model.draft.isEmpty
         return Button {
             if stops { Task { await model.stop() } } else { field.send() }
         } label: {
             Image(systemName: stops ? "stop.fill" : "arrow.up")
         }
-        .buttonStyle(IconButtonStyle(stops ? String(localized: "Stop") : String(localized: "Send")))
-        .disabled(!stops && model.draft.isEmpty)
+        .buttonStyle(SendButtonStyle())
+        .help(stops ? String(localized: "Stop") : String(localized: "Send"))
+        .accessibilityLabel(stops ? String(localized: "Stop") : String(localized: "Send"))
+        .disabled(!stops && empty)
     }
 
     private var placeholder: String {
@@ -72,6 +120,20 @@ struct ChatFoot: View {
         case .choices?, .look?: String(localized: "Or type another answer")
         case .reply?, nil: String(localized: "Message \(model.app.catalog.name(model.session?.agent))")
         }
+    }
+}
+
+/// The button at the field's end: full ink once there is something to send.
+private struct SendButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous)
+        return configuration.label.font(.symbol(Metrics.iconPoint))
+            .foregroundStyle(Color(nsColor: enabled ? .windowBackgroundColor : .secondaryLabelColor))
+            .frame(width: Metrics.sendButton, height: Metrics.sendButton)
+            .background(Color(nsColor: enabled ? .labelColor : .fillSelected), in: shape)
+            .contentShape(shape)
+            .pressDip(configuration.isPressed)
     }
 }
 
@@ -88,6 +150,8 @@ struct ChatField: NSViewRepresentable {
         fileprivate var wantsFocus = false
         /// Takes files and images pasted into the field.
         var paste: ((NSPasteboard) -> Bool)?
+        /// Asks for files to go with the message.
+        var attach: (() -> Void)?
         func focus() {
             if let prompt, prompt.window != nil { prompt.focus() } else { wantsFocus = true }
         }
@@ -117,7 +181,7 @@ struct ChatField: NSViewRepresentable {
 
     func makeNSView(context: Context) -> StartPrompt {
         let prompt = StartPrompt(
-            placeholder: placeholder, accessibilityLabel: String(localized: "Message"), size: TextSize.body)
+            placeholder: placeholder, accessibilityLabel: String(localized: "Message"), size: TextSize.reading)
         prompt.onWindow = { [weak prompt, handle] in
             guard handle.wantsFocus else { return }
             handle.wantsFocus = false
@@ -133,7 +197,9 @@ struct ChatField: NSViewRepresentable {
         }
         prompt.onReturn = { [weak prompt, model] _ in
             let draft = model.draft
-            guard !draft.isEmpty else { return model.sheet == nil ? model.pick(model.chosen) : model.nextQuestion() }
+            guard !draft.isEmpty || !model.comments.isEmpty else {
+                return model.sheet == nil ? model.pick(model.chosen) : model.nextQuestion()
+            }
             prompt?.value = ""
             model.draft = ChatDraft()
             Task {

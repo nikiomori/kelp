@@ -54,7 +54,7 @@ enum OverviewMenu {
         let app: AppModel
         func makeNSView(context: Context) -> IconButton {
             let more = IconButton(.symbol("ellipsis.circle"), tip: String(localized: "More Actions")) {}
-            more.onClick = { [weak more, app] in _ = more?.popUpMenuBelow(OverviewMenu.make(app)) }
+            more.onClick = { [weak more, app] in more?.popUpMenuBelow(OverviewMenu.make(app)) }
             return more
         }
         func updateNSView(_ view: IconButton, context: Context) {}

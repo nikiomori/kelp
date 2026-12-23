@@ -6,15 +6,15 @@ import DesignKit
 import WorkbenchKit
 
 extension SidebarController {
-    /// Follows the theme's ink and the window's look: the card takes them, and the cells are made again in a new ink.
-    func followInk(_ card: SidebarCard) {
+    /// Follows the theme's ink and the window's look: the frame (Chats has none) takes the look, and a new ink
+    /// makes the cells again.
+    func followInk(_ card: SidebarCard? = nil) {
         track(owner: self) { [app] in
             Values(SidebarInk.of(app), app.themes.look)
         } changed: { [weak self, app] _ in
             guard let self else { return }
             let ink = SidebarInk.of(app)
-            card.look = app.themes.look
-            card.ink = ink
+            card?.look = app.themes.look
             guard ink != self.ink else { return }
             let first = self.ink == nil
             self.ink = ink

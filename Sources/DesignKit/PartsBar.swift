@@ -75,7 +75,9 @@ public struct MeterBar: View {
     let share: Double, tint: Color, height: CGFloat
     /// How a reading of a limit is tinted (a plan's use, a disk, a machine's memory): grey, orange from 70 %, red from
     /// 90 %.
-    public static func tint(_ share: Double) -> Color { share >= 0.9 ? .red : share >= 0.7 ? .orange : .secondary }
+    public static func tint(_ share: Double) -> Color {
+        share >= 0.9 ? .red : share >= 0.7 ? Color(nsColor: .needsYou) : .secondary
+    }
     public init(share: Double, tint: Color = .secondary, height: CGFloat = Metrics.meter) {
         self.share = share
         self.tint = tint

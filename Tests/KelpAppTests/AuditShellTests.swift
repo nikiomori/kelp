@@ -11,7 +11,7 @@ import Testing
     let level = { (used: Int) in ContextMeter.level(SessionContextWindow.Usage(used: used, window: 200_000)) }
     let rows: [(used: Int, pie: NSColor, words: NSColor)] = [
         (100_000, .secondaryLabelColor, .secondaryLabelColor),
-        (130_000, .systemOrange, .textOrange),
+        (130_000, .needsYou, .textOrange),
         (156_000, .systemRed, .textRed)
     ]
     for row in rows {

@@ -18,28 +18,28 @@ import Testing
         TabStrip.Item(
             id: "a", title: "One", toolTip: nil, badge: status.map { TabBadge(status: $0, unread: unread) }),
         selected: selected, groupFocused: true)
-    let bold = tab.title.font == .ui(TextSize.row, weight: .semibold)
+    let bold = tab.title.font == .ui(TextSize.row, weight: .news)
     return (tab.title.textColor, tab.shade(.dim), bold)
 }
 
 enum TitleInk: Sendable { case full, dim, orange }
 
-/// Behind or chosen, a tab's title is its row's name: ink when idle, bold ink when done and not seen, a step down when
-/// paused (but on the tab you're on), orange when it asks.
+/// Behind or chosen, a tab's title is its row's name: ink when idle and when done (the mark on its icon says it's new), a
+/// step down when paused (but on the tab you're on), orange when it asks.
 @MainActor
 @Test(
     arguments: [
-        (AgentStatus?.none, false, false, TitleInk.full, false),
-        (.idle, false, false, .full, false),
-        (.done, true, false, .full, true),
-        (.paused, false, false, .dim, false),
-        (.paused, false, true, .full, false),
-        (.waiting, false, false, .orange, false)
-    ] as [(AgentStatus?, Bool, Bool, TitleInk, Bool)])
-func aTabsTitleIsItsRowsName(status: AgentStatus?, unread: Bool, selected: Bool, ink: TitleInk, bold: Bool) {
+        (AgentStatus?.none, false, false, TitleInk.full),
+        (.idle, false, false, .full),
+        (.done, true, false, .full),
+        (.paused, false, false, .dim),
+        (.paused, false, true, .full),
+        (.waiting, false, false, .orange)
+    ] as [(AgentStatus?, Bool, Bool, TitleInk)])
+func aTabsTitleIsItsRowsName(status: AgentStatus?, unread: Bool, selected: Bool, ink: TitleInk) {
     let (color, dim, isBold) = title(status, unread: unread, selected: selected)
     let want: NSColor = ink == .full ? .labelColor : ink == .dim ? dim : .textOrange
-    #expect(color == want && isBold == bold)
+    #expect(color == want && !isBold)
 }
 
 /// A chat that has answered while its work runs has a blue title that stands still, heavier until it's read, chosen or
@@ -56,7 +56,7 @@ func anAnswerWhileWorkRunsIsABlueTitle(unread: Bool, selected: Bool) {
         TabStrip.Item(id: "a", title: "One", toolTip: nil, badge: .of(session, meter: nil)), selected: selected,
         groupFocused: true)
     #expect(tab.title.textColor == SidebarInk.answered && tab.title.layer?.mask == nil)
-    #expect((tab.title.font == .ui(TextSize.row, weight: .semibold)) == unread)
+    #expect((tab.title.font == .ui(TextSize.row, weight: .news)) == unread)
 }
 
 /// Under the pointer and at work a title keeps its ink; out of the light it's a step down, the chosen tab's too; a
@@ -93,7 +93,7 @@ func anAnswerWhileWorkRunsIsABlueTitle(unread: Bool, selected: Bool) {
         return parts
     }
     for name in [NSAppearance.Name.darkAqua, .vibrantDark] {
-        #expect(try drawn(.textOrange, name) == [255, 169, 20] && drawn(.needsYou, name) == [255, 169, 20])
+        #expect(try drawn(.textOrange, name) == [255, 180, 92] && drawn(.needsYou, name) == [255, 180, 92])
     }
     #expect(try drawn(.needsYou, .aqua) == drawn(.systemOrange, .aqua))
 }

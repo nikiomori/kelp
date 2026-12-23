@@ -190,6 +190,9 @@ extension SyncPopover {
         let shown = runs.prefix(3).map(ciRow)
         let dot = label(fetched.stringValue.isEmpty ? "" : " · ")
         meta.setViews([fetched] + (shown.first.map { [dot, $0] } ?? []), in: .leading)
+        // Never fetched and no runs: the line goes, and what's under the standing keeps a part's distance.
+        meta.isHidden = fetched.stringValue.isEmpty && shown.isEmpty
+        root.setCustomSpacing(meta.isHidden ? Metrics.inset : Metrics.lineGap, after: state)
         ci.setViews(shown.dropFirst() + more(runs.count - shown.count), in: .top)
         ci.isHidden = ci.arrangedSubviews.isEmpty
     }

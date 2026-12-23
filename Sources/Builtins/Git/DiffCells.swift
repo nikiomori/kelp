@@ -9,8 +9,12 @@ extension DiffViewController {
     private func tint(_ kind: DiffLine.Kind) -> NSColor? {
         kind == .add ? .diffAdded : kind == .del ? .diffRemoved : nil
     }
+    /// A line's number, and its sign, take the line's colour.
+    private func ink(_ kind: DiffLine.Kind) -> NSColor {
+        kind == .add ? .textGreen : kind == .del ? .textRed : .secondaryLabelColor
+    }
     func number(_ value: Int?, kind: DiffLine.Kind) -> NSTextField {
-        lineCell(value.map(String.init) ?? "", font: font, color: .secondaryLabelColor, align: .right, fill: tint(kind))
+        lineCell(value.map(String.init) ?? "", font: font, color: ink(kind), align: .right, fill: tint(kind))
     }
     /// The side of a side-by-side row that has no line, hatched as in VS Code.
     func filler() -> NSTextField { lineCell("", font: font, fill: Self.hatch) }
@@ -25,25 +29,23 @@ extension DiffViewController {
         _ string: String, font: NSFont, color: NSColor = .labelColor, align: NSTextAlignment = .left, fill: NSColor?
     ) -> NSTextField {
         let field =
-            table.makeView(withIdentifier: Self.lineCellId, owner: nil) as? NSTextField
-            ?? .label("", font: font, truncation: .byClipping)
+            table.makeView(withIdentifier: Self.lineCellId, owner: nil) as? DiffCell ?? DiffCell(labelWithString: "")
+        field.lineBreakMode = .byClipping
         field.identifier = Self.lineCellId
         field.font = font
         field.textColor = color
         field.alignment = align
         field.stringValue = string
-        Self.fill(field, fill)
+        field.fill = fill
         return field
-    }
-    private static func fill(_ field: NSTextField, _ color: NSColor?) {
-        field.drawsBackground = color != nil
-        field.backgroundColor = color ?? .clear
     }
     /// A line's sign before its code, in either layout: side by side too, an added or a removed line isn't told by its
     /// tint alone. An unchanged line gets the same width blank, so the code lines up.
     private func prefix(_ diffLine: DiffLine) -> String {
-        diffLine.kind == .add ? "+ " : diffLine.kind == .del ? "- " : "  "
+        diffLine.kind == .add ? " + " : diffLine.kind == .del ? " − " : Self.blank
     }
+    /// The sign's room before an unchanged line's code.
+    static let blank = "   "
     /// Lines wrap at words and go on under their own code's indent, not under the "+", indented at most half the
     /// column. Tab stops come every four columns, as `height(of:)` counts them. Limit: past 4000 characters (a
     /// minified file) at any character from the edge, which `height(of:)` can count without measuring every such line
@@ -93,6 +95,8 @@ extension DiffViewController {
             ?? NSAttributedString(
                 string: prefix + text, attributes: [.font: font, .foregroundColor: NSColor.labelColor])
         let styled = NSMutableAttributedString(attributedString: colored)
+        styled.addAttribute(
+            .foregroundColor, value: ink(diffLine.kind), range: NSRange(location: 0, length: prefix.utf16.count))
         let key =
             diffLine.kind == .add
             ? diffLine.newLine.map { "\(file):a:\($0)" }
@@ -111,19 +115,15 @@ extension DiffViewController {
             .paragraphStyle, value: Self.wrap(text, prefix: prefix, font: font, width: wrapWidth(column)),
             range: NSRange(location: 0, length: styled.length))
         let field =
-            table.makeView(withIdentifier: Self.codeCellId, owner: nil) as? NSTextField
-            ?? NSTextField(labelWithAttributedString: styled)
+            table.makeView(withIdentifier: Self.codeCellId, owner: nil) as? DiffCell
+            ?? DiffCell(labelWithAttributedString: styled)
         field.identifier = Self.codeCellId
         field.maximumNumberOfLines = 0
         field.attributedStringValue = styled
-        Self.fill(field, tint(diffLine.kind))
+        field.fill = tint(diffLine.kind)
         return field
     }
 
-    func tableViewSelectionDidChange(_ notification: Notification) {
-        guard (notification.object as? NSTableView) === files, files.selectedRow >= 0 else { return }
-        scroll(toFile: diffs[files.selectedRow].path)
-    }
     /// Scrolls a file's band to the top, with its changes under it; returns false for a file this diff doesn't show.
     @discardableResult func scroll(toFile path: String) -> Bool {
         guard
@@ -159,14 +159,21 @@ extension DiffViewController {
         }
         guard event.modifierFlags.contains(.option) else { return false }
         switch event.keyCode {
-        case 124:
-            files.selectRowIndexes([min(files.selectedRow + 1, diffs.count - 1)], byExtendingSelection: false)
-            return true
-        case 123:
-            files.selectRowIndexes([max(files.selectedRow - 1, 0)], byExtendingSelection: false)
-            return true
+        case 124: return stepFile(1)
+        case 123: return stepFile(-1)
         default: return false
         }
+    }
+    /// Selects the next or the previous file's band.
+    private func stepFile(_ by: Int) -> Bool {
+        let bands = rows.indices.filter { if case .diff(.file) = rows[$0] { true } else { false } }
+        let at = table.selectedRow
+        guard let band = by > 0 ? bands.first(where: { $0 > at }) : bands.last(where: { $0 < at }),
+            case .diff(.file(let path, _, _)) = rows[band]
+        else { return true }
+        table.selectRowIndexes([band], byExtendingSelection: false)
+        scroll(toFile: path)
+        return true
     }
     /// "⌥↑ ⌥↓ changes, ⌥⇧↑ ⌥⇧↓ comments", with the keys the bindings have, as the menus show them.
     var stepsTip: String {
@@ -174,6 +181,14 @@ extension DiffViewController {
         let changes = key("git.previousChange") + " " + key("git.nextChange")
         let comments = key("git.previousComment") + " " + key("git.nextComment")
         return String(localized: "\(changes) changes, \(comments) comments")
+    }
+    /// Whether a band's lines come right under it, with no row for their hunk: the band is the change then.
+    private func startsLines(_ band: Int) -> Bool {
+        guard rows.indices.contains(band + 1), case .diff(let next) = rows[band + 1] else { return false }
+        switch next {
+        case .line, .pair: return true
+        default: return false
+        }
     }
     @objc func nextChange() { jump(1) }
     @objc func prevChange() { jump(-1) }
@@ -183,6 +198,7 @@ extension DiffViewController {
             switch rows[$0] {
             case .comment: comments
             case .diff(.hunk), .diff(.lock(_, .bar(lines: false))): !comments
+            case .diff(.file): !comments && startsLines($0)
             default: false
             }
         }
@@ -202,81 +218,21 @@ extension DiffViewController {
         table.scrollRowToVisible(target)
     }
 
-    /// A file's row in the list: its letter and counts, and its folder only when the whole folder fits.
-    func fileRow(_ row: Int) -> NSView {
-        let diff = diffs[row]
-        // The same letters and colours as in Source Control and Files, in their column, so the names line up. A long
-        // name loses its middle, not its counts. What's past has its own letters (`FileDiff.letter`).
-        let past = [DiffSource.branch, .commit, .turn].contains(sourcePicked)
-        let letter = GitLetter(past ? diff.letter : changes.first { $0.path == diff.path }?.badge.0 ?? "")
-        // The name, then its folder in grey, shown only when all of it fits, because a cut folder ("So…") says nothing.
-        let dir = (diff.path as NSString).deletingLastPathComponent
-        let short = NSMutableAttributedString(
-            string: (diff.path as NSString).lastPathComponent + "  ",
-            attributes: [.font: NSFont.ui(TextSize.row), .foregroundColor: NSColor.labelColor])
-        let full = NSMutableAttributedString(attributedString: short)
-        if !dir.isEmpty {
-            full.append(
-                NSAttributedString(
-                    string: "  " + dir,
-                    attributes: [.font: NSFont.ui(TextSize.caption), .foregroundColor: NSColor.secondaryLabelColor]))
-        }
-        let para = NSMutableParagraphStyle()
-        para.lineBreakMode = .byTruncatingMiddle
-        for title in [short, full] {
-            title.addAttribute(.paragraphStyle, value: para, range: NSRange(location: 0, length: title.length))
-        }
-        let nameLabel = FitLabel(labelWithAttributedString: short)
-        nameLabel.full = full
-        nameLabel.short = short
-        nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        nameLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let counts = NSTextField(
-            labelWithAttributedString: GitFolders.changes(added: diff.additions, removed: diff.deletions))
-        counts.setContentHuggingPriority(.required, for: .horizontal)
-        counts.setContentCompressionResistancePriority(.required, for: .horizontal)
-        // A file marked viewed is dimmed, as GitHub dims it.
-        if viewed.has(diff) { for part in [letter, nameLabel] as [NSView] { part.alphaValue = 0.55 } }
-        let row = NSStackView(views: [letter, nameLabel, counts])
-        row.distribution = .fill   // the room goes to the name, and the counts stand in a column at the end
-        row.spacing = 6
-        row.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 6)
-        row.toolTip = diff.path
-        return row
-    }
-
-    /// A file's band across the review: its icon, path and "+6 −2" on a grey fill, where one file's changes end and
-    /// the next one's begin. Bold text alone on the page didn't mark that place.
-    func fileBand(_ path: String, added: Int, removed: Int) -> NSView {
-        let icon = NSImageView(image: app.fileIcons.image((path as NSString).lastPathComponent))
-        icon.widthAnchor.constraint(equalToConstant: Metrics.iconSlot).isActive = true
-        let name = NSTextField.label(path, font: .ui(TextSize.row, weight: .medium), truncation: .byTruncatingHead)
-        let stack = FillStack(views: [
-            icon, name, NSTextField(labelWithAttributedString: GitFolders.changes(added: added, removed: removed))
-        ])
-        // A spacer takes the room between.
-        if single == nil, let index = diffs.firstIndex(where: { $0.path == path }) {
-            let gap = NSView()
-            gap.setContentHuggingPriority(.init(1), for: .horizontal)
-            stack.addArrangedSubview(gap)
-            stack.addArrangedSubview(viewedBox(index))
-        }
-        stack.spacing = Metrics.gap
-        stack.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.gap, bottom: 0, right: Metrics.gap)
-        stack.fill = .fillRest
-        return stack
-    }
-
     // MARK: long lines wrap
 
     /// The height of a row: its code wrapped at its column's width (a monospaced font fits so many characters on a
-    /// line), and a file's band a little taller than a line. The line count of each line is cached by its text and
+    /// line), a file's band with the room round it. The line count of each line is cached by its text and
     /// width (`wraps`), so a reload or a scroll back measures none again.
     func height(of row: Int) -> CGFloat {
         let lineHeight = Self.lineHeight
         if rows.indices.contains(row), rows[row] == .draft { return Self.draftHeight }   // the comment card
+        if rows.indices.contains(row), case .comment(let comment) = rows[row] { return commentHeight(comment) }
         guard rows.indices.contains(row), case .diff(let diffRow) = rows[row] else { return lineHeight }
         if case .picture(let file) = diffRow { return pictureHeight(file) }
+        if case .file = diffRow {
+            let room = bandRoom(row)
+            return TextSize.of(Metrics.panelHeader) + room.top + room.bottom
+        }
         if case .lock = diffRow { return max(lineHeight, Metrics.row) }
         func lines(_ line: DiffLine?, _ column: String) -> Int {
             guard let line, let tableColumn = table.tableColumn(withIdentifier: .init(column)) else { return 1 }
@@ -289,17 +245,16 @@ extension DiffViewController {
             switch diffRow {
             case .line(_, let line): lines(line, "t")
             case .pair(_, let left, let right): max(lines(left, "l"), lines(right, "r"))
-            case .file: 0
             default: 1
             }
-        return lineCount == 0 ? lineHeight + 6 : lineHeight + CGFloat(max(lineCount, 1) - 1) * (lineHeight - 4)
+        return lineHeight + CGFloat(max(lineCount, 1) - 1) * (lineHeight - 4)
     }
 
     /// How many lines a line of code takes wrapped at `width`.
     private func wrappedLines(_ text: String, prefix marked: String, width: CGFloat) -> Int {
         let metrics = Self.metrics(font), fit = max(1, Int(width / metrics.char))
         let shown = Self.shown(text)
-        let count = shown.reduce(2) { $0 + ($1 == "\t" ? 4 : 1) }   // with its "+ " marker; a tab counts about four
+        let count = shown.reduce(marked.count) { $0 + ($1 == "\t" ? 4 : 1) }   // a tab counts about four
         guard count > fit else { return 1 }   // most lines fit, so they need no measuring
         guard shown.utf16.count <= Highlighter.maxColored else { return (count + fit - 1) / fit }
         // Word wrap leaves each line's end empty, so counting characters alone would undercount. The text system is
@@ -334,30 +289,25 @@ extension DiffViewController {
     }
     func remeasure() { table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<rows.count)) }
 
-    /// A hunk's header row: where the hunk is, and Stage / Unstage (and Discard where the diff is the unstaged one).
+    /// A hunk's header row, in a file with several: where the hunk is, and its buttons under the pointer.
     func hunkRow(file: Int, hunk: Int, header: String) -> NSView {
-        let stack = FillStack()
-        stack.spacing = 6
-        stack.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 8)
-        stack.fill = .diffHunk
         let where_ = NSTextField.label(header, font: .uiMono(TextSize.caption), color: .secondaryLabelColor)
-        stack.addArrangedSubview(where_)
-        if let staged = hunksStaged(file) {
-            // Buttons with names sit at the end of the hunk, as in Xcode's and GitHub Desktop's reviews.
-            func button(_ title: String, _ selector: Selector) -> NSButton {
-                let hunkButton = TextButton(title, target: self, action: selector)
-                hunkButton.tag = file * 10000 + hunk
-                return hunkButton
-            }
-            stack.addArrangedSubview(NSView())
-            // Discard shows only where the hunks shown are the unstaged diff's, the one Discard works on.
-            let unstaged =
-                single.map { $0.source == .unstaged && $0.commit == nil } ?? (sourcePicked == .unstaged)
-            if unstaged { stack.addArrangedSubview(button(String(localized: "Discard"), #selector(discardHunk(_:)))) }
-            stack.addArrangedSubview(
-                button(staged ? String(localized: "Unstage") : String(localized: "Stage"), #selector(hunkAction(_:))))
-        }
+        where_.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let stack = NSStackView(views: [where_, NSView(), HoverStack(views: hunkButtons(file: file, hunk: hunk))])
+        stack.spacing = Metrics.gap
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: Self.codeIndent, bottom: 0, right: Metrics.inset)
         return stack
+    }
+}
+
+/// A cell of a line, on the line's colour. It draws the colour itself: a text field's own background is painted twice
+/// under a see-through colour, which came out twice as strong.
+final class DiffCell: NSTextField {
+    var fill: NSColor? { didSet { needsDisplay = true } }
+    override func draw(_ dirtyRect: NSRect) {
+        fill?.setFill()
+        if fill != nil { bounds.fill(using: .sourceOver) }
+        super.draw(dirtyRect)
     }
 }
 
@@ -378,16 +328,5 @@ struct WrapCounts {
         let lines = measure()
         counts[key] = lines
         return lines
-    }
-}
-
-/// A file-list row. It shows its folder only when the whole folder fits (`full`), and else the name and counts alone
-/// (`short`).
-final class FitLabel: NSTextField {
-    var full = NSAttributedString(), short = NSAttributedString()
-    override func setFrameSize(_ size: NSSize) {
-        super.setFrameSize(size)
-        let fitting = full.size().width + 6 <= size.width ? full : short
-        if !attributedStringValue.isEqual(to: fitting) { attributedStringValue = fitting }
     }
 }

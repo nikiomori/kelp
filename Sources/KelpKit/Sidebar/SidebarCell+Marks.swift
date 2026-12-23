@@ -13,8 +13,8 @@ extension SidebarCell {
         face.alphaValue = paused ? Self.pausedLogo : 1
         face.toolTip = app.catalog.name(session.agent)
     }
-    /// How much of a paused agent's grey logo shows.
-    static let pausedLogo: CGFloat = 0.5
+    /// How much of a paused agent's grey logo shows: about as much as of its name (`InkShade.dim`).
+    static let pausedLogo: CGFloat = 0.8
 
     /// Puts the logo in the middle of the slot.
     func lead() -> NSView {
@@ -107,14 +107,14 @@ extension SidebarCell {
 
 extension SidebarCell {
     /// The folder this row stands for, if any (GitFolders.folder), whose marks it shows: a project's own folder on
-    /// the project's row, or on its own screen's row once that has one; a screen's on its branch; a chat's own branch
-    /// (SidebarItem.branch).
+    /// the project's row, or on its own screen's row once that has one; a screen's on its branch, on the row of the
+    /// chat alone in it too; a chat's own branch (SidebarItem.branch).
     var folder: Worktree? {
         switch node.kind {
         case .project(let id):
             node.children.contains { $0.kind == .workspace(node.workspace ?? "") } ? nil : app.gitFolder(project: id)
         case .workspace(let id): if isOwnScreen { app.worktree(id) } else { app.gitFolder(workspace: id) }
-        case .agent: app.gitPlace(node.branch)
+        case .agent: node.aloneIn.flatMap { app.gitFolder(workspace: $0) } ?? app.gitPlace(node.branch)
         case .host, .parked, .files, .file, .pages, .page, .older, .screen: nil
         }
     }

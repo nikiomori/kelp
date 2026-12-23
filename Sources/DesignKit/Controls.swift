@@ -22,12 +22,29 @@ extension NSSearchField {
     /// The field that filters a list: small, in the row font, which follows Text size, and filtering as it's typed in.
     /// One given a width of its own is `Metrics.searchField` wide.
     public static func filter(placeholder: String) -> NSSearchField {
-        let field = NSSearchField()
+        let field = QuietSearchField()
         field.placeholderString = placeholder
         field.controlSize = .small
         field.font = .ui(TextSize.row)
         field.sendsSearchStringImmediately = true
         return field
+    }
+}
+
+/// The filter field's look: the resting grey of a control, as the title bar's search has. The system's own ground is
+/// near black on a dark panel, a hole in it.
+@MainActor
+private final class QuietSearchField: NSSearchField {
+    override static var cellClass: AnyClass? {
+        get { QuietSearchCell.self }
+        set {}
+    }
+}
+private final class QuietSearchCell: NSSearchFieldCell {
+    override func draw(withFrame cellFrame: NSRect, in controlView: NSView) {
+        NSColor.fillRest.setFill()
+        NSBezierPath(roundedRect: cellFrame, xRadius: cellFrame.height / 2, yRadius: cellFrame.height / 2).fill()
+        drawInterior(withFrame: cellFrame, in: controlView)
     }
 }
 

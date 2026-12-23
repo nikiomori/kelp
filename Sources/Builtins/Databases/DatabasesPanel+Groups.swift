@@ -162,8 +162,7 @@ extension DatabasesPanel {
         }
         if !groups.isEmpty, !loose.isEmpty { menu.addItem(.separator()) }
         for db in loose { addUseItem(menu, db, used: here.contains(db.name), indent: 0) }
-        let cell = table.rect(ofRow: row)
-        menu.popUp(positioning: nil, at: NSPoint(x: cell.minX + Metrics.inset, y: cell.maxY), in: table)
+        MenuCard.show(menu, below: table, rect: table.rect(ofRow: row).insetBy(dx: Metrics.inset, dy: 0))
     }
 
     private func addUseItem(_ menu: NSMenu, _ db: DatabaseInfo, used: Bool, indent: Int) {

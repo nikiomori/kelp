@@ -3,8 +3,8 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// A chat as Kelp draws it, over its agent's terminal: the conversation in one column, what the agent asks at its end,
-/// and a field for the next message.
+/// A chat as Kelp draws it, over its agent's terminal: the conversation in one column over the field for the next
+/// message, which also holds what the agent asks.
 struct ChatView: View {
     @Bindable var model: ChatModel
     let watched: Watched
@@ -25,7 +25,8 @@ struct ChatView: View {
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
             if model.session?.status != .exited {
                 ChatFoot(model: model, field: field)
-                    .frame(maxWidth: Self.column + 2 * Metrics.pageInset)
+                    .frame(maxWidth: Self.column + 2 * Metrics.chatInset)
+                    .layoutPriority(1)   // a long question takes the room of the talk over it
             }
         }
         .background(Color(nsColor: model.app.themes.terminalBackground))
@@ -84,7 +85,7 @@ struct ChatView: View {
                 LiveLine(session: model.session)
                 Spacer(minLength: 0)
             }
-            .frame(maxWidth: Self.column, alignment: .leading).padding(Metrics.pageInset)
+            .frame(maxWidth: Self.column, alignment: .leading).padding(Metrics.chatInset)
         } else if slow {
             LoadingLine(String(localized: "Reading the conversation…")).offset(y: -Metrics.emptyLift)
         }
@@ -95,7 +96,7 @@ struct ChatView: View {
         return GeometryReader { pane in
             ScrollViewReader { scroll in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: Metrics.inset) {
+                    VStack(alignment: .leading, spacing: Metrics.chatGap) {
                         if model.conversation?.more == true { earlier(scroll) }
                         ForEach(model.turns) { turn in
                             TurnView(
@@ -107,14 +108,10 @@ struct ChatView: View {
                         if let sent = model.sent {
                             PromptBand(text: sent.text, model: model).opacity(InkShade.line.rawValue)
                         }
-                        if let asks = model.asks, let session = model.session {
-                            AskCard(model: model, session: session, kind: asks)
-                        } else if model.working {
-                            LiveLine(session: model.session)
-                        }
+                        if model.asks == nil, model.working { LiveLine(session: model.session) }
                     }
                     .frame(maxWidth: Self.column, alignment: .leading)
-                    .padding(Metrics.pageInset)
+                    .padding(.horizontal, Metrics.chatInset).padding(.vertical, Metrics.pageInset)
                     // A short chat starts at the top, as in the terminal; a long one opens at its end.
                     .frame(maxWidth: .infinity, minHeight: pane.size.height, alignment: .top)
                     .background {
@@ -188,7 +185,7 @@ private struct LatestPill: View {
 private struct LiveLine: View {
     let session: Session?
     var body: some View {
-        Text(session?.stepWords ?? String(localized: "Working")).font(.ui(TextSize.body)).lineLimit(1)
+        Text(session?.stepWords ?? String(localized: "Working")).font(.ui(TextSize.reading)).lineLimit(1)
             .truncationMode(.middle).workingLight()
     }
 }

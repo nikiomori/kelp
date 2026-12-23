@@ -173,7 +173,7 @@ final class OutsideChips: NSView {
                 .isEnabled = opens(place)
         }
         menu.autoenablesItems = false
-        menu.popUp(positioning: nil, at: NSPoint(x: more.frame.minX, y: more.frame.maxY), in: self)
+        more.popUpMenuBelow(menu)
     }
 
     private final class Chip: NSControl {

@@ -30,7 +30,7 @@ package final class ContextMeter: NSView {
     static func shows(_ usage: SessionContextWindow.Usage?) -> Bool { level(usage) >= 1 }
     /// The pie's colour at a level: the system's orange and red on the drawn mark, grey before there is anything to do.
     static func color(_ level: Int) -> NSColor {
-        [NSColor.secondaryLabelColor, .systemOrange, .systemRed][max(0, level - 1)]
+        [NSColor.secondaryLabelColor, .needsYou, .systemRed][max(0, level - 1)]
     }
     /// The colour of words that tell the level: the text shades of orange and red, which keep their contrast.
     package static func textColor(_ level: Int) -> NSColor {

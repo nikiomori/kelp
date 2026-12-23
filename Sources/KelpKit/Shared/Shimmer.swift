@@ -2,18 +2,20 @@ import AppKit
 import DesignKit
 
 extension NSTextField {
-    /// How much of a working name shows between the lights, of the brighter ink it is drawn in (`lit`): about half the
-    /// name's own ink, below a quiet name's, so the light is what the eye finds.
-    static let shimmerRest = 0.44
-    /// How far the light reaches each side of its middle, the same on a short name and a long one.
-    static let shimmerReach: CGFloat = 30
-    /// The light from its middle out: how far, and how much of it is left there. Eased, so it glides over the letters
-    /// as a reflection would; a straight ramp read as a bar.
+    /// How much of a working name shows between the lights, of the ink it is drawn in (`lit`), so the name is read
+    /// wherever the light is.
+    var shimmerRest: Double { InkShade.working(dark: onDark).rest }
+    /// How far the light reaches each side of its middle, the same on a short name and a long one. A glint on a light
+    /// ground pales the letters under it, so it is narrow: two or three at a time.
+    var shimmerReach: CGFloat { onDark ? 30 : 24 }
+    private var onDark: Bool { effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
+    /// The light from its middle out: how far, of a reach of 30, and how much of it is left there. Eased, so it
+    /// glides over the letters as a reflection would; a straight ramp read as a bar.
     private static let shimmerEdge: [(at: CGFloat, light: CGFloat)] = [(0, 1), (8, 0.75), (18, 0.26), (30, 0)]
     /// How bright a chat's light is when it has said nothing for minutes: dozing, at the same pace.
     static let quietLight: Float = 0.48
 
-    /// Lays a mask over the words that leaves them at `shimmerRest` but for a light of full ink, which crosses them at
+    /// Lays a mask over the words that leaves them at `shimmerRest` but for a light, which crosses them at
     /// `Motion.lightPace`, so every working name's light moves alike whatever its length. As one light leaves at the
     /// right, the next comes in at the left, so a glance always finds one: a name whose agent works, in the sidebar
     /// and on its tab. A `quiet` chat's light is fainter. Draw the words in `lit(_:)` for the light to be brighter than
@@ -31,16 +33,22 @@ extension NSTextField {
         guard let lights = mask.sublayers?.first as? CAGradientLayer else { return }
         // The words start past the cell's inset and end where they're cut short.
         let inset: CGFloat = 2, words = max(1, min(attributedStringValue.size().width, bounds.width - 2 * inset))
-        let fitted = lights.bounds.width == 2 * words && lights.bounds.height == bounds.height
+        let reach = shimmerReach
+        let fitted =
+            lights.bounds.width == 2 * words && lights.bounds.height == bounds.height
+            && mask.value(forKey: "reach") as? CGFloat == reach
         let moving = lights.animation(forKey: "shimmer")
         CATransaction.still {
             mask.frame = layer.bounds
             mask.setValue(quiet, forKey: "quiet")
-            lights.opacity = quiet ? Self.quietLight : 1
+            mask.setValue(reach, forKey: "reach")
+            mask.backgroundColor = onDark ? NSColor.black.withAlphaComponent(shimmerRest).cgColor : nil
+            lights.opacity = onDark && quiet ? Self.quietLight : 1
+            lights.colors = shimmerColors(quiet: quiet)
             guard !fitted else { return }
             // Three lights a name's width apart, on a layer two names wide: moved one name to the right, it looks
             // as it did, so the pass repeats without a seam.
-            lights.locations = Self.shimmerStops(words: words).map { NSNumber(value: Double($0)) }
+            lights.locations = Self.shimmerStops(words: words, reach: reach).map { NSNumber(value: Double($0)) }
             lights.transform = CATransform3DIdentity   // a frame is set untransformed
             lights.frame = CGRect(x: inset - words, y: 0, width: 2 * words, height: bounds.height)
             // Still, the middle light stands on the name's left third.
@@ -58,7 +66,8 @@ extension NSTextField {
         lights.add(pass, forKey: "shimmer")
     }
 
-    /// Fits the light to the words again after the field changed size (the name was cut shorter or has more room).
+    /// Fits the light to the words again after the field changed size (the name was cut shorter or has more room) or
+    /// went from a light ground to a dark one.
     func refitShimmer() {
         guard layer?.mask?.name == Self.shimmerName else { return }
         shimmer(true, quiet: layer?.mask?.value(forKey: "quiet") as? Bool ?? false)
@@ -66,8 +75,8 @@ extension NSTextField {
 
     /// Where the lights' edges stand on a layer two names wide (0…1), a light at each end and one in the middle.
     /// On a name narrower than two reaches the light is narrowed with it.
-    private static func shimmerStops(words: CGFloat) -> [CGFloat] {
-        let scale = min(shimmerReach, words / 2) / shimmerReach / (2 * words)
+    private static func shimmerStops(words: CGFloat, reach: CGFloat) -> [CGFloat] {
+        let scale = min(reach, words / 2) / 30 / (2 * words)
         let side = shimmerEdge.dropFirst().map { $0.at * scale }
         return [0, 0.5, 1].flatMap { (middle: CGFloat) -> [CGFloat] in
             (middle > 0 ? side.reversed().map { middle - $0 } : []) + [middle]
@@ -75,8 +84,20 @@ extension NSTextField {
         }
     }
 
+    /// The mask's ink along the lights, stop by stop. On a dark ground they add to the words' rest behind them; on a
+    /// light one they take from full ink, by as much less in a quiet chat, or standing still on the letters.
+    private func shimmerColors(quiet: Bool) -> [CGColor] {
+        let most = 1 - InkShade.working(dark: false).light
+        let depth = CGFloat(quiet || Motion.reduced ? most * Double(Self.quietLight) : most)
+        let ink = Self.shimmerEdge.map { edge in
+            NSColor.black.withAlphaComponent(onDark ? edge.light : 1 - depth * edge.light).cgColor
+        }
+        let middle = ink[0], edge = Array(ink.dropFirst())
+        return [middle] + edge + edge.reversed() + [middle] + edge + edge.reversed() + [middle]
+    }
+
     /// The ink a working name is drawn in: as light as the text can be on a dark ground and as dark on a light one,
-    /// with `color`'s own alpha, so its light is brighter than the ink around it.
+    /// with `color`'s own alpha, so the light has all the room there is.
     func lit(_ color: NSColor) -> NSColor {
         var rgba: [CGFloat] = [1, 1, 1, 1]
         effectiveAppearance.performAsCurrentDrawingAppearance {   // a system colour takes this view's look
@@ -90,15 +111,11 @@ extension NSTextField {
     }
 
     private static let shimmerName = "shimmer"
-    /// The words at `shimmerRest` everywhere, and the lights over them.
+    /// The words' rest, and the lights over it (`shimmer` sets both).
     private static func shimmerMask() -> CALayer {
         let mask = CALayer()
         mask.name = shimmerName
-        mask.backgroundColor = NSColor.black.withAlphaComponent(shimmerRest).cgColor
         let lights = CAGradientLayer()
-        let edge = shimmerEdge.dropFirst().map { NSColor.black.withAlphaComponent($0.light).cgColor },
-            full = NSColor.black.cgColor
-        lights.colors = [full] + edge + edge.reversed() + [full] + edge + edge.reversed() + [full]
         lights.startPoint = CGPoint(x: 0, y: 0.5)
         lights.endPoint = CGPoint(x: 1, y: 0.5)
         mask.addSublayer(lights)
@@ -126,6 +143,7 @@ package final class LitLabel: NSTextField {
     override package func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         paint()
+        refitShimmer()
     }
     override package func layout() {
         super.layout()

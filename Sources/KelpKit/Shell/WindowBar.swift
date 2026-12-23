@@ -3,9 +3,9 @@ import Core
 import DesignKit
 
 /// The window's first row, the title bar. It shows where you are (the workspace, its folder with Open In, Finder and
-/// Copy Path, its branch and its pull request), with Open Quickly (⌘P) in the middle and Back / Forward beside it. The
-/// window controller puts the panel toggles in the corners and lines the workspace up with the editor area. The tab
-/// strips of the panes are the second row.
+/// Copy Path, its branch and its pull request), with Open Quickly (⌘P) in the middle and what runs at the end. The
+/// window controller puts the panel toggles in the corners, Back / Forward (`nav`) beside the sidebar's, and lines the
+/// workspace up with the editor area. The tab strips of the panes are the second row.
 @MainActor
 final class WindowBar: NSView {
     /// The height of the system title bar (28 pt before macOS 26, 32 after). The traffic lights sit on its centre line.
@@ -28,6 +28,8 @@ final class WindowBar: NSView {
     let app: AppModel
     let back = NSButton.titlebar("chevron.left", String(localized: "Back"), tip: "")
     let forward = NSButton.titlebar("chevron.right", String(localized: "Forward"), tip: "")
+    /// Back and Forward, which stand over the sidebar.
+    private(set) lazy var nav = NSStackView(views: [back, forward])
     let awake = NSButton.titlebar("cup", String(localized: "Keep Mac Awake"), tip: "")
     let sideBySide = NSButton.titlebar("rectangle.split.3x1", String(localized: "Agents Side by Side"), tip: "")
     /// The branch chip's data: the on-screen workspace's git state, as the daemon pushes it (ChangedFiles watches it).
@@ -99,9 +101,14 @@ final class WindowBar: NSView {
             chip.menu = NSMenu()
             chip.menu?.delegate = self
         }
-        // Held, an arrow opens the list its right-click opens, as Safari's and the Finder's do.
+        // Held, an arrow opens the list its right-click opens, as Safari's and the Finder's do. It is macOS's own menu,
+        // which the press still held goes on into: let go on an item, it picks it.
         for arrow in [back, forward] {
-            arrow.onHold = { [weak arrow] in if let arrow, let menu = arrow.menu { arrow.popUpMenuBelow(menu) } }
+            arrow.onHold = { [weak arrow] in
+                guard let arrow, let menu = arrow.menu else { return }
+                let below = arrow.isFlipped ? arrow.bounds.height + Metrics.menuDrop : -Metrics.menuDrop
+                menu.popUp(positioning: nil, at: NSPoint(x: 0, y: below), in: arrow)
+            }
         }
         context.setViews([profileIcon, icon, name, folder, branch, pr], in: .leading)
         context.spacing = Metrics.iconGap
@@ -118,14 +125,13 @@ final class WindowBar: NSView {
         back.action = #selector(goBack)
         forward.target = self
         forward.action = #selector(goForward)
-        let nav = NSStackView(views: [back, forward])
         nav.spacing = Metrics.iconGap   // two squares, as icon buttons stand side by side in every bar
-        // To the right of the search go what runs here (gone while the project offers nothing), the page it serves, the
+        // At the bar's end go what runs here (gone while the project offers nothing), the page it serves, the
         // cup, and side by side (with two agents or more).
         for button in [awake, sideBySide] { tools.addArrangedSubview(button) }
         tools.spacing = Metrics.iconGap
         tools.detachesHiddenViews = true
-        for part in [context, nav, search, tools] as [NSView] {
+        for part in [context, search, tools] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
             addSubview(part)
         }
@@ -145,12 +151,10 @@ final class WindowBar: NSView {
             wide, center,
             search.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.searchNarrowest),
             search.widthAnchor.constraint(lessThanOrEqualToConstant: Self.searchWidest),
-            nav.trailingAnchor.constraint(equalTo: search.leadingAnchor, constant: -Metrics.gap),
-            nav.centerYAnchor.constraint(equalTo: centerYAnchor),
-            nav.leadingAnchor.constraint(greaterThanOrEqualTo: context.trailingAnchor, constant: Self.nameRoom),
-            tools.leadingAnchor.constraint(equalTo: search.trailingAnchor, constant: Metrics.gap),
+            search.leadingAnchor.constraint(greaterThanOrEqualTo: context.trailingAnchor, constant: Self.nameRoom),
+            tools.leadingAnchor.constraint(greaterThanOrEqualTo: search.trailingAnchor, constant: Metrics.gap),
             tools.centerYAnchor.constraint(equalTo: centerYAnchor),
-            tools.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -Metrics.toggleRoom)
+            tools.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Metrics.toggleRoom)
         ])
         followModel()
         placeProfile()
@@ -200,6 +204,7 @@ final class WindowBar: NSView {
         track(owner: self) { [weak self] in
             Values(
                 app.workbench.page, app.worktree(app.workbench.mainWorkspaceId), app.arrangement.projectLook,
+                app.worktree(app.workbench.mainWorkspaceId).flatMap { self?.shownName($0) },
                 self?.info, self?.dirty ?? false, self?.syncing, self?.prMark?.tip,
                 [self?.fetchTrouble?.said, self?.fetchTrouble?.mark],
                 self.map { ["\($0.ci?.state.rawValue ?? -1)", "\($0.ci?.atEnd ?? false)", $0.ciLine ?? ""] } ?? [])
@@ -226,16 +231,6 @@ final class WindowBar: NSView {
         needsLayout = true
     }
 
-    /// The chip's title, cut in its middle when short of room. Centred, as a plain title is: a paragraph style without
-    /// an alignment sets the title left, and the glyph then leaves its slot, where the CI mark stands over it.
-    static func cutInMiddle(_ title: NSMutableAttributedString) -> NSAttributedString {
-        let cut = NSMutableParagraphStyle()
-        cut.lineBreakMode = .byTruncatingMiddle
-        cut.alignment = .center
-        title.addAttribute(.paragraphStyle, value: cut, range: NSRange(location: 0, length: title.length))
-        return title
-    }
-
     private func update() {
         let screen = app.workbench.page.flatMap(app.extensions.ownScreen)
         context.isHidden = worktree == nil && screen == nil
@@ -243,7 +238,9 @@ final class WindowBar: NSView {
         if let screen { showScreen(screen) }
         guard let worktree else { return }
         let up = showIcon(switchingTo: worktree)   // after a switch the names roll in from the way it went
-        let group = app.groupName(worktree) ?? ""   // a project's own screen has no name; the folder says it
+        // The name its sidebar row has: the group's, or its only chat's. A project's own screen has none; the folder
+        // says it.
+        let group = shownName(worktree) ?? ""
         if let up, !name.isHidden, !group.isEmpty, group != name.stringValue { name.roll(up: up, switching: true) }
         name.stringValue = group
         name.isHidden = name.stringValue.isEmpty
@@ -263,14 +260,22 @@ final class WindowBar: NSView {
         if let up, project != folder.title { folder.roll(up: up, switching: true) }
         folder.title = project
         folder.toolTip = path + "\n" + String(localized: "Open In, Reveal in Finder, Copy Path")
-        branch.fade(in: info != nil)
-        if let info { showBranch(info) }
+        let told = info.map { Self.repeats(group, branch: event?.branchTitle ?? $0.current) } ?? false
+        branch.fade(in: info.map { !told || hasNews($0) } ?? false)
+        if let info { showBranch(info, named: !told) }
         let badge = prMark
         pr.fade(in: badge != nil)
         if let badge {
             pr.attributedTitle = badge.title
             pr.toolTip = badge.tip + "\n" + SidebarCell.onGitHub
         }
+    }
+
+    /// Whether the branch has more to say than its name: commits to pull or push, a run of git's, a fetch that fails,
+    /// a CI mark. Uncommitted changes are on the chat's row.
+    private func hasNews(_ info: BranchInfo) -> Bool {
+        (info.ahead ?? 0) > 0 || info.upstream != nil && (info.behind ?? 0) > 0 || syncing != nil
+            || fetchTrouble != nil || ci != nil
     }
 
     @objc private func folderMenu() {
@@ -292,12 +297,13 @@ final class WindowBar: NSView {
     /// you can do), and a dot while there are uncommitted changes. Orange stays for what waits for you.
     /// The sync arrows replace the branch glyph while a pull, push or fetch runs, and otherwise the CI's mark can go
     /// there (or after the counts). With no upstream, it shows only what publishing would push.
-    private func showBranch(_ info: BranchInfo) {
+    /// A branch whose name the title already says (`repeats`) isn't `named` again: only what it has to say shows.
+    private func showBranch(_ info: BranchInfo, named: Bool) {
         let ahead = info.ahead ?? 0, behind = info.upstream == nil ? 0 : info.behind ?? 0
         let font = NSFont.ui(TextSize.row)
         let name = event?.branchTitle ?? info.current ?? info.head ?? "HEAD"   // a folder of repositories: theirs
         let title = NSMutableAttributedString(
-            string: name,
+            string: named ? name : "",
             attributes: [.font: font, .foregroundColor: NSColor.labelColor])
         for (arrow, commits, color) in [("arrow.down", behind, NSColor.labelColor), ("arrow.up", ahead, .emphasis)]
         where commits > 0 {

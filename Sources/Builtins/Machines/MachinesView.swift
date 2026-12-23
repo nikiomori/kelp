@@ -15,8 +15,6 @@ struct MachinesView: View {
     @State private var watched: Watched?
     /// What + offers, read once rather than at every redraw, because it looks for an Android SDK and Xcode on disk.
     @State private var choices: [(title: String, image: String, missing: String?)] = []
-    /// The AppKit view behind the +, which its menu drops down from.
-    @State private var plusAnchor = NSView()
     /// Whether the block is folded to its heading: a view preference of this Mac.
     @AppStorage("machines.folded") private var folded = false
 
@@ -121,19 +119,16 @@ struct MachinesView: View {
     /// The +: its glyph's own bounds end on the trailing line, where a borderless menu's chrome kept it short by as
     /// much as the system draws. A click opens the menu of a new machine of each kind this Mac can run.
     private var add: some View {
-        Button(action: newMachineMenu) {
+        MenuButton(fill: newMachineMenu) {
             Image(systemName: "plus").font(.symbol(Metrics.iconSmall))
         }
         .buttonStyle(PointerButtonStyle(flush: true))
-        .background(MenuAnchor(view: plusAnchor))
         .help(String(localized: "New Machine"))
         .accessibilityLabel(String(localized: "New Machine"))
     }
 
-    /// Opens the + menu under the +, its leading edge on the +'s, as a pull-down menu drops. A kind the Mac lacks
-    /// something for is greyed out and says why.
-    private func newMachineMenu() {
-        let menu = NSMenu()
+    /// The + menu. A kind the Mac lacks something for is greyed out and says why.
+    private func newMachineMenu(_ menu: NSMenu) {
         menu.autoenablesItems = false
         for choice in choices {
             let item = menu.add(choice.title) { Machines.newMachine(app, choice.image) }
@@ -143,9 +138,6 @@ struct MachinesView: View {
         menu.addItem(.separator())
         menu.add(String(localized: "From a File…")) { Machines.machineFromFile(app) }.toolTip = String(
             localized: "macOS from a restore image (.ipsw), Linux from a cloud image’s raw disk")
-        let bounds = plusAnchor.bounds
-        menu.popUp(
-            positioning: nil, at: NSPoint(x: bounds.minX, y: plusAnchor.isFlipped ? bounds.maxY : 0), in: plusAnchor)
     }
 
     private func row(_ vmInfo: VMInfo) -> some View {
@@ -244,32 +236,25 @@ struct MachineControls: View {
     let app: AppModel, info: VMInfo
 
     var body: some View {
+        ForEach(Self.actions(app, info), id: \.title) { action in Button(action.title, action: action.act) }
+    }
+
+    /// What can be done with the machine as it is now, for its right-click menu and its page's ⋯.
+    static func actions(_ app: AppModel, _ info: VMInfo) -> [(title: String, act: @MainActor () -> Void)] {
         let name = info.machine.name
+        let start = (String(localized: "Start"), { @MainActor in Machines.control(app, machine: name, .start) })
+        let shutDown = (String(localized: "Shut Down"), { @MainActor in Machines.control(app, machine: name, .stop) })
         switch info.state {
         case .running, .paused:
-            Button(String(localized: "Sleep")) { Machines.control(app, machine: name, .sleep) }
-            Button(String(localized: "Shut Down")) { Machines.control(app, machine: name, .stop) }
-        case .starting:   // a machine starting can't be saved yet, because kelp-vm refuses a sleep until it's up
-            Button(String(localized: "Shut Down")) { Machines.control(app, machine: name, .stop) }
-        case .sleeping, .off:
-            Button(String(localized: "Start")) { Machines.control(app, machine: name, .start) }
-            if info.state == .sleeping {   // forgets the saved state, so the next start boots afresh
-                Button(String(localized: "Shut Down")) { Machines.control(app, machine: name, .stop) }
-            }
+            return [(String(localized: "Sleep"), { Machines.control(app, machine: name, .sleep) }), shutDown]
+        case .starting: return [shutDown]   // it can't be saved yet: kelp-vm refuses a sleep until it is up
+        case .sleeping: return [start, shutDown]   // forgets the saved state, so the next start boots afresh
+        case .off: return [start]
         case .error:
-            if info.notMade == true {
-                Button(String(localized: "Try Again")) { Machines.makeAgain(app, name) }
-            } else {   // the machine was made but its last start failed; its disk is whole, and a start tries again
-                Button(String(localized: "Start")) { Machines.control(app, machine: name, .start) }
-            }
-        case .creating: EmptyView()
+            // The machine was made but its last start failed: its disk is whole, and a start tries again.
+            guard info.notMade == true else { return [start] }
+            return [(String(localized: "Try Again"), { Machines.makeAgain(app, name) })]
+        case .creating: return []
         }
     }
-}
-
-/// Puts `view` behind a SwiftUI control, at its size, so an AppKit menu can drop down from the control's bounds.
-private struct MenuAnchor: NSViewRepresentable {
-    let view: NSView
-    func makeNSView(context: Context) -> NSView { view }
-    func updateNSView(_ nsView: NSView, context: Context) {}
 }

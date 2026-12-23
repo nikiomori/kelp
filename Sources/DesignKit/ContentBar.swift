@@ -1,11 +1,14 @@
 import SwiftUI
 
 /// `Bar.content` in SwiftUI: a tab's toolbar, 32 pt (scaled with the text size), with small controls, a little room
-/// between them, and a flexible space where the content puts a `Spacer`. The line under it is the tab's (`Divider()`).
+/// between them, and a flexible space where the content puts a `Spacer`.
 /// A page gives its name `.layoutPriority(1)`, so the grey facts beside it give way first.
 public struct ContentBar<Content: View>: View {
-    private let content: Content
-    public init(@ViewBuilder _ content: () -> Content) { self.content = content() }
+    private let content: Content, inset: CGFloat
+    /// `inset` is the page's own (`Metrics.pageInset`) where the bar's name stands over the page's titles.
+    public init(inset: CGFloat = Metrics.inset, @ViewBuilder _ content: () -> Content) {
+        (self.inset, self.content) = (inset, content())
+    }
 
     public var body: some View {
         // One line: a long name is cut at its end rather than wrapping into a bar of one row.
@@ -13,7 +16,7 @@ public struct ContentBar<Content: View>: View {
             .lineLimit(1)
             .controlSize(.small)
             .buttonStyle(BarButtonStyle())
-            .padding(.horizontal, Metrics.inset)
+            .padding(.horizontal, inset)
             .frame(height: TextSize.of(Metrics.contentBar))
     }
 }

@@ -3,44 +3,65 @@ import Core
 import DesignKit
 import KelpKit
 
-/// Review comments (a reviewer agent's or the user's) shown as findings to pick from. Each open comment has a box that
-/// says whether Send to Agent sends it to the agent; Space flips the box on the selected comment. "Fix This One" sends
-/// that comment alone, and "Dismiss" resolves it.
+/// Comments under their lines. The user's own is its words alone while a chat beside takes it into its field. A
+/// reviewer agent's findings are picked from: each open one has a box that says whether Send to Agent sends it; Space
+/// flips the box on the selected comment. "Fix This One" sends that comment alone, and "Dismiss" resolves it.
 extension DiffViewController {
+    /// Whether the comment waits in the field of a chat, so its card has no buttons to send it.
+    private func waits(_ comment: DiffComment) -> Bool { hasField && comment.author == nil && comment.state == .open }
+
+    /// A comment's words, with who left it, and what became of it once it isn't open.
+    private func words(_ comment: DiffComment) -> NSAttributedString {
+        let ink: [NSAttributedString.Key: Any] = [.font: NSFont.ui(TextSize.body), .foregroundColor: NSColor.labelColor]
+        let grey = ink.merging([.foregroundColor: NSColor.secondaryLabelColor]) { $1 }
+        let words = NSMutableAttributedString(string: comment.author.map { "\($0): " } ?? "", attributes: grey)
+        words.append(NSAttributedString(string: comment.text, attributes: ink))
+        if let word = Self.stateWord(comment.state) {
+            words.append(NSAttributedString(string: "  " + word, attributes: grey))
+        }
+        return words
+    }
+
+    /// The width a card's words wrap at.
+    private var cardWords: CGFloat {
+        max(Metrics.numberField, min(Metrics.commentCard, table.bounds.width - Self.codeIndent - Metrics.gapWide))
+            - 2 * Metrics.chatGap
+    }
+
+    func commentHeight(_ comment: DiffComment) -> CGFloat {
+        let tall = words(comment).boundingRect(
+            with: NSSize(width: cardWords - 2 * Metrics.lineGap, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading]
+        ).height.rounded(.up)
+        let buttons = comment.state == .open && !waits(comment) ? TextSize.of(Metrics.control) + Metrics.gap : 0
+        return tall + buttons + 2 * (Metrics.gapWide + Self.cardGap)
+    }
+
     func commentRow(_ diffComment: DiffComment) -> NSView {
-        let who = diffComment.author.map { "\($0): " } ?? ""
-        let text = NSTextField.label("\(who)\(diffComment.text)", font: .ui(TextSize.caption))
-        let bubble = NSImageView(image: .symbol("text.bubble", String(localized: "Comment")))
-        bubble.symbolConfiguration = .chrome(Metrics.iconSmall)
-        bubble.contentTintColor = .secondaryLabelColor
-        var views: [NSView] = [bubble, text]
-        if let word = Self.stateWord(diffComment.state) {   // a comment that was sent or resolved says so, in grey
-            views.append(NSTextField.label(word, font: .ui(TextSize.caption), color: .secondaryLabelColor))
-        }
-        if diffComment.state == .open {
-            let box = ClosureButton(title: "") { [weak self] in self?.flip(diffComment.id) }
-            box.setButtonType(.switch)
-            box.state = notes.skipped.contains(diffComment.id) ? .off : .on
-            box.toolTip = String(localized: "Send to Agent with the others")
-            views.insert(box, at: 0)
-            let actions: [(String, @MainActor () -> Void)] = [
-                (String(localized: "Fix This One"), { [weak self] in self?.send([diffComment.id]) }),
-                (
-                    String(localized: "Dismiss"),
-                    { [weak self] in self?.fileOp(CommentSetState(id: diffComment.id, state: "resolved")) }
-                )
-            ]
-            for (title, run) in actions {
-                views.append(TextButton(title) { run() })
+        let text = NSTextField(wrappingLabelWithString: "")
+        text.attributedStringValue = words(diffComment)
+        text.preferredMaxLayoutWidth = cardWords
+        text.setAccessibilityLabel(String(localized: "Comment") + ": " + text.stringValue)
+        guard diffComment.state == .open, !waits(diffComment) else { return card(text).row }
+        let box = ClosureButton(title: "") { [weak self] in self?.flip(diffComment.id) }
+        box.setButtonType(.switch)
+        box.state = notes.skipped.contains(diffComment.id) ? .off : .on
+        box.toolTip = String(localized: "Send to Agent with the others")
+        let gap = NSView()
+        gap.setContentHuggingPriority(.init(1), for: .horizontal)
+        let buttons = NSStackView(views: [
+            box, gap, TextButton(String(localized: "Fix This One")) { [weak self] in self?.send([diffComment.id]) },
+            TextButton(String(localized: "Dismiss")) { [weak self] in
+                self?.fileOp(CommentSetState(id: diffComment.id, state: "resolved"))
             }
-            views.insert(NSView(), at: 3)   // the room goes between the text and its buttons
-            views[3].setContentHuggingPriority(.init(1), for: .horizontal)
-        }
-        let row = FillStack(views: views)
-        row.spacing = Metrics.gap
-        row.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.gap, bottom: 0, right: Metrics.gapWide)
-        row.fill = .fillRest
-        return row
+        ])
+        buttons.spacing = Metrics.gap
+        let content = NSStackView(views: [text, buttons])
+        content.orientation = .vertical
+        content.alignment = .leading
+        content.spacing = Metrics.gap
+        buttons.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
+        return card(content).row
     }
 
     /// What a comment's row says of a comment that is no longer open: "sent" or "resolved".
@@ -69,8 +90,10 @@ extension DiffViewController {
         }
     }
 
-    /// The ids of the open comments that are still ticked.
-    var picked: [String] { notes.saved.filter { $0.state == .open && !notes.skipped.contains($0.id) }.map(\.id) }
+    /// The ids of the open comments that are still ticked, without those a chat's field holds.
+    var picked: [String] {
+        notes.saved.filter { $0.state == .open && !notes.skipped.contains($0.id) && !waits($0) }.map(\.id)
+    }
 
     @objc func sendComments() { send(picked) }
 

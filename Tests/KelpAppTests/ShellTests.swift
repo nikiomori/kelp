@@ -160,7 +160,9 @@ private func contrast(_ a: String, _ b: String) -> Double {
     let nord = try #require(Theme.popular.first { $0.id == "nord" }), kelp = try #require(ThemeManager.builtin.first)
     #expect(ThemeManager.windowLook(nil, terminalOpacity: 1, forced: nil) == WindowLook())   // Ghostty's: the system's window
     #expect(ThemeManager.windowLook(nil, terminalOpacity: 0.6, forced: 0.6).card == .clear)
-    #expect(ThemeManager.windowLook(kelp, terminalOpacity: 1, forced: nil) == WindowLook())
+    // Kelp's own: solid sheets on macOS's glass, which only a surface of a theme's own would cover.
+    let sheets = ThemeManager.windowLook(kelp, terminalOpacity: 1, forced: nil)
+    #expect(sheets.card == NSColor(hex: "#ffffff") && sheets.surface == nil && !sheets.solid && !sheets.seeThrough)
     let own = ThemeManager.windowLook(nord, terminalOpacity: 1, forced: nil)
     #expect(own.card == NSColor(hex: "#2e3440") && own.solid && !own.seeThrough)
     // Settings › Terminal opacity opens up any theme: the card goes clear, the desktop comes through the surface.

@@ -45,14 +45,22 @@ public enum Metrics {
     public static let searchField: CGFloat = 190   // a filter field given a width of its own (a page's bar)
     public static let numberField: CGFloat = 56   // a number's field beside its stepper
     public static let settingField: CGFloat = 240   // a text setting's field, on every Settings page
+    // A chat: its words' and its field's sides and the field's foot, the space between two turns, and the
+    // send button.
+    public static let chatInset: CGFloat = 28
+    public static let chatGap: CGFloat = 14
+    public static let sendButton: CGFloat = 28
+    public static let readingGap: CGFloat = 5   // between lines of `TextSize.reading`, 22 pt a line
+    public static let commentCard: CGFloat = 500   // the widest a comment's card under a line of a diff grows
+    public static let diffNumber: CGFloat = 52   // a diff's column of line numbers
     public static let menuDrop: CGFloat = 4   // how far under its button a menu opens (`popUpMenuBelow`)
 
     // Radii
     public static let radiusXS: CGFloat = 4   // chips, swatches
     public static let radiusSM: CGFloat = 6   // a row's selection and an icon button's hover
-    public static let radiusMD: CGFloat = 8   // small controls floating in a tab (find bar)
+    public static let radiusMD: CGFloat = 8   // small controls floating in a tab (find bar), a chat's messages
     public static let radiusLG: CGFloat = 10   // the editor card, a banner, overlays inside a pane
-    public static let radiusXL: CGFloat = 12   // floating panels (switcher, slide-out panel)
+    public static let radiusXL: CGFloat = 12   // floating panels (switcher, slide-out panel), a chat's field
 
     // Controls
     public static let control: CGFloat = 22   // a control's height: an icon button, a text button, a segment, a chip
@@ -95,6 +103,7 @@ public enum Metrics {
     public static let unlit: CGFloat = 0.25   // off the pointer's path in a drawn map; a lapsed pairing code
     public static let stroke: CGFloat = 1.4   // a drawn ring or curve: a map's nodes, a list's lanes
     public static let hairline: CGFloat = 1   // the thinnest drawn line: hatching
+    public static let sheetEdge: CGFloat = 0.5   // the line round a chat's field, a pixel on a Retina screen
     public static let underline: CGFloat = 1.5   // the line under what is chosen: a tab, a page's name in a bar
     public static let strokeBold: CGFloat = 2   // a drawn line that stands out: a lit path, a selection ring
     public static let markRadius: CGFloat = 2   // the corners of a small drawn square: an edited file's mark

@@ -182,6 +182,7 @@ final class CardModel {
                             && app.workbench.layouts[$0.id].allTabs.isEmpty
                     }
                 }
+                ?? app.groupAlone(session).flatMap { app.gitFolder(workspace: $0.id) }
                 ?? (session.branchFolder.map { folder in app.worktrees.contains { $0.path == folder } } == false
                     ? app.gitPlace(session.branchKey) : nil)
             folder = own?.id

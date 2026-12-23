@@ -3,8 +3,8 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// What the agent asks, at the end of the conversation: a permission with Deny, This Session and Allow, a question with
-/// its answers, or a word that only the terminal can answer it.
+/// What the agent asks, at the top of the field it is answered in: a permission with Deny, This Session and Allow, a
+/// question with its answers, or a word that only the terminal can answer it.
 struct AskCard: View {
     let model: ChatModel, session: Session, kind: StripCardKind
 
@@ -14,7 +14,7 @@ struct AskCard: View {
             case .permission: permission
             case .choices(let labels):
                 title(session.summary)
-                VStack(spacing: Metrics.lineGap) {
+                VStack(spacing: 0) {
                     ForEach(Array(labels.enumerated()), id: \.offset) { index, label in
                         AnswerRow(
                             number: index + 1, label: label, note: note(index, of: labels),
@@ -27,22 +27,14 @@ struct AskCard: View {
                 if let sheet = model.sheet { QuestionsCard(model: model, sheet: sheet) }
             case .look, .reply:
                 title(session.summary.isEmpty ? String(localized: "Needs your input") : session.summary)
-                HStack {
-                    Spacer(minLength: 0)
-                    Button(String(localized: "Show Terminal")) { model.showTerminal() }
-                }
+                Button(String(localized: "Show Terminal")) { model.showTerminal() }
+                    .frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, Metrics.inset)
             }
         }
-        .padding(Metrics.inset)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusLG, style: .continuous))
     }
 
-    private func title(_ text: String) -> some View {
-        Text(verbatim: text).font(.ui(TextSize.body, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
-            .textSelection(.enabled)
-    }
+    private func title(_ text: String) -> some View { AskTitle(text: text) }
 
     private func note(_ index: Int, of labels: [String]) -> String {
         guard let notes = session.choiceNotes, notes.count == labels.count else { return "" }
@@ -54,18 +46,18 @@ struct AskCard: View {
         title(asked.title)
         if let detail = asked.detail {
             Text(verbatim: detail).font(.uiMono(TextSize.row)).textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
+                .fixedSize(horizontal: false, vertical: true).padding(.horizontal, Metrics.inset)
         }
         if let kept = session.allowsForSession {
             Text("This Session allows \(kept) until this chat ends.").font(.ui(TextSize.caption))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondary).padding(.horizontal, Metrics.inset)
         }
         // In a narrow pane the buttons stand one under another, so no word is cut.
         ViewThatFits(in: .horizontal) {
             HStack(spacing: Metrics.gapWide) { buttons }
             VStack(alignment: .trailing, spacing: Metrics.gap) { buttons }
         }
-        .frame(maxWidth: .infinity, alignment: .trailing)
+        .frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, Metrics.inset)
     }
 
     @ViewBuilder private var buttons: some View {
@@ -80,7 +72,22 @@ struct AskCard: View {
     }
 }
 
-/// One answer: its number, which is its key, its words, and what it means. With `ticked`, a box shows whether it is one
+/// What is asked, with the orange dot of a chat that waits for you.
+struct AskTitle: View {
+    let text: String
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
+            Circle().fill(Color(nsColor: .needsYou)).frame(width: Metrics.dotState, height: Metrics.dotState)
+                .alignmentGuide(.firstTextBaseline) { $0[.bottom] + Metrics.hairline }.accessibilityHidden(true)
+            Text(verbatim: text).font(.ui(TextSize.heading, weight: .semibold))
+                .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+        }
+        .padding(.horizontal, Metrics.inset)
+    }
+}
+
+/// One answer: its number, which is its key, its words, and what it means. An answer the agent marks "(Recommended)"
+/// says so at the row's end. With `ticked`, a box shows whether it is one
 /// of several picked.
 struct AnswerRow: View {
     let number: Int, label: String, note: String, chosen: Bool
@@ -88,7 +95,15 @@ struct AnswerRow: View {
     let pick: () -> Void
     @State private var hovering = false
 
+    /// `label` without the agent's "(Recommended)", and whether it had one.
+    static func split(_ label: String) -> (words: String, recommended: Bool) {
+        guard let mark = label.range(of: #"\s*\(recommended\)\s*$"#, options: [.regularExpression, .caseInsensitive])
+        else { return (label, false) }
+        return (String(label[..<mark.lowerBound]), true)
+    }
+
     var body: some View {
+        let (words, recommended) = Self.split(label)
         Button(action: pick) {
             HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
                 Group {
@@ -99,19 +114,29 @@ struct AnswerRow: View {
                         Text(verbatim: "\(number)").monospacedDigit().foregroundStyle(.secondary)
                     }
                 }
-                .frame(minWidth: Metrics.mark, alignment: .leading)
+                .frame(minWidth: Metrics.iconMenu, alignment: .leading)
                 VStack(alignment: .leading, spacing: Metrics.lineGap) {
-                    Text(verbatim: label).font(.ui(TextSize.body))
+                    HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
+                        Text(verbatim: words)
+                        Spacer(minLength: 0)
+                        if recommended {
+                            Text("Recommended").font(.ui(TextSize.row)).foregroundStyle(.secondary).fixedSize()
+                        }
+                    }
                     if !note.isEmpty {
-                        Text(verbatim: note).font(.ui(TextSize.row)).foregroundStyle(.secondary)
+                        Text(verbatim: note).font(.ui(TextSize.body)).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                Spacer(minLength: 0)
             }
-            .font(.ui(TextSize.body))
-            .padding(.horizontal, Metrics.gapWide).padding(.vertical, Metrics.gap)
-            .rowPlate(hovered: hovering, selected: chosen)
+            .font(.ui(TextSize.reading))
+            .padding(.horizontal, Metrics.inset).padding(.vertical, Metrics.gapWide)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                Color(nsColor: chosen ? .fillSelected : hovering ? .fillHover : .clear),
+                in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous)
+            )
+            .animation(.hover(hovering), value: hovering)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

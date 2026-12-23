@@ -46,8 +46,23 @@ extension NSTableView {
 }
 
 /// A data table's row whose choice is drawn in the quiet grey whether or not the table has the keys, for cells that are
-/// SwiftUI's, whose words don't turn white on the accent as a text field's do. It draws no hover.
+/// SwiftUI's, whose words don't turn white on the accent as a text field's do. It draws no hover. Every other row
+/// (`striped`) rests on a control's grey: the system's stripes are near black on a dark page.
 public final class QuietRow: NSTableRowView {
+    private let striped: Bool
+    public init(striped: Bool) {
+        self.striped = striped
+        super.init(frame: .zero)
+    }
+    public required init?(coder: NSCoder) { fatalError("not from a nib") }
+    /// The inset style's margin at a row's sides, where its selection ends too.
+    private static let margin: CGFloat = 10
+    override public func drawBackground(in dirtyRect: NSRect) {
+        guard striped, !isSelected else { return }
+        NSColor.fillRest.setFill()
+        let plate = bounds.insetBy(dx: Self.margin, dy: 0)
+        NSBezierPath(roundedRect: plate, xRadius: Metrics.radiusSM, yRadius: Metrics.radiusSM).fill()
+    }
     override public var isEmphasized: Bool {
         get { false }
         set {}

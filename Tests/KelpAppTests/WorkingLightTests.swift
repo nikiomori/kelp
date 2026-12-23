@@ -109,6 +109,38 @@ extension OneAtATime {
         }
     }
 
+    /// The name is read wherever the light is, and the light is seen: between the lights the letters stand out from the
+    /// ground by 4:1 at least, and in a light's middle by three times more, or less, than that. A name follows its
+    /// ground when that changes.
+    @Test(arguments: [false, true]) func aWorkingNameIsReadAndItsLightSeen(quiet: Bool) throws {
+        Motion.pinned = false
+        defer { Motion.pinned = nil }
+        let (field, lights) = try #require(lit("Sidebar status column"))
+        let mask = try #require(field.layer?.mask)
+        // What shows of the letters between the lights and in a light's middle: the light lies over the rest.
+        let shown = { () throws -> (rest: CGFloat, light: CGFloat) in
+            let under = mask.backgroundColor?.alpha ?? 0, colors = try #require(lights.colors as? [CGColor])
+            let over = { (stop: Int) in
+                let ink = colors[stop].alpha * CGFloat(lights.opacity)
+                return ink + under * (1 - ink)
+            }
+            return (over(3), over(0))
+        }
+        // `letters` and `ground` are greys, 0…1.
+        let contrast = { (ink: CGFloat, letters: CGFloat, ground: CGFloat) -> CGFloat in
+            let light = [letters * ink + ground * (1 - ink), ground].map { pow(($0 + 0.055) / 1.055, 2.4) + 0.05 }
+            return light.max()! / light.min()!
+        }
+        for (look, letters, ground) in [(NSAppearance.Name.darkAqua, 1.0, 0.12), (.aqua, 0, 0.92)] {
+            field.appearance = NSAppearance(named: look)
+            field.shimmer(true, quiet: quiet)
+            let ink = try shown()
+            let rest = contrast(ink.rest, letters, ground), light = contrast(ink.light, letters, ground)
+            #expect(rest >= 4, "\(look.rawValue)")
+            #expect(max(rest, light) / min(rest, light) >= (quiet ? 1.8 : 3), "\(look.rawValue)")
+        }
+    }
+
     /// When the name is cut shorter (a narrower sidebar), the light fits the words that show.
     @Test func theLightFollowsTheNameWhenItIsCutShorter() throws {
         Motion.pinned = false
@@ -164,6 +196,6 @@ extension OneAtATime {
         #expect(abs(lights.bounds.width - 2 * (span.upperBound - span.lowerBound)) < 0.01)
         #expect(tab.title.layer?.mask?.frame == tab.title.layer?.bounds)
         let under = try #require(tab.line.path?.boundingBoxOfPath)
-        #expect(tab.lineShown == .dotted && abs(under.width - (span.upperBound - span.lowerBound - 4)) < 0.01)
+        #expect(tab.lineShown == .dotted && abs(under.width - (span.upperBound - span.lowerBound)) < 0.01)
     }
 }

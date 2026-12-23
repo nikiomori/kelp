@@ -56,6 +56,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     let inspectorToggle = NSButton.titlebar(
         "sidebar.right", String(localized: "Inspector"), tip: String(localized: "Show or hide the inspector"))
 
+    /// The title stays set, because the Window menu, Mission Control and VoiceOver read it.
+    private static func hideTitle(of window: NSWindow) {
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.titlebarSeparatorStyle = .none
+    }
+
     init(app: AppModel) {
         let created = TitleBarWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900),
@@ -73,10 +80,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         surface = DropRoot(app: app)
         super.init(window: created)
         app.workbench.window = self   // whatever acts on the window reaches it through the workbench
-        // The title stays set, because the Window menu, Mission Control and VoiceOver read it.
-        created.titlebarAppearsTransparent = true
-        created.titleVisibility = .hidden
-        created.titlebarSeparatorStyle = .none
+        Self.hideTitle(of: created)
         left.item.minimumThickness = 220
         left.item.maximumThickness = 400
         let content = NSSplitViewItem(viewController: editors)
@@ -95,7 +99,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         // at the window's edge while the sidebar is away, would stand on the traffic lights of a sidebar sliding in,
         // which covers it as Dia's does. The update pill stands there too, so it goes under as well.
         let parts = [
-            bar, sidebarToggle, updatePill, left.floater, inspectorToggle, right.floater, left.edge, right.edge
+            bar, sidebarToggle, bar.nav, updatePill, left.floater, inspectorToggle, right.floater, left.edge, right.edge
         ]
         for part in parts {
             part.translatesAutoresizingMaskIntoConstraints = false
@@ -122,17 +126,18 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             bar.leadingAnchor.constraint(equalTo: editors.view.leadingAnchor),
             bar.trailingAnchor.constraint(equalTo: editors.view.trailingAnchor),
             // The bar is as tall as the title bar, so the traffic lights and the toggles share a centre line. The
-            // sidebar's toggle is in the sidebar's top right corner, or after the traffic lights while the sidebar is
-            // away.
+            // sidebar's toggle is over the sidebar's end with Back and Forward after it, or after the traffic lights
+            // while the sidebar is away.
             floor,
-            sidebarToggle.trailingAnchor.constraint(equalTo: editors.view.leadingAnchor, constant: -8).withPriority(
+            sidebarToggle.trailingAnchor.constraint(equalTo: bar.nav.leadingAnchor, constant: -Metrics.iconGap),
+            bar.nav.trailingAnchor.constraint(equalTo: editors.view.leadingAnchor, constant: -Card.gap).withPriority(
                 600),
+            bar.nav.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
             sidebarToggle.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
             pillFloor,
             updatePill.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
-            // The workspace's name starts over the editor area, or after the sidebar's toggle while the sidebar is
-            // away.
-            bar.context.leadingAnchor.constraint(greaterThanOrEqualTo: sidebarToggle.trailingAnchor, constant: 12),
+            // The workspace's name starts over the editor area, or after Forward while the sidebar is away.
+            bar.context.leadingAnchor.constraint(greaterThanOrEqualTo: bar.nav.trailingAnchor, constant: 12),
             bar.context.leadingAnchor.constraint(equalTo: editors.view.leadingAnchor, constant: 12).withPriority(700),
             // With the projects bar on, who needs you rides in the sidebar's part of the title bar: after the traffic
             // lights, which ride on the sidebar too, and a gap short of its toggle. It goes with the sidebar when the

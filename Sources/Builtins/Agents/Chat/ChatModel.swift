@@ -131,13 +131,14 @@ final class ChatModel {
     /// answer of the user's own: they say no to a permission, or close the question, and the words come next.
     func send(_ text: String) async -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return false }
+        guard !text.isEmpty || !comments.isEmpty else { return false }
         let command = text.hasPrefix("/") && !text.contains("\n")
         if sheet != nil, !command {
             sheet?.say(text)
             nextQuestion()
             return true
         }
+        if !comments.isEmpty, !command { return await sendWithComments(text) }
         if holdsMessages, !command { return await app.call(SessionNext(id: id, add: text)) != nil }
         return await deliver(text, command: command)
     }

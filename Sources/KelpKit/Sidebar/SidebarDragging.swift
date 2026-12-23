@@ -98,12 +98,15 @@ extension SidebarController {
         _ outlineView: NSOutlineView, validateDrop info: NSDraggingInfo, proposedItem item: Any?,
         proposedChildIndex index: Int
     ) -> NSDragOperation {
-        if info.draggingPasteboard.types?.contains(Self.rowType) == true {
+        let types = info.draggingPasteboard.types ?? []
+        let joins = types.contains(Self.chatType) && (!types.contains(Self.rowType) || inMiddle(info))
+        if types.contains(Self.rowType), !joins || chatDrop(info) == nil {
+            lightGroups(over: nil)
             guard let drop = move(info) else { return [] }
             outlineView.setDropItem(drop.parent, dropChildIndex: drop.index)
             return .move
         }
-        if info.draggingPasteboard.types?.contains(Self.chatType) == true {
+        if types.contains(Self.chatType) {
             let drop = chatDrop(info)
             lightGroups(over: drop?.group)
             guard let drop, let node = workspaceNode(drop.group) else { return [] }
@@ -125,7 +128,7 @@ extension SidebarController {
     func outlineView(_ outlineView: NSOutlineView, acceptDrop info: NSDraggingInfo, item: Any?, childIndex index: Int)
         -> Bool
     {
-        if let drop = move(info) {
+        if index != NSOutlineViewDropOnItemIndex, let drop = move(info) {
             var rows = drop.parent?.children ?? roots
             guard let from = rows.firstIndex(of: drop.node) else { return false }
             rows.insert(drop.node, at: drop.index)

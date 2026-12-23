@@ -127,7 +127,7 @@ extension UsageReportView {
 /// Shows what kind of token the cost went on. Reading the cache is most of a long chat's bill, and writing the cache
 /// is much of the rest.
 struct CostSplit: View {
-    private static let costNarrowest: CGFloat = 240, costWidest: CGFloat = 380   // where the cost goes, and its key
+    private static let costNarrowest: CGFloat = 240   // where the cost goes, and its key
     let costs: UsageAgents.Costs
 
     var body: some View {
@@ -151,7 +151,7 @@ struct CostSplit: View {
             .foregroundStyle(.secondary)
         }
         .font(.ui(TextSize.caption))
-        .frame(minWidth: Self.costNarrowest, maxWidth: Self.costWidest, alignment: .leading)
+        .frame(minWidth: Self.costNarrowest, maxWidth: .infinity, alignment: .leading)
     }
 
     static func parts(_ costs: UsageAgents.Costs) -> [(name: String, cost: Double, color: Color)] {

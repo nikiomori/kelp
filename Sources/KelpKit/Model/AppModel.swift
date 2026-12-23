@@ -62,6 +62,7 @@ package final class AppModel {
     @ObservationIgnored private(set) package lazy var extensions = ExtensionRegistry(app: self)
     @ObservationIgnored private(set) lazy var gitState = GitFolders(app: self)
     @ObservationIgnored private(set) package lazy var uiState = UIState(app: self)
+    @ObservationIgnored package let reviewComments = ReviewComments()
     /// The rest of what the app is made of, each made when first used.
     @ObservationIgnored private(set) package lazy var themes = ThemeManager(app: self)
     @ObservationIgnored private(set) package lazy var availability = AgentAvailability(app: self)
@@ -645,6 +646,21 @@ package final class AppModel {
         return agents.filter { $0.shownStatus == top }.max {
             ($0.statusAt ?? $0.createdAt) < ($1.statusAt ?? $1.createdAt)
         }
+    }
+
+    /// Returns the only chat of a workspace, which its sidebar row is (`SidebarTree`), nil when it has none or several.
+    /// A child of an agent there has no row, and a parked chat's is under Parked.
+    package func onlyChat(in worktreeId: String) -> Session? {
+        let chats = liveChats(in: worktreeId).filter { !arrangement.isParked($0.id) }, ids = Set(chats.map(\.id))
+        let rows = chats.filter { chat in chat.parent.map { !ids.contains($0) } ?? true }
+        return rows.count == 1 ? rows[0] : nil
+    }
+
+    /// Returns the group `session` is alone in; nil for a project's own screen, which the project's row stands for.
+    func groupAlone(_ session: Session) -> Worktree? {
+        guard let group = worktree(session.worktreeId), groupName(group) != nil, onlyChat(in: group.id) == session
+        else { return nil }
+        return group
     }
 
     /// Returns a group's name, or nil for a project's own screen, which goes by the project's name.

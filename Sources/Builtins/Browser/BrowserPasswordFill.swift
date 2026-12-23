@@ -51,11 +51,14 @@ extension BrowserTab {
             if logins.count == 1 {
                 login = first
             } else {
-                let choices = NSMenu()
-                var picked: BrowserPasswords.Login?
-                for entry in logins { choices.add(entry.username) { picked = entry } }
-                sender.popUpMenuBelow(choices)
-                guard let picked else { return }
+                let picked: BrowserPasswords.Login? = await withCheckedContinuation { done in
+                    let choices = NSMenu()
+                    var picked: BrowserPasswords.Login?
+                    for entry in logins { choices.add(entry.username) { picked = entry } }
+                    sender.popUpMenuBelow(choices) { done.resume(returning: picked) }
+                }
+                // The page may have gone elsewhere while the menu was open.
+                guard let picked, passwordFillTarget == target else { return }
                 login = picked
             }
             await fill(login, at: target)

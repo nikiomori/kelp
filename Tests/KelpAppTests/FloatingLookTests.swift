@@ -4,6 +4,27 @@ import Testing
 @testable import DesignKit
 @testable import KelpKit
 
+/// A card in a window of its own is glass where the theme's window is, under a veil that keeps its text readable; in a
+/// theme with a ground of its own, and in a view (where this material would show the desktop), it is solid.
+@MainActor @Test(arguments: [(true, true, true), (false, true, false), (true, false, false)])
+func aCardIsGlassWhereItsWindowIs(theme: Bool, ownWindow: Bool, glass: Bool) throws {
+    NSColor.setCardGround(.black, glass: theme)
+    defer { NSColor.setCardGround(nil) }
+    let ground = CardGround(glass: ownWindow)
+    ground.updateLayer()
+    let material = ground.subviews.first { $0 is NSVisualEffectView && !$0.isHidden }
+    #expect((material != nil) == glass && (ground.layer?.backgroundColor == nil) == glass)
+    if let material {
+        #expect(try #require(material.subviews.first).layer?.backgroundColor?.alpha == NSColor.glassVeil)
+    }
+    // Another content takes the first one's place, over the same glass.
+    let first = NSView(), second = NSView()
+    ground.hold(first)
+    ground.hold(second)
+    #expect(first.superview == nil && ground.subviews.last === second)
+    #expect(ground.subviews.count == (ownWindow ? 2 : 1))
+}
+
 /// A hiding sidebar that slides in over the editor has the material it has docked, in a theme of macOS's own material
 /// too: no glass, so it is one sidebar, docked or not.
 @MainActor @Test func aSlidingSidebarHasItsDockedMaterial() {

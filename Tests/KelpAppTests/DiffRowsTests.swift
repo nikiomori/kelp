@@ -64,9 +64,34 @@ private let sample = FileDiff(
     }
 }
 
+/// One-file mode has no band, so its one hunk's row is there, with the buttons the band would have.
 @Test func oneFileModeHidesTheFileRow() {
     let withFile = DiffRows.reviewRows([sample], comments: [], sideBySide: true, hideFileRows: false)
     let without = DiffRows.reviewRows([sample], comments: [], sideBySide: true, hideFileRows: true)
-    #expect(withFile.count == without.count + 1)
+    func hunks(_ rows: [ReviewRow]) -> Int { rows.count { if case .diff(.hunk) = $0 { true } else { false } } }
+    #expect(hunks(withFile) == 0 && hunks(without) == 1 && withFile.count == without.count)
     #expect(!without.contains { if case .diff(.file) = $0 { true } else { false } })
+}
+
+/// A file's only hunk has no row of its own, since its Stage is on the file's band; several have one each. A folded
+/// file keeps its band and loses the rest, up to the next file's.
+@Test func aFoldedFileKeepsItsBand() {
+    func file(_ path: String, hunks: Int) -> FileDiff {
+        FileDiff(
+            path: path, header: "",
+            hunks: (0..<hunks).map {
+                Hunk(
+                    header: "@@ \($0) @@", oldStart: $0 * 20 + 1, newStart: $0 * 20 + 1,
+                    lines: [line(.add, "x", n: $0 * 20 + 1)])
+            }, binary: false)
+    }
+    let rows = DiffRows.reviewRows(
+        [file("a", hunks: 1), file("b", hunks: 2)], comments: [], sideBySide: false, hideFileRows: false)
+    #expect(rows.count { if case .diff(.hunk) = $0 { true } else { false } } == 2)
+    func bands(_ rows: [ReviewRow]) -> [String] {
+        rows.compactMap { if case .diff(.file(let path, _, _)) = $0 { path } else { nil } }
+    }
+    let folded = DiffRows.folding(rows) { $0 == "b" }
+    #expect(bands(folded) == ["a", "b"] && folded.last == rows.first { bands([$0]) == ["b"] })
+    #expect(folded.count == 3)   // a's band and line, b's band
 }

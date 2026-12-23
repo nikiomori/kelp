@@ -49,7 +49,8 @@ extension DiffViewController {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         if menu === reviewPop.menu { return reviewItems(menu) }
-        if menu === files.menu { fileMenu(menu, row: files.clickedRow) } else { lineMenu(menu, row: table.clickedRow) }
+        if menu === filesPop.menu { return fileItems(menu) }
+        lineMenu(menu, row: table.clickedRow)
     }
 
     /// Offers Stage or Unstage, depending on how the file stands. A commit's or a turn's diff has nothing to stage.
@@ -83,11 +84,14 @@ extension DiffViewController {
         }
     }
 
-    /// The menu of a row: a comment's next state, or what can be done with a line of the diff. The other rows have no
-    /// menu.
+    /// The menu of a row: a comment's next state, or what can be done with a file or a line of the diff. The other rows
+    /// have no menu.
     func lineMenu(_ menu: NSMenu, row: Int) {
         menu.removeAllItems()
         guard rows.indices.contains(row) else { return }
+        if case .diff(.file(let path, _, _)) = rows[row], let file = diffs.firstIndex(where: { $0.path == path }) {
+            return fileMenu(menu, row: file)
+        }
         if let (path, line) = shownLine(row) { return lineItems(menu, row, path, line) }
         if let (path, _, _) = wholeRow(row) {
             menu.add(String(localized: "Add Comment…")) { [weak self] in self?.openDraft(at: row) }

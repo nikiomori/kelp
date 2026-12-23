@@ -273,3 +273,44 @@ func aListsScrollRechecksTheRowsInIt(inList: Bool, scrolls: Int, heard: Int) {
     #expect((watch != nil) == inList)
     #expect(count.calls == heard)
 }
+
+/// A menu's title in a bar greys in on a plate as tall as the buttons' beside it, not as its words.
+@MainActor @Test func aMenuInABarIsAsTallAsTheButtonsBesideIt() {
+    let menu = PointerPopUpButton()
+    menu.addItem(withTitle: "Uncommitted")
+    #expect(menu.fittingSize.height == TextButton("Stage").fittingSize.height)
+}
+
+/// The chosen row of a list that floats keeps its words' own colours, wherever the keyboard is; an inspector's list
+/// takes the system's accent.
+@MainActor @Test(arguments: [(NSColor.fillSelected, false), (nil, true)] as [(NSColor?, Bool)])
+func aFloatingListsChoiceIsGrey(selection: NSColor?, emphasized: Bool) {
+    let row = ListRowView(selection: selection)
+    row.isEmphasized = true
+    #expect(row.isEmphasized == emphasized)
+}
+
+/// The plate of a section's row is centred on its title, which stands low in the row; a plain row's fills the row.
+@MainActor @Test func aSectionsPlateIsCentredOnItsTitle() throws {
+    let row = ListRowView(), cell = NSView(), heading = SectionHeading("Graph", open: true)
+    row.frame = NSRect(x: 0, y: 0, width: 240, height: Metrics.rowSection)
+    #expect(row.pill == row.bounds.insetBy(dx: Metrics.rowPlateInset, dy: 1))
+    cell.frame = row.bounds
+    row.addSubview(cell)
+    cell.pin(heading)
+    row.layoutSubtreeIfNeeded()
+    let title = try #require(heading.allSubviews(of: NSTextField.self).first { $0.stringValue == "Graph" })
+    #expect(abs(row.convert(title.bounds, from: title).midY - row.pill.midY) <= 0.5, "\(row.pill)")
+    #expect(abs(row.pill.height - TextSize.of(Metrics.control)) <= 1)
+}
+
+/// A filter field rests on a control's grey, lighter than a dark panel, not on the system's near black.
+@MainActor @Test func aFilterFieldIsNoDarkerThanItsPanel() throws {
+    let field = NSSearchField.filter(placeholder: "Find")
+    field.appearance = NSAppearance(named: .darkAqua)
+    field.frame = NSRect(x: 0, y: 0, width: 190, height: 22)
+    let rep = try #require(field.bitmapImageRepForCachingDisplay(in: field.bounds))
+    field.cacheDisplay(in: field.bounds, to: rep)
+    let ground = try #require(rep.colorAt(x: rep.pixelsWide * 3 / 4, y: rep.pixelsHigh / 2)?.usingColorSpace(.sRGB))
+    #expect(ground.redComponent > 0.9 && abs(ground.alphaComponent - 0.05) < 0.02, "\(ground)")
+}

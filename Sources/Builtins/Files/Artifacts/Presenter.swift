@@ -251,7 +251,7 @@ extension MarkdownTab {
                         + "leave slide \(n) as it is."
                 )
             }
-            menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+            menu.popUpAtPointer()
         case "keepSlide":
             guard let line = (body["line"] as? NSNumber)?.intValue,
                 let next = SlideVariants.keep(editor.text, line: line)

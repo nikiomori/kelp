@@ -116,7 +116,7 @@ extension AppOfItsOwn {
         vc.table.layoutSubtreeIfNeeded()
         try press("Show Lines")
         #expect(try await waitFor { row(.bar(lines: true)) != nil })
-        #expect(vc.rows.contains { if case .diff(.hunk) = $0 { true } else { false } })
+        #expect(vc.rows.indices.contains { vc.shownLine($0) != nil })
         await vc.load()   // an agent at work: what was chosen stays
         #expect(row(.bar(lines: true)) != nil)
         vc.table.layoutSubtreeIfNeeded()

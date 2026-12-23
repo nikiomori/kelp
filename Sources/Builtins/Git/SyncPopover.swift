@@ -75,7 +75,7 @@ final class SyncPopover: NSViewController {
     // MARK: layout
 
     override func loadView() {
-        name.padding = 4
+        name.padding = Self.bleed - Metrics.lineGap   // the cell draws its words 2 pt in
         name.imagePosition = .imageTrailing
         name.lineBreakMode = .byTruncatingMiddle
         name.setContentCompressionResistancePriority(.init(250), for: .horizontal)
@@ -173,6 +173,8 @@ final class SyncPopover: NSViewController {
         {
             part.widthAnchor.constraint(equalToConstant: Self.width).isActive = true
         }
+        // Said outright: the stack's own insets give way, and its words came 8 pt from the edge.
+        root.widthAnchor.constraint(equalToConstant: Self.width + 2 * Metrics.inset).isActive = true
         for part in [head, footer] as [NSView] {
             part.widthAnchor.constraint(equalToConstant: Self.width + 2 * Self.bleed).isActive = true
         }

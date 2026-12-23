@@ -3,7 +3,7 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// One turn of a chat: a prompt on its band, a run of tools as one line, or the agent's words.
+/// One turn of a chat: a prompt on its block, a run of tools as one line, or the agent's words.
 struct TurnView: View, Equatable {
     let turn: ChatModel.Turn, model: ChatModel, code: NSColor
     /// What opens the page the agent works on now, when this is the turn it does so in.
@@ -44,22 +44,38 @@ struct TurnView: View, Equatable {
     }
 }
 
+/// The user's own message, on a block as wide as the column.
 struct PromptBand: View {
     let text: String
     var pictures: [ChatPicture] = [], needle = ""
     let model: ChatModel
     var body: some View {
+        let (words, comments) = Self.split(text)
         VStack(alignment: .leading, spacing: Metrics.gap) {
             if !pictures.isEmpty { ChatPictures(pictures: pictures, model: model) }
-            if !text.isEmpty {
-                Text(ChatWords.marked(AttributedString(text), needle)).font(.ui(TextSize.body, weight: .medium))
+            if !words.isEmpty {
+                Text(ChatWords.marked(AttributedString(words), needle)).font(.ui(TextSize.reading))
+                    .lineSpacing(Metrics.readingGap)
                     .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             }
+            if let comments {
+                Label(String(localized: "With comments on the changes"), systemImage: "text.bubble")
+                    .font(.ui(TextSize.row)).foregroundStyle(.secondary).help(comments)
+            }
         }
-        .padding(.horizontal, Metrics.inset).padding(.vertical, Metrics.gapWide)
+        .padding(.horizontal, Metrics.chatGap).padding(.vertical, Metrics.inset)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous))
+            Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
+    }
+
+    /// The words typed, and the review comments sent with them (`CommentSend`), which the agent reads as pages of
+    /// quoted code.
+    static func split(_ text: String) -> (words: String, comments: String?) {
+        guard let start = text.range(of: CommentSend.heading) else { return (text, nil) }
+        return (
+            text[..<start.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines), String(text[start.lowerBound...])
+        )
     }
 }
 
@@ -74,12 +90,14 @@ private struct RunOfTools: View {
                 model.holds = true
                 withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { open.toggle() }
             } label: {
-                HStack(spacing: Metrics.gap) {
+                HStack(spacing: Metrics.gapWide) {
+                    Image(systemName: ChatSteps.symbol(turn.steps)).font(.symbol(Metrics.iconSmall))
+                        .frame(width: Metrics.iconSlot)
                     Text(verbatim: turn.text).lineLimit(1).truncationMode(.tail)
                     Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny))
                         .rotationEffect(.degrees(open ? 90 : 0))
                 }
-                .font(.ui(TextSize.row)).foregroundStyle(.secondary)
+                .font(.ui(TextSize.body)).foregroundStyle(.secondary)
             }
             .buttonStyle(PointerButtonStyle(flush: true))
             .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
@@ -96,6 +114,10 @@ private struct RunOfTools: View {
             let files = ChatPages.files(of: turn) { model.fullPath($0) }
             if !files.isEmpty {
                 VStack(spacing: 0) { ForEach(files, id: \.path) { FileRow(file: $0, turn: turn, model: model) } }
+                    .padding(.horizontal, Metrics.chatGap).padding(.vertical, Metrics.gap)
+                    .background(
+                        Color(nsColor: .fillRest),
+                        in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
             }
         }
     }
@@ -118,16 +140,15 @@ private struct FileRow: View {
             Task { await model.open(file, of: turn) }
         } label: {
             HStack(spacing: Metrics.gapWide) {
-                Text(verbatim: (file.path as NSString).lastPathComponent).font(.ui(TextSize.row, weight: .medium))
-                    .lineLimit(1).layoutPriority(1)
-                Text(verbatim: model.folder(of: file.path)).font(.ui(TextSize.row)).foregroundStyle(.secondary)
+                Text(verbatim: (file.path as NSString).lastPathComponent).lineLimit(1).layoutPriority(1)
+                Text(verbatim: model.folder(of: file.path)).foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.head)
                 Spacer(minLength: 0)
                 if file.added > 0 { Text(verbatim: "+\(file.added)").foregroundStyle(Color.textGreen) }
                 if file.removed > 0 { Text(verbatim: "−\(file.removed)").foregroundStyle(Color.textRed) }
             }
-            .font(.ui(TextSize.row).monospacedDigit())
-            .frame(minHeight: TextSize.of(Metrics.row))
+            .font(.ui(TextSize.body).monospacedDigit())
+            .frame(minHeight: TextSize.of(Metrics.rowSection))
         }
         .buttonStyle(PointerButtonStyle(flush: true))
         .help(file.path)
@@ -155,10 +176,10 @@ struct AnswerText: View {
     @ViewBuilder private func view(_ block: ChatMarkdown.Block) -> some View {
         switch block {
         case .text(let text, let heading):
-            words(text, heading.map { $0 < 3 ? TextSize.heading : TextSize.body }, bold: heading != nil)
+            words(text, heading.map { $0 < 3 ? TextSize.heading : TextSize.reading }, bold: heading != nil)
         case .item(let text, let mark, let depth):
             HStack(alignment: .firstTextBaseline, spacing: Metrics.gap) {
-                Text(verbatim: mark ?? "").font(.ui(TextSize.body).monospacedDigit()).foregroundStyle(.secondary)
+                Text(verbatim: mark ?? "").font(.ui(TextSize.reading).monospacedDigit()).foregroundStyle(.secondary)
                     .frame(minWidth: Metrics.appIcon, alignment: .trailing)
                 words(text)
             }
@@ -181,9 +202,9 @@ struct AnswerText: View {
             text[run.range].font = .uiMono(TextSize.row)
         }
         return Text(ChatWords.marked(text, needle)).font(
-            .ui(size ?? TextSize.body, weight: bold ? .semibold : .regular)
+            .ui(size ?? TextSize.reading, weight: bold ? .semibold : .regular)
         )
-        .lineSpacing(Metrics.lineGap).fixedSize(horizontal: false, vertical: true)
+        .lineSpacing(Metrics.readingGap).fixedSize(horizontal: false, vertical: true)
     }
 
     private func table(_ rows: [[AttributedString]]) -> some View {

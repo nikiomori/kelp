@@ -137,11 +137,9 @@ struct KeyCardView: View {
     @ViewBuilder private func ruleControl(_ entry: BrowserPasswords.Entry) -> some View {
         switch KeyCardModel.control(entry) {
         case .choose(let now):
-            Menu {
-                ForEach(BrowserPasswords.Rule.allCases, id: \.self) { choice in
-                    Toggle(
-                        KeyCardModel.said(choice),
-                        isOn: Binding(get: { now == choice }, set: { if $0 { rule(entry, choice) } }))
+            MenuButton { menu in
+                for choice in BrowserPasswords.Rule.allCases {
+                    menu.add(KeyCardModel.said(choice)) { rule(entry, choice) }.state = now == choice ? .on : .off
                 }
             } label: {
                 HStack(spacing: Metrics.gapTight) {
@@ -149,7 +147,7 @@ struct KeyCardView: View {
                     Image(systemName: "chevron.up.chevron.down").imageScale(.small).foregroundStyle(.secondary)
                 }
             }
-            .menuStyle(.button).buttonStyle(BarButtonStyle()).menuIndicator(.hidden).pointerMenu()
+            .buttonStyle(BarButtonStyle())
             .accessibilityLabel(Text("What agents may do with it"))
         case .tag(let tag):
             Button(tag.map(PasswordTag.title) ?? KeyCardModel.said(entry.ruling), action: all)

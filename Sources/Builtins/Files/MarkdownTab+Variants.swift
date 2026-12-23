@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import DesignKit
 import KelpKit
 
 /// A design's boards and their variations (`CanvasVariants`): Variations ×3 asks the agent for three directions of a
@@ -20,7 +21,7 @@ extension MarkdownTab {
             menu.add(String(localized: "Copy as Picture")) { [weak self] in self?.copyBoard(board) }
             menu.add(String(localized: "Duplicate Board")) { [weak self] in self?.duplicateBoard(board) }
             menu.add(String(localized: "Delete Board")) { [weak self] in self?.removeBoard(board) }
-            menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+            menu.popUpAtPointer()
         case "moreLike":
             send(Self.variations(of: body["of"] as? String ?? board, page: page, like: board))
         case "keepVariant":

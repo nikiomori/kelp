@@ -8,8 +8,8 @@ import WorkbenchKit
 extension Runs {
     /// The Run menu. First comes what is already running that the menu didn't start, then the project's commands,
     /// grouped by program ("make", "npm · web") and each named by what it does. Each takes one line: its purpose's
-    /// symbol, its name, and the program in grey. When more than three commands say nothing about their purpose, they
-    /// go under More, by file. A command's description and its whole command line are its tooltip.
+    /// symbol, its name, and in grey the command line it runs. When more than three commands say nothing about their
+    /// purpose, they go under More, by file. A command's description and its whole command line are its tooltip.
     func menu(_ wid: String) -> NSMenu {
         let runMenu = NSMenu()
         // Servers this menu didn't start (an agent's dev server, one typed in a terminal) come first, so the user sees
@@ -17,15 +17,16 @@ extension Runs {
         let elsewhere = (state.ports[wid] ?? []).filter { port in
             ServedPages.listed(port) && app.session(port.session).map { choice(of: $0) == nil } ?? false
         }
-        if !elsewhere.isEmpty {
-            runMenu.addItem(.sectionHeader(title: String(localized: "Already Running")))
-            for port in elsewhere { server(port, in: runMenu, wid) }
-        }
         let rows = rows(wid), rest = rows.filter { $0.purpose == .other }
         let shown = rest.count > 3 ? rows.filter { $0.purpose != .other } : rows
         let tools = shown.map(Self.source).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-        // The programs' column starts after the longest name.
-        let column = NSMenuItem.noteColumn(shown.map(\.name) + [String(localized: "More")])
+        // The grey column starts after the longest name.
+        let servers = elsewhere.map { name(of: $0, wid) }
+        let column = NSMenuItem.noteColumn(servers + shown.map(\.name) + [String(localized: "More")])
+        if !elsewhere.isEmpty {
+            runMenu.addItem(.sectionHeader(title: String(localized: "Already Running")))
+            for port in elsewhere { server(port, in: runMenu, wid, column: column) }
+        }
         for tool in tools {
             if runMenu.numberOfItems > 0 { runMenu.addItem(.separator()) }
             let group = shown.filter { Self.source($0) == tool }.sorted { $0.purpose.rawValue < $1.purpose.rawValue }
@@ -65,9 +66,8 @@ extension Runs {
         return runMenu
     }
 
-    /// One command on one line: its purpose's symbol (grey, or green while it runs), its name, and where it comes from
-    /// ("make", "npm · web"), with its port while it runs and what's missing when it can't. ⌘R and a check mark go on
-    /// what ⌘R runs.
+    /// One command on one line: its purpose's symbol (grey, or green while it runs), its name, and what it runs
+    /// (`note`), with its port while it runs and what's missing when it can't. ⌘R and a check mark go on what ⌘R runs.
     private func item(_ row: Row, in menu: NSMenu, _ wid: String, column: CGFloat) {
         // While it runs, a click shows its output (its tab may be hidden here) and ⌥ stops it; ⌘R or ▶ starts it over.
         let item = menu.add(row.name, key: row.current ? "r" : "") { [weak self] in
@@ -102,14 +102,20 @@ extension Runs {
         item.show(Self.tinted(symbol, row.running ? color : .secondaryLabelColor))
         item.state = row.current ? .on : .off
         item.toolTip = [row.detail, row.command].compactMap { $0 }.joined(separator: "\n")
-        // The project's file says what the item runs, so the command shows as a subtitle before it is picked, not only
-        // in a tooltip.
-        if #available(macOS 14.4, *) { item.subtitle = String((row.detail ?? row.command).prefix(80)) }
         let port = row.url.flatMap { URLComponents(string: $0)?.port }.map { ":\($0)" }
         let hidden = row.session.map(app.workbench.isHidden) == true ? [String(localized: "hidden")] : []
-        let place = [Self.source(row)] + (row.running ? [port ?? String(localized: "Running")] : []) + hidden
+        let place = [Self.note(row)] + (row.running ? [port ?? String(localized: "Running")] : []) + hidden
         let note = row.missing.map { String(localized: "\($0) isn’t installed") } ?? place.joined(separator: " · ")
         item.attributedTitle = NSMenuItem.titleWithNote(row.name, note: note, column: column, dim: row.missing != nil)
+    }
+
+    /// The grey words after a command's name: the command line itself, because the project's file says what the item
+    /// runs and it should be seen before it is picked, not only in a tooltip. A long one is cut, with "…" to say so.
+    /// Then the folder it runs in.
+    static func note(_ row: Row) -> String {
+        let line = row.command.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let shown = line.count > 48 ? line.prefix(47) + "…" : line[...]
+        return row.folder.isEmpty ? String(shown) : "\(shown) · \((row.folder as NSString).lastPathComponent)"
     }
 
     /// What a command is for, which sets the order of a program's commands in the Run menu and their symbol.
@@ -158,16 +164,24 @@ extension Runs {
         }
     }
 
-    /// A symbol in colour, because a menu draws a template image in its text colour. A circled symbol is white on a
-    /// disc of the colour, because one colour would paint its mark into the disc.
+    /// A symbol in colour, because a menu draws a template image in its text colour. It is painted over, not given a
+    /// palette: Kelp's own drawings (`Glyph`, the terminal) aren't symbols, and came out black.
     static func tinted(_ name: String, _ color: NSColor) -> NSImage? {
         let key = "\(name)\u{0}\(color)" as NSString   // the same image each time, as NSImage.symbol does
         if let known = symbols.object(forKey: key) { return known }
-        let colors = name.hasSuffix(".circle.fill") ? [.white, color] : [color]
-        let look = NSImage.SymbolConfiguration.chrome().applying(.init(paletteColors: colors))
-        let image = NSImage.symbol(name, "").withSymbolConfiguration(look)
-        image?.isTemplate = false
-        if let image { symbols.setObject(image, forKey: key) }
+        let plain = NSImage.symbol(name, ""), shape = plain.withSymbolConfiguration(.chrome()) ?? plain
+        let image = NSImage(size: shape.size, flipped: false) { rect in
+            // In a layer of its own, so only the symbol is painted, not what the picture is drawn on.
+            let context = NSGraphicsContext.current?.cgContext
+            context?.beginTransparencyLayer(auxiliaryInfo: nil)
+            shape.draw(in: rect)
+            color.set()
+            rect.fill(using: .sourceIn)
+            context?.endTransparencyLayer()
+            return true
+        }
+        image.cacheMode = .never   // the colour is the appearance's it is drawn in
+        symbols.setObject(image, forKey: key)
         return image
     }
     private static let symbols = NSCache<NSString, NSImage>()
@@ -186,22 +200,18 @@ extension Runs {
     /// A server an agent or a terminal started here: what it is (the command the files name, when the agent's
     /// background task runs it, else the program), who started it, and its port. A click opens its page, and ⌥-click
     /// stops it.
-    private func server(_ port: PortsList.Port, in menu: NSMenu, _ wid: String) {
+    private func server(_ port: PortsList.Port, in menu: NSMenu, _ wid: String, column: CGFloat) {
         let session = app.session(port.session)
         let agent = session?.agent.flatMap { id in
             !Session.isAgent(id) ? nil : app.catalog.all.first { $0.id == id }
         }
-        let tasks = session?.background ?? []
-        let what =
-            state.found[wid]?.options.first { option in tasks.contains { $0.contains(option.command) } }?.name
-            ?? port.command
+        let what = name(of: port, wid)
         let page = ServedPage(port)
         let open = menu.add(what) { [weak self] in self?.open(page, in: wid) }
         open.show(agent.flatMap { app.catalog.icon($0.id) } ?? .symbol("terminal"))
         open.toolTip = String(localized: "Open \(page.url)")
-        if #available(macOS 14.4, *) {
-            open.subtitle = "\(agent?.name ?? String(localized: "Terminal")) · \(page.place)"
-        }
+        open.attributedTitle = NSMenuItem.titleWithNote(
+            what, note: "\(agent?.name ?? String(localized: "Terminal")) · \(page.place)", column: column)
         let stop = menu.add(String(localized: "Stop \(what)")) { [weak self] in
             guard let app = self?.app else { return }
             Task { await PageActions(app).stop(pid: port.pid, in: wid) }
@@ -209,6 +219,13 @@ extension Runs {
         stop.show(.symbol("stop.fill"))
         stop.isAlternate = true
         stop.keyEquivalentModifierMask = .option
+    }
+
+    /// What a server found running is called: the command the project's files name, when it is that, else its program.
+    private func name(of port: PortsList.Port, _ wid: String) -> String {
+        let tasks = app.session(port.session)?.background ?? []
+        return state.found[wid]?.options.first { option in tasks.contains { $0.contains(option.command) } }?.name
+            ?? port.command
     }
 
     /// Forwards a port Kelp didn't find, on the host or on what the host reaches. It stays until it's turned off. A

@@ -18,9 +18,9 @@ public final class FloatingCard: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     /// The card's ground without a shadow, for a window of its own, which casts the window's (Quick Open, the agent
-    /// strip, a new task).
+    /// strip, a new task): glass where the window is.
     public static func ground(_ content: NSView, radius: CGFloat) -> NSView {
-        let ground = CardGround(radius: radius)
+        let ground = CardGround(radius: radius, glass: true)
         ground.pin(content)
         return ground
     }

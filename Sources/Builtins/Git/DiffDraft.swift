@@ -25,7 +25,7 @@ struct ReviewNotes {
 /// under the pointer, opens the card; ⌘↩ saves the comment, and Esc puts the card away.
 extension DiffViewController {
     /// Where a line's code starts, past its numbers. What goes under a line (a card, unchanged lines) starts there too.
-    static let codeIndent: CGFloat = 88
+    static let codeIndent = Metrics.diffNumber + 2 * Metrics.inset
     /// The commit on screen when the diff is a past commit's, because a comment there is on that commit, not on the
     /// folder's HEAD.
     var shownCommit: String? {
@@ -36,7 +36,33 @@ extension DiffViewController {
     /// The height of the card's field: two lines, and more as the text wraps. The card's row holds the field and the
     /// buttons.
     static let draftField: CGFloat = 44
-    static var draftHeight: CGFloat { draftField + 22 + 3 * Metrics.gap }
+    static var draftHeight: CGFloat { draftField + Metrics.control + Metrics.gap + 2 * (Metrics.gapWide + cardGap) }
+    /// The room over and under a card, inside its row.
+    static let cardGap = Metrics.gapTight
+
+    /// A card under a line, where the code starts and no wider than reads well.
+    func card(_ content: NSView) -> (row: NSView, card: FillStack) {
+        let row = NSView(), card = FillStack()
+        card.fill = .fillRest
+        card.layer?.cornerRadius = Metrics.radiusMD
+        card.layer?.cornerCurve = .continuous
+        card.pin(
+            content,
+            inset: NSEdgeInsets(
+                top: Metrics.gapWide, left: Metrics.chatGap, bottom: Metrics.gapWide, right: Metrics.chatGap))
+        card.translatesAutoresizingMaskIntoConstraints = false
+        row.addSubview(card)
+        NSLayoutConstraint.activate([
+            card.topAnchor.constraint(equalTo: row.topAnchor, constant: Self.cardGap),
+            card.bottomAnchor.constraint(equalTo: row.bottomAnchor, constant: -Self.cardGap),
+            card.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: Self.codeIndent),
+            card.widthAnchor.constraint(lessThanOrEqualToConstant: Metrics.commentCard),
+            card.trailingAnchor.constraint(lessThanOrEqualTo: row.trailingAnchor, constant: -Metrics.gapWide),
+            card.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -Metrics.gapWide).withPriority(
+                .init(490))
+        ])
+        return (row, card)
+    }
 
     /// Opens a card under the last of the selected lines (or under `row` alone).
     func openDraft(at row: Int? = nil) {
@@ -73,7 +99,7 @@ extension DiffViewController {
         newDraft.field.isEditable = true
         newDraft.field.isBordered = true
         newDraft.field.drawsBackground = true
-        newDraft.field.font = .ui(TextSize.row)
+        newDraft.field.font = .ui(TextSize.body)
         newDraft.field.placeholderString = hint
         notes.draft = newDraft
         placeDraft()
@@ -121,19 +147,14 @@ extension DiffViewController {
         let writing = NSStackView(views: [draft.field, buttons])
         writing.orientation = .vertical
         writing.spacing = Metrics.gap
-        let card = FillStack()
-        card.fill = .fillRest
-        card.pin(
-            writing,
-            inset: NSEdgeInsets(
-                top: Metrics.gap, left: Self.codeIndent, bottom: Metrics.gap, right: Metrics.gapWide))
+        let row = card(writing).row
         NSLayoutConstraint.activate([
             draft.field.widthAnchor.constraint(equalTo: writing.widthAnchor),
             buttons.widthAnchor.constraint(equalTo: writing.widthAnchor),
             draft.field.heightAnchor.constraint(equalToConstant: Self.draftField)
         ])
-        notes.draft?.card = card
-        return card
+        notes.draft?.card = row
+        return row
     }
 
     /// Reloads the table while the comment being typed keeps the keys (Space there types a space, not a comment's box).
@@ -202,11 +223,21 @@ final class DiffLineRowView: NSTableRowView {
     required init?(coder: NSCoder) { fatalError() }
     override func mouseEntered(with event: NSEvent) {
         plus.isHidden = onPlus == nil
+        showButtons(true)
         letter?.alphaValue = plus.isHidden ? 1 : 0   // hidden, it would give up its place in the row
     }
     override func mouseExited(with event: NSEvent) {
         plus.isHidden = true
         letter?.alphaValue = 1
+        showButtons(false)
+    }
+    private func showButtons(_ shown: Bool) {
+        func show(in view: NSView) {
+            for part in view.subviews {
+                if let buttons = part as? HoverStack { buttons.show(shown) } else { show(in: part) }
+            }
+        }
+        show(in: self)
     }
     override func layout() {
         super.layout()

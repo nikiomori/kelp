@@ -44,11 +44,11 @@ struct SettingRow: View {
     private var marked: some View {
         control
             .onHover { hovering = $0 }
-            // A changed row under the pointer stands on the hover grey, with its Reset; one a link opened, on the
-            // chosen grey for a moment.
-            .padding(.horizontal, Metrics.gap)
-            .rowPlate(hovered: hovering && changed, selected: lit)
-            .padding(.horizontal, -Metrics.gap)
+            // Only a row a link opened gets a plate, for a moment, taller than any control in it. Under the pointer a
+            // changed row shows its Reset and no plate: a control's own grey ran into it.
+            .padding(.horizontal, Metrics.gap).padding(.vertical, Metrics.gapTight)
+            .rowPlate(hovered: false, selected: lit)
+            .padding(.horizontal, -Metrics.gap).padding(.vertical, -Metrics.gapTight)
             .contextMenu {
                 Button(reset) { put(nil) }.disabled(!changed)
                 Button("Copy Key") {

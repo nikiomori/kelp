@@ -3,7 +3,8 @@ import Foundation
 
 /// What the sidebar lists, decided without a window: projects, their screens, and the chats on each screen. A project
 /// with one screen (`mainWorkspace`) lists its chats right under its name; once it has more, its own screen gets a row
-/// too, so every chat sits under the screen it is on. Code is never a row of its own: a branch a chat made for itself
+/// too, so every chat sits under the screen it is on. A screen with a single chat is that chat's row (`alone`), so one
+/// thing doesn't take two. Code is never a row of its own: a branch a chat made for itself
 /// is a mark on that chat (`branch`), and a screen on a branch carries its marks on its own row. A folded project hides
 /// its chats and keeps its screens, each with its chats' logos (`hidden`). An agent's children show on its row, not
 /// on rows of their own. What needs you is in the line over the list (`Inbox`).
@@ -27,7 +28,7 @@ public struct SidebarItem: Equatable, Sendable {
     /// On the `older` row, the projects it folds, by id.
     public var older: [String] = []
     /// On a project, its own screen, which the project's row stands for, with that screen's agents right under the
-    /// name.
+    /// name. On a chat, the group it is alone in, which its row stands for.
     public var workspace: String?
     /// On a group, the chat that made it (`Worktree.madeBy`, a branch for its helpers), when the group stands right
     /// under that chat's row, a step further in, rather than among the project's groups.
@@ -145,7 +146,10 @@ public struct SidebarTree {
             } else {
                 project.children = rows + screens
             }
-            guard foldedProjects.contains(r.id) else { return project }
+            guard foldedProjects.contains(r.id) else {
+                project.children = project.children.flatMap { Self.alone($0, own: own?.id) }
+                return project
+            }
             // Folded: a project whose chats are all on one screen is its row alone; otherwise each screen keeps a row.
             if own != nil, screens.isEmpty {
                 project.hidden = Self.chats(in: project.children)
@@ -185,6 +189,21 @@ public struct SidebarTree {
             all.filter { host($0) == nil && !isPinned($0) } + older
             + (away.isEmpty ? [] : [SidebarItem(kind: .parked, children: away)]) + all.filter(isPinned)
         return remote.isEmpty ? here : section("", here) + servers(remote)
+    }
+
+    /// The rows of a screen in an open project: its own over its chats, or for a screen with a single chat that chat's
+    /// row in its place, with the screen's open files and pages under it. The project's row stands for its own screen
+    /// then, as in a project with no other (`own`), and the groups the chat made follow it there.
+    private static func alone(_ screen: SidebarItem, own: String?) -> [SidebarItem] {
+        guard case .workspace(let id) = screen.kind else { return [screen] }
+        let isAgent = { (item: SidebarItem) in if case .agent = item.kind { true } else { false } }
+        guard var chat = screen.children.first, isAgent(chat), !screen.children.dropFirst().contains(where: isAgent)
+        else { return [screen] }
+        let made = screen.children.dropFirst().filter { $0.under != nil }
+        chat.children = screen.children.dropFirst().filter { $0.under == nil }
+        if id != own { chat.workspace = id }
+        chat.under = screen.under
+        return [chat] + made
     }
 
     private func host(_ item: SidebarItem) -> String? {

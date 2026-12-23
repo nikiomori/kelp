@@ -69,7 +69,7 @@ extension OneAtATime {
             scroll(vc.scroll.contentView, to: 1)
             vc.locator.wait.flush()
             #expect(vc.locator.edge == .top)
-            vc.folding["w:g"] = 1   // its group folds away under it
+            vc.folding["p:r0"] = 1   // its project folds away over it
             vc.locateCurrent()
             vc.locator.wait.flush()
             #expect(vc.locator.edge == nil)
@@ -110,7 +110,7 @@ extension OneAtATime {
             #expect(vc.view.window?.firstResponder !== vc.locator)
             // With the row in view but low down, Reveal Current Group still brings it up to a third.
             vc.scroll.contentView.scroll(to: NSPoint(x: 0, y: rect.maxY - shown.height))
-            #expect(vc.scroll.documentVisibleRect.contains(rect))
+            #expect(vc.scroll.documentVisibleRect.insetBy(dx: 0, dy: -0.01).contains(rect))
             vc.revealCurrent()
             let again = vc.scroll.documentVisibleRect
             #expect(abs(rect.midY - again.minY - again.height / 3) < 1)

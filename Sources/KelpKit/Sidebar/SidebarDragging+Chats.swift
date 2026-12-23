@@ -16,13 +16,23 @@ final class ChatDrag {
 extension SidebarController {
     static let chatType = NSPasteboard.PasteboardType("dev.kelp.sidebar-chat")
 
-    /// What a chat's row puts on the pasteboard: nothing when no group could take it. A parked chat stays in Parked.
+    /// What a chat's row puts on the pasteboard: the chat, when a group could take it, and the row itself when it
+    /// stands for its group, which it reorders. Nothing when neither. A parked chat stays in Parked.
     func chatWriter(_ node: Node, _ chat: String) -> NSPasteboardItem? {
         if case .parked? = (outline.parent(forItem: node) as? Node)?.kind { return nil }
-        guard !WorkspaceActions(app).places(for: chat).isEmpty else { return nil }
         let item = NSPasteboardItem()
-        item.setString(chat, forType: Self.chatType)
-        return item
+        if !WorkspaceActions(app).places(for: chat).isEmpty { item.setString(chat, forType: Self.chatType) }
+        if node.aloneIn != nil, node.under == nil { item.setString(node.key, forType: Self.rowType) }
+        return item.types.isEmpty ? nil : item
+    }
+
+    /// Whether the pointer is on the middle half of a row, where a dragged chat that is alone in its group joins the
+    /// group under it; nearer an edge, its row goes between the others.
+    func inMiddle(_ info: NSDraggingInfo) -> Bool {
+        let point = outline.convert(info.draggingLocation, from: nil), row = outline.row(at: point)
+        guard row >= 0 else { return false }
+        let rect = outline.rect(ofRow: row)
+        return rect.insetBy(dx: 0, dy: rect.height / 4).contains(point)
     }
 
     /// The group the row is in: the group's own row, or for rows right under a project its own screen.
@@ -30,6 +40,7 @@ extension SidebarController {
         var up = node
         while let row = up {
             if case .workspace(let id) = row.kind { return id }
+            if let id = row.aloneIn { return id }
             if case .project = row.kind { return row.workspace }
             up = outline.parent(forItem: row) as? Node
         }
@@ -59,7 +70,9 @@ extension SidebarController {
         let chats = items.compactMap { item -> String? in
             if case .agent(let id)? = (item as? Node)?.kind { id } else { nil }
         }
-        guard !chats.isEmpty, chats.count == items.count else { return }
+        guard !chats.isEmpty, chats.count == items.count,
+            chats.contains(where: { !WorkspaceActions(app).places(for: $0).isEmpty })
+        else { return }
         chatDrag = ChatDrag(chats)
         lightGroups(over: nil)
     }

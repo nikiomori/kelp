@@ -113,7 +113,7 @@ enum ForgeRows {
     /// The row's height: a two-line row's 40, a line more when the title takes two at `width`, and a caption's line
     /// more for a `chat` on a line of its own. A `bold` title is wider.
     static func height(title: String, width: CGFloat, bold: Bool = false, chat: Bool = false) -> CGFloat {
-        sizer.font = .ui(TextSize.row, weight: bold ? .semibold : .regular)
+        sizer.font = .ui(TextSize.row, weight: bold ? .news : .regular)
         sizer.stringValue = title
         let line = TextSize.of(16)
         let lines = min(
@@ -170,7 +170,7 @@ final class ForgeRowCell: NSView, Hoverable {
         icon.contentTintColor = tint
         name = NSTextField(wrappingLabelWithString: title)
         super.init(frame: .zero)
-        name.font = .ui(TextSize.row, weight: news != nil ? .semibold : .regular)
+        name.font = .ui(TextSize.row, weight: news != nil ? .news : .regular)
         name.maximumNumberOfLines = 2
         name.cell?.truncatesLastVisibleLine = true   // it wraps by word, and an ellipsis ends the second line
         name.isSelectable = false

@@ -66,9 +66,10 @@ extension OneAtATime {
         var corner = (x: Int.max, y: Int.max)
         for y in 0..<rep.pixelsHigh {
             for x in 0..<rep.pixelsWide / 2 {
-                guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB), c.alphaComponent > 0.5,
-                    c.redComponent + c.greenComponent + c.blueComponent > 1.1
-                else { continue }
+                guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
+                // The field's fill is see-through, so its ink is measured over the dark ground it stands on.
+                let ink = (c.redComponent + c.greenComponent + c.blueComponent) * c.alphaComponent
+                guard ink + 0.35 * (1 - c.alphaComponent) > 1.1 else { continue }
                 corner = (min(corner.x, x), min(corner.y, y))
             }
         }

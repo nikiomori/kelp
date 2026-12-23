@@ -32,7 +32,6 @@ struct ServerView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            Divider()
             // Files once read stay when the connection goes.
             if showsFiles, let files, stats?.connected == true || !files.tree.isEmpty {
                 ServerFilesPage(files: files, stats: stats)
@@ -74,8 +73,8 @@ struct ServerView: View {
             Button(String(localized: "Terminal")) { ServerActions.runOnServer(app, host) }
             if host.isEmpty {
                 Button(String(localized: "Activity Monitor")) { ServerActions.openActivityMonitor() }
-                MoreMenu {
-                    Button(String(localized: "Add Project…")) { app.extensions.run("workspace.addProject") }
+                MoreMenu { menu in
+                    menu.add(String(localized: "Add Project…")) { app.extensions.run("workspace.addProject") }
                 }
             } else {
                 Button("htop") { ServerActions.openHtop(app, host) }
@@ -88,15 +87,13 @@ struct ServerView: View {
     private var facts: String { stats == nil && host.isEmpty ? "" : serverLine(stats) }
 
     private var serverMenu: some View {
-        MoreMenu {
-            Button(String(localized: "Add Project on \(host)…")) { app.workbench.addProject(onServer: host) }
+        MoreMenu { menu in
+            menu.add(String(localized: "Add Project on \(host)…")) { app.workbench.addProject(onServer: host) }
             if stats?.connected == true {
-                Button(String(localized: "Disconnect…")) { ServerActions.disconnectServer(app, host) }
+                menu.add(String(localized: "Disconnect…")) { ServerActions.disconnectServer(app, host) }
             }
-            Divider()
-            Button(String(localized: "Copy Host")) {
-                copyText(host)
-            }
+            menu.addItem(.separator())
+            menu.add(String(localized: "Copy Host")) { copyText(host) }
         }
     }
 

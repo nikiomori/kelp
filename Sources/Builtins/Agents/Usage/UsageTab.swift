@@ -50,15 +50,14 @@ struct UsageReportView: View {
     var months: Bool { range == 365 }
 
     var body: some View {
-        // The bar stays put over the page. The page is as wide as the pane, up to 1400, and at least 700. A narrower
-        // pane scrolls sideways, starting from the left.
+        // The bar stays put over the page. The page is as wide as the pane, and at least 700. A narrower pane
+        // scrolls sideways, starting from the left.
         VStack(spacing: 0) {
             bar
-            Divider()
             GeometryReader { pane in
                 ScrollView([.vertical, .horizontal]) {
                     page.padding(.horizontal, Metrics.pageInset).padding(.vertical, Metrics.pageTop).frame(
-                        width: min(max(pane.size.width, 700), 1400), alignment: .leading)
+                        width: max(pane.size.width, 700), alignment: .leading)
                 }
                 .defaultScrollAnchor(.topLeading)
             }
@@ -95,7 +94,7 @@ struct UsageReportView: View {
 
     /// The tab's bar, as every page has one: its name and where the figures come from. Banners start under it.
     private var bar: some View {
-        ContentBar {
+        ContentBar(inset: Metrics.pageInset) {
             Text("Usage").font(.ui(TextSize.body, weight: .semibold))
             Text("From each agent’s own logs and /usage on this Mac").font(.ui(TextSize.caption))
                 .foregroundStyle(.secondary).lineLimit(1)
@@ -110,8 +109,8 @@ struct UsageReportView: View {
             if let failed, usage != nil { FailureLine(failed) { Task { await load() } } }
             if let usage, !usage.days.isEmpty {
                 kpis(usage).transition(.opacity)
-                splitBar
-                chart(usage)
+                splitBar(usage)
+                chart(usage).padding(.top, Metrics.gapWide)   // the week lines' names stand over it
                 table(usage)
                 foot(usage)
             } else if let failed, usage == nil {
@@ -172,7 +171,7 @@ struct UsageReportView: View {
     }
 
     /// "Per day by [Agent | Model | Project | Chat]", and Cost or Tokens at the right.
-    private var splitBar: some View {
+    private func splitBar(_ usage: UsageAgents.Result) -> some View {
         HStack(alignment: .center, spacing: Metrics.gapWide) {
             Text(months ? "Per month" : "Per day").font(.ui(TextSize.body, weight: .semibold))
             Text("by").font(.ui(TextSize.caption)).foregroundStyle(.secondary)
@@ -190,6 +189,7 @@ struct UsageReportView: View {
             )
             .controlSize(.small).fixedSize()
             Spacer()
+            averageKey(usage)
             Segments(
                 labels: [String(localized: "Cost"), String(localized: "Tokens")],
                 name: String(localized: "Measure"),

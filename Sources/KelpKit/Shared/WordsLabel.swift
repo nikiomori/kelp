@@ -74,7 +74,7 @@ class WordsLabel: NSTextField {
         group.frame = layer.frame
         group.masksToBounds = true
         group.zPosition = 1
-        group.opacity = layer.mask == nil ? 1 : Float(Self.shimmerRest)   // the working light's rest
+        group.opacity = layer.mask == nil ? 1 : Float(shimmerRest)   // the working light's rest
         CATransaction.still {
             CATransaction.setCompletionBlock { [weak self, weak group] in
                 MainActor.assumeIsolated {   // Core Animation runs it on the main thread

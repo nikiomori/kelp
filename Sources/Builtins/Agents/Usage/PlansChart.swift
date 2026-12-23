@@ -210,14 +210,14 @@ struct PlansChart: View {
                 x: .value("Time", ahead[index].at), y: .value("Percent", ahead[index].percent),
                 series: .value("Line", limit.id + "|ahead"))
         }
-        .foregroundStyle(limit.fullBefore ? Color.orange : color)
+        .foregroundStyle(limit.fullBefore ? Color.needsYou : color)
         .lineStyle(StrokeStyle(lineWidth: Metrics.strokeBold, lineCap: .round, dash: Metrics.chartDot)).opacity(opacity)
         if let out = limit.out, out.upperBound > domain.lowerBound, out.lowerBound < domain.upperBound {
             RuleMark(
                 xStart: .value("Time", max(out.lowerBound, domain.lowerBound)),
                 xEnd: .value("Time", min(out.upperBound, domain.upperBound)), y: .value("Percent", 100)
             )
-            .foregroundStyle(Color.orange).lineStyle(StrokeStyle(lineWidth: Metrics.meter, lineCap: .round))
+            .foregroundStyle(Color.needsYou).lineStyle(StrokeStyle(lineWidth: Metrics.meter, lineCap: .round))
             .opacity(opacity)
             .annotation(position: .bottom, alignment: .trailing, spacing: Metrics.gapTight) {
                 Text("out until \(ResetTime.shown(out.upperBound, now: now))").font(.ui(TextSize.caption))
@@ -245,7 +245,7 @@ struct PlansChart: View {
         }
         if limit.fullBefore, let full = limit.ahead.last, domain.contains(full.at) {
             PointMark(x: .value("Time", full.at), y: .value("Percent", 100))
-                .foregroundStyle(Color.orange).symbolSize(Metrics.chartPoint).opacity(opacity)
+                .foregroundStyle(Color.needsYou).symbolSize(Metrics.chartPoint).opacity(opacity)
         }
         // A window that goes on past the chart says where it ends.
         if let end = limit.ahead.last, end.at > domain.upperBound, let edge = ahead.last {

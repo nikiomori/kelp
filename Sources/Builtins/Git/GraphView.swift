@@ -39,7 +39,8 @@ final class GraphView: NSView {
     /// Where a commit's graph starts in its row: at the panel's inset, so the subjects start under the section's title.
     static let leading = Metrics.inset
     static let colors: [NSColor] = [
-        .systemBlue, .systemPurple, .systemOrange, .systemTeal, .systemPink, .systemGreen, .systemIndigo, .systemBrown
+        .dynamic(light: .systemBlue, dark: .textBlue), .systemPurple, .needsYou, .systemTeal,
+        .systemPink, .systemGreen, .systemIndigo, .systemBrown
     ]
     static func width(lanes: Int) -> CGFloat { inset * 2 + CGFloat(max(lanes, 1) - 1) * step }
     /// Lanes past the last share it, so a row with more lines than fit never draws over its words.

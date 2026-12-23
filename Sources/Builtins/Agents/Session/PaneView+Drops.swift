@@ -144,6 +144,17 @@ extension PaneView {
         return await insertFiles(urls.map(\.path))
     }
 
+    /// The files chosen in the picker go with the chat's message, a session on a host's once they are copied there.
+    func attachFiles() async {
+        let paths = await Self.choose(window).map(\.path)
+        guard !paths.isEmpty else { return }
+        if app.session(sessionId).map({ TerminalPaths.host($0.cwd) != nil }) ?? false {
+            await insertFiles(paths)
+        } else {
+            attach(paths.map(TerminalPaths.onHost))
+        }
+    }
+
     /// Types files' paths as a drop of them does: here as they are (a remote project's by their paths there), and in a
     /// session on a host once the files from this Mac are copied there (`HostDrop`). Returns what was typed, nil when a
     /// copy failed (the call's banner says why).

@@ -14,21 +14,19 @@ import WorkbenchKit
 
 extension OneAtATime {
     /// A tab says a paused agent as its sidebar row does, with a dimmed icon and no mark, and an asking one with the
-    /// mark in the icon's corner. In a pane without focus it fades with the others, where one that asks stays bright.
-    /// VoiceOver hears the state after the title, and that a file has unsaved changes.
+    /// mark in the icon's corner. VoiceOver hears the state after the title, and that a file has unsaved changes.
     @Test func aTabSaysPausedAndEditedWithoutGettingLouder() throws {
         Motion.pinned = true   // the fade is over at once
         defer { Motion.pinned = nil }
         let tab = TabButton()
-        tab.stripDimmed = true
-        let mark = try #require(find(StatusMark.self, in: tab)), row = try #require(find(NSStackView.self, in: tab))
+        let mark = try #require(find(StatusMark.self, in: tab))
         let face = try #require(find(AgentFace.self, in: tab))
-        let cases: [(status: AgentStatus?, edited: Bool, marked: Bool, bright: Bool, said: String)] = [
-            (.paused, false, false, false, "One, Paused"),
-            (.waiting, false, true, true, "One, Needs your input"),
-            (.idle, false, false, false, "One, Ready"),
-            (nil, true, false, false, "One, Edited"),
-            (nil, false, false, false, "One")
+        let cases: [(status: AgentStatus?, edited: Bool, marked: Bool, said: String)] = [
+            (.paused, false, false, "One, Paused"),
+            (.waiting, false, true, "One, Needs your input"),
+            (.idle, false, false, "One, Ready"),
+            (nil, true, false, "One, Edited"),
+            (nil, false, false, "One")
         ]
         for item in cases {
             let badge = item.status.map { TabBadge(status: $0) }
@@ -36,11 +34,25 @@ extension OneAtATime {
                 TabStrip.Item(id: "a", title: "One", toolTip: nil, edited: item.edited, badge: badge), selected: false,
                 groupFocused: false)
             #expect((mark.alphaValue == 1 && !mark.isHidden) == item.marked, "\(item.said)")
-            #expect((row.alphaValue == 1) == item.bright, "\(item.said)")
             #expect((face.alphaValue < 1) == (item.status == .paused), "\(item.said)")
             #expect(tab.accessibilityLabel() == item.said)
         }
     }
+}
+
+/// The dotted line under another pane's front tab is dark on a light theme and light on a dark one, whatever the Mac's
+/// own appearance is.
+@MainActor
+@Test(arguments: [(NSAppearance.Name.aqua, false), (.darkAqua, true)])
+func theDottedLineReadsOnTheTheme(name: NSAppearance.Name, light: Bool) throws {
+    let tab = TabButton(), other = try #require(NSAppearance(named: light ? .aqua : .darkAqua))
+    tab.appearance = NSAppearance(named: name)
+    other.performAsCurrentDrawingAppearance {
+        tab.set(TabStrip.Item(id: "a", title: "One", toolTip: nil), selected: true, groupFocused: false)
+    }
+    #expect(tab.lineShown == .dotted)
+    let color = try #require(tab.line.strokeColor.flatMap(NSColor.init(cgColor:))?.usingColorSpace(.sRGB))
+    #expect((color.redComponent > 0.5) == light)
 }
 
 extension OneAtATime {

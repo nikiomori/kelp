@@ -43,3 +43,33 @@ func everyLanesNameIsReadable(appearance: NSAppearance.Name) throws {
         }
     }
 }
+
+/// A side panel's quiet text reads on the window's glass over a desktop that works against it (a white one under the
+/// dark theme, a black one under the light): `glass` is a guess at the material's grey there, on the harsh side.
+@MainActor
+@Test(arguments: [("kelp.dark", 0.31), ("kelp.light", 0.78)])
+func quietTextReadsOnAGlassPanel(id: String, glass: Double) throws {
+    let theme = try #require(ThemeManager.builtin.first { $0.id == id })
+    let card = SidebarCard()
+    card.look = ThemeManager.windowLook(theme, terminalOpacity: 1, forced: nil)
+    card.updateLayer()
+    let veil = try #require(card.layer?.backgroundColor.flatMap(NSColor.init(cgColor:)))
+    // By hand in sRGB, as the screen does it: `blended(withFraction:of:)` mixes in the calibrated space.
+    let over = { (top: NSColor, under: NSColor) throws -> NSColor in
+        let t = try #require(top.usingColorSpace(.sRGB)), u = try #require(under.usingColorSpace(.sRGB))
+        let mix = { (a: CGFloat, b: CGFloat) in a * t.alphaComponent + b * (1 - t.alphaComponent) }
+        return NSColor(
+            srgbRed: mix(t.redComponent, u.redComponent), green: mix(t.greenComponent, u.greenComponent),
+            blue: mix(t.blueComponent, u.blueComponent), alpha: 1)
+    }
+    let ground = try over(veil, NSColor(srgbRed: glass, green: glass, blue: glass, alpha: 1))
+    let text = try #require((theme.terminal?.foreground).flatMap { NSColor(hex: $0) })
+    for (shade, least) in [(InkShade.full, 7), (.dim, 4.5), (.faint, 4)] {
+        let reads = contrast(try over(text.ink(shade), ground), ground)
+        #expect(reads >= least, "\(id) \(shade): \(reads)")
+    }
+    // A window the user made see-through, or a theme's own ground, keeps the panel clear.
+    card.look = ThemeManager.windowLook(theme, terminalOpacity: 0.6, forced: 0.6)
+    card.updateLayer()
+    #expect(card.layer?.backgroundColor == nil)
+}

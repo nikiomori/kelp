@@ -336,7 +336,7 @@ extension Builtins {
             for format in PageExport.formats(for: tab.page, deck: tab.isDeck) {
                 menu.add(format.title(tab.page)) { tab.chooseExport(format) }
             }
-            menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+            menu.popUpAtPointer()
             return
         }
         Task {

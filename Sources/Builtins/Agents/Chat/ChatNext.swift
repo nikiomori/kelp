@@ -36,6 +36,6 @@ struct ChatNext: View {
         .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.body))
         .padding(.leading, Metrics.inset).padding(.trailing, Metrics.gap).padding(.vertical, Metrics.gapTight)
         .background(
-            Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusLG, style: .continuous))
+            Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
     }
 }

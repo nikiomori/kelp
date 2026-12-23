@@ -54,18 +54,52 @@ public struct IconButtonStyle: ButtonStyle {
     }
 }
 
-/// The ⋯ of a page or a row in SwiftUI: `ellipsis.circle`, named "More Actions", greying under the pointer as an icon
-/// button beside it does. Its press is the menu opening, which is the system's.
-public struct MoreMenu<Content: View>: View {
-    private let content: Content
-    public init(@ViewBuilder _ content: () -> Content) { self.content = content() }
-    public var body: some View {
-        Menu {
-            content
-        } label: {
-            Image(systemName: "ellipsis.circle").font(.symbol())
+/// The ⋯ of a page or a row in SwiftUI: `ellipsis.circle`, named "More Actions", or another button of a menu. It is the
+/// icon button the AppKit bars have, and `fill` adds its items each time it opens.
+public struct MoreMenu: View {
+    private let symbol: String, tip: String, fill: @MainActor (NSMenu) -> Void
+    public init(
+        _ symbol: String = "ellipsis.circle", tip: String = String(localized: "More Actions"),
+        fill: @escaping @MainActor (NSMenu) -> Void
+    ) {
+        (self.symbol, self.tip, self.fill) = (symbol, tip, fill)
+    }
+    public var body: some View { Button(symbol: symbol, tip: tip, fill: fill).fixedSize() }
+
+    private struct Button: NSViewRepresentable {
+        let symbol: String, tip: String, fill: @MainActor (NSMenu) -> Void
+        func makeNSView(context: Context) -> IconButton { IconButton(.symbol(symbol), tip: tip) {} }
+        func updateNSView(_ button: IconButton, context: Context) {
+            button.onClick = { [weak button, fill] in
+                let menu = NSMenu()
+                fill(menu)
+                button?.popUpMenuBelow(menu)
+            }
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().pointerMenu()
-        .help(String(localized: "More Actions")).accessibilityLabel(String(localized: "More Actions"))
+    }
+}
+
+/// A SwiftUI button that opens a menu in Kelp's card under itself: `fill` adds its items each time it opens.
+public struct MenuButton<Label: View>: View {
+    @State private var anchor = NSView()
+    private let fill: @MainActor (NSMenu) -> Void, label: Label
+    public init(fill: @escaping @MainActor (NSMenu) -> Void, @ViewBuilder label: () -> Label) {
+        (self.fill, self.label) = (fill, label())
+    }
+    public var body: some View {
+        Button {
+            let menu = NSMenu()
+            fill(menu)
+            anchor.popUpMenuBelow(menu)
+        } label: {
+            label
+        }
+        .background(Anchor(view: anchor))
+    }
+
+    private struct Anchor: NSViewRepresentable {
+        let view: NSView
+        func makeNSView(context: Context) -> NSView { view }
+        func updateNSView(_ view: NSView, context: Context) {}
     }
 }

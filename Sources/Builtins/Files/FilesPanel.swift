@@ -385,7 +385,7 @@ final class FilesPanel: NSViewController, NSOutlineViewDataSource, NSOutlineView
         self?.toggle(\.regex)
     }
     /// The replace field, shown under the search while the search has found something.
-    let replaceField = NSSearchField()
+    let replaceField = NSSearchField.filter(placeholder: String(localized: "Replace"))
     private(set) lazy var replaceButton = ClosureButton(title: String(localized: "Replace All…")) { [weak self] in
         self?.replaceAll()
     }

@@ -38,7 +38,7 @@ func theBarFitsTheIconsThatHaveRoom(width: Double, count: Int, shown: Int) {
 }
 
 extension OneAtATime {
-    /// With ten projects in a 280 pt sidebar the bar shows All, six icons, ⋯4 and +. A project with nothing in it has
+    /// With ten projects in a 280 pt sidebar the bar shows All, five icons, ⋯5 and +. A project with nothing in it has
     /// its icon greyed at half; the one with a chat doesn't.
     @Test func theBarShowsWhatFitsAndGreysTheQuietProjects() throws {
         try withSidebar(repos: repos, worktrees: [], sessions: [], settings: barOn) { vc, _ in
@@ -47,10 +47,10 @@ extension OneAtATime {
             vc.refresh()
             let tips = buttons(vc).map { $0.toolTip ?? "" }
             #expect(tips.first == "All Projects" && tips.contains("More Projects"))
-            #expect(tips.filter { $0.hasPrefix("P") } == (1...6).map { "P\($0)" })
-            #expect(buttons(vc).first { $0.title.hasPrefix("⋯") }?.title == "⋯4")
+            #expect(tips.filter { $0.hasPrefix("P") } == (1...5).map { "P\($0)" })
+            #expect(buttons(vc).first { $0.title.hasPrefix("⋯") }?.title == "⋯5")
             let icons = buttons(vc).filter { ($0.toolTip ?? "").hasPrefix("P") }
-            #expect(icons.map(\.alphaValue) == [1, 0.5, 0.5, 0.5, 0.5, 0.5])
+            #expect(icons.map(\.alphaValue) == [1, 0.5, 0.5, 0.5, 0.5])
         }
     }
 
@@ -130,8 +130,15 @@ extension OneAtATime {
         let list = card.convert(card.bounds, to: nil)
         #expect(abs(counts.midY - plus.midY) <= 0.5)
         #expect(counts.maxY < button.minY)   // under the title bar
-        #expect(abs(counts.minX - list.minX) <= 0.5)
+        #expect(counts.minX > list.minX && counts.minX < list.minX + SidebarOutline.lead)   // in from the corner
         #expect(counts.maxX <= plus.minX + 0.5)
+        // The row is in the list's card, which starts level with the editor area's.
+        let editors = main.editors.view.convert(main.editors.view.bounds, to: nil)
+        let line = try #require(card.subviews.first { $0 is NSBox })
+        let under = line.convert(line.bounds, to: nil), rows = main.sidebar.scroll
+        #expect(!line.isHidden && abs(under.midY - (2 * plus.midY - list.maxY)) <= 1)   // the row midway to its line
+        #expect(rows.convert(rows.bounds, to: nil).maxY <= under.midY + 0.5)   // the line it draws
+        #expect(plus.maxY < list.maxY && abs(list.maxY - (editors.maxY - WindowBar.height)) <= 0.5)
     }
 
     /// With nothing to count, Add Project says its name from the row's start, where the counts begin, instead of
@@ -154,7 +161,7 @@ extension OneAtATime {
         }
         var now = frames()
         #expect(add.title == "Add Project")
-        #expect(abs(now.plus.minX - now.list.minX) <= 0.5)
+        #expect(abs(now.plus.minX - now.list.minX - SidebarOutline.lead - SidebarCell.lead) <= 0.5)   // the rows' icons
         vc.app.sessions = [chat]
         await mainActorTurns()   // the counts follow the chats by themselves
         now = frames()

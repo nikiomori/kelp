@@ -7,6 +7,7 @@ extension View {
 }
 
 private struct WorkingLight: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
     func body(content: Content) -> some View {
         if Motion.reduced {
             content.opacity(InkShade.shimmer.rawValue)
@@ -14,9 +15,10 @@ private struct WorkingLight: ViewModifier {
             content.mask {
                 TimelineView(.animation) { _ in
                     let at = (CACurrentMediaTime() - Motion.beat(Motion.shimmer)) / Motion.shimmer * 1.7 - 0.35
-                    let rest = Color.black.opacity(InkShade.shimmer.rawValue)
+                    let ink = InkShade.working(dark: scheme == .dark)
+                    let rest = Color.black.opacity(ink.rest), light = Color.black.opacity(ink.light)
                     LinearGradient(
-                        colors: [rest, .black, rest], startPoint: UnitPoint(x: at - 0.18, y: 0.5),
+                        colors: [rest, light, rest], startPoint: UnitPoint(x: at - 0.18, y: 0.5),
                         endPoint: UnitPoint(x: at + 0.18, y: 0.5))
                 }
             }

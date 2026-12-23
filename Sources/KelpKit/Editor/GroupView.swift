@@ -9,7 +9,6 @@ final class GroupView: NSView {
     let container = NSView()   // what shows the selected tab
     let hint = DropHint()
     private(set) weak var shown: NSView?
-    private let veil = Veil()
     /// A glow along the inside of the content's edges when the tab's agent calls for you (it clears once you've looked
     /// or answered). It keeps to the edge, a line and a short light, and leaves the text under it untinted.
     private let ring = EdgeGlow.pane()
@@ -34,38 +33,10 @@ final class GroupView: NSView {
     /// The editor area's frame in window coordinates (nil when there is none), and a hint drawn across it.
     var editorFrame: (() -> NSRect?)?
     var showOuterHint: ((NSRectEdge?) -> Void)?
-    /// Whether this is a pane without focus, among several. Such a pane fades toward the terminal's background (Ghostty
-    /// does the same).
-    var dimmed = false {
-        didSet {
-            guard dimmed != oldValue else { return }
-            veil.layer?.backgroundColor = themes.terminalBackground.withAlphaComponent(Metrics.paneDim).cgColor
-            if dimmed {
-                veil.alphaValue = 0
-                veil.isHidden = false
-            }
-            NSAnimationContext.runAnimationGroup(
-                { ctx in
-                    ctx.duration = Motion.duration(Motion.fast)
-                    veil.animator().alphaValue = dimmed ? 1 : 0
-                },
-                completionHandler: { [weak self] in
-                    MainActor.assumeIsolated {   // AppKit runs the completion on the main thread
-                        if let self, !self.dimmed { self.veil.isHidden = true }
-                    }
-                })
-        }
-    }
-
-    private let themes: ThemeManager
-
     init(groupId: String, themes: ThemeManager) {
         self.groupId = groupId
-        self.themes = themes
         super.init(frame: .zero)
-        veil.wantsLayer = true
-        veil.isHidden = true
-        for subview in [strip, container, veil, ring] as [NSView] {
+        for subview in [strip, container, ring] as [NSView] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             addSubview(subview)
         }
@@ -85,10 +56,6 @@ final class GroupView: NSView {
             container.leadingAnchor.constraint(equalTo: leadingAnchor),
             container.trailingAnchor.constraint(equalTo: trailingAnchor).withPriority(fits.rawValue),
             container.bottomAnchor.constraint(equalTo: bottomAnchor).withPriority(fits.rawValue),
-            veil.topAnchor.constraint(equalTo: container.topAnchor),
-            veil.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            veil.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            veil.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             ring.topAnchor.constraint(equalTo: container.topAnchor, constant: 1),
             ring.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -1),
             ring.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 1),
@@ -99,11 +66,6 @@ final class GroupView: NSView {
         ])
         registerForDraggedTypes([.kelpTab, .fileURL])
         strip.onDropFile = { [weak self] drag, inFront in self?.drop(drag, inFront: inFront) ?? false }
-        track(owner: self) {
-            themes.look.card
-        } changed: { [strip] in
-            strip.fill = $0
-        }
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -133,7 +95,7 @@ final class GroupView: NSView {
     /// After a switch: the tab strip settles at once and the content, with what lies over it, `delay` later.
     func settle(after delay: TimeInterval) {
         strip.settleIn(after: 0)
-        for part in [container, veil, ring, outline] as [NSView] { part.settleIn(after: delay) }
+        for part in [container, ring, outline] as [NSView] { part.settleIn(after: delay) }
     }
 
     // MARK: tab dropped on the content: an edge splits, the middle moves the tab here or gives its page to the chat
@@ -215,11 +177,6 @@ final class GroupView: NSView {
         }
         return true
     }
-}
-
-/// Paints over the content without taking its clicks.
-private class Veil: NSView {
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
 extension NSRect {

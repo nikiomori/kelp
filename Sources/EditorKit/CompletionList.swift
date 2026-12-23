@@ -116,10 +116,9 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
     @objc private func clicked() { if let selected { onAccept?(selected) } }
 
     func numberOfRows(in tableView: NSTableView) -> Int { items.count }
-    /// The panel never takes the keys, so its selection would be the grey of a list out of focus. It is the theme's
-    /// accent, as Quick Open's is, because the list is what the keys move through.
+    /// The chosen grey, as in every list that floats (`ListRowView`).
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        ListRowView(selection: .themeAccent)
+        ListRowView(selection: .fillSelected)
     }
     func tableViewSelectionDidChange(_ notification: Notification) { showDoc() }
 

@@ -46,7 +46,12 @@ extension DiffViewController {
     /// it found.
     @discardableResult
     func search(_ needle: String, step: Bool = true) -> Task<Void, Never> {
+        let foldable = allRows.count != rows.count || needle.isEmpty != find.needle.isEmpty
         find.needle = needle
+        if foldable, !allRows.isEmpty {   // it looks through the folded files too, which open for it and fold after
+            placeRows()
+            reloadKeepingDraft()
+        }
         find.searches += 1
         find.stepping = find.stepping || step
         let generation = find.searches, all = rows

@@ -58,8 +58,9 @@ final class GraphBar: NSView {
             addSubview(part)
         }
         NSLayoutConstraint.activate([
-            fill.topAnchor.constraint(equalTo: sep.bottomAnchor, constant: 1),
-            fill.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -1),
+            // A control's height round the title, which stands low in the bar (`ListRowView.pill`).
+            fill.heightAnchor.constraint(equalToConstant: TextSize.of(Metrics.control)),
+            fill.bottomAnchor.constraint(equalTo: bottomAnchor),
             fill.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
             fill.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
             sep.topAnchor.constraint(equalTo: topAnchor),
@@ -174,6 +175,6 @@ class FieldBox: NSView {
         layer?.cornerRadius = Metrics.radiusSM
         layer?.borderWidth = Metrics.hairline
         layer?.borderColor = NSColor.separatorColor.cgColor
-        layer?.backgroundColor = NSColor.textBackgroundColor.cgColor
+        layer?.backgroundColor = NSColor.fillRest.cgColor
     }
 }

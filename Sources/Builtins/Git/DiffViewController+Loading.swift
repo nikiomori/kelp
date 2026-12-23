@@ -80,9 +80,8 @@ extension DiffViewController {
         guard let wid = worktreeId else {
             loads.builds += 1
             diffs = []
-            rows = []
+            (rows, allRows) = ([], [])
             table.reloadData()
-            files.reloadData()
             return
         }
         if single == nil, sourcePicked == .commit, askCommit {
@@ -110,9 +109,8 @@ extension DiffViewController {
         if single == nil, sourcePicked == .turn, agent == nil {
             loads.builds += 1
             diffs = []
-            rows = []
+            (rows, allRows) = ([], [])
             words = [:]
-            files.reloadData()
             table.reloadData()
             loads.shown = loads.asking
             showState(error: nil, nothing: String(localized: "No Agent on This Screen"))
@@ -137,7 +135,7 @@ extension DiffViewController {
                 ch = await app.quiet(GitStatus(id: wid)) ?? []
             }
             // On a past commit's diff, only that commit's comments.
-            cm = (await app.quiet(CommentList(id: wid)) ?? []).filter { [on = shownCommit] in $0.isOn(on) }
+            cm = await app.reviewComments.load(wid, in: app).filter { [on = shownCommit] in $0.isOn(on) }
         }
         // The diffs are compared once, off the main thread, because a big diff (a lock file beside an agent's edit)
         // is megabytes.
@@ -173,9 +171,8 @@ extension DiffViewController {
         changes = ch
         notes.saved = cm
         readViewed()
-        (rows, words) = built
-        placeDraft()
-        files.reloadData()
+        (allRows, words) = built
+        placeRows()
         reloadKeepingDraft()
         if !find.needle.isEmpty { search(find.needle, step: false) }
         if layout != sideBySide || pressed { rebuildRows() }   // the layout changed while these were built
@@ -194,6 +191,12 @@ extension DiffViewController {
         } else {
             empty.show(diffs.isEmpty ? nothing : nil, symbol: "plus.forwardslash.minus")
         }
-        status.stringValue = error == nil && !diffs.isEmpty ? statusText() : ""
+        // What one file's diff adds up to; the review's has "3 files" for that.
+        status.stringValue =
+            single != nil && error == nil && !diffs.isEmpty
+            ? GitFolders.changes(
+                added: diffs.reduce(0) { $0 + $1.additions }, removed: diffs.reduce(0) { $0 + $1.deletions }
+            ).string : ""
+        showCounts()
     }
 }

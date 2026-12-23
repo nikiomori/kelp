@@ -19,6 +19,8 @@ public enum TextSize {
     public nonisolated static let title: CGFloat = 20
     /// A card's name, a popover's headline, the field you type what you want into (Quick Open, the start prompt): 15.
     public nonisolated static let heading: CGFloat = 15
+    /// Text to read at length, a chat's: 14.
+    public nonisolated static let reading: CGFloat = 14
     /// Text in a panel, a sheet, a popover: 13.
     public nonisolated static let body: CGFloat = 13
     /// A list row's title, a field: 12.
@@ -39,6 +41,12 @@ public enum TextSize {
     /// (`Metrics.control`), scaled, but never so tall that less than 2 pt of the title bar is left above it and below
     /// it.
     public static var barCapsule: CGFloat { min(of(Metrics.control), Metrics.titleBar - 4) }
+}
+
+extension NSFont.Weight {
+    /// A name with something new (an agent that finished, not looked at yet), among names in the regular weight. A step
+    /// up and no more: bold beside them looked like another font.
+    public static let news = medium
 }
 
 @MainActor

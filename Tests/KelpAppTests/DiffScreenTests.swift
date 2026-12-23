@@ -50,7 +50,6 @@ private func shown(_ r: ReviewRow) -> DiffLine? {
     vc.diffs = Git.parseDiff(text)
     vc.notes.saved = comments
     vc.rows = DiffRows.reviewRows(vc.diffs, comments: comments, sideBySide: vc.sideBySide, hideFileRows: false)
-    vc.files.reloadData()
     vc.table.reloadData()
     return vc
 }
@@ -117,7 +116,7 @@ extension AppOfItsOwn {
         #expect(vc.find.rows.isEmpty)
     }
 
-    /// A file's Viewed box marks it read and counts what's left; the mark is kept in the state of the workspace.
+    /// A file's Viewed marks it read, folds it and counts what's left; the mark is kept in the state of the workspace.
     @Test func aFileMarkedViewedCountsAsRead() async throws {
         let bare = BareApp()
         let vc = review(changed("a.txt", "a", "a2") + changed("b.txt", "b", "b2"), in: bare)
@@ -126,7 +125,8 @@ extension AppOfItsOwn {
         box.state = .on
         click(box)
         click(box)   // a click flips it: off, then on again
-        #expect(vc.status.stringValue.contains("1 of 2 left"))
+        #expect(vc.filesTip()?.contains("1 of 2 left") == true)
+        #expect(vc.isFolded("a.txt") && !vc.isFolded("b.txt"))
         #expect(try await waitFor { !bare.app.uiState.strings(ViewedFiles.key(bare.workspace.id)).isEmpty })
         #expect(bare.app.uiState.strings(ViewedFiles.key(bare.workspace.id)).count == 1)
     }
@@ -153,10 +153,10 @@ extension AppOfItsOwn {
             return
         }
         let gap = try #require(vc.rows.firstIndex { if case .diff(.gap) = $0 { true } else { false } })
-        for id in ["on", "nn"] {   // a fill in the number columns alone stood as a block beside the capsule
-            let column = try #require(vc.table.tableColumns.first { $0.identifier.rawValue == id })
-            let cell = try #require(vc.tableView(vc.table, viewFor: column, row: gap) as? NSTextField)
-            #expect(!cell.drawsBackground, "\(id)")
+        // A fill in the number columns alone stood as a block beside the capsule.
+        for column in vc.table.tableColumns where ["on", "nn"].contains(column.identifier.rawValue) {
+            let cell = try #require(vc.tableView(vc.table, viewFor: column, row: gap) as? DiffCell)
+            #expect(cell.fill == nil, "\(column.identifier.rawValue)")
         }
         let button = try #require(vc.gapRow(file: f, from: from, lines: n, context: "").subviews.first as? NSButton)
         click(button)
@@ -164,32 +164,6 @@ extension AppOfItsOwn {
             try await waitFor { !vc.rows.contains(where: { if case .diff(.gap) = $0 { true } else { false } }) })
         #expect(!vc.rows.contains { if case .diff(.gap) = $0 { true } else { false } })
         #expect(vc.rows.contains { shown($0)?.text == "line 20" && shown($0)?.kind == .context })
-    }
-
-    /// The file list is as wide for its letters at any text size: a name whole at Normal isn't cut at Larger.
-    @Test(arguments: [nil, "larger"]) func theFileListGrowsWithTheText(textSize: String?) throws {
-        TextSize.apply(textSize)   // for every view of the app, so nothing here waits while it is set
-        defer { TextSize.apply(nil) }
-        let app = AppModel()
-        app.workbench.inspectorDocked = false   // Source Control beside the diff would stand in for the list
-        let vc = DiffViewController(app: app)
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 1200, height: 700), styleMask: [.titled], backing: .buffered,
-            defer: true)
-        window.contentView = vc.view
-        let list = try #require(vc.fileList)
-        func width() -> CGFloat {
-            vc.view.layoutSubtreeIfNeeded()
-            return list.frame.width
-        }
-        #expect(width() == TextSize.of(160))
-        for docked in [true, false] {   // Source Control opens beside it and closes again
-            app.workbench.inspectorPanel = "git.changes"
-            app.workbench.inspectorDocked = docked
-            vc.placeFileList()
-            #expect(list.isHidden == docked)
-        }
-        #expect(width() == TextSize.of(160), "it comes back as wide")
     }
 
     /// A selection across two files comments on the first file's lines only: its range never takes another file's numbers.
@@ -439,8 +413,7 @@ extension AppOfItsOwn {
         }
         let comment = try #require(vc.rows.firstIndex { if case .comment = $0 { true } else { false } })
         #expect(lineItems(comment) == ["Mark Resolved"])
-        let plain = try #require(vc.rows.indices.first { $0 != comment })
-        #expect(lineItems(plain).isEmpty)
+        #expect(try lineItems(0) == fileItems("f.txt"))   // the file's band
         let line = try #require(
             vc.rows.firstIndex {
                 if case .diff(.line) = $0 { true } else if case .diff(.pair) = $0 { true } else { false }
