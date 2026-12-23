@@ -1,0 +1,24 @@
+name: Rerun
+# A job GitHub finds no macOS runner for is cancelled after 15 minutes with no step begun ("The job was not acquired by
+# Runner"), and the run is red with nothing tested: 7 of main's last 11 runs were. This runs such jobs again, up to 4 attempts
+# in all. A run where a job really failed is left as it is.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+jobs:
+  rerun:
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 4
+    runs-on: ubuntu-latest
+    permissions: { actions: write }
+    steps:
+      - env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", RUN: "${{ github.event.workflow_run.id }}" }
+        run: |
+          jobs=$(gh api "repos/$GH_REPO/actions/runs/$RUN/jobs" --paginate --jq '.jobs[]')
+          # A run that a newer push cancelled has cancelled jobs too, but its commit is no longer the branch's newest.
+          read -r branch sha <<< "$(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq '"\(.head_branch) \(.head_sha)"')"
+          newest=$(gh api "repos/$GH_REPO/commits/$branch" --jq .sha) || exit 0   # a fork's, or a deleted branch
+          failed=$(jq -s '[.[] | select(.conclusion == "failure" or .conclusion == "timed_out")] | length' <<< "$jobs")
+          starved=$(jq -s '[.[] | select(.conclusion == "cancelled" and (.steps | length) == 0)] | length' <<< "$jobs")
+          echo "failed $failed, never given a runner $starved"
+          if [ "$failed" = 0 ] && [ "$starved" -gt 0 ] && [ "$newest" = "$sha" ]; then gh run rerun "$RUN" --failed; fi
