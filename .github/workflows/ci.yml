@@ -93,10 +93,7 @@ jobs:
         run: git ls-files -sz | perl -0ne 'chomp; ($m,$b,$s,$f)=/^(\S+) (\S+) (\S+)\t(.*)$/s; next if $m eq "120000"; $t=1e9+hex(substr($b,0,7)); utime($t,$t,$f)'
       - id: build
         name: Build
-        run: |
-          start=$SECONDS
-          ${{ matrix.build }}
-          echo "seconds=$((SECONDS - start))" >> "$GITHUB_OUTPUT"
+        run: ${{ matrix.build }}
       # KELP_TEST_SLOW: the tests' waits and limits that many times as long as on a Mac of one's own.
       - name: Test
         run: ${{ matrix.test }}
@@ -108,16 +105,15 @@ jobs:
       - if: always() && matrix.smoke
         uses: actions/upload-artifact@v7
         with: { name: ui-smoke, path: ui-smoke, if-no-files-found: ignore }
-      # Saved even when a test failed: on main for every pull request to build on, and on a pull request for its next push,
-      # when this build compiled enough that the next one would gain: one with nothing to compile takes 66-76 s (starting
-      # Swift Build, checking 20,000 files), one that compiles the app's tests 170-200 s, and a save 45-60 s. Not when this
-      # very key was restored (a rerun).
+      # Saved on main only, for every pull request to build on, and even when a test failed. Not when this very key was
+      # restored (a rerun). A pull request's own save took 46 s of its runner and seldom paid: of 99 branches 72 had one run,
+      # and the later runs of the others built no faster than first ones (353 s and 357 s, medians).
       # The store holds 10 GB (a pull request's saves pushed main's out, and every pull request after built from nothing).
       # repositories is 3.5 GB of clones nothing reads again.
       - id: save
         if: >-
-          always() && steps.build.outcome == 'success' && steps.restore.outputs.cache-hit != 'true'
-          && (github.event_name == 'push' || fromJSON(steps.build.outputs.seconds) > 120)
+          always() && github.event_name == 'push' && steps.build.outcome == 'success'
+          && steps.restore.outputs.cache-hit != 'true'
         run: rm -rf .build/repositories
       - if: always() && steps.save.outcome == 'success'
         uses: actions/cache/save@v6

@@ -284,7 +284,7 @@ extension OneAtATime {
     (["/r/src/auth", "/r/test/auth", "/r/lib"], ["src/auth", "test/auth", "lib"]),
     (["/a/web", "/x/a/web"], ["a/web", "x/a/web"]),
     ([NSHomeDirectory(), NSHomeDirectory() + "/web"], ["~", "web"])
-])
+] as [([String], [String])])   // the type said: the compiler took 2 s to work it out
 @MainActor func aFoldersEndGoesUpUntilItDiffers(dirs: [String], shown: [String]) {
     #expect(EditorArea.tails(dirs) == shown)
 }

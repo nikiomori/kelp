@@ -117,5 +117,6 @@ func rewritesAfterBreaksShowUnderTheParts(times: [Double], shown: Bool) throws {
     let times = [nine.addingTimeInterval(1800), nine.addingTimeInterval(3 * 3600)].map(\.timeIntervalSince1970)
     let layout = RewriteStrip.layout(times, now: now, calendar: calendar)
     #expect(layout.from == nine)
-    #expect(layout.at == [0.5 / 6, 3.0 / 6])
+    let at = [0.5, 3].map { $0 / 6 }   // apart: in the #expect the compiler took 2 s over it
+    #expect(layout.at == at)
 }
