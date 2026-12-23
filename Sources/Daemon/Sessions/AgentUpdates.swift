@@ -60,7 +60,7 @@ extension LiveSession {
                 Date().timeIntervalSince(st.lastOutputAt ?? st.started) > quiet
             else { return false }
             st.updatedTo = version
-            type("/restart", enter: true, paste: false, &st)
+            type("/restart", enter: true, paste: false, from: .command, &st)
             return true
         }
     }

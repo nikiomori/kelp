@@ -317,15 +317,20 @@ extension LiveSession {
     /// the order typed.
     /// `paste` sends the text as a paste even on one line (when the program takes pastes), so a leading "!" or "/" (an
     /// issue title) is text, not a mode or command. Without it one line is typed as keys, so `kelp send <id> /compact`
-    /// still runs the command. `report` is another agent's news, not the user's words (`TurnRights`).
-    func type(_ text: String, enter: Bool, paste: Bool, report: Bool = false, _ locked: inout State) {
+    /// still runs the command. `from` says whose words they are (`TurnRights`).
+    func type(_ text: String, enter: Bool, paste: Bool, from: TypedFrom = .user, _ locked: inout State) {
         locked.detector.input()
         locked.typedYet = true
         locked.inputs += 1
         if enter {
             locked.kept.boxEmpty = true
             locked.expectHook()
-            if report { locked.kept.turnRights.reportSent() } else { locked.kept.turnRights.userSent() }
+            switch from {
+            case .user: locked.kept.turnRights.userSent()
+            case .report: locked.kept.turnRights.reportSent()
+            case .goOn: locked.kept.turnRights.continued()
+            case .command: break
+            }
             locked.sent(text)   // what the turn it starts is named after, or a turn running hears
         } else {
             locked.kept.draftWaiting = true
