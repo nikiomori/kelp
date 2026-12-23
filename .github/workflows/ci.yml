@@ -41,7 +41,10 @@ jobs:
               scripts/test-bundles.sh ArchitectureTests || failed=1
               scripts/test-bundles.sh MarkdownTests || failed=1
               node --test Tests/Phone/*.test.mjs || failed=1   # the phone page's own code; this job runs for every change of it
-              scripts/test-bundles.sh 'KelpAppTests/5 --no-parallel' || failed=1
+              cpu() { ps -Ao time=,comm= | sort -r | head -25; }   # TEMP: where the time goes
+              cpu; (for i in 1 2 3 4 5 6; do sleep 25; echo "TOP $i"; top -l 2 -s 5 -n 22 -o cpu -stats command,cpu,mem | tail -26; done) & top=$!
+              time scripts/test-bundles.sh 'KelpAppTests/4 --no-parallel' || failed=1
+              cpu; kill $top
               exit ${failed:-0}
             smoke: true
     runs-on: xcode-27
@@ -184,6 +187,7 @@ jobs:
         include:
           - name: Daemon and package tests
             cache: units
+            slow: 4
             targets: >-
               DaemonTests kelp kelpd KelpResume AgentDataTests AgentsTests CoreTests GitKitTests IntegrationsTests
               KelpCLITests KelpGuestTests KelpVMTests LSPKitTests TerminalKitTests WorkbenchKitTests
@@ -197,7 +201,9 @@ jobs:
             # runs: without the app SwiftPM takes our Markdown and swift-markdown's for one name, and that job compiles
             # ours anyway.
             test: |
-              if ${{ needs.changes.outputs.daemon }}; then scripts/test-bundles.sh DaemonTests/3 || failed=1; fi
+              if ${{ needs.changes.outputs.daemon }}; then
+                SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=4 scripts/test-bundles.sh DaemonTests/2 || failed=1
+              fi
               if ${{ needs.changes.outputs.packages }}; then
                 for bundle in $TARGETS; do
                   case $bundle in
