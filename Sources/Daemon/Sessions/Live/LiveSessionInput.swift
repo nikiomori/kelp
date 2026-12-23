@@ -69,6 +69,12 @@ extension LiveSession.State {
         return text.hasPrefix(option)
     }
 
+    /// Whether the agent takes `text` as soon as it shows it: Claude Code, but for a command or an "@" file, whose list
+    /// opens a moment later. Codex reads an Enter that quickly follows typing as a part of a paste.
+    func showsTextAtOnce(_ text: String) -> Bool {
+        record.agent == Session.claudeAgent && !text.hasPrefix("/") && !text.contains("@")
+    }
+
     /// Notes that a send's Enter wasn't pressed: its text is a draft for the user now, and no line went in for a hook
     /// to answer.
     mutating func enterHeld() {
@@ -335,6 +341,7 @@ extension LiveSession {
         // Text not to be sent (a draft, such as an issue's text) goes to a program that takes no pastes as one line,
         // because each newline would submit a line of it, and nothing should go before the user presses Return.
         if !enter, !takesPastes { text = text.replacingOccurrences(of: "\n", with: " ") }
+        let quick = locked.showsTextAtOnce(text)
         // A program that never asked for pastes (a plain line reader) has no modes to trip: it gets the text as is.
         let typed = text,
             body = (paste || text.contains("\n")) && takesPastes ? "\u{1B}[200~" + text + "\u{1B}[201~" : text
@@ -342,9 +349,10 @@ extension LiveSession {
         // Enter, Enter.
         sends.async { [weak self] in
             guard let self else { return }
+            let from = state.withLock { $0.logSize }
             pty.write(Data(body.utf8))
             guard enter else { return }
-            Thread.sleep(forTimeInterval: 0.3)
+            waitToEnter(printedSince: from, quick: quick)
             let safe = state.withLock { state in
                 if state.takesEnter(after: typed) { return true }
                 state.enterHeld()
@@ -352,6 +360,17 @@ extension LiveSession {
             }
             if safe { pty.write(Data("\r".utf8)) }
         }
+    }
+
+    /// The time between a send's text and its Enter: 0.3 s for the program to read the text and for a dialog opening
+    /// just then to show. One that shows the text at once gets Enter as soon as it printed something, 0.05 s on at the
+    /// earliest.
+    private func waitToEnter(printedSince from: Int, quick: Bool) {
+        let start = ContinuousClock.now
+        repeat {
+            Thread.sleep(forTimeInterval: 0.05)
+        } while start.duration(to: .now) < .seconds(0.3)
+            && !(quick && state.withLock { $0.logSize > from })
     }
 
     /// Text from elsewhere (an issue, a recipe, a review comment) as plain text: no escape sequences and no control keys but
