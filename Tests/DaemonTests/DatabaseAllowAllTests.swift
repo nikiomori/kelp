@@ -69,8 +69,12 @@ private struct Shop {
     let shown = try await shop.asked()
     #expect(shown.alwaysAsks == nil)
     let second = shop.run("UPDATE orders SET status = 'paid' WHERE id = 2")
+    // One tried at a time: a change whose trial finds the file locked for 5 s has no count, so it would ask even after
+    // Allow All, and nobody answers it here.
+    try #require(try await waitFor { try await shop.asking().count == 2 })
+    try #require(try await shop.asking().allSatisfy { $0.alwaysAsks == nil })
     let drop = shop.run("DROP TABLE users")
-    #expect(try await waitFor { try await shop.asking().count == 3 })
+    try #require(try await waitFor { try await shop.asking().count == 3 })
     #expect(try await !shop.allowAll("gone"))   // the change it was shown with no longer waits: nothing is allowed
     #expect(shop.known?.allowsAll == false)
 

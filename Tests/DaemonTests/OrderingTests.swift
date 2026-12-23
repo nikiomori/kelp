@@ -360,7 +360,7 @@ private func sendAtOnce(_ root: URL, _ calls: [(String, JSONValue)], onLine: (JS
 }
 
 /// `printf '…' | nc -U kelp.sock`: the client closes its side once it has asked; the answer still comes.
-@Test func aClientThatStopsSendingIsStillAnswered() throws {
+@Test func aClientThatStopsSendingIsStillAnswered() async throws {
     let (d, _, root) = try daemon()
     defer { d.stop() }
     let fd = try Unix.connect(root.appendingPathComponent("kelp.sock").path)
@@ -368,11 +368,13 @@ private func sendAtOnce(_ root: URL, _ calls: [(String, JSONValue)], onLine: (JS
     readTimeout(fd, 10)
     Unix.writeAll(fd, try Wire.line(RPCRequest(id: 1, method: "session.list", params: nil)))
     shutdown(fd, SHUT_WR)
-    var got = Data(), buf = [UInt8](repeating: 0, count: 65536)
-    while true {
-        let n = read(fd, &buf, buf.count)
-        guard n > 0 else { break }
-        got += Data(buf[0..<n])
+    let got = try await onOwnThread {
+        var got = Data(), buf = [UInt8](repeating: 0, count: 65536)
+        while true {
+            let n = read(fd, &buf, buf.count)
+            guard n > 0 else { return got }
+            got += Data(buf[0..<n])
+        }
     }
     #expect(String(decoding: got, as: UTF8.self).contains(#""id":1"#))
 }

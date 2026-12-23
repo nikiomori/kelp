@@ -171,14 +171,19 @@ import Testing
             }
         }
     }
-    let started = signals(entered, n, by: .now() + 20)   // generous: this proves the daemon answers, not how fast, and a loaded machine starts threads slowly
-    let ping = Task {
-        let r = try await d.handle("ping", .null, conn: -1)
-        answered.signal()
-        return r
+    // Waited for off the pool, up to the release: with the calls on the pool an await would never resume, and this
+    // fails instead. The times are generous: this proves the daemon answers, not how fast.
+    let (started, ping, answeredInTime) = try await onOwnThread {
+        let started = signals(entered, n, by: .now() + 20)
+        let ping = Task {
+            let r = try await d.handle("ping", .null, conn: -1)
+            answered.signal()
+            return r
+        }
+        let answeredInTime = signals(answered, 1, by: .now() + 20) == 1
+        for _ in 0..<n { gate.signal() }
+        return (started, ping, answeredInTime)
     }
-    let answeredInTime = signals(answered, 1, by: .now() + 20) == 1   // a daemon whose pool is held would never answer, so this still fails when it should
-    for _ in 0..<n { gate.signal() }
     for t in stuck { try await t.value }
     #expect(started == n && answeredInTime)
     #expect(try await ping.value.string == "pong")
@@ -199,7 +204,7 @@ import Testing
     let shim = URL(fileURLWithPath: localSSH).deletingLastPathComponent()
     let flag = shim.appendingPathComponent("held-host").path, log = shim.appendingPathComponent("ssh.log").path
     /// How many times its origin was asked of the host so far.
-    func lookups() -> Int {
+    @Sendable func lookups() -> Int {
         let asked = (try? String(contentsOfFile: log, encoding: .utf8))?.split(separator: "\n") ?? []
         return asked.filter { $0.contains(home.lastPathComponent + "/held-host") && $0.contains("get-url") }.count
     }
@@ -208,17 +213,20 @@ import Testing
     defer { try? FileManager.default.removeItem(atPath: flag) }
     let n = ProcessInfo.processInfo.activeProcessorCount * 2, params = JSONValue.obj(["repoId": .string(repo.id)])
     let asks = (0..<n).map { _ in Task { try await d.handle(GitHubForge.name, params, conn: -1) } }
-    // Blocking waits from here to the release, as `signals` does: with the lookups on the pool an await never resumed.
-    waitBlocking(20) { lookups() > before }
-    let answered = DispatchSemaphore(value: 0)
-    let ping = Task {
-        let r = try await d.handle("ping", .null, conn: -1)
-        answered.signal()
-        return r
+    // Off the pool from here to the release: with the lookups on it an await never resumed.
+    let (ping, answeredInTime, held) = try await onOwnThread {
+        waitBlocking(20) { lookups() > before }
+        let answered = DispatchSemaphore(value: 0)
+        let ping = Task {
+            let r = try await d.handle("ping", .null, conn: -1)
+            answered.signal()
+            return r
+        }
+        let answeredInTime = signals(answered, 1, by: .now() + 20) == 1
+        let held = lookups() - before
+        try FileManager.default.removeItem(atPath: flag)   // the host answers
+        return (ping, answeredInTime, held)
     }
-    let answeredInTime = signals(answered, 1, by: .now() + 20) == 1
-    let held = lookups() - before
-    try FileManager.default.removeItem(atPath: flag)   // the host answers
     for ask in asks { #expect(try await ask.value == .null) }   // its origin names no GitHub: null for the sidebar
     #expect(answeredInTime && held == 1, "answered: \(answeredInTime), origin asked \(held) times")
     #expect(try await ping.value.string == "pong")

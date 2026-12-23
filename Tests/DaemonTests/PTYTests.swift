@@ -344,6 +344,13 @@ func anEndedAttachHidesTheCursorOnlyInAPane(env: [String: String], hides: Bool) 
     pty?.onOutput = { d in out.withLock { $0 += String(decoding: d, as: UTF8.self) } }
     pty?.start()
     #expect(try await waitFor(5) { out.withLock { $0 }.contains("up") })
+    // Not just as the shell becomes `yes`: macOS loses a hangup that comes within some 0.1 ms of an exec.
+    var seen = 0
+    #expect(
+        try await waitFor(5) {
+            seen += PTY.name(of: pid) == "yes" ? 1 : 0
+            return seen > 3
+        })
     pty = nil   // dropped: its end of the terminal closes, as when the daemon's process ends
     let gone = try await waitFor(5) { kill(pid, 0) != 0 }
     if !gone { kill(pid, SIGKILL) }

@@ -43,6 +43,8 @@ private func reached(_ outcome: Routine.Run.Outcome, _ w: World) async throws ->
     let w = try await world(agents: [bot])
     defer { w.d.stop() }
     let sid = try #require(try await w.c.call(RoutineRun(id: try await sync(w).id)).sessionId)
+    // An agent with hooks, or its quiet screen reads as done within seconds: on a busy runner, before the next line.
+    _ = try await w.c.call(SessionHook(id: sid, event: "working"))
     _ = try await w.c.call(SessionAnnotate(id: sid, summary: "Allow the network?", status: "waiting"))
     #expect(try await reached(.asked, w))
     #expect(w.d.sessions.existing(sid) != nil)
@@ -68,8 +70,11 @@ private func reached(_ outcome: Routine.Run.Outcome, _ w: World) async throws ->
     defer { w.d.stop() }
     let run = try await w.c.call(RoutineRun(id: try await sync(w).id))
     let sid = try #require(run.sessionId)
-    _ = try await w.c.call(SessionAnnotate(id: sid, summary: "", status: "idle"))
+    // An agent with hooks, or its quiet screen reads as done within seconds: on a busy runner, before the next line.
+    _ = try await w.c.call(SessionHook(id: sid, event: "working"))
     try w.d.store.update(Routine.Run.self, run.id) { $0.started = Date() - Routines.neverStartedAfter - 60 }
+    // At rest as the clock ticks: no await between, in which its prompt could be typed and read as work.
+    _ = try SessionAnnotate(id: sid, summary: "", status: "idle").handle(w.d.sessions)
     #expect(try await reached(.failed, w))
     let agent = try #require(w.d.sessions.existing(sid)?.snapshot)
     #expect(agent.status == .error && agent.unread && agent.summary == "The agent didn't start on it")

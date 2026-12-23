@@ -108,11 +108,14 @@ private func status(_ c: RPCClient, _ id: String) async throws -> AgentStatus? {
     readTimeout(fd, 30)   // an answer that must come: room for TSan
     Unix.writeAll(
         fd, Data((#"{"jsonrpc":"2.0","id":"a1","method":"ping"}"# + "\n" + #"{"jsonrpc":"2.0","id":7}"# + "\n").utf8))
-    var lb = LineBuffer(), lines: [JSONValue] = [], buf = [UInt8](repeating: 0, count: 4096)
-    while lines.count < 2 {
-        let n = read(fd, &buf, buf.count)
-        guard n > 0 else { break }
-        lines += lb.append(Data(buf[0..<n])).compactMap { try? JSONDecoder().decode(JSONValue.self, from: $0) }
+    let lines = try await onOwnThread {
+        var lb = LineBuffer(), lines: [JSONValue] = [], buf = [UInt8](repeating: 0, count: 4096)
+        while lines.count < 2 {
+            let n = read(fd, &buf, buf.count)
+            guard n > 0 else { break }
+            lines += lb.append(Data(buf[0..<n])).compactMap { try? JSONDecoder().decode(JSONValue.self, from: $0) }
+        }
+        return lines
     }
     #expect(lines.contains { $0["id"] == "a1" && $0["result"] == "pong" })
     #expect(lines.contains { $0["id"] == 7 && $0["error"]?["code"] == -32600 })
@@ -233,9 +236,12 @@ private func status(_ c: RPCClient, _ id: String) async throws -> AgentStatus? {
     defer { close(fd) }
     readTimeout(fd, 30)   // an answer that must come: room for TSan
     Unix.writeAll(fd, try Wire.line(RPCRequest(id: 1, method: "session.list")))
-    var buf = [UInt8](repeating: 0, count: 4096)
-    let n = read(fd, &buf, buf.count)
-    #expect(n > 0 && String(decoding: buf[0..<max(n, 0)], as: UTF8.self).contains("\"id\":1"))
+    let answer = try await onOwnThread {
+        var buf = [UInt8](repeating: 0, count: 4096)
+        let n = read(fd, &buf, buf.count)
+        return String(decoding: buf[0..<max(n, 0)], as: UTF8.self)
+    }
+    #expect(answer.contains("\"id\":1"))
 }
 
 /// Every offload slot held by slow work and more waiting for one: an agent's hook still comes through at once (its
@@ -265,9 +271,12 @@ private func status(_ c: RPCClient, _ id: String) async throws -> AgentStatus? {
     Unix.writeAll(
         fd,
         try Wire.line(RPCRequest(id: 1, method: SessionHook.name, params: .obj(["id": "gone", "event": "working"]))))
-    var buf = [UInt8](repeating: 0, count: 4096)
-    let n = read(fd, &buf, buf.count)
-    #expect(n > 0 && String(decoding: buf[0..<max(n, 0)], as: UTF8.self).contains("\"id\":1"))
+    let answer = try await onOwnThread {
+        var buf = [UInt8](repeating: 0, count: 4096)
+        let n = read(fd, &buf, buf.count)
+        return String(decoding: buf[0..<max(n, 0)], as: UTF8.self)
+    }
+    #expect(answer.contains("\"id\":1"))
 }
 
 /// The app's attach (JSON): the reply with the history comes before any live output, as with `kelp attach`.
@@ -286,11 +295,14 @@ private func status(_ c: RPCClient, _ id: String) async throws -> AgentStatus? {
         readTimeout(fd, 30)   // an answer that must come: room for TSan
         Unix.writeAll(
             fd, try Wire.line(RPCRequest(id: 1, method: "session.attach", params: .obj(["id": .string(s.id)]))))
-        var got = "", buf = [UInt8](repeating: 0, count: 65536)
-        while !got.contains("\"id\":1") {
-            let n = read(fd, &buf, buf.count)
-            if n <= 0 { break }
-            got += String(decoding: buf[0..<n], as: UTF8.self)
+        let got = try await onOwnThread {
+            var got = "", buf = [UInt8](repeating: 0, count: 65536)
+            while !got.contains("\"id\":1") {
+                let n = read(fd, &buf, buf.count)
+                if n <= 0 { break }
+                got += String(decoding: buf[0..<n], as: UTF8.self)
+            }
+            return got
         }
         let reply = try #require(got.range(of: "\"id\":1"))
         #expect(!got[..<reply.lowerBound].contains("event.output"), "live output came before the history")

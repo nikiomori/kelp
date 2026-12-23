@@ -40,15 +40,17 @@ import os
     let fd = sv[1]
     readTimeout(fd, 15)   // a lost EOF fails the test instead of hanging the run
     c.send(reply)
-    let reader = Task.detached { () -> Int in
-        try? await Task.sleep(for: .milliseconds(200))   // a client slow to read
-        var total = 0, b = [UInt8](repeating: 0, count: 1 << 16)
-        while case let n = read(fd, &b, b.count), n > 0 { total += n }
-        return total
+    let reader = Task {
+        try await Task.sleep(for: .milliseconds(200))   // a client slow to read
+        return try await onOwnThread {
+            var total = 0, b = [UInt8](repeating: 0, count: 1 << 16)
+            while case let n = read(fd, &b, b.count), n > 0 { total += n }
+            return total
+        }
     }
-    c.drain(within: 60)   // the test's own time: 4 MB under TSan on a shared runner took more than 5 s
+    try await onOwnThread { c.drain(within: 60) }   // the test's own time: 4 MB under TSan on a shared runner took more than 5 s
     c.hangUp()
-    #expect(await reader.value == reply.count)
+    #expect(try await reader.value == reply.count)
     c.close()
     close(fd)
 }

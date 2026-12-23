@@ -219,6 +219,7 @@ extension OneAtATime {
         #expect(faded() == [] && ghosts() == 0)
         // The slide moves the projects' list; Chats, every profile's, isn't in it, so it stays where it is.
         #expect(vc.chats?.view.isDescendant(of: list) == false)
+        try #require(list.layer).speed = 0   // its fade can't end, and go, before a busy runner looks
         app.arrangement.projectProfiles = ["r1": work.id, "r2": work.id]   // Atlas comes to Work too
         await turn()
         #expect(faded() == ["p:r1"])
