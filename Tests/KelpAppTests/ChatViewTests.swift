@@ -55,7 +55,9 @@ extension OneAtATime {
         app.sessions = [chat("a"), chat("b", agent: "codex"), chat("c", agent: "cursor")]
         #expect(!views.isChat(app.sessions[0]))   // a terminal until the user chooses
         views.keep("a", chat: false)
-        #expect(["claude", "codex", "pi", "omp"].allSatisfy { ChatViews.draws(chat("e", agent: $0)) })
+        #expect(
+            ["claude", "codex", "pi", "omp", "grok", "antigravity"].allSatisfy { ChatViews.draws(chat("e", agent: $0)) }
+        )
         views.choose("b", chat: true)
         #expect(app.sessions.map(views.isChat) == [false, true, false])
         app.sessions.append(chat("d"))

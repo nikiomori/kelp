@@ -16,7 +16,7 @@ private func noSuchFile(_ error: Error) -> Bool {
     return (ns.userInfo[NSUnderlyingErrorKey] as? Error).map(noSuchFile) ?? false
 }
 
-private func probe<T>(_ what: String, _ path: String, _ body: () throws -> T) -> T? {
+package func probe<T>(_ what: String, _ path: String, _ body: () throws -> T) -> T? {
     do { return try body() } catch {
         if !noSuchFile(error) { log.error("\(what, privacy: .public) \(path): \(error)") }
         return nil

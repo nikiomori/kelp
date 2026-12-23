@@ -8,12 +8,12 @@ public enum StepResult {
     public static func read(_ step: String, picture: Int?, in url: URL) -> SessionStepResult.Output? {
         var back = 1 << 20
         while true {
-            guard let tail = Data(tail: back, of: url) else { return nil }
+            guard let (tail, whole) = ChatLines.read(url, count: back) else { return nil }
             // oh-my-pi keeps pictures as files of their own, beside its folder of sessions.
             let blobs = url.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
                 .appendingPathComponent("blobs")
             if let found = read(step, picture: picture, inTail: tail, blobs: blobs) { return found }
-            guard tail.count == back, back < ChatTail.most else { return nil }
+            guard !whole, back < ChatTail.most else { return nil }
             back = min(back * 4, ChatTail.most)
         }
     }

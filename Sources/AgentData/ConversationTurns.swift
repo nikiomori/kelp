@@ -3,7 +3,8 @@ import Foundation
 
 /// A conversation as someone away from the terminal reads it, on the phone's page. It holds what the user asked, what
 /// the agent said, and one line for each run of tools in between, summed up the way the agent's terminal does ("Read 3
-/// files, ran 1 command"). It reads Claude Code, Codex, pi, and oh-my-pi conversation files.
+/// files, ran 1 command"). It reads the files of Claude Code, Codex, pi and oh-my-pi, and those
+/// `ChatLines` rewrites.
 public enum ConversationTurns {
     // Made once: a literal is parsed again each time its line runs (`HeldRegex`).
     private static let patchFile = HeldRegex(/(?m)^(?:\[([^\r\n]+)#[0-9A-F]{4}\]|@@:open[ \t]+([^\r\n]+?))[ \t]*\r?$/)
@@ -31,7 +32,7 @@ public enum ConversationTurns {
     /// last megabytes of a long file are read. A turn longer than a quarter of the limit is cut: what the agent said
     /// keeps its end, and what the user asked keeps its start.
     public static func last(in url: URL, limit: Int = 256 << 10) -> [Turn] {
-        Data(tail: 4 << 20, of: url).map { last(inTail: $0, limit: limit) } ?? []
+        ChatLines.read(url, count: 4 << 20).map { last(inTail: $0.data, limit: limit) } ?? []
     }
 
     /// Does the same with the last bytes of a conversation file that were read elsewhere (for a remote project, on its
