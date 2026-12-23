@@ -27,9 +27,10 @@ jobs:
           # Each macOS job builds only the targets it names in `targets` (KELP_BUILD, Package.swift) and keeps a cache of
           # its own kind. With everything built in each, a third of a job's build was for tests it didn't run.
           # `swift build` makes everything at once: one call for each product is 5-10 s more for each.
-          # The app's tests on one runner, three processes: KelpAppTests run one at a time in a process (they share
-          # its main thread). More is no faster: with four and five each test took longer by as much. On runners of their own an idle run ended 2-3 min sooner, but each paid its own
-          # ~3 min of cache and build: with five macOS runners for every pull request at once, runs waited up to 80 min.
+          # The app's tests on one runner, three processes: KelpAppTests run one at a time in a process (they share its
+          # main thread). More is no faster: with four and five each test took longer by as much. On runners of their own an
+          # idle run ended 2-3 min sooner, but each paid its own ~3 min of cache and build: with five macOS runners for
+          # every pull request at once, runs waited up to 80 min.
           - name: App tests and UI smoke
             cache: app
             targets: KelpAppTests ArchitectureTests MarkdownTests KelpApp kelp kelpd
