@@ -648,7 +648,8 @@ func trustQuestionStandIn() -> String {
     p.standardError = FileHandle.nullDevice
     try p.run()
     for l in lines { try input.fileHandleForWriting.write(contentsOf: Wire.line(l)) }
-    let reply = String(decoding: out.fileHandleForReading.availableData, as: UTF8.self)   // the answer to id 1
+    let answers = out.fileHandleForReading
+    let reply = try await onOwnThread { String(decoding: answers.availableData, as: UTF8.self) }   // the answer to id 1
     p.terminate()
     #expect(reply.contains("Only Kelp's window"), "\(reply)")
     #expect(try await w.c.call("ui.state")["focusedFile"]?.string == "real")   // nor did its claim replace what the window shows

@@ -159,7 +159,7 @@ func aStripOfChatsSettlesAtEveryWidth(tabWidth: String, control: Bool) {
     let unsettled = stride(from: 300.0, through: 1200, by: 1).filter { width in
         strip.setFrameSize(NSSize(width: width, height: 40))
         // By hand: a strip that never settles would hang the test. `measured` is nil after a pass that needs another.
-        for _ in 0..<6 { strip.layout() }
+        for pass in 0..<6 where pass == 0 || strip.measured == nil { strip.layout() }
         return strip.measured == nil
     }
     #expect(unsettled == [])

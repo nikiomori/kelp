@@ -179,9 +179,10 @@ extension OneAtATime {
     /// on another chat.
     @MainActor @Test func anAreaLightsTheTabsOfTheChatInFront() async throws {
         _ = NSApplication.shared
-        let rig = try await AppRig(files: ["a.txt": "a\n", "b.txt": "b\n"])
-        defer { rig.done() }
-        let wid = rig.workspace.id
+        let rig = BareApp(), wid = rig.workspace.id, folder = tmp().path
+        for name in ["a", "b"] {
+            try name.write(toFile: "\(folder)/\(name).txt", atomically: true, encoding: .utf8)
+        }
         for (id, agent) in [("chat", "claude"), ("other", "codex")] {
             rig.app.upsert(
                 Session(id: id, worktreeId: wid, cwd: "/", command: agent, agent: agent, status: .idle, title: id))
@@ -193,9 +194,9 @@ extension OneAtATime {
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled], backing: .buffered,
             defer: true)
         window.contentView = area.view
-        area.open(TabURI.file(rig.repo + "/a.txt"))
-        area.open(TabURI.file(rig.repo + "/b.txt"))
-        let a = try #require(area.layout.tab(uri: TabURI.file(rig.repo + "/a.txt")))
+        area.open(TabURI.file(folder + "/a.txt"))
+        area.open(TabURI.file(folder + "/b.txt"))
+        let a = try #require(area.layout.tab(uri: TabURI.file(folder + "/a.txt")))
         rig.app.workbench.note(tab: a.id, openedBy: "chat", in: wid)
         func lit() -> Set<String> { area.groupViews.values.reduce(into: []) { $0.formUnion($1.strip.lit) } }
         #expect(try await waitFor(2) { lit() == [a.id] })

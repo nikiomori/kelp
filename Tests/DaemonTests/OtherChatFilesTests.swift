@@ -7,7 +7,7 @@ import Testing
 
 @testable import Daemon
 
-// Which file a Grok's or an Antigravity's chat is read from.
+// Which file a Grok's, an Antigravity's, a Copilot's or an OpenCode's chat is read from.
 
 @Test func aGrokReadsItsOwnUpdatesHereAndOnAHost() throws {
     let root = tmp(), id = UUID().uuidString.lowercased()
@@ -80,4 +80,36 @@ import Testing
     try Data("two".utf8).write(to: wal)
     try FileManager.default.setAttributes([.modificationDate: Date() + 5], ofItemAtPath: wal.path)
     #expect(!before.isEmpty && ChatFile.version(of: file) != before)
+}
+
+/// Copilot's own chat by the file it holds open, and once it ended the newest of its folder.
+@Test func aCopilotReadsTheChatItHolds() throws {
+    let root = tmp(), state = root.appendingPathComponent("session-state")
+    for (id, cwd, age) in [("mine", "/no such/p", 20.0), ("old", "/no such/p", 900), ("other", "/no such/q", 1)] {
+        let file = state.appendingPathComponent(id + "/events.jsonl")
+        try Paths.ensure(file.deletingLastPathComponent())
+        try Data(#"{"type":"session.start","data":{"context":{"cwd":"\#(cwd)"}}}"#.utf8).write(to: file)
+        try FileManager.default.setAttributes([.modificationDate: Date() - age], ofItemAtPath: file.path)
+    }
+    try Paths.ensure(state.appendingPathComponent("new"))
+    var session = Session(cwd: "/no such/p", command: "copilot", agent: "copilot", argv: ["copilot"])
+    session.createdAt = Date() - 60
+    func read(_ held: [String]?) -> String? {
+        let held = held.map { $0.map { state.appendingPathComponent($0 + "/inuse.7.hold") } }
+        return Conversations.copilotFile(of: session, held: held, root: root)?.deletingLastPathComponent()
+            .lastPathComponent
+    }
+    #expect(read(["old"]) == "old" && read(nil) == "mine")
+    #expect(read(["new"]) == nil && read([]) == nil)   // nothing asked yet
+}
+
+/// OpenCode's chat is the one its plugin names, and two chats of its one database are told apart.
+@Test func anOpenCodeReadsTheChatItShows() throws {
+    let db = tmp().appendingPathComponent("opencode.db")
+    try Data().write(to: db)
+    let session = Session(cwd: "/p", command: "opencode", agent: "opencode", argv: ["opencode"])
+    let one = try #require(Conversations.openCodeChat(of: session, shown: "ses_1", in: db))
+    let two = try #require(Conversations.openCodeChat(of: session, shown: "ses_2", in: db))
+    #expect(one.fragment == "ses_1" && one.path == db.path && ChatFile.version(of: one) != ChatFile.version(of: two))
+    #expect(Conversations.openCodeChat(of: session, shown: "$(id)", in: db) == nil)
 }

@@ -1,17 +1,20 @@
 import Core
 import Foundation
 
-/// The lines of a conversation as Kelp's readers know them. Grok's updates and Antigravity's rows are rewritten as
-/// pi's messages, so whatever reads a pi chat (the chat view, a step's output, the phone) reads theirs too.
+/// The lines of a conversation as Kelp's readers know them. Grok's updates, Copilot's events, and Antigravity's and
+/// OpenCode's rows are rewritten as pi's messages, so whatever reads a pi chat (the chat view, a step's output, the
+/// phone) reads theirs too.
 public enum ChatLines {
     /// Returns the end of the conversation in `url`, and whether that is all of it. A file is read by its last `count`
     /// bytes. nil when there is no such file. `slim` leaves out the pictures' bytes.
     public static func read(_ url: URL, count: Int, slim: Bool = false) -> (data: Data, whole: Bool)? {
+        if url.fragment != nil { return OpenCodeChat.read(url, count: count, slim: slim) }
         if url.pathExtension == "db" { return AntigravityChat.read(url, count: count) }
         guard var tail = Data(tail: count, of: url) else { return nil }
         let whole = tail.count < count
         if !whole { tail = tail.firstIndex(of: 10).map { tail[($0 + 1)...] } ?? Data() }
         if slim { tail = ChatTail.withoutPictures(tail) }
+        if url.lastPathComponent == CopilotChat.file { return (CopilotChat.messages(tail), whole) }
         guard UsageFormat.grok.reads(url) else { return (tail, whole) }
         let summary = url.deletingLastPathComponent().appendingPathComponent("summary.json")
         return (GrokChat.messages(tail, summary: FileManager.default.contents(atPath: summary.path)), whole)
@@ -28,14 +31,17 @@ public enum ChatLines {
         // Antigravity
         "view_file": "read", "run_command": "bash", "edit_file": "edit", "write_file": "write",
         "write_to_file": "write", "grep_search": "grep", "find_by_name": "find", "search_web": "web_search",
-        "read_url_content": "web_extract", "invoke_subagent": "task", "update_steps": "todo"
+        "read_url_content": "web_extract", "invoke_subagent": "task", "update_steps": "todo",
+        // Copilot and OpenCode
+        "view": "read", "create": "write", "rg": "grep", "apply_patch": "edit", "shell": "bash",
+        "webfetch": "web_extract", "websearch": "web_search", "todowrite": "todo"
     ]
     /// The names of pi's arguments for theirs.
     private static let arguments = [
         "target_file": "path", "file_path": "path", "target_directory": "path", "description": "title",
         "Path": "path", "AbsolutePath": "path", "TargetFile": "path", "DirectoryPath": "path",
         "CommandLine": "command", "Cwd": "cwd", "Query": "pattern", "Pattern": "pattern", "Url": "url",
-        "toolSummary": "title", "Role": "title"
+        "toolSummary": "title", "Role": "title", "filePath": "path", "patchText": "input"
     ]
 
     static func call(_ id: String, _ name: String, _ sent: [String: Any]) -> [String: Any] {
@@ -51,6 +57,39 @@ public enum ChatLines {
             "role": "toolResult", "toolCallId": id, "content": content, "isError": failed,
             "details": ["diff": diff.joined(separator: "\n")]
         ]
+    }
+
+    /// What a chat runs on now, as pi's lines.
+    static func setup(model: String?, effort: String?) -> [[String: Any]] {
+        [
+            model.map { ["type": "model_change", "modelId": $0] },
+            effort.map { ["type": "thinking_level_change", "thinkingLevel": $0] }
+        ]
+        .compactMap { $0 }
+    }
+
+    private static let hunk = HeldRegex(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@.*$/)
+
+    /// The lines of a unified diff as pi has them: a sign, a number and the line. `from` is what the text has to begin
+    /// with to be one.
+    static func numbered(diff: String, from: String = "") -> [String] {
+        guard diff.hasPrefix(from) else { return [] }
+        var out: [String] = [], old = (at: 0, left: 0), new = (at: 0, left: 0)
+        for line in diff.split(separator: "\n", omittingEmptySubsequences: false) {
+            guard old.left > 0 || new.left > 0 else {
+                guard let head = line.wholeMatch(of: hunk.regex) else { continue }
+                if !out.isEmpty { out.append("...") }
+                old = (Int(head.1) ?? 0, head.2.map { Int($0) ?? 0 } ?? 1)
+                new = (Int(head.3) ?? 0, head.4.map { Int($0) ?? 0 } ?? 1)
+                continue
+            }
+            let sign = line.first ?? " ", number = sign == "-" ? old.at : new.at
+            guard sign != "\\" else { continue }   // "\ No newline at end of file"
+            if sign != "+" { old = (old.at + 1, old.left - 1) }
+            if sign != "-" { new = (new.at + 1, new.left - 1) }
+            out.append("\(sign)\(number) \(line.dropFirst())")
+        }
+        return out
     }
 
     static func text(_ words: String) -> [String: Any] { ["type": "text", "text": words] }
@@ -130,12 +169,8 @@ enum GrokChat {
             }
         }
         if let summary = summary.flatMap(JSONL.object) {
-            if let model = summary["current_model_id"] as? String {
-                out.append(["type": "model_change", "modelId": model])
-            }
-            if let effort = summary["reasoning_effort"] as? String {
-                out.append(["type": "thinking_level_change", "thinkingLevel": effort])
-            }
+            out += ChatLines.setup(
+                model: summary["current_model_id"] as? String, effort: summary["reasoning_effort"] as? String)
         }
         return ChatLines.data(out)
     }

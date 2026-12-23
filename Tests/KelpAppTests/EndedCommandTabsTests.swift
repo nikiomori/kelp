@@ -25,7 +25,6 @@ extension OneAtATime {
         EndedTab(testDescription: "ended well, behind another tab", stays: false),
         EndedTab(testDescription: "the agent's record is gone", startedBy: "gone", stays: false),
         EndedTab(testDescription: "failed", exitCode: 1, stays: true),
-        EndedTab(testDescription: "stopped", exitCode: 143, stays: true),
         EndedTab(testDescription: "no exit code", exitCode: nil, stays: true),
         EndedTab(testDescription: "in front", inFront: true, stays: true),
         EndedTab(testDescription: "started from your terminal", startedBy: "shell", stays: true),

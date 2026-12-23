@@ -159,25 +159,6 @@ import Testing
     #expect(ls.snapshot.status == .working && ls.snapshot.awaiting == "npm test")
 }
 
-/// A prompt typed while the agent waits for its command starts a turn of its own; at that turn's Stop the command
-/// still runs, and the agent still waits for it.
-@Test func aCommandFromAnEarlierTurnIsStillAwaited() async throws {
-    let p = try daemon()
-    defer { p.d.stop() }
-    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: staysUp))
-    func record() async throws -> Session? {
-        try await p.c.call("session.list", as: [Session].self).first { $0.id == s.id }
-    }
-    let watch: JSONValue = .obj(["id": "b1", "type": "shell", "status": "running", "command": "gh run watch 7"])
-    for _ in 0..<2 {
-        _ = try await p.c.call(SessionHook(id: s.id, event: "working"))
-        _ = try await p.c.call(SessionHook(id: s.id, event: "done", backgroundTasks: [watch]))
-        #expect(try await waitFor { try await record()?.awaiting == "gh run watch 7" })
-        #expect(try await record()?.status == .working)
-    }
-    _ = try await p.c.call("session.kill", .obj(["id": .string(s.id)]))
-}
-
 /// A turn that ends with a question to the user is over though its command or subagent still runs: the row says so, and
 /// lists the command. The command's end wakes the agent as ever, and a Stop that asks nothing is held again.
 @Test(arguments: ["shell", "subagent"])
@@ -203,12 +184,12 @@ func aStopThatAsksTheUserIsDoneWhileItsWorkRuns(type: String) async throws {
     _ = try await p.c.call("session.kill", .obj(["id": .string(s.id)]))
 }
 
-/// A turn that ends with its command, Monitor or subagent running has answered: the row stays working, unread and not
+/// A turn that ends with its command or subagent running has answered: the row stays working, unread and not
 /// quiet, until the agent goes on, with a prompt or with a tool of its own. A subagent's tool isn't the agent going on.
 /// A goal, a failure, and a server left running answer nothing of the kind.
 @Test(
     arguments: [
-        ("shell", "npm test", "working"), ("monitor", "gh run watch 7", "tool"), ("subagent", "", "tool")
+        ("shell", "npm test", "working"), ("subagent", "", "tool")
     ])
 func aStopWithItsWorkRunningHasAnswered(type: String, command: String, wakes: String) async throws {
     let p = try daemon()

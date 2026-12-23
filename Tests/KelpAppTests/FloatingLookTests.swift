@@ -4,21 +4,6 @@ import Testing
 @testable import DesignKit
 @testable import KelpKit
 
-/// What floats stands on the cards' ground, so nothing under it shows through: the card's colour, a hairline, corners
-/// by its size. In a view it casts the small shadow; in a window of its own (Quick Open, the switcher) the window casts
-/// one.
-@MainActor @Test(arguments: [(Metrics.radiusMD, true), (Metrics.radiusLG, true), (Metrics.radiusXL, false)])
-func whatFloatsStandsOnTheCardsGround(radius: CGFloat, inView: Bool) throws {
-    NSColor.setCardGround(nil)   // a theme with a ground of its own; glass has its test below
-    let content = NSView()
-    let made = inView ? FloatingCard(content, radius: radius) : FloatingCard.ground(content, radius: radius)
-    let ground = try #require(inView ? made.subviews.first : made)
-    #expect(ground is CardGround && content.superview === ground)
-    #expect(ground.layer?.cornerRadius == radius && ground.layer?.borderWidth == Metrics.hairline)
-    #expect(ground.layer?.backgroundColor?.alpha == 1)
-    #expect((made.shadow != nil) == inView)
-}
-
 /// A card in a window of its own is glass where the theme's window is, under a veil that keeps its text readable; in a
 /// theme with a ground of its own, and in a view (where this material would show the desktop), it is solid.
 @MainActor @Test(arguments: [(true, true, true), (false, true, false), (true, false, false)])

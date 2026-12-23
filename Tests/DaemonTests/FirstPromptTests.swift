@@ -67,10 +67,9 @@ func ctrlCBeforeThePromptThrowsAwayWhatWasTyped(shell sh: String) async throws {
     #expect(try await waitFor(5) { shown(hung).contains("ok-2") }, "\(shown(hung))")
 }
 
-/// A startup file that asks something gets what was typed once it waits, mid-line, for an answer; one that never gets
-/// to a prompt gets it after `promptWait`.
+/// A startup file that asks something gets what was typed once it waits, mid-line, for an answer.
 @Test(.timeLimit(minutes: 1), arguments: shells)
-func aStartupFileThatAsksOrHangsGetsTheKeys(shell sh: String) async throws {
+func aStartupFileThatAsksGetsTheKeys(shell sh: String) async throws {
     let ls = try shell(sh, rc: "printf 'Go on? '; read ans; export KELP_ANS=$ans")
     defer { _ = ls.discard() }
     ls.userInput(Data("y\r".utf8))
@@ -81,13 +80,15 @@ func aStartupFileThatAsksOrHangsGetsTheKeys(shell sh: String) async throws {
         })
     ls.userInput(Data("[ \"$KELP_ANS\" = y ]\r".utf8))
     #expect(try await waitFor(20) { ls.snapshot.shellCommand?.exit == 0 })
+}
 
-    let hung = try shell(sh, rc: "echo starting; \(staysUp)")
+/// A startup file that never gets to a prompt gets what was typed after `promptWait`.
+@Test func aStartupFileThatHangsGetsTheKeysInTheEnd() throws {
+    let hung = try shell("/bin/zsh", rc: "echo starting; \(staysUp)")
     defer { _ = hung.discard() }
     hung.userInput(Data("late".utf8))
-    #expect(
-        try await waitFor(LiveSession.State.promptWait + 5) {
-            _ = hung.tick()
-            return shown(hung).contains("late")
-        })
+    let (now, later) = hung.state.withLock {
+        ($0.releaseHeld(), $0.releaseHeld(now: Date() + LiveSession.State.promptWait + 1))
+    }
+    #expect(now == nil && later == Data("late".utf8))
 }

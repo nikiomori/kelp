@@ -36,6 +36,36 @@ import os
     #expect(try await now()?.worktreeId == workspace.id)
 }
 
+/// A save that read the record just before a move, and is announced only now, doesn't put the session back on its old
+/// screen: the move is heard after it. It was heard before it, and the row went back for a moment.
+@Test func aMoveIsHeardAfterASaveThatReadTheOldScreen() async throws {
+    let (d, c, _, repo) = try await world()
+    defer { d.stop() }
+    let workspace = try await c.call(WorkspaceCreate(repoId: repo.id))
+    let first = try #require(try await c.call(WorktreeList(repoId: repo.id)).first { $0.id != workspace.id })
+    let s = try await c.call(SessionCreate(worktreeId: first.id, command: "sleep 60"))
+    let ls = try #require(d.sessions.live[s.id])
+    let heard = OSAllocatedUnfairLock(initialState: [String?]())
+    c.onEvent = { e in if let e = e as? Session, e.id == s.id { heard.withLock { $0.append(e.worktreeId) } } }
+    let gate = DispatchSemaphore(value: 0), sessions = d.sessions
+    ls.inOrder {
+        let old = ls.snapshot
+        gate.wait()
+        sessions.notify(old)
+    }
+    let move = Task { try await c.call(SessionMove(id: s.id, worktreeId: workspace.id)) }
+    #expect(try await waitFor { ls.snapshot.worktreeId == workspace.id })
+    // Time for a move that doesn't wait its turn to be heard.
+    for _ in 0..<5 { _ = try await c.call(WorktreeList(repoId: repo.id)) }
+    gate.signal()
+    _ = try await move.value
+    await withCheckedContinuation { c in ls.inOrder { c.resume() } }   // every save so far is sent
+    _ = try await c.call(WorktreeList(repoId: repo.id))   // and, before this reply, heard
+    let screens = heard.withLock { $0 }
+    let moved = try #require(screens.firstIndex(of: workspace.id), "heard before the reply")
+    #expect(screens[moved...].allSatisfy { $0 == workspace.id })
+}
+
 /// New Chat on Branch asks for no name: the first prompt gives one to the group and the branch, in any language.
 /// The branch takes the prefix set for branches.
 @Test func theFirstPromptNamesAChatsGroupAndBranch() async throws {

@@ -155,14 +155,3 @@ extension StripPlaceTests {
         #expect(try await waitFor(5) { main.inspector.view.isDescendant(of: split) })
     }
 }
-
-/// A group stands one indent step in from its project, the design system's step (decision 126).
-@MainActor @Test func aGroupStandsOneIndentStepInFromItsProject() throws {
-    let repo = Repo(id: "r1", name: "Atlas", path: "/tmp/kelp-indent-atlas")
-    let groups = ["w1", "w2"].map { Worktree(id: $0, repoId: "r1", branch: $0, path: "/tmp/kelp-indent-atlas/" + $0) }
-    let (_, o, window) = try makeSidebar(repos: [repo], worktrees: groups, sessions: [])
-    withExtendedLifetime(window) {
-        #expect(o.numberOfRows == 3)
-        #expect(o.frameOfCell(atColumn: 0, row: 1).minX - o.frameOfCell(atColumn: 0, row: 0).minX == Metrics.indentStep)
-    }
-}

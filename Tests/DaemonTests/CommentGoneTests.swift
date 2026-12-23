@@ -7,7 +7,8 @@ import Testing
 
 /// A comment whose lines the file no longer has is sent saying so: its numbers and quote are from before, so the agent
 /// looks for them instead of going to whatever those lines hold now. One whose lines only moved goes with the new
-/// numbers and no such note.
+/// numbers and no such note. One on a package of a lock file has no line, and its
+/// quote names the package: it isn't gone.
 @Test func aCommentOnLinesThatChangedSinceIsSentAsSuch() async throws {
     let w = try await world(agents: [AgentManifest(id: "claude-like", name: "Agent", command: "/bin/cat")])
     defer { w.d.stop() }
@@ -22,7 +23,9 @@ import Testing
     let moves = try await c.call(CommentAdd(id: wt.id, file: "a.txt", start: 2, quote: "two", text: "moves"))
     let goes = try await c.call(CommentAdd(id: wt.id, file: "a.txt", start: 3, quote: "three", text: "goes"))
     try "new\none\ntwo\nTHREE\n".write(toFile: file, atomically: true, encoding: .utf8)
-    let followed = try CommentPlaces.follow([moves, goes], in: wt.path, SourceControl.of(w.d))
+    let onPackage = DiffComment(
+        worktreeId: wt.id, file: "a.txt", startLine: 0, endLine: 0, quote: "react 18.3.1 → 19.1.0", text: "why?")
+    let followed = try CommentPlaces.follow([moves, goes, onPackage], in: wt.path, SourceControl.of(w.d))
     #expect(followed.gone == [goes.id] && followed.comments.first?.startLine == 3)
     #expect(try await c.call(CommentSend(id: wt.id, session: s.id)) == 2)
     let note = " (these lines have changed since: they read otherwise now)"

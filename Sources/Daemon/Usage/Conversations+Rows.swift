@@ -4,12 +4,17 @@ import Foundation
 
 extension Conversations {
     /// The file the chat view and the phone read `session`'s conversation from: `conversationFile`, and the ones only
-    /// `ChatLines` can read (Grok's updates, Antigravity's database).
+    /// `ChatLines` can read (Grok's updates, Copilot's events, Antigravity's and OpenCode's databases).
     func chatFile(of session: Session, live: LiveSession?) -> URL? {
         switch session.agent {
         case "grok": Self.grokFile(of: session, root: UsageFormat.grok.defaultRoot)
         case "antigravity":
             Self.antigravityFile(of: session, open: live.map { _ in Self.openDatabases(pid: session.pid) })
+        case "copilot": Self.copilotFile(of: session, held: live.map { _ in Self.heldChats(pid: session.pid) })
+        case "opencode":
+            AgentDatabases.files("opencode", changedSince: .distantPast).first.flatMap {
+                Self.openCodeChat(of: session, shown: live?.transcriptPath, in: $0)
+            }
         default: conversationFile(of: session, live: live)
         }
     }
@@ -33,6 +38,33 @@ extension Conversations {
 
     private static func openDatabases(pid: Int32) -> [URL] {
         openFiles(pid: pid) { $0.contains("/antigravity-cli/conversations/") && $0.hasSuffix(".db") }
+    }
+
+    /// Copilot holds a file of its own open in its chat's folder. One that has ended (`held` is nil) left the newest
+    /// written in its folder since it started.
+    static func copilotFile(of session: Session, held: [URL]?, root: URL? = AgentHome.dir("copilot")) -> URL? {
+        if let held {
+            let file = held.first?.deletingLastPathComponent().appendingPathComponent(CopilotChat.file)
+            return file.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+        }
+        func written(_ url: URL) -> Date { FileManager.default.modified(url.path) ?? .distantPast }
+        func real(_ path: String) -> String { Paths.real(path) ?? path }
+        let chats = root.map { FileManager.default.items(in: $0.appendingPathComponent("session-state")) } ?? []
+        return chats.map { $0.appendingPathComponent(CopilotChat.file) }
+            .filter { written($0) >= session.createdAt }.sorted { written($0) > written($1) }
+            .first { CopilotChat.folder($0).map(real) == real(session.cwd) }
+    }
+
+    private static func heldChats(pid: Int32) -> [URL] {
+        openFiles(pid: pid) { $0.contains("/session-state/") && $0.hasSuffix(".hold") }
+    }
+
+    /// The chat OpenCode's window shows, which Kelp's plugin names at each turn. Before the first, one that goes on
+    /// with the latest chat shows that, and a new one has none.
+    static func openCodeChat(of session: Session, shown: String?, in db: URL) -> URL? {
+        if let shown { return OpenCodeChat.url(shown, in: db) }
+        let goesOn = !Set(session.argv).isDisjoint(with: ["--continue", "-c"])
+        return OpenCodeChat.newest(cwd: session.cwd, since: goesOn ? .distantPast : session.createdAt, in: db)
     }
 
     private static func grokID(_ session: Session) -> String? {

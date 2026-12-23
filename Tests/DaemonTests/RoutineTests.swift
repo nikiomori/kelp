@@ -50,6 +50,9 @@ private final class Heard: @unchecked Sendable {
     #expect(run.outcome == .running && run.due == due && !run.late)
     let sid = try #require(run.sessionId)
     let s = try #require(try w.d.store.session(sid))
+    // An agent with hooks: without them its quiet screen reads as done within seconds, and on a busy runner the run had
+    // ended before it was seen to ask.
+    _ = try await w.c.call(SessionHook(id: sid, event: "working"))
     r = try #require(try await w.c.call(RoutineList()).routines.first)
     let wid = try #require(r.worktreeId)
     #expect(s.worktreeId == wid && s.agent == "bot")

@@ -120,13 +120,22 @@ extension OneAtATime {
         }
         #expect(try await waitFor(5) { abs(below()) < 2 })
         if up {
-            // As a wheel does it, which is how the page tells it from its own moves.
-            for _ in 0..<5 {
-                let wheel = CGEvent(
-                    scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 100, wheel2: 0, wheel3: 0)
-                scroll.scrollWheel(with: try #require(wheel.flatMap(NSEvent.init(cgEvent:))))
-            }
-            #expect(try await waitFor(5) { below() > 100 })
+            // As a wheel does it, which is how the page tells it from its own moves. The page moves some 40 ms later; a
+            // turn of the wheel it didn't follow (seen on CI) is made again, as a hand would.
+            var turned = Date.distantPast
+            #expect(
+                try await waitFor(5) {
+                    if below() > 100 { return true }
+                    guard Date().timeIntervalSince(turned) > 1 else { return false }
+                    turned = Date()
+                    for _ in 0..<5 {
+                        let wheel = CGEvent(
+                            scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 100, wheel2: 0,
+                            wheel3: 0)
+                        scroll.scrollWheel(with: try #require(wheel.flatMap(NSEvent.init(cgEvent:))))
+                    }
+                    return false
+                })
         }
         model.holds = opened
         _ = below()

@@ -206,8 +206,8 @@ final class LoginSite: @unchecked Sendable {   // its state is only touched on `
     defer { site.stop() }
     _ = trustsLocalhost
     let page = AgentPage(site)
-    HiddenSignIn.patience = 2
-    defer { HiddenSignIn.patience = 10 }
+    (HiddenSignIn.patience, HiddenSignIn.look) = (2, .milliseconds(50))
+    defer { (HiddenSignIn.patience, HiddenSignIn.look) = (10, .milliseconds(150)) }
     let forget: () async throws -> Void = {
         for login in try await page.passwords.logins(for: site.origin) { try await page.passwords.remove(login) }
     }

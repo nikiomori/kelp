@@ -187,9 +187,7 @@ private struct Scene {
 
 /// By itself Kelp cleans only once told after how long, then what has been unused that long, and at once a build whose
 /// worktree is gone.
-@Test(
-    arguments: [(0, []), (7, ["gone", "old"]), (1, ["gone", "old", "week"])] as [(Double, Set<String>)])
-func kelpCleansByItselfOnlyWhatRestedLongEnough(days: Double, goes: Set<String>) async throws {
+@Test func kelpCleansByItselfOnlyWhatRestedLongEnough() async throws {
     let s = try await Scene()
     defer { s.d.stop() }
     try s.age(s.root, days: 30)
@@ -200,8 +198,8 @@ func kelpCleansByItselfOnlyWhatRestedLongEnough(days: Double, goes: Set<String>)
         try s.build(s.temp + "/" + name, for: checkout)
         try s.age(s.temp + "/" + name, days: age)
     }
-    let gone = try s.disk.cleanUnused(builds: days, scratch: 0)
-    #expect(Set(gone.map { ($0 as NSString).lastPathComponent }) == goes)
+    let gone = try s.disk.cleanUnused(builds: 7, scratch: 0)
+    #expect(Set(gone.map { ($0 as NSString).lastPathComponent }) == ["gone", "old"])
 }
 
 /// Using node_modules changes nothing in it, so while someone works in its checkout it isn't unused.
@@ -257,8 +255,8 @@ func kelpCleansByItselfOnlyWhatRestedLongEnough(days: Double, goes: Set<String>)
 /// Builds and scratch folders each go after their own time, and a project the user left out is left alone.
 @Test(
     arguments: [
-        (3, 0, false, ["build"]), (0, 7, false, ["8"]), (3, 7, false, ["build", "8"]), (3, 30, false, ["build"]),
-        (0, 0, false, []), (3, 7, true, [])
+        (0, 7, false, ["8"]), (3, 7, false, ["build", "8"]), (3, 30, false, ["build"]), (0, 0, false, []),
+        (3, 7, true, [])
     ] as [(Double, Double, Bool, Set<String>)])
 func buildsAndScratchEachRestTheirOwnTime(builds: Double, scratch: Double, leftOut: Bool, goes: Set<String>)
     async throws

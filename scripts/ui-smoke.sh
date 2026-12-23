@@ -56,8 +56,6 @@ if [ "$took" -gt "$launch_budget_ms" ]; then
     echo "start: the launch took $took ms, over its $launch_budget_ms ms budget"
     exit 1
 fi
-scene settings KELP_SNAPSHOT_WINDOW=settings
-scene file KELP_SNAPSHOT_OPEN="file://$repo/README.md"
 # Workspace switches, timed by the app (KELP_SWITCH prints "SWITCH <name> <ms> ms" for each).
 scene project2 KELP_SNAPSHOT_SHEET="project=$other"
 switch() {
@@ -84,14 +82,20 @@ if [ "$slowest" -gt "$switch_budget_ms" ]; then
     exit 1
 fi
 echo "switch: slowest of 4 $slowest ms"
-# A terminal running a command: its answer (42) isn't in the command's text, so finding it means the shell ran it.
-scene terminal KELP_SNAPSHOT_OPEN='terminal:?cmd=expr%2040%20%2B%202' KELP_TYPE='{wait}{wait}'
-if ! grep -rqs '42' "$home/history"; then
-    echo "terminal: the command didn't run"
-    exit 1
-fi
+# The rest side by side: none of them is timed, and one after another they took 45 s.
+#
+# A terminal running a command: its answer (42) isn't in the command's text, so a pane that shows it ran it. Read off the
+# app's own log ("PANE <id> <text>"): a "42" anywhere in the history files passed for it once, with a refusal in the pane.
+terminal() {
+    scene terminal KELP_SNAPSHOT_OPEN='terminal:?cmd=expr%2040%20%2B%202' KELP_TYPE='{wait}{wait}'
+    if ! grep -q '^PANE .* 42$' "$out/terminal.log"; then
+        grep '^PANE' "$out/terminal.log" || true
+        echo "terminal: the command didn't run"
+        exit 1
+    fi
+}
 # The window at the largest text size, in a home of its own because the size is read when the daemon starts: what
-# doesn't grow with the text, or grows out of its bar, shows here. Beside the next scene, as neither is timed.
+# doesn't grow with the text, or grows out of its bar, shows here.
 larger() {
     home=$(mktemp -d /tmp/kui.XXXX)
     printf '{"workbench.textSize": "larger"}\n' > "$home/settings.json"
@@ -102,8 +106,14 @@ larger() {
 stop() {
     printf '{"jsonrpc":"2.0","id":1,"method":"daemon.shutdown"}\n' | nc -U -w 2 "$home/kelp.sock" > /dev/null 2>&1 || true
 }
-larger &
+pids=
+scene settings KELP_SNAPSHOT_WINDOW=settings & pids="$pids $!"
+scene file KELP_SNAPSHOT_OPEN="file://$repo/README.md" & pids="$pids $!"
 # The same file in dark: a colour kept from the light window shows here and nowhere else.
-scene dark KELP_SNAPSHOT_DARK=1 KELP_SNAPSHOT_OPEN="file://$repo/README.md"
-wait $!   # larger's exit status: the script ends here when it failed
+scene dark KELP_SNAPSHOT_DARK=1 KELP_SNAPSHOT_OPEN="file://$repo/README.md" & pids="$pids $!"
+terminal & pids="$pids $!"
+larger & pids="$pids $!"
+failed=0
+for pid in $pids; do wait "$pid" || failed=1; done
 stop
+exit $failed

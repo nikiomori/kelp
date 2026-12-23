@@ -27,8 +27,9 @@ func openCodesTurnEndsAsItSays(event: String, hook: String) throws {
     let js = try #require(JSContext())
     js.evaluateScript(
         """
-        var said = [], listener, process = { env: { KELP_SESSION: "s" } };
-        function spawn(_, args) { said.push(args[1]); return { on: (event, done) => event === "exit" && done() }; }
+        var said = [], named = [], listener, process = { env: { KELP_SESSION: "s" } };
+        function spawn(_, args) { said.push(args[1]);
+          return { on: (event, done) => event === "exit" && done(), stdin: { on() {}, end: (json) => named.push(JSON.parse(json).transcript_path) } }; }
         """)
     js.evaluateScript(
         Hooks.tuiPluginJS.replacing(/import .*;/, with: "").replacing("export default", with: "var plugin ="))
@@ -43,4 +44,5 @@ func openCodesTurnEndsAsItSays(event: String, hook: String) throws {
         """)
     #expect(js.exception == nil)
     #expect(js.evaluateScript("said.join()").toString() == "working,\(hook)")
+    #expect(js.evaluateScript("named.join()").toString() == "a,a")   // the chat it shows
 }

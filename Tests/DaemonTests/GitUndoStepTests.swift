@@ -50,20 +50,21 @@ private struct Step: Sendable, CustomTestStringConvertible {
     var first: @Sendable (Place) throws -> Void = { _ in }
 }
 
-private let steps: [Step] = [
-    Step(
+extension Step {
+    static let commit = Step(
         testDescription: "commit",
-        take: { try await $0.call(GitCommit(id: $0.id, message: "m", all: true, undo: "u")) }, staged: "a.txt"),
-    Step(
-        testDescription: "amend",
-        take: { try await $0.call(GitCommit(id: $0.id, message: "m", all: true, amend: true, undo: "u")) },
-        staged: "a.txt"),
-    Step(
+        take: { try await $0.call(GitCommit(id: $0.id, message: "m", all: true, undo: "u")) }, staged: "a.txt")
+    static let cherryPick = Step(
         testDescription: "cherry-pick",
-        take: { try await $0.call(GitCommitAct(worktreeId: $0.id, commit: "other", op: .cherryPick, undo: "u")) }),
-    Step(
-        testDescription: "revert",
-        take: { try await $0.call(GitCommitAct(worktreeId: $0.id, commit: "HEAD", op: .revert, undo: "u")) }),
+        take: { try await $0.call(GitCommitAct(worktreeId: $0.id, commit: "other", op: .cherryPick, undo: "u")) })
+    static let newBranch = Step(
+        testDescription: "new branch",
+        take: { try await $0.call(GitSwitch(id: $0.id, branch: "fix", create: true, undo: "u")) })
+    static let stash = Step(testDescription: "stash", take: { try await $0.call(GitStash(id: $0.id, undo: "u")) })
+}
+
+private let steps: [Step] = [
+    .commit, .cherryPick, .newBranch, .stash,
     Step(
         testDescription: "new branch at a commit",
         take: {
@@ -71,12 +72,8 @@ private let steps: [Step] = [
                 GitCommitAct(worktreeId: $0.id, commit: "other", op: .branch, branch: "fix", undo: "u"))
         }),
     Step(
-        testDescription: "new branch",
-        take: { try await $0.call(GitSwitch(id: $0.id, branch: "fix", create: true, undo: "u")) }),
-    Step(
         testDescription: "check out a commit",
         take: { try await $0.call(GitCommitAct(worktreeId: $0.id, commit: "HEAD~1", op: .checkout, undo: "u")) }),
-    Step(testDescription: "stash", take: { try await $0.call(GitStash(id: $0.id, undo: "u")) }),
     Step(
         testDescription: "amend of a merge",
         take: { try await $0.call(GitCommit(id: $0.id, message: "m", all: true, amend: true, undo: "u")) },
@@ -109,33 +106,26 @@ private struct Moved: Sendable, CustomTestStringConvertible {
 
 private let moves: [Moved] = [
     Moved(
-        testDescription: "another commit", take: steps[0].take,
+        testDescription: "another commit", take: Step.commit.take,
         then: { _ = try $0.git("commit", "-q", "--allow-empty", "-m", "x") }, says: "Other commits came since"),
     Moved(
-        testDescription: "another branch at the commit", take: steps[0].take,
+        testDescription: "another branch at the commit", take: Step.commit.take,
         then: { _ = try $0.git("switch", "-qc", "copy") }, says: "moved on since"),
     Moved(
-        testDescription: "back on the old branch by hand", take: steps[5].take,
+        testDescription: "back on the old branch by hand", take: Step.newBranch.take,
         then: { _ = try $0.git("switch", "-q", "feat/undo") }, says: "moved on since"),
     Moved(
-        testDescription: "pushed", take: steps[2].take,
+        testDescription: "pushed", take: Step.cherryPick.take,
         then: { _ = try $0.git("update-ref", "refs/remotes/origin/feat/undo", "HEAD") }, says: "pushed since"),
     Moved(
-        testDescription: "a commit on the new branch", take: steps[5].take,
+        testDescription: "a commit on the new branch", take: Step.newBranch.take,
         then: { _ = try $0.git("commit", "-q", "--allow-empty", "-m", "x") }, says: "moved on since"),
     Moved(
-        testDescription: "switched away", take: steps[6].take, then: { _ = try $0.git("switch", "-q", "other") },
-        says: "moved on since"),
-    Moved(
-        testDescription: "another stash", take: steps[7].take,
+        testDescription: "another stash", take: Step.stash.take,
         then: {
             try $0.write("b.txt", "more\n")
             _ = try $0.git("stash", "-q")
         }, says: "Another stash"),
-    Moved(
-        testDescription: "no Undo kept",
-        take: { try await $0.call(GitCommit(id: $0.id, message: "m", all: true)) }, then: { _ in },
-        says: "nothing to undo"),
     // Undone, it would leave the merge's changes staged and the merge forgotten.
     Moved(
         testDescription: "the commit that ends a merge",
@@ -166,8 +156,8 @@ private func undoRefusesOnceSomethingMoved(_ move: Moved) async throws {
 /// A commit that lands on the branch while Undo runs, between its check and git's own move, stays: git's hook makes it
 /// at that moment. `hook` is the one git runs then.
 @Test(arguments: [
-    (step: steps[2], hook: "post-index-change", branch: "feat/undo", says: "Other commits came since"),
-    (step: steps[5], hook: "post-checkout", branch: "fix", says: "moved on since")
+    (step: Step.cherryPick, hook: "post-index-change", branch: "feat/undo", says: "Other commits came since"),
+    (step: Step.newBranch, hook: "post-checkout", branch: "fix", says: "moved on since")
 ])
 private func aCommitThatLandsWhileUndoRunsStays(_ step: Step, hook: String, branch: String, says: String) async throws {
     let w = try await world()

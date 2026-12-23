@@ -67,7 +67,7 @@ private func project(_ steps: [Standing.Step]) throws -> String {
 }
 
 /// It stays so when `main` gets commits of its own later, or is pulled.
-@Test(arguments: [["commit"], ["pull"], ["commit", "pull"]])
+@Test(arguments: [["pull"], ["commit", "pull"]])
 func aBranchsOwnWorkStaysItsOwnAsMainMoves(_ moves: [String]) throws {
     let repo = try project([.theirs])
     let path = try Git.addWorktree(
@@ -75,8 +75,8 @@ func aBranchsOwnWorkStaysItsOwnAsMainMoves(_ moves: [String]) throws {
     try commit("feat.txt", in: path)
     for move in moves {
         if move == "commit" { try commit("main.txt", in: repo) } else { try git(["pull", "-q", "--no-rebase"], repo) }
+        try expectOnlyItsOwn(path)
     }
-    try expectOnlyItsOwn(path)
 }
 
 private func expectOnlyItsOwn(_ path: String) throws {

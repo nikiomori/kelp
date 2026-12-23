@@ -94,8 +94,9 @@ final class ChatModel {
             || session.status != .working && !session.title.isEmpty && !session.titleManual
     }
 
-    /// Whether the agent asks something in its terminal before it starts, so what is sent waits.
-    var asksFirst: Bool { conversation?.asksFirst == true }
+    /// Whether the agent asks something in its terminal before it starts, so what is sent waits. One that quit there
+    /// left nothing newer to read, and asks no more.
+    var asksFirst: Bool { conversation?.asksFirst == true && session?.status != .exited }
 
     // MARK: Reading
 

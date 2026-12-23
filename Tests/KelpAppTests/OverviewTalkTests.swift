@@ -89,24 +89,26 @@ extension OneAtATime {
 
     /// The page offers the talking while it is off, until it's turned on or the offer is put away.
     @Test func thePageOffersToTalkUntilPutAway() {
-        let t = Talk(talk: "off")
-        #expect(OverviewOffer.shows(t.app))
-        t.app.settings.apply([SettingKeys.overviewTalk.key: "phone"])
-        #expect(!OverviewOffer.shows(t.app))
-        t.app.settings.apply([SettingKeys.overviewTalk.key: "off", SettingKeys.overviewOffer.key: false])
-        #expect(!OverviewOffer.shows(t.app))
+        let app = BareApp().app
+        app.settings.apply([SettingKeys.overviewTalk.key: "off"])
+        #expect(OverviewOffer.shows(app))
+        app.settings.apply([SettingKeys.overviewTalk.key: "phone"])
+        #expect(!OverviewOffer.shows(app))
+        app.settings.apply([SettingKeys.overviewTalk.key: "off", SettingKeys.overviewOffer.key: false])
+        #expect(!OverviewOffer.shows(app))
     }
 
     /// The page's menu marks where it can be talked to and changes it; who answers and the notes come with it on.
     @Test func thePagesMenuTurnsTheTalkingOnAndOff() throws {
-        let t = Talk(talk: "off")
-        defer { t.app.settings.set(SettingKeys.overviewTalk, nil) }
-        func on() -> [String] { OverviewMenu.make(t.app).items.filter { $0.state == .on }.map(\.title) }
-        func titles() -> [String] { OverviewMenu.make(t.app).items.map(\.title) }
+        let app = BareApp().app
+        app.settings.apply([SettingKeys.overviewTalk.key: "off"])
+        defer { app.settings.set(SettingKeys.overviewTalk, nil) }
+        func on() -> [String] { OverviewMenu.make(app).items.filter { $0.state == .on }.map(\.title) }
+        func titles() -> [String] { OverviewMenu.make(app).items.map(\.title) }
         #expect(on() == ["Off"] && !titles().contains("Answered by") && titles().last == "Settings…")
-        let everywhere = try #require(OverviewMenu.make(t.app).items.first { $0.title == "Everywhere" })
+        let everywhere = try #require(OverviewMenu.make(app).items.first { $0.title == "Everywhere" })
         try #require(everywhere.representedObject as? ClosureTarget).fire()
-        #expect(t.app.settings[SettingKeys.overviewTalk] == "everywhere" && OverviewTab.showsField(t.app))
+        #expect(app.settings[SettingKeys.overviewTalk] == "everywhere" && OverviewTab.showsField(app))
         #expect(on().first == "Everywhere")
         #expect(titles().contains("Answered by") && titles().contains("What It Should Know…"))
     }
@@ -185,7 +187,7 @@ extension OneAtATime {
     /// An agent whose conversations Kelp doesn't draw has its terminal alone, and no switch.
     @Test func overviewsPaneHasNoSwitchWithoutAChatView() async throws {
         let t = Talk()
-        t.chat(.waiting, agent: "opencode")
+        t.chat(.waiting, agent: "cursor")
         t.wb.focus(session: "ov")
         #expect(try await waitFor(3) { t.tab?.pane != nil })
         #expect(t.tab?.pane?.session.control == nil)
@@ -218,9 +220,11 @@ extension OneAtATime {
 
     /// The page is about the agents at work, so the chat that talks about them isn't one of its rows.
     @Test func overviewsOwnChatIsNoRow() {
-        let t = Talk()
-        t.chat(.working)
-        let model = OverviewModel(app: t.app)
+        let app = BareApp().app
+        var chat = Session(id: "ov", cwd: "/tmp", command: "claude", agent: "claude", status: .working)
+        chat.role = .overview
+        app.sessions = [chat]
+        let model = OverviewModel(app: app)
         #expect(model.cards.isEmpty && model.project(of: "ov") == nil)
     }
 }

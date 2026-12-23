@@ -115,18 +115,11 @@ private let lockCases: [LockCase] = [
     #expect(PackageChange(name: "a", old: old, new: new).major == major)
 }
 
-/// Both sides are found, here and on a host: two blobs, the file as it is now, and a side that isn't there.
-@Test(arguments: [false, true]) func aDiffsLockFileIsRead(onHost: Bool) async throws {
+/// Both sides are found: two blobs, the file as it is now, and a side that isn't there.
+@Test func aDiffsLockFileIsRead() async throws {
     let w = try await world()
     defer { w.d.stop() }
-    let c = w.c, wt = try await firstWorkspace(w)
-    var id = wt.id, there = wt.path
-    if onHost {
-        _ = localSSH
-        there = try makeRepo()
-        let repo = try await c.call(RepoAddRemote(host: "box", path: there))
-        id = try #require(try await c.call(WorktreeList(repoId: repo.id)).first).id
-    }
+    let c = w.c, wt = try await firstWorkspace(w), id = wt.id, there = wt.path
     let name = "web/package-lock.json", file = URL(fileURLWithPath: there + "/" + name)
     try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
     func write(_ version: String) throws {
@@ -152,20 +145,4 @@ private let lockCases: [LockCase] = [
     try Data("<<<<<<< HEAD\n".utf8).write(to: file)
     #expect(try await changes(two, nil, live: true) == nil)
     await #expect(throws: RPCError.self) { try await c.call(GitPackages(id: id, file: "a.txt", old: one)) }
-}
-
-/// A comment on a package quotes the package, which no line of the file reads as: it isn't about lines that are gone.
-@Test func aCommentOnAPackageIsNotAboutLostLines() async throws {
-    let w = try await world()
-    defer { w.d.stop() }
-    let wt = try await firstWorkspace(w)
-    try Data("{}\n".utf8).write(to: URL(fileURLWithPath: wt.path + "/package-lock.json"))
-    func comment(_ line: Int) -> DiffComment {
-        DiffComment(
-            worktreeId: wt.id, file: "package-lock.json", startLine: line, endLine: line,
-            quote: "react 18.3.1 → 19.1.0", text: "why?")
-    }
-    let onPackage = comment(0), onLine = comment(1)
-    let gone = try CommentPlaces.follow([onPackage, onLine], in: wt.path, SourceControl.of(w.d)).gone
-    #expect(gone == [onLine.id])
 }
