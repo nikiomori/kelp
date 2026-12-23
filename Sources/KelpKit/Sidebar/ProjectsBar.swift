@@ -110,7 +110,7 @@ final class ProjectsBar: NSView {
         let button = IconButton(nil, tip: text) {}
         button.onClick = { [weak button] in if let button { press(button) } }
         button.title = text
-        button.font = bold ? ink.bold : ink.font
+        button.font = bold ? ink.news : ink.font
         return button
     }
 
@@ -171,7 +171,7 @@ final class ProjectsBar: NSView {
 
 extension SidebarController {
     /// Puts the bar at the top of the list's card while it's turned on (`SettingKeys.projectsBar`), level with the
-    /// inspector's panel headers. Off, the card starts under Add Project, which sits above the projects it adds to,
+    /// inspector's panel headers. Off, the card's first line is Add Project, above the projects it adds to,
     /// where people look for it: under the traffic lights, level with the tab strips and the inspector's panel icons.
     /// With nothing to count in that row, Add Project says its name from the row's start, where the counts begin, so
     /// the row isn't one button at the end of an empty band.
@@ -183,6 +183,17 @@ extension SidebarController {
         add.action = #selector(addMenu(_:))
         add.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(add)
+        // Under the row, as over Chats: the list scrolls away under the line, not under the button.
+        let line = NSBox()
+        line.boxType = .separator
+        line.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(line)
+        let lineY = line.topAnchor.constraint(equalTo: card.topAnchor)
+        NSLayoutConstraint.activate([
+            lineY, line.heightAnchor.constraint(equalToConstant: Metrics.hairline),
+            line.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            line.trailingAnchor.constraint(equalTo: card.trailingAnchor)
+        ])
         addTrailing = add.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Metrics.gap - gutter)
         let addY = add.centerYAnchor.constraint(equalTo: root.topAnchor)
         addY.isActive = true
@@ -190,20 +201,25 @@ extension SidebarController {
             TabStrip.height(app.settings)
         } changed: { band in
             addY.constant = WindowBar.height + band / 2
+            lineY.constant = band
         }
+        // The card starts level with the editor area's, its first line the bar or Add Project's row.
+        card.topAnchor.constraint(equalTo: root.topAnchor, constant: WindowBar.height).isActive = true
         let on = [
-            card.topAnchor.constraint(equalTo: root.topAnchor, constant: WindowBar.height),
             scroll.topAnchor.constraint(equalTo: bar.bottomAnchor)
         ]
+        // The row stands on the rows' columns: its glyph over their icons, its words over their names.
+        let column = SidebarOutline.lead + SidebarCell.lead
+        let counts = column + (Metrics.iconSlot - Metrics.mark) / 2 - Metrics.inset   // their mark in the icons' slot
         // With the bar off, who needs you is in Add Project's row again, from the list's edge to the button.
         let off = [
-            card.topAnchor.constraint(equalTo: add.bottomAnchor), scroll.topAnchor.constraint(equalTo: card.topAnchor),
+            scroll.topAnchor.constraint(equalTo: line.bottomAnchor),
             summary.centerYAnchor.constraint(equalTo: add.centerYAnchor),
-            summary.leadingAnchor.constraint(equalTo: card.leadingAnchor)
+            summary.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: counts)
         ]
         let counting = [addTrailing, summary.trailingAnchor.constraint(equalTo: add.leadingAnchor)]
         let named = [
-            add.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            add.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: column),
             summary.trailingAnchor.constraint(equalTo: card.trailingAnchor)
         ]
         // The summary keeps this, so it holds the summary weakly: it goes with the sidebar, and stops placing views
@@ -216,6 +232,7 @@ extension SidebarController {
             NSLayoutConstraint.activate(shown ? on + [counting[0]] : off + (words ? named : counting))
             bar.isHidden = !shown
             add.isHidden = shown
+            line.isHidden = shown
             add.title = words ? String(localized: "Add Project") : ""
             add.font = .ui(TextSize.caption)   // the counts' words
             add.contentTintColor = words ? .secondaryLabelColor : nil

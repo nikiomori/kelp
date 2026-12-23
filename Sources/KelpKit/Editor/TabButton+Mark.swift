@@ -73,7 +73,7 @@ extension TabButton {
 }
 
 extension TabButton {
-    /// One of the tabs of the chat in the light (`TabStrip.lit`): it stays bright in a dimmed pane.
+    /// One of the tabs of the chat in the light (`TabStrip.lit`).
     var lit: Bool { item.map { strip?.lit.contains($0.id) == true } ?? false }
     /// While the pointer rests on a chat, a tab that isn't one of that chat's, as the sidebar greys the rows that
     /// aren't (`SidebarCell.outsideLight`).

@@ -419,14 +419,8 @@ final class EditorArea: NSViewController {
         group.strip.control = (visible as? SwitchingTab)?.control
         group.show(visible?.view)
         noteShown(model.selectedTab?.id)
-        // With panes side by side, the panes without focus fade, tabs included, so the one you're in is lit whatever it
-        // shows. A pane that calls for you never fades, because it's the pane to look at.
-        let attention = callsFor(model.selectedTab) ? visible?.badge?.attention : nil
-        group.dimmed =
-            !group.strip.focused && zoomed == nil && (layout.root?.sessions.count ?? 0) > 1 && visible != nil
-            && attention == nil
-        group.strip.dimmed = group.dimmed
-        group.attention = attention
+        // The pane you're in needs no edge to be found by: what it asks is in front of you.
+        group.attention = !group.strip.focused && callsFor(model.selectedTab) ? visible?.badge?.attention : nil
         group.breathing = visible?.badge?.status == .waiting
         showEdited()
     }

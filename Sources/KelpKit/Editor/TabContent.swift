@@ -92,7 +92,7 @@ package struct TabBadge: Equatable {
             backgroundOf: session)
     }
     /// The ring around the session's pane: orange when it asks, red when it failed and is unread. Finished is quiet, as
-    /// its mark in the sidebar is, because the unread dot and the bold name say it's new.
+    /// its mark in the sidebar is, because the unread dot and the heavier name say it's new.
     private static func attention(_ session: Session) -> NSColor? {
         guard !session.isTerminal else { return nil }
         if session.status == .waiting { return .needsYou }

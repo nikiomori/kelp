@@ -84,8 +84,8 @@ final class TabStrip: NSView {
     /// This group fills the editor area (⇧⌘↩); the same button turns round and brings the other panes back.
     var zoomed = false { didSet { if zoomed != oldValue { showZoom() } } }
     let zoom = IconButton(nil, tip: "", target: nil, action: nil)
-    /// The tabs of the chat in the light (`ChatTabs`): they stay bright in a dimmed pane, and keep their ink while the
-    /// pointer rests on that chat (`pointing`).
+    /// The tabs of the chat in the light (`ChatTabs`): they keep their ink while the pointer rests on that chat
+    /// (`pointing`).
     var lit: Set<String> = [] {
         didSet {
             for button in buttons where button.item.map({ lit.contains($0.id) != oldValue.contains($0.id) }) == true {
@@ -98,19 +98,6 @@ final class TabStrip: NSView {
     /// Called with the tab the pointer is on, and nil when it leaves the tabs.
     var onPoint: ((String?) -> Void)?
     var focused = false { didSet { if focused != oldValue { buttons.forEach { $0.groupFocused = focused } } } }
-    /// Whether this is a pane without focus among several. Its tabs then fade with its content, except those with news
-    /// (`TabButton.news`), those lit and those at work.
-    var dimmed = false {
-        didSet {
-            guard dimmed != oldValue else { return }
-            buttons.forEach { $0.stripDimmed = dimmed }
-            newGroup.strength = dimmed ? Metrics.tabDim : 1
-            NSAnimationContext.runAnimationGroup { ctx in   // new agent and "+" fade with the pane's tabs
-                ctx.duration = Motion.duration(Motion.fast)
-                adds.animator().alphaValue = dimmed ? Metrics.tabDim : 1
-            }
-        }
-    }
     let stack = NSStackView()
     private let scroll = StripScroll()
     private lazy var edgeMask: CAGradientLayer = {
@@ -208,9 +195,7 @@ final class TabStrip: NSView {
         scroll.verticalScrollElasticity = .none
         scroll.automaticallyAdjustsContentInsets = false
         stack.translatesAutoresizingMaskIntoConstraints = false
-        let sep = NSBox()
-        sep.boxType = .separator
-        for part in [scroll, adds, trailing, sep] as [NSView] {
+        for part in [scroll, adds, trailing] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
             addSubview(part)
         }
@@ -227,17 +212,14 @@ final class TabStrip: NSView {
             scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
             trailing.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
             scroll.topAnchor.constraint(equalTo: topAnchor),
-            scroll.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -1),
+            scroll.bottomAnchor.constraint(equalTo: bottomAnchor),
             scroll.trailingAnchor.constraint(equalTo: adds.leadingAnchor), lead,
             adds.trailingAnchor.constraint(lessThanOrEqualTo: trailing.leadingAnchor, constant: -2),
             stack.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
             stack.bottomAnchor.constraint(equalTo: scroll.contentView.bottomAnchor),
             stack.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
             trailing.centerYAnchor.constraint(equalTo: centerYAnchor),
-            adds.centerYAnchor.constraint(equalTo: centerYAnchor),
-            sep.leadingAnchor.constraint(equalTo: leadingAnchor),
-            sep.trailingAnchor.constraint(equalTo: trailingAnchor),
-            sep.bottomAnchor.constraint(equalTo: bottomAnchor)
+            adds.centerYAnchor.constraint(equalTo: centerYAnchor)
         ])
         NSLayoutConstraint.activate(addHeights + sideWidths)
         // Like Safari: tabs narrow (titles truncate, down to their minimum) before the strip has to scroll.
@@ -255,11 +237,6 @@ final class TabStrip: NSView {
         locator.onClick = { [weak self] in self?.revealChosen() }
     }
     required init?(coder: NSCoder) { fatalError() }
-
-    /// The card's colour, which the strip stands on.
-    var fill: NSColor? { didSet { needsDisplay = true } }
-    override func updateLayer() { layer?.backgroundColor = (fill ?? .windowBackgroundColor).cgColor }
-    override var wantsUpdateLayer: Bool { true }
 
     func set(_ items: [Item], selected: String?) {
         guard items != self.items || selected != selectedId else { return }   // any session's change comes here, for every pane
@@ -286,7 +263,6 @@ final class TabStrip: NSView {
         // Only the tabs that changed are updated, and only a change of size measures the strip again.
         var resized = moved
         for (button, item) in zip(buttons, items) {
-            button.stripDimmed = dimmed
             let chosen = item.id == selected
             guard button.item != item || button.selected != chosen else { continue }
             if button.set(item, selected: chosen, groupFocused: focused) { resized = true }

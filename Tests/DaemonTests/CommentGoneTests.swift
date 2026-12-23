@@ -29,3 +29,28 @@ import Testing
     #expect(try await waitFor { box.output(s.id).contains("a.txt:3\(note)\r\n") })   // left where it was, said so
     #expect(box.output(s.id).contains("a.txt:3\r\n"))   // moved down a line, with no note
 }
+
+/// Words typed with the comments go first in the same message. Once the comments are sent already (from another
+/// window), the words still go, alone.
+@Test func wordsTypedWithCommentsGoInOneMessage() async throws {
+    let w = try await world(agents: [AgentManifest(id: "claude-like", name: "Agent", command: "/bin/cat")])
+    defer { w.d.stop() }
+    let c = w.c, wt = try await workspace(w, "words")
+    let box = NoteBox()
+    c.onNotification = { m, p in box.add(m, p) }
+    let s: Session = try await c.call(
+        "session.create", .obj(["worktreeId": .string(wt.id), "agent": "claude-like"]), as: Session.self)
+    try await box.attach(c, s.id)
+    try "one\n".write(toFile: wt.path + "/a.txt", atomically: true, encoding: .utf8)
+    let note = try await c.call(CommentAdd(id: wt.id, file: "a.txt", start: 1, quote: "one", text: "why one"))
+    #expect(try await c.call(CommentSend(id: wt.id, session: s.id, only: [note.id], text: "First words")) == 1)
+    #expect(try await waitFor { box.output(s.id).contains("why one") })
+    let sent = box.output(s.id)
+    let words = try #require(sent.range(of: "First words")), heading = try #require(sent.range(of: CommentSend.heading))
+    #expect(words.lowerBound < heading.lowerBound)
+    #expect(try await c.call(CommentSend(id: wt.id, session: s.id, only: [note.id], text: "Second words")) == 0)
+    #expect(try await waitFor { box.output(s.id).contains("Second words") })
+    #expect(
+        box.output(s.id).components(separatedBy: "First words").count
+            == sent.components(separatedBy: "First words").count)
+}

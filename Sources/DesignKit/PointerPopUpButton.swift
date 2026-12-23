@@ -23,6 +23,12 @@ open class PointerPopUpButton: NSPopUpButton {
     public convenience init() { self.init(frame: .zero, pullsDown: false) }
     required public init?(coder: NSCoder) { fatalError() }
 
+    /// A control's height at least (`Metrics.control`), so its plate is as tall as the buttons' beside it.
+    override open var intrinsicContentSize: NSSize {
+        let size = super.intrinsicContentSize
+        return NSSize(width: size.width, height: max(size.height, TextSize.of(Metrics.control)))
+    }
+
     private func showFill() {
         let held = menuOpen && isStandard
         fadeBackground(to: .controlFill(rest: nil, hovering: hovering, pressed: held, enabled: isEnabled), held: held)
@@ -34,13 +40,24 @@ open class PointerPopUpButton: NSPopUpButton {
         super.viewDidMoveToWindow()
         hovering = false
     }
-    /// The menu tracks the pointer until it closes, and the exit from the button goes to it.
-    /// Limit: a menu opened from the keyboard (Space with Full Keyboard Access) shows no pressed grey.
-    override open func mouseDown(with event: NSEvent) {
+    /// Its choices open in Kelp's card, as every menu button's do.
+    override open func mouseDown(with event: NSEvent) { openCard() }
+    override open func performClick(_ sender: Any?) { openCard() }   // Space, with Full Keyboard Access
+    private func openCard() {
+        guard isEnabled, let menu else { return }
         menuOpen = true
-        CATransaction.flush()   // the grey shows before the menu's own loop takes over
-        super.mouseDown(with: event)
-        menuOpen = false
-        hovering = pointerInside
+        MenuCard.show(menu, below: self, titled: pullsDown, pick: { [weak self] in self?.pick($0) }) { [weak self] in
+            guard let self else { return }
+            menuOpen = false
+            hovering = pointerInside
+        }
+    }
+
+    /// Takes the item, as macOS does once its menu closes. The action AppKit gives an item without one of its own does
+    /// nothing outside that menu: the button chooses the item and sends its own action.
+    func pick(_ item: NSMenuItem) {
+        guard item.target === cell else { return MenuCard.send(item) }
+        select(item)
+        sendAction(action, to: target)
     }
 }

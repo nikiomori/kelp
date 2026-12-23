@@ -6,12 +6,19 @@ import AppKit
 public enum InkShade: Double, Sendable, CaseIterable {
     case full = 1
     case line = 0.72   // a second line under a name
-    case shimmer = 0.62   // the Disk Usage clean word between the passes of its light
-    case dim = 0.56   // a quiet name, an icon
+    case dim = 0.7   // a quiet name, an icon
+    case shimmer = 0.62   // working words standing still, under Reduce Motion
+    case faint = 0.6   // a branch, a time, the marks of a window behind
     case other = 0.45   // the dotted line under what another pane shows
-    case faint = 0.32   // a branch, a time, the marks of a window behind
     case guide = 0.14   // the hairline down a parent's children
     case band = 0.035   // behind a project on another machine
+}
+
+extension InkShade {
+    /// How much of working words shows between the lights that cross them (`rest`) and in a light's middle (`light`).
+    /// On a dark ground the words are dimmed and the light is bright. On a light one the light is bright too: a pale
+    /// glint over words in full ink. A dark light there needed words too pale to read, or couldn't be seen.
+    public static func working(dark: Bool) -> (rest: Double, light: Double) { dark ? (0.44, 1) : (1, 0.2) }
 }
 
 extension NSColor {

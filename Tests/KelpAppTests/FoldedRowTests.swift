@@ -123,8 +123,8 @@ extension OneAtATime {
         }
     }
 
-    /// A project with a second screen gives its own screen a row, named by its branch. Folded, it keeps both screens'
-    /// rows, each with its name in its chats' ink, and picking one of them leaves the project folded.
+    /// A project's screens with one chat each are those chats' rows. Folded, it shows both screens', its own named by its
+    /// branch, each with its name in its chats' ink, and picking one of them leaves the project folded.
     @Test func aFoldedProjectKeepsItsScreensRows() throws {
         let group = Worktree(
             id: "g", repoId: "r1", branch: "main", path: atlas.path, note: "Release",
@@ -135,8 +135,8 @@ extension OneAtATime {
             worktreeId: "g", cwd: "/", command: "claude", agent: "claude", status: .waiting, title: "There")
         try withSidebar(repos: [atlas], worktrees: [home, group], sessions: [here, there]) { vc, o in
             let open = names(o)
-            #expect(open.count == 5)   // the project, its own screen, Here, Release, There
-            #expect(open[1].contains("main") && open[2].contains("Here") && open[3].contains("Release"))
+            #expect(open.count == 3)   // the project, and each screen as its only chat
+            #expect(open[1].contains("Here") && open[2].contains("There"))
             // The project's card holds every screen's chats, each screen's under its name.
             let project = try #require(o.item(atRow: 0) as? SidebarController.Node)
             #expect(project.cardKind == .project("r1"))
@@ -147,10 +147,10 @@ extension OneAtATime {
             let folded = names(o)
             #expect(folded.count == 3 && folded[1].contains("main") && folded[2].contains("Release"))
             // → on the folded project's row opens it again, as ← folded it; so does a screen's row's "+N" (its toggle).
-            #expect(vc.outline.onRight(0) && names(o).count == 5)
+            #expect(vc.outline.onRight(0) && names(o)[1].contains("Here"))
             vc.toggle(try #require(o.item(atRow: 0) as? SidebarController.Node))
             vc.toggle(try #require(o.item(atRow: 2) as? SidebarController.Node))
-            #expect(names(o).count == 5)
+            #expect(names(o)[1].contains("Here"))
             vc.toggle(try #require(o.item(atRow: 0) as? SidebarController.Node))
             let screen = try #require(o.view(atColumn: 0, row: 2, makeIfNecessary: true) as? SidebarCell)
             #expect(screen.nameInk == SidebarInk.asks)   // There asks
@@ -172,7 +172,7 @@ extension OneAtATime {
             let inks = ["full": cell.ink(.full), "asks": SidebarInk.asks, "answered": SidebarInk.answered]
             #expect(cell.nameInk == inks[ink])
             #expect((cell.title.layer?.mask != nil) == shimmers)
-            #expect((cell.title.font == cell.ink.bold) == (ink == "answered"))
+            #expect((cell.title.font == cell.ink.news) == (ink == "answered"))
         }
     }
 

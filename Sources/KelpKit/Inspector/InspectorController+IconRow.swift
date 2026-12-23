@@ -22,6 +22,13 @@ extension InspectorController {
         return ordered(app).filter { !hidden.contains($0.id) }
     }
 
+    static func size(_ button: NSButton) {
+        NSLayoutConstraint.activate([
+            button.widthAnchor.constraint(equalToConstant: Metrics.segment.width),
+            button.heightAnchor.constraint(equalToConstant: Metrics.segment.height)
+        ])
+    }
+
     /// Pins a count badge past the top-right corner of the icon's glyph, clear of its strokes. Placed over the strokes,
     /// the badge hid a node of the branch symbol.
     func pin(_ countBadge: CountBadge, on button: NSButton) {
@@ -71,7 +78,7 @@ extension InspectorController {
         let order = selector.arrangedSubviews.compactMap { v in buttons.firstIndex { $0 === v } }
             .filter { !hidden.contains(panels[$0].id) }
         let column = selector.orientation == .vertical
-        let length = column ? view.bounds.height - WindowBar.height : view.bounds.width
+        let length = column ? view.bounds.height - WindowBar.height : view.bounds.width - Card.gap - gutter
         let room = length - 2 * Metrics.insetTrailing - Metrics.iconGap
         let fits = max(1, Int(room / ((column ? Metrics.segment.height : Metrics.segment.width) + Metrics.iconGap)))
         var shown = order
@@ -111,7 +118,7 @@ extension InspectorController {
             if let badge = panel.badge?(), badge.count > 0 { item.badge = NSMenuItemBadge(count: badge.count) }
             menu.addItem(item)
         }
-        more.popUp(menu, closingWhenLeft: byHover)
+        MenuCard.show(menu, below: more, closingWhenLeft: byHover)
     }
 
     /// Builds the row's right-click menu (on an icon or the band around it). It sets which icons show, where the row

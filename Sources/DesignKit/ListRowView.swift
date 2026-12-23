@@ -8,8 +8,9 @@ public protocol Hoverable: AnyObject { func setHover(_ on: Bool) }
 /// A row of an inspector list. It draws the system's selection colour on a rounded rect (continuous corners, as its
 /// hover's) inset 6 from the sides and 1 from its neighbours, and passes the pointer on to a `Hoverable` cell. The
 /// selection pill is the sidebar's alone.
-/// A palette's row (Spotlight's) asks for its own inset and corner, a fixed selection colour that stays emphasised in a
-/// panel that isn't key, the pointer even while another window has the keyboard, and which rows light up at all.
+/// The row of a list that floats (Quick Open, code suggestions) asks for its own inset and corner, the chosen grey
+/// (`selection`), which is the same with the keyboard elsewhere and leaves the words and marks on it their
+/// colours, the pointer even while another window has the keyboard, and which rows light up at all.
 @MainActor
 public final class ListRowView: NSTableRowView {
     private let inset: CGFloat, radius: CGFloat, selection: NSColor?, tracking: NSTrackingArea.Options
@@ -30,7 +31,7 @@ public final class ListRowView: NSTableRowView {
     public required init?(coder: NSCoder) { fatalError() }
 
     override public var isEmphasized: Bool {
-        get { selection != nil || super.isEmphasized }
+        get { selection == nil && super.isEmphasized }
         set { super.isEmphasized = newValue }
     }
     /// The selection's shape in the hover grey under the pointer, faded in and out. It is a layer, not a view, because
@@ -130,8 +131,17 @@ public final class ListRowView: NSTableRowView {
         context.fillPath()
     }
 
-    /// The shape of the selection and of the pointer's highlight.
-    private var pill: NSRect { bounds.insetBy(dx: inset, dy: 1) }
+    /// The shape of the selection and of the pointer's highlight. A section's title stands low in its row, near
+    /// the rows it heads, so there the plate is a control's height round the title, not the row's.
+    var pill: NSRect {
+        let plate = bounds.insetBy(dx: inset, dy: 1)
+        let cells = subviews + subviews.flatMap(\.subviews)
+        guard let heading = cells.lazy.compactMap({ $0 as? SectionHeading }).first else { return plate }
+        let middle = convert(NSPoint(x: 0, y: heading.titleMiddle), from: heading).y
+        let height = TextSize.of(Metrics.control)
+        return NSRect(x: plate.minX, y: middle - height / 2, width: plate.width, height: height)
+            .intersection(bounds)
+    }
 }
 
 extension NSTableView {

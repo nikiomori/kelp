@@ -12,8 +12,6 @@ final class NewGroupBadge: NSView {
     var onShow: ((Bool) -> Void)?
     private var shown = false
     private var keys: Any?
-    /// How strong the badge is while shown: a pane without focus dims it with its other marks (`Metrics.tabDim`).
-    var strength: CGFloat = 1
     /// The square in the text colour with the plus a hole in it, so what is under the mark shows through: no colour
     /// of its own to frame it. Drawn here, not by an `NSImageView`, which sized this symbol shorter than it is and cut
     /// it (10.5 × 6.5 for an 11 × 11 mark).
@@ -109,7 +107,7 @@ final class NewGroupBadge: NSView {
             { ctx in
                 ctx.duration = window == nil ? 0 : Motion.duration(on ? Motion.fast : Motion.fast * 2 / 3)
                 ctx.timingFunction = CAMediaTimingFunction(name: on ? .easeOut : .easeIn)
-                animator().alphaValue = on ? strength : 0
+                animator().alphaValue = on ? 1 : 0
             },
             completionHandler: {
                 MainActor.assumeIsolated {   // AppKit ends the group on the main thread

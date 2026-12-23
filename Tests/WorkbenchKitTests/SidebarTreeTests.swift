@@ -26,8 +26,8 @@ private func kinds(_ items: [SidebarItem]) -> [SidebarItem.Kind] { items.map(\.k
     ]
     let out = tree([wt("w1", "r1", "main"), wt("w2", "r1", "old"), wt("w3", "r1", "gone", archived: true)], ss).build()
     #expect(kinds(out) == [.project("r1"), .project("r2")])
-    #expect(kinds(out[0].children) == [.workspace("w1"), .workspace("w2")])   // archived workspaces aren't listed
-    #expect(kinds(out[0].children[0].children) == [.agent("a1")])   // an ended agent and a plain terminal aren't
+    #expect(kinds(out[0].children) == [.agent("a1"), .workspace("w2")])   // archived workspaces aren't listed
+    #expect(out[0].children[0].children.isEmpty)   // an ended agent and a plain terminal aren't
 }
 
 @Test func agentsFirstLiftsProjectsWithAgentsAndKeepsTheRestInOrder() {
@@ -59,7 +59,7 @@ private func workspace(_ id: String, _ r: Repo, at t: TimeInterval = 0) -> Workt
 }
 
 /// A project with one screen lists its chats right under its name. Once it has another screen, its own screen gets a
-/// row too, so every chat sits under the screen it is on, however many agents each holds.
+/// row too, so every chat sits under the screen it is on; a screen with one chat is that chat's row.
 @Test func aProjectsOwnScreenGetsARowOnceThereAreOthers() {
     let chats = [agent("a1", in: "d", .working), agent("a2", in: "d", .idle)]
     let alone = tree([workspace("d", r1)], chats).build()
@@ -70,9 +70,24 @@ private func workspace(_ id: String, _ r: Repo, at t: TimeInterval = 0) -> Workt
         chats + [agent("a3", in: "g", .working)]
     ).build()
     #expect(grouped[0].workspace == "d")   // the project's row still opens its own screen
-    #expect(kinds(grouped[0].children) == [.workspace("d"), .workspace("g"), .workspace("e")])
+    #expect(kinds(grouped[0].children) == [.workspace("d"), .agent("a3"), .workspace("e")])
     #expect(kinds(grouped[0].children[0].children) == [.agent("a1"), .agent("a2")])
-    #expect(kinds(grouped[0].children[1].children) == [.agent("a3")])   // one agent keeps its row, and none does too
+}
+
+/// A screen with a single chat is that chat's row, which stands for the screen; the project's own screen is the
+/// project's row already. With none or several chats, or folded, the screen keeps its row.
+@Test func aScreenWithOneChatIsTheChatsRow() {
+    let screens = [workspace("d", r1), workspace("g", r1, at: 1), workspace("e", r1, at: 2)]
+    let one = [agent("a1", in: "d", .working), agent("a2", in: "g", .idle)]
+    var t = tree(screens, one)
+    let rows = t.build()[0].children
+    #expect(kinds(rows) == [.agent("a1"), .agent("a2"), .workspace("e")])
+    #expect(rows.map(\.workspace) == [nil, "g", nil])
+    #expect(
+        kinds(tree(screens, one + [agent("a3", in: "g", .idle)]).build()[0].children)
+            == [.agent("a1"), .workspace("g"), .workspace("e")])
+    t.foldedProjects = ["r1"]
+    #expect(kinds(t.build()[0].children) == [.workspace("d"), .workspace("g"), .workspace("e")])
 }
 
 /// A folded project hides its chats and keeps its screens, each with the chats it hides; a project with one screen
@@ -173,7 +188,7 @@ private func label(_ item: SidebarItem) -> String {
     t.parked = ["a2"]
     let out = t.build()
     #expect(kinds(out) == [.project("r1"), .parked, .project("r2")])
-    #expect(kinds(out[0].children.flatMap(\.children)) == [.agent("a1")])
+    #expect(kinds(out[0].children) == [.agent("a1")])
     #expect(kinds(out[1].children) == [.agent("a2")])
 }
 
@@ -221,7 +236,7 @@ private func label(_ item: SidebarItem) -> String {
     a3.branchFolder = "/a/.claude/worktrees/other"
     let rows = tree([own, group], [a1, a2, a3]).build()[0].children
     #expect(rows[0].children.map(\.branch) == ["session:a1", nil])
-    #expect(rows[1].children.map(\.branch) == ["session:a3"])
+    #expect(rows[1].kind == .agent("a3") && rows[1].branch == "session:a3")
 }
 
 /// A screen's open files follow its chats, folded under one row; a screen with none has no such row, and a folded
@@ -234,10 +249,10 @@ private func label(_ item: SidebarItem) -> String {
     ),
     (screens: ["d"], files: [:], folded: false, rows: ["p:r1", "a:a1"]),
     (screens: ["d"], files: ["d": ["file:///a/x.swift"]], folded: true, rows: ["p:r1"]),
-    // two screens: each screen's files under its own row
+    // two screens: the one with files and no chat has its row over them
     (
         screens: ["d", "g"], files: ["g": ["file:///a/z.py"]], folded: false,
-        rows: ["p:r1", "w:d", "a:a1", "w:g", "o:g", "f:g|file:///a/z.py"]
+        rows: ["p:r1", "a:a1", "w:g", "o:g", "f:g|file:///a/z.py"]
     )
 ])
 func aScreensOpenFilesFollowItsChats(screens: [String], files: [String: [String]], folded: Bool, rows: [String]) {

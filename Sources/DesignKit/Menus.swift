@@ -62,10 +62,19 @@ extension NSMenuItem {
 
 @MainActor
 extension NSView {
-    /// Opens `menu` under the view, at its leading edge and `Metrics.menuDrop` below it, as every menu button's opens.
-    @discardableResult
-    public func popUpMenuBelow(_ menu: NSMenu) -> Bool {
-        let below = isFlipped ? bounds.height + Metrics.menuDrop : -Metrics.menuDrop
-        return menu.popUp(positioning: nil, at: NSPoint(x: 0, y: below), in: self)
+    /// Opens `menu` in a card under the view, as every menu button's opens; pressed again, the button closes it. It
+    /// returns at once: `onClose` runs when the card is gone and what was picked has run.
+    public func popUpMenuBelow(_ menu: NSMenu, onClose: @escaping () -> Void = {}) {
+        MenuCard.show(menu, below: self, onClose: onClose)
+    }
+}
+
+@MainActor
+extension NSMenu {
+    /// Opens the menu in a card at the pointer, for a button that isn't a view of Kelp's (one in a page).
+    public func popUpAtPointer() {
+        guard let window = NSApp.keyWindow, let view = window.contentView else { return }
+        let point = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        MenuCard.show(self, below: view, rect: NSRect(origin: point, size: NSSize(width: 1, height: 1)))
     }
 }

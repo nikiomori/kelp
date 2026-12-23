@@ -11,7 +11,7 @@ final class ConflictBar {
     private(set) lazy var bar: Bar = {
         let icon = NSImageView(image: NSImage.symbol("arrow.triangle.merge"))
         icon.symbolConfiguration = .chrome()
-        icon.contentTintColor = .systemOrange
+        icon.contentTintColor = .needsYou
         return Bar.content([icon, label], [steps] + choices, stretching: label)
     }()
     /// The three buttons, named for the conflict the caret is at (`caretMoved`).

@@ -54,22 +54,22 @@ import WorkbenchKit
         #expect(DiffViewController.stateWord(row.state) == row.word)
         let said = texts(vc.commentRow(comment))
         #expect(!said.contains { $0.contains("💬") || $0.contains("[") }, "\(row.state)")
-        #expect(said.contains("why?"))
+        #expect(said.contains { $0.hasPrefix("why?") && $0.hasSuffix(row.word ?? "why?") })
     }
 }
 
 /// A diff with no files says "No Changes" where the diff stands, and one git couldn't read says why there, with Try
-/// Again; the bar counts files only when there are some ("0 files +0 −0" said nothing).
+/// Again; the bar shows its files only when there are some ("0 files +0 −0" said nothing).
 @MainActor @Test func anEmptyOrFailedDiffSaysSoWhereTheDiffStands() {
     let vc = DiffViewController(app: AppModel(builtins: Builtins.all))
     _ = vc.view
     vc.showState(error: "fatal: not a git repository")
-    #expect(vc.empty.showing && vc.status.stringValue.isEmpty)
+    #expect(vc.empty.showing && vc.filesPop.isHidden && vc.counts.isHidden)
     vc.showState(error: nil)
-    #expect(vc.empty.showing && vc.status.stringValue.isEmpty)
+    #expect(vc.empty.showing && vc.filesPop.isHidden && vc.counts.isHidden)
     vc.diffs = [FileDiff(path: "f.swift", header: "", hunks: [], binary: false)]
     vc.showState(error: nil)
-    #expect(!vc.empty.showing && !vc.status.stringValue.isEmpty)
+    #expect(!vc.empty.showing && !vc.filesPop.isHidden && !vc.counts.isHidden)
 }
 
 /// A commit's menu, as right-click and the card's ⋯ show it: open, share, change the branch, copy, in that order, with

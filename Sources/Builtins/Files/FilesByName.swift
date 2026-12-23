@@ -145,8 +145,6 @@ extension FilesPanel {
         patternError.textColor = .textRed
         patternError.lineBreakMode = .byTruncatingTail
         patternError.isHidden = true
-        replaceField.placeholderString = String(localized: "Replace")
-        replaceField.controlSize = .small
         (replaceField.cell as? NSSearchFieldCell)?.searchButtonCell?.isTransparent = true
         replaceButton.controlSize = .small
         replaceRow.spacing = Metrics.gap

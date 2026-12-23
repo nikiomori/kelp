@@ -145,10 +145,11 @@ extension CommentSend: Handled {
             }
             return open
         }
-        guard !open.isEmpty else { return 0 }
+        let comments = open.isEmpty ? nil : Self.message(branch: workspace.branch, comments: open, gone: gone)
+        let message = [text, comments].compactMap { $0 }.joined(separator: "\n\n")
+        guard !message.isEmpty else { return 0 }
         do {
-            try scm.send(
-                SessionSend(id: session, text: Self.message(branch: workspace.branch, comments: open, gone: gone)))
+            try scm.send(SessionSend(id: session, text: message))
         } catch {
             // Marks the comments open again, but only those still marked sent: not one whose state changed meanwhile,
             // nor one gone with its workspace. The caller is told the send's error, whatever this does.
@@ -171,7 +172,7 @@ extension CommentSend: Handled {
     /// now, which it says, so the agent looks for them instead of trusting the numbers.
     static func message(branch: String, comments: [DiffComment], gone: Set<String> = []) -> String {
         var body =
-            "Review comments on the branch below. Please address each one:\n"
+            CommentSend.heading + "\n"
             + Untrusted.frame(branch, what: "branch name") + "\n"
         for (index, comment) in comments.enumerated() {
             let range =

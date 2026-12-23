@@ -25,6 +25,18 @@ func aDataTableIsStripedOnlyWithRows(rows: Int, striped: Bool) {
     #expect(table.style == .inset && table.rowSizeStyle == .custom)
 }
 
+/// Usage's stripe is a light grey over the page, never darker than it, and only every other row has one.
+@MainActor @Test(arguments: [(true, 0.05), (false, 0)] as [(Bool, CGFloat)])
+func aQuietRowsStripeIsALightGrey(striped: Bool, alpha: CGFloat) throws {
+    let row = QuietRow(striped: striped)
+    row.appearance = NSAppearance(named: .darkAqua)
+    row.frame = NSRect(x: 0, y: 0, width: 200, height: 24)
+    let rep = try #require(row.bitmapImageRepForCachingDisplay(in: row.bounds))
+    row.cacheDisplay(in: row.bounds, to: rep)
+    let ground = try #require(rep.colorAt(x: rep.pixelsWide / 2, y: rep.pixelsHigh / 2)?.usingColorSpace(.sRGB))
+    #expect(abs(ground.alphaComponent - alpha) < 0.02 && (!striped || ground.redComponent > 0.9), "\(ground)")
+}
+
 /// A table whose first column takes the room the others leave keeps its last column in sight: opened in a narrower
 /// view than its widths were kept in, in a wider one, and after someone widens another column.
 @MainActor

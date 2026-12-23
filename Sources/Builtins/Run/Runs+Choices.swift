@@ -128,6 +128,7 @@ extension Runs {
     /// runs now said under its name. It shows with what's known, and the files are read again for next time (at once
     /// if nothing is known yet).
     func choose(from button: NSView? = nil) {
+        if let below = button ?? anchor, MenuCard.justClosed(below: below) { return }
         guard let wid = app.workbench.workspaceId else { return NSSound.beep() }
         Task { [weak self] in
             guard let self else { return }
@@ -135,14 +136,12 @@ extension Runs {
             await load(wid)
             if let ports = await app.quiet(PortsList(worktreeId: wid)) { adopt(ports, wid) }
             let runMenu = menu(wid)
-            // 4 pt under the chip, as the title bar's other menus are. Without the chip (in focus mode), near the
-            // window's top.
+            // Under the chip. Without the chip (in focus mode), near the window's top.
             if let below = button ?? anchor, below.window != nil {
-                below.popUpMenuBelow(runMenu)
+                MenuCard.show(runMenu, below: below)
             } else if let content = app.workbench.windowContent {
-                runMenu.popUp(
-                    positioning: nil, at: NSPoint(x: content.bounds.midX - 120, y: content.bounds.maxY - 40),
-                    in: content)
+                let top = NSRect(x: content.bounds.midX - 120, y: content.bounds.maxY - 40, width: 1, height: 1)
+                MenuCard.show(runMenu, below: content, rect: top)
             }
         }
     }

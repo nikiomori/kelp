@@ -9,7 +9,7 @@ import DesignKit
 final class MarkReviewBar {
     private(set) lazy var bar: Bar = {
         let icon = NSImageView(image: NSImage.symbol("checklist"))
-        icon.contentTintColor = .systemOrange
+        icon.contentTintColor = .needsYou
         before.controlSize = .small
         before.font = .ui(TextSize.row)
         before.selectedSegment = 1

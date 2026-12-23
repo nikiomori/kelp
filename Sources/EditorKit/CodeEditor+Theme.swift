@@ -85,7 +85,7 @@ extension CodeEditor {
                 background: color(0xFFFFFF), text: color(0x000000), lineHighlight: color(0xECF5FF),
                 selection: color(0xB3D7FF),
                 keyword: color(0x9B2393),
-                string: color(0xC41A16), comment: color(0x5D6C79), type: color(0x0B4F79), number: color(0x1C00CF),
+                string: color(0x7D6120), comment: color(0x5D6C79), type: color(0x0B4F79), number: color(0x1C00CF),
                 function: color(0x326D74)
             )
         guard let palette = current.palette, let bg = hex(palette.background), let fg = hex(palette.text) else {

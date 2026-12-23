@@ -84,11 +84,11 @@ struct ExtensionsSettings: View {
                     .help(
                         "A VS Code extension (.vsix or its folder) — for its file icon themes — or a Kelp extension folder"
                     )
-                MoreMenu {
-                    Button("Reveal in Finder") {
+                MoreMenu { menu in
+                    menu.add(String(localized: "Reveal in Finder")) {
                         NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: ExtensionRegistry.userDir.path)
                     }
-                    Button("Reload Extensions") { registry.reload() }
+                    menu.add(String(localized: "Reload Extensions")) { registry.reload() }
                 }
             }
         }
@@ -137,14 +137,18 @@ struct ExtensionsSettings: View {
     /// The actions for an installed extension. Kelp's own extensions can only be turned off.
     @ViewBuilder private func more(_ info: ExtensionInfo) -> some View {
         if let folder = info.path, !info.builtin {
-            MoreMenu {
-                Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([folder]) }
+            MoreMenu { menu in
+                menu.add(String(localized: "Reveal in Finder")) {
+                    NSWorkspace.shared.activateFileViewerSelecting([folder])
+                }
                 let manifest =
                     FileManager.default.fileExists(atPath: folder.appendingPathComponent("extension.json").path)
                     ? "extension.json" : "package.json"
-                Button("Edit \(manifest)") { app.workbench.showFile(folder.appendingPathComponent(manifest)) }
-                Divider()
-                Button("Uninstall…", role: .destructive) {
+                menu.add(String(localized: "Edit \(manifest)")) {
+                    app.workbench.showFile(folder.appendingPathComponent(manifest))
+                }
+                menu.addItem(.separator())
+                menu.add(String(localized: "Uninstall…")) {
                     Task {
                         let sure = await confirm(
                             String(localized: "Uninstall “\(loc(info.name))”?"),

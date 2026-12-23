@@ -172,6 +172,8 @@ final class AgentSummary: NSView {
     /// Lays the row out again as the capsule comes or goes (also while it fades out). What stood at `places`
     /// (`rowPlaces`) slides from there, not jumping by the capsule's width.
     private func placeRow(sliding places: [(NSView, NSPoint)] = []) {
+        // A count's mark is nearer its plate's edge than the capsule's, so first in the row it starts further in.
+        row.edgeInsets.left = capsule.isHidden ? Self.side - Metrics.gap : 0
         needsLayout = true
         guard !places.isEmpty, window != nil else { return }
         layoutSubtreeIfNeeded()

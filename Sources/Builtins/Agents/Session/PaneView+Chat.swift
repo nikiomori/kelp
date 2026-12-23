@@ -41,6 +41,7 @@ extension PaneView {
             model.askedElsewhere = askCard?.isHidden == false
             model.showTerminal = { [weak self] in self?.chooseChat(false) }
             field.paste = { [weak self] in self?.pasteInChat($0) ?? false }
+            field.attach = { [weak self] in Task { await self?.attachFiles() } }
             let view = ChatHost(
                 rootView: ChatView(model: model, watched: Watched(.conversation, in: app), field: field))
             view.sizingOptions = []   // it takes the terminal's place, whatever is in it

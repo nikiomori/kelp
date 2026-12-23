@@ -1,11 +1,11 @@
 import AppKit
 
-/// A bar over what a panel or a tab shows, with a hairline under it. `panel` is an inspector panel's header, 36 pt,
-/// with what it shows on the left (a title, a branch, a search field) and icon buttons on the right, ⋯ last. `content`
-/// is a tab's toolbar (diff, Markdown, notebook, browser), 32 pt, with a little more room between its controls.
-/// Heights follow the text size, as the rows do. `foot` goes under what a tab shows, 32 pt with the hairline over it.
-/// `status` is the thin line of facts under an editor, a path's breadcrumbs or a chat's commands, 24 pt with the
-/// hairline over it.
+/// A bar over what a panel or a tab shows, with no line under it: the room does. `panel` is an inspector panel's
+/// header, 36 pt, with what it shows on the left (a title, a branch, a search field) and icon buttons on the right, ⋯
+/// last. `content` is a tab's toolbar (diff, Markdown, notebook, browser), 32 pt, with a little more room between its
+/// controls. Heights follow the text size, as the rows do. `foot` goes under what a tab shows, 32 pt with the hairline
+/// over it. `status` is the thin line of facts under an editor, a path's breadcrumbs or a chat's commands, 24 pt with
+/// the hairline over it.
 @MainActor
 public final class Bar: NSView {
     /// The bar's controls, left to right; a flexible space sits between `leading` and `trailing`.
@@ -57,6 +57,11 @@ public final class Bar: NSView {
         // given a visibility priority goes into the bar's menu first.
         stack.setClippingResistancePriority(.windowSizeStayPut - 10, for: .horizontal)
         super.init(frame: .zero)
+        guard lineOnTop else {
+            pin(stack)
+            stack.heightAnchor.constraint(equalToConstant: TextSize.of(height)).isActive = true
+            return
+        }
         let line = NSBox()
         line.boxType = .separator
         for view in [stack, line] as [NSView] {
@@ -69,12 +74,9 @@ public final class Bar: NSView {
             stack.trailingAnchor.constraint(equalTo: trailingAnchor),
             line.heightAnchor.constraint(equalToConstant: 1),
             line.leadingAnchor.constraint(equalTo: leadingAnchor),
-            line.trailingAnchor.constraint(equalTo: trailingAnchor)
-        ])
-        let (top, bottom): (NSView, NSView) = lineOnTop ? (line, stack) : (stack, line)
-        NSLayoutConstraint.activate([
-            top.topAnchor.constraint(equalTo: topAnchor), bottom.topAnchor.constraint(equalTo: top.bottomAnchor),
-            bottom.bottomAnchor.constraint(equalTo: bottomAnchor)
+            line.trailingAnchor.constraint(equalTo: trailingAnchor),
+            line.topAnchor.constraint(equalTo: topAnchor), stack.topAnchor.constraint(equalTo: line.bottomAnchor),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor)
         ])
     }
 

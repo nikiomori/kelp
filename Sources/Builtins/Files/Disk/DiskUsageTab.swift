@@ -34,7 +34,6 @@ struct DiskUsageView: View {
         let measured = sizes.byRepo[repoId]
         VStack(spacing: 0) {
             header(measured)
-            Divider()
             let failed = sizes.measuring.contains(repoId) ? nil : sizes.failed[repoId]
             LoadingPage(String(localized: "Measuring \(repo?.name ?? "")…"), until: measured != nil || failed != nil) {
                 if let measured, !measured.items.isEmpty {

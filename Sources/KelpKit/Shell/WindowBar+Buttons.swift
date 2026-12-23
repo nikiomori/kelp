@@ -177,3 +177,31 @@ extension WindowBar {
         app.workbench.open(mark.uri, workspace: worktree?.id)
     }
 }
+
+extension WindowBar {
+    /// The chip's title, cut in its middle when short of room. Centred, as a plain title is: a paragraph style without
+    /// an alignment sets the title left, and the glyph then leaves its slot, where the CI mark stands over it.
+    static func cutInMiddle(_ title: NSMutableAttributedString) -> NSAttributedString {
+        let cut = NSMutableParagraphStyle()
+        cut.lineBreakMode = .byTruncatingMiddle
+        cut.alignment = .center
+        title.addAttribute(.paragraphStyle, value: cut, range: NSRange(location: 0, length: title.length))
+        return title
+    }
+
+    /// The name the workspace's sidebar row has: the group's, or its only chat's. nil on a project's own screen.
+    func shownName(_ worktree: Worktree) -> String? {
+        app.groupName(worktree).map { group in
+            app.onlyChat(in: worktree.id).map(app.catalog.displayName) ?? group
+        }
+    }
+
+    /// Whether a branch's name says what the title does: "dark-mode" or "ana/dark-mode" under "Dark mode".
+    static func repeats(_ title: String, branch: String?) -> Bool {
+        func words(_ text: some StringProtocol) -> String {
+            text.lowercased().split { !$0.isLetter && !$0.isNumber }.joined(separator: "-")
+        }
+        guard let branch, let last = branch.split(separator: "/").last, !words(title).isEmpty else { return false }
+        return [words(branch), words(last)].contains(words(title))
+    }
+}

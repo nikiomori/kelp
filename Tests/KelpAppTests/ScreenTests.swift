@@ -82,9 +82,9 @@ extension OneAtATime {
             sessions: [agent]
         ) { _, o in
             let r = rows(of: o)
-            #expect(r.count == 4)   // project, two workspaces, one agent under the first
+            #expect(r.count == 3)   // project, the first workspace as its only agent, the other workspace
             #expect(r[0].contains("Atlas"))
-            #expect(r[1].contains("feat/login") && r[2].contains("Fix login bug"))   // the agent sits right under its workspace
+            #expect(r[1].contains("Fix login bug") && !r[1].contains("feat/login"))
             #expect(r.flatMap { $0 }.contains("Billing rewrite"))   // a note is the workspace's name
             // Its branch doesn't stand beside it: the hover card and the title bar name it.
             #expect(!r.flatMap { $0 }.contains { $0.contains("feat/billing") })
@@ -197,7 +197,7 @@ extension OneAtATime {
             repos: [project], worktrees: [workspace("w1", "feat/login"), workspace("w2", "feat/billing")],
             sessions: [agent]
         ) { vc, o in
-            #expect(o.numberOfRows == 4)
+            #expect(o.numberOfRows == 3)
             @MainActor func fold() throws -> NSButton {
                 let cell = try #require(o.view(atColumn: 0, row: 0, makeIfNecessary: true))
                 @MainActor func find(_ v: NSView) -> NSButton? {
@@ -216,7 +216,7 @@ extension OneAtATime {
             #expect(cell.nameInk == SidebarInk.asks)
             #expect(vc.app.uiState.strings("sidebar.collapsed") == ["p:r1"])   // kept for the next launch
             click(try fold())
-            #expect(o.numberOfRows == 4)   // its workspaces open as they were
+            #expect(o.numberOfRows == 3)   // its workspaces open as they were
             #expect(vc.app.uiState.strings("sidebar.collapsed").isEmpty)
         }
     }

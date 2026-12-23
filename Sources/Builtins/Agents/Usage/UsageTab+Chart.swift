@@ -11,8 +11,7 @@ extension UsageReportView {
     /// down.
     func chart(_ usage: UsageAgents.Result) -> some View {
         let bars = self.bars(usage), keys = Array(Set(bars.map(\.key))).sorted { order($0) < order($1) }
-        let buckets = months ? 12 : max(1, range)
-        let average = bars.reduce(0) { $0 + $1.value } / Double(buckets)
+        let average = average(bars)
         let unit: Calendar.Component = months ? .month : .day
         let pointed = day.flatMap { Calendar.current.dateInterval(of: unit, for: $0)?.start }
         let span = span(usage)
@@ -36,10 +35,7 @@ extension UsageReportView {
             if average > 0 {
                 RuleMark(y: .value("Average", average))
                     .lineStyle(StrokeStyle(lineWidth: Metrics.hairline, dash: Metrics.chartDash))
-                    .foregroundStyle(.secondary)
-                    .annotation(position: .top, alignment: .leading) {
-                        Text("avg \(amount(average))").font(.ui(TextSize.caption)).foregroundStyle(.secondary)
-                    }
+                    .foregroundStyle(.secondary)   // named over the chart (`averageKey`), clear of the bars
             }
             if let pointed {
                 RuleMark(x: .value("Day", pointed, unit: unit)).foregroundStyle(.clear)
@@ -70,6 +66,27 @@ extension UsageReportView {
             }
         }
         .frame(height: Self.chartHeight)
+    }
+
+    private func average(_ bars: [UsageSplit.Bar]) -> Double {
+        bars.reduce(0) { $0 + $1.value } / Double(months ? 12 : max(1, range))
+    }
+
+    /// What the chart's dashed line is: a piece of it, and the average it stands at.
+    @ViewBuilder func averageKey(_ usage: UsageAgents.Result) -> some View {
+        let average = average(bars(usage))
+        if average > 0 {
+            HStack(spacing: Metrics.gapTight) {
+                Path { line in
+                    line.move(to: .zero)
+                    line.addLine(to: CGPoint(x: Metrics.iconSlot, y: 0))
+                }
+                .stroke(.secondary, style: StrokeStyle(lineWidth: Metrics.hairline, dash: Metrics.chartDash))
+                .frame(width: Metrics.iconSlot, height: Metrics.hairline)
+                Text("avg \(amount(average))").monospacedDigit()
+            }
+            .font(.ui(TextSize.caption)).foregroundStyle(.secondary).fixedSize()
+        }
     }
 
     /// A bar's part stands out when its day is under the pointer or its row is, and the rest step back.

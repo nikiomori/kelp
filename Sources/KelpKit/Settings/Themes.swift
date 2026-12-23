@@ -90,21 +90,22 @@ package final class ThemeManager {
                     "#1d1d1f", "#c41a16", "#007400", "#826b28", "#0b4f79", "#9b2393", "#326d74", "#8e8e93",
                     "#636366", "#e0362e", "#28a745", "#b28600", "#0a84ff", "#bf5af2", "#3a9bae", "#1d1d1f"
                 ]),
-            editor: nil, window: .system),
+            editor: nil, window: .glass("#ffffff", border: "#00000024")),
         kelpDark, kelpBlack
     ]
     private static let kelpDark = Theme(
         id: "kelp.dark", name: "Kelp Dark", appearance: "dark",
         terminal: .init(
-            background: "#1e1e22", foreground: "#e5e5ea", cursor: nil, selection: "#3a4a63",
+            background: "#1e1e22", foreground: "#ececec", cursor: nil, selection: "#3a4a63",
             palette: [
                 "#2c2c30", "#ff6b6b", "#7ee787", "#e3c26a", "#6cb6ff", "#d2a8ff", "#5dd8e0", "#c7c7cc",
                 "#636366", "#ff8a80", "#97f3a0", "#f2d58a", "#8cc8ff", "#e0bfff", "#87e5ec", "#ffffff"
             ]),
         editor: .init(
-            background: "#1e1e22", text: "#e5e5ea", keyword: "#ff7ab2", string: "#ff8170", comment: "#7f8c98",
-            type: "#5dd8ff", number: "#d9c97c", function: "#67b7a4"), window: .system)
-    /// Kelp Dark on black. Its backgrounds, the selection and the first palette colour are darker.
+            background: "#1e1e22", text: "#ececec", keyword: "#ff7ab2", string: "#e3c88f", comment: "#8f9aa3",
+            type: "#5dd8ff", number: "#d9c97c", function: "#7fc7b8"),
+        window: .glass("#1e1e22", border: "#ffffff21"))
+    /// Kelp Dark with a black card. The selection and the first palette colour are darker too.
     private static let kelpBlack = {
         var black = kelpDark
         black.id = "kelp.black"
@@ -113,6 +114,7 @@ package final class ThemeManager {
         black.terminal?.selection = "#2a3a55"
         black.terminal?.palette?[0] = "#1c1c1e"
         black.editor?.background = "#000000"
+        black.window?.card = "#000000"
         return black
     }()
 
@@ -262,7 +264,7 @@ package final class ThemeManager {
             ["mono": .monospaced, "serif": .serif, "rounded": .rounded][theme?.window?.font ?? ""] ?? .default
         NSColor.setThemeAccent(Self.accent(theme))
         look = Self.windowLook(theme, terminalOpacity: terminal.opacity ?? 1, forced: opacity)
-        NSColor.setCardGround(look.card)
+        NSColor.setCardGround(look.card, glass: look.surface == nil)
         // Foundation reads the language at launch, so a change shows the next time Kelp opens.
         let chosen = settings[SettingKeys.language], language = chosen == "system" ? nil : [chosen]
         UserDefaults.standard.set(language, forKey: "AppleLanguages")
@@ -319,6 +321,9 @@ extension Theme.Window {
             withFraction: dark ? 0.18 : 0.04, of: .black)
         return Self(surface: shade?.hexString, card: theme.terminal?.background)
     }
-    /// macOS's own window, which the Kelp themes use.
-    static let system = Self(surface: "material")
+    /// The Kelp themes' window: macOS's own window material, so the sidebar and the title bar are glass, and a solid
+    /// card with a hairline round it.
+    static func glass(_ card: String, border: String) -> Self {
+        Self(surface: "material", card: card, border: border)
+    }
 }

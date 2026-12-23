@@ -7,7 +7,7 @@ import DesignKit
 extension SidebarCell {
     /// The colour a chat's name says its state in: orange while it asks, red when it failed, blue when it has answered
     /// and its work still runs, grey while it is paused, and the ink otherwise. Working is the shimmer (`paint`), and
-    /// news is bold.
+    /// news without a mark on the logo is a step heavier.
     func nameColor(_ session: Session) -> NSColor {
         switch session.shownStatus {
         case .waiting: SidebarInk.asks
@@ -44,7 +44,7 @@ extension SidebarCell {
 
     /// A project with nothing in it (no screen with a row, no chat, nothing new) is grey, its logo too, at half, so the
     /// coloured logos left are the projects you're in. The one on screen is in full ink, as the row you're on always
-    /// is. A folded project whose chats have only news that isn't a question, a failure or work going on is bold.
+    /// is. A folded project whose chats have only news that isn't a question, a failure or work going on is heavier.
     func showQuiet(folded: Bool) {
         let quiet = isQuiet
         if quiet { paint(ink(.dim)) }
@@ -53,7 +53,7 @@ extension SidebarCell {
         let news =
             held.contains(where: \.isNews)
             && held.allSatisfy { ![.waiting, .error].contains($0.shownStatus) && !$0.worksNow }
-        title.font = news ? ink.bold : ink.font
+        title.font = news ? ink.news : ink.font
     }
     /// The Chats row's bubble (No Project): filled while any chat of the profile the sidebar lists works, in a project
     /// or not, as a symbol that's on is, and outlined otherwise. Going from one to the other crossfades, as a change in

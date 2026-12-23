@@ -77,7 +77,7 @@ extension MarkdownTab {
                 self?.runJS("window.kelpProps?.set(\(Self.js(key)), null)")
             }
         }
-        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        menu.popUpAtPointer()
     }
 
     /// The Mac's fonts, each drawn in itself, and Add Font… to bring a file of one into the page.

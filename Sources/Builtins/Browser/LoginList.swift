@@ -135,33 +135,27 @@ struct LoginListView: View {
 
     private func line(_ row: LoginChoices.Row, on: Bool) -> some View {
         HStack(spacing: Metrics.gapWide) {
-            icon(row, on: on).frame(width: Metrics.control).accessibilityHidden(true)
+            icon(row).frame(width: Metrics.control).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Metrics.lineGap) {
                 Text(verbatim: title(row)).font(.ui(TextSize.row, weight: row == .all ? .regular : .medium))
                 if let detail = detail(row) {
-                    Text(verbatim: detail).font(.ui(TextSize.caption))
-                        .foregroundStyle(on ? AnyShapeStyle(Self.onAccent) : AnyShapeStyle(.secondary))
+                    Text(verbatim: detail).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
                 }
             }
             .lineLimit(1)
             Spacer(minLength: 0)
         }
-        .foregroundStyle(on ? Self.onAccent : .primary)
         .padding(.horizontal, Metrics.gapWide)
         .frame(minHeight: TextSize.of(row == .all ? Metrics.rowSection : Metrics.rowTwoLine))
-        .background(
-            on ? Color(nsColor: .themeAccent) : .clear,
-            in: RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous)
-        )
+        .rowPlate(hovered: false, selected: on)
         .contentShape(Rectangle())
     }
-    private static let onAccent = Color(nsColor: .alternateSelectedControlTextColor)
 
-    @ViewBuilder private func icon(_ row: LoginChoices.Row, on: Bool) -> some View {
+    @ViewBuilder private func icon(_ row: LoginChoices.Row) -> some View {
         if case .account(let entry) = row {
             Image(nsImage: IconTile.site(entry.login.host, size: Metrics.control))
         } else {
-            Image(systemName: "key").foregroundStyle(on ? AnyShapeStyle(Self.onAccent) : AnyShapeStyle(.secondary))
+            Image(systemName: "key").foregroundStyle(.secondary)
         }
     }
 

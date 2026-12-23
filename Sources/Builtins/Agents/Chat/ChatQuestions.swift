@@ -66,9 +66,8 @@ struct QuestionsCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
-            Text(verbatim: sheet.title).font(.ui(TextSize.body, weight: .semibold))
-                .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-            VStack(spacing: Metrics.lineGap) {
+            AskTitle(text: sheet.title)
+            VStack(spacing: 0) {
                 ForEach(Array(sheet.question.options.enumerated()), id: \.offset) { index, option in
                     AnswerRow(
                         number: index + 1, label: option.label, note: option.about, chosen: sheet.isTicked(index),
@@ -76,13 +75,17 @@ struct QuestionsCard: View {
                     ) { model.sheet?.tick(index) }
                 }
             }
-            if let typed = sheet.typed { Text(verbatim: typed).font(.ui(TextSize.body)).textSelection(.enabled) }
+            if let typed = sheet.typed {
+                Text(verbatim: typed).font(.ui(TextSize.reading)).textSelection(.enabled)
+                    .padding(.horizontal, Metrics.inset)
+            }
             HStack(spacing: Metrics.gapWide) {
                 Spacer(minLength: 0)
                 if sheet.index > 0 { Button(String(localized: "Back")) { model.sheet?.back() } }
                 Button(sheet.isLast ? String(localized: "Send") : String(localized: "Next")) { model.nextQuestion() }
                     .buttonStyle(.borderedProminent).disabled(!sheet.isAnswered || !model.isArmed)
             }
+            .padding(.horizontal, Metrics.inset)
         }
     }
 }

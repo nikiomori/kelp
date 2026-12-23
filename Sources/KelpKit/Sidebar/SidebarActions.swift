@@ -19,20 +19,6 @@ extension SidebarController.Node {
 extension SidebarController {
     // MARK: actions
 
-    /// Follows what the rows draw from the app's own state: the bell of a mute and a project's colour.
-    func followRowLooks() {
-        track(owner: self) { [app] in
-            app.arrangement.mutes
-        } changed: { [weak self] _ in
-            self?.updateVisibleCells()
-        }
-        track(owner: self) { [app] in
-            app.arrangement.projectLook
-        } changed: { [weak self] _ in
-            self?.updateVisibleCells()
-        }
-    }
-
     func newChat(_ repo: String) { app.workbench.newChat(repo: repo) }
 
     /// Adds the places a chat can move to (`WorkspaceActions.places`), and a new group. A chat on a branch has its own
@@ -125,6 +111,11 @@ extension SidebarController {
             unfold(above)
             return startRename(id, project: project)   // the rows were made again
         }
+        // The row of the chat alone in the group has the chat's name, so that is what it renames.
+        if !project, case .agent(let chat) = node.kind {
+            AgentActions(app).rename(chat)
+            return true
+        }
         let row = outline.row(forItem: node)
         guard row >= 0, let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: true) as? SidebarCell else {
             return false
@@ -205,6 +196,7 @@ extension SidebarController {
             workspaceMenu(menu, id)
         case .agent(let sid):
             builtinItems(menu, node.kind)
+            if let group = node.aloneIn { builtinItems(menu, .workspace(group)) }
             menu.add(String(localized: "Rename…")) { AgentActions(app).rename(sid) }
             menu.add(String(localized: "Hand Off to"), submenu: AgentActions(app).handoffMenu(sid))
             AgentActions(app).addFork(to: menu, sid)
@@ -236,6 +228,10 @@ extension SidebarController {
             menu.addItem(.separator())
             menu.add(String(localized: "Restart")) { AgentActions(app).restart(sid) }
             menu.add(String(localized: "Close Chat")) { app.workbench.closeChat(session: sid) }
+            if let group = app.worktree(node.aloneIn) {
+                menu.addItem(.separator())
+                archiveItems(menu, group)
+            }
         case .host:
             builtinItems(menu, node.kind)
         case .screen(let uri):
@@ -330,6 +326,12 @@ extension SidebarController {
         Mutes.addItem(to: menu, [id], in: app)
         WorkspaceActions.addLocate(to: menu, path: worktree.path)
         menu.addItem(.separator())
+        archiveItems(menu, worktree)
+    }
+
+    /// Puts a group away or takes it apart: on its own row, and on the row of the chat alone in it.
+    private func archiveItems(_ menu: NSMenu, _ worktree: Worktree) {
+        let app = self.app
         if worktree.path == app.repo(worktree.repoId)?.path {
             // For a workspace, Archive pauses its agents and keeps its tabs (Window › Archived Workspaces brings it
             // back). With ⌥ the item closes it instead, which ends its agents. The project's folder is untouched
@@ -350,10 +352,10 @@ extension SidebarController {
     func bulkMenu(_ menu: NSMenu, _ nodes: [Node]) {
         let app = self.app
         let ws = nodes.compactMap { node -> Worktree? in
-            if case .workspace(let id) = node.kind {
-                app.worktree(id)
-            } else {
-                node.workspace.flatMap(app.worktree)
+            switch node.kind {
+            case .workspace(let id): app.worktree(id)
+            case .agent: nil   // picked as a chat, also when it is alone in its group
+            default: app.worktree(node.workspace)
             }
         }
         let picked = nodes.compactMap { node -> String? in

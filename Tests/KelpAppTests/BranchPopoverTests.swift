@@ -113,3 +113,17 @@ func theNewestRunSitsBesideFetched(conclusion: String, red: Bool) throws {
         #expect(sync.ci.isHidden)
     }
 }
+
+/// The words keep every card's margin, and a branch that was never fetched and has no CI leaves no empty line over what
+/// comes next.
+@MainActor @Test func theBranchCardKeepsTheCardsMargin() throws {
+    let (sync, window) = popover(ahead: 1, behind: 0)
+    withExtendedLifetime(window) {
+        #expect(sync.root.fittingSize.width == SyncPopover.width + 2 * Metrics.popoverInset)
+        #expect(!sync.meta.isHidden)
+        sync.unsynced = Unsynced(outgoing: [commit("Mine")], incoming: [], fetched: nil)
+        sync.update()
+        #expect(sync.meta.isHidden)
+        #expect(sync.root.customSpacing(after: sync.state) == Metrics.inset)
+    }
+}

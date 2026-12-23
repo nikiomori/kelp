@@ -3,7 +3,7 @@ import Core
 import DesignKit
 import KelpKit
 
-/// The title bar's run control, Xcode's Run and scheme in one capsule. ▶ runs what ⌘R would (■ stops what runs here),
+/// The title bar's run control, Xcode's Run and scheme side by side. ▶ runs what ⌘R would (■ stops what runs here),
 /// and the name opens the Run list. A name that nothing ran yet is a guess, and is dimmed. The chip is hidden while
 /// the project offers nothing to run. The page a run serves has a capsule of its own (`PageChip`).
 @MainActor
@@ -92,39 +92,25 @@ final class RunChip: ChipCapsule, WindowBarItem {
     }
 }
 
-/// The title bar's capsule of buttons, shared by the run and page chips: as high as the bar's other capsules
-/// (`TextSize.barCapsule`, 22 pt for normal text), with round ends and a resting fill.
+/// The title bar's buttons that belong together, shared by the run and page chips: as high as the bar's capsules
+/// (`TextSize.barCapsule`, 22 pt for normal text), with nothing behind them until the pointer is there.
 @MainActor
 class ChipCapsule: NSStackView {
     init() {
         super.init(frame: .zero)
         spacing = 0
         detachesHiddenViews = true
-        wantsLayer = true
         heightAnchor.constraint(equalToConstant: TextSize.barCapsule).isActive = true
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Holds its buttons in order. They are capsules too, so they don't square off its ends.
+    /// Holds its buttons in order. They are capsules too, round under the pointer.
     func hold(_ chips: [PointerButton], font: NSFont) {
         for chip in chips {
-            chip.radius = nil   // a capsule, like the capsule it sits in
+            chip.radius = nil   // a capsule
             chip.font = font
             chip.setContentCompressionResistancePriority(.init(320), for: .horizontal)
         }
         setViews(chips, in: .leading)
-    }
-
-    override func layout() {
-        super.layout()
-        layer?.cornerRadius = bounds.height / 2
-    }
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        fadeBackground(to: .fillRest)
-    }
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        fadeBackground(to: .fillRest)
     }
 }

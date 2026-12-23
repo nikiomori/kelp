@@ -43,8 +43,9 @@ struct CardView: View {
             if let changes = model.changes { NotCommitted(changes: changes) }
             ForEach(Array(model.agents.enumerated()), id: \.element.id) { index, agent in
                 if let screen = model.heading(at: index) {
-                    Text(screen).sectionTitle()
-                        .lineLimit(1)
+                    Text(screen).sectionTitle().lineLimit(1)
+                        .padding(.top, Metrics.gapWide)   // nearer the chats under it than the ones before
+                        .padding(.bottom, -Metrics.gapTight)
                 }
                 VStack(alignment: .leading, spacing: Metrics.lineGap) {
                     HStack(spacing: Metrics.gap) {
@@ -281,7 +282,7 @@ struct OwnBranch: View {
             )
             .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
             Text((branch.path as NSString).abbreviatingWithTildeInPath).font(.ui(TextSize.caption))
-                .foregroundStyle(.tertiary).lineLimit(1).truncationMode(.middle)
+                .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
         }
     }
 }

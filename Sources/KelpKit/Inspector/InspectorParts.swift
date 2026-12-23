@@ -111,7 +111,6 @@ final class PanelIcon: NSButton {
     /// Runs when the pointer rests on the icon a moment (the » opens its menu without a click).
     var rested: (() -> Void)?
     private let resting = Debounce()
-    private var held: (menu: NSMenu, area: NSRect, leftAt: Date?)?
     private var hover = false { didSet { needsDisplay = true } }
 
     convenience init(_ symbol: String, _ label: String) {
@@ -169,47 +168,6 @@ final class PanelIcon: NSButton {
     }
 
     override func menu(for event: NSEvent) -> NSMenu? { contextMenu?(event) }
-
-    /// Pops `menu` up under the icon. With `closingWhenLeft`, the menu closes a moment after the pointer is off both
-    /// the icon and the menu. Menu tracking delivers no mouse-exited, so a timer on the tracking run loop checks while
-    /// the menu is open.
-    func popUp(_ menu: NSMenu, closingWhenLeft: Bool) {
-        let at = NSPoint(x: 0, y: bounds.height + 4)
-        guard closingWhenLeft, let window else {
-            menu.popUp(positioning: nil, at: at, in: self)
-            return refreshHover()
-        }
-        let icon = window.convertToScreen(convert(bounds, to: nil)), size = menu.size
-        let below = NSRect(x: icon.minX, y: icon.minY - 4 - size.height, width: size.width, height: size.height + 4)
-        held = (menu, icon.union(below), nil)
-        let watch = Timer(timeInterval: Motion.stagger, repeats: true) { [weak self] _ in
-            // Timer on the main run loop: it fires on the main thread.
-            MainActor.assumeIsolated { self?.checkHeld() }
-        }
-        RunLoop.main.add(watch, forMode: .eventTracking)
-        menu.popUp(positioning: nil, at: at, in: self)
-        refreshHover()
-        watch.invalidate()
-        held = nil
-    }
-
-    private func checkHeld() {
-        guard let view = held else { return }
-        // When macOS moved the menu to fit the screen, the pointer still counts as on it while one of its items is lit.
-        if view.area.contains(NSEvent.mouseLocation) || view.menu.highlightedItem != nil {
-            held?.leftAt = nil
-        } else if let left = view.leftAt {
-            if Date().timeIntervalSince(left) >= Motion.hoverClose { view.menu.cancelTracking() }
-        } else {
-            held?.leftAt = Date()
-        }
-    }
-
-    /// Sets the hover grey from where the pointer is now, because the menu's tracking swallowed mouse-exited.
-    private func refreshHover() {
-        guard window != nil else { return }
-        hover = pointerInside
-    }
 
     override func mouseDown(with event: NSEvent) {
         resting.cancel()

@@ -50,7 +50,6 @@ struct OverviewView: View {
         let costs = model.costs, talks = field != nil && OverviewTab.showsField(app)
         VStack(spacing: 0) {
             bar(facts(now, costs))
-            Divider()
             // Over the page rather than in it, so it keeps the keyboard while the page is read and as it scrolls.
             if page == .now, let field, talks || OverviewOffer.shows(app) {
                 Group {

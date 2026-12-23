@@ -3,8 +3,9 @@ import Core
 import DesignKit
 import WorkbenchKit
 
-/// A group's grey line beside its name. It shows what only its branch holds, and, when no agent is on the group, what's
-/// open there (a row with nothing under it read as an empty one). Its hover card names the branch.
+/// A group's grey line beside its name, or beside the name of the chat that is alone in it. It shows what only its
+/// branch holds, and, when no agent is on the group, what's open there (a row with nothing under it read as an empty
+/// one). Its hover card names the branch.
 extension SidebarCell {
     func showGroupLine(_ worktree: Worktree, onBranch: Bool) {
         var parts: [String] = []
@@ -13,12 +14,14 @@ extension SidebarCell {
         if let work, work.files > 0 { parts.append(String(localized: "\(work.files) files")) }
         // Its open files and pages have rows of their own, so a group with nothing else under it still says what's
         // open.
-        let chats = node.children.contains {
-            switch $0.kind {
-            case .files, .pages: false
-            default: true
+        let chats =
+            node.aloneIn != nil
+            || node.children.contains {
+                switch $0.kind {
+                case .files, .pages: false
+                default: true
+                }
             }
-        }
         if !chats, node.hidden.isEmpty { parts += openWords(worktree.id) }
         detail.stringValue = parts.joined(separator: " · ")
         detail.isHidden = parts.isEmpty
@@ -54,13 +57,33 @@ extension SidebarCell {
     }
 }
 
+extension SidebarController.Node {
+    /// The group whose only chat this row is.
+    var aloneIn: String? { if case .agent = kind { workspace } else { nil } }
+}
+
 extension SidebarController {
+    /// Follows what the rows draw from the app's own state: the bell of a mute and a project's colour.
+    func followRowLooks() {
+        track(owner: self) { [app] in
+            app.arrangement.mutes
+        } changed: { [weak self] _ in
+            self?.updateVisibleCells()
+        }
+        track(owner: self) { [app] in
+            app.arrangement.projectLook
+        } changed: { [weak self] _ in
+            self?.updateVisibleCells()
+        }
+    }
+
     /// Makes the rows follow what a group's line says: what only its branch holds, and, when no agent is on it, what's
     /// open there.
     func followGroupLines() {
         track(owner: self) { [app] in
             app.worktrees.map {
-                [app.gitState.ownWork($0.id)?.commits ?? -1, app.workbench.layouts[$0.id].allTabs.count]
+                let work = app.gitState.ownWork($0.id)
+                return [work?.commits ?? -1, work?.files ?? -1, app.workbench.layouts[$0.id].allTabs.count]
             }
         } changed: { [weak self] _ in
             self?.updateVisibleCells()

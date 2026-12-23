@@ -188,13 +188,13 @@ final class SidebarCell: NSTableCellView {
         trailing.textColor = ink(.faint)
         trailing.lineBreakMode = .byTruncatingTail
         // Not the cell's textField: the source list would restyle it, drawing a project's name as a grey group heading
-        // and a selected row's name in bold, which here means "something new". Type-select reads the name from the
+        // and a selected row's name in bold, near what here means "something new". Type-select reads the name from the
         // controller instead.
         textField = nil
         switch node.kind {
         case .project(let id):
             // Styled as the project's name, not as a section label, because what is under it belongs to the project.
-            // It is in the regular weight, as every name is: bold means news (`showQuiet`).
+            // It is in the regular weight, as every name is: a heavier one means news (`showQuiet`).
             let button = Self.newChatButton { [weak owner] in owner?.newChat(id) }
             add = button   // shown on hover, like Finder's sidebar
             icon.imageScaling = .scaleProportionallyUpOrDown
@@ -218,12 +218,13 @@ final class SidebarCell: NSTableCellView {
             layout(row: [slot, title, detail, muted, trailing, changes, pr, ci, remove, hourglass])
         case .agent:
             chip.isHidden = true
+            styleLine()
             fillSlot(lead())
             action.image = .symbol("xmark", String(localized: "Close Chat"))
             action.toolTip = String(localized: "Close Chat")
             // A chat on its own branch shows that branch's marks, as a screen on a branch does.
             layout(row: [
-                slot, title, muted, chip, family, markButton, changes, pr, ci, trailing, profileMark, sharedMark
+                slot, title, detail, muted, chip, family, markButton, changes, pr, ci, trailing, profileMark, sharedMark
             ])
             addAsk()
         case .files: layoutFiles()
@@ -294,6 +295,13 @@ final class SidebarCell: NSTableCellView {
         let old = frame.width
         super.setFrameSize(size)
         if size.width != old { fitBadges() }
+    }
+    /// A working name's ink is white on a dark ground and black on a light one, and its light fits the ground too.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        guard shimmering else { return }
+        showRaised()
+        title.refitShimmer()
     }
     /// The shimmer's band and the line under the name follow the name's width.
     override func layout() {
@@ -380,7 +388,9 @@ final class SidebarCell: NSTableCellView {
             showIcon(session)
             onScreen = owner?.onScreen.contains(sid) == true
             title.showWords(app.catalog.displayName(session))
-            title.font = session.isNews ? ink.bold : ink.font
+            // The mark on the logo says it's new; a name without one says it itself. Heavier names under each other
+            // were a block of bold.
+            title.font = session.isNews && Self.corner(session) == nil ? ink.news : ink.font
             face.mark.status = Self.corner(session)
             face.mark.unread = true
             face.mark.follow(session)
@@ -402,6 +412,11 @@ final class SidebarCell: NSTableCellView {
             showChip(session)
             showProfile(session)
             showShared(session)
+            if let group = app.worktree(node.aloneIn) {
+                showGroupLine(group, onBranch: group.path != app.repo(group.repoId)?.path)
+            } else {
+                detail.isHidden = true
+            }
             paint(nameColor(session), shimmer: session.worksNow, quiet: quiet != nil)
             if let before { writeIn(over: before) }
             toolTip = nil

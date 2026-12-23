@@ -69,7 +69,7 @@ extension MarkdownTab {
                 set(next)
             }.state = look[place ? 1 : 0] == option ? .on : .off
         }
-        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        menu.popUpAtPointer()
         return true
     }
 

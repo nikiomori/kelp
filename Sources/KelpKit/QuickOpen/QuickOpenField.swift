@@ -104,23 +104,22 @@ final class PaletteField: NSSearchField {
     }
 }
 
-/// The palette's list. Its rows look like Spotlight's: the accent under the chosen row (the list is chosen from even
-/// while the field has the keyboard), and the hover grey under the pointer, both on an 8 pt rounded rect inset from
-/// the sides. The row view comes from the table (NSTableView loads one by `rowViewIdentifier` when its delegate doesn't
+/// The palette's list. The chosen row is on the chosen grey, as in every list that floats (the switcher, a chat's / and
+/// @), and the one under the pointer on the hover grey, both on an 8 pt rounded rect inset from the sides.
+/// The row view comes from the table (NSTableView loads one by `rowViewIdentifier` when its delegate doesn't
 /// give one), not from the delegate, because that method would be one more of the shell's `package` declarations.
 @MainActor
 final class PaletteTable: NSTableView {
     override func makeView(withIdentifier id: NSUserInterfaceItemIdentifier, owner: Any?) -> NSView? {
         guard id == NSTableView.rowViewIdentifier else { return super.makeView(withIdentifier: id, owner: owner) }
-        // The selection colour turns grey in a panel that isn't key, but Spotlight's stays blue. A heading's row holds
-        // no PaletteCell, because it chooses nothing, so it doesn't light up either.
-        return ListRowView(inset: 2, radius: Metrics.radiusMD, selection: .themeAccent, tracking: .activeAlways) {
+        // A heading's row holds no PaletteCell, because it chooses nothing, so it doesn't light up either.
+        return ListRowView(inset: 2, radius: Metrics.radiusMD, selection: .fillSelected, tracking: .activeAlways) {
             $0.subviews.contains { $0 is PaletteCell }
         }
     }
 }
 
-/// A palette row's content. On the accent its words and glyphs turn light, as a menu's do (the row says when).
+/// A palette row's content, its glyphs in the quieter grey.
 @MainActor
 class PaletteCell: NSTableCellView {
     override var backgroundStyle: NSView.BackgroundStyle {
@@ -130,8 +129,7 @@ class PaletteCell: NSTableCellView {
         for sub in view.subviews {
             (sub as? NSControl)?.cell?.backgroundStyle = style
             if let image = sub as? NSImageView, image.image?.isTemplate == true {
-                image.contentTintColor =
-                    style == .emphasized ? .alternateSelectedControlTextColor : .secondaryLabelColor
+                image.contentTintColor = .secondaryLabelColor
             }
             apply(style, in: sub)
         }

@@ -161,7 +161,7 @@ extension MarkdownTab {
         menu.addItem(.separator())
         menu.add(String(localized: "Delete"), key: "\u{8}") { [weak self] in self?.removeElement(board, id) }
             .keyEquivalentModifierMask = []   // ⌫, as the page takes it
-        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        menu.popUpAtPointer()
     }
 
     /// Asks for a picture, copies it beside the page, and points image `id` at it.

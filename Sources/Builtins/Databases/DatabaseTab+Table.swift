@@ -220,7 +220,7 @@ extension DatabaseTab {
         menu.add(String(localized: "Show All")) { [weak self] in
             self?.grid.table.tableColumns.forEach { $0.isHidden = false }
         }
-        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        menu.popUpAtPointer()
     }
 
     // MARK: An agent's last change

@@ -149,7 +149,7 @@ extension AppOfItsOwn {
         rig.show(vc, 1600, 700)
         vc.view.window?.setContentSize(NSSize(width: 1600, height: 700))   // room for two columns
         vc.view.layoutSubtreeIfNeeded()
-        vc.layoutToggle.selectedSegment = 0
+        vc.layoutToggle.isOn = true
         vc.show(worktree: rig.workspace.id)
         await vc.load()
         #expect(vc.sideBySide)

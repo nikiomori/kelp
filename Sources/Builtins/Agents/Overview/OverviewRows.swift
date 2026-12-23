@@ -142,7 +142,7 @@ struct FinishedRow: View {
     var body: some View {
         NowRow(session: s, app: app) {
             NowTitle(
-                name: s.displayTitle, weight: s.isNews ? .semibold : .regular, ink: .primary,
+                name: s.displayTitle, weight: s.isNews ? .news : .regular, ink: .primary,
                 place: Self.place(card.project, card.branch)
             ) {
                 HStack(alignment: .firstTextBaseline, spacing: Metrics.gapTight) {

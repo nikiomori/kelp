@@ -40,7 +40,6 @@ struct RoutinesView: View {
             let week = RoutineWeek(now: context.date), list = routines
             VStack(spacing: 0) {
                 header(week, list)
-                Divider()
                 LoadingPage(String(localized: "Reading the routines…"), until: read) {
                     if list.isEmpty {
                         EmptyState(String(localized: "No Routines"), symbol: "calendar") {

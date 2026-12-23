@@ -27,6 +27,9 @@ public final class SectionHeading: NSView {
     private var lead = NSLayoutConstraint(), trail = NSLayoutConstraint()
     private var open: Bool?
 
+    /// The middle of the title's line, which stands low in the row: what the row's plate is centred on.
+    var titleMiddle: CGFloat { convert(label.bounds, from: label).midY }
+
     /// `open` is nil for a section that doesn't fold.
     public init(_ title: String, count: Int? = nil, open: Bool? = nil, trailing: [NSView] = []) {
         chevron = open.map { _ in

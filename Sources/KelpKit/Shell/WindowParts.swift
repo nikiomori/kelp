@@ -23,8 +23,8 @@ final class ShellSplit: NSSplitViewController {
         if index > 0 { rect.origin.x -= Card.gap }   // reaches into the gap, which is on the editor area's side
         return rect
     }
-    /// Its dividers take no room either: the editor card's own gap is the room between it and a panel, 6 pt as at the
-    /// window's edges (a 1 pt divider made it 7).
+    /// Its dividers take no room either: the editor card's own gap is the room between it and a panel, as wide as at
+    /// the window's edges (a 1 pt divider made it wider).
     private final class Seamless: NSSplitView {
         override var dividerColor: NSColor { .clear }
         override var dividerThickness: CGFloat { 0 }
@@ -170,11 +170,11 @@ final class Floater: NSView {
     }
 }
 
-/// The editor area's card. It is rounded, with a hairline round it, and set in from the panels and the window's edges,
-/// so the panels and the window bar read as one surface round it.
+/// The editor area's card: what you work in, rounded, with a hairline round it, on the ground the panels and the window
+/// bar share.
 @MainActor
 final class Card: NSView {
-    static let gap: CGFloat = 6
+    static let gap: CGFloat = 8
     var look = WindowLook() { didSet { needsDisplay = true } }
     /// The desktop in dots under the editors, in a `halftone` theme.
     private var halftone: Halftone?

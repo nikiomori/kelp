@@ -48,15 +48,20 @@ public struct CommentSetState: RPCMethod {
         self.state = state
     }
 }
-/// Sends the workspace's open comments (only those in `only`, when given) as one message into `session`. Returns how
-/// many were sent.
+/// Sends the workspace's open comments (only those in `only`, when given) as one message into `session`, after `text`,
+/// the sender's own words. Returns how many were sent.
 public struct CommentSend: RPCMethod {
     public static let name = "comment.send"
     public typealias Result = Int
+    /// The line the comments start with, by which a chat tells them from the words before them.
+    public static let heading = "Review comments on the branch below. Please address each one:"
     public var id: String, session: String, only: [String]?
-    public init(id: String, session: String, only: [String]? = nil) {
+    /// Sent before the comments, and alone when none of them is open any more.
+    public var text: String?
+    public init(id: String, session: String, only: [String]? = nil, text: String? = nil) {
         self.id = id
         self.session = session
         self.only = only
+        self.text = text
     }
 }

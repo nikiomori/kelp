@@ -109,23 +109,54 @@ private func machine() -> VMInfo {
 }
 
 extension OneAtATime {
-    /// One line runs over the foot's first block, whichever that is, and none between its blocks; with nothing in the
-    /// foot there is no line.
-    @Test func theFootHasOneLineOverItsFirstBlock() throws {
+    /// A line stands over the blocks that ask for one while they show something, at their own top; Machines goes on
+    /// from Chats above it with none.
+    @Test func theFootHasALineOverTheBlocksThatAskForOne() throws {
         try withSidebar(repos: [atlas], worktrees: [home], sessions: []) { vc, _ in
             let foot = try #require(vc.sections as? SidebarFoot)
             foot.arrangedSubviews.forEach { $0.removeFromSuperview() }
             vc.view.layoutSubtreeIfNeeded()
-            #expect(foot.line == nil)
-            for count in 1...2 {
-                let block = NSView()
+            #expect(foot.lines.isEmpty)
+            let blocks = (0..<3).map { _ in NSView() }
+            for block in blocks {
                 block.heightAnchor.constraint(equalToConstant: 30).isActive = true
                 foot.addArrangedSubview(block)
                 block.widthAnchor.constraint(equalTo: foot.widthAnchor).isActive = true
-                vc.view.layoutSubtreeIfNeeded()
-                #expect(foot.bounds.height == CGFloat(30 * count))
-                #expect(try Ink(foot).hairlines == [Metrics.hairline / 2])
             }
+            foot.lined = [blocks[1], blocks[2]]
+            vc.view.layoutSubtreeIfNeeded()
+            #expect(try Ink(foot).hairlines == [30, 60].map { $0 + Metrics.hairline / 2 })
+            blocks[1].isHidden = true
+            vc.view.layoutSubtreeIfNeeded()
+            #expect(try Ink(foot).hairlines == [30 + Metrics.hairline / 2])
+        }
+    }
+
+    /// With nothing to count, Add Project stands on the rows' columns, not at the card's edge, which its corner curves
+    /// away from.
+    @Test func addProjectStandsOnTheRowsColumns() throws {
+        try withSidebar(repos: [atlas], worktrees: [home], sessions: []) { vc, o in
+            vc.app.settings.apply([SettingKeys.projectsBar.key: .bool(false)])
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            vc.view.layoutSubtreeIfNeeded()
+            let column = try columns(vc, o)
+            let add = try #require(vc.view.subviews.compactMap { $0 as? IconButton }.first { !$0.title.isEmpty })
+            let glyph = try #require(try Ink(add).runs(0, add.bounds.height).first)
+            #expect(abs(add.frame.minX + glyph.midX - column.icon) <= 1.5, "\(add.frame) \(glyph), \(column)")
+        }
+    }
+
+    /// Chats' row stands in the middle between the line over it and what is under it.
+    @Test func chatsStandsInTheMiddleOfItsBlock() throws {
+        let loose = Repo(id: "r0", name: "No Project", path: NoProject.path)
+        let desk = Worktree(id: "w0", repoId: "r0", branch: "", path: loose.path)
+        try withSidebar(repos: [loose, atlas], worktrees: [desk, home], sessions: []) { vc, _ in
+            let chats = try #require(vc.chats)
+            vc.view.layoutSubtreeIfNeeded()
+            let cell = try #require(chats.outline.view(atColumn: 0, row: 0, makeIfNecessary: true))
+            let row = chats.view.convert(cell.bounds, from: cell), room = chats.view.bounds.height - Metrics.hairline
+            #expect(room == TextSize.of(chats.rowBase) + 2 * Metrics.gapTight)
+            #expect(abs(row.midY - (chats.view.isFlipped ? Metrics.hairline : 0) - room / 2) <= 0.5, "\(row)")
         }
     }
 
@@ -146,9 +177,12 @@ extension OneAtATime {
             vc.view.layoutSubtreeIfNeeded()
             let column = try columns(vc, o)
             let block = try #require(vc.sections?.arrangedSubviews.first { $0 is NSHostingView<MachinesView> })
+            // It goes on from Chats, with no line between them; what comes after it has one.
+            let foot = try #require(vc.sections as? SidebarFoot)
+            #expect(foot.arrangedSubviews.first === block && !foot.lined.contains(block) && !foot.lined.isEmpty)
             let left = vc.view.convert(block.bounds, from: block).minX
             var ink = try Ink(block)
-            #expect(ink.hairlines.isEmpty)   // the foot's one line is over the first block
+            #expect(ink.hairlines.isEmpty)   // its line is the foot's to draw
             // The chevron, the title and the + (the heading's first 30 pt).
             let heading = ink.runs(0, 30)
             try #require(heading.count == 3, "\(heading)")
@@ -218,7 +252,7 @@ extension OneAtATime {
             let column = try columns(vc, o)
             let left = vc.view.convert(foot.bounds, from: foot).minX
             let ink = try Ink(foot)
-            #expect(ink.hairlines.isEmpty)   // the foot's one line is over the first block
+            #expect(ink.hairlines.isEmpty)   // its line is the foot's to draw
             // The icon, the name and the percents (the 16 pt the icon takes, 8 pt down), then the bar.
             let line = ink.runs(8, 24)
             try #require(line.count >= 3, "\(line)")

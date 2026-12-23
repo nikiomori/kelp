@@ -142,7 +142,7 @@ extension StripPlaceTests {
         #expect(
             dividers.hitTest(dividers.convert(NSPoint(x: sidebar.maxX + Card.gap / 2, y: 50), to: dividers.superview))
                 === dividers)
-        #expect(sidebar.maxX - inWindow(main.sidebarToggle).maxX == editor.maxX - inWindow(main.inspectorToggle).maxX)
+        #expect(sidebar.maxX - inWindow(main.bar.nav).maxX == editor.maxX - inWindow(main.inspectorToggle).maxX)
         // The inspector slides in over the editor in its floater.
         main.peek(main.right)
         let panel = main.inspector.view

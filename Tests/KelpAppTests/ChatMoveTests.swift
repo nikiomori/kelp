@@ -137,17 +137,20 @@ extension OneAtATime {
     /// and another project don't take it; the branch's rows are faint and its own aren't.
     @Test(
         arguments: [
-            ("w:release", "release"), ("a:notes", "release"), ("w:phone", "phone"), ("w:main", nil), ("a:b", nil),
-            ("w:branch", nil), ("a:merge", nil), ("p:r2", nil)
+            ("w:release", "release"), ("a:notes", "release"), ("a:pair", "phone"), ("w:main", nil), ("a:b", nil),
+            ("a:merge", nil), ("p:r2", nil)
         ] as [(String, String?)])
     func aChatHeldOverAGroupLandsThere(over: String, lands: String?) throws {
         let sessions = [
-            agent("a"), agent("b"), agent("notes", "release"), agent("pair", "phone"), agent("merge", "branch")
+            agent("a"), agent("b"), agent("notes", "release"), agent("more", "release"), agent("pair", "phone"),
+            agent("merge", "branch")
         ]
         try withSidebar(repos: [atlas, other], worktrees: groups, sessions: sessions) { vc, o in
             let chat = try #require(vc.node("a:a")), target = try #require(vc.node(over))
             let written = try #require(vc.outlineView(o, pasteboardWriterForItem: chat) as? NSPasteboardItem)
-            #expect(vc.outlineView(o, pasteboardWriterForItem: try #require(vc.node("a:merge"))) == nil)
+            // The chat alone on a branch stays there; its row, which stands for the branch's, still moves in the list.
+            let alone = vc.outlineView(o, pasteboardWriterForItem: try #require(vc.node("a:merge")))
+            #expect((alone as? NSPasteboardItem)?.types == [SidebarController.rowType])
             let rect = o.rect(ofRow: o.row(forItem: target))
             let drag = FileDrag(
                 at: o.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil), SidebarController.chatType,

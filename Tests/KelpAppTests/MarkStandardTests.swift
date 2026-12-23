@@ -50,8 +50,10 @@ func aPullRequestsRowShowsItsChecksMark(checks: GitHub.PullRequest.Checks, shows
     #expect(CheckMark(.passed).fittingSize.width == side(.row))
 }
 
+private let amber = Color(nsColor: .needsYou)
+
 /// A reading's meter is grey, orange from 70 % and red from 90 %, wherever it shows (Usage, Overview, a server's disk).
-@MainActor @Test(arguments: [(0.2, Color.secondary), (0.69, .secondary), (0.7, .orange), (0.85, .orange), (0.9, .red)])
+@MainActor @Test(arguments: [(0.2, Color.secondary), (0.69, .secondary), (0.7, amber), (0.85, amber), (0.9, .red)])
 func aMetersTintFollowsOneRule(share: Double, tint: Color) {
     #expect(MeterBar.tint(share) == tint)
 }
@@ -92,9 +94,45 @@ func aPanelsCountStaysInsideTheWindow(position: String, count: Int) throws {
     let drawn = badge.convert(badge.bounds, to: root)
     let icon = try #require(badge.superview)
     #expect(drawn.maxX <= root.bounds.maxX - Metrics.iconGap)
-    let gap = position == "side" ? Card.gap : Metrics.insetTrailing + Metrics.iconGap
+    let gap = Card.gap + (position == "side" ? 0 : Metrics.insetTrailing + Metrics.iconGap)
     #expect(icon.convert(icon.bounds, to: root).maxX == root.bounds.maxX - gap)   // the icon keeps its place
     let alone = CountBadge()
     alone.badge = PanelBadge(count: count)
     #expect(drawn.width > alone.fittingSize.width - 1)   // all its digits; a fitting size is rounded up
+}
+
+/// The inspector narrows to its least however many icons its row shows: they fold into » as it does, and come back when
+/// it is wide again. The icons once held it as wide as they were.
+@MainActor @Test(arguments: ["top", "bottom"]) func theInspectorNarrowsPastItsIcons(position: String) throws {
+    let panels = Builtin("test.panels", "Panels", "", icon: "doc") { _ in
+        Contributions(
+            panels: (0..<10).map {
+                PanelSpec(id: "test.\($0)", title: "\($0)", icon: "doc", extensionId: "test.panels") {
+                    NSViewController()
+                }
+            })
+    }
+    let app = AppModel(builtins: [panels])
+    app.settings.apply([SettingKeys.inspectorIconsPosition.key: .string(position)])
+    app.extensions.reload()
+    let inspector = InspectorController(app: app), root = inspector.view, area = NSView()
+    root.translatesAutoresizingMaskIntoConstraints = false
+    area.frame = NSRect(x: 0, y: 0, width: 800, height: 500)
+    area.addSubview(root)
+    // As a split view holds its side: weaker than anything required in it.
+    let width = root.widthAnchor.constraint(equalToConstant: 500).withPriority(251)
+    NSLayoutConstraint.activate([
+        width, root.topAnchor.constraint(equalTo: area.topAnchor),
+        root.bottomAnchor.constraint(equalTo: area.bottomAnchor),
+        root.trailingAnchor.constraint(equalTo: area.trailingAnchor)
+    ])
+    for (wide, folds) in [(500, false), (250, true), (500, false)] as [(CGFloat, Bool)] {
+        width.constant = wide
+        area.layoutSubtreeIfNeeded()
+        area.layoutSubtreeIfNeeded()   // the icons that folded or came back are laid out
+        #expect(root.frame.width == wide)
+        #expect(inspector.folded.isEmpty != folds, "\(inspector.folded) at \(wide)")
+        let row = inspector.selector.convert(inspector.selector.bounds, to: root)
+        #expect(row.minX >= 0 && row.maxX <= root.bounds.maxX - Card.gap, "\(row) at \(wide)")
+    }
 }

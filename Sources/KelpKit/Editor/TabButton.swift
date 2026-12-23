@@ -11,8 +11,7 @@ final class TabButton: NSControl, NSDraggingSource {
     private(set) var item: TabStrip.Item?
     private(set) var selected = false
     var groupFocused = false { didSet { if groupFocused != oldValue { updateLook() } } }
-    var stripDimmed = false { didSet { if stripDimmed != oldValue { updateLook() } } }
-    /// The row of the tab's parts, which fades in a dimmed strip, the line under the title with it.
+    /// The row of the tab's parts, with the line under the title.
     weak var content: NSView?
     /// The tab's icon, with the state that wants you in its corner, as the agent's row in the sidebar has it.
     private let face = AgentFace()
@@ -240,12 +239,8 @@ final class TabButton: NSControl, NSDraggingSource {
         return status == .waiting || status == .error || (status == .done && item?.badge?.unread == true) ? status : nil
     }
 
-    /// Whether the tab has something for you, so it stays bright when its pane fades.
-    private var news: Bool { corner != nil || item?.badge?.answered == true }
-
     /// The title's colour when the agent asks, failed and wasn't looked at, or has answered while its work runs. For
-    /// the first two the pane glows at its edge too
-    /// (GroupView's ring), so the pane that calls for you stands out across the window.
+    /// the first two a pane you aren't in glows at its edge too (GroupView's ring), so it stands out across the window.
     private var callText: NSColor? {
         switch item?.badge?.status {
         case .waiting?: .textOrange
@@ -265,7 +260,7 @@ final class TabButton: NSControl, NSDraggingSource {
         face.isHidden = hover || edited
         let call = callText, status = item?.badge?.status
         // In a window that isn't in front the greys go a step quieter, as the system's toolbar does; the state's
-        // colours (the call, the mark, a working title, whose light's rest is under half its ink already) stay.
+        // colours (the call, the mark, a working title, whose light's rest is part of its ink already) stay.
         let front = window?.looksActive ?? true
         let quiet = { (grey: NSColor) in front ? grey : grey.inactive }
         let working = status == .working && call == nil
@@ -276,8 +271,8 @@ final class TabButton: NSControl, NSDraggingSource {
         let ink = call ?? (working ? .labelColor : quiet(dim ? shade(.dim) : .labelColor))
         let color = working ? title.lit(ink) : ink   // a step brighter, for the light that crosses it
         title.textColor = color
-        // A tab finished and not looked at is marked by the weight of its title alone, as unread mail is.
-        title.font = .ui(TextSize.row, weight: doneUnread ? .semibold : .regular)
+        // What's new is said by the mark on the icon, or, without one, by the title's weight, as in the sidebar.
+        title.font = .ui(TextSize.row, weight: doneUnread && corner == nil ? .news : .regular)
         if let item, item.folder != nil, let font = title.font {   // the folder after the name, dimmed
             title.attributedStringValue = item.shownTitle(font: font, color: color, dim: quiet(.secondaryLabelColor))
         }
@@ -291,17 +286,7 @@ final class TabButton: NSControl, NSDraggingSource {
         speaker.contentTintColor = quiet(selected && item?.sound == .playing ? .labelColor : .secondaryLabelColor)
         face.alphaValue = status == .paused ? SidebarCell.pausedLogo : 1
         showGlow()   // else no plate, under the pointer either: the title brightens
-        // What calls for you, is lit or works stays bright when its pane fades.
-        fadeContent(to: stripDimmed && !hover && !news && !lit && !working && item?.glow == nil ? Metrics.tabDim : 1)
         showLine(selected ? (groupFocused ? .solid : .dotted) : .none)
-    }
-
-    private func fadeContent(to alpha: CGFloat) {
-        guard let content, content.alphaValue != alpha else { return }
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = Motion.duration(Motion.fast)
-            content.animator().alphaValue = alpha
-        }
     }
 
     private var doneUnread: Bool {

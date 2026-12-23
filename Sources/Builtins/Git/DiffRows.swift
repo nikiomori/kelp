@@ -153,7 +153,8 @@ extension DiffRows {
     /// (`side` "old") goes under that removed line, and any other under the new file's line. A comment from before
     /// comments had sides keeps only a line number, so a line of the new file takes it, and a deleted line takes it
     /// only when the new file has no such line.
-    /// `hideFileRows` is one-file mode, where the bar already names the file.
+    /// `hideFileRows` is one-file mode, where the bar already names the file. Elsewhere a file with one hunk has no row
+    /// for it: the file's own band stages it.
     static func reviewRows(
         _ diffs: [FileDiff], comments: [DiffComment], sideBySide: Bool, hideFileRows: Bool,
         opened: [String: [DiffLine]] = [:], locks: LockDiffs = LockDiffs()
@@ -185,7 +186,11 @@ extension DiffRows {
         var out: [ReviewRow] = []
         for row in all {
             if hideFileRows, case .file = row { continue }
-            out.append(.diff(row))
+            if !hideFileRows, case .hunk(let file, _, _) = row, diffs[file].hunks.count == 1 {
+                // its band stands for it
+            } else {
+                out.append(.diff(row))
+            }
             switch row {
             case .picture(let file): out += whole(file)
             case .lock(let file, .bar(lines: true)): out += whole(file)
@@ -211,12 +216,14 @@ extension DiffRows {
     }
 }
 
-extension FileDiff {
-    /// The file's letter as git's header for it says: added, deleted, renamed or copied, else modified. A commit's, a
-    /// branch's or a turn's diff takes its letters from here, because the working tree's say what changed since.
-    var letter: String {
-        let lines = header.split(separator: "\n")
-        let marks = [("new file mode", "A"), ("deleted file mode", "D"), ("rename from", "R"), ("copy from", "C")]
-        return marks.first { mark in lines.contains { $0.hasPrefix(mark.0) } }?.1 ?? "M"
+extension DiffRows {
+    /// `rows` without what is under the bands of the files `folded` names.
+    static func folding(_ rows: [ReviewRow], _ folded: (String) -> Bool) -> [ReviewRow] {
+        var hidden = false
+        return rows.filter { row in
+            guard case .diff(.file(let path, _, _)) = row else { return !hidden }
+            hidden = folded(path)
+            return true
+        }
     }
 }

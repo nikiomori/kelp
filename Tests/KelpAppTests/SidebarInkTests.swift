@@ -1,6 +1,7 @@
 import AppKit
 import Core
 import DesignKit
+import TestSupport
 import Testing
 
 @testable import KelpKit
@@ -28,19 +29,19 @@ private func chat(_ id: String, _ status: AgentStatus, unread: Bool = false, sum
 }
 
 extension OneAtATime {
-    /// Orange asks, red failed, bold is news, grey is paused, and the rest is the ink; a working name shimmers. Only
-    /// asking, failed and unseen done get a mark on the logo. The line under an asking chat is its question alone.
+    /// Orange asks, red failed, grey is paused, and the rest is the ink; a working name shimmers. Only asking, failed
+    /// and unseen done get a mark on the logo, which says they are new: their names are as light as the others. The line under an asking chat is its question alone.
     @Test(
         arguments: [
-            (AgentStatus.waiting, true, "asks", true, AgentStatus.waiting, false),
-            (.error, true, "failed", true, .error, false),
-            (.working, false, "full", false, nil, true),
-            (.done, true, "full", true, .done, false),
-            (.done, false, "full", false, nil, false),
-            (.paused, false, "dim", false, nil, false)
-        ] as [(AgentStatus, Bool, String, Bool, AgentStatus?, Bool)])
-    func aChatsNameSaysItsState(_ row: (AgentStatus, Bool, String, Bool, AgentStatus?, Bool)) throws {
-        let (status, unread, ink, bold, corner, shimmers) = row
+            (AgentStatus.waiting, true, "asks", AgentStatus.waiting, false),
+            (.error, true, "failed", .error, false),
+            (.working, false, "full", nil, true),
+            (.done, true, "full", .done, false),
+            (.done, false, "full", nil, false),
+            (.paused, false, "dim", nil, false)
+        ] as [(AgentStatus, Bool, String, AgentStatus?, Bool)])
+    func aChatsNameSaysItsState(_ row: (AgentStatus, Bool, String, AgentStatus?, Bool)) throws {
+        let (status, unread, ink, corner, shimmers) = row
         let session = chat("a", status, unread: unread, summary: "May I run npm test?")
         try withSidebar(repos: [atlas], worktrees: [home], sessions: [session]) { vc, o in
             let row = try cell(vc, o, 1)
@@ -48,7 +49,7 @@ extension OneAtATime {
                 "asks": SidebarInk.asks, "failed": SidebarInk.failed, "full": row.ink(.full), "dim": row.ink(.dim)
             ]
             #expect(row.nameInk == inks[ink])
-            #expect(row.title.font == (bold ? row.ink.bold : row.ink.font))
+            #expect(row.title.font == row.ink.font)
             #expect(row.face.mark.status == corner)
             #expect((row.title.layer?.mask != nil) == shimmers)
             if status == .waiting { #expect(row.ask.stringValue == "May I run npm test?") }
@@ -64,7 +65,7 @@ extension OneAtATime {
         try withSidebar(repos: [atlas], worktrees: [home], sessions: [session]) { vc, o in
             let row = try cell(vc, o, 1)
             #expect(row.nameInk == SidebarInk.answered)
-            #expect(row.title.font == (unread ? row.ink.bold : row.ink.font))
+            #expect(row.title.font == (unread ? row.ink.news : row.ink.font))
             #expect(row.face.mark.status == nil && row.title.layer?.mask == nil)
             #expect(row.accessibilityLabel()?.contains("Answered, work still runs") == true)
             #expect(!session.wantsYou && AttentionQueue(vc.app).sessions.isEmpty)
@@ -155,14 +156,14 @@ extension OneAtATime {
     }
 
     /// An open project stands a step from the projects round it; folded ones follow each other with none. The list
-    /// opens a gap down and ends a step down.
+    /// starts at its own inset and ends a step down.
     @Test func openProjectsStandAStepApartAndFoldedOnesFollowEachOther() throws {
         let repos = ["a", "b", "c", "d"].map { Repo(id: $0, name: $0.uppercased(), path: "/tmp/kelp-ink-\($0)") }
         let homes = repos.map { Worktree(id: "w" + $0.id, repoId: $0.id, branch: "main", path: $0.path) }
         let busy = Session(worktreeId: "wb", cwd: "/", command: "claude", agent: "claude", status: .idle, title: "B1")
         try withSidebar(repos: repos, worktrees: homes, sessions: [busy]) { vc, o in
             let tops = vc.roots.map { vc.pads($0).top }
-            #expect(tops == [Metrics.gap, SidebarRowView.step, SidebarRowView.step, 0])
+            #expect(tops == [0, SidebarRowView.step, SidebarRowView.step, 0])
             let last = try #require(o.item(atRow: o.numberOfRows - 1) as? SidebarController.Node)
             #expect(vc.pads(last).bottom == SidebarRowView.step)
             #expect(vc.cards.isEmpty)   // no card under a project but in the Filled Card look
@@ -193,8 +194,12 @@ extension OneAtATime {
             repos: [atlas], worktrees: [home], sessions: [],
             settings: ["workbench.theme": .string("kelp.dark"), "terminal.fontFamily": .string("Menlo")]
         ) { vc, o in
+            vc.app.themes.apply()
+            #expect(SidebarInk.of(vc.app).fg == NSColor(hex: "#ececec"))
+            vc.app.settings.apply(["workbench.theme": .string("nord"), "terminal.fontFamily": .string("Menlo")])
+            vc.app.themes.apply()
             let ink = SidebarInk.of(vc.app)
-            #expect(ink.fg == NSColor(hex: "#e5e5ea"))
+            #expect(ink.fg == NSColor(hex: "#d8dee9"))
             #expect(ink.font == NSFont.ui(TextSize.row))
             let project = try cell(vc, o, 0)
             #expect(project.title.font == ink.font)   // a project's name is in the regular weight: bold is news
@@ -391,5 +396,38 @@ extension OneAtATime {
             list.sessionsChanged([session])
             #expect(chats.icon.image === NSImage.symbol("bubble.left.fill"))
         }
+    }
+}
+
+extension OneAtATime {
+    /// Chats' rows follow a new theme as the projects' do: a working chat's name, white on the dark theme, stayed white
+    /// on the light one's panel, and was gone.
+    @Test func chatsNamesFollowTheTheme() async throws {
+        _ = NSApplication.shared
+        let appearance = NSApp.appearance
+        defer { NSApp.appearance = appearance }
+        let chat = Session(
+            worktreeId: "wn", cwd: NoProject.path, command: "claude", agent: "claude", status: .working, title: "Trip")
+        let (vc, _, window) = try makeSidebar(
+            repos: [loose], worktrees: [looseHome], sessions: [chat],
+            settings: ["workbench.theme": .string("kelp.dark")])
+        defer { withExtendedLifetime(window) {} }
+        let list = try #require(vc.chats).outline
+        list.layoutSubtreeIfNeeded()
+        // The rows as they stand: asking for them to be made would make them in the new theme.
+        func names() -> [CGFloat] {
+            list.layoutSubtreeIfNeeded()
+            return list.allSubviews(of: SidebarCell.self).compactMap {
+                $0.title.textColor?.usingColorSpace(.sRGB)?.redComponent
+            }
+        }
+        // The first look sets the text size too, which makes the rows again by itself: over before the switch.
+        let first = list.allSubviews(of: SidebarCell.self).first
+        vc.app.themes.apply()
+        #expect(try await waitFor(3) { list.allSubviews(of: SidebarCell.self).first !== first })
+        #expect(try await waitFor(3) { !names().isEmpty && names().allSatisfy { $0 > 0.6 } })
+        vc.app.settings.apply(["workbench.theme": .string("kelp.light")])
+        vc.app.themes.apply()
+        #expect(try await waitFor(3) { !names().isEmpty && names().allSatisfy { $0 < 0.4 } })
     }
 }

@@ -19,7 +19,7 @@ extension MarkdownTab {
             }
             menu.addItem(.separator())
             menu.add(String(localized: "Not from Data")) { [weak self] in self?.setField(board, id, nil) }
-            menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+            menu.popUpAtPointer()
         default: return false
         }
         return true

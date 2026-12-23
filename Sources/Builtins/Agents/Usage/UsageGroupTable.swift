@@ -131,7 +131,7 @@ struct UsageGroupTable: NSViewRepresentable {
                 stamp = table.stamp
                 ids = table.ids
                 filling = true
-                list.reloadRows()
+                list.reloadData()   // its rows draw their own stripes (`QuietRow`)
                 filling = false
             }
             // The page's choice and the table's are one: a filter cleared elsewhere leaves no row chosen.
@@ -149,7 +149,7 @@ struct UsageGroupTable: NSViewRepresentable {
         func numberOfRows(in tableView: NSTableView) -> Int { ids.count }
         func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { table?.selected != nil }
         func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-            QuietRow()
+            QuietRow(striped: row % 2 == 1)
         }
         func tableViewSelectionDidChange(_ notification: Notification) {
             guard !filling, let selected = table?.selected else { return }

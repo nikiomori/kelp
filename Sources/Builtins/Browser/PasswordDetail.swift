@@ -98,22 +98,17 @@ struct PasswordDetail: View {
     }
 
     private var tagMenu: some View {
-        Menu {
-            ForEach(tags, id: \.self) { tag in
-                Toggle(
-                    PasswordTag.title(tag),
-                    isOn: Binding(get: { entry.tags.contains(tag) }, set: { wear(tag, $0) }))
+        MoreMenu("plus", tip: String(localized: "Change the tags")) { menu in
+            for tag in tags {
+                let on = entry.tags.contains(tag)
+                menu.add(PasswordTag.title(tag)) { wear(tag, !on) }.state = on ? .on : .off
             }
-            Divider()
-            Button("New Tag…") { newTag() }
-            Button("What Each Tag Allows…") {
+            menu.addItem(.separator())
+            menu.add(String(localized: "New Tag…")) { newTag() }
+            menu.add(String(localized: "What Each Tag Allows…")) {
                 app.extensions.run("workbench.openSettings", ["section": .string("browser")])
             }
-        } label: {
-            Image(systemName: "plus")
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().pointerMenu()
-        .accessibilityLabel(Text("Change the tags"))
     }
 
     /// Where the rule comes from: "from the tag Work", or the day the user let agents use it.

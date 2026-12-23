@@ -1,4 +1,5 @@
 import AppKit
+import DesignKit
 
 /// What goes in at the cursor: completions asked of the server, narrowed as you type, and put in with the server's
 /// edits. A snippet's tab stops come after that, with ⇥ moving through them.
@@ -110,7 +111,7 @@ extension CodeEditor {
     /// Pops up a menu of what can be done at the cursor, under the cursor.
     public func popUpAtCursor(_ menu: NSMenu) {
         let caret = textView.caretRect(at: textView.selectedRange().location)
-        menu.popUp(positioning: nil, at: NSPoint(x: caret.minX, y: caret.maxY), in: textView)
+        MenuCard.show(menu, below: textView, rect: caret)
     }
 
     /// ⇥ in a snippet moves on to the next stop, shifted by what was typed at this one. Past the last stop the snippet

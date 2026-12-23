@@ -100,7 +100,7 @@ private func issue(_ number: Int) -> GitHub.Issue {
             guard let row = panel.row(at: index), let cell = panel.tableView(panel.table, viewFor: nil, row: index),
                 let title = views(cell).compactMap({ $0 as? NSTextField }).first(where: { $0.stringValue == "T" })
             else { return nil }
-            return title.font == .ui(TextSize.row, weight: .semibold) ? TasksViewController.number(row) : nil
+            return title.font == .ui(TextSize.row, weight: .news) ? TasksViewController.number(row) : nil
         }
     }
     private func views(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(views) }
@@ -171,7 +171,7 @@ private func issue(_ number: Int) -> GitHub.Issue {
     #expect(ForgeRows.issue(issue(8), working: false, new: true).toolTip == new.toolTip)
     #expect(ForgeRows.issue(issue(8), working: false).toolTip == nil)
     let title = "Tabs: keep the place", plain = NSFont.ui(TextSize.row),
-        bold = NSFont.ui(TextSize.row, weight: .semibold)
+        bold = NSFont.ui(TextSize.row, weight: .news)
     let widths = [plain, bold].map { (title as NSString).size(withAttributes: [.font: $0]).width }
     let between = (widths[0] + widths[1]) / 2 + 4   // a label's own margins
     #expect(

@@ -21,7 +21,8 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     final class Node: NSObject {
         let kind: SidebarItem.Kind
         var children: [Node] = []
-        /// The project's own screen, which the project's row stands for (SidebarItem.workspace).
+        /// The project's own screen, which the project's row stands for, or the group a chat is alone in, which the
+        /// chat's row stands for (SidebarItem.workspace).
         var workspace: String?
         /// The chat that made this group, when the group sits under it (SidebarItem.under). The group's row and the
         /// rows of its chats then stand a step further in.
@@ -51,18 +52,21 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             case .page(let id, let tab): "t:" + id + "|" + tab
             }
         }
-        /// The item whose card the row shows. A project with its own screen stands for that screen.
-        /// The card a row shows. A project's row stands for its own screen while that screen has no row; once the
-        /// project has several screens (its own screen has a row), its card is the project's, with every screen's
-        /// chats. A group a chat made, under that chat, is no screen of the project's.
+        /// The card a row shows. A project's row stands for its own screen while the project has no other; once it has
+        /// several, its card is the project's, with every screen's chats. A group a chat made, under that chat, is no
+        /// screen of the project's.
         var cardKind: SidebarItem.Kind {
-            let screens = workspace.map { own in children.contains { $0.kind == .workspace(own) } } ?? false
-            return screens ? kind : workspace.map(SidebarItem.Kind.workspace) ?? kind
+            guard case .project = kind, let workspace else { return kind }
+            let screens = children.contains {
+                if case .workspace = $0.kind { $0.under == nil } else { $0.aloneIn != nil && $0.under == nil }
+            }
+            return screens ? kind : .workspace(workspace)
         }
         /// What a dragged row reorders: a project's id or a workspace's id.
         var id: String? {
             switch kind {
             case .project(let id), .workspace(let id): id
+            case .agent: aloneIn
             default: nil
             }
         }
@@ -254,7 +258,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         sectionsTrailing = card.trailingAnchor.constraint(equalTo: root.trailingAnchor)
         placeBar(bar, in: root, card: card, scroll: scroll)
         NSLayoutConstraint.activate([
-            // The card stands off the window's edge as the editor area's does.
+            // The list stands off the window's edge as the editor area's sheet does.
             card.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Card.gap), sectionsTrailing,
             card.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -Card.gap),
             bar.topAnchor.constraint(equalTo: card.topAnchor),

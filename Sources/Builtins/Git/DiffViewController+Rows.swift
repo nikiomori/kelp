@@ -1,4 +1,4 @@
-// The diff view's tables: their rows and cells, built off the main thread, and the file list beside them.
+// The diff view's table: its rows and cells, built off the main thread.
 import AppKit
 import Core
 import DesignKit
@@ -27,20 +27,11 @@ extension DiffViewController {
             guard generation == loads.builds else { return }
             if fadesNextLoad { table.crossfade(Motion.base) }
             fadesNextLoad = false
-            (rows, words) = built
-            placeDraft()
+            (allRows, words) = built
+            placeRows()
             reloadKeepingDraft()
             if !find.needle.isEmpty { search(find.needle, step: false) }
         }
-    }
-
-    /// When Source Control beside the tab lists the same files, the tab's own list steps aside. It comes back where
-    /// it was when the inspector closes or shows another panel. One file's tab has no list.
-    func placeFileList() {
-        let hide = single != nil || app.workbench.panelBeside == "git.changes"
-        guard let list = fileList, let split, list.isHidden != hide else { return }
-        list.isHidden = hide
-        split.adjustSubviews()
     }
 
     /// Whether the hunks shown come from the staged diff (so they offer Unstage) or the unstaged diff (so they offer
@@ -80,11 +71,9 @@ extension DiffViewController {
 
 extension DiffViewController {
     // MARK: table
-    func numberOfRows(in table: NSTableView) -> Int { table === files ? diffs.count : rows.count }
+    func numberOfRows(in table: NSTableView) -> Int { rows.count }
 
-    /// The file list's rows light up under the pointer, as every inspector list's rows do; the diff's own rows don't.
     func tableView(_ table: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        if table === files { return ListRowView() }
         let rowView = DiffLineRowView()   // a line shows a "+" under the pointer, for a comment on it
         rowView.isPicture = picturePath(row) != nil
         rowView.isPackage = !rowView.isPicture && wholeRow(row) != nil
@@ -95,7 +84,6 @@ extension DiffViewController {
 
     func tableView(_ table: NSTableView, viewFor col: NSTableColumn?, row: Int) -> NSView? {
         let app = self.app
-        if table === files { return fileRow(row) }
         let id = col?.identifier.rawValue ?? ""
         let first = id == "t" || id == "l" || col == nil   // nil is a hunk header, one view across the row
         switch rows[row] {
@@ -103,7 +91,7 @@ extension DiffViewController {
         case .comment(let comment): return commentRow(comment)
         case .diff(let diffRow):
             switch diffRow {
-            case .file(let path, let added, let removed): return fileBand(path, added: added, removed: removed)
+            case .file(let path, let added, let removed): return bandRow(row, path, added: added, removed: removed)
             case .picture(let file): return pictureRow(file)
             case .lock(let file, let lockLine): return lockRow(file, lockLine)
             case .binary(let path):
@@ -125,8 +113,7 @@ extension DiffViewController {
                 return first ? hunkRow(file: file, hunk: hunk, header: header) : noNumber()
             case .line(let file, let line):
                 switch id {
-                case "on": return number(line.oldLine, kind: line.kind)
-                case "nn": return number(line.newLine, kind: line.kind)
+                case "nn": return number(line.newLine ?? line.oldLine, kind: line.kind)   // a removed line's old one
                 default: return codeCell(line, file: file, column: "t")
                 }
             case .pair(let file, let left, let right):
@@ -143,11 +130,11 @@ extension DiffViewController {
     /// A hunk's header spans both sides, with its buttons at the row's end, rather than ending halfway in an empty
     /// strip. A hunk's header and a file's band run across the whole row.
     func tableView(_ t: NSTableView, isGroupRow row: Int) -> Bool {
-        guard t === table, rows.indices.contains(row) else { return false }
+        guard rows.indices.contains(row) else { return false }
         switch rows[row] {
         case .diff(.hunk), .diff(.file), .diff(.picture), .diff(.lock), .draft, .comment: return true
         default: return false
         }
     }
-    func tableView(_ t: NSTableView, heightOfRow row: Int) -> CGFloat { t === table ? height(of: row) : t.rowHeight }
+    func tableView(_ t: NSTableView, heightOfRow row: Int) -> CGFloat { height(of: row) }
 }

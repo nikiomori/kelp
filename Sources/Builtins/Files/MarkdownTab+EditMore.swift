@@ -127,7 +127,7 @@ extension MarkdownTab {
             guard let name = board["name"] as? String else { continue }
             menu.add(board["title"] as? String ?? name) { pick(name) }.state = name == now ? .on : .off
         }
-        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        menu.popUpAtPointer()
     }
 
     /// Mark on a picture: the outline of the object at the point clicked (0–1 across and down), worked out off the

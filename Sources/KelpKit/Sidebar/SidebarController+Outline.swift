@@ -78,13 +78,18 @@ extension SidebarController {
     func pads(_ node: Node) -> (top: CGFloat, bottom: CGFloat) {
         let root = root(of: node), pad = SidebarRowView.pad
         let index = roots.firstIndex { $0 === root } ?? 0
-        if case .screen = root.kind { return (index == 0 ? Metrics.gap : 0, 0) }
+        // Under Add Project's row the list's own inset is room enough.
+        let over = app.settings[SettingKeys.projectsBar] ? Metrics.gap : 0
+        if case .screen = root.kind { return (index == 0 ? over : 0, 0) }
         if case .host = root.kind {
             return (index == 0 ? 0 : ruled(root) ? SidebarRowView.ruled : Metrics.gap, 0)   // index 0: the list's inset
         }
+        if holdsChats, cardInset(root) == nil {   // as much over the first row as under the last
+            return (index == 0 && node === root ? Metrics.gapTight : 0, node === lastRow(root) ? Metrics.gapTight : 0)
+        }
         if cardInset(root) == nil, case .project = root.kind {
             let opens = { (root: Node) in self.lastRow(root) !== root }
-            let gap = index == 0 ? Metrics.gap : opens(root) || opens(roots[index - 1]) ? SidebarRowView.step : 0
+            let gap = index == 0 ? over : opens(root) || opens(roots[index - 1]) ? SidebarRowView.step : 0
             let top = node === root ? gap : 0
             guard node === lastRow(root) else { return (top, 0) }
             return (top, index == roots.count - 1 ? SidebarRowView.step : 0)

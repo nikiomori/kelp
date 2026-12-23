@@ -18,7 +18,10 @@ extension SidebarController {
     /// Chats' view: its rows under the line that sets them off from the projects, as tall as they are. The projects'
     /// list keeps it to a third of the sidebar, past which it scrolls.
     func loadChats() {
-        let shelf = SidebarFoot()   // the line at its top
+        outline.style = .fullWidth   // without the room a source list keeps over its first row
+        outline.backgroundColor = .clear
+        let shelf = SidebarFoot()
+        shelf.lined = [scroll]
         shelf.edgeInsets.top = Metrics.hairline
         shelf.addArrangedSubview(scroll)
         scroll.widthAnchor.constraint(equalTo: shelf.widthAnchor).isActive = true
@@ -33,6 +36,7 @@ extension SidebarController {
             MainActor.assumeIsolated { self?.fitChats() }   // queue: .main
         }
         view = shelf
+        followInk()
         followModel()
         fitChats()
     }

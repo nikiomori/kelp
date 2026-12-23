@@ -1,11 +1,11 @@
 import AppKit
 
-/// Every card Kelp opens: under what opened it (the branch chip) or beside it (a sidebar row), on the window's ground
-/// with a hairline, a shadow and the cards' corners, and no arrow. To whoever shows it, it is an `NSPopover`: it is
-/// made, shown, sized and closed as one. But macOS 26 draws its popovers in glass that the code under a card shows
-/// through, so the card is a window of Kelp's own. `behavior` keeps its meaning: a transient or semi-transient card
-/// closes at a click outside it and when Kelp goes to the back, and only a transient one takes the keys (a field in
-/// it); an application-defined one (a hover card) closes when its owner says.
+/// Every card Kelp opens: under what opened it (the branch chip) or beside it (a sidebar row), on the cards' ground
+/// (`CardGround`) with a hairline, a shadow and the cards' corners, and no arrow. To whoever shows it, it is an
+/// `NSPopover`: it is made, shown, sized and closed as one. But macOS 26 draws its popovers in clear glass that the
+/// code under a card shows through, so the card is a window of Kelp's own. `behavior` keeps its meaning: a transient
+/// or semi-transient card closes at a click outside it and when Kelp goes to the back, and only a transient one takes
+/// the keys (a field in it); an application-defined one (a hover card) closes when its owner says.
 @MainActor
 open class KelpCard: NSPopover {
     /// Where a card goes against what opened it.
@@ -105,7 +105,6 @@ open class KelpCard: NSPopover {
             // The card takes its size first: content put in a card not sized yet is laid out at none, its middle on
             // the card's top edge, and shows there for a frame before it drops into place.
             place()
-            panel.ground.subviews.forEach { $0.removeFromSuperview() }
             view.frame = panel.ground.bounds
             panel.ground.hold(view)
             follow(view)
@@ -245,7 +244,7 @@ open class KelpCard: NSPopover {
 @MainActor
 final class CardPanel: NSPanel {
     let keys: Bool
-    let ground = CardGround()
+    let ground = CardGround(glass: true)
     var onCancel: () -> Void = {}
 
     init(keys: Bool) {
@@ -269,11 +268,26 @@ final class CardPanel: NSPanel {
 
 /// What a card's content stands on: the window's ground, a hairline round it, the cards' corners (`radius`, by the
 /// card's size). Everything Kelp draws that floats stands on it: a card of its own (`KelpCard`) and one in a view
-/// (`FloatingCard`).
+/// (`FloatingCard`). `glass` is for a card in a window of its own: where the theme's window is macOS's material
+/// (`NSColor.cardsAreGlass`), it is that material under a veil of the ground. A card in a view stays solid: this
+/// material shows the desktop, not the page the card is on.
 @MainActor
 final class CardGround: NSView {
-    init(radius: CGFloat = Metrics.radiusLG) {
+    private let glass: NSVisualEffectView?
+    private let veil = NSView()
+    private weak var held: NSView?
+
+    init(radius: CGFloat = Metrics.radiusLG, glass: Bool = false) {
+        self.glass = glass ? NSVisualEffectView() : nil
         super.init(frame: .zero)
+        if let material = self.glass {
+            material.material = .sidebar
+            material.blendingMode = .behindWindow
+            material.state = .active   // a card's window is seldom the key one, and is only up while it's used
+            veil.wantsLayer = true
+            material.pin(veil)
+            pin(material)
+        }
         wantsLayer = true
         layer?.cornerCurve = .continuous
         layer?.masksToBounds = true
@@ -288,6 +302,8 @@ final class CardGround: NSView {
     /// (`KelpCard.follow`); content without one is stretched to the card. Below the window's own priority, so content
     /// that grows no longer resizes the window under the card's placing.
     func hold(_ view: NSView) {
+        held?.removeFromSuperview()
+        held = view
         view.translatesAutoresizingMaskIntoConstraints = false
         addSubview(view)
         let stretch = NSLayoutConstraint.Priority(NSLayoutConstraint.Priority.windowSizeStayPut.rawValue - 1)
@@ -307,7 +323,10 @@ final class CardGround: NSView {
     /// The colours, in the card's appearance (AppKit draws a layer in it; the first time is before it has a window).
     override func updateLayer() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = NSColor.cardGround.cgColor
+            let shown = glass != nil && NSColor.cardsAreGlass
+            glass?.isHidden = !shown
+            veil.layer?.backgroundColor = NSColor.cardGround.withAlphaComponent(NSColor.glassVeil).cgColor
+            layer?.backgroundColor = shown ? nil : NSColor.cardGround.cgColor
             layer?.borderColor = NSColor.separatorColor.cgColor
         }
     }

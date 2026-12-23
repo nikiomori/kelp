@@ -237,8 +237,11 @@ extension SidebarController {
         guard let sections else { return }
         sections.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let all = app.extensions.all.sidebarSections
-        // The profiles' avatars come first, straight under the foot's line.
-        let blocks = [profileRow] + all.filter { !$0.foot }.map { $0.make() } + all.filter(\.foot).map { $0.make() }
+        // Machines goes on from Chats, both being places to open. The profiles and the plan limits are each set off by
+        // a line.
+        let places = all.filter { !$0.foot }.map { $0.make() }, feet = all.filter(\.foot).map { $0.make() }
+        let blocks = places + [profileRow] + feet
+        (sections as? SidebarFoot)?.lined = [profileRow] + feet
         for block in blocks {
             sections.addArrangedSubview(block)
             block.widthAnchor.constraint(equalTo: sections.widthAnchor).isActive = true

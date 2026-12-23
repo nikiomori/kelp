@@ -26,7 +26,6 @@ struct MachineView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            Divider()
             content
         }
     }
@@ -48,14 +47,13 @@ struct MachineView: View {
                     .disabled(unusable)
             }
             Button(String(localized: "Terminal")) { Machines.runInMachine(app, name) }.disabled(unusable)
-            MoreMenu {
-                if let info { MachineControls(app: app, info: info) }
-                Divider()
-                Button(String(localized: "Copy Run Command")) {
-                    copyText("kelp vm run \(name) -- ")
-                }
+            MoreMenu { menu in
+                let controls = info.map { MachineControls.actions(app, $0) } ?? []
+                for control in controls { menu.add(control.title, control.act) }
+                if !controls.isEmpty { menu.addItem(.separator()) }
+                menu.add(String(localized: "Copy Run Command")) { copyText("kelp vm run \(name) -- ") }
                 if let log = info?.log {
-                    Button(String(localized: "Show Log")) { app.workbench.open(TabURI.file(log)) }
+                    menu.add(String(localized: "Show Log")) { app.workbench.open(TabURI.file(log)) }
                 }
             }
         }
@@ -326,9 +324,14 @@ struct MachineView: View {
                         String(localized: "Disk"),
                         HStack(spacing: Metrics.gap) {
                             text(disk)
-                            Menu(String(localized: "Grow")) {
-                                ForEach(Self.growSizes(machine.diskGiB), id: \.self) { gib in
-                                    Button(bytes(gib << 30)) { grow(to: gib) }
+                            MenuButton { menu in
+                                for gib in Self.growSizes(machine.diskGiB) {
+                                    menu.add(bytes(gib << 30)) { grow(to: gib) }
+                                }
+                            } label: {
+                                HStack(spacing: Metrics.gapTight) {
+                                    Text("Grow")
+                                    Image(systemName: "chevron.down").imageScale(.small)
                                 }
                             }
                             .fixedSize()

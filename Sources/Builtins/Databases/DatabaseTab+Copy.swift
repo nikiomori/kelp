@@ -32,7 +32,7 @@ extension DatabaseTab {
                 if let self { copyText(definition(table)) }
             }
         }
-        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        menu.popUpAtPointer()
     }
 
     private func text(_ format: ResultText.Format, _ picked: [Int]) -> String {

@@ -129,14 +129,14 @@ struct AccountsSettings: View {
                     .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
             }
             Spacer(minLength: Metrics.gap)
-            MoreMenu {
-                Button("Log In…") { login(profile) }
-                Button("Reveal Folder") {
+            MoreMenu { menu in
+                menu.autoenablesItems = false
+                menu.add(String(localized: "Log In…")) { login(profile) }
+                menu.add(String(localized: "Reveal Folder")) {
                     NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: profile.dir)])
-                }
-                .disabled(!made.contains(profile.id))   // made at the first login
-                Divider()
-                Button("Remove…") { remove(profile) }.disabled(!loaded)
+                }.isEnabled = made.contains(profile.id)   // made at the first login
+                menu.addItem(.separator())
+                menu.add(String(localized: "Remove…")) { remove(profile) }.isEnabled = loaded
             }
         }
     }

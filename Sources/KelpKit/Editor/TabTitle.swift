@@ -2,11 +2,11 @@ import AppKit
 import DesignKit
 
 /// A tab's title, as wide as its words in the heaviest weight a title takes (a finished agent's, unread), so the tab
-/// keeps its width, and the tabs after it their places, when its title turns medium or semibold. In a squeezed strip
+/// keeps its width, and the tabs after it their places, when its title turns to it. In a squeezed strip
 /// the strip gives it a width (`given`, `TabStrip.share`); a chat's title then shows the words that fit it, and is no
 /// wider than they are.
 final class TabTitle: WordsLabel {
-    static var widest: NSFont { .ui(TextSize.row, weight: .semibold) }
+    static var widest: NSFont { .ui(TextSize.row, weight: .news) }
     /// The width the strip gives the title; nil while every title fits whole.
     var given: CGFloat? {
         didSet { if given != oldValue { invalidateIntrinsicContentSize() } }

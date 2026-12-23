@@ -10626,7 +10626,7 @@
       }
     },
     {
-      "description" : "Sends the workspace's open comments (only those in `only`, when given) as one message into `session`. Returns how many were sent.",
+      "description" : "Sends the workspace's open comments (only those in `only`, when given) as one message into `session`, after `text`, the sender's own words. Returns how many were sent.",
       "name" : "comment.send",
       "paramStructure" : "by-name",
       "params" : [
@@ -10650,6 +10650,14 @@
         {
           "name" : "session",
           "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "Sent before the comments, and alone when none of them is open any more.",
+          "name" : "text",
+          "required" : false,
           "schema" : {
             "type" : "string"
           }

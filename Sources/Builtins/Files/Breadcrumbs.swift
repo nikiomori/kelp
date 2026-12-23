@@ -153,10 +153,7 @@ final class Breadcrumbs: NSView {
         else { return }
         let menu = NSMenu(), filler = FolderMenu(folder, paths, root: root, app: app)
         menu.delegate = filler
-        filler.menuNeedsUpdate(menu)
-        withExtendedLifetime(filler) {   // NSMenu holds its delegate weakly
-            _ = button.popUpMenuBelow(menu)
-        }
+        button.popUpMenuBelow(menu)   // it holds the delegate, which fills the menu as it opens
     }
 }
 

@@ -110,21 +110,28 @@ struct AgentCard: View {
 private struct AgentFacts: View {
     let model: CardModel, agent: Session
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.lineGap) {
-            if let goal = agent.goal { Text("Goal: \(goal)").lineLimit(3) }
-            // The task the chat was started for, the person's line, as its project's tasks were last read.
-            if let task = TasksEvent.task(of: agent, in: model.app) {
-                Label(task.title, systemImage: task.state == .done ? "checkmark.square" : "square").lineLimit(2)
+        // The task the chat was started for, the person's line, as its project's tasks were last read.
+        let task = TasksEvent.task(of: agent, in: model.app)
+        let guessed = agent.guessed == true && [.working, .done].contains(agent.status)
+        let known: [Any?] = [
+            agent.goal, task, guessed ? true : nil, agent.reporterLine, agent.workingElsewhere, model.coldCache
+        ]
+        if known.contains(where: { $0 != nil }) {   // an empty block would still take its room
+            VStack(alignment: .leading, spacing: Metrics.lineGap) {
+                if let goal = agent.goal { Text("Goal: \(goal)").lineLimit(3) }
+                if let task {
+                    Label(task.title, systemImage: task.state == .done ? "checkmark.square" : "square").lineLimit(2)
+                }
+                if guessed {
+                    Text("Read off the screen: a guess, so Kelp won’t call it done or notify")
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let reporter = agent.reporterLine { Text(reporter).lineLimit(1) }
+                if let elsewhere = agent.workingElsewhere { Text(elsewhere).lineLimit(1).truncationMode(.middle) }
+                if let cold = model.coldCache { Text(cold).fixedSize(horizontal: false, vertical: true) }
             }
-            if agent.guessed == true, [.working, .done].contains(agent.status) {
-                Text("Read off the screen: a guess, so Kelp won’t call it done or notify")
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let reporter = agent.reporterLine { Text(reporter).lineLimit(1) }
-            if let elsewhere = agent.workingElsewhere { Text(elsewhere).lineLimit(1).truncationMode(.middle) }
-            if let cold = model.coldCache { Text(cold).fixedSize(horizontal: false, vertical: true) }
+            .font(.ui(TextSize.row)).foregroundStyle(.secondary)
         }
-        .font(.ui(TextSize.row)).foregroundStyle(.secondary)
         let close: @MainActor () -> Void = { [model] in model.closeCard() }
         let parts = model.app.extensions.all.agentCards.compactMap { $0(agent, close) }
         ForEach(parts.indices, id: \.self) { parts[$0] }

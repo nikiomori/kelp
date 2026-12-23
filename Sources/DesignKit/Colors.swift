@@ -4,6 +4,7 @@ import os
 
 private let chosenAccent = OSAllocatedUnfairLock<NSColor?>(initialState: nil)
 private let chosenGround = OSAllocatedUnfairLock<NSColor?>(initialState: nil)
+private let chosenGlass = OSAllocatedUnfairLock(initialState: false)
 
 extension NSColor {
     /// 0xRRGGBB in sRGB.
@@ -40,16 +41,16 @@ extension NSColor {
         NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light }
     }
 
-    /// What needs you: an agent that asks, its mark, its glow. In dark appearances macOS draws systemOrange lighter on
-    /// the sidebar's material than on a page, so one chat had two oranges; this is the sidebar's, everywhere.
-    public static let needsYou = dynamic(light: .systemOrange, dark: NSColor(hex: 0xFFA914))
+    /// What needs you: an agent that asks, its mark, its glow. In dark appearances it is an
+    /// apricot, not systemOrange: a full amber turns mustard on the panels' dark grey. One orange, everywhere.
+    public static let needsYou = dynamic(light: .systemOrange, dark: NSColor(hex: 0xFFB45C))
 
     /// Status colours for text ("+6 −2", "1 needs you", M/U letters, an error under a field). The system colours are
     /// made for glyphs: as 11 pt text on a light sidebar, systemOrange is 2.1:1 and systemGreen 2.0:1, where text needs
     /// 4.5:1. Light appearances get darker shades (≥ 4.7:1 on the diff list's #E9E9E9). Dark appearances keep the
     /// system colours, except red and purple, which are lighter there, and orange (`needsYou`). The orange is amber, so
     /// M and D don't both read red.
-    public static let textOrange = dynamic(light: NSColor(hex: 0x9A5000), dark: needsYou)
+    public static let textOrange = dynamic(light: NSColor(hex: 0xA84B00), dark: needsYou)
     public static let textGreen = dynamic(light: NSColor(hex: 0x1C7332), dark: .systemGreen)
     public static let textRed = dynamic(light: NSColor(hex: 0xCC0014), dark: NSColor(hex: 0xFF6961))
     public static let textPurple = dynamic(light: NSColor(hex: 0x9C27B0), dark: NSColor(hex: 0xE07BFF))
@@ -57,7 +58,7 @@ extension NSColor {
     public static let textPink = dynamic(light: NSColor(hex: 0xB0245A), dark: NSColor(hex: 0xFF9DB8))
     /// What came and isn't with you yet, as Mail's unread dot: a commit a pull would bring. Quiet, where orange calls
     /// for you. Lighter than systemBlue in dark appearances, darker in light ones, for text.
-    public static let textBlue = dynamic(light: NSColor(hex: 0x0A5FD0), dark: NSColor(hex: 0x409CFF))
+    public static let textBlue = dynamic(light: NSColor(hex: 0x0A5FD0), dark: NSColor(hex: 0x6CB2FF))
 
     /// A git status letter's colour, as Files, Source Control and the diff show it: M amber, U and A green, D and !
     /// red, R and C the accent.
@@ -85,7 +86,13 @@ extension NSColor {
     /// What the cards Kelp opens stand on (`KelpCard`): the window's own ground, the theme's where it has one. A
     /// see-through ground is left out: a card is opaque.
     public static let cardGround = NSColor(name: nil) { _ in chosenGround.withLock { $0 } ?? .windowBackgroundColor }
-    public static func setCardGround(_ color: NSColor?) {
+    /// Whether a card in a window of its own is glass under a veil of that ground (`glassVeil`), as the side panels
+    /// are: in the themes whose window is macOS's material.
+    public static var cardsAreGlass: Bool { chosenGlass.withLock { $0 } }
+    /// How much of what is behind the glass a veil keeps out, so text over it reads on any desktop.
+    public static let glassVeil: CGFloat = 0.65
+    public static func setCardGround(_ color: NSColor?, glass: Bool = false) {
+        chosenGlass.withLock { $0 = glass }
         let opaque = color.flatMap { $0.usingColorSpace(.sRGB) }.map { $0.alphaComponent >= 1 } ?? false
         chosenGround.withLock { $0 = opaque ? color : nil }
     }
@@ -120,13 +127,12 @@ extension NSColor {
     public static func fillTint(_ color: NSColor) -> NSColor { color.withAlphaComponent(0.16) }
     /// Text offered and not yet put in (the editor's gray text): the text's own `color`, faded.
     public static func offered(_ color: NSColor) -> NSColor { color.withAlphaComponent(0.4) }
-    /// A diff's fills: a whole added or removed line, the words changed in it (stronger), and a hunk's
-    /// header band.
-    public static let diffAdded = tint(.systemGreen, 0.14)
-    public static let diffRemoved = tint(.systemRed, 0.14)
-    public static let diffAddedWord = tint(.systemGreen, 0.32)
-    public static let diffRemovedWord = tint(.systemRed, 0.32)
-    public static let diffHunk = NSColor(name: nil) { _ in NSColor.themeAccent.withAlphaComponent(0.08) }
+    /// A diff's fills: a whole added or removed line, and the words changed in it (stronger). Softer than the system's
+    /// green and red, because half a screen of them is read for a long time.
+    public static let diffAdded = tint(NSColor(hex: 0x46BE64), 0.13)
+    public static let diffRemoved = tint(NSColor(hex: 0xFF6961), 0.13)
+    public static let diffAddedWord = tint(NSColor(hex: 0x46BE64), 0.3)
+    public static let diffRemovedWord = tint(NSColor(hex: 0xFF6961), 0.3)
     /// A merge conflict's sides in the editor, as VS Code shows them: the current side as `diffAdded`, the incoming one
     /// blue.
     public static let conflictIncoming = tint(.systemBlue, 0.14)

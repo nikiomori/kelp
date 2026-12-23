@@ -5,8 +5,8 @@ import SwiftUI
 
 /// The right side of the window: a row of panel icons (from extensions) above the selected panel. The row is a scope
 /// bar like Mail's and Finder's: plain icons, with the selected icon on the same grey as a chosen row, in a capsule.
-/// The row sits in the window's second row (level with the tabs, under the panel's name), or in a
-/// bar under the panel. Icons can be dragged into order, and a right-click on the row hides icons and moves the row.
+/// The row is the first line of the panel's card (level with the tabs, under the panel's name), or its last.
+/// Icons can be dragged into order, and a right-click on the row hides icons and moves the row.
 /// Icons that don't fit go into a » menu, as a toolbar's do.
 @MainActor
 final class InspectorController: NSViewController {
@@ -54,12 +54,14 @@ final class InspectorController: NSViewController {
         set { hostLeading?.constant = newValue }
     }
 
+    /// The icon row asks for no width of the inspector: less than what holds a split's side at its width.
+    private static let yields: Float = 200
+
     override func loadView() {
         let root = InspectorView()
         let hostLeading = host.leadingAnchor.constraint(equalTo: root.leadingAnchor)
         self.hostLeading = hostLeading
         root.rowMenu = { [weak self] in self?.rowMenu($0) }
-        // The row is bare icons on the grey over the panel's card, as the sidebar's strip sits over its card.
         let pad = Metrics.iconGap
         selector.spacing = pad
         selector.edgeInsets = NSEdgeInsets(top: pad, left: pad, bottom: pad, right: pad)
@@ -75,19 +77,18 @@ final class InspectorController: NSViewController {
         let sep = NSBox()
         sep.boxType = .separator
         rowSep.boxType = .separator
-        // The panel sits on a card like the sidebar's, in the terminal's background, set in from the window's edges.
+        // The panel sits on a card like the sidebar's, set in from the window's edges.
         let card = SidebarCard()
-        for part in [bar, sep, rowSep, panelTitle, card] as [NSView] {
+        for part in [card, bar, sep, rowSep, panelTitle] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(part)
         }
         host.translatesAutoresizingMaskIntoConstraints = false
         card.addSubview(host)
         track(owner: self) { [app] in
-            Values(SidebarInk.of(app), app.themes.look)
-        } changed: { [app] _ in
-            card.ink = SidebarInk.of(app)
-            card.look = app.themes.look
+            app.themes.look
+        } changed: { look in
+            card.look = look
         }
         // Like the sidebar, the inspector runs the window's full height. Its top band, as tall as the title bar, holds
         // the panel's name and, in the corner, the window's inspector toggle. The inspector's rows start under the
@@ -96,16 +97,16 @@ final class InspectorController: NSViewController {
         root.addLayoutGuide(under)
         under.topAnchor.constraint(equalTo: root.topAnchor, constant: WindowBar.height).isActive = true
         align = [
-            "left": bar.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Metrics.insetTrailing),
-            "center": bar.centerXAnchor.constraint(equalTo: root.centerXAnchor),
-            "right": bar.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Metrics.insetTrailing)
+            "left": bar.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Metrics.insetTrailing),
+            "center": bar.centerXAnchor.constraint(equalTo: card.centerXAnchor),
+            "right": bar.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Metrics.insetTrailing)
         ]
         align.values.forEach { $0.priority = .defaultHigh }
         // The bar is either level with the tabs and as tall as their strip, or just as tall and under the panel.
         let band = [
             bar.centerYAnchor.constraint(equalTo: under.topAnchor),
-            bar.centerYAnchor.constraint(equalTo: root.bottomAnchor),
-            rowSep.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            bar.centerYAnchor.constraint(equalTo: card.bottomAnchor),
+            rowSep.bottomAnchor.constraint(equalTo: card.bottomAnchor),
             sep.bottomAnchor.constraint(equalTo: under.topAnchor)
         ]
         // The band is as tall as the tab strips beside it (Settings › Appearance › Tab height).
@@ -120,13 +121,15 @@ final class InspectorController: NSViewController {
         ]
         top =
             across + [
-                band[0],
+                band[0], card.topAnchor.constraint(equalTo: under.topAnchor),
+                card.bottomAnchor.constraint(equalTo: host.bottomAnchor),
                 host.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -Card.gap),
                 host.topAnchor.constraint(equalTo: sep.bottomAnchor)
             ]
         bottom =
             across + [
-                band[1], band[2],
+                band[1], band[2], card.topAnchor.constraint(equalTo: host.topAnchor),
+                card.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -Card.gap),
                 host.bottomAnchor.constraint(equalTo: rowSep.topAnchor),
                 host.topAnchor.constraint(equalTo: under.topAnchor)
             ]
@@ -137,11 +140,16 @@ final class InspectorController: NSViewController {
             bar.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Card.gap),
             host.trailingAnchor.constraint(equalTo: bar.leadingAnchor),
             host.topAnchor.constraint(equalTo: under.topAnchor),
-            host.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -Card.gap)
+            host.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -Card.gap),
+            card.topAnchor.constraint(equalTo: host.topAnchor), card.bottomAnchor.constraint(equalTo: host.bottomAnchor)
         ]
         NSLayoutConstraint.activate([
-            bar.leadingAnchor.constraint(greaterThanOrEqualTo: root.leadingAnchor, constant: Metrics.insetTrailing),
-            bar.trailingAnchor.constraint(lessThanOrEqualTo: root.trailingAnchor, constant: -Metrics.insetTrailing),
+            // Held to the inspector's width by more, the icons shown were the least it narrowed to, and they fold only
+            // once it is narrower.
+            bar.leadingAnchor.constraint(greaterThanOrEqualTo: root.leadingAnchor, constant: Metrics.insetTrailing)
+                .withPriority(Self.yields),
+            bar.trailingAnchor.constraint(lessThanOrEqualTo: root.trailingAnchor, constant: -Metrics.insetTrailing)
+                .withPriority(Self.yields),
             panelTitle.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Metrics.inset),
             panelTitle.trailingAnchor.constraint(lessThanOrEqualTo: root.trailingAnchor, constant: -Metrics.toggleRoom),
             panelTitle.centerYAnchor.constraint(equalTo: root.topAnchor, constant: WindowBar.height / 2),
@@ -153,8 +161,6 @@ final class InspectorController: NSViewController {
             hostLeading,
             card.leadingAnchor.constraint(equalTo: host.leadingAnchor),
             card.trailingAnchor.constraint(equalTo: host.trailingAnchor),
-            card.topAnchor.constraint(equalTo: host.topAnchor),
-            card.bottomAnchor.constraint(equalTo: host.bottomAnchor),
             root.widthAnchor.constraint(greaterThanOrEqualToConstant: Metrics.inspectorNarrowest)
         ])
         empty.place(in: root, under: sep)
@@ -281,13 +287,6 @@ final class InspectorController: NSViewController {
                 none ? String(localized: "No Project Open") : nil, symbol: "folder",
                 text: String(localized: "A project’s files, changes and runs show here."))
         }
-    }
-
-    private static func size(_ button: NSButton) {
-        NSLayoutConstraint.activate([
-            button.widthAnchor.constraint(equalToConstant: Metrics.segment.width),
-            button.heightAnchor.constraint(equalToConstant: Metrics.segment.height)
-        ])
     }
 
     /// Drops the built panels of folder extensions so they are made again, because a reload may have changed what they

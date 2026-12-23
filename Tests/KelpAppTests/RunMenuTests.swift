@@ -70,3 +70,30 @@ import Testing
 @MainActor func aPastedAddressOpensItsPageThroughThePortHere(text: String, page: String?) {
     #expect(Runs.page(text, here: 10173) == page)
 }
+
+/// A command's grey words are its command line on one line, cut with "…" when long, then its folder.
+@MainActor
+@Test(arguments: [
+    ("make dev", "", "make dev"), ("npm run dev", "apps/web", "npm run dev · web"),
+    ("a\n  b", "", "a b"), (String(repeating: "x", count: 60), "", String(repeating: "x", count: 47) + "…")
+])
+func aCommandShowsWhatItRuns(command: String, folder: String, note: String) {
+    #expect(Runs.note(row("dev", command, folder: folder)) == note)
+}
+
+/// A command's symbol is painted in its colour, Kelp's own drawings (the terminal) as macOS's symbols are.
+@MainActor @Test(arguments: ["terminal", "hammer"])
+func aCommandsSymbolTakesItsColour(name: String) throws {
+    let image = try #require(Runs.tinted(name, .systemRed))
+    let rep = try #require(image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:)))
+    let drawn = (0..<rep.pixelsWide).flatMap { x in (0..<rep.pixelsHigh).compactMap { rep.colorAt(x: x, y: $0) } }
+        .filter { $0.alphaComponent > 0.9 }.compactMap { $0.usingColorSpace(.sRGB) }
+    #expect(!image.isTemplate && !drawn.isEmpty && drawn.allSatisfy { $0.redComponent > 0.7 })
+    // A see-through grey stays one: it isn't laid over the symbol's own black.
+    let grey = try #require(Runs.tinted(name, .black.withAlphaComponent(0.5)))
+    let faint = try #require(grey.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:)))
+    let most = (0..<faint.pixelsWide).flatMap { x in
+        (0..<faint.pixelsHigh).compactMap { faint.colorAt(x: x, y: $0)?.alphaComponent }
+    }.max()
+    #expect(try #require(most) < 0.6)
+}

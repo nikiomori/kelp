@@ -33,7 +33,7 @@ extension MarkdownTab {
                 menu.add(title) { [weak self] in self?.sendMarks(list, queue: false, seen: seen, to: chat) }
             }
             if chats.isEmpty { menu.add(String(localized: "No agent chats in this workspace")) {}.isEnabled = false }
-            menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+            menu.popUpAtPointer()
         case "marksDraft":
             let list = drafts(body), seen = (body["seen"] as? NSNumber)?.intValue
             Task { change(.drafts(await stampIDs(list), seen: seen)) }

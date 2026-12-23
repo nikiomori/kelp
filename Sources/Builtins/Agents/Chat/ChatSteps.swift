@@ -8,6 +8,10 @@ enum ChatSteps {
     static func name(_ tool: String) -> String {
         tool.hasPrefix("mcp__") ? tool.dropFirst(5).replacingOccurrences(of: "__", with: ": ") : tool
     }
+    /// What a run of tools did first: a command, or anything else, which is mostly files.
+    static func symbol(_ steps: [SessionConversation.Step]?) -> String {
+        ["Bash", "shell", "exec_command", "bash"].contains(steps?.first?.tool) ? "terminal" : "doc.text"
+    }
     /// A file by its path in the project.
     static func detail(_ detail: String, in folder: String?) -> String {
         guard detail.hasPrefix("/"), let folder else { return detail }

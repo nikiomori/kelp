@@ -101,7 +101,7 @@ extension DiffViewController {
         let bar = FillStack(views: views)
         bar.spacing = Metrics.gap
         bar.edgeInsets = NSEdgeInsets(top: 0, left: Self.lockInset, bottom: 0, right: Metrics.gapWide)
-        bar.fill = .diffHunk
+        bar.fill = .fillRest
         return bar
     }
 

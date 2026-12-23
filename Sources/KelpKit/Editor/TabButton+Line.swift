@@ -29,7 +29,7 @@ extension TabButton {
             ghost.frame = line.frame
             ghost.fillColor = nil
             ghost.lineWidth = line.lineWidth
-            ghost.strokeColor = solidColor.cgColor
+            effectiveAppearance.performAsCurrentDrawingAppearance { ghost.strokeColor = solidColor.cgColor }
             line.superlayer?.addSublayer(ghost)
             CATransaction.begin()
             CATransaction.setCompletionBlock {
@@ -55,17 +55,18 @@ extension TabButton {
     func placeLine() {
         guard let row = content else { return }
         let frame = title.convert(title.bounds, to: row)
-        let words = min(title.attributedStringValue.size().width, frame.width)
+        let words = min(title.attributedStringValue.size().width, frame.width - 4)   // the cell's inset, each side
         let y = frame.minY + title.lastBaselineOffsetFromBottom + (title.font?.descender ?? -3) - 0.5
         let path = CGMutablePath()
         path.move(to: CGPoint(x: frame.minX + 2, y: y))
-        path.addLine(to: CGPoint(x: frame.minX + 2 + max(0, words - 4), y: y))
-        let color = lineShown == .solid ? solidColor : NSColor.labelColor.ink(.other)
+        path.addLine(to: CGPoint(x: frame.minX + 2 + max(0, words), y: y))
         CATransaction.still {
             line.isHidden = lineShown == .none
             line.frame = row.bounds
             line.path = path
-            effectiveAppearance.performAsCurrentDrawingAppearance { line.strokeColor = color.cgColor }
+            effectiveAppearance.performAsCurrentDrawingAppearance {   // a faded colour is the one of where it's made
+                line.strokeColor = (lineShown == .solid ? solidColor : NSColor.labelColor.ink(.other)).cgColor
+            }
             let dot = SidebarCell.underlineWidth
             line.lineDashPattern = lineShown == .dotted ? [dot, dot] as [NSNumber] : nil
         }

@@ -7,7 +7,7 @@ import AppKit
 /// options and its Replace row).
 @MainActor
 public final class FindCard: NSView, NSSearchFieldDelegate {
-    public let field = NSSearchField()
+    public let field = NSSearchField.filter(placeholder: String(localized: "Find"))
     private let count = NSTextField(labelWithString: "")
     private lazy var steps = NSSegmentedControl.steps(
         previous: String(localized: "Previous Match (⇧⌘G)"), next: String(localized: "Next Match (⌘G)"),
@@ -26,11 +26,7 @@ public final class FindCard: NSView, NSSearchFieldDelegate {
 
     public init(leading: [NSView] = [], trailing: [NSView] = [], below: NSView? = nil) {
         super.init(frame: .zero)
-        field.placeholderString = String(localized: "Find")
         field.delegate = self
-        field.controlSize = .small
-        field.font = .ui(TextSize.row)
-        field.sendsSearchStringImmediately = true
         field.focusRingType = .none
         count.font = .uiDigits(TextSize.caption)
         count.textColor = .secondaryLabelColor

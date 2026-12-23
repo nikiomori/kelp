@@ -92,11 +92,11 @@ struct PasswordsPage: View {
         }
     }
 
-    @ViewBuilder private var additions: some View {
-        Button("Add Password…") { editor = .add }
-        Button("Import Passwords…") { Task { await bringIn() } }
-        Divider()
-        Button("Export Passwords…") { exporting = true }
+    private func additions(_ menu: NSMenu) {
+        menu.add(String(localized: "Add Password…")) { editor = .add }
+        menu.add(String(localized: "Import Passwords…")) { Task { await bringIn() } }
+        menu.addItem(.separator())
+        menu.add(String(localized: "Export Passwords…")) { exporting = true }
     }
 
     private func bringIn() async {
@@ -144,13 +144,7 @@ struct PasswordsPage: View {
                 SearchField(
                     String(localized: "Search"),
                     text: Binding(get: { self.list?.needle ?? "" }, set: { self.list?.needle = $0 }))
-                Menu {
-                    additions
-                } label: {
-                    Image(systemName: "plus").font(.symbol())
-                }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().pointerMenu()
-                .help(String(localized: "Add Passwords")).accessibilityLabel(String(localized: "Add Passwords"))
+                MoreMenu("plus", tip: String(localized: "Add Passwords"), fill: additions)
             }
             .padding(.horizontal, Metrics.gapWide)
             ScrollView(.horizontal) {
