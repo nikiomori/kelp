@@ -18,7 +18,7 @@ enum SameQuestion {
         _ asking: [Session], project: (Session) -> String?, apart: [String: String] = [:]
     ) -> [[Session]] {
         var places: [[Session]] = [], at: [String: Int] = [:]
-        for s in asking.sorted(by: { ($0.statusAt ?? $0.createdAt) < ($1.statusAt ?? $1.createdAt) }) {
+        for s in asking.sorted(by: { ($0.since) < ($1.since) }) {
             guard StripCardKind.of(s) == .permission, apart[s.id] != s.summary, let project = project(s) else {
                 places.append([s])
                 continue

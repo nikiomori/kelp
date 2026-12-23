@@ -92,6 +92,8 @@ enum Recipes {
             "Open a pull request for branch {branch} with `gh pr create`. Write a short title and a description: problem, changes, how to test. Indent a code block or quote that belongs to a bullet under that bullet. {linkedIssue}",
         "resolveConflicts":
             "Merge {base} into this branch, resolve all conflicts, run the tests, and commit. The files in conflict:\n\n{files}",
+        "mergeBase":
+            "This branch's pull request can't be merged: it conflicts with {base} or is behind it. Fetch, merge origin/{base} into this branch, resolve all conflicts, run the tests, commit and push.",
         "fixCI":
             "CI check \"{check}\" failed on this branch. Here is what broke and the log tail; fix the cause and push.\n\n{error}",
         "review": "Address these review comments from the pull request:\n\n{comments}",

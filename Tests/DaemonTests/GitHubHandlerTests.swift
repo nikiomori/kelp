@@ -16,6 +16,8 @@ private let fakeGh: (log: String, script: String) = {
         printf '%s\\t%s\\n' "$(pwd -P)" "$*" >> '\(log)'
         [ -n "$GH_REPO" ] && echo "GH_REPO=$GH_REPO in $(pwd -P): $*" >> '\(log)'
         [ -n "$GH_CONFIG_DIR" ] && echo "GH_CONFIG_DIR=$GH_CONFIG_DIR in $(pwd -P): $*" >> '\(log)'
+        own="$(pwd -P)/.gh-says/$1-$2"   # a test's own answers, in its workspace
+        [ -f "$own" ] && { cat "$own"; exit 0; }
         case "$1 $2" in
           "pr list") case "$*" in *"--head gh/down"*) echo "error connecting to api.github.com" >&2; exit 1;; esac
                      echo '[{"author":{"login":"ada"},"headRefName":"feat/x","isDraft":false,"number":7,"reviewDecision":"APPROVED","state":"OPEN","title":"Add login","url":"https://github.com/o/r/pull/7","statusCheckRollup":[]}]';;
@@ -431,4 +433,100 @@ private let fakeGlab: String = {
     try #require(try await r.c.call(SessionChoose(id: chat.id, answer: "allow", question: question)))
     _ = try await allowed.value
     #expect(calls(r).filter { $0.hasPrefix("pr merge") } == ["pr merge 8 --squash --match-head-commit abc"])
+}
+
+/// Follows a chat's pull request to its merge: the chat gets the failed check's log once, a second chat can't follow the
+/// same one, green asks for the user, a paired phone's answer names the commit, and what GitHub merged ends it.
+@Test func aPullRequestIsSeenThroughToItsMerge() async throws {
+    _ = fakeGh
+    let fake = AgentManifest(   // one that a pause can bring back
+        id: "fake", name: "Fake", command: "/bin/zsh", args: ["-c", "cat", "x"], resumeArgs: ["--resume"])
+    let r = try await world(agents: [fake])
+    defer { r.d.stop() }
+    let wt = try await firstWorkspace(r), says = URL(fileURLWithPath: wt.path).appendingPathComponent(".gh-says")
+    try FileManager.default.createDirectory(at: says, withIntermediateDirectories: true)
+    func github(_ head: String, _ conclusion: String, _ merge: String, state: String = "OPEN") throws {
+        let pr = """
+            {"author":{"login":"ada"},"headRefName":"mail","headRefOid":"\(head)","isDraft":false,"number":31,
+            "state":"\(state)","title":"Order emails","url":"https://github.com/o/r/pull/31","body":"",
+            "baseRefName":"main","mergeStateStatus":"\(merge)",
+            "statusCheckRollup":[{"name":"unit tests","status":"COMPLETED","conclusion":"\(conclusion)"}]}
+            """
+        try pr.write(to: says.appendingPathComponent("pr-view"), atomically: true, encoding: .utf8)
+        try "[\(pr)]".write(to: says.appendingPathComponent("pr-list"), atomically: true, encoding: .utf8)
+    }
+    func record(_ id: String) -> Session? { r.d.sessions.existing(id)?.snapshot ?? (try? r.d.store.session(id)) }
+    func follow(_ id: String) -> PRFollow? { record(id)?.follow }
+    func turn(_ id: String) async throws {
+        _ = try await r.c.call(SessionHook(id: id, event: "working"))
+        _ = try await r.c.call(SessionHook(id: id, event: "done"))
+    }
+    var chat = try await r.c.call(SessionCreate(worktreeId: wt.id, agent: "fake", title: "Order emails"))
+    let other = try await r.c.call(SessionCreate(worktreeId: wt.id, agent: "fake"))
+    try await turn(chat.id)
+
+    try github("a1", "FAILURE", "BLOCKED")
+    _ = try await r.c.call(SessionFollow(id: chat.id))
+    #expect(follow(chat.id)?.state == .fixing && follow(chat.id)?.what == "test")   // the check `pr checks` names
+    #expect(follow(chat.id)?.tries == 1)
+    #expect(try await waitFor(15) { try await r.c.call(SessionRead(id: chat.id)).contains("step 2 failed") })
+    await #expect { _ = try await r.c.call(SessionFollow(id: other.id)) } throws: {
+        "\($0)".contains("already sees #31 through")
+    }
+    await r.d.follows.look(chat.id)
+    #expect(follow(chat.id)?.tries == 1)   // the same commit isn't given twice
+
+    // At its plan's limit a chat is given nothing. Restarted, it's still followed, and the ticker finds it.
+    try github("a2", "FAILURE", "BLOCKED")
+    try r.d.sessions.edit(chat.id) { $0.limitHit = LimitHit(kind: "5-hour", resets: nil, at: Date()) }
+    await r.d.follows.look(chat.id)
+    #expect(follow(chat.id)?.tries == 1)
+    let old = chat.id
+    chat = try await r.c.call(SessionRestart(id: old))
+    #expect(follow(chat.id)?.tries == 1)
+    await r.d.follows.look(old)
+    #expect(
+        try await waitFor(15) {
+            r.d.follows.tick(now: Date() + 60)
+            return follow(chat.id)?.tries == 2
+        })
+    // A paused chat wakes for what it's given.
+    try await turn(chat.id)
+    #expect(try await pausedWhenIdle(r, chat.id))
+    try github("a3", "FAILURE", "BLOCKED")
+    await r.d.follows.look(chat.id)
+    #expect(try await waitFor(15) { record(chat.id).map { $0.status != .paused } == true })
+    #expect(follow(chat.id)?.tries == 3)
+
+    try github("b2", "SUCCESS", "CLEAN")
+    _ = try await r.c.call(SessionMarkRead(id: chat.id))
+    try await turn(chat.id)
+    await r.d.follows.look(chat.id)
+    let ready = try #require(record(chat.id))
+    #expect(ready.follow?.state == .ready && ready.follow?.head == "b2" && ready.unread)
+
+    try github("b2", "SUCCESS", "CLEAN", state: "MERGED")
+    await r.d.follows.look(chat.id)
+    #expect(follow(chat.id) == nil)
+    try github("b2", "SUCCESS", "CLEAN")
+    _ = try await r.c.call(SessionFollow(id: other.id))
+    #expect(follow(other.id)?.state == .ready)
+    _ = try await r.c.call(SessionFollow(id: other.id, on: false))   // Not Now
+    #expect(follow(other.id) == nil)
+    #expect(!calls(r).contains { $0.hasPrefix("pr merge") })   // Kelp never merges by itself
+
+    _ = try await r.c.call(SessionFollow(id: chat.id))
+    let ask = try #require(follow(chat.id))
+    func phone(_ answer: String, _ id: String) async -> JSONValue? {
+        let body: [String: JSONValue] = [
+            "answer": .string(answer), "question": .string(ask.question), "questionId": .string(id)
+        ]
+        let asked = PhoneBridge.Ask(n: 1, method: "POST", path: "agents/\(chat.id)/choose", body: .object(body))
+        return await r.d.sessions.phone.answer(asked, from: "phone").body?["ok"]
+    }
+    #expect(await phone("allow", ask.id.uuidString + "/a1") == false)   // the commit an older question was about
+    #expect(!calls(r).contains { $0.hasPrefix("pr merge") })
+    #expect(await phone("allow", ask.ask) == true)
+    #expect(calls(r).filter { $0.hasPrefix("pr merge") } == ["pr merge 31 --squash --match-head-commit b2"])
+    #expect(follow(chat.id) == nil)
 }

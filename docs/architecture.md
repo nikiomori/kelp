@@ -65,7 +65,10 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   and writes to agents' chats in any project, but only in a turn the user began (`TurnRights`). The reports of what it
   started wake it to read and tell, since what a report says can come from a page. What is the user's own, it may ask
   for (`OverviewRules.asks`): `github.pr-merge` first asks on its row, with the pull request and its checks
-  (`MergeAsk`), and merges only the commit the user was asked about. Its Today and 7 Days say what got done and what it
+  (`MergeAsk`), and merges only the commit the user was asked about. A chat's pull request can be followed to its merge
+  (`session.follow`, `PRFollows`): kelpd reads it every 30 s, hands the chat each failed check's log and any conflict
+  with the base, three times at most, and asks the user once it's green. What reviewers write never goes to the chat by
+  itself. Overview's Today and 7 Days say what got done and what it
   cost (`usage.tasks`, `OverviewCosts`). A piece of work is a branch with every chat that worked on it, or a chat on the
   main branch; it is done once its pull request is merged, or its work committed where there is none. Its cost comes
   from the agents' logs, call by call at the API's price: dollars where the API is paid (`PaidBy`: a provider's key, or

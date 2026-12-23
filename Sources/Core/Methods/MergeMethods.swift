@@ -35,8 +35,14 @@ public struct MergeAsk: Equatable, Sendable {
     public static func question(_ view: GitHub.PRView, project: String, method: String) -> String {
         let pr = view.pr, all = pr.checks.passed + pr.checks.failed + pr.checks.pending
         let title = pr.title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        let checks = all == 0 ? "no checks" : "\(pr.checks.passed) of \(all) checks passed"
-        return "\(start)\(project) #\(pr.number) \(title) → \(view.baseRefName) (\(method), \(checks))?"
+        return question(
+            project: project, what: "#\(pr.number) \(title) → \(view.baseRefName)", method: method,
+            passed: pr.checks.passed, checks: all)
+    }
+
+    static func question(project: String, what: String, method: String, passed: Int, checks: Int) -> String {
+        let said = checks == 0 ? "no checks" : "\(passed) of \(checks) checks passed"
+        return "\(start)\(project) \(what) (\(method), \(said))?"
     }
 
     /// What the answer names (`SessionChoose.run`), so it answers this question alone.

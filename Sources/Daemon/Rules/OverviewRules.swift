@@ -11,6 +11,8 @@ struct OverviewRules {
     static let most = 3
     /// The user's own calls that this agent, and no other, may ask for: each asks the user on its row first.
     static let asks: Set<String> = [GitHubPRMerge.name]
+    /// The user's own call it may make unasked: kelpd does the following, and asks them before anything lands.
+    static let follows = SessionFollow.name
     /// nil when its program isn't running, so nobody can tell whose turn it is.
     let rights: TurnRights?
 
@@ -54,7 +56,7 @@ struct OverviewRules {
     func reaches(_ session: Session, with method: any Answered) -> Bool {
         if method.fence.shows == session.id { return true }
         guard Session.isAgent(session.agent), session.typed == nil else { return false }
-        return method is SessionSend || AgentRules.reads.contains(type(of: method).name)
+        return method is SessionSend || method is SessionFollow || AgentRules.reads.contains(type(of: method).name)
     }
 
     /// Whether `method` may name a workspace this agent doesn't work in.

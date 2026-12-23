@@ -386,6 +386,9 @@ extension Store {
                 t.add(column: "questions", .text)
             }
         }
+        migrator.registerMigration("session.follow") { db in   // the pull request seen through to its merge
+            try db.alter(table: "session") { t in t.add(column: "follow", .text) }
+        }
         return migrator
     }
 }

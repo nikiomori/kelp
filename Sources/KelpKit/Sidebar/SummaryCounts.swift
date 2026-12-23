@@ -42,13 +42,13 @@ struct SummaryCounts {
     /// `done` holds the finished chats that wait to be read (`AttentionQueue`), so the count agrees with ⇧⌘U.
     init(chats: [Session], done: [Session]) {
         for s in chats { if let kind = SummaryKind.of(s) { lists[kind, default: []].append(s) } }
-        lists[.done] = done.filter { $0.shownStatus == .done && SummaryKind.of($0) == nil }
+        lists[.done] = done.filter { $0.shownStatus == .done && !$0.followed && SummaryKind.of($0) == nil }
         for kind in lists.keys { lists[kind]?.sort { Self.since($0, kind) < Self.since($1, kind) } }
     }
 
     /// When the chat got into this state. For a quiet chat, it is the time of its last news.
     static func since(_ session: Session, _ kind: SummaryKind) -> Date {
-        (kind == .quiet ? session.quietSince : nil) ?? session.statusAt ?? session.createdAt
+        (kind == .quiet ? session.quietSince : nil) ?? session.since
     }
 
     /// What a segment says as room runs out: all of it, then without the time, then the number (or the clock) alone.

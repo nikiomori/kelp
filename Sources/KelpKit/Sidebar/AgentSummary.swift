@@ -359,7 +359,7 @@ struct SummaryShown: Equatable {
         func entry(_ session: Session, _ since: Date) -> Entry {
             Entry(id: session.id, status: session.shownStatus, since: since, until: session.continueAt)
         }
-        queue = attention.map { entry($0, $0.statusAt ?? $0.createdAt) }
+        queue = attention.map { entry($0, $0.since) }
         self.counts = SummaryKind.allCases.map { kind in counts[kind].map { entry($0, SummaryCounts.since($0, kind)) } }
         self.card = card.map { counts[$0] } ?? []
     }

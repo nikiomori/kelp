@@ -190,6 +190,14 @@ private let dayChats = [
     app.sessions[4].limitHit?.settled = true
     #expect(groups().finished.map(\.id).contains("s4") && !groups().needs.map(\.id).contains("s4"))
     app.sessions[4].limitHit?.settled = nil
+    // A pull request seen through: at work while Kelp follows it, the user's once it's green, done with after Not Now.
+    app.sessions[8].status = .done
+    app.sessions[8].follow = PRFollow(number: 211, title: "Badges", url: "u", base: "main", project: "web-app")
+    #expect(groups().working.map(\.id).contains("s8") && !app.sessions[8].wantsYou && !app.sessions[8].isNews)
+    app.sessions[8].follow?.state = .ready
+    #expect(groups().needs.map(\.id).contains("s8") && !groups().working.map(\.id).contains("s8"))
+    app.sessions[8].follow = nil
+    #expect(groups().finished.map(\.id).contains("s8"))
 
     guard let dir = ProcessInfo.processInfo.environment["KELP_SHOT"] else { return }
     for (name, page) in [("now", OverviewView.Page.now), ("today", .today), ("week", .week)] {

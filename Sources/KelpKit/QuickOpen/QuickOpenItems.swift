@@ -44,7 +44,7 @@ extension QuickOpen {
                         kind: s.isTerminal ? "Terminal" : "Agent", icon: "terminal",
                         title: app.catalog.displayName(s),
                         detail: [
-                            s.statusWords, shortAgo(s.statusAt ?? s.createdAt),
+                            s.statusWords, shortAgo(s.since),
                             app.groupName(wt) ?? app.projectName(wt?.repoId) ?? ""
                         ]
                         .joined(separator: " · "),
@@ -160,7 +160,7 @@ extension QuickOpen {
         let rest = model.sessions.filter { s in
             s.isChat && s.status != .exited && !model.isChore(s) && !queue.contains { $0.id == s.id }
         }
-        .sorted { ($0.statusAt ?? $0.createdAt) > ($1.statusAt ?? $1.createdAt) }
+        .sorted { ($0.since) > ($1.since) }
         var out = (queue + rest).prefix(6).map { s -> Item in
             let worktree = model.worktree(s.worktreeId)
             return Item(

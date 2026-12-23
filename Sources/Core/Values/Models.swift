@@ -206,6 +206,8 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     /// When Kelp types "continue" into the session, if the agent is still where the limit stopped it
     /// (`session.continueAt`).
     public var continueAt: Date?
+    /// Its pull request that kelpd sees through to the merge (`session.follow`). nil when it follows none.
+    public var follow: PRFollow?
     /// When Kelp went down (a crash, the Mac shutting down) while the agent was mid-turn, so Kelp offers to go on with
     /// it. nil for an agent paused any other way, and once it wakes.
     public var interruptedAt: Date?

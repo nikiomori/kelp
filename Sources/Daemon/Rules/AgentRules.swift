@@ -179,7 +179,10 @@ struct FenceCheck {
             )
         }
         let name = type(of: method).name
-        guard AgentRules.methods.contains(name) || overview != nil && OverviewRules.asks.contains(name) else {
+        guard
+            AgentRules.methods.contains(name)
+                || overview != nil && (OverviewRules.asks.contains(name) || name == OverviewRules.follows)
+        else {
             throw RPCError.refused(
                 "“\(name)” is the user's: an agent's program may call only what agents use (AgentRules.methods).")
         }

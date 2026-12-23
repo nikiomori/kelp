@@ -644,7 +644,7 @@ package final class AppModel {
         let agents = liveChats(in: worktreeId)
         let top = AgentStatus.mostUrgent(agents.map(\.shownStatus))
         return agents.filter { $0.shownStatus == top }.max {
-            ($0.statusAt ?? $0.createdAt) < ($1.statusAt ?? $1.createdAt)
+            ($0.since) < ($1.since)
         }
     }
 

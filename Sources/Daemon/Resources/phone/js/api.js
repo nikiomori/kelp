@@ -13,7 +13,8 @@ export function agentFrom(raw) {
   const permission = raw.ask?.kind === 'permission' && typeof raw.ask.id === 'string' && !!raw.ask.id;
   const session = permission && typeof raw.ask.session === 'string' ? raw.ask.session : null;
   const ask = raw.ask && typeof raw.ask.text === 'string'
-    ? { kind: permission ? 'permission' : 'question', text: raw.ask.text, id: raw.ask.id, choices, session }
+    ? { kind: permission ? 'permission' : 'question', text: raw.ask.text, id: raw.ask.id, choices, session,
+        later: permission && raw.ask.later === true }
     : null;
   return { ...raw, status: STATUSES.includes(raw.status) ? raw.status : 'idle', ask };
 }

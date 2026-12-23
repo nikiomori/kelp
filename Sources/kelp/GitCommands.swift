@@ -109,6 +109,11 @@ extension Main {
             let pr = args.first.flatMap { Int($0.trimmingCharacters(in: ["#"])) }
             let merge = GitHubPRMerge(worktreeId: wid ?? "", pr: pr, method: flag("--method") ?? "squash")
             show(try .from(try await client.call(merge)))
+        case ("github", "follow"):
+            guard let chat = args.first else { fail("kelp github follow <session> [--stop]") }
+            show(
+                try .from(try await client.call(SessionFollow(id: try await session(client, chat), on: !has("--stop"))))
+            )
         case ("github", "issue"), ("linear", "start"):   // kelp github issue 123 | kelp linear start ENG-123
             let repo = try await currentRepoID(client)
             guard let ref = args.first else { fail("issue number / identifier required") }

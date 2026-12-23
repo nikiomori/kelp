@@ -401,7 +401,7 @@ final class SidebarCell: NSTableCellView {
             let waited = [.waiting, .error].contains(session.shownStatus) || quiet != nil
             trailing.stringValue =
                 waited
-                ? shortAgo(quiet ?? session.statusAt ?? session.createdAt)
+                ? shortAgo(quiet ?? session.since)
                 : app.arrangement.parked[sid].flatMap { app.arrangement.isParked(sid) ? Parking.until($0) : nil } ?? ""
             // On a narrow sidebar the waited time keeps its room; the rest gives way to the name first.
             trailing.setContentCompressionResistancePriority(waited ? .defaultHigh : .init(240), for: .horizontal)

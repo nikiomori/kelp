@@ -87,7 +87,7 @@ struct AgentWork: View {
         let asks = status == .waiting ? stop ?? child.statusWords : nil
         return .init(
             id: id, mark: .status(status), title: name, kind: app.catalog.name(child.agent),
-            time: shortAgo(child.statusAt ?? child.createdAt), detail: asks, warns: asks != nil,
+            time: shortAgo(child.since), detail: asks, warns: asks != nil,
             open: { app.workbench.focus(session: id) }, session: child)
     }
 
