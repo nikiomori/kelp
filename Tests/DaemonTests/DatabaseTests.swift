@@ -463,8 +463,10 @@ private func count(_ path: String, _ sql: String) throws -> Int {
     let agent = try await w.c.call(SessionCreate(worktreeId: wt.id, agent: "bot"))
     let dbs = w.d.workspaces.databases
     let update = DatabaseQuery(worktreeId: wt.id, database: "shop", sql: "UPDATE orders SET note = 'y'")
+    // Waiting for its answer first: the row is saved a moment after it changes, and may still show the question before.
     func asked() async throws -> Bool {
-        try await waitFor { try w.d.store.session(agent.id)?.summary.hasPrefix("Allow changing") == true }
+        #expect(try await waitFor { dbs.permissions.kelpWaits.withLock { $0[agent.id] != nil } })
+        return try await waitFor { try w.d.store.session(agent.id)?.summary.hasPrefix("Allow changing") == true }
     }
 
     let first = Task { try await dbs.query(update, origin: agent.id) }
