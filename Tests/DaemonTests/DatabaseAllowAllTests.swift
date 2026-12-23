@@ -101,33 +101,34 @@ private struct Shop {
 
 /// Allow All pressed after a change was found to ask and before its question stood lets it through too: it used to ask
 /// on, and with nobody looking it ran out of time. One that asks even so is still asked.
-@Test(.timeLimit(minutes: 1), arguments: [false, true])
-func allowAllReachesAChangeAboutToAsk(always: Bool) async throws {
+@Test(.timeLimit(minutes: 1)) func allowAllReachesAChangeAboutToAsk() async throws {
     let shop = try await Shop()
     defer { shop.w.d.stop() }
     shop.dbs.agents.allow(shop.agent.id, true)
     let query = DatabaseQuery(worktreeId: shop.wt.id, database: "shop", sql: "UPDATE orders SET status = 'paid'")
     let ls = try #require(shop.w.d.sessions.existing(shop.agent.id))
-    let ended = OSAllocatedUnfairLock(initialState: false)
-    let asking = Task {
-        defer { ended.withLock { $0 = true } }
-        var run = DatabaseRun(
-            id: "r", database: "shop", sql: query.sql, session: shop.agent.id, at: Date(), state: .done,
-            alwaysAsks: always ? true : nil)
-        return await shop.dbs.answered(query, &run, ls, ("Allow it?", nil), asker: nil)
+    for always in [true, false] {   // the one let through stays listed as asking: nothing here runs it
+        let ended = OSAllocatedUnfairLock(initialState: false)
+        let asking = Task {
+            defer { ended.withLock { $0 = true } }
+            var run = DatabaseRun(
+                id: "r", database: "shop", sql: query.sql, session: shop.agent.id, at: Date(), state: .done,
+                alwaysAsks: always ? true : nil)
+            return await shop.dbs.answered(query, &run, ls, ("Allow it?", nil), asker: nil)
+        }
+        if always {
+            #expect(try await shop.asked().id == "r")
+            // Listed, it can be answered at once.
+            #expect(try await shop.w.c.call(SessionChoose(id: shop.agent.id, answer: "deny", run: "r")))
+        }
+        #expect(try await waitFor { ended.withLock { $0 } })
+        shop.w.d.sessions.permissions.endKelpQuestions(shop.agent.id)   // one still asked would wait ten minutes
+        #expect(await asking.value == !always)
     }
-    if always {
-        #expect(try await shop.asked().id == "r")
-        // Listed, it can be answered at once.
-        #expect(try await shop.w.c.call(SessionChoose(id: shop.agent.id, answer: "deny", run: "r")))
-    }
-    #expect(try await waitFor { ended.withLock { $0 } })
-    shop.w.d.sessions.permissions.endKelpQuestions(shop.agent.id)   // one still asked would wait ten minutes
-    #expect(await asking.value == !always)
 }
 
-/// It opens no database that is closed to agents.
-@Test func allowAllDoesntOpenAReadOnlyDatabase() async throws {
+/// It opens no database that is closed to agents, and ends with the chat.
+@Test func allowAllOpensNoReadOnlyDatabaseAndEndsWithTheChat() async throws {
     let shop = try await Shop()
     defer { shop.w.d.stop() }
     shop.dbs.agents.allow(shop.agent.id, true)
@@ -138,13 +139,6 @@ func allowAllReachesAChangeAboutToAsk(always: Bool) async throws {
         try await shop.run("UPDATE orders SET status = 'paid' WHERE id = 1").value
     }
     #expect(try shop.count("SELECT count(*) FROM orders WHERE status = 'paid'") == 0)
-}
-
-/// It ends with the chat.
-@Test func allowAllEndsWithTheChat() async throws {
-    let shop = try await Shop()
-    defer { shop.w.d.stop() }
-    shop.dbs.agents.allow(shop.agent.id, true)
     var closed = shop.agent
     closed.status = .done
     shop.dbs.agents.heard(closed, closed: false)
@@ -154,14 +148,14 @@ func allowAllReachesAChangeAboutToAsk(always: Bool) async throws {
 }
 
 /// An agent may not press it, for itself or for another chat.
-@Test func anAgentMayNotAllowAll() async throws {
-    let shop = try await Shop()
-    defer { shop.w.d.stop() }
-    let press = DatabaseAllowAll(session: shop.agent.id, on: true, run: "r")
-    for caller in [Caller.session(shop.agent.id), .typedAgent(shop.agent.id), .kelpd, .unknown, .detached] {
-        await expectRefusal { try shop.w.d.allow(press, conn: 0, caller: caller) }
-    }
-    try shop.w.d.allow(press, conn: 0, caller: .user)
+@Test func anAgentMayNotAllowAll() throws {
+    let r = try RuleRecords()
+    defer { r.d.stop() }
+    let agent = try r.session { $0.agent = "claude" }.id
+    let press: any Answered = DatabaseAllowAll(session: agent, on: true, run: "r")
+    let agents = [Caller.session(agent), .typedAgent(agent), .kelpd, .unknown, .detached]
+    try expectRows(
+        r.d, agents.map { ($0, press, false, "no agent presses it") } + [(.user, press, true, "the user does")])
 }
 
 /// What the chat's mark and card are told: how much it read and changed this turn and its last steps, newest first.
@@ -185,25 +179,17 @@ func allowAllReachesAChangeAboutToAsk(always: Bool) async throws {
     #expect(place.steps.map(\.rows) == [2, 1, 3])
     shop.dbs.agents.allow(shop.agent.id, false)
     #expect(shop.known?.places.count == 1)   // the turn goes on
-    var done = shop.agent
-    done.status = .done
-    shop.dbs.agents.heard(done, closed: false)
-    #expect(shop.known == nil)
-}
-
-/// Nothing runs while the user is asked, so the mark isn't lit for as long as the question stands.
-@Test func anAskedChangeIsntRunning() async throws {
-    let shop = try await Shop()
-    defer { shop.w.d.stop() }
-    // In a turn: the record of a chat between turns, saved at any time, clears what it did.
-    _ = try await shop.w.c.call(SessionHook(id: shop.agent.id, event: "working"))
-    try #require(try await waitFor { try await shop.status() == .working })
+    // Nothing runs while the user is asked, so the mark isn't lit for as long as the question stands.
     let change = shop.run("UPDATE orders SET status = 'paid' WHERE id = 1")
     _ = try await shop.asked()
     #expect(try await waitFor { shop.known?.places.first?.running == 0 })
     #expect(try await shop.w.c.call(SessionChoose(id: shop.agent.id, answer: "allow")))
     _ = try await change.value
     #expect(shop.known?.places.first?.running == 0)
+    var done = shop.agent
+    done.status = .done
+    shop.dbs.agents.heard(done, closed: false)
+    #expect(shop.known == nil)
 }
 
 /// What asks even after Allow All, told from the text in every way the engine may read it.

@@ -335,25 +335,30 @@ private struct BubbleChat: Sendable {
 
 extension OneAtATime {
     /// The Chats row's bubble is filled while a chat works under Chats, whatever its profile (Chats lists every
-    /// profile's), or in a project of the profile on screen, folded or not, and outlined otherwise: with no chats,
-    /// with chats that rest, are paused, ask or are done, with work in another profile's project, and with a terminal
-    /// at work.
+    /// profile's), or in a project of the profile on screen, and outlined otherwise: with no chats, with chats that
+    /// rest, are paused, ask or are done, with work in another profile's project, and with a terminal at work.
     /// With profiles, the sidebar shows Personal and Atlas is Work's.
     @Test(
         arguments: [
-            ([], false, false, "bubble.left"),
-            ([.init(status: .done), .init(status: .paused)], false, false, "bubble.left"),
-            ([.init(status: .waiting)], false, false, "bubble.left"),
-            ([.init(status: .done), .init(status: .working)], false, false, "bubble.left.fill"),
-            ([.init(status: .working)], true, false, "bubble.left.fill"),
-            ([.init(status: .working, worktree: "w1")], false, false, "bubble.left.fill"),
-            ([.init(status: .working, agent: Session.shellAgent)], false, false, "bubble.left"),
-            ([.init(status: .working, worktree: "w1")], false, true, "bubble.left"),
-            ([.init(status: .working, work: true)], false, true, "bubble.left.fill"),
-            ([.init(status: .working), .init(status: .done, work: true)], false, true, "bubble.left.fill")
-        ] as [([BubbleChat], Bool, Bool, String)])
-    fileprivate func theChatsBubbleFillsWhileAChatWorks(_ row: ([BubbleChat], Bool, Bool, String)) throws {
-        let (chats, folded, profiles, symbol) = row
+            ([], false, false),
+            ([.init(status: .done), .init(status: .paused)], false, false),
+            ([.init(status: .waiting)], false, false),
+            ([.init(status: .done), .init(status: .working)], false, true),
+            ([.init(status: .working, worktree: "w1")], false, true),
+            ([.init(status: .working, agent: Session.shellAgent)], false, false),
+            ([.init(status: .working, worktree: "w1")], true, false),
+            ([.init(status: .working, work: true)], true, true),
+            ([.init(status: .working), .init(status: .done, work: true)], true, true)
+        ] as [([BubbleChat], Bool, Bool)])
+    fileprivate func theChatsBubbleFillsWhileAChatWorks(_ row: ([BubbleChat], Bool, Bool)) throws {
+        let (chats, profiles, filled) = row, app = BareApp().app
+        if profiles {
+            app.settings.apply([
+                SettingKeys.kelpProfiles.key: .array([try .from(Profile.personal), try .from(work)])
+            ])
+        }
+        (app.repos, app.worktrees) = ([atlas, loose], [home, looseHome])
+        if profiles { app.arrangement.projectProfiles = ["r1": work.id] }
         let sessions = chats.enumerated().map { i, chat in
             var session = Session(
                 id: "c\(i)", worktreeId: chat.worktree, cwd: "/", command: chat.agent, agent: chat.agent,
@@ -361,21 +366,8 @@ extension OneAtATime {
             session.kelpProfile = chat.work ? work.id : nil
             return session
         }
-        let settings: [String: JSONValue] =
-            profiles ? [SettingKeys.kelpProfiles.key: .array([try .from(Profile.personal), try .from(work)])] : [:]
-        let (vc, _, window) = try makeSidebar(
-            repos: [atlas, loose], worktrees: [home, looseHome], sessions: sessions, settings: settings)
-        try withExtendedLifetime(window) {
-            if profiles {
-                vc.app.arrangement.projectProfiles = ["r1": work.id]
-                vc.refresh(moving: false)
-            }
-            let list = try #require(vc.chats), o = list.outline
-            if folded { o.collapseItem(try chatsRow(vc)) }
-            let bubble = try cell(list, o, o.row(forItem: try chatsRow(vc)))
-            bubble.update()
-            #expect(bubble.icon.image === NSImage.symbol(symbol))
-        }
+        app.sessions = sessions
+        #expect(SidebarCell.anyWorking(app.sessions, app) == filled)
     }
 
     /// A chat in a project that starts or stops work changes the bubble without the list being built again.

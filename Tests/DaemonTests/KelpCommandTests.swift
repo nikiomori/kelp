@@ -331,16 +331,12 @@ private func kelp(
 
 /// `kelp ext reload` waits for the app to load its extensions again, then exits 1 naming each one turned on that
 /// failed, and says which wait for the user to allow them (as `kelp ext list` does). A stand-in app answers the reload
-/// with each row's extensions.
+/// with each row's extensions. One turned off doesn't fail the reload by its error.
 @Test(arguments: [
-    (["ok"], [String](), [String](), 0, ""),
-    (["ok", "bad"], ["bad"], [], 1, "bad\terror: no name"),
-    (["new"], [], ["new"], 0, "new\twaits for the user to allow it"),
-    (["off"], ["off"], [], 0, "")   // turned off: its error doesn't fail the reload
+    (["ok", "new", "off"], 0, "new\twaits for the user to allow it in Kelp (Settings › Extensions)\n"),
+    (["ok", "bad"], 1, "bad\terror: no name\n")
 ])
-func kelpExtReloadSaysWhatFailedAndWhatWaits(
-    ids: [String], failing: [String], waiting: [String], code: Int32, says: String
-) async throws {
+func kelpExtReloadSaysWhatFailedAndWhatWaits(ids: [String], code: Int32, says: String) async throws {
     let w = try await world()
     defer { w.d.stop() }
     let app = try client(w.root)
@@ -348,7 +344,7 @@ func kelpExtReloadSaysWhatFailedAndWhatWaits(
         let shown = ids.map { id in
             ShownUI.Extension(
                 id: id, name: id, enabled: id != "off", builtin: false,
-                error: failing.contains(id) ? "no name" : nil, waiting: waiting.contains(id) ? true : nil)
+                error: ["bad", "off"].contains(id) ? "no name" : nil, waiting: id == "new" ? true : nil)
         }
         _ = try await app.call(UIPublish(state: ShownUI(extensions: loads == 1 ? [] : shown, extensionLoads: loads)))
     }
@@ -358,7 +354,7 @@ func kelpExtReloadSaysWhatFailedAndWhatWaits(
         Task { _ = try? await publish(2) }
     }
     let reload = try await kelp(w.root, ["ext", "reload"], cwd: w.repo.path)
-    #expect(reload.code == code && (says.isEmpty ? reload.out.isEmpty : reload.out.contains(says)), "\(reload.out)")
+    #expect(reload.code == code && reload.out == says, "\(reload.out)")
     let list = try await kelp(w.root, ["ext", "list"], cwd: w.repo.path).out
-    #expect(list.contains("(waiting to be allowed)") == !waiting.isEmpty, "\(list)")
+    #expect(list.contains("(waiting to be allowed)") == ids.contains("new"), "\(list)")
 }

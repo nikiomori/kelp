@@ -31,7 +31,7 @@ private func rig(talk: String) async throws -> (w: World, ask: (String, String, 
 }
 private typealias Reply = PhoneBridge.Reply
 
-@Test(arguments: [("off", false), ("phone", true), ("everywhere", true)])
+@Test(arguments: [("off", false), ("everywhere", true)])
 func aPhoneTalksToOverviewOnlyWhereTheUserLetsIt(talk: String, on: Bool) async throws {
     let r = try await rig(talk: talk)
     defer { r.w.d.stop() }

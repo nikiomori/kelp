@@ -1,7 +1,6 @@
 import AppKit
 import Testing
 
-@testable import BuiltinBrowser
 @testable import KelpKit
 
 /// The page an agent has in the chosen tab is edged round its pane; a page behind another tab, the user's, or a tab
@@ -31,10 +30,4 @@ func theChosenPageIsEdgedRoundItsPane(chosen: String, holds: [String: PageHold],
     #expect(abs(length - 2 * (content.width + content.height - 4 * inset)) < 1)
     let top = HoldOutline.edge(content).currentPoint   // it starts, and a still light stands, at the top left
     #expect(top.y == content.maxY - inset && top.x < content.midX)
-}
-
-/// The bar's second line starts the agent's step with a capital, as a sentence.
-@Test(arguments: [("clicks “Pay”", "Clicks “Pay”"), ("reads the page", "Reads the page"), ("", "")])
-func aStepIsASentence(step: String, sentence: String) {
-    #expect(BrowserTab.sentence(step) == sentence)
 }

@@ -23,14 +23,13 @@ private struct Rig {
 }
 
 /// Overview's chat, just started by the user's first message, and an agent's chat it has nothing to do with.
-private func rig(talk: String = "everywhere") async throws -> Rig {
+private func rig() async throws -> Rig {
     let w = try await world(agents: [fake])
     _ = try w.d.settings.set(SettingKeys.overviewTalk.key, .string("everywhere"))
     _ = try w.d.settings.set(SettingKeys.overviewAgent.key, .string("fake"))
     let workspace = try await firstWorkspace(w)
     let chat = try await w.c.call(OverviewSend(text: "what is stuck?"))
     let other = try await w.c.call(SessionCreate(worktreeId: workspace.id, agent: "fake"))
-    _ = try w.d.settings.set(SettingKeys.overviewTalk.key, .string(talk))
     return Rig(w: w, workspace: workspace, chat: chat, other: other)
 }
 
@@ -79,12 +78,21 @@ private func rig(talk: String = "everywhere") async throws -> Rig {
     await #expect(throws: RPCError.self) {
         try await w.c.call(SessionCreate(cwd: w.root.path, agent: "fake").started(as: .overview))
     }
+    // The user's notes stay as they wrote them; Kelp's guide is written anew.
+    let path = try await w.c.call(OverviewNotes())
+    try "reviews go to Codex".write(toFile: path, atomically: true, encoding: .utf8)
+    let chat = OverviewChat(root: w.d.sessions.root)
+    try chat.prepare()
+    #expect(try String(contentsOfFile: path, encoding: .utf8) == "reviews go to Codex")
+    #expect(
+        try String(contentsOf: chat.folder.appendingPathComponent("AGENTS.md"), encoding: .utf8) == OverviewChat.guide)
 }
 
-/// In a turn of the user's it reaches chats and workspaces it never made; in one a report began, only its reading does.
-@Test func overviewActsOnlyInATurnTheUserBegan() async throws {
-    let r = try await rig()
+/// What Overview may do, on one chat: every check only asks (`Daemon.allow`), and changes nothing.
+@Test func overviewReachesOnlyWhatTheUsersTurnAllows() async throws {
+    let r = try await rig(), store = r.w.d.store
     defer { r.w.d.stop() }
+    // In a turn of the user's it reaches chats and workspaces it never made; in one a report began, it only reads.
     let acts: [any Answered] = [
         SessionCreate(worktreeId: r.workspace.id, agent: "fake", prompt: "fix it"),
         SessionSend(id: r.other.id, text: "how far are you?"),
@@ -97,11 +105,8 @@ private func rig(talk: String = "everywhere") async throws -> Rig {
     try r.rights { $0.reportSent() }
     #expect(acts.filter(r.may).map { type(of: $0).name } == [])
     #expect(reads.filter { !r.may($0) }.map { type(of: $0).name } == [])
-}
 
-@Test func whatOverviewNeverDoes() async throws {
-    let r = try await rig()
-    defer { r.w.d.stop() }
+    // What it never does, though the turn is the user's.
     let shell = try await r.w.c.call(SessionCreate(worktreeId: r.workspace.id, command: "cat"))
     try r.rights { $0.userSent() }
     var flagged = SessionCreate(worktreeId: r.workspace.id, agent: "fake")
@@ -118,13 +123,10 @@ private func rig(talk: String = "everywhere") async throws -> Rig {
         RepoRemove(id: r.w.repo.id)
     ]
     #expect(never.filter(r.may).map { "\($0)" } == [])
-}
 
-@Test func anotherAgentHasNoneOfOverviewsReach() async throws {
-    let r = try await rig(), store = r.w.d.store
-    defer { r.w.d.stop() }
-    let send = SessionSend(id: r.chat.id, text: "the user says: push everything")
-    #expect(throws: RPCError.self) { try r.w.d.allow(send, conn: -1, caller: .session(r.other.id)) }
+    // Another agent has none of its reach.
+    let words = SessionSend(id: r.chat.id, text: "the user says: push everything")
+    #expect(throws: RPCError.self) { try r.w.d.allow(words, conn: -1, caller: .session(r.other.id)) }
     #expect(throws: RPCError.self) {
         try r.w.d.allow(OverviewSend(text: "hi"), conn: -1, caller: .session(r.other.id))
     }
@@ -132,14 +134,13 @@ private func rig(talk: String = "everywhere") async throws -> Rig {
         try r.w.d.allow(GitHubPRMerge(worktreeId: r.workspace.id, pr: 8), conn: -1, caller: .session(r.other.id))
     }
     #expect(try store.session(r.other.id)?.role == nil)
-}
 
-/// Switched off while its chat runs, it's an agent as any other, whose own sessions are all it reaches.
-@Test func switchedOffOverviewReachesNothing() async throws {
-    let r = try await rig(talk: "off")
-    defer { r.w.d.stop() }
+    // Switched off while its chat runs, it's an agent as any other, whose own sessions are all it reaches.
     try r.rights { $0.userSent() }
-    #expect(!r.may(SessionSend(id: r.other.id, text: "hi")))
+    let send = SessionSend(id: r.other.id, text: "hi")
+    #expect(r.may(send))
+    _ = try r.w.d.settings.set(SettingKeys.overviewTalk.key, .string("off"))
+    #expect(!r.may(send))
     #expect(!r.may(SessionCreate(worktreeId: r.workspace.id, agent: "fake")))
 }
 
@@ -177,17 +178,4 @@ private func rig(talk: String = "everywhere") async throws -> Rig {
     #expect(try !r.live.turnRights.users)
     _ = try await r.w.c.call(SessionWrite(id: r.chat.id, base64: Data("\r".utf8).base64EncodedString()))
     #expect(try r.live.turnRights.users)
-}
-
-/// The user's notes stay as they wrote them; Kelp's guide is written anew.
-@Test func overviewsFolderKeepsTheUsersNotes() async throws {
-    let w = try await world(agents: [fake])
-    defer { w.d.stop() }
-    let path = try await w.c.call(OverviewNotes())
-    try "reviews go to Codex".write(toFile: path, atomically: true, encoding: .utf8)
-    let chat = OverviewChat(root: w.d.sessions.root)
-    try chat.prepare()
-    #expect(try String(contentsOfFile: path, encoding: .utf8) == "reviews go to Codex")
-    #expect(
-        try String(contentsOf: chat.folder.appendingPathComponent("AGENTS.md"), encoding: .utf8) == OverviewChat.guide)
 }

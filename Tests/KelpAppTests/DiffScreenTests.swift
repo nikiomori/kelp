@@ -217,6 +217,12 @@ extension AppOfItsOwn {
         #expect(vc.changes.map(\.path) == ["f.txt"])   // the files' letters come with the diff
         vc.openDraft(at: at)
         #expect(vc.rows[at + 1] == .draft)
+        // The table shows the card, not only its rows, and it's ready to type in.
+        try #require(vc.table.numberOfRows == vc.rows.count)
+        let card = vc.table.view(atColumn: 0, row: at + 1, makeIfNecessary: true)
+        #expect(card != nil && card === vc.notes.draft?.card)
+        let editor = try #require(vc.notes.draft?.field.currentEditor())
+        #expect(vc.view.window?.firstResponder === editor)
         vc.notes.draft?.field.stringValue = "why upper case?"
         await vc.load()   // an agent's change read again: the card and its text stay under the line
         // Found again: a window that narrowed meanwhile shows one column, where the line is a row further down.

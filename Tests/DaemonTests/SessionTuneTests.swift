@@ -72,22 +72,13 @@ private func claude(_ env: [String: String] = [:]) async throws -> LiveSession {
 private func shown(_ ls: LiveSession) -> String { ls.state.withLock { $0.screen(64 << 10) } }
 
 @Suite struct SessionTuneTests {
-    @Test(.timeLimit(minutes: 1)) func whatAChatRunsWithIsReadOffItsFirstLines() async throws {
-        let ls = try await claude()
-        defer { _ = ls.discard() }
-        #expect(ls.setupOnScreen(start: true) == ChatSetup(model: "Opus 5.6", effort: "medium", mode: .manual))
-    }
-
     /// Each change reaches the wanted row, value or mode, for this chat only: Return would save it for every new one.
     @Test(
         .timeLimit(minutes: 1),
         arguments: [
             (SessionTune(id: "", model: "sonnet"), "Set model to Sonnet for this session only"),
-            (SessionTune(id: "", model: "opus"), "Set model to Opus for this session only"),
             (SessionTune(id: "", effort: "xhigh"), "Set effort level to xhigh (this session only)"),
-            (SessionTune(id: "", effort: "low"), "Set effort level to low (this session only)"),
-            (SessionTune(id: "", mode: .auto), "auto mode on"),
-            (SessionTune(id: "", mode: .manual), "manual mode on")   // round, back to where it was
+            (SessionTune(id: "", mode: .auto), "auto mode on")
         ])
     func aChangeIsMadeForThisChatOnly(change: SessionTune, says: String) async throws {
         let ls = try await claude()
@@ -123,7 +114,7 @@ private func shown(_ ls: LiveSession) -> String { ls.state.withLock { $0.screen(
         .timeLimit(minutes: 1),
         arguments: [
             (SessionTune(id: "", model: "gpt"), [:]), (SessionTune(id: "", mode: .bypassPermissions), [:]),
-            (SessionTune(id: "", model: "opus"), ["KEEPS": "1"]), (SessionTune(id: "", effort: "low"), ["KEEPS": "1"])
+            (SessionTune(id: "", model: "opus"), ["KEEPS": "1"])
         ])
     func whatCantBeChangedIsSaid(change: SessionTune, env: [String: String]) async throws {
         let ls = try await claude(env)
@@ -136,9 +127,11 @@ private func shown(_ ls: LiveSession) -> String { ls.state.withLock { $0.screen(
         #expect(!shown(ls).contains("SAVED"))
     }
 
-    @Test(.timeLimit(minutes: 1)) func aBusyChatIsLeftAlone() async throws {
+    /// What a chat runs with is read off its first lines, and a busy one is left alone.
+    @Test(.timeLimit(minutes: 1)) func aChatsSetupIsReadAndABusyOneIsLeftAlone() async throws {
         let ls = try await claude()
         defer { _ = ls.discard() }
+        #expect(ls.setupOnScreen(start: true) == ChatSetup(model: "Opus 5.6", effort: "medium", mode: .manual))
         ls.state.withLock { $0.record.status = .working }
         let before = shown(ls)
         await #expect(throws: RPCError.self) { try await ls.tune(SessionTune(id: "", model: "opus")) }

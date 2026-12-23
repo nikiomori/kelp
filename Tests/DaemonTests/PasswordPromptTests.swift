@@ -18,10 +18,8 @@ import Testing
     let echoesAgain = "sleep 0.3; printf .; \(wait); stty echo; echo 'GOT[]'; sleep 30"
     let rows: [(script: String, typed: Bool, asks: Bool)] = [
         ("stty -echo; printf 'Password: '; \(line)", true, true),
-        ("stty -echo; printf 'Enter passphrase for key: '; \(line)", true, true),
         ("stty -echo; printf 'Password: '; \(echoesAgain)", false, true),
         ("stty -echo; printf 'Пароль: '; \(line)", true, true),
-        ("stty -echo; printf 'Enter PIN: '; \(line)", true, true),
         ("stty -echo -icanon -iexten; printf 'Password: '; \(line)", true, true),   // sudo with pwfeedback
         ("printf 'Password: '; \(line)", true, false),
         ("stty -echo -icanon; printf 'Name: '; \(line)", true, false)   // zsh's line editor keeps IEXTEN

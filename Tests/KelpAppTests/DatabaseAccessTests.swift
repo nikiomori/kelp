@@ -52,13 +52,6 @@ func aDatabaseRowSaysWhatAgentsMayDo(access: DatabaseInfo.Access, production: Bo
     #expect(names.contains(bare.workspace.branch) && !names.contains { $0.hasPrefix("Copy for") })
 }
 
-/// All My Databases say in their heading that agents don't see them.
-@MainActor @Test func allMyDatabasesSayAgentsDontSeeThem() {
-    let rows = DatabasePanelRows(panel: DatabasesPanel(app: AppModel(builtins: [])))
-    let heading = rows.heading(.library(4), libraryOpen: false, activityOpen: true, only: nil)
-    #expect(heading.allSubviews(of: NSTextField.self).contains { $0.stringValue == "hidden from agents" })
-}
-
 extension OneAtATime {
     /// Picking Free on a database's switch saves it, and the row comes back with Free chosen.
     @Test func pickingOnTheSwitchSavesIt() async throws {

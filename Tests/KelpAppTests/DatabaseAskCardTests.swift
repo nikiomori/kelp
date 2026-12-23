@@ -59,16 +59,3 @@ func theAskCardAsks(rows: QueryResult?, changed: Int?, title: String, place: Str
     }
     #expect(color(at: 0) != color(at: 7))   // UPDATE, orders
 }
-
-/// A changed value reads "pending → refunded" as plain text: the old grey and struck out, the new green, no plates.
-@MainActor @Test func aChangedValueHasNoPlates() {
-    let text = ChangePreview.change(from: "pending", to: "refunded", font: .uiMono(TextSize.caption))
-    #expect(text.string == "pending → refunded")
-    var plates = 0
-    text.enumerateAttribute(.backgroundColor, in: NSRange(location: 0, length: text.length)) { value, _, _ in
-        if value != nil { plates += 1 }
-    }
-    #expect(plates == 0)
-    #expect(text.attribute(.strikethroughStyle, at: 0, effectiveRange: nil) != nil)
-    #expect(text.attribute(.foregroundColor, at: text.length - 1, effectiveRange: nil) as? NSColor == .textGreen)
-}

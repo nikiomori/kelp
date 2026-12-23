@@ -297,20 +297,22 @@ extension OneAtATime {
         #expect(tab.drive == nil)
     }
 
-    /// Signed in long ago, the page is the chat's at once, also where a password is changed.
-    @Test(
-        .timeLimit(minutes: 1),
-        arguments: [
+    /// Signed in long ago, the page is the chat's at once, also where a password is changed: none of these pages shows
+    /// a sign-in, and the last is given.
+    @Test(.timeLimit(minutes: 1)) func aSignInThatIsOverHoldsNothingUp() async throws {
+        let rig = GiveRig()
+        defer { rig.done() }
+        let tab = try await rig.filled()
+        let pages = [
             "<p>Cart</p>",
             "<form><input type=password><input type=password><input type=password><button>Save</button></form>",
             "<form><input type=password autocomplete=new-password><button>Save</button></form>",
             "<h1>Change your password</h1><form><input type=password><button>Save</button></form>"
-        ])
-    func aSignInThatIsOverHoldsNothingUp(html: String) async throws {
-        let rig = GiveRig()
-        defer { rig.done() }
-        let tab = try await rig.filled()
-        try await rig.show(html, at: "https://shop.example/account", in: tab)
+        ]
+        for (index, html) in pages.enumerated() {
+            try await rig.show(html, at: "https://shop.example/account/\(index)", in: tab)
+            #expect(await tab.signInShown() == nil, "\(html)")
+        }
         var said: [String] = []
         tab.give(to: "c1")
         #expect(

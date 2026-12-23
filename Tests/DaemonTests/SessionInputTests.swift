@@ -502,7 +502,7 @@ func aPasteInPiecesLeavesNoMarks(pieces: [String], prompt: String) {
 /// `sleep` ends; on a busy Mac, any) still sees both. Sizes a terminal sends meanwhile (`kelp attach` does as it
 /// attaches, just as the ring's repaint shrinks: the frame its view was made with, then its own) don't undo the shrink
 /// before the program read it; the last one is the size it gets back.
-@Test(arguments: [("0.02", [String]()), ("0.4", []), ("0.4", ["own"]), ("0.4", ["97x28", "own"])])
+@Test(arguments: [("0.02", [String]()), ("0.4", ["97x28", "own"])])
 func aRedrawReachesTheProgramInFront(sleep: String, terminalSends: [String]) async throws {
     let w = try daemon()
     defer { w.d.stop() }

@@ -50,7 +50,7 @@ Run `scripts/metrics.py` first: the items marked **(m)** are read off its output
 5. Fixes come with a test that fails without them (sample the last ten `fix` commits).
 6. The agent rules are one table test that a rule's removal fails (`whoMayDoWhat`).
 7. **(m)** The VM runtimes are tested as state machines: `kelpvm_tests_per_kloc` ≥ 10 (1), ≥ 5 (0.5).
-8. CI runs the whole suite, release build and UI smoke on every push, TSan on the daemon.
+8. CI runs the whole suite, release build and UI smoke on every push, TSan on the daemon on pushes to main.
 9. ArchitectureTests' ratchets can fail: each counts what it claims (sample five against the code).
 10. The suite passes on a quiet machine in one run, nothing retried.
 

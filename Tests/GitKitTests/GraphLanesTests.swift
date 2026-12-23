@@ -147,13 +147,18 @@ func theBranchCheckedOutIsReadFromTheRows(ref: String, expected: [String]) {
         ("Merge pull request #12 from a/b", "\nAdd the cart\n\nMore.", "Add the cart"),
         ("Merge pull request #12 from a/b", "", nil), ("Merge branch 'x'", "Add the cart", nil), ("Fix", "Why.", nil)
     ] as [(String, String, String?)])
-func aMergedPullRequestHasItsTitle(subject: String, body: String, title: String?) throws {
-    let repo = try tempRepo()
+func aMergedPullRequestHasItsTitle(subject: String, body: String, title: String?) {
+    #expect(Git.pullRequestTitle(subject: subject, body: body) == title)
+}
+
+/// The graph reads it from the commit's own message.
+@Test func theGraphHasAMergedPullRequestsTitle() throws {
+    let repo = try tempRepo(), subject = "Merge pull request #12 from a/b"
     try Git.run(
-        ["-c", "maintenance.auto=false", "commit", "-q", "--allow-empty", "-m", subject, "-m", body], cwd: repo,
-        remotes: .none)
+        ["-c", "maintenance.auto=false", "commit", "-q", "--allow-empty", "-m", subject, "-m", "Add the cart\n\nMore."],
+        cwd: repo, remotes: .none)
     let newest = try #require(try Git.graph(repo, limit: 5, remotes: .none).commits.first)
-    #expect(newest.subject == subject && newest.title == title)
+    #expect(newest.subject == subject && newest.title == "Add the cart")
 }
 
 /// A repository where `main` moved on a long way after `side` left it, by authors a search can tell apart.
@@ -176,11 +181,14 @@ private func longSplit() throws -> String {
     return repo
 }
 
+/// The one every test below reads, and none changes: making it is a dozen commits.
+private let split = Result { try longSplit() }
+
 /// Asked for whole, the graph cuts no line, however far it runs; asked for what is checked out, it leaves the other
 /// branches' commits out.
 @Test(arguments: [(false, false, true, true), (true, false, false, true), (true, true, false, false)])
 func aGraphIsWholeOrOneBranchAsAsked(whole: Bool, head: Bool, cut: Bool, side: Bool) throws {
-    let commits = try Git.graph(longSplit(), limit: 50, remotes: .none, whole: whole, head: head).commits
+    let commits = try Git.graph(split.get(), limit: 50, remotes: .none, whole: whole, head: head).commits
     #expect(commits.contains { !($0.cutOut ?? []).isEmpty } == cut)
     #expect(commits.contains { $0.subject == "On the side" } == side)
 }
@@ -193,14 +201,14 @@ func aGraphIsWholeOrOneBranchAsAsked(whole: Bool, head: Bool, cut: Bool, side: B
         ("grace", true, []), ("step 1", false, ["Step 10", "Step 1"]), ("--all", false, []), ("none such", false, [])
     ] as [(String, Bool, [String])])
 func aSearchFindsCommitsByMessageAndAuthor(text: String, head: Bool, found: [String]) throws {
-    let answer = try Git.find(text, in: longSplit(), head: head, limit: 50, remotes: .none)
+    let answer = try Git.find(text, in: split.get(), head: head, limit: 50, remotes: .none)
     #expect(Set(answer.commits.map(\.subject)) == Set(found) && answer.commits.count == found.count && !answer.more)
     #expect(answer.commits.allSatisfy { $0.lane == 0 && $0.top.isEmpty && $0.bottom.isEmpty })
 }
 
 /// It finds one by the start of its hash too, and says when there is more than it gives.
 @Test func aSearchFindsACommitByItsHashAndSaysWhenThereIsMore() throws {
-    let repo = try longSplit(), one = try #require(try Git.graph(repo, limit: 50, remotes: .none).commits.last)
+    let repo = try split.get(), one = try #require(try Git.graph(repo, limit: 50, remotes: .none).commits.last)
     let byHash = try Git.find(String(one.hash.prefix(8)), in: repo, head: false, limit: 50, remotes: .none)
     #expect(byHash.commits.map(\.hash) == [one.hash])
     let some = try Git.find("Step", in: repo, head: false, limit: 3, remotes: .none)

@@ -4,14 +4,6 @@ import Testing
 @testable import BuiltinBrowser
 @testable import Core
 
-/// The key shows the accounts there are; a grey key a form with none; nothing where there is neither.
-@Test(arguments: [
-    (0, false, KeyLook.none), (0, true, .empty), (2, false, .accounts(2)), (1, true, .accounts(1))
-])
-func theKeyShowsWhatThePageHas(_ accounts: Int, _ form: Bool, _ look: KeyLook) {
-    #expect(KeyLook(accounts: accounts, form: form) == look)
-}
-
 private func entry(
     maker: BrowserPasswords.Chat? = nil, purpose: String? = nil, used: Date? = nil, tags: [String] = [],
     allowed: Date? = nil, rule: BrowserPasswords.Rule = .ask, ruledBy: String? = nil

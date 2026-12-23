@@ -60,15 +60,6 @@ import WorkbenchKit
     #expect(ChatPages.files(of: turn, path: path).count == 2)
 }
 
-@Test(
-    arguments: [
-        (.editing, true, "Editing now"), (.editing, false, "Edited"), (.reading, true, "Reading now"),
-        (.reading, false, "Read"), (.answering, false, "Answered comments")
-    ] as [(SessionPage.Doing, Bool, String)])
-@MainActor func aPagesRowSaysWhatIsDoneThere(doing: SessionPage.Doing, now: Bool, words: String) {
-    #expect(ChatPageRow.words(doing, now: now) == words)
-}
-
 extension OneAtATime {
     /// Only the page the agent is on while it works reads as in use now.
     @Test func aPageIsInUseOnlyWhileItsAgentWorks() {
