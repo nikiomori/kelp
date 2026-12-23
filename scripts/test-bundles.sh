@@ -1,8 +1,9 @@
 #!/bin/bash
 # Runs test bundles that `swift build` made, side by side. Each argument is one process: a bundle, then what its run is
-# given ("CoreTests", "KelpAppTests --no-parallel --skip x"). "KelpAppTests/4 --no-parallel" is four processes with a
-# quarter of the bundle's tests each: every fourth of its list, so a new test always runs somewhere. Not `swift test --skip-build`: on a CI runner that takes
-# 20 s to start its first test, runs the bundles one after another, and wants every bundle of the package built.
+# given ("CoreTests", "KelpAppTests --no-parallel --skip x"). "KelpAppTests/3 --no-parallel" is three processes with a
+# third of the bundle's tests each: every third of its list, so a new test always runs somewhere.
+# Not `swift test --skip-build`: on a CI runner that takes 20 s to start its first test, runs the bundles one after
+# another, and wants every bundle of the package built.
 # Prints each run's output whole, in the order given, then the issues of all of them; fails when any run did. One that
 # hung is stopped after LIMIT seconds (scripts/within.pl), one that quit before its summary fails (scripts/whole-run.sh).
 # SANITIZE=thread: the bundles were built with --sanitize=thread. KELP_TEST_HELPER: a stand-in for the helper, in tests.

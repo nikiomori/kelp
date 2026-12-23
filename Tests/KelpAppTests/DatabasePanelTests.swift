@@ -96,11 +96,11 @@ private func db(
 /// A column of numbers costs about what a column of words does to copy as JSON: each value was checked against a regex
 /// parsed again for it, twice, which made a few thousand rows take seconds.
 @MainActor @Test func manyNumbersCopyAsJSONWithoutParsingTheirPatternEach() {
-    let numbers = (0..<5_000).map { ["\($0).5"] }, words = (0..<5_000).map { ["word \($0)"] }
+    let numbers = (0..<500).map { ["\($0).5"] }, words = (0..<500).map { ["word \($0)"] }
     let clock = ContinuousClock()
-    // The best of five each, in turns: a busy machine stops one for longer than it takes.
+    // The best of thirty short ones each, in turns: a busy machine stops a long one every time, a short one not.
     var counted = Duration.seconds(60), worded = counted
-    for _ in 0..<5 {
+    for _ in 0..<30 {
         counted = min(counted, clock.measure { _ = ResultText.json(["n"], numbers) })
         worded = min(worded, clock.measure { _ = ResultText.json(["w"], words) })
     }
