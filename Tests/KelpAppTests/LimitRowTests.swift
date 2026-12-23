@@ -1,0 +1,30 @@
+import Core
+import Foundation
+import Testing
+
+@testable import BuiltinAgents
+@testable import KelpKit
+
+/// The row's sentence, and the title of the button that goes on in the same chat, before the reset and after it.
+@MainActor @Test func aLimitStopSaysHowToGoOn() throws {
+    var s = Session(cwd: "/tmp", command: "codex", agent: "codex", status: .done)
+    #expect(LimitStop.laterTitle(s) == nil)
+    s.limitHit = LimitHit(kind: "5-hour", resets: nil)
+    #expect(LimitStop.laterTitle(s) == nil)   // it didn't say when
+    #expect(LimitStop.sentence("Codex", s) == "Codex hit its 5-hour limit.")
+    s.limitHit?.resets = "3:40pm"
+    let reset = try #require(s.limitHit?.resetAt)
+    let before = reset.addingTimeInterval(-7800), clock = LimitStop.clock(reset, now: before)
+    #expect(LimitStop.laterTitle(s, now: before) == "Continue at \(clock)")
+    #expect(
+        LimitStop.sentence("Codex", s, now: before) == "Codex hit its 5-hour limit. It resets at \(clock), in "
+            + LimitForecast.duration(7800) + ".")
+    #expect(LimitStop.laterTitle(s, now: reset) == "Continue")
+    #expect(LimitStop.continues(s) == nil)
+    s.continueAt = reset.addingTimeInterval(60)   // when Kelp types it: said as the button did
+    #expect(LimitStop.continues(s) == reset && LimitStop.rowLine(s, now: before)?.text == "at \(clock)")
+    s.continueAt = reset.addingTimeInterval(600)
+    #expect(LimitStop.continues(s) == s.continueAt)
+    s.continueAt = nil
+    #expect(LimitStop.sentence("Codex", s, now: reset) == "Codex: the limit has reset.")
+}

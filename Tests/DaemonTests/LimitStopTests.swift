@@ -37,6 +37,35 @@ private func stopped(_ c: RPCClient, _ s: Session) async throws {
     _ = try await p.c.call("session.kill", .obj(["id": .string(s.id)]))
 }
 
+/// Put away, it asks for nobody any more, and says so while it runs and once it's paused; the next limit asks again.
+@Test func aLimitPutAwayIsSettledUntilTheNext() async throws {
+    let p = try daemon()
+    defer { p.d.stop() }
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: staysUp))
+    func hit() throws -> LimitHit? { try p.d.store.session(s.id)?.limitHit }
+    try await stopped(p.c, s)
+    #expect(try await waitFor { try hit() != nil })
+    #expect(try hit()?.settled == nil)
+    _ = try await p.c.call(SessionSettleLimit(id: s.id))
+    #expect(try await waitFor { try hit()?.settled == true })
+    #expect(try hit()?.kind == "5-hour")   // its row still says what stopped it
+    try await stopped(p.c, s)
+    #expect(try await waitFor { try hit().map { $0.settled == nil } == true })
+}
+
+/// Handing its work to another agent settles the limit of the one it leaves, which nothing else would.
+@Test func handingAStoppedChatOnSettlesItsLimit() async throws {
+    let other = AgentManifest(id: "other8", name: "Other", command: "/bin/zsh", args: ["-c", "cat"])
+    let p = try daemon(agents: [other])
+    defer { p.d.stop() }
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, agent: "other8"))
+    try await stopped(p.c, s)
+    #expect(try await waitFor { try p.d.store.session(s.id)?.limitHit != nil })
+    let next = try await p.c.call(SessionHandoff(id: s.id, agent: "other8"))
+    #expect(try await waitFor { try p.d.store.session(s.id)?.limitHit?.settled == true })
+    #expect(try p.d.store.session(next.id)?.limitHit == nil)
+}
+
 /// Told to go on: "continue" once, at its time, while it still stands where the limit left it; taken back, or gone on by
 /// itself, nothing is typed.
 @Test func continueIsTypedOnceAtItsTime() async throws {

@@ -7,7 +7,8 @@ import Foundation
 enum SummaryKind: CaseIterable {
     /// At work, with news coming.
     case working
-    /// Stopped at a plan limit, or set to go on at the limit's reset (`continueAt`). Nobody has to do anything yet.
+    /// Set to go on at a plan limit's reset (`continueAt`), or stopped at one the user has dealt with. Nobody has to do
+    /// anything yet: one still to be dealt with is the capsule's (`stoppedAtLimit`).
     case limit
     /// Working, but with nothing heard from it for minutes (`quietSince`).
     case quiet

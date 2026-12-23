@@ -20,7 +20,17 @@ extension Session {
     }
     /// The status the mark on the session's row shows. A paused agent's row is dimmed, but a finished result you
     /// haven't read keeps its bright mark. An agent Kelp's going down cut short isn't a result: it stays paused.
-    package var shownStatus: AgentStatus { status == .paused && unread && interruptedAt == nil ? .done : markStatus }
+    /// One that a plan limit stopped waits for you too (`stoppedAtLimit`).
+    package var shownStatus: AgentStatus {
+        if stoppedAtLimit { return .waiting }
+        return status == .paused && unread && interruptedAt == nil ? .done : markStatus
+    }
+    /// Whether a plan limit stopped the agent and nobody has said how it goes on: it hasn't finished, whatever its
+    /// status says, and someone has to decide.
+    package var stoppedAtLimit: Bool {
+        guard let limitHit, limitHit.settled != true, continueAt == nil else { return false }
+        return [.done, .error, .paused].contains(status)
+    }
     /// The state that earns a chat a mark on its logo: asking, failed, or done and not looked at. Its name says the
     /// rest, and the mark gives the state a shape for eyes that don't tell orange from red.
     package var cornerStatus: AgentStatus? {

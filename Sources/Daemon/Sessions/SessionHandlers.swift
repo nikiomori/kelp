@@ -317,6 +317,16 @@ extension SessionContinueAt: Handled {
     }
 }
 
+extension SessionSettleLimit: Handled {
+    static let agents = AgentAccess.acts
+    var fence: Fence { Fence(actsOn: id) }
+    func handle(_ live: SessionTable) throws -> Done {
+        guard let ls = live[id] else { throw RPCError.notRunning(id) }   // the strip is over a running chat
+        ls.settleLimit()
+        return Done()
+    }
+}
+
 extension SessionLastReply: Handled {
     static let agents = AgentAccess.reads
     func handle(_ sessions: Sessions) throws -> String? {
@@ -332,6 +342,6 @@ extension Methods {
         SessionNext.self, SessionAnswer.self,
         AgentSetSecret.self, AgentSave.self, SessionBusy.self, SessionCommands.self, SessionWhy.self, SessionTrail.self,
         SessionRead.self, SessionFind.self, SessionContext.self, SessionMarkRead.self, SessionMarkUnread.self,
-        SessionContinueAt.self, SessionLastReply.self, SessionHold.self, SessionUnhold.self
+        SessionContinueAt.self, SessionSettleLimit.self, SessionLastReply.self, SessionHold.self, SessionUnhold.self
     ]
 }

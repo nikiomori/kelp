@@ -131,6 +131,24 @@ extension OneAtATime {
         }
     }
 
+    /// A chat a plan limit stopped is orange with its time, as a question is; told to go on at the reset it is grey, and
+    /// put away it is a finished chat's.
+    @Test func aLimitAsksUntilSomeoneSaysHowToGoOn() throws {
+        var stopped = chat("a", .done)
+        stopped.limitHit = LimitHit(kind: "5-hour", resets: "3:40pm")
+        try withSidebar(repos: [atlas], worktrees: [home], sessions: [stopped]) { vc, o in
+            let row = try cell(vc, o, 1)
+            #expect(row.title.textColor == .textOrange && !row.trailing.stringValue.isEmpty)
+            vc.app.sessions[0].continueAt = Date().addingTimeInterval(600)
+            row.update()
+            #expect(row.title.textColor == row.ink(.dim) && row.trailing.stringValue.isEmpty)
+            vc.app.sessions[0].continueAt = nil
+            vc.app.sessions[0].limitHit?.settled = true
+            row.update()
+            #expect(row.title.textColor == row.ink(.full))
+        }
+    }
+
     /// The row you're on has a solid line under its name, in the name's colour (a grey name turns to the ink with it)
     /// and faint while the window is behind another. A chat on screen in another pane has a dotted line, faint under a
     /// grey name. Other rows have none.

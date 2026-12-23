@@ -82,7 +82,7 @@ struct AgentWork: View {
     }
 
     private func kid(_ child: Session) -> AgentWorkRow.Row {
-        let app = model.app, id = child.id, status = ChildrenBadge.status(child), name = app.catalog.displayName(child)
+        let app = model.app, id = child.id, status = child.shownStatus, name = app.catalog.displayName(child)
         let stop = child.status == .done ? app.extensions.all.plans?.title(name, child) : nil
         let asks = status == .waiting ? stop ?? child.statusWords : nil
         return .init(
