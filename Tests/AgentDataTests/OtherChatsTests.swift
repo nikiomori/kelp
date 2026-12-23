@@ -5,13 +5,23 @@ import Testing
 
 @testable import AgentData
 
-// Grok's and Antigravity's conversations, read as the chat view reads them.
+// Grok's, Antigravity's and Copilot's conversations, read as the chat view reads them.
 
-private let png = Data([0x89, 0x50, 0x4E, 0x47, 0xFF, 0xFF, 0xFF])
+let chatPNG = Data([0x89, 0x50, 0x4E, 0x47, 0xFF, 0xFF, 0xFF])
 
-private func scratch(_ path: String) throws -> URL {
+func chatScratch(_ path: String) throws -> URL {
     let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "/" + path)
     try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    return url
+}
+
+/// A database made with `sql`.
+func chatDatabase(_ path: String, _ sql: String) throws -> URL {
+    let url = try chatScratch(path)
+    var handle: OpaquePointer?
+    defer { sqlite3_close(handle) }
+    try #require(sqlite3_open(url.path, &handle) == SQLITE_OK)
+    try #require(sqlite3_exec(handle, sql, nil, nil, nil) == SQLITE_OK, "\(String(cString: sqlite3_errmsg(handle)))")
     return url
 }
 
@@ -30,7 +40,7 @@ private func inside(_ block: [String: Any]) -> [String: Any] { ["type": "content
 
 /// `updates.jsonl` with these updates a second apart, and hooks between them.
 private func grok(_ updates: [[String: Any]]) throws -> URL {
-    let url = try scratch("sessions/%2Fp/id/updates.jsonl")
+    let url = try chatScratch("sessions/%2Fp/id/updates.jsonl")
     var data = Data()
     for (index, update) in updates.enumerated() {
         for update in [["sessionUpdate": "hook_execution", "event_name": "x"], update] {
@@ -47,13 +57,13 @@ private func grok(_ updates: [[String: Any]]) throws -> URL {
     return url
 }
 
-private func chat(_ url: URL) throws -> SessionConversation.Conversation {
+func readChat(_ url: URL) throws -> SessionConversation.Conversation {
     let tail = try #require(ChatTail.read(url, count: 1 << 20))
     return ConversationTurns.chat(inTail: tail.data, cut: tail.cut)
 }
 
 @Test func aGrokChatHasItsSteps() throws {
-    let picture: [String: Any] = ["type": "image", "data": png.base64EncodedString(), "mimeType": "image/png"]
+    let picture: [String: Any] = ["type": "image", "data": chatPNG.base64EncodedString(), "mimeType": "image/png"]
     let url = try grok([
         ["sessionUpdate": "user_message_chunk", "content": words("Fix it")],
         ["sessionUpdate": "user_message_chunk", "content": picture],
@@ -75,7 +85,7 @@ private func chat(_ url: URL) throws -> SessionConversation.Conversation {
             "_meta": ["syntheticPrompt": true, "hideFromScrollback": true]
         ]
     ])
-    let chat = try chat(url)
+    let chat = try readChat(url)
     #expect(chat.turns.map(\.role) == [.user, .did, .agent] && chat.turns.map(\.text)[0] == "Fix it")
     #expect(chat.turns[0].steps?.first?.pictures == 1 && chat.turns[1].thought?.text == "Look first.")
     let steps = try #require(chat.turns[1].steps)
@@ -86,15 +96,15 @@ private func chat(_ url: URL) throws -> SessionConversation.Conversation {
     #expect(chat.setup?.model == "grok-4.7" && chat.setup?.effort == "high")
     #expect(StepResult.read("a", picture: nil, in: url) == .init(text: "no rule"))
     #expect(StepResult.read("b", picture: nil, in: url)?.lines == ["-two", "+2", "+3"])
-    #expect(StepResult.read("c", picture: 0, in: url)?.picture == png)
+    #expect(StepResult.read("c", picture: 0, in: url)?.picture == chatPNG)
     let sent = try #require(chat.turns[0].steps?.first?.id)
-    #expect(StepResult.read(sent, picture: 0, in: url)?.picture == png)
+    #expect(StepResult.read(sent, picture: 0, in: url)?.picture == chatPNG)
     #expect(ConversationTurns.last(in: url).map(\.text).last == "Fixed.")
 }
 
 /// The conversation is found by its id, and without one by its folder, the newest since the chat began.
 @Test func aGrokChatIsFoundByIdOrFolder() throws {
-    let root = try scratch("sessions/x").deletingLastPathComponent(), started = Date() - 60
+    let root = try chatScratch("sessions/x").deletingLastPathComponent(), started = Date() - 60
     for (id, age) in [("old", 3600.0), ("a", 20), ("b", 10)] {
         let folder = root.appendingPathComponent("%2Fno%20such%2Fp.1_2/" + id)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -128,7 +138,7 @@ private func hex(_ data: Data) -> String { "X'" + data.map { String(format: "%02
 
 /// A conversation's database with these steps a second apart. `root` is the chat it belongs to, itself when nil.
 private func antigravity(_ steps: [(kind: Int, status: Int, payload: Data)], root: String? = nil) throws -> URL {
-    let id = UUID().uuidString.lowercased(), url = try scratch("conversations/\(id).db")
+    let id = UUID().uuidString.lowercased()
     var sql = """
         CREATE TABLE steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, step_payload BLOB);
         CREATE TABLE gen_metadata (idx INTEGER PRIMARY KEY, data BLOB);
@@ -142,11 +152,7 @@ private func antigravity(_ steps: [(kind: Int, status: Int, payload: Data)], roo
         let payload = step.payload + (step.kind == 132 ? Data() : msg(5, made))
         sql += "INSERT INTO steps VALUES (\(index), \(step.kind), \(step.status), \(hex(payload)));\n"
     }
-    var handle: OpaquePointer?
-    defer { sqlite3_close(handle) }
-    try #require(sqlite3_open(url.path, &handle) == SQLITE_OK)
-    try #require(sqlite3_exec(handle, sql, nil, nil, nil) == SQLITE_OK, "\(String(cString: sqlite3_errmsg(handle)))")
-    return url
+    return try chatDatabase("conversations/\(id).db", sql)
 }
 private func asks(_ id: String, _ name: String, _ json: String) -> Data {
     msg(7, str(1, id), str(2, name), str(3, json))
@@ -177,7 +183,7 @@ private func came(_ id: String, status: Int = 3, _ parts: Data...) -> (kind: Int
         came("d", status: 2, Data()),   // at work
         (15, 3, msg(20, str(1, "Fixed."), str(8, "Fixed.")))
     ])
-    let chat = try chat(url)
+    let chat = try readChat(url)
     #expect(chat.turns.map(\.role) == [.user, .did, .agent] && chat.turns.map(\.text)[2] == "Fixed.")
     #expect(chat.turns[0].at == Date(timeIntervalSince1970: 1_797_947_321.5) && !chat.more)
     let run = chat.turns[1]
@@ -200,4 +206,84 @@ private func came(_ id: String, status: Int = 3, _ parts: Data...) -> (kind: Int
     #expect(AntigravityChat.isMain(main) && !AntigravityChat.isMain(helper))
     #expect(AntigravityChat.isMain(main, cwd: "/no such/p") && !AntigravityChat.isMain(main, cwd: "/no such"))
     #expect(!AntigravityChat.isMain(URL(fileURLWithPath: "/no such.db")))
+}
+
+// MARK: Copilot
+
+private let day = "2026-12-22T16:28:"
+private func copilot(_ events: [(type: String, data: [String: Any])]) throws -> URL {
+    let url = try chatScratch("session-state/id/events.jsonl")
+    var data = Data()
+    for (index, event) in events.enumerated() {
+        for (type, sent) in [("hook.start", ["hookType": "x"]), (event.type, event.data)] {
+            let time = day + String(format: "%02d.000Z", index)
+            // Its own lines begin with their type.
+            data += Data("{\"type\":\"\(type)\",\"data\":".utf8) + (try JSONSerialization.data(withJSONObject: sent))
+            data += Data(",\"timestamp\":\"\(time)\"}\n".utf8)
+        }
+    }
+    try data.write(to: url)
+    return url
+}
+private func calls(_ id: String, _ name: String, _ sent: Any) -> [String: Any] {
+    ["toolCallId": id, "name": name, "arguments": sent]
+}
+
+@Test func aCopilotChatHasItsSteps() throws {
+    let patch = "*** Begin Patch\n*** Update File: /p/a.swift\n@@\n-two\n+2\n*** End Patch\n"
+    let changed =
+        "\ndiff --git a/p/a.swift b/p/a.swift\n--- a/p/a.swift\n+++ b/p/a.swift\n@@ -1,2 +1,2 @@\n one\n-two\n+2\n"
+    let looked = "\ndiff --git a/p/s.png b/p/s.png\n@@ -1 +1 @@\n one\n"
+    let url = try copilot([
+        ("user.message", ["content": "Fix it", "responsesReasoning": ["effort": "medium"]]),
+        ("user.message", ["content": "Read the skill", "source": "skill-x"]),
+        (
+            "assistant.message",
+            [
+                "model": "gpt-6-luna", "content": "", "reasoningText": "Look first.",
+                "toolRequests": [
+                    calls("a", "bash", ["command": "make", "description": "Build"]), calls("b", "apply_patch", patch),
+                    calls("c", "view", ["path": "/p/s.png"]), calls("d", "rg", ["pattern": "let", "paths": ["/p"]])
+                ]
+            ]
+        ),
+        (
+            "tool.execution_complete",
+            [
+                "toolCallId": "a", "success": true, "shellExecution": ["exitCode": 2],
+                "result": ["content": "no rule\n<shellId: 0 completed with exit code 2>"]
+            ]
+        ),
+        (
+            "tool.execution_complete",
+            ["toolCallId": "b", "success": true, "result": ["content": "Modified", "detailedContent": changed]]
+        ),
+        ("session.binary_asset", ["assetId": "sha", "mimeType": "image/png", "data": chatPNG.base64EncodedString()]),
+        (
+            "tool.execution_complete",
+            [
+                "toolCallId": "c", "success": true,
+                "result": [
+                    "content": "Viewed", "detailedContent": looked,
+                    "binaryResultsForLlm": [["type": "image", "assetId": "sha", "mimeType": "image/png"]]
+                ]
+            ]
+        ),
+        ("tool.execution_complete", ["toolCallId": "d", "success": false, "error": ["message": "No such folder"]]),
+        ("assistant.message", ["model": "gpt-6-luna", "content": "A helper's words", "parentToolCallId": "a"]),
+        ("assistant.message", ["model": "gpt-6-luna", "content": "Fixed."])
+    ])
+    let chat = try readChat(url)
+    #expect(chat.turns.map(\.role) == [.user, .did, .agent] && chat.turns.map(\.text)[2] == "Fixed.")
+    let run = chat.turns[1]
+    #expect(run.thought?.text == "Look first." && run.steps?.map(\.tool) == ["Bash", "Edit", "Read", "Grep"])
+    #expect(run.steps?.map(\.detail) == ["make", "/p/a.swift", "/p/s.png", "let"])
+    #expect(run.steps?.map(\.failed) == [true, nil, nil, true] && run.steps?[2].pictures == 1)
+    #expect(run.files == [.init(path: "/p/a.swift", added: 1, removed: 1)])
+    #expect(chat.setup?.model == "gpt-6-luna" && chat.setup?.effort == "medium")
+    #expect(StepResult.read("a", picture: nil, in: url) == .init(text: "no rule"))
+    #expect(StepResult.read("b", picture: nil, in: url)?.lines == [" one", "-two", "+2"])
+    #expect(StepResult.read("c", picture: 0, in: url)?.picture == chatPNG)
+    #expect(StepResult.read("c", picture: nil, in: url)?.lines == nil)   // it only looked
+    #expect(StepResult.read("d", picture: nil, in: url)?.text == "No such folder")
 }

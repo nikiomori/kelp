@@ -238,7 +238,7 @@ public enum Hooks {
     public static let tuiPluginJS = """
         // Kelp's status hooks, for Kelp's sessions only (written by Kelp; changes are overwritten).
         import { spawn } from "node:child_process";
-        \(reporter(skip: "state === last"))
+        \(reporter(skip: "state === last && chat === lastChat"))
         export default {
           id: "kelp.status",
           setup(api) {
@@ -249,6 +249,7 @@ public enum Hooks {
               if (route?.type !== "session" || !id) return;
               const shown = api.data.session.root(route.sessionID), own = id === shown;
               if (!own && api.data.session.root(id) !== shown) return;
+              chat = shown;
               switch (event.type) {
                 case "session.execution.started": if (own) report("working"); break;
                 case "session.execution.succeeded": case "session.execution.interrupted":
@@ -265,16 +266,20 @@ public enum Hooks {
         """
 
     /// The plugins' `report(state)`: it runs `kelp hook state` for each new state, one run after another, unless
-    /// `skip`.
+    /// `skip`. OpenCode 2's also names the chat it shows (`chat`).
     private static func reporter(skip: String) -> String {
         """
-        let last, queue = Promise.resolve();
+        let last, chat, lastChat, queue = Promise.resolve();
         const report = (state) => {
           if (\(skip)) return;
           last = state;
+          lastChat = chat;
+          const said = JSON.stringify({ transcript_path: chat });
           queue = queue.then(() => new Promise((done) => {
-            const c = spawn("kelp", ["hook", state], { stdio: "ignore" });
+            const c = spawn("kelp", ["hook", state], { stdio: ["pipe", "ignore", "ignore"] });
             c.on("exit", done); c.on("error", done);
+            c.stdin.on("error", () => {});   // it ended before it read
+            c.stdin.end(said);
           }));
         };
         """
