@@ -557,8 +557,10 @@ private func sessions(_ c: RPCClient) async throws -> [Session] { try await c.ca
     defer { d.stop() }
     let other = try await session(c, in: root.path, "cat")
     let say = #"s() { r $2 session.report "{\"id\":\"$1\",\"state\":\"$2\"}"; }"#
-    let both = "/bin/zsh -c '\(zshCall); \(say); s \(other.id) blocked; s $KELP_SESSION done; cat'"
+    let both = "/bin/zsh -c '\(zshCall); \(say); read go; s \(other.id) blocked; s $KELP_SESSION done; cat'"
     let me = try await session(c, in: root.path, both)
+    // Told to go only once it's listed: a program that calls before that is no session's yet, and in a test the user's.
+    _ = try await c.call(SessionWrite(id: me.id, text: "go\n"))
     #expect(try await waitFor(10) { try await sessions(c).first { $0.id == me.id }?.status == .done })
     // The status comes over the socket, the refusal it printed through the terminal, which can be behind it.
     #expect(try await waitFor(10) { try await c.call(SessionRead(id: me.id)).contains("speaks only for itself") })
