@@ -42,7 +42,7 @@ private let fakeGh: (log: String, script: String) = {
                          echo '{"author":{"login":"ada"},"headRefName":"mail","headRefOid":"abc","isDraft":'$draft',"number":'$3',"state":"OPEN",\
         "title":"Order emails","url":"https://github.com/o/r/pull/8","body":"","baseRefName":"main","files":[],"comments":[],"reviews":[],\
         "statusCheckRollup":[{"name":"lint","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"test","status":"COMPLETED","conclusion":"FAILURE"}]}';;
-                       *baseRefName*) echo '{"author":{"login":"ada"},"headRefName":"feat/x","isDraft":false,\
+                       *baseRefName*) echo '{"author":{"login":"ada"},"headRefName":"feat/x","headRefOid":"abc","isDraft":false,\
         "number":7,"state":"OPEN","title":"Add login","url":"https://github.com/o/r/pull/7","body":"Adds it","baseRefName":"main",\
         "files":[{"path":"a.swift","additions":3,"deletions":1}],\
         "comments":[{"author":{"login":"bob"},"body":"Nice","createdAt":"2026-10-20T10:00:00Z"}],"reviews":[]}';;
@@ -354,6 +354,27 @@ private let fakeGlab: String = {
     } throws: {
         "\($0)".contains("new commits since you looked")
     }
+}
+
+/// A phone reads the pull request of a chat's branch and merges it, only that one and only at the commit it showed.
+@Test func aPhoneMergesThePullRequestItShowed() async throws {
+    _ = fakeGh
+    let f = try await PairedChat(branch: "feat/phone")
+    defer { f.w.d.stop() }
+    let pull = try await f.get("pull").body?["pull"]
+    #expect(pull?["number"] == .int(7) && pull?["into"] == .string("main") && pull?["head"] == .string("abc"))
+    func merge(_ number: Int, _ head: String, _ method: String) async throws -> PhoneBridge.Reply {
+        try await f.post(
+            "merge", .object(["pr": .int(number), "head": .string(head), "method": .string(method)]))
+    }
+    for (number, head, method, status) in [
+        (7, "", "squash", 400), (7, "abc", "force", 400), (8, "abc", "squash", 409), (7, "old", "squash", 403)
+    ] {
+        #expect(try await merge(number, head, method).status == status, "\(number) \(head) \(method)")
+    }
+    #expect(!calls(f.w).contains { $0.hasPrefix("pr merge") && !$0.hasSuffix("old") })
+    #expect(try await merge(7, "abc", "merge").status == 204)
+    #expect(calls(f.w).contains("pr merge 7 --merge --match-head-commit abc"))
 }
 
 /// A remote project on GitHub gets its pull requests and CI as here: gh runs on this Mac, with its login, on the

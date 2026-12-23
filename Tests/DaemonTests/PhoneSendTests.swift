@@ -7,11 +7,12 @@ import Testing
 
 // What a phone sends to an agent: words held while it works, answers to several questions, a photo's name.
 
-/// A phone paired with a Mac whose Claude Code is a `cat`, which prints back what is typed into it.
-private final class PairedChat {
-    let w: World, id: String, phone: Phone
+/// A phone paired with a Mac whose Claude Code is a `cat`, which prints back what is typed into it. With `branch` the
+/// chat works in a workspace of its own on it, at `folder`.
+final class PairedChat {
+    let w: World, id: String, phone: Phone, folder: String
     private var n: Double
-    init() async throws {
+    init(branch: String? = nil) async throws {
         w = try await world(agents: [
             AgentManifest(id: "claude", name: "Claude Code", command: "/bin/zsh", args: ["-c", "cat"])
         ])
@@ -23,11 +24,22 @@ private final class PairedChat {
         let invitation = Phone(
             bridge: w.d.sessions.phone, key: try key(String(try #require(link.split(separator: ".").last))))
         phone = try await invitation.paired("Phone", n: n)
-        id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "claude")).id
+        if let branch {
+            let made = try await workspace(w, branch)
+            folder = made.path
+            id = try await w.c.call(SessionCreate(worktreeId: made.id, agent: "claude")).id
+        } else {
+            folder = w.root.path
+            id = try await w.c.call(SessionCreate(cwd: folder, agent: "claude")).id
+        }
     }
     func post(_ what: String, _ body: JSONValue) async throws -> PhoneBridge.Reply {
         n += 1
         return try await phone.ask("POST", "agents/\(id)/\(what)", body, n: n)
+    }
+    func get(_ what: String, _ body: JSONValue? = nil) async throws -> PhoneBridge.Reply {
+        n += 1
+        return try await phone.ask("GET", "agents/\(id)/\(what)", body, n: n)
     }
     func shown() async throws -> JSONValue? {
         n += 1

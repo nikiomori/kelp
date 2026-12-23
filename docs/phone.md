@@ -66,6 +66,12 @@ reply, send photos with it (the Mac saves them and names them in the message, as
 only), or press Esc to stop one.
 A reply to a working agent waits on the Mac until its turn ends, as in Kelp's own chat; the phone can send it at once or
 take it back. A slash command goes in at once, and so does a reply to an agent whose conversation Kelp can't read.
+Once files changed, a line over the field says how many, and a tap opens them: everything that differs from where the
+chat's branch left its base, committed or not (in a folder of several repositories, only what isn't committed). A file
+of more than 100 KB of changes is named without its lines. At the foot is the branch's pull request with its checks.
+Merge… asks first and offers GitHub's three ways; it goes through only while the commit the phone showed is still the
+latest, and only for the pull request of that chat's branch. A pull request on GitLab or Bitbucket is shown but merged
+on the Mac or where it is hosted.
 Starting a new agent is off until Settings › Phone turns it on. The phone can then start the agents found on this Mac
 in the projects Kelp lists. Projects with a custom sidebar color use it on the phone in both light and dark mode.
 

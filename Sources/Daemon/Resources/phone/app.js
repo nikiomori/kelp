@@ -58,6 +58,17 @@ const EN = {
   quiet: { hibernated: 'paused', exited: 'ended', idle: 'idle', done: 'done' },
   more: (n, kinds) => `${n} more: ${kinds}`,
   fewer: 'Show Fewer',
+  filesChanged: n => `${n} ${n === 1 ? 'file' : 'files'} changed`, files: n => `${n} ${n === 1 ? 'file' : 'files'}`,
+  changes: 'Changes', reading: 'Reading the changes…', noChanges: 'No Changes', changesFailed: "Couldn't Read the Changes",
+  binary: 'Not a text file.', large: 'Too large to show here.',
+  checks: ({ passed, failed, pending }) => {
+    const all = passed + failed + pending;
+    return !all ? '' : failed ? `${failed} of ${all} checks failed` : `${passed} of ${all} checks passed`;
+  },
+  into: branch => `into ${branch}`, merged: 'Merged', closed: 'Closed',
+  heldBy: { draft: 'a draft', conflicts: 'has conflicts', behind: 'behind its base branch', blocked: 'GitHub holds the merge' },
+  mergeAsk: 'Merge…', mergePull: (n, branch) => `Merge #${n} into ${branch}?`,
+  mergeWays: { squash: 'Squash and Merge', merge: 'Create a Merge Commit', rebase: 'Rebase and Merge' },
   panels: 'Panels', refresh: 'Refresh', nothingHere: 'Nothing Here', listFailed: "Couldn't Run the List's Command",
   running: "Running the list's command…", firstRows: (n, all) => `The first ${n} of ${all}`,
   doTo: (action, row) => `${action} ${row}?`, runsOnMac: command => `Runs on your Mac: ${command}`,
@@ -159,6 +170,17 @@ const RU = {
   quiet: { hibernated: 'на паузе', exited: 'завершён', idle: 'свободен', done: 'готово' },
   more: (n, kinds) => `Ещё ${n}: ${kinds}`,
   fewer: 'Свернуть',
+  filesChanged: n => `Изменено файлов: ${n}`, files: n => `файлов: ${n}`,
+  changes: 'Изменения', reading: 'Читаю изменения…', noChanges: 'Изменений нет', changesFailed: 'Не удалось прочитать изменения',
+  binary: 'Не текстовый файл.', large: 'Слишком большой, чтобы показать здесь.',
+  checks: ({ passed, failed, pending }) => {
+    const all = passed + failed + pending;
+    return !all ? '' : failed ? `Не прошли проверки: ${failed} из ${all}` : `Прошли проверки: ${passed} из ${all}`;
+  },
+  into: branch => `в ${branch}`, merged: 'Влит', closed: 'Закрыт',
+  heldBy: { draft: 'черновик', conflicts: 'есть конфликты', behind: 'отстал от основной ветки', blocked: 'GitHub не даёт влить' },
+  mergeAsk: 'Влить…', mergePull: (n, branch) => `Влить #${n} в ${branch}?`,
+  mergeWays: { squash: 'Сжать и влить', merge: 'Создать коммит слияния', rebase: 'Перебазировать и влить' },
   panels: 'Панели', refresh: 'Обновить', nothingHere: 'Здесь пусто', listFailed: 'Не удалось выполнить команду списка',
   running: 'Выполняю команду списка…', firstRows: (n, all) => `Первые ${n} из ${all}`,
   doTo: (action, row) => `${action}: ${row}?`, runsOnMac: command => `Выполнится на вашем Mac: ${command}`,
@@ -381,22 +403,23 @@ const rowEls = new Map();
 
 function screen(name) {
   const body = document.body, was = body.dataset.screen;
-  const pushed = name => name === 'agent' || name === 'panel';
-  // Back to the list: the agent or the panel slides out to the right as iOS pops a view, then leaves the layout.
+  const depth = { agent: 1, panel: 1, changes: 2 }, pushed = name => name in depth;
+  // Back: the agent, its changes or the panel slides out to the right as iOS pops a view, then leaves the layout.
   clearTimeout(screen.popped);
-  for (const id of ['agent', 'panel']) $(id).classList.remove('leaving');
-  if (pushed(was) && name === 'list' && !reduceMotion.matches && !swiped && !wide.matches) {
+  for (const id in depth) $(id).classList.remove('leaving');
+  if (depth[was] > (depth[name] ?? 0) && (name === 'list' || name === 'agent') && !reduceMotion.matches && !swiped && !wide.matches) {
     $(was).classList.add('leaving');
     screen.popped = setTimeout(() => $(was).classList.remove('leaving'), 420);
   }
   body.dataset.screen = name;
   $('list').inert = pushed(name) && !wide.matches;
+  $('agent').inert = name === 'changes';
   if (swiped) {   // the swipe left both panes where it ended: they go back to their places now the agent is gone
     swiped = false;
-    $('agent').style.transform = $('panel').style.transform = $('list').style.transform = '';
+    for (const id of ['list', ...Object.keys(depth)]) $(id).style.transform = '';
   }
 }
-let swiped = false;   // the agent or the panel left by a swipe back, so it has no pop to play
+let swiped = false;   // the agent, its changes or the panel left by a swipe back, so it has no pop to play
 
 /** The screen before the agents. how: 'wait' only the words, 'install' the steps to the Home Screen, else a way to
     give this page a pairing link. */
@@ -449,7 +472,7 @@ $('pair-form').onsubmit = e => { e.preventDefault(); given($('pair-link').value)
 
 function route() {
   if (!paired) return;
-  const id = decoded(location.hash.slice(1));
+  const inChanges = location.hash.startsWith('#changes='), id = decoded(location.hash.slice(inChanges ? 9 : 1));
   if (open && open.id !== id) open.detailRead?.abort();
   const at = location.hash.match(/^#panel=([^&]+)&(.+)$/)?.slice(1).map(decoded);
   if (!at || panel?.project !== at[0] || panel.id !== at[1]) closePanel();
@@ -469,6 +492,10 @@ function route() {
     $('a-body').scrollTop = 0;
     markOpenRead();
     requestOpen();
+  }
+  if (open && document.body.dataset.screen !== (inChanges ? 'changes' : 'agent')) {
+    screen(inChanges ? 'changes' : 'agent');
+    if (inChanges) openChanges();
   }
   render();
 }
@@ -587,6 +614,7 @@ async function loadOpen(manualRetry = false) {
     mine.detailRead = null;
   }
   if (!document.hidden) render();
+  countChanges();
 }
 
 function upsert(raw) {
@@ -1139,6 +1167,129 @@ function panelLinks(group, project) {
   return group.panels;
 }
 
+// ---- what the agent changed
+
+/** Lines added and removed, in green and red; nothing where they aren't known. */
+function countsIn(box, added, removed) {
+  set(box.querySelector('.add'), added == null ? '' : `+${added}`);
+  set(box.querySelector('.del'), removed == null ? '' : `−${removed}`);
+}
+
+/** Reads how much the open agent changed: when its chat is opened, when its state changes, and every ten seconds at most
+    while it works. While its changes are on screen it reads them whole. The newest read wins. */
+async function countChanges(whole = document.body.dataset.screen === 'changes', again = false) {
+  const mine = open, status = agents.get(mine?.id)?.status;
+  if (!mine || mine.gone || !online || document.hidden || !status || mine.old) return;
+  if (!again && mine.countedAs === status && performance.now() - mine.countedAt < 10000) return;
+  const read = mine.counting = {};
+  Object.assign(mine, { countedAs: status, countedAt: performance.now() });
+  try {
+    const changes = await kelp.changes(mine.id, !whole);
+    if (mine.counting !== read) return;
+    mine.changes = { files: mine.changes?.files, ...changes };
+    mine.changesError = '';
+  } catch (error) {
+    if (mine.counting !== read) return;
+    mine.old = error.status === 404;   // an older Kelp on the Mac doesn't say, and isn't asked again
+    // Only the files' own screen says it: a folder without git has nothing to count.
+    mine.changesError = error.message || (error.status ? S.changesFailed : S.failed(mac));
+  }
+  if (open === mine) render();
+}
+
+function openChanges() {
+  $('c-body').scrollTop = 0;
+  countChanges(true, true);
+  readPull();
+}
+
+/** The branch's pull request, read each time the changes are opened, after a merge too. */
+async function readPull() {
+  const mine = open;
+  try { mine.pull = await kelp.pull(mine.id); } catch { return; }   // decoration: the changes show without it
+  if (open === mine) render();
+}
+
+function fileNode({ path, added, removed, hunks, binary }) {
+  const at = path.lastIndexOf('/') + 1;
+  const head = el('h2', 'file', el('span', 'path', at && el('span', 'folder', path.slice(0, at)), el('b', '', path.slice(at))),
+    el('span', 'add'), el('span', 'del'));
+  if (hunks) countsIn(head, added, removed);
+  else return el('section', '', head, el('div', 'lines', el('div', 'in', binary ? S.binary : S.large)));
+  const lines = el('div', 'lines');
+  hunks.forEach(({ name, lines: all }, i) => {
+    if (name || i) lines.append(el('div', 'in', name || '…'));
+    // A line that was added or removed is <ins> or <del>, so VoiceOver can say which.
+    for (const line of all) {
+      const mark = line[0];
+      lines.append(el(mark === '+' ? 'ins' : mark === '-' ? 'del' : 'div', mark === '+' ? 'plus' : mark === '-' ? 'minus' : '', `${mark} ${line.slice(1)}`));
+    }
+  });
+  return el('section', '', head, lines);
+}
+
+function renderChanges() {
+  if (!open || document.body.dataset.screen !== 'changes') return;
+  const { files, count = 0, added, removed } = open.changes ?? {}, error = open.old || open.gone ? S.changesFailed : open.changesError;
+  set($('c-where'), [agents.get(open.id)?.workspace, count && S.files(count)].filter(Boolean).join(' · '));
+  countsIn($('changes').querySelector('.who'), ...(count ? [added, removed] : []));
+  if ($('c-files').files !== files) {
+    const sig = JSON.stringify([open.id, files]);
+    if ($('c-files').sig !== sig) $('c-files').replaceChildren(...(files ?? []).map(fileNode));
+    Object.assign($('c-files'), { sig, files });
+  }
+  const note = !online ? (phoneOff ? S.phoneOffline : S.cantReach(mac)) : files?.length ? error : '';
+  set($('c-note'), note ?? '');
+  $('c-note').hidden = !note;
+  $('c-empty').hidden = !!files?.length;
+  set($('c-empty-text'), error || (files ? S.noChanges : S.reading));
+  $('c-retry').hidden = !error || open.old || open.gone;
+  $('c-retry').disabled = !online;
+  renderPull();
+}
+
+function renderPull() {
+  const pull = open.pull;
+  $('c-pull').hidden = !pull;
+  if (!pull) return;
+  const state = { MERGED: S.merged, CLOSED: S.closed }[pull.state], held = S.heldBy[pull.held];
+  set($('c-pull-title'), `#${pull.number} ${pull.title}`);
+  set($('c-pull-state'), [state ?? held, !state && S.checks(pull), pull.into && S.into(pull.into)].filter(Boolean).join(' · '));
+  $('c-merge').hidden = !!state || !pull.head;
+  $('c-merge').disabled = !!held || !online;
+}
+
+/** Asks before it merges: the ways GitHub has, as the Mac's Merge… lists them, one of which goes ahead. */
+function askMerge() {
+  const mine = open, pull = mine.pull, question = asked = {};
+  $('act-error').textContent = '';
+  set($('act-title'), S.mergePull(pull.number, pull.into));
+  set($('act-runs'), pull.failed ? S.checks(pull) : '');
+  $('act-yes').hidden = true;
+  const buttons = Object.entries(S.mergeWays).map(([method, title]) => {
+    const button = el('button', '', title);
+    button.type = 'button';
+    button.onclick = async () => {
+      for (const one of buttons) one.disabled = true;
+      let failure = '';
+      try { await kelp.merge(mine.id, pull, method); } catch (error) { failure = error.message || S.failed(mac); }
+      if (!failure) pull.state = 'MERGED';
+      if (open === mine) { render(); readPull(); }
+      if (asked !== question) return;
+      if (!failure) $('act').close();
+      $('act-error').textContent = failure;
+      for (const one of buttons) one.disabled = false;
+    };
+    return button;
+  });
+  $('act-list').replaceChildren(...buttons);
+  $('act').showModal();
+}
+$('a-changes').onclick = () => { if (open) location.hash = 'changes=' + encodeURIComponent(open.id); };
+$('c-back').onclick = () => { location.hash = open ? encodeURIComponent(open.id) : ''; };
+$('c-retry').onclick = () => countChanges(true, true);
+$('c-merge').onclick = askMerge;
+
 // ---- a panel
 
 function openPanel(project, id) {
@@ -1519,6 +1670,10 @@ function renderAgent() {
   text.placeholder = question ? (a.ask.choices || sheet ? S.orType : S.answer) : working ? S.whileWorking : overview ? S.askOrStart : S.message;
   renderLive(working ? a : null);
   renderNext(ended ? null : a);
+  const { count = 0, added: plus, removed: minus } = open.changes ?? {};
+  $('a-changes').hidden = !count;
+  set($('a-changes-files'), S.filesChanged(count));
+  countsIn($('a-changes'), plus, minus);
   renderPhotos();
   $('a-allow').disabled = $('a-deny').disabled = $('a-session').disabled = off;
   set($('a-ask-note'), notes.get(open.id) ?? '');
@@ -1709,6 +1864,7 @@ setInterval(() => { tick(); loadOpen(); }, 1000);
 function render() {
   renderList();
   renderAgent();
+  renderChanges();
   renderPanel();
   if (paired && document.visibilityState === 'visible') {
     const waiting = [...agents.values()].filter(a => a.status === 'waiting').length;
@@ -1744,7 +1900,8 @@ text.addEventListener('keydown', e => {
 });
 // Escape goes back to the list, as the back button does, unless a sheet is open (it closes that itself).
 addEventListener('keydown', e => {
-  if (e.key === 'Escape' && (open || panel) && !document.querySelector('dialog[open]')) location.hash = '';
+  if (e.key === 'Escape' && (open || panel) && !document.querySelector('dialog[open]'))
+    location.hash = document.body.dataset.screen === 'changes' ? encodeURIComponent(open.id) : '';
 });
 // The window crossed the width: the list beside the agent, or under it again.
 wide.addEventListener('change', () => screen(document.body.dataset.screen));
@@ -1791,8 +1948,8 @@ $('list').addEventListener('scroll', () => $('list').classList.toggle('scrolled'
 
 // Back from the screen's left edge, as a pushed view goes back. Safari has its own edge swipe (it goes back through
 // the hash), so only the Home Screen app, which has none, gets this one.
-if (standalone) for (const pane of [$('agent'), $('panel')]) {
-  const under = $('list');
+if (standalone) for (const pane of [$('agent'), $('panel'), $('changes')]) {
+  const under = $(pane.id === 'changes' ? 'agent' : 'list');
   let from = null;
   pane.addEventListener('touchstart', e => {
     const t = e.touches[0];
@@ -1822,7 +1979,7 @@ if (standalone) for (const pane of [$('agent'), $('panel')]) {
       pane.removeEventListener('transitionend', leave);
       clearTimeout(late);
       swiped = true;
-      location.hash = '';
+      location.hash = pane.id === 'changes' && open ? encodeURIComponent(open.id) : '';
     };
     pane.addEventListener('transitionend', leave);
     const late = setTimeout(leave, 500);   // a pane already at the edge has no transition to end
@@ -1949,12 +2106,12 @@ for (const [id, words] of Object.entries({
   'a-retry': S.retry, 'a-ask-copy': S.copy, 'offline-retry': S.retry,
   'quick-continue': S.quickContinue[0], 'quick-good': S.quickGood[0],
   'menu-title': S.thisPhone, 'push-title': S.notifications, 'disconnect': S.disconnect,
-  'confirm-no': S.cancel, 'act-no': S.cancel, 'confirm-yes': S.disconnectYes, 'home-hint-text': S.addToHome,
+  'confirm-no': S.cancel, 'act-no': S.cancel, 'c-title': S.changes, 'c-merge': S.mergeAsk, 'c-retry': S.retry, 'confirm-yes': S.disconnectYes, 'home-hint-text': S.addToHome,
   'start-kind-label': S.agentKind, 'start-text-label': S.whatToDo,
   'pair-copy': S.copy, 'pair-here': S.here, 'pair-paste': S.paste, 'pair-go': S.connect, 'pick': S.pick,
 })) $(id).textContent = words;
 for (const [id, words] of Object.entries({
-  'menu-open': S.menu, 'back': S.back, 'p-back': S.back, 'p-refresh': S.refresh, 'send': S.send, 'ask-send': S.send, 'photo': S.photo, 'home-hint-close': S.close, 'text': S.message, 'stop': S.stop,
+  'menu-open': S.menu, 'back': S.back, 'c-back': S.back, 'p-back': S.back, 'p-refresh': S.refresh, 'send': S.send, 'ask-send': S.send, 'photo': S.photo, 'home-hint-close': S.close, 'text': S.message, 'stop': S.stop,
   'menu-close': S.done, 'start-yes': S.startIt, 'start-no': S.cancel,
 })) $(id).setAttribute('aria-label', words);
 text.placeholder = S.message;

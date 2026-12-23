@@ -1,0 +1,124 @@
+<!doctype html>
+<!-- Serve the repository root with python3 -m http.server and open /Tests/Phone/changes.html. -->
+<meta charset="utf-8">
+<title>Phone: what an agent changed, and its pull request</title>
+<link rel="stylesheet" href="../../Sources/Daemon/Resources/phone/app.css">
+<script type="text/plain" id="api">
+export const on = {};
+export const recovering = () => false;
+export const agentFrom = agent => agent;
+export const events = () => ({
+  addEventListener(type, listener) { this[type] = listener; },
+  close() {},
+  set onopen(open) { window.stream = this; queueMicrotask(open); },
+});
+export const list = async () => ({ mac: 'Studio', agents: window.rows });
+export const read = async () => ({});
+export const get = async id => ({ ...window.rows.find(row => row.id === id), turns: [{ role: 'user', text: 'Go' }] });
+export const changes = async (id, count) => {
+  window.asked.push(count ? 'count' : 'whole');
+  if (window.fails) throw window.fails;
+  const { files, ...totals } = window.changed;
+  return count ? totals : window.changed;
+};
+export const pull = async () => window.pr && { ...window.pr };
+export const merge = async (id, pull, method) => {
+  window.merges.push([id, pull.number, pull.head, method]);
+  if (window.refuses) throw { status: 403, message: window.refuses };
+};
+export const replyNodes = text => [text || ''];
+export const icon = async () => null;
+</script>
+<script type="module">
+const phone = '../../Sources/Daemon/Resources/phone/';
+const api = new Blob([document.getElementById('api').textContent], { type: 'text/javascript' });
+const imports = document.createElement('script');
+imports.type = 'importmap';
+imports.textContent = JSON.stringify({ imports: { [phone + 'js/api.js']: URL.createObjectURL(api) } });
+document.head.append(imports);
+
+function check(ok, message) { if (!ok) throw Error(message); }
+// A chat that changed is read again by the next tick, a second at most after a read a second ago.
+const reread = () => new Promise(resolve => setTimeout(resolve, 2200));
+const settle = () => new Promise(resolve => setTimeout(resolve, 30));
+async function run() {
+  localStorage.clear();
+  const html = await fetch(phone + 'index.html').then(r => r.text());
+  document.body.replaceWith(new DOMParser().parseFromString(html, 'text/html').body);
+  const base = { id: 'c', agent: 'claude', agentName: 'Claude Code', title: 'Emails', workspace: 'order-emails', status: 'working', statusAt: '2026-01-01T00:00:00Z' };
+  Object.assign(window, { asked: [], merges: [], rows: [base], changed: { count: 0, added: 0, removed: 0, files: [] } });
+  Object.defineProperty(document, 'hidden', { get: () => false });
+  Object.defineProperty(document, 'visibilityState', { get: () => 'visible' });
+  const $ = id => document.getElementById(id), event = agent => window.stream.agent({ data: JSON.stringify(agent) });
+  const go = async hash => { location.hash = hash; await settle(); };
+  history.replaceState(null, '', '#c');
+  await import(phone + 'app.js');
+  await settle();
+
+  const line = $('a-changes');
+  check(asked.join() === 'count' && line.hidden, 'A chat that changed nothing has no line');
+  const files = [
+    { path: 'app/pay/confirm.ts', added: 1, removed: 1, hunks: [{ name: 'confirm()', lines: ['-old', '+new', ' same'] }, { name: '', lines: ['+<b>x</b>'] }] },
+    { path: 'logo.png', added: 0, removed: 0, binary: true }, { path: 'data.json', added: 9, removed: 0, large: true },
+  ];
+  window.changed = { count: 3, added: 10, removed: 1, files };
+  window.pr = { number: 128, title: 'Order emails', state: 'OPEN', passed: 6, failed: 0, pending: 0, into: 'main', head: 'abc' };
+  // The end of a turn is read at once, however lately the last count was.
+  window.rows = [{ ...base, status: 'done' }];
+  event(window.rows[0]);
+  await reread();
+  check(!line.hidden && line.textContent.includes('3') && line.textContent.includes('+10') && line.textContent.includes('−1'), 'Once files changed the line says how much');
+
+  line.click();
+  await settle();
+  check(document.body.dataset.screen === 'changes' && $('agent').inert, 'A tap opens the changes over the chat');
+  const shown = $('c-files').children;
+  check(shown.length === 3 && $('c-where').textContent.startsWith('order-emails'), 'Every file is there, under the branch');
+  check(shown[0].querySelector('b').textContent === 'confirm.ts' && shown[0].querySelector('.folder').textContent === 'app/pay/', 'The name stands apart from its folder');
+  check(shown[0].querySelectorAll('ins').length === 2 && shown[0].querySelectorAll('del').length === 1 && shown[0].querySelector('ins').textContent === '+ new', 'Lines have their marks');
+  check(shown[0].textContent.includes('<b>x</b>'), "A file's text is never read as HTML");
+  check(shown[1].querySelector('.in').textContent !== shown[2].querySelector('.in').textContent, 'A picture and a file too large each say so');
+
+  const foot = $('c-pull'), merge = $('c-merge'), ways = () => [...$('act-list').children];
+  check(!foot.hidden && $('c-pull-title').textContent === '#128 Order emails' && !merge.disabled, 'Its pull request is at the foot');
+  merge.click();
+  check($('act').open && !merges.length && ways().length === 3, 'Merge asks first');
+  window.refuses = 'It has new commits since you looked.';
+  ways()[0].click();
+  await settle();
+  check($('act').open && $('act-error').textContent === window.refuses && !ways()[0].disabled, 'A refusal shows in the sheet');
+  window.refuses = '';
+  window.pr = { ...window.pr, state: 'MERGED' };
+  ways()[1].click();
+  await settle();
+  check(merges[1].join() === 'c,128,abc,merge' && !$('act').open && merge.hidden, 'Merged with the commit that was shown, the button goes');
+
+  await go('c');
+  check(document.body.dataset.screen === 'agent' && !$('agent').inert && !line.hidden, 'Back is the chat');
+  window.pr = { ...window.pr, state: 'OPEN', held: 'conflicts' };
+  await go('changes=c');
+  check(merge.disabled && !merge.hidden, "Held by GitHub, it can't be merged");
+  window.pr = { ...window.pr, held: undefined, head: undefined };
+  await go('c');
+  await go('changes=c');
+  check(!foot.hidden && merge.hidden, 'With no commit to hold it to, it only shows');
+  window.pr = undefined;
+  window.fails = { status: 403, message: 'git is busy' };
+  await go('c');
+  await go('changes=c');
+  check(foot.hidden && $('c-note').textContent === 'git is busy' && shown.length === 3, 'A failure keeps the files under a line that says why');
+
+  // Another chat, on a Mac whose Kelp doesn't say.
+  window.fails = { status: 404, message: '' };
+  window.rows = [...window.rows, { ...base, id: 'd' }];
+  event(window.rows[1]);
+  await go('d');
+  const before = asked.length;
+  event({ ...base, id: 'd', status: 'done' });
+  await reread();
+  check(line.hidden && asked.length === before, "An older Mac is asked once, and the line doesn't show");
+  await go('changes=d');
+  check(!$('c-empty').hidden && $('c-retry').hidden && !shown.length, "Another chat's files are gone, with nothing to retry");
+}
+run().then(() => { document.body.textContent = 'PASS'; }, error => { document.body.textContent = 'FAIL: ' + error.message; });
+</script>

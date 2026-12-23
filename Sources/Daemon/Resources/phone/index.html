@@ -139,6 +139,8 @@
       <section id="a-sheet" aria-live="polite" hidden></section>
       <!-- What you sent while it works: each goes in when its turn ends, unless sent now or taken back. -->
       <ul id="a-next" hidden></ul>
+      <!-- How much it changed, once it did; a tap opens the files. -->
+      <button id="a-changes" type="button" hidden><span id="a-changes-files"></span><span class="add"></span><span class="del"></span></button>
     </div>
   </div>
   <footer id="composer">
@@ -165,6 +167,28 @@
       </button>
     </form>
     <p id="send-error" class="note" role="alert"></p>
+  </footer>
+</main>
+
+<!-- What the agent changed: every file in one scroll, and its branch's pull request at the foot. -->
+<main id="changes" class="screen">
+  <header class="bar">
+    <button id="c-back" class="icon" type="button">
+      <svg aria-hidden="true"><use href="/icons/marks.svg#back"/></svg>
+    </button>
+    <div class="who">
+      <h1 id="c-title"></h1>
+      <p><span id="c-where"></span> <span class="add"></span> <span class="del"></span></p>
+    </div>
+  </header>
+  <div id="c-body">
+    <p id="c-note" class="strip" role="status" hidden></p>
+    <div id="c-files"></div>
+    <div id="c-empty" class="quiet" hidden><p id="c-empty-text"></p><button id="c-retry" type="button"></button></div>
+  </div>
+  <footer id="c-pull" hidden>
+    <div><p id="c-pull-title"></p><p id="c-pull-state" class="quiet"></p></div>
+    <button id="c-merge" type="button" class="primary"></button>
   </footer>
 </main>
 
