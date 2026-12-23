@@ -102,6 +102,17 @@ func firstWorkspace(_ w: World) async throws -> Worktree {
     try #require(try await w.c.call("worktree.list", as: [Worktree].self).first { $0.repoId == w.repo.id })
 }
 
+/// The change the user is asked about in `worktree`, once it's listed: the agent's row shows the question a moment
+/// before (`Databases.answered`).
+func askedRun(_ w: World, _ worktree: String) async throws -> DatabaseRun {
+    var run: DatabaseRun?
+    _ = try await waitFor {
+        run = try await w.c.call(DatabaseActivity(worktreeId: worktree)).runs.first { $0.state == .asks }
+        return run != nil
+    }
+    return try #require(run)
+}
+
 /// Sessions left alone this long pause (0: never).
 func hibernate(after minutes: Double, _ c: RPCClient) async throws {
     _ = try await c.call("settings.set", .obj(["key": "sessions.hibernateMinutes", "value": .double(minutes)]))

@@ -70,7 +70,7 @@ private func several(_ worktree: String, _ sql: String) -> DatabaseQuery {
             several(wt.id, "UPDATE orders SET status = 'paid'; DELETE FROM users"), origin: agent.id)
     }
     #expect(try await waitFor { try summary(w, agent.id) == "Allow 2 statements changing 4 rows in shop?" })
-    let run = try #require(try await w.c.call(DatabaseActivity(worktreeId: wt.id)).runs.first)
+    let run = try await askedRun(w, wt.id)
     let tried = try await w.c.call(DatabaseResultRead(worktreeId: wt.id, id: run.id))
     #expect(run.state == .asks && tried?.statements?.map(\.changed) == [3, 1])
     #expect(try count(path, "SELECT count(*) FROM users") == 1)   // tried, then rolled back
@@ -91,7 +91,7 @@ private func several(_ worktree: String, _ sql: String) -> DatabaseQuery {
         try await w.d.workspaces.databases.query(several(wt.id, "SELECT 1; DROP TABLE users"), origin: agent.id)
     }
     #expect(try await waitFor { try summary(w, agent.id).hasPrefix("Allow 2 statements") })
-    let run = try #require(try await w.c.call(DatabaseActivity(worktreeId: wt.id)).runs.first)
+    let run = try await askedRun(w, wt.id)
     let tried = try await w.c.call(DatabaseResultRead(worktreeId: wt.id, id: run.id))
     #expect(tried?.risk == ChangeRisk(kind: .drop, table: "users", values: 1))
     #expect(try await w.c.call(SessionChoose(id: agent.id, answer: "deny", question: try summary(w, agent.id))))
