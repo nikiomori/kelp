@@ -94,18 +94,31 @@ struct ChatView: View {
     }
 
     private var conversation: some View {
-        let answers = ChatAnswer.all(model.turns, working: model.working)
+        let answers = model.answers, stopped = model.stopped
+        let items = ChatItem.all(stopped.map { model.turns(without: $0) } ?? model.turns, answers)
+        let folded = Set(items.compactMap { if case .fold(let fold) = $0 { fold.id } else { nil } })
         return GeometryReader { pane in
             ScrollViewReader { scroll in
                 ScrollView {
                     VStack(alignment: .leading, spacing: Metrics.chatGap) {
                         if model.conversation?.more == true { earlier(scroll) }
-                        ForEach(model.turns) { turn in
-                            TurnView(
-                                turn: turn, model: model, code: model.app.themes.codeInk,
-                                page: turn.id == model.turns.last?.id ? model.pageNow : nil,
-                                answer: answers[turn.id], needle: model.found.needle
-                            ).equatable().id(turn.id)
+                        ForEach(items) { item in
+                            switch item {
+                            case .turn(let turn):
+                                TurnView(
+                                    turn: turn, model: model, code: model.app.themes.codeInk,
+                                    page: turn.id == model.turns.last?.id ? model.pageNow : nil,
+                                    answer: answers[turn.id]?.timed(!folded.contains(ChatFold.id(of: turn.id))),
+                                    needle: model.found.needle
+                                ).equatable().id(turn.id)
+                            case .fold(let fold):
+                                ChatFoldView(
+                                    fold: fold, model: model, code: model.app.themes.codeInk,
+                                    needle: model.found.needle)
+                            }
+                        }
+                        if let stopped, let session = model.session {
+                            ChatStopped(model: model, reason: stopped, session: session)
                         }
                         if let sent = model.sent {
                             PromptBand(text: sent.text, model: model).opacity(InkShade.line.rawValue)

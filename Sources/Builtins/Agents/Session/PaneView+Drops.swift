@@ -58,6 +58,14 @@ extension PaneView {
     /// Takes the files or the image pasted into the chat view's field; false for text, which goes in as it is.
     func pasteInChat(_ pb: NSPasteboard) -> Bool {
         giveCopiedChat()
+        if let long = HostDrop.savedText(pb) {
+            if app.session(sessionId).map({ TerminalPaths.host($0.cwd) != nil }) ?? false {
+                typeOnHost([long])
+            } else {
+                attach([long])
+            }
+            return true
+        }
         if pasteFiles(pb) { return true }
         let files = pb.fileURLs.map { TerminalPaths.onHost($0.path) }
         if !files.isEmpty {

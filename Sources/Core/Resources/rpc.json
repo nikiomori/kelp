@@ -6049,6 +6049,10 @@
             },
             "type" : "array"
           },
+          "nextHeld" : {
+            "description" : "How many of them, from the first, wait for the user to send them: their turn was stopped, or failed.",
+            "type" : "integer"
+          },
           "origin" : {
             "description" : "The session whose program asked for this one (`session.create` from inside a session, `--outlive` too). The daemon sets it from the caller's process, never from what the caller sent, so an agent may act on what it started and nothing more.",
             "type" : "string"

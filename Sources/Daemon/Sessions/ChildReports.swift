@@ -284,7 +284,9 @@ extension Sessions {
                 $0.madeBy = $0.madeBy == old ? new : $0.madeBy == typedOld ? typedNew : $0.madeBy
             }
         }
-        if let next = try store.session(old)?.next { try edit(new) { $0.next = next } }
+        if let was = try store.session(old), was.next != nil {
+            try edit(new) { ($0.next, $0.nextHeld) = (was.next, was.nextHeld) }
+        }
         existing(new)?.giveBack(owed + (existing(old)?.takeOwed() ?? []) + (try store.takeOwed(old)))
     }
 }
