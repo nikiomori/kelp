@@ -92,3 +92,15 @@ func whatAProgramSaysShowsAsOnePlainLine(source: String, said: String) {
         }
     #expect(shown == "Fix login page")
 }
+
+/// Claude Code's title is the session's name, whatever it mentions; its own name alone, or a path, is none.
+@Test(arguments: [
+    ("✳ Kelp browser function concepts", "Kelp browser function concepts"),
+    ("✳ Claude Code terminal compatibility", "Claude Code terminal compatibility"),
+    ("⠂ CI/CD execution time", "CI/CD execution time"),
+    ("✳ Claude Code", nil), ("claude", nil), ("Kelp", nil), ("~/projects/shop", nil), ("me@mac:/srv/shop", nil),
+    ("/Users/me/shop", nil)
+])
+func claudesTitleIsTheSessionsName(title: String, topic: String?) {
+    #expect(TerminalTitle.topic(title, names: ["claude", "Claude Code", "Kelp"], namesChats: true) == topic)
+}

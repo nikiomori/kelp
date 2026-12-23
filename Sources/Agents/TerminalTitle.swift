@@ -15,7 +15,10 @@ public enum TerminalTitle {
     /// (`names` holds its id and name) or the folder, or reads like a path. A spinner after the program's mark ("π ⠧ 󰊗
     /// Fix login", omp) and icon-font glyphs are removed wherever they are, because each frame would otherwise rename
     /// the session and its workspace, ~12 times a second.
-    public static func topic(_ title: String, names: [String]) -> String? {
+    ///
+    /// `namesChats` is for an agent whose title is always the conversation's name (Claude Code): a name may then
+    /// mention the program or the folder ("Kelp merge status") and hold a slash inside a word ("CI/CD time").
+    public static func topic(_ title: String, names: [String], namesChats: Bool = false) -> String? {
         let bare = String(
             String.UnicodeScalarView(
                 title.plainLine.unicodeScalars.filter {
@@ -24,7 +27,11 @@ public enum TerminalTitle {
         ).split(separator: " ").joined(separator: " ")
         let trimmed = String(bare.drop { !($0.isLetter || $0.isNumber) }).trimmingCharacters(in: .whitespaces)
         let low = trimmed.lowercased()
-        guard !trimmed.isEmpty, trimmed.count <= 80, !trimmed.contains("/"), !trimmed.contains("~") else { return nil }
+        let path = namesChats ? #"(^|[^\p{L}\p{N}])/|~"# : "[/~]"
+        guard !trimmed.isEmpty, trimmed.count <= 80, bare.range(of: path, options: .regularExpression) == nil else {
+            return nil
+        }
+        if namesChats { return names.contains { $0.lowercased() == low } ? nil : trimmed }
         return names.contains { $0.count >= 2 && low.contains($0.lowercased()) } ? nil : trimmed
     }
 }
