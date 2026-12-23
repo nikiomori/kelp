@@ -101,23 +101,33 @@ extension OneAtATime {
     }
 
     /// A working chat that has said nothing for minutes says for how long at the row's end, and its light is fainter
-    /// but crosses at the same pace. News takes both away.
-    @Test func aQuietChatSaysHowLongItHasBeenQuiet() throws {
+    /// but crosses at the same pace, on a dark ground and on a light one. News takes both away.
+    @Test(arguments: [NSAppearance.Name.darkAqua, .aqua])
+    func aQuietChatSaysHowLongItHasBeenQuiet(look: NSAppearance.Name) throws {
         Motion.pinned = false
         defer { Motion.pinned = nil }
         var quiet = chat("a", .working)
         quiet.quietSince = Date(timeIntervalSinceNow: -7 * 60 - 5)
         try withSidebar(repos: [atlas], worktrees: [home], sessions: [quiet]) { vc, o in
             let name = try cell(vc, o, 1)
+            name.title.appearance = NSAppearance(named: look)
+            name.update()
             let lights = { name.title.layer?.mask?.sublayers?.first as? CAGradientLayer }
+            /// How far the light's middle stands out from the words at its edge.
+            let strength = {
+                let inks = (lights()?.colors as? [CGColor] ?? []).map(\.alpha)
+                return try CGFloat(#require(lights()).opacity)
+                    * abs(#require(inks.first) - #require(inks.dropFirst(3).first))
+            }
             let pass = { lights()?.animation(forKey: "shimmer")?.duration }
             #expect(name.trailing.stringValue == shortSpan(7 * 60) && !name.trailing.isHidden)
-            let dozing = pass()
-            #expect(dozing != nil && (lights()?.opacity ?? 1) < 1)
+            let dozing = pass(), faint = try strength()
+            #expect(dozing != nil && faint > 0)
             vc.app.sessions[0].quietSince = nil
             name.update()
             #expect(name.trailing.isHidden)
-            #expect(pass() == dozing && lights()?.opacity == 1)
+            #expect(pass() == dozing)
+            #expect(try strength() > faint * 1.5)
         }
     }
 
