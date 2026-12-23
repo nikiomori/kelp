@@ -22,6 +22,9 @@ enum PhoneAgent {
         if let choices = session.choices, !choices.isEmpty {
             // One question with one answer to pick: its answers are buttons, as on Kelp's own banner.
             ask["choices"] = .array(choices.map(JSONValue.string))
+            if let notes = session.choiceNotes { ask["notes"] = .array(notes.map(JSONValue.string)) }
+        } else if let questions = session.questions, !questions.isEmpty {
+            ask["questions"] = .array(questions.map(\.shown))
         } else if let questionId, session.asksPermission {
             ask["kind"] = .string("permission")
             ask["id"] = .string(questionId.uuidString)
@@ -51,11 +54,23 @@ enum PhoneAgent {
             // under way or still to do.
             "plan": session.plan.map { plan in
                 .array(plan.items.map { .object(["text": .string($0.text), "state": .string($0.state.rawValue)]) })
-            } ?? .null
+            } ?? .null,
+            // What was sent while it works and waits for its turn to end, oldest first.
+            "next": .array((session.next ?? []).map(JSONValue.string))
         ]
     }
 
     private static func iso(_ date: Date?) -> JSONValue {
         date.map { .string($0.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))) } ?? .null
+    }
+}
+
+extension SessionQuestion {
+    /// The question as the page reads it.
+    fileprivate var shown: JSONValue {
+        .object([
+            "question": .string(question), "several": .bool(several),
+            "options": .array(options.map { .object(["label": .string($0.label), "about": .string($0.about)]) })
+        ])
     }
 }

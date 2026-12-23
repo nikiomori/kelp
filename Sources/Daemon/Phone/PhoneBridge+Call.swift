@@ -159,7 +159,7 @@ extension PhoneBridge {
         }
         guard parts.count == 2 || parts.count == 3, parts[0] == "agents", let id = parts[1].removingPercentEncoding,
             parts.count == 2
-                ? method == "GET" : method == "POST" && ["choose", "reply", "read", "stop", "photo"].contains(parts[2])
+                ? method == "GET" : method == "POST" && Self.toAgent.contains(parts[2])
         else { return .failed(404, "No such path.") }
         guard let session = session(id), PhoneAgent.shown(session) else { return .failed(404, "This agent is gone.") }
         guard asker != nil else { return .failed(503, "The Mac is not answering.") }
@@ -199,8 +199,15 @@ extension PhoneBridge {
             case "photo": return await photo(sent, from: device, to: session)
             case "reply":
                 guard let text = sent?["text"]?.string else { return .failed(400, "Send {\"text\"}.") }
-                _ = try await call(SessionSend(id: id, text: text))
+                try await say(text, to: session)
                 return Reply(status: 204)
+            case "next": return try await next(sent, of: session)
+            case "answer":
+                guard case .object(let given)? = sent?["answers"] else { return .failed(400, "Send {\"answers\"}.") }
+                let answers = given.mapValues { $0.array?.compactMap(\.string) ?? [] }
+                return Reply(
+                    status: 200,
+                    body: .object(["ok": .bool(try await call(SessionAnswer(id: id, answers: answers)))]))
             default:
                 var agent = agent(session)
                 agent.merge(await conversationFields(of: session, seen: sent?["seen"]?.string)) { _, value in value }
@@ -219,5 +226,40 @@ extension PhoneBridge {
             id: id, name: kept.name, push: devices[id]?.push != nil,
             connected: streams.values.contains { $0.device == id },
             used: PhoneDevice.time(max(devices[id]?.last ?? 0, kept.last)))
+    }
+}
+
+// MARK: - What the phone sends to an agent
+
+extension PhoneBridge {
+    /// What may be posted to `agents/<id>/`.
+    static let toAgent: Set = ["choose", "answer", "reply", "next", "read", "stop", "photo"]
+
+    /// Sends what was typed. While the agent works it is held until the turn ends, as Kelp's own chat does, but not a
+    /// slash command, nor for an agent whose turns Kelp can't read: it may never hear that the turn ended.
+    private func say(_ text: String, to session: Session) async throws {
+        let command = text.hasPrefix("/") && !text.contains("\n")
+        if session.status == .working, !session.answeredAtWork, !command, Session.readsTurns(of: session.agent) {
+            _ = try await call(SessionNext(id: session.id, add: text))
+        } else {
+            _ = try await call(SessionSend(id: session.id, text: text))
+        }
+    }
+
+    /// Takes back the held message `text`; with `now`, sends it at once. `ok` is false when it is held no more, or the
+    /// agent asks something, which the message would answer.
+    private func next(_ sent: JSONValue?, of session: Session) async throws -> Reply {
+        guard let text = sent?["text"]?.string else { return .failed(400, "Send {\"text\"}.") }
+        let now = sent?["now"]?.bool == true
+        guard !(now && session.status == .waiting), try await call(SessionNext(id: session.id, take: text)) else {
+            return Reply(status: 200, body: .object(["ok": .bool(false)]))
+        }
+        if now {
+            do { _ = try await call(SessionSend(id: session.id, text: text)) } catch {
+                _ = try await call(SessionNext(id: session.id, add: text))   // not taken: it is held again
+                throw error
+            }
+        }
+        return Reply(status: 200, body: .object(["ok": .bool(true)]))
     }
 }

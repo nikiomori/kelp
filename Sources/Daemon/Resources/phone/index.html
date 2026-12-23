@@ -135,6 +135,10 @@
         </div>
         <p id="a-ask-note" class="note" role="status"></p>
       </section>
+      <!-- Several questions at once, one at a time with Back and Next, as on the Mac. -->
+      <section id="a-sheet" aria-live="polite" hidden></section>
+      <!-- What you sent while it works: each goes in when its turn ends, unless sent now or taken back. -->
+      <ul id="a-next" hidden></ul>
     </div>
   </div>
   <footer id="composer">
@@ -145,6 +149,8 @@
     <p id="answer-lead" hidden>
       <svg aria-hidden="true"><use href="/icons/marks.svg#send"/></svg><span id="answer-lead-text"></span>
     </p>
+    <!-- The pictures that go with your words. -->
+    <div id="photos" hidden></div>
     <!-- The terminal's prompt line: ❯, what you type, a picture, Send. -->
     <form id="send-form">
       <span class="prompt" aria-hidden="true">❯</span>
@@ -153,7 +159,7 @@
       <button id="photo" type="button">
         <svg aria-hidden="true"><use href="/icons/marks.svg#photo"/></svg>
       </button>
-      <input id="photo-file" type="file" accept="image/*" hidden>
+      <input id="photo-file" type="file" accept="image/*" multiple hidden>
       <button id="send" type="submit" class="primary">
         <svg aria-hidden="true"><use href="/icons/marks.svg#send"/></svg>
       </button>

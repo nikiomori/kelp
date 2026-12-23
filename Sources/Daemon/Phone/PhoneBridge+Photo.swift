@@ -12,7 +12,8 @@ extension PhoneBridge {
     static let photoLimit = 12 << 20
 
     /// Takes part `part` of `parts` of the photo `upload` for `session`. The parts come one after another; the last one
-    /// saves the photo and types its path into the agent, as Kelp's own paste does, so the next reply carries it.
+    /// saves the photo. With `keep` it answers with the words that name the photo in a message, which the page then
+    /// sends with yours. Without (an older page) it types the path into the agent, as Kelp's own paste does.
     func photo(_ sent: JSONValue?, from device: String, to session: Session) async -> Reply {
         guard let upload = sent?["upload"]?.string, let part = sent?["part"]?.int, let parts = sent?["parts"]?.int,
             let data = sent?["data"]?.string.flatMap({ Data(base64URL: $0) }), (0..<parts).contains(part)
@@ -41,6 +42,11 @@ extension PhoneBridge {
             .appendingPathComponent("kelp-\(UUID().uuidString.prefix(8)).jpg")
         do {
             try photo.data.write(to: url)
+            if sent?["keep"]?.bool == true {
+                // As Kelp's own chat names a file: Claude Code looks at the picture behind "@".
+                let name = (session.agent == Session.claudeAgent ? "@" : "") + url.path
+                return Reply(status: 200, body: .object(["name": .string(name)]))
+            }
             // As a paste where the program takes pastes, so Claude Code attaches the picture and a leading "/" is
             // text. Typed straight to the program, not as the user's keys, so the phone's next reply sends it along.
             let path = ShellQuote.escapedPath(url.path) + " "

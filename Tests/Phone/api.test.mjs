@@ -16,3 +16,15 @@ test('This Session is offered only for a permission, and only in words', () => {
   assert.equal(ask({ kind: 'permission', id: 'q', session: 1 }).session, null);
   assert.equal(ask({ kind: 'permission', session: 'npm test commands' }).session, null);   // no id: a question
 });
+
+test('a dialog of several questions is kept whole, or not at all', () => {
+  const one = { question: 'A?', several: false, options: [{ label: 'Yes', about: '' }] };
+  assert.deepEqual(ask({ kind: 'question', questions: [one] }).questions, [one]);
+  for (const questions of [[], [one, { question: 'B?', options: [] }], [{ question: 'A?', options: [{}] }], 'A?'])
+    assert.equal(ask({ kind: 'question', questions }).questions, null);
+});
+
+test('what waits for the turn is a list of words, empty where the Mac names none', () => {
+  assert.deepEqual(agentFrom({ next: ['go on', 1] }).next, ['go on']);
+  assert.deepEqual(agentFrom({}).next, []);
+});

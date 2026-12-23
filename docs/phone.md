@@ -61,8 +61,11 @@ Read the agents and their conversations, mark one read, answer Allow or Deny to 
 (the Mac checks its ID even when the next question has identical text), or This Session where the agent offers it,
 answer several chats asking the same at once (Allow All gives each chat its own answer, checked the same way), read
 the plans' limits, pick one of a question's answers where it
-lists them (by its label, while that question is still asked), type a reply, send a photo (the Mac saves it and types
-its path into the agent, as its own paste does; agents on this Mac only), or press Esc to stop one.
+lists them (by its label, while that question is still asked), answer a dialog of several questions all at once, type a
+reply, send photos with it (the Mac saves them and names them in the message, as its own chat does; agents on this Mac
+only), or press Esc to stop one.
+A reply to a working agent waits on the Mac until its turn ends, as in Kelp's own chat; the phone can send it at once or
+take it back. A slash command goes in at once, and so does a reply to an agent whose conversation Kelp can't read.
 Starting a new agent is off until Settings › Phone turns it on. The phone can then start the agents found on this Mac
 in the projects Kelp lists. Projects with a custom sidebar color use it on the phone in both light and dark mode.
 
@@ -128,7 +131,8 @@ tailnet can open it. The Mac has to be awake.
   `http://127.0.0.1:8000/Tests/Phone/conversation.html` to check live updates, scrolling, a question's answers and Copy
   with a sample chat, and `Tests/Phone/list.html` for This Session, Allow All, plans, Chats and the limits.
   `Tests/Phone/overview.html` checks the line to Agents Overview, its conversation and what finished while
-  you were away. `Tests/Phone/shared.html` checks the page of a shared chat,
+  you were away. `Tests/Phone/sending.html` checks a dialog of several questions and the replies that wait for the turn's
+  end. `Tests/Phone/shared.html` checks the page of a shared chat,
   `Tests/Phone/panel.html` an extension's panels.
 - `swift test --filter 'aPhone|thePhones|aBusyPhonePort|phoneStateChanges|onlyKelps|boxesNodeSealedOpen|aPushIs|noNumberCountsTwice|aSharedLink'`: boxes sealed by
   another implementation opened here, the replay rules, RFC 8291's Appendix A as the push vector, a phone pairing and
