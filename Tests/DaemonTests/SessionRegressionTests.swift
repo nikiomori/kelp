@@ -156,13 +156,13 @@ private func submitted(_ screen: String) -> String {
     _ = try await w.c.call(
         "session.create",
         .obj(["cwd": .string(w.root.path), "command": .string("/bin/bash -c " + ShellQuote.word(script))]))
-    #expect(try await waitFor(10) { FileManager.default.fileExists(atPath: pidFile) })
+    let written = try await waitForLine(in: pidFile, 10)
     #expect(
         try await waitFor(10) {
             (try await w.c.call("session.read", .obj(["id": .string(a.id)]))).string?.contains("up") == true
         })
     let job = try #require(
-        pid_t((try String(contentsOfFile: pidFile, encoding: .utf8)).trimmingCharacters(in: .whitespacesAndNewlines)))
+        pid_t(written.trimmingCharacters(in: .whitespacesAndNewlines)))
     defer {
         kill(job, SIGKILL)
         kill(a.pid, SIGKILL)

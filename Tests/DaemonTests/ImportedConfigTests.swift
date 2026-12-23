@@ -260,8 +260,7 @@ private func script(_ c: RepoConfig?, _ name: String) -> String? { c?.scripts.fi
     let second = try await c.call("worktree.create", .obj(["repoId": .string(repo.id), "branch": "second"]))
     #expect(second["setupSession"] != nil && second["setupNeedsTrust"] == nil)
     let marker = (second["path"]?.string ?? "") + "/SETUP_RAN"
-    #expect(try await waitFor(10) { FileManager.default.fileExists(atPath: marker) })
-    let line = (FileManager.default.contents(atPath: marker)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+    let line = try await waitForLine(in: marker, 10)
     let parts = line.trimmingCharacters(in: .whitespacesAndNewlines).split(
         separator: "|", omittingEmptySubsequences: false)
     let real =
