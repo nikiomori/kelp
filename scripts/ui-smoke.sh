@@ -84,10 +84,12 @@ fi
 echo "switch: slowest of 4 $slowest ms"
 # The rest side by side: none of them is timed, and one after another they took 45 s.
 #
-# A terminal running a command: its answer (42) isn't in the command's text, so finding it means the shell ran it.
+# A terminal running a command: its answer (42) isn't in the command's text, so a pane that shows it ran it. Read off the
+# app's own log ("PANE <id> <text>"): a "42" anywhere in the history files passed for it once, with a refusal in the pane.
 terminal() {
     scene terminal KELP_SNAPSHOT_OPEN='terminal:?cmd=expr%2040%20%2B%202' KELP_TYPE='{wait}{wait}'
-    if ! grep -rqs '42' "$home/history"; then
+    if ! grep -q '^PANE .* 42$' "$out/terminal.log"; then
+        grep '^PANE' "$out/terminal.log" || true
         echo "terminal: the command didn't run"
         exit 1
     fi
