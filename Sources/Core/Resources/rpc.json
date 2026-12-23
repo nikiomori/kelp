@@ -7515,10 +7515,28 @@
         ],
         "type" : "object"
       },
+      "TailscaleHold" : {
+        "description" : "What holds Tailscale's setup up, where Kelp knows it: the tailnet has HTTPS off, another site has the page's port, or Tailscale gave no answer in time.",
+        "enum" : [
+          "httpsOff",
+          "portTaken",
+          "noAnswer"
+        ],
+        "type" : "string"
+      },
       "TailscaleSteps" : {
-        "description" : "Tailscale's setup steps on this Mac, as Kelp last checked them: installed, signed in, and serving the page (which needs the tailnet's HTTPS certificates).",
+        "description" : "Tailscale's setup steps on this Mac, as Kelp last checked them: installed, signed in, and serving the page (which needs the tailnet's HTTPS certificates). `hold` is what the first step not done waits for, `approve` the page where Tailscale turns HTTPS on for this Mac's tailnet, and `phone` says a phone or tablet is in the tailnet too (nil while Kelp can't tell).",
         "properties" : {
+          "approve" : {
+            "type" : "string"
+          },
+          "hold" : {
+            "$ref" : "#/components/schemas/TailscaleHold"
+          },
           "installed" : {
+            "type" : "boolean"
+          },
+          "phone" : {
             "type" : "boolean"
           },
           "serving" : {
@@ -15250,6 +15268,21 @@
         "name" : "result",
         "schema" : {
           "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Asks Tailscale again now instead of at the next minute's check, and returns the bridge as that check left it.",
+      "name" : "phone.check",
+      "paramStructure" : "by-name",
+      "params" : [
+
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/PhoneState"
         }
       },
       "x-internal" : true

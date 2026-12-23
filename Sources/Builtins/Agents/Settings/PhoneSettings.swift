@@ -14,6 +14,11 @@ struct PhoneSettings: View {
     @State private var watched: Watched?
     /// The pairing code last shown, kept after it lapses so the page says it expired instead of dropping it.
     @State private var shown: PairingCode?
+    /// Whether the user went to do a setup step elsewhere, and whether Tailscale is being asked what came of it.
+    @State private var away = false
+    @State private var checking = false
+    /// What that asking found, until the daemon pushes it too: the step would show its old button again in between.
+    @State private var checked: PhoneState?
 
     /// A pairing link and when it lapses.
     struct PairingCode: Equatable {
@@ -37,7 +42,8 @@ struct PhoneSettings: View {
         return [seen, push].compactMap { $0 }.joined(separator: " · ")
     }
 
-    private var state: PhoneState? { app.latest(PhoneEvent.self)?.state }
+    private var pushed: PhoneState? { app.latest(PhoneEvent.self)?.state }
+    private var state: PhoneState? { checked ?? pushed }
 
     /// How the phone reaches this Mac. It is what `phone.via` says, or else the relay when a relay is named (the way
     /// Kelp 0.14 stored it).
@@ -81,9 +87,14 @@ struct PhoneSettings: View {
             watching.key = ""
             watched = watching
         }
+        .onChange(of: pushed) { checked = nil }
+        .onChange(of: state?.link, initial: true) {
+            shown = Self.code(shown, link: state?.link, until: state?.linkUntil)
+        }
         if !isOn, let error = state?.error { Text(error).foregroundStyle(Color.textRed) }
         if isOn {
             way
+            if via == "tailscale", let state, !PhoneSetup.isOver(state) { setup(state) }
             Section {
                 Toggle(
                     "Start agents from the phone",
@@ -99,17 +110,13 @@ struct PhoneSettings: View {
                 }
             }
         }
-        if isOn, let state {
+        if isOn, via != "tailscale", let state {
             TitledSection("Pair a Phone") {
-                reached(state)
-                if let code = Self.code(shown, link: state.link, until: state.linkUntil) {
-                    TimelineView(.explicit([code.until])) { _ in self.code(code, lapsed: Date() >= code.until) }
-                } else {
+                reached(state).font(.ui(TextSize.caption))
+                pairing(state)
+                if code(state) == nil {
                     Button("Show Pairing Code") { Task { await pair() } }.disabled(state.address == nil)
                 }
-            }
-            .onChange(of: state.link, initial: true) {
-                shown = Self.code(shown, link: state.link, until: state.linkUntil)
             }
         }
         if isOn, let state, state.via != nil {
@@ -143,20 +150,31 @@ struct PhoneSettings: View {
 
     private func pair() async { if await app.call(PhonePair()) != nil { app.watchAgain(.phone) } }
 
-    /// The picker for how the phone reaches this Mac: Tailscale, an address of the user's own, or Kelp's relay. Each
-    /// choice says what it needs.
+    private func code(_ state: PhoneState) -> PairingCode? {
+        Self.code(shown, link: state.link, until: state.linkUntil)
+    }
+
+    /// The open pairing code, if there is one.
+    @ViewBuilder private func pairing(_ state: PhoneState) -> some View {
+        if let code = code(state) {
+            TimelineView(.explicit([code.until])) { _ in self.code(code, lapsed: Date() >= code.until) }
+        }
+    }
+
+    /// How the phone reaches this Mac: Tailscale, an address of the user's own, or Kelp's relay. Once Tailscale's setup
+    /// is over, its line stands here with the way to pair another phone.
     @ViewBuilder private var way: some View {
         let port = UInt16(exactly: app.settings[SettingKeys.phonePort]) ?? 0
         Section {
-            Picker(
-                "How the phone reaches this Mac",
-                selection: Binding(get: { via }, set: { app.settings.set(SettingKeys.phoneVia, $0) })
-            ) {
-                Text("Tailscale").tag("tailscale")
-                Text("Your Own Address").tag("address")
-                Text("Kelp’s Relay").tag("relay")
+            PhoneWayPicker(way: Binding(get: { via }, set: { app.settings.set(SettingKeys.phoneVia, $0) }))
+            if via == "tailscale", let state, PhoneSetup.isOver(state) {
+                HStack(spacing: Metrics.gap) {
+                    reached(state)
+                    Spacer(minLength: Metrics.gap)
+                    if code(state) == nil { Button("Pair a Phone…") { Task { await pair() } } }
+                }
+                pairing(state)
             }
-            if via == "tailscale", let steps = state?.tailscale { tailscale(steps) }
             if via == "address" {
                 SettingField(
                     "Address",
@@ -167,12 +185,7 @@ struct PhoneSettings: View {
             }
         } footer: {
             switch via {
-            case "tailscale":
-                Text(
-                    """
-                    The phone needs access to this Mac on port 8443 under your Tailscale access rules. \
-                    Scan a pairing code to use Kelp.
-                    """)
+            case "tailscale": EmptyView()
             case "address" where port != 0:
                 Text(
                     """
@@ -190,34 +203,51 @@ struct PhoneSettings: View {
         }
     }
 
-    /// Tailscale's three steps, each ticked once Kelp sees it done, with a link or hint for the first step that isn't.
-    @ViewBuilder private func tailscale(_ steps: TailscaleSteps) -> some View {
-        step(String(localized: "Tailscale is installed"), done: steps.installed) {
-            link(String(localized: "Download Tailscale"), TailscaleSteps.download)
+    /// Tailscale's setup, step by step. Coming back to Kelp asks Tailscale again.
+    private func setup(_ state: PhoneState) -> some View {
+        TitledSection("Set Up") {
+            let steps = PhoneSetup(state, checking: checking).steps
+            ForEach(steps.indices, id: \.self) { index in
+                PhoneStepRow(step: steps[index], offers: steps[index].action != .pair || code(state) == nil, act: act)
+            }
+            pairing(state)
         }
-        step(String(localized: "Signed in to Tailscale"), done: steps.signedIn, next: steps.installed) {
-            Text("Open Tailscale and sign in").foregroundStyle(.secondary)
-        }
-        step(String(localized: "Tailscale serves this Mac over HTTPS"), done: steps.serving, next: steps.signedIn) {
-            link(String(localized: "HTTPS settings"), TailscaleSteps.certificates)
-        }
-    }
-
-    /// `next` is true when the steps before this one are done, so this is the step to do now.
-    private func step(_ title: String, done: Bool, next: Bool = true, @ViewBuilder todo: () -> some View)
-        -> some View
-    {
-        HStack(spacing: Metrics.gap) {
-            Image(systemName: done ? "checkmark.circle.fill" : "circle").font(.symbol())
-                .foregroundStyle(.secondary)   // done is the filled mark: the shape says it, not a colour
-            Text(title).foregroundStyle(done || next ? .primary : .secondary)
-            Spacer(minLength: Metrics.gap)
-            if !done, next { todo().font(.ui(TextSize.caption)) }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await check(showing: away) }
         }
     }
 
-    private func link(_ title: String, _ address: String) -> some View {
-        URL(string: address).map { Link(title, destination: $0).buttonStyle(.kelpLink) }
+    private func act(_ action: PhoneSetup.Action) {
+        switch action {
+        case .download: open(TailscaleSteps.download)
+        case .approve(let page): open(page)
+        case .openTailscale:
+            // The one from Tailscale's site, then the App Store's.
+            let app = ["io.tailscale.ipn.macsys", "io.tailscale.ipn.macos"].lazy
+                .compactMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }.first
+            guard let app else { return open(TailscaleSteps.download) }
+            away = true
+            NSWorkspace.shared.openApplication(at: app, configuration: .init()) { _, _ in }
+        case .check: Task { await check(showing: true) }
+        case .pair: Task { await pair() }
+        }
+    }
+
+    private func open(_ page: String) {
+        guard let url = URL(string: page) else { return }
+        away = true
+        PreviewLinks.openOutside(url)
+    }
+
+    /// Has Tailscale asked again now. `showing` puts the wait on the step, for a user who did something about it.
+    private func check(showing: Bool) async {
+        guard !checking else { return }
+        away = false
+        checking = showing
+        // As long as the daemon may take: Tailscale's own answer comes within 15 s, and one that waits for HTTPS too.
+        checked = await app.quiet(PhoneCheck(), timeout: 90)
+        checking = false
+        app.watchAgain(.phone)
     }
 
     private func reached(_ state: PhoneState) -> some View {
@@ -237,7 +267,6 @@ struct PhoneSettings: View {
                 Text("Connecting to \(host)…").foregroundStyle(.secondary)
             }
         }
-        .font(.ui(TextSize.caption))
     }
 
     /// The code and its link. A lapsed one fades and says so, with only New Code.

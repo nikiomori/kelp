@@ -15,8 +15,9 @@ outside the Mac reaches that port by itself; one of these brings the phone there
 
 - **Tailscale.** Kelp has Tailscale serve the port at your Mac's name in your tailnet
   (`https://<mac>.<tailnet>.ts.net:8443`). Your tailnet's access rules must allow the phone to reach the Mac on port 8443.
-  The tailnet needs HTTPS certificates enabled. Settings shows Ready once Kelp owns its local port and Tailscale
-  serves the page. Pair the browser separately to give it access to the agents.
+  Settings walks through it a step at a time: Tailscale on this Mac, signed in, HTTPS turned on for the tailnet (its
+  button opens Tailscale's page for that), Tailscale on the phone, then the pairing code. Each step ticks itself once
+  Tailscale reports it done, and a problem shows on its own step. With a phone paired the steps fold into one Ready line.
 - **Your own address.** A tunnel or a proxy of yours (Tailscale Funnel, Cloudflare Tunnel, nginx) that shows the port
   at an HTTPS address; you give Kelp that address. It has to stay the same: a phone keeps its pairing for the address
   it paired at.
