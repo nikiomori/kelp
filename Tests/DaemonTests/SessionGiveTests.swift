@@ -96,6 +96,9 @@ import Testing
     let chat = Session(cwd: tmp().path, command: "cat")
     try d.store.save(chat)
     let reader = try await c.call(SessionCreate(cwd: tmp().path, command: "cat"))
+    // Its saves are slow: what it was given is still on its way to the store when it's restarted.
+    let live = try #require(d.sessions.existing(reader.id))
+    live.inOrder { _ = DispatchSemaphore(value: 0).wait(timeout: .now() + 1) }
     _ = try await c.call(SessionGive(id: chat.id, to: reader.id))
     let again = try await c.call(SessionRestart(id: reader.id))
     #expect(again.id != reader.id && again.given == [chat.id])

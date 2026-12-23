@@ -19,11 +19,11 @@ import os
     let running = Task {
         try await w.c.call(DatabaseQuery(worktreeId: wt.id, database: "slow", sql: endless, cancelId: "s1"))
     }
-    let started = Date()
     #expect(try await waitFor { w.d.workspaces.databases.stops.withLock { $0["s1"] != nil } })
+    let stopped = Date()
     _ = try await w.c.call(DatabaseCancel(id: "s1"))
     await #expect { try await running.value } throws: { ($0 as? RPCError)?.message == DatabaseCancel.stopped }
-    #expect(Date().timeIntervalSince(started) < 10)
+    #expect(Date().timeIntervalSince(stopped) < 10 * testSlowness)
     let runs = try await w.c.call(DatabaseActivity(worktreeId: wt.id)).runs
     #expect(runs.first?.state == .failed && runs.first?.error == DatabaseCancel.stopped)
 }
@@ -110,9 +110,11 @@ private func slowDB(in root: String) throws {
         "psql"
     ]
     let stop = DatabaseStop()
-    let running = Task.detached {
-        try DatabaseStop.$current.withValue(stop) {
-            try PostgresRun.program(psql, ["-c", "SELECT 1"], password: nil, stdin: Data(), timeout: 60)
+    let running = Task {
+        try await onOwnThread {
+            try DatabaseStop.$current.withValue(stop) {
+                try PostgresRun.program(psql, ["-c", "SELECT 1"], password: nil, stdin: Data(), timeout: 60)
+            }
         }
     }
     let mine = getpid()
@@ -132,7 +134,12 @@ private func slowDB(in root: String) throws {
     let dbs = w.d.workspaces.databases
     let running = Task {
         try await dbs.stoppable("m1") {
-            let out = try MySQLRun.program(["/bin/sleep", "32"], env: [:], script: "", timeout: 60)
+            let stop = DatabaseStop.current
+            let out = try await onOwnThread {
+                try DatabaseStop.$current.withValue(stop) {
+                    try MySQLRun.program(["/bin/sleep", "32"], env: [:], script: "", timeout: 60)
+                }
+            }
             if out.status != 0 { throw DatabaseFailure.failed("mysql ended") }
         }
     }

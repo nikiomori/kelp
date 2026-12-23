@@ -15,16 +15,19 @@ import Testing
     let s: Session = try await w.c.call(
         "session.create", .obj(["worktreeId": .string(wt.id), "agent": "claude-like"]), as: Session.self)
     let live = try #require(w.d.sessions.existing(s.id))
+    // Told by hooks from the start, as an agent does: the look at its screen took the typed prompt for a turn, and ended
+    // one that was slow to write its file.
+    live.hook(.done)
     func turn(_ prompt: String, writes file: String) async throws {
         _ = try await w.c.call(SessionSend(id: s.id, text: prompt, enter: true))   // typed once the program is ready
         #expect(
             try await waitFor(5) {
                 try await w.c.call("session.read", .obj(["id": .string(s.id)])).string?.contains(prompt) == true
             })
-        live.noteTurn(.working)
+        live.hook(.working)
         #expect(try await waitFor(5) { try await w.c.call(SessionTurns(id: s.id)).first?.prompt == prompt })
         try "\(prompt)\n".write(toFile: wt.path + "/" + file, atomically: true, encoding: .utf8)
-        live.noteTurn(.idle)
+        live.hook(.done)
     }
     try await turn("write the first file", writes: "one.txt")
     try await turn("now the second one", writes: "two.txt")

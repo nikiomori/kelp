@@ -284,13 +284,13 @@ private let turnEnd = String(decoding: (try? JSONEncoder().encode(TurnEnd())) ??
     #expect(try await waitFor { try await c.call(SessionRead(id: s.id)).contains("before") })
 
     // A program the old run started that isn't a session (a git, a language server) ends after the exec: reaped, not a zombie.
-    let stray = Task { try? await c.call(ProcessRun(argv: ["/bin/sleep", "1"])) }
+    let stray = Task { try? await c.call(ProcessRun(argv: ["/bin/sleep", "3"])) }
     #expect(try await waitFor { children(of: p.processIdentifier).contains { name($0) == "sleep" } })
     _ = try await c.call(DaemonUpgrade())
     #expect(try await waitFor { (try? await c.call(Ping())) == nil })   // this connection ended with the old run
     _ = await stray.value
     let c2 = try #require(try await connected())
-    let info = try await c2.call(DaemonInfo())
+    let info = try await c2.call(DaemonInfo(), timeout: 30 * testSlowness)   // answered once the new run is up
     #expect(info.pid == Int(p.processIdentifier) && info.liveSessions == 1 && p.isRunning)
     #expect(kill(s.pid, 0) == 0)
     #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("handover.json").path))

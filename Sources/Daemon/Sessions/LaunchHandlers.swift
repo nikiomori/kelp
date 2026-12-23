@@ -101,6 +101,7 @@ extension SessionRestart: Handled {
             if let ls = sessions.existing(id) {
                 owed = ls.takeOwed()   // from here on it may be gone from `live` at any moment
                 Sessions.waitGone(ls.pty.terminate())
+                ls.waitInOrder()   // its last changes are saved: a rename or a chat it was given just before
             } else {
                 try sessions.store.update(Session.self, id) { if $0.status == .paused { $0.status = .exited } }
             }
