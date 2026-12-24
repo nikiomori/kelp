@@ -78,6 +78,9 @@ public struct Routine: Codable, Sendable, Equatable, Identifiable {
             /// The agent waits for an answer (a permission, a question), and `summary` is what it asks.
             case asked
             case done, failed
+            /// The agent found nothing new to tell, so nobody is told of the run and its chat closes by itself.
+            /// `summary` is what it looked at.
+            case quiet
             /// The run was due while the Mac slept or Kelp wasn't running, and the routine skips such runs.
             case missed
         }

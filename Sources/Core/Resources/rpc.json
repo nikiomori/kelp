@@ -5726,6 +5726,7 @@
           "asked",
           "done",
           "failed",
+          "quiet",
           "missed"
         ],
         "type" : "string"

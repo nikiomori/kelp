@@ -154,6 +154,7 @@ struct RunResult: View {
             case .asked: String(localized: "Needs you")
             case .done: String(localized: "Done")
             case .failed: String(localized: "Failed")
+            case .quiet: String(localized: "Nothing new")
             case .missed: String(localized: "Missed")
             }
         let when = run.due.formatted(.dateTime.weekday(.abbreviated).hour().minute())

@@ -155,7 +155,7 @@ extension OneAtATime {
 }
 
 /// A run of the sync gets a banner when it asks or failed, as any agent does, and none when it's done: Kelp puts it
-/// away. Its chat opens where you are, and the list stays on the profile it shows; another group's chat goes there.
+/// away. A chat read as it finished (a routine's quiet run) gets none either. Its chat opens where you are, and the list stays on the profile it shows; another group's chat goes there.
 @MainActor @Test func theSyncsChatsComeToYou() {
     let bare = BareApp(), app = bare.app
     app.worktrees += [
@@ -165,12 +165,15 @@ extension OneAtATime {
     var sync = Routine.artifactSync(repoId: bare.project.id)
     sync.worktreeId = "sync"
     app.latest(RoutinesEvent.self).byKey[""] = RoutinesEvent(routines: [sync], runs: [])
-    func chat(_ id: String, _ group: String, _ status: AgentStatus) -> Session {
-        Session(id: id, worktreeId: group, cwd: bare.repo, command: "claude", agent: "claude", status: status)
+    func chat(_ id: String, _ group: String, _ status: AgentStatus, read: Bool = false) -> Session {
+        Session(
+            id: id, worktreeId: group, cwd: bare.repo, command: "claude", agent: "claude", status: status,
+            unread: !read)
     }
     let rows: [(Session, Bool)] = [
         (chat("done", "sync", .done), false), (chat("asks", "sync", .waiting), true),
-        (chat("failed", "sync", .error), true), (chat("mine", "other", .done), true)
+        (chat("failed", "sync", .error), true), (chat("mine", "other", .done), true),
+        (chat("quiet", "other", .done, read: true), false)
     ]
     for (session, banner) in rows {
         let old = chat(session.id, session.worktreeId ?? "", .working)
