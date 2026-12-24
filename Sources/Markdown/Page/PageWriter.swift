@@ -35,7 +35,7 @@ public struct PageWriter {
     }
 
     /// Where a paragraph's words are.
-    func words(_ rows: ClosedRange<Int>) -> NSRange {
+    public func words(_ rows: ClosedRange<Int>) -> NSRange {
         NSUnionRange(map.rows[rows.lowerBound].text, map.rows[rows.upperBound].text)
     }
 

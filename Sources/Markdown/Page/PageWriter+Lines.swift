@@ -171,7 +171,7 @@ extension PageWriter {
     }
 
     /// The number an item gets when it moves to the list `depth` deep: the next one there, or the first.
-    private func number(_ index: Int, in depth: Int) -> Int {
+    func number(_ index: Int, in depth: Int) -> Int {
         guard let above = map.rows[..<index].lastIndex(where: { $0.depth <= depth }), map.rows[above].depth == depth,
             let number = lead(above).firstMatch(of: /(\d+)[.)][ \t]/)?.output.1
         else { return 1 }
@@ -179,13 +179,13 @@ extension PageWriter {
     }
 
     /// The column an item's mark is in, its quotes' marks aside.
-    private func column(_ index: Int) -> Int {
+    func column(_ index: Int) -> Int {
         let lead = lead(index), from = quotes(lead)
         return lead.dropFirst(from).prefix { $0 == " " || $0 == "\t" }.count
     }
     private func quotes(_ lead: String) -> Int { (lead.prefixMatch(of: /(?: {0,3}> ?)+/)?.output.count) ?? 0 }
 
-    private func shifted(_ line: String, _ by: Int) -> (String, Int) {
+    func shifted(_ line: String, _ by: Int) -> (String, Int) {
         let from = quotes(line), rest = line.dropFirst(from)
         guard rest.contains(where: { !$0.isWhitespace }) else { return (line, 0) }
         if by > 0 { return ("\(line.prefix(from))\(String(repeating: " ", count: by))\(rest)", by) }
