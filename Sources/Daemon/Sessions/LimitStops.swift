@@ -31,7 +31,7 @@ extension LiveSession {
         else { return }
         state.record.continueAt = nil
         state.trail.add("typed continue")
-        type("continue", enter: true, paste: false, &state)
+        type("continue", enter: true, paste: false, from: .goOn, &state)
         emit(state.record)
     }
 
