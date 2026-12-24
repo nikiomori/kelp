@@ -188,6 +188,12 @@ final class PlaceSidebar: NSView {
         needsLayout = true
     }
 
+    /// A click beside the tabs ends the picking of several.
+    override func mouseDown(with event: NSEvent) {
+        place.picked = []
+        super.mouseDown(with: event)
+    }
+
     /// Lays the command bar over the whole place, or a link's page over the one in front.
     func cover(with view: NSView) {
         addSubview(view)

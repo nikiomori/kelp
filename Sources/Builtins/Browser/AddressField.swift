@@ -22,10 +22,27 @@ final class AddressField: NSTextField {
         if let whole = whole?() { stringValue = whole }
         return super.becomeFirstResponder()
     }
+    /// Where it is held while it isn't edited.
+    private var pressed: NSEvent?
     /// The first click chooses the whole address, as in other browsers.
     override func mouseDown(with event: NSEvent) {
         guard whole != nil, currentEditor() == nil else { return super.mouseDown(with: event) }
+        pressed = event
+    }
+    override func mouseUp(with event: NSEvent) {
+        guard pressed != nil else { return super.mouseUp(with: event) }
+        pressed = nil
         selectText(nil)
+    }
+    /// At the top of a window it is most of what the window can be held by, so a drag on it moves the window.
+    override func mouseDragged(with event: NSEvent) {
+        guard let from = pressed, let window else { return super.mouseDragged(with: event) }
+        let now = event.locationInWindow, start = from.locationInWindow
+        guard hypot(now.x - start.x, now.y - start.y) >= Metrics.gapTight,
+            start.y > window.frame.height - Metrics.titleBar - Metrics.gapWide   // the page's card has it so far down
+        else { return }
+        pressed = nil
+        window.performDrag(with: from)
     }
 
     /// Puts `view` at the field's trailing end.

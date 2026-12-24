@@ -131,7 +131,7 @@ extension OneAtATime {
         await mine.use(folder)
         #expect(mine.pages.map(\.address).contains("https://tide.example/table"))
         #expect(
-            here.place.commandRows("tide").contains {
+            here.place.commandRows("tide.example table").contains {   // no page of another run's has these words
                 if case .visited("https://tide.example/table", _) = $0 { true } else { false }
             })
 

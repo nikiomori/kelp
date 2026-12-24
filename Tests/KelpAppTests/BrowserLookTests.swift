@@ -20,6 +20,7 @@ import WebKit
     /// The page is served, as only a site has a look that is kept.
     init(_ body: String, head: String = "") async throws {
         rig = try AskRig()
+        SiteLooks.of(rig.app).kept = [:]   // kept across runs, as all of UserDefaults
         server = try await served(
             "<!doctype html><html><head>\(head)</head><body style='margin:0'>\(body)</body></html>")
         rig.window.setContentSize(NSSize(width: 1000, height: 700))
