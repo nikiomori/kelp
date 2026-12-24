@@ -197,8 +197,10 @@ func aPagePastTheLimitOpensAgainInANewProcess(uri: String) async throws {
     #expect(tab.tooBig == "1.6 GB")
     #expect(try await waitFor { tab.growth.words == ["1.6 GB"] })
     let inBrowser = BrowserTab(uri: uri, app: app, home: BrowserPlace(app))   // a large site is no fault there
-    (inBrowser.onScreen, inBrowser.readings.memory) = (true, tab.readings.memory)
-    #expect(inBrowser.tooBig == nil)
+    inBrowser.web.loadFileURL(file, allowingReadAccessTo: folder)
+    #expect(try await waitFor { inBrowser.page.title == "Shop" && !inBrowser.web.isLoading })
+    (inBrowser.onScreen, inBrowser.readings.memory) = (true, 1_640 * 1_048_576)
+    #expect(inBrowser.weight == "1.6 GB" && inBrowser.tooBig == nil)
     app.settings.apply([SettingKeys.bigPage.key: 2])
     #expect(tab.tooBig == nil)
     #expect(try await waitFor { tab.growth.words.isEmpty })
