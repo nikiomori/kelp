@@ -358,6 +358,6 @@ extension Methods {
         GitHubStatus.self, GitLabStatus.self, GitHubIssues.self, GitHubChecks.self, GitHubFailedLog.self,
         GitHubReviewComments.self, GitHubProjects.self, GitHubProjectItems.self, GitAuthorAvatar.self, GitHubPRs.self,
         GitHubPRView.self, GitHubIssueView.self,
-        GitHubPRCreate.self, GitHubPRMerge.self, BitbucketSetCredentials.self, BitbucketStatus.self
+        GitHubPRCreate.self, GitHubPRMerge.self, GitHubPRRerun.self, BitbucketSetCredentials.self, BitbucketStatus.self
     ]
 }

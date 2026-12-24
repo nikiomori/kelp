@@ -212,6 +212,7 @@ let usage = """
       github follow <session> [--stop]     see its branch's pull request through: Kelp gives the chat what fails and
                                            asks the user to merge once it's green
       github pr-merge [pr] [--worktree id] [--method squash|merge|rebase]
+      github pr-rerun [pr] [--worktree id]   run its failed checks again
       linear login <key> | tasks | start <ENG-123> [--agent a] [--send]
                                            issue / start: the brief is typed into the new agent, not sent (--send sends it)
       open <path[:line]|url> [--split right|down] [--focus]   open a tab in the app (relative paths are fine);

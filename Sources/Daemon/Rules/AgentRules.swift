@@ -260,7 +260,12 @@ struct FenceCheck {
                 "An agent makes workspaces only in the project it works in: make it there, or ask the user to "
                     + "make one in the other project.")
         }
-        if let ending = method.fence.ends,
+        // It works wherever it starts an agent, so this keeps a workspace of the user's from going with that agent.
+        if overview != nil, let remove = method as? WorktreeRemove, try !store.made(remove.id, by: own) {
+            throw RPCError.refused(
+                "Agents Overview removes only a workspace it made: ask to put it away, `kelp worktree archive`.")
+        }
+        if let ending = method.fence.ends, overview == nil || !OverviewRules.asks.contains(name),
             try store.ending(ending).contains(where: { session in
                 try (typed || session != own) && !reaches(session)
             })
@@ -331,6 +336,11 @@ extension Store {
     /// carry instead (`Session.origin`).
     func started(_ id: String, by own: String, mark: String?) throws -> Bool {
         try lineage(id).contains { mark == nil ? $0.id == own : $0.origin == mark }
+    }
+
+    /// Whether the session `own` made the workspace itself (`kelp worktree create`).
+    func made(_ workspace: String, by own: String) throws -> Bool {
+        Caller.session(of: try worktree(workspace)?.madeBy) == own
     }
 
     /// Whether the user gave the chat `id` to `reader` to read (`session.give`), and it isn't closed.

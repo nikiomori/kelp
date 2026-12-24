@@ -99,7 +99,7 @@ extension Main {
                     try await client.call(
                         GitHubPRCreate(worktreeId: wid, title: flag("--title"), draft: has("--draft") ? true : nil)
                     ).url))
-        case ("github", "pr-merge"):
+        case ("github", "pr-merge"), ("github", "pr-rerun"):
             var wid = flag("--worktree")
             if let ref = wid {
                 wid = try await workspace(client, ref)
@@ -107,6 +107,10 @@ extension Main {
                 wid = try await currentWorktreeID(client)
             }
             let pr = args.first.flatMap { Int($0.trimmingCharacters(in: ["#"])) }
+            if sub == "pr-rerun" {
+                show(try .from(try await client.call(GitHubPRRerun(worktreeId: wid ?? "", pr: pr))))
+                return
+            }
             let merge = GitHubPRMerge(worktreeId: wid ?? "", pr: pr, method: flag("--method") ?? "squash")
             show(try .from(try await client.call(merge)))
         case ("github", "follow"):

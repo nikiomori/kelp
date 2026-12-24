@@ -405,7 +405,7 @@ private let fakeGlab: String = {
     _ = try r.d.settings.set(SettingKeys.overviewTalk.key, .string("everywhere"))
     _ = try r.d.settings.set(SettingKeys.overviewAgent.key, .string("fake"))
     let wt = try await firstWorkspace(r), chat = try await r.c.call(OverviewSend(text: "merge order emails"))
-    let asking = MergeAsking(r.d.forges, r.d.sessions.asks)
+    let asking = ForgeAsking(r.d.forges, r.d.sessions.asks)
     func merge(_ number: Int) -> Task<Done, any Error> {
         Task {
             try await Sessions.$asker.withValue(chat.id) {
@@ -433,6 +433,106 @@ private let fakeGlab: String = {
     try #require(try await r.c.call(SessionChoose(id: chat.id, answer: "allow", question: question)))
     _ = try await allowed.value
     #expect(calls(r).filter { $0.hasPrefix("pr merge") } == ["pr merge 8 --squash --match-head-commit abc"])
+}
+
+/// Failed checks run again for Overview only once the user allows it, told which; their own call isn't asked about.
+@Test func overviewRunsFailedChecksAgainWhenTheUserAllowsIt() async throws {
+    _ = fakeGh
+    let fake = AgentManifest(id: "fake", name: "Fake", command: "/bin/zsh", args: ["-c", "cat"])
+    let r = try await world(agents: [fake])
+    defer { r.d.stop() }
+    _ = try r.d.settings.set(SettingKeys.overviewTalk.key, .string("everywhere"))
+    _ = try r.d.settings.set(SettingKeys.overviewAgent.key, .string("fake"))
+    let wt = try await firstWorkspace(r), chat = try await r.c.call(OverviewSend(text: "run the tests again"))
+    let asking = ForgeAsking(r.d.forges, r.d.sessions.asks)
+    func asked(_ answer: String) async throws -> Task<Done, any Error> {
+        let call = Task {
+            try await Sessions.$asker.withValue(chat.id) {
+                try await GitHubPRRerun(worktreeId: wt.id, pr: 8).handle(asking, conn: -1)
+            }
+        }
+        let question = "Allow re-running the failed checks of \(r.repo.name) #8 Order emails · test?"
+        try #require(try await waitFor(10) { try r.d.store.session(chat.id)?.summary == question })
+        try #require(try await r.c.call(SessionChoose(id: chat.id, answer: answer, question: question)))
+        try #require(try await waitFor(10) { try r.d.store.session(chat.id)?.asksPermission == false })
+        return call
+    }
+    let denied = try await asked("deny")
+    await #expect(throws: RPCError.self) { try await denied.value }
+    #expect(!calls(r).contains { $0.hasPrefix("run rerun") })
+    r.d.sessions.permissions.endKelpQuestions(chat.id)
+    _ = try await asked("allow").value
+    _ = try await r.c.call(GitHubPRRerun(worktreeId: wt.id, pr: 8))
+    #expect(calls(r).filter { $0.hasPrefix("run rerun") } == ["run rerun 99 --failed", "run rerun 99 --failed"])
+}
+
+/// What can run again: failed or cancelled on GitHub Actions, once their run is over.
+@Test(
+    arguments: [
+        ([("a", "pass", 1)], nil, "no failed checks"), ([], nil, "no failed checks"),
+        ([("a", "fail", nil)], nil, "run on GitHub Actions"),
+        ([("a", "fail", 1), ("b", "pending", 1)], nil, "still running"),
+        ([("a", "fail", 1), ("b", "pending", 2), ("c", "cancel", 3), ("d", "fail", nil)], ["a", "c"], "")
+    ] as [([(String, String, Int?)], [String]?, String)])
+func whichChecksRunAgain(checks: [(String, String, Int?)], again: [String]?, why: String) throws {
+    let all = try checks.map { name, bucket, run in
+        let id = run.map { ",\"runId\":\($0)" } ?? ""
+        let json = """
+            {"name":"\(name)","bucket":"\(bucket)","state":"","workflow":"CI","link":""\(id)}
+            """
+        return try JSONDecoder().decode(GitHub.Check.self, from: Data(json.utf8))
+    }
+    if let again {
+        #expect(try GitHubPRRerun.failed(all, of: 8).map(\.name) == again)
+    } else {
+        #expect { _ = try GitHubPRRerun.failed(all, of: 8) } throws: { "\($0)".contains(why) }
+    }
+}
+
+/// A squash leaves the branch's commits out of the base: its merged pull request says they landed, while the branch is
+/// where it was merged.
+@Test func aSquashedBranchCanBeArchived() async throws {
+    _ = fakeGh
+    let fake = AgentManifest(id: "fake", name: "Fake", command: "/bin/zsh", args: ["-c", "cat"])
+    let r = try await world(agents: [fake])
+    defer { r.d.stop() }
+    _ = try r.d.settings.set(SettingKeys.overviewTalk.key, .string("everywhere"))
+    _ = try r.d.settings.set(SettingKeys.overviewAgent.key, .string("fake"))
+    let chat = try await r.c.call(OverviewSend(text: "tidy up"))
+    let mail = try await r.c.call(WorktreeCreate(repoId: r.repo.id, branch: "mail", setup: false)).worktree
+    func git(_ args: String...) throws -> String { try Git.line(args, cwd: mail.path, remotes: .none) }
+    try "/.gh-says\n".write(toFile: r.repo.path + "/.git/info/exclude", atomically: true, encoding: .utf8)
+    let says = URL(fileURLWithPath: mail.path).appendingPathComponent(".gh-says")
+    try FileManager.default.createDirectory(at: says, withIntermediateDirectories: true)
+    func github(_ state: String, _ head: String) throws {
+        try """
+        [{"author":{"login":"ada"},"headRefName":"mail","headRefOid":"\(head)","isDraft":false,"number":31,
+        "state":"\(state)","title":"Order emails","url":"https://github.com/o/r/pull/31","statusCheckRollup":[]}]
+        """.write(to: says.appendingPathComponent("pr-list"), atomically: true, encoding: .utf8)
+    }
+    try "mail\n".write(toFile: mail.path + "/mail.txt", atomically: true, encoding: .utf8)
+    _ = try git("add", "mail.txt")
+    _ = try git("commit", "-qm", "Mail")
+    let tip = try git("rev-parse", "HEAD")
+    let asking = ArchiveAsking(
+        ForgeWork(forges: r.d.forges, workspaces: r.d.workspaces, offloads: r.d.offloads), r.d.sessions.asks)
+    func archive() -> Task<Done, any Error> {
+        Task {
+            try await Sessions.$asker.withValue(chat.id) {
+                try await WorktreeArchive(id: mail.id).handle(asking, conn: -1)
+            }
+        }
+    }
+    for (state, head) in [("OPEN", tip), ("MERGED", "0123abc")] {
+        try github(state, head)
+        await #expect { _ = try await archive().value } throws: { "\($0)".contains("merged into main") }
+    }
+    try github("MERGED", tip)
+    let allowed = archive()
+    try #require(try await waitFor(10) { try r.d.store.session(chat.id)?.asksPermission == true })
+    try #require(try await r.c.call(SessionChoose(id: chat.id, answer: "allow")))
+    _ = try await allowed.value
+    #expect(try r.d.store.worktree(mail.id)?.archived == true)
 }
 
 /// Follows a chat's pull request to its merge: the chat gets the failed check's log once, a second chat can't follow the
