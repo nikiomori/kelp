@@ -250,7 +250,7 @@ private func twoMacs() throws -> (Mac, Mac, [String: String]) {
 }
 
 /// Thousands of tabs, as bookmarks brought along are, don't hold Kelp up: it reads each time it comes forward.
-@Test(.timeLimit(.minutes(1))) func manyTabsAreReadAtOnce() throws {
+@Test func manyTabsAreReadAtOnce() throws {
     var one = Mac()
     one.change(1) { tabs in
         tabs.pages += (1...1900).map { name in

@@ -125,7 +125,7 @@ extension PlaceSpaces.Space {
         (one.map { "\($0)" } ?? "") > (other.map { "\($0)" } ?? "")
     }
 
-    /// Has it here as it is there. One that was closed here is back with what it had: where it went, the note beside it.
+    /// Has it here as it is there. One that was closed here is back with what it had: where it went on, a note beside.
     private mutating func set(
         _ id: String, _ item: Kept?, _ isOpen: Bool = false, _ closed: PlaceTabs.Page? = nil, title: String = ""
     ) {
