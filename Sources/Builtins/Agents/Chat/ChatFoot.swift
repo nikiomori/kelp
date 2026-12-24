@@ -194,7 +194,7 @@ struct ChatField: NSViewRepresentable {
             guard let prompt, let list, let pick = list.pick else { return }
             let alone = pick.range.length == (prompt.value as NSString).length
             prompt.replace(pick.range, with: row.insert)
-            list.close()
+            list.took(row)
             if run, row.runs, alone { send() }
         }
     }
@@ -234,9 +234,9 @@ struct ChatField: NSViewRepresentable {
             guard !here else { return }
             Task {
                 // Not taken: the banner says why, and the words are back to send again.
-                if await !model.send(draft.message(to: model.session?.agent), words: words, now: now),
-                    model.draft.isEmpty
-                {
+                var taken = false
+                if let text = await model.written(draft) { taken = await model.send(text, words: words, now: now) }
+                if !taken, model.draft.isEmpty {
                     prompt?.value = draft.text
                     model.draft = draft
                 }
