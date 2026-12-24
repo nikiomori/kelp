@@ -5,8 +5,8 @@ import EditorKit
 import KelpKit
 import Markdown
 
-/// What writing Markdown has from the app, in a file's tab (`MarkdownTab`) and in a field on another page (`FileField`):
-/// its commands (bold, lists, a table, a heading, a link), and the bar over a selection that has some of them.
+/// What writing Markdown has from the app, in a file's tab (`MarkdownTab`) and in a field on another page
+/// (`FileField`): its commands (bold, lists, a table, a heading, a link), and the bar over a selection that has some of them.
 /// `PageTools+Page` adds what a page needs: its pictures and its links.
 @MainActor
 final class PageTools: NSObject {

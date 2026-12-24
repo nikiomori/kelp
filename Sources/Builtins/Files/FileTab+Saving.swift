@@ -15,11 +15,11 @@ extension FileTab {
         autosaving.cancel()
         _ = await saving?.value   // a save on its way finishes first, so the check sees what it wrote
         await taking?.value
-        guard let editor, isEdited else { return true }
+        guard let text, isEdited else { return true }
         // Keep the version this check is made against, because the write may replace only that version on disk,
         // whatever is read meanwhile.
-        let action = FileSync.save(buffer: editor.text, saved: lastSaved, disk: disk), checked = known?.stamp
-        let settled = MergeConflict.unsettled(in: editor.text) == 0
+        let action = FileSync.save(buffer: text, saved: lastSaved, disk: disk), checked = known?.stamp
+        let settled = MergeConflict.unsettled(in: text) == 0
         if autosave, settled, action == .write, await writeAndClose(over: checked) { return true }
         let alert = NSAlert()
         alert.messageText = String(localized: "Do you want to save the changes you made to “\(title)”?")
@@ -79,8 +79,8 @@ extension FileTab {
         guard editor != nil else { return true }
         await tidy()
         return await serially { [self] in
-            guard let editor else { return true }
-            switch FileSync.save(buffer: editor.text, saved: lastSaved, disk: disk) {
+            guard let text else { return true }
+            switch FileSync.save(buffer: text, saved: lastSaved, disk: disk) {
             case .write:
                 if await write() { return true }
                 return gone ? await askToWriteBack() : false
@@ -96,10 +96,10 @@ extension FileTab {
     /// Tidies the text before a save the user asks for: trailing spaces, the final newline, and Format on Save.
     /// Autosave skips this, because it would move the line being typed.
     func tidy() async {
-        guard let editor, MergeConflict.unsettled(in: editor.text) == 0 else { return }   // it isn't saved yet
+        guard !isField, let text, MergeConflict.unsettled(in: text) == 0 else { return }   // it isn't saved yet
         rules?.cleanUpForSave()
         // A remote file isn't formatted, because its formatter would run on this Mac, not on the host (`format`).
-        if app.settings[SettingKeys.formatOnSave, language: editor.languageId], language?.format != nil, !remote {
+        if app.settings[SettingKeys.formatOnSave, language: editor?.languageId], language?.format != nil, !remote {
             await format()
         }
     }
@@ -118,10 +118,11 @@ extension FileTab {
 
     /// Autosaves the file, only when writing is safe. Another version on disk is taken in first, a piece still open
     /// waits for the user, and a missing file for ⌘S.
-    private func autosaveNow() async {
-        _ = await serially { [self] in
-            guard let editor, MergeConflict.unsettled(in: editor.text) == 0 else { return true }
-            switch FileSync.save(buffer: editor.text, saved: lastSaved, disk: disk) {
+    @discardableResult
+    func autosaveNow() async -> Bool {
+        await serially { [self] in
+            guard let text, MergeConflict.unsettled(in: text) == 0 else { return true }
+            switch FileSync.save(buffer: text, saved: lastSaved, disk: disk) {
             case .write: return await write()
             case .conflict:
                 apply(disk)
@@ -149,12 +150,12 @@ extension FileTab {
     /// what this tab last saved), and then it is written over once. Call it only through `serially`. `checked` is the
     /// version a caller checked before a wait of its own (closing); without it, the version known now is used.
     private func write(overAnything: Bool = false, touched: Bool = false, checked: FileStamp? = nil) async -> Bool {
-        guard let editor else { return true }
+        guard let buffer = self.text else { return true }
         guard !waitsForPieces() else { return false }
         // Make a native Swift string off the main thread (5 MB took 400 ms on it). The buffer is compared against this
         // text on every keystroke, and that is fast only with a Swift string on this side (`FileSync.same`). Take the
         // version the save was checked against before the wait, because an agent's version read meanwhile isn't it.
-        let buffer = editor.text, at = edits, base = overAnything ? nil : checked ?? known?.stamp
+        let at = edits, base = overAnything ? nil : checked ?? known?.stamp
         let text = await Task.detached { String(decoding: Data(buffer.utf8), as: UTF8.self) }.value
         writing = true
         let res = await app.tryCall(FilesWrite(path: path, text: text, base: base))
@@ -211,7 +212,7 @@ extension FileTab {
     /// so a quit right then still asks.
     private func editedStateMayHaveChanged() {
         comparing?.cancel()
-        guard let text = editor?.text else { return setEdited(false) }
+        guard let text else { return setEdited(false) }
         let length = text.utf16.count
         guard length == lastSaved.utf16.count else { return setEdited(true) }
         guard length > 100_000 else { return setEdited(!FileSync.same(text, lastSaved)) }
@@ -226,6 +227,17 @@ extension FileTab {
     private func setEdited(_ now: Bool) {
         if now != isEdited { isEdited = now }
         if !now { backup.drop() }
+    }
+
+    /// Follows the file's version on disk, here or on its host (where the daemon checks the file's digest at times).
+    func followDisk() {
+        let filePath = path
+        version.key = filePath
+        track(owner: self) { [app] in
+            app.latest(FileEvent.self, filePath)
+        } changed: { [weak self] _ in
+            self?.diskChanged()
+        }
     }
 
     /// Handles a new version the daemon pushed (`WatchTopic.file`). The file is read again only for a version this tab
@@ -274,12 +286,12 @@ extension FileTab {
     }
 
     func apply(_ onDisk: FileSync.Disk) {
-        guard let editor else { return }
+        guard let buffer = text else { return }
         let wasGone = gone
         gone = onDisk == .missing
-        switch FileSync.diskChanged(buffer: editor.text, saved: lastSaved, disk: onDisk) {
+        switch FileSync.diskChanged(buffer: buffer, saved: lastSaved, disk: onDisk) {
         case .follow(let text):   // no local edits: follow the disk
-            editor.setText(text)
+            show(text)
             saved(text, at: edits)
             markdown?.textChanged()
             conflicts?.refresh()

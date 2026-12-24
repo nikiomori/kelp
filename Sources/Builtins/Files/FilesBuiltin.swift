@@ -295,7 +295,8 @@ extension Builtins {
                 let file = FileTab(uri: TabURI.file(path), app: app, inPage: true)
                 await file.loading?.value
                 return file
-            }
+            },
+            pageField: { FileField(app: app, place: $0) }
         )
     }
 }

@@ -45,6 +45,12 @@ public struct TaskText: Equatable, Sendable {
     /// The whole file.
     public var text: String { around.head + body + around.tail }
 
+    /// The page's title, as its first line says it.
+    public var title: String? {
+        let first = head.split(separator: "\n").first { !$0.allSatisfy(\.isWhitespace) }
+        return first.flatMap { $0.hasPrefix("# ") ? $0.dropFirst(2).trimmingCharacters(in: .whitespaces) : nil }
+    }
+
     /// The line of the file that a line of the words is, both from 1.
     public func line(_ own: Int) -> Int { around.head.utf8.count { $0 == 10 } + own }
 

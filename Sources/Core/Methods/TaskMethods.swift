@@ -131,7 +131,8 @@ public struct TaskAdd: RPCMethod {
 /// cancels a task line: an agent's program may tick the steps under one (an indented line), and cancel what it
 /// proposed.
 /// `grow` makes the line a page of its own (the person's alone): a page titled with the line's words, a **Done when:**
-/// line in `goalLabel`'s words, a heading named `grow` for its plan, and the line becomes a link to it.
+/// line in `goalLabel`'s words, a heading named `grow` for its plan (none when it's empty), and the line becomes a link
+/// to it.
 /// `move` takes the line, with its id and chats and the steps and notes under it, to the page of that file (the same
 /// one too), as the last line under the heading `under` (its first heading when nil); the person's alone. A page with
 /// no heading gets one named `names.inbox` (English when nil).

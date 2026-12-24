@@ -278,7 +278,8 @@ extension TaskChange: Handled {
             let root = String(path[..<at.lowerBound]), title = current.title
             let page = try Artifacts.create(.doc, title: title, root: root, session: nil)
             let goal = goalLabel.map { "**\($0):** \n\n" } ?? ""
-            try "# \(title)\n\n\(goal)## \(plan)\n".write(to: page, atomically: true, encoding: .utf8)
+            let heading = plan.isEmpty ? "" : "## \(plan)\n"
+            try "# \(title)\n\n\(goal)\(heading)".write(to: page, atomically: true, encoding: .utf8)
             let words = title.replacingOccurrences(of: "]", with: ")")
             link = "[\(words)](../\(page.deletingLastPathComponent().lastPathComponent)/\(page.lastPathComponent))"
         }
