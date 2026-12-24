@@ -16,6 +16,8 @@ final class GhostTextView: NSView {
     /// Where the cursor is, from the view's left edge, and how tall a line is.
     var firstX: CGFloat = 0
     var lineHeight: CGFloat = 16
+    /// The room over a line's words.
+    var top: CGFloat = 0
     var attributes: [NSAttributedString.Key: Any] = [:]
     var ghostColor = NSColor.tertiaryLabelColor, restColor = NSColor.labelColor
     /// Behind the text put in, for an edit offered (green); none for gray text.
@@ -28,7 +30,6 @@ final class GhostTextView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         let ghost = attributes.merging([.foregroundColor: ghostColor]) { $1 }
-        let top = CodeEditor.lineExtra / 2
         if !rest.isEmpty {
             let width = (rest as NSString).size(withAttributes: attributes).width
             for color in cover {
@@ -71,11 +72,10 @@ extension CodeEditor {
             existing?.isHidden = true
             return existing
         }
-        let string = tv.string as NSString, font = tv.font ?? Self.font
+        let string = tv.string as NSString, (look, lineHeight) = tv.textLook(at: ghost.at)
         let lineStart = string.lineRange(for: NSRange(location: ghost.at, length: 0)).location
         let lineEnd = MultiCursor.lineEnd(string, ghost.at)
         let lines = ghost.text.components(separatedBy: "\n")
-        let lineHeight = lm.defaultLineHeight(for: font) + Self.lineExtra
         // The line's last character carries the room: its line break, or its last character at the end of the text.
         let key = lineEnd < string.length ? lineEnd : lineEnd - 1
         if lines.count > 1, key >= lineStart {
@@ -92,8 +92,9 @@ extension CodeEditor {
         view.rest = string.substring(with: NSRange(location: ghost.at, length: lineEnd - ghost.at))
         view.firstX = caret.minX - left
         view.lineHeight = lineHeight
-        view.attributes = tv.typingAttributes
-        let text = (tv.typingAttributes[.foregroundColor] as? NSColor) ?? .labelColor
+        view.top = (lineHeight - lm.defaultLineHeight(for: look[.font] as? NSFont ?? Self.font)) / 2
+        view.attributes = look
+        let text = (look[.foregroundColor] as? NSColor) ?? .labelColor
         view.ghostColor = color ?? .offered(text)
         view.tint = tint
         view.restColor = text

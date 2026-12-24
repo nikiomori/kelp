@@ -118,7 +118,7 @@ extension CodeEditor {
             self?.reveal()
         }
     }
-    private func reveal() {
+    func reveal() {
         pageUse.waits = false
         if textView.alphaValue == 0 { textView.alphaValue = 1 }
     }

@@ -24,7 +24,7 @@ struct PageEditingTests {
         window.contentView = editor.view
         Self.windows.append(window)
         editor.view.layoutSubtreeIfNeeded()
-        editor.showsPage = true
+        editor.face = .page
         window.makeFirstResponder(editor.textView)
         if at.length > 0 { editor.textView.setSelectedRange(NSRange(location: at.location, length: 0)) }
         return editor
@@ -247,10 +247,10 @@ extension PageEditingTests {
     /// The page turns to its Markdown and back with the caret at the same word and the text as it was.
     @Test func turningThePageKeepsTheCaret() {
         let editor = page("# Plan\n\nThe **old‸** words\n"), at = editor.selectedRange
-        editor.showsPage = false
+        editor.face = .code
         #expect(editor.selectedRange == at)
         #expect(editor.textView.textStorage?.attribute(.font, at: 0, effectiveRange: nil) as? NSFont == CodeEditor.font)
-        editor.showsPage = true
+        editor.face = .page
         #expect(editor.selectedRange == at)
         #expect(editor.text == "# Plan\n\nThe **old** words\n")
     }
@@ -344,10 +344,10 @@ extension PageEditingTests {
         for (text, caret) in [("One\n\nTwo", 0), ("One\n\nTwo", 6), (String(repeating: "Words\n\n", count: 200), 900)] {
             let editor = page(text), scroll = editor.scroll
             editor.textView.setSelectedRange(NSRange(location: caret, length: 0))
-            editor.showsPage = false
+            editor.face = .code
             let ruler = try #require(scroll.verticalRulerView)
             #expect(editor.textView.convert(NSPoint.zero, to: scroll).x >= ruler.convert(ruler.bounds, to: scroll).maxX)
-            editor.showsPage = true
+            editor.face = .page
             #expect(editor.textView.convert(NSPoint.zero, to: scroll).x == 0)
         }
     }
@@ -356,8 +356,8 @@ extension PageEditingTests {
     @Test func whatIsSelectedStays() {
         let editor = page("A [word](https://a.b/c) more")
         select("more", in: editor)
-        editor.showsPage = false
-        editor.showsPage = true
+        editor.face = .code
+        editor.face = .page
         #expect(editor.selectedRange == (editor.text as NSString).range(of: "more"))
         #expect(editor.textView.linkCard?.isHidden != false)
         select("a.b", in: editor)

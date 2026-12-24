@@ -118,9 +118,13 @@ extension EditorTextView: NSLayoutManagerDelegate {
         in container: NSTextContainer, forGlyphRange range: NSRange
     ) -> Bool {
         if page.isOn { return layPageLine(lm, rect, used, baselineOffset, range) }
-        rect.pointee.size.height += CodeEditor.lineExtra
-        used.pointee.size.height += CodeEditor.lineExtra
-        baselineOffset.pointee += CodeEditor.lineExtra / 2
+        if page.isWritten {
+            centre(lm, lm.characterRange(forGlyphRange: range, actualGlyphRange: nil), used, baselineOffset)
+        } else {
+            rect.pointee.size.height += CodeEditor.lineExtra
+            used.pointee.size.height += CodeEditor.lineExtra
+            baselineOffset.pointee += CodeEditor.lineExtra / 2
+        }
         if let char = ghostRoom.char,
             NSLocationInRange(char, lm.characterRange(forGlyphRange: range, actualGlyphRange: nil))
         {
@@ -152,7 +156,7 @@ extension EditorTextView: NSLayoutManagerDelegate {
     /// Where a fold's ⋯ capsule is drawn: after its line's text.
     func capsule(for fold: NSRange) -> NSRect {
         let caret = caretRect(at: fold.location)
-        let width = ((font ?? .systemFont(ofSize: 13)).maximumAdvancement.width) * 2.4
+        let width = page.isWritten ? 0 : textFont.maximumAdvancement.width * 2.4
         return NSRect(x: caret.minX + 4, y: caret.minY + 2, width: max(width, 18), height: max(caret.height - 4, 8))
     }
 
@@ -169,7 +173,7 @@ extension EditorTextView: NSLayoutManagerDelegate {
 
     func drawCapsules(in dirty: NSRect) {
         guard !folds.isEmpty else { return }
-        let color = textColor ?? .labelColor
+        let color = insertionPointColor ?? .labelColor   // the text's
         for fold in folds.hidden {
             let box = capsule(for: fold)
             guard box.intersects(dirty) else { continue }
@@ -177,7 +181,7 @@ extension EditorTextView: NSLayoutManagerDelegate {
             NSBezierPath(roundedRect: box, xRadius: box.height / 2, yRadius: box.height / 2).fill()
             let dots = NSAttributedString(
                 string: "⋯",
-                attributes: [.font: font ?? .systemFont(ofSize: 13), .foregroundColor: color.withAlphaComponent(0.7)])
+                attributes: [.font: textFont, .foregroundColor: color.withAlphaComponent(0.7)])
             let size = dots.size()
             dots.draw(at: NSPoint(x: box.midX - size.width / 2, y: box.midY - size.height / 2))
         }

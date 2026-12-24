@@ -65,6 +65,12 @@ public struct PageMap: Equatable, Sendable {
         var reader = PageReader(text)
         self = reader.read()
     }
+    /// The same for a text shown as it's written, with every mark: nothing is drawn whole there, so pictures, alerts,
+    /// diagrams and HTML are words and marks too. `hidden` is what's a mark. A table is still an object (`opening`).
+    public init(written text: String) {
+        var reader = PageReader(text, draws: false)
+        self = reader.read()
+    }
     init() {}
 
     /// The row `location` is in: the one it starts, between two.

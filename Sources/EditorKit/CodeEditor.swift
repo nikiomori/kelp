@@ -225,7 +225,7 @@ public final class CodeEditor: NSObject {
         textView.textStorage?.setAttributedString(
             NSAttributedString(string: contents, attributes: textView.typingAttributes))
         loading = false
-        if showsPage { textView.newPage() }
+        if face != .code { textView.newPage() }
         marked = []
         undo.removeAllActions()
         gutter?.fit(lines: lineCount)
@@ -316,7 +316,9 @@ public final class CodeEditor: NSObject {
     /// Colors what's on screen and a screen around it, unless that's colored already, because a query runs on the
     /// main thread and every step of a scroll or of a panel sliding in comes through here.
     func colorVisible() {
-        guard !showsPage, let highlighter, textView.layoutManager != nil, textView.textContainer != nil else { return }
+        guard face == .code, let highlighter, textView.layoutManager != nil, textView.textContainer != nil else {
+            return
+        }
         recolorChanged(highlighter)
         let screen = textView.visibleRect
         let shown = textView.characters(in: screen)
@@ -381,7 +383,7 @@ extension CodeEditor: NSTextViewDelegate, NSTextStorageDelegate {
         MainActor.assumeIsolated {   // edits from the text view and from load both arrive on the main thread
             lineIndex.invalidate(from: editedRange.location)
             (textView.textContainer as? WrappingContainer)?.edited()
-            if showsPage { textView.page.read(textView.string, edited: editedRange, delta) }
+            if face != .code { textView.page.read(textView.string, edited: editedRange, delta) }
             if !described && !loading { lineCount = LineIndex.breaks(in: textView.string as NSString) + 1 }
             if !described { lastEdit = nil }
             editedFrom = min(editedFrom ?? editedRange.location, editedRange.location)
