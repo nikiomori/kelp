@@ -23,6 +23,7 @@ final class EditorScrollView: NSScrollView {
         marks.frame = NSRect(
             x: bounds.maxX - width, y: contentView.frame.minY, width: width, height: contentView.frame.height)
         placeSticky()
+        (documentView as? EditorTextView)?.fitPage()   // as high as the pane at least
     }
 
     func placeSticky() {
@@ -285,7 +286,7 @@ extension CodeEditor {
             return
         }
         stickyTop = topLine
-        let rows = scopeRows(stickyEnabled ? stickyLines() : [])
+        let rows = scopeRows(stickyEnabled && !showsPage ? stickyLines() : [])
         let indent =
             (scroll.verticalRulerView?.ruleThickness ?? 0) + tv.textContainerOrigin.x
             + (tv.textContainer?.lineFragmentPadding ?? 0)

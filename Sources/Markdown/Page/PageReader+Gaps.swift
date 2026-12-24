@@ -49,6 +49,7 @@ extension PageReader {
         }
         if var next {
             let from = start(next.range.location)
+            next.isApart = waiting != nil
             next.range = NSRange(location: from, length: NSMaxRange(next.range) - from)
             map.rows.append(next)
         } else if let waiting, let last = map.rows.indices.last {   // at the end: the last row's

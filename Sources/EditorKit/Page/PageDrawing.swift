@@ -1,0 +1,216 @@
+import AppKit
+import DesignKit
+import Markdown
+
+/// What a page draws besides its words: the dots in its margins, the marks of lists, quotes, code and rules, and what's
+/// drawn whole.
+extension EditorTextView {
+    private static let box: CGFloat = 12, bullet: CGFloat = 5, dotStep: CGFloat = 28
+
+    /// Under the words.
+    func drawPage(in rect: NSRect) {
+        drawDots(in: rect)
+        let rows = shownRows(in: rect)
+        drawCode(rows)
+        drawQuotes(rows)
+        for row in rows {
+            drawMarker(row)
+            if row.kind == .rule { drawRule(row) }
+        }
+    }
+
+    /// Over the selection's colour.
+    func drawPictures(in rect: NSRect) {
+        guard let editor else { return }
+        for shown in page.pictures.shown where shown.at < length {
+            let row = page.map.rows[page.map.row(at: shown.at)]
+            guard page.isDrawn(row), let picture = shown.picture else { continue }
+            let frame = editor.pictureFrame(row, picture)
+            guard frame.intersects(rect) else { continue }
+            picture.image.draw(
+                in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,
+                hints: [.interpolation: NSImageInterpolation.high.rawValue])
+        }
+    }
+
+    private func shownRows(in rect: NSRect) -> [PageMap.Row] {
+        page.map.rows[page.rows(in: characters(in: rect.insetBy(dx: 0, dy: -PageLook.line)))].filter { _ in true }
+    }
+
+    /// The line the character at `location` is on, without the room over and under its paragraph.
+    func lineRect(at location: Int) -> NSRect {
+        guard let lm = layoutManager else { return .zero }
+        let origin = textContainerOrigin
+        if location >= length, page.lastLine != nil {
+            return lm.extraLineFragmentUsedRect.offsetBy(dx: origin.x, dy: origin.y)
+        }
+        guard length > 0 else { return .zero }
+        let glyph = lm.glyphIndexForCharacter(at: min(location, length - 1))
+        return lm.lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil).offsetBy(dx: origin.x, dy: origin.y)
+    }
+
+    /// A row's words from top to bottom.
+    private func extent(_ row: PageMap.Row) -> (top: CGFloat, bottom: CGFloat) {
+        let first = lineRect(at: row.text.location)
+        guard row.text.length > 0, !page.isDrawn(row) else { return (first.minY, first.maxY) }
+        return (first.minY, max(first.maxY, lineRect(at: NSMaxRange(row.text) - 1).maxY))
+    }
+
+    /// The left side of a row's words.
+    private func left(_ row: PageMap.Row) -> CGFloat { textContainerOrigin.x + PageLook.indent(row) }
+    private var right: CGFloat { textContainerOrigin.x + (textContainer?.size.width ?? 0) }
+
+    // MARK: Lists
+
+    func boxFrame(_ row: PageMap.Row) -> NSRect {
+        let line = lineRect(at: row.text.location)
+        return NSRect(
+            x: left(row) - 22, y: (line.midY - Self.box / 2).rounded(), width: Self.box, height: Self.box)
+    }
+
+    private func drawMarker(_ row: PageMap.Row) {
+        guard let marker = row.marker else { return }
+        let line = lineRect(at: row.text.location), color = row.quote > 0 ? page.look.muted : page.look.text
+        switch marker {
+        case .box(let isDone, _): drawBox(boxFrame(row), isDone, isPointed: page.pointedBox == row.text.location)
+        case .bullet:
+            let frame = NSRect(
+                x: left(row) - 17, y: line.midY - Self.bullet / 2 + 0.5, width: Self.bullet, height: Self.bullet)
+            color.set()
+            switch row.depth {
+            case ...1: NSBezierPath(ovalIn: frame).fill()
+            case 2: NSBezierPath(ovalIn: frame.insetBy(dx: 0.5, dy: 0.5)).stroke()
+            default: frame.fill()
+            }
+        case .number(let number):
+            let font = NSFont.monospacedDigitSystemFont(ofSize: PageLook.size, weight: .regular)
+            let words = NSAttributedString(string: "\(number).", attributes: [.font: font, .foregroundColor: color])
+            let size = words.size()
+            words.draw(at: NSPoint(x: left(row) - page.look.space - 2 - size.width, y: line.midY - size.height / 2))
+        }
+    }
+
+    private func drawBox(_ frame: NSRect, _ isDone: Bool, isPointed: Bool) {
+        let path = NSBezierPath(
+            roundedRect: isDone ? frame : frame.insetBy(dx: 0.65, dy: 0.65), xRadius: 3.5, yRadius: 3.5)
+        guard isDone else {
+            page.look.text.withAlphaComponent(isPointed ? Self.pointedBorder : Self.border).setStroke()
+            path.lineWidth = 1.3
+            return path.stroke()
+        }
+        (isPointed ? NSColor.accentHover : .themeAccent).setFill()
+        path.fill()
+        let tick = NSBezierPath()   // the view is flipped: down is up
+        tick.move(to: NSPoint(x: frame.minX + 3, y: frame.minY + 6.3))
+        tick.line(to: NSPoint(x: frame.minX + 5.2, y: frame.minY + 8.5))
+        tick.line(to: NSPoint(x: frame.minX + 9.1, y: frame.minY + 3.8))
+        tick.lineWidth = 1.5
+        tick.lineCapStyle = .round
+        tick.lineJoinStyle = .round
+        NSColor.white.setStroke()
+        tick.stroke()
+    }
+    private static let border: CGFloat = 2 / 5, pointedBorder: CGFloat = 4 / 5
+
+    // MARK: Blocks
+
+    private func drawRule(_ row: PageMap.Row) {
+        let isChosen = window?.firstResponder === self && NSLocationInRange(selectedRange().location, row.range)
+        (isChosen ? NSColor.themeAccent : page.look.border).setFill()
+        let line = lineRect(at: row.text.location)
+        NSRect(x: left(row), y: line.minY, width: right - left(row), height: isChosen ? 2 : 1).fill()
+    }
+
+    /// The bars beside quotes, one through the rows of a quote.
+    private func drawQuotes(_ rows: [PageMap.Row]) {
+        page.look.border.setFill()
+        let text = string as NSString
+        for (index, row) in rows.enumerated() where row.quote > 0 {
+            var (top, bottom) = extent(row)
+            if row.isBoxed {
+                if case .code(first: true, _) = row.kind { top -= PageLook.codePadding }
+                if case .code(_, last: true) = row.kind { bottom += PageLook.codePadding }
+            }
+            let above = index > 0 ? rows[index - 1] : nil
+            for level in 0..<row.quote {
+                var from = top
+                if let above, above.quote > level, Self.isOneQuote(above, row, in: text) {
+                    from = extent(above).bottom
+                }
+                let x = textContainerOrigin.x + CGFloat(row.depth) * PageLook.indent + CGFloat(level) * PageLook.quote
+                NSRect(x: x, y: from, width: PageLook.quoteBar, height: bottom - from).fill()
+            }
+        }
+    }
+
+    /// Whether two rows are in the same quote: every line between them has its mark.
+    private static func isOneQuote(_ above: PageMap.Row, _ row: PageMap.Row, in text: NSString) -> Bool {
+        let from = NSMaxRange(above.text), between = NSRange(location: from, length: max(0, row.text.location - from))
+        return text.substring(with: between).split(separator: "\n", omittingEmptySubsequences: false).dropFirst()
+            .allSatisfy { $0.contains(">") }
+    }
+
+    private func drawCode(_ rows: [PageMap.Row]) {
+        page.look.subtle.setFill()
+        var ground: NSRect?
+        func finish() {
+            if let ground { NSBezierPath(roundedRect: ground, xRadius: Metrics.radiusMD, yRadius: Metrics.radiusMD).fill() }
+            ground = nil
+        }
+        for row in rows {
+            var isFirst = true, isLast = true
+            if case .code(let first, let last) = row.kind { (isFirst, isLast) = (first, last) }
+            guard row.isBoxed || page.isOpen(row) else { continue }
+            let (top, bottom) = extent(row), x = left(row) - (row.isBoxed ? PageLook.codePadding : 0)
+            // A block that starts over what's drawn, or ends under it, has its round corners there.
+            let from = isFirst ? top - PageLook.codePadding : ground?.minY ?? top - 2 * PageLook.codePadding
+            let to = bottom + (isLast ? 1 : 2) * PageLook.codePadding
+            ground = NSRect(x: x, y: from, width: right - x, height: to - from)
+            if isLast { finish() }
+        }
+        finish()
+        page.look.code.setFill()
+        for row in rows where row.kind.isWords { drawCodeWords(row) }
+    }
+
+    /// The ground of code in a line, on each line it's on.
+    private func drawCodeWords(_ row: PageMap.Row) {
+        guard let lm = layoutManager, let tc = textContainer else { return }
+        let origin = textContainerOrigin
+        for span in page.map.spans(in: row.text) where span.style == .code {
+            let glyphs = lm.glyphRange(forCharacterRange: span.range, actualCharacterRange: nil)
+            lm.enumerateEnclosingRects(
+                forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: tc
+            ) { line, _ in
+                let height: CGFloat = 22
+                let ground = NSRect(
+                    x: line.minX + origin.x, y: line.midY - height / 2 + origin.y, width: line.width, height: height)
+                NSBezierPath(roundedRect: ground, xRadius: Metrics.radiusSM, yRadius: Metrics.radiusSM).fill()
+            }
+        }
+    }
+
+    // MARK: Margins
+
+    /// A dot to each line of text in the margins, fading out before the words.
+    private func drawDots(in rect: NSRect) {
+        let step = Self.dotStep, middle = (bounds.width / 2).rounded(), clear = PageLook.column / 2
+        guard bounds.width / 2 > clear else { return }
+        let fade: CGFloat = 72
+        for side in [-1.0, 1.0] {
+            var away = (clear / step).rounded(.up) * step
+            while away < bounds.width / 2 + 1 {
+                let x = middle + side * away
+                defer { away += step }
+                guard x + 1 >= rect.minX, x - 1 <= rect.maxX else { continue }
+                let strength = min(1, (away - clear) / fade)
+                page.look.dot.withAlphaComponent(page.look.dot.alphaComponent * strength).setFill()
+                var y = max(0, ((rect.minY - step / 2) / step).rounded(.down)) * step + step / 2
+                while y <= rect.maxY + 1 {
+                    NSBezierPath(ovalIn: NSRect(x: x - 1, y: y - 1, width: 2, height: 2)).fill()
+                    y += step
+                }
+            }
+        }
+    }
+}

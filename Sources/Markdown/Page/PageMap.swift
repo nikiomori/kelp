@@ -16,6 +16,8 @@ public struct PageMap: Equatable, Sendable {
         public internal(set) var depth = 0, quote = 0
         /// The row goes on after a line break (`\` at the end of a line) in the same paragraph.
         public internal(set) var continues = false
+        /// A blank line is over it: the items of such a list stand a little apart.
+        public internal(set) var isApart = false
     }
 
     public enum Kind: Equatable, Sendable {
@@ -67,6 +69,12 @@ public struct PageMap: Equatable, Sendable {
     public func row(at location: Int) -> Int {
         let after = rows.firstIndex(past: { $0.range.location > location })
         return max(0, after - 1)
+    }
+
+    /// Whether the character at `location` isn't shown.
+    public func isHidden(_ location: Int) -> Bool {
+        let next = hidden.firstIndex(past: { NSMaxRange($0) > location })
+        return next < hidden.count && hidden[next].location <= location
     }
 
     /// The hidden characters `location` is inside of or at an edge of.

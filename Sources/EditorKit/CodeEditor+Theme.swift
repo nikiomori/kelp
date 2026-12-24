@@ -128,19 +128,8 @@ extension CodeEditor {
     /// Re-applies colors, font and wrapping (at first, and after Settings or the appearance change them).
     public func refreshAppearance() {
         let look = Self.colors, font = Self.font, tv = textView
-        let para = NSMutableParagraphStyle()
-        para.defaultTabInterval = CGFloat(tabWidth) * (" " as NSString).size(withAttributes: [.font: font]).width
-        para.tabStops = []
         lookPending = false
-        tv.typingAttributes = [.font: font, .foregroundColor: look.text, .paragraphStyle: para]
-        tv.defaultParagraphStyle = para
-        // Text comes in with the typing attributes, so only a new font, colour or tab width goes over all of it.
-        let style = tv.typingAttributes as NSDictionary
-        if style != styled, let ts = tv.textStorage, ts.length > 0 {
-            ts.addAttributes(tv.typingAttributes, range: NSRange(location: 0, length: ts.length))
-        }
-        styled = style
-        if tv.font != font { tv.font = font }   // setting it sets every character's font and lays them all out again
+        if !showsPage { dressCode(look, font) }
         tv.backgroundColor = look.background
         tv.insertionPointColor = look.text
         tv.selectedTextAttributes = [.backgroundColor: look.selection]
@@ -165,11 +154,31 @@ extension CodeEditor {
         gutter?.needsDisplay = true
         highlighter?.colors = Self.captureColors(look)
         highlighter?.bracketColors = bracketColors ? [look.number, look.keyword, look.type] : []
-        wrap(wrapsHere ?? Self.current.wrapLines || alwaysWraps)
+        wrap(wrapsHere ?? Self.current.wrapLines || alwaysWraps || showsPage)
+        if showsPage { dressPage(look) }
         colored = nil
         colorVisible()
         if stickyTop != nil { refreshSticky(restyled: true) }   // rows shown were made in the old look
         tv.needsDisplay = true
+    }
+
+    /// The code's font, colour and tab width on all of the text.
+    private func dressCode(_ look: Colors, _ font: NSFont) {
+        let tv = textView, para = NSMutableParagraphStyle()
+        para.defaultTabInterval = CGFloat(tabWidth) * (" " as NSString).size(withAttributes: [.font: font]).width
+        para.tabStops = []
+        tv.typingAttributes = [.font: font, .foregroundColor: look.text, .paragraphStyle: para]
+        tv.defaultParagraphStyle = para
+        // Text comes in with the typing attributes, so only a new font, colour or tab width goes over all of it.
+        let style = tv.typingAttributes as NSDictionary
+        if style != styled, let ts = tv.textStorage, ts.length > 0 {
+            let all = NSRange(location: 0, length: ts.length)
+            // Coming from the page, its own (a heading's font, a link's colour) go.
+            if styled == nil { ts.setAttributes(tv.typingAttributes, range: all) }
+            ts.addAttributes(tv.typingAttributes, range: all)
+        }
+        styled = style
+        if tv.font != font { tv.font = font }   // setting it sets every character's font and lays them all out again
     }
 
     /// Wraps at the column, or at the view's edge when that comes first, because a container that doesn't track the
@@ -189,7 +198,7 @@ extension CodeEditor {
     private func wrap(_ on: Bool) {
         let tv = textView
         guard let tc = tv.textContainer else { return }
-        tc.widthTracksTextView = on && wrapColumn == nil
+        tc.widthTracksTextView = on && (wrapColumn == nil || showsPage)
         tv.isHorizontallyResizable = !on
         tv.autoresizingMask = [.width]
         scroll.hasHorizontalScroller = !on
@@ -198,7 +207,7 @@ extension CodeEditor {
         if on { tv.frame.size.width = scroll.contentSize.width }
         fitWrapColumn()
         guard let wrapping = tc as? WrappingContainer else { return }
-        let hanging = on ? Self.current.wrappingIndent : .none,
+        let hanging = on && !showsPage ? Self.current.wrappingIndent : .none,
             space = (" " as NSString).size(withAttributes: [.font: Self.font]).width
         guard wrapping.hanging != hanging || wrapping.space != space else { return }
         wrapping.hanging = hanging

@@ -76,7 +76,7 @@ let package = Package(
         .target(name: "DesignKit"),
         // The grammars Kelp never uses, kept out of the app (left-out.c).
         .target(name: "GrammarsLeftOut"),
-        .target(name: "EditorKit", dependencies: ["Core", "DesignKit", "GrammarsLeftOut",
+        .target(name: "EditorKit", dependencies: ["Core", "DesignKit", "Markdown", "GrammarsLeftOut",
                                                  .product(name: "CodeEditLanguages", package: "CodeEditLanguages"),
                                                  .product(name: "SwiftTreeSitter", package: "SwiftTreeSitter")]),
         // The shell, and what an extension is given (`package` declarations): the window, the editor area, tabs, panels.
