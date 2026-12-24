@@ -95,6 +95,8 @@ async function run() {
   document.body.replaceWith(new DOMParser().parseFromString(html, 'text/html').body);
   delayList = true;
   await import(phone + 'app.js');
+  const firstStep = document.querySelector('#pair-steps li').textContent.replace(/[.»]+$/, '');
+  check(firstStep.endsWith(document.getElementById('pair-copy').textContent), 'The first step names the button under it');
   await wait(() => lists.length === 1);
   await streams[0]('agent', agent('Newer event'), 2);
   await streams[0]('removed', { id: 'gone' }, 3);

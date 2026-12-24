@@ -123,7 +123,8 @@ tailnet can open it. The Mac has to be awake.
 ## Check it yourself
 
 - Run `node --test Tests/Phone/markdown.test.mjs` to check how the phone displays an agent's Markdown.
-  `Tests/Phone/api.test.mjs` checks how it reads an agent's question.
+  `Tests/Phone/api.test.mjs` checks how it reads an agent's question, and `Tests/Phone/words.test.mjs` that no word of
+  the page is listed twice.
 - From the repository root, run `python3 -m http.server --bind 127.0.0.1` and open
   `http://127.0.0.1:8000/Tests/Phone/conversation.html` to check live updates, scrolling, a question's answers and Copy
   with a sample chat, and `Tests/Phone/list.html` for This Session, Allow All, plans, Chats and the limits.
