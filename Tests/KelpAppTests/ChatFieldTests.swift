@@ -35,6 +35,26 @@ func commandsThatStartWithTheWordComeFirst(query: String, found: [String]) {
     #expect(ChatPick.commands(all, query).map(\.title) == found)
 }
 
+/// An agent that doesn't list its commands offers its own that work in the chat, and its skills as it calls them: not
+/// another agent's, and none that is off.
+@Test(
+    arguments: [
+        ("codex", ["/compact", "/init", "$tidy"]), ("copilot", ["/compact", "/init", "/tidy"]),
+        ("grok", ["/compact", "/tidy"]), ("opencode", ["/compact", "/init"]), ("pi", ["/compact", "/skill:tidy"]),
+        ("qwen", ["/compress", "/init"]), ("droid", [])
+    ] as [(String, [String])])
+@MainActor func eachAgentOffersItsOwnCommands(agent: String, offered: [String]) {
+    let readers = ["codex", "copilot", "grok", "opencode", "pi"]
+    let addons = [
+        Addon(kind: .skill, name: "tidy", source: .yours, about: "Tidies", agents: readers),
+        Addon(kind: .skill, name: "resting", source: .yours, agents: readers, off: true),
+        Addon(kind: .skill, name: "another's", source: .yours, agents: ["claude"]),
+        Addon(kind: .server, name: "docs", source: .yours, agents: readers)
+    ]
+    let rows = ChatModel.commands(of: agent, addons)
+    #expect(rows.map(\.title) == offered && rows.allSatisfy { $0.insert == $0.title + " " && !$0.note.isEmpty })
+}
+
 @Test func theBestFileComesFirst() {
     let paths = ["docs/changes.md", "Sources/Chat/ChatFoot.swift", "Sources/My Files/chat.txt"]
     let rows = ChatPick.files(paths, paths.map(ProjectFiles.FuzzyPath.init), "chat.txt", to: "claude")

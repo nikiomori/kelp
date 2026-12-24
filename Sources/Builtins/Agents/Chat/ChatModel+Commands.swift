@@ -78,16 +78,38 @@ extension ChatModel {
             let screens = ClaudeCommands.screens.filter { name in !all.contains { $0.name == name } }
             return (all + screens.map { .init(name: $0, about: "") }).map(row)
         }
-        guard session?.agent == Session.codexAgent, let workspace = session?.worktreeId else { return [] }
-        let own = [
-            ("compact", String(localized: "Shorten the conversation to free room")),
-            ("init", String(localized: "Write an AGENTS.md for this project"))
-        ].map { ChatPick.Row(title: "/" + $0.0, note: $0.1, insert: "/\($0.0) ") }
+        guard let agent = session?.agent, Self.known[agent] != nil, let workspace = session?.worktreeId else {
+            return []
+        }
         let addons = await app.quiet(AddonsList(worktreeId: workspace, session: id))?.items ?? []
-        let skills = addons.filter { $0.kind == .skill && !$0.off && $0.agents.contains(Session.codexAgent) }
-        return own
-            + skills.map { .init(title: "$" + $0.name, note: Self.skill($0.about ?? ""), insert: "$\($0.name) ") }
+        return Self.commands(of: agent, addons)
     }
+
+    static func commands(of agent: String, _ addons: [Addon]) -> [ChatPick.Row] {
+        guard let known = known[agent] else { return [] }
+        let own = known.commands.map { ChatPick.Row(title: "/" + $0.name, note: $0.about, insert: "/\($0.name) ") }
+        guard let sign = known.skill else { return own }
+        let skills = addons.filter { $0.kind == .skill && !$0.off && $0.agents.contains(agent) }
+        return own
+            + skills.map { .init(title: sign + $0.name, note: skill($0.about ?? ""), insert: sign + $0.name + " ") }
+    }
+
+    /// What an agent that doesn't list its commands takes: what a skill's name follows (nil: it takes none by name),
+    /// and its own commands that work in the chat, with no screen to choose on.
+    private static let known: [String: (skill: String?, commands: [(name: String, about: String)])] = {
+        let compact = String(localized: "Shorten the conversation to free room")
+        let agents = String(localized: "Write an AGENTS.md for this project")
+        return [
+            Session.codexAgent: ("$", [("compact", compact), ("init", agents)]),
+            "copilot": (
+                "/", [("compact", compact), ("init", String(localized: "Write instructions for this project"))]
+            ),
+            "grok": ("/", [("compact", compact)]),
+            "opencode": (nil, [("compact", compact), ("init", agents)]),
+            "pi": ("/skill:", [("compact", compact)]),
+            "qwen": ("/", [("compress", compact), ("init", String(localized: "Write a QWEN.md for this project"))])
+        ]
+    }()
 
     /// Shows the terminal for a slash command only it can show: at once for one known to open a screen, and else when
     /// nothing came of it, neither a turn nor a line in the chat after `last`, the chat's last as the command was sent.
