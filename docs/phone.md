@@ -63,7 +63,7 @@ answer several chats asking the same at once (Allow All gives each chat its own 
 the plans' limits, pick one of a question's answers where it
 lists them (by its label, while that question is still asked), answer a dialog of several questions all at once, type a
 reply, send photos with it (the Mac saves them and names them in the message, as its own chat does; agents on this Mac
-only), or press Esc to stop one.
+only), or press Esc to stop one. ⋯ in a chat renames it, marks it unread, or closes it for good, which asks first.
 A reply to a working agent waits on the Mac until its turn ends, as in Kelp's own chat; the phone can send it at once or
 take it back. A slash command goes in at once, and so does a reply to an agent whose conversation Kelp can't read.
 Once files changed, a line over the field says how many, and a tap opens them: everything that differs from where the
@@ -83,7 +83,8 @@ toolbar. A panel runs in the project's first workspace, whether Kelp's window is
 you look at it, every five seconds at most; its command has 15 seconds to answer.
 
 The phone can show turns from Claude Code, Codex, pi and oh-my-pi (OMP), including agents in SSH projects. For any
-other agent it says that Kelp can't show its conversation.
+other agent it shows the terminal's screen as text, read every two seconds while you look, with esc, tab, ↑, ↓ and
+return over the field. Show Terminal in ⋯ does the same for any chat, for a menu its conversation doesn't show.
 For OMP it reads the conversation the process has open, not the most recently changed chat in the same folder.
 
 While Settings › Agents has "Talk to Agents Overview" On Phone or Everywhere, the line under the list writes to Agents
@@ -93,6 +94,9 @@ agents off: talking to it is a permission of its own. A phone can't change that 
 held by the Mac.
 With that setting on, coming back to the page after 30 minutes or more shows once which chats finished meanwhile, each
 with its recap or last words. The phone works this out by itself from the time it last showed the list.
+
+⋯ over the list says what the phone is told of: an agent that asks or fails, and, off until you turn it on, one that
+finished while you were away from the Mac. A muted chat stays quiet. The `phone.url` channel gets only the first kind.
 
 A phone acts as you: what it does goes through the same calls Kelp's window makes.
 
@@ -139,9 +143,10 @@ tailnet can open it. The Mac has to be awake.
   with a sample chat, and `Tests/Phone/list.html` for This Session, Allow All, plans, Chats and the limits.
   `Tests/Phone/overview.html` checks the line to Agents Overview, its conversation and what finished while
   you were away. `Tests/Phone/sending.html` checks a dialog of several questions and the replies that wait for the turn's
-  end. `Tests/Phone/shared.html` checks the page of a shared chat,
+  end. `Tests/Phone/menu.html` checks a chat's menu, its terminal and keys, the projects with no
+  chats, and what the phone is told of. `Tests/Phone/shared.html` checks the page of a shared chat,
   `Tests/Phone/panel.html` an extension's panels.
-- `swift test --filter 'aPhone|thePhones|aBusyPhonePort|phoneStateChanges|onlyKelps|boxesNodeSealedOpen|aPushIs|noNumberCountsTwice|aSharedLink'`: boxes sealed by
+- `swift test --filter 'aPhone|aSubscription|thePhones|aBusyPhonePort|phoneStateChanges|onlyKelps|boxesNodeSealedOpen|aPushIs|noNumberCountsTwice|aSharedLink'`: boxes sealed by
   another implementation opened here, the replay rules, RFC 8291's Appendix A as the push vector, a phone pairing and
   allowing end to end, This Session, the limits.
 - Serve the repository on localhost and open `Tests/Phone/access.html` in a fresh browser profile to check interrupted pairing, live updates and push subscription recovery.

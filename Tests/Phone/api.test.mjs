@@ -1,7 +1,7 @@
 // node --test Tests/Phone/api.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { agentFrom } from '../../Sources/Daemon/Resources/phone/js/api.js';
+import { agentFrom, screenText } from '../../Sources/Daemon/Resources/phone/js/api.js';
 
 const ask = fields => agentFrom({ status: 'waiting', ask: { text: 'Allow npm test?', ...fields } }).ask;
 
@@ -33,4 +33,10 @@ test('a dialog of several questions is kept whole, or not at all', () => {
 test('what waits for the turn is a list of words, empty where the Mac names none', () => {
   assert.deepEqual(agentFrom({ next: ['go on', 1] }).next, ['go on']);
   assert.deepEqual(agentFrom({}).next, []);
+});
+
+test("a terminal's rules and boxes don't wrap into lines of their own", () => {
+  const rule = '─'.repeat(120), box = `╭${rule}╮\n│ hi${' '.repeat(100)}│\n╰${rule}╯\n\n`;
+  assert.equal(screenText(box), `╭${'─'.repeat(30)}╮\n│ hi\n╰${'─'.repeat(30)}╯`);
+  assert.equal(screenText('a │ b\n  - one\n--- ---'), 'a │ b\n  - one\n--- ---');
 });

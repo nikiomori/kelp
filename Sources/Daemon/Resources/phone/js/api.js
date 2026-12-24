@@ -195,6 +195,18 @@ export const changes = (agent, count, signal) => api('GET', `agents/${id(agent)}
 export const pull = async agent => (await api('GET', `agents/${id(agent)}/pull`))?.pull;
 /** Merges it by `method` (squash, merge or rebase), only while `head` is still its latest commit. */
 export const merge = (agent, { number, head }, method) => api('POST', `agents/${id(agent)}/merge`, { pr: number, head, method });
+// A chat's menu and its terminal. Only where `GET agents` says `manages: true`, as with the push about a finish.
+export const rename = (agent, title) => api('POST', `agents/${id(agent)}/rename`, { title });
+export const unread = agent => api('POST', `agents/${id(agent)}/unread`);
+export const close = agent => api('POST', `agents/${id(agent)}/close`);
+/** What its terminal shows: {text, seen}, or {same: true} while it is still what `seen` named. */
+export const screen = (agent, seen) => api('GET', `agents/${id(agent)}/screen`, seen ? { seen } : undefined);
+/** Types a key into its terminal: esc, tab, up, down or enter. */
+export const key = (agent, key) => api('POST', `agents/${id(agent)}/key`, { key });
+/** The terminal's text for a screen a third as wide, where its lines wrap: a rule is cut short, and a box loses its right
+    side, which would each wrap into lines of their own. */
+export const screenText = text => text.split('\n')
+  .map(line => line.replace(/\s+[│┃║]$/, '').replace(/([─━═▔▁])\1{29,}/g, rule => rule.slice(0, 30))).join('\n').trimEnd();
 /** Stops what a working agent does, as Esc in its terminal: it stays, and waits. Only where `GET agents` says `stops: true`. */
 export const stop = agent => api('POST', `agents/${id(agent)}/stop`);
 /** `GET agents` may also carry `projects` [{id, name, icon, color?}], every project of the Mac, the ones with no agent too,
@@ -219,6 +231,7 @@ export const runTask = (project, task, agent) =>
 export const panel = (project, panel, signal) => api('GET', `projects/${id(project)}/panel`, { panel }, signal);
 export const runInPanel = (project, panel, { at, runs }, item) => api('POST', `projects/${id(project)}/panelrun`, { panel, at, runs, item });
 export const pushKey = () => api('GET', 'push/key');
+// `subscription` is the browser's, with what this phone wants to hear of: `asks` (one asks or fails), `finishes`.
 export const subscribe = subscription => api('POST', 'push/subscribe', subscription);
 export const unsubscribe = endpoint => api('DELETE', 'push/subscribe', { endpoint });
 

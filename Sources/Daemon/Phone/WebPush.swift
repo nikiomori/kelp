@@ -8,6 +8,12 @@ struct PushSubscription: Codable, Equatable, Sendable {
         var p256dh: String, auth: String
     }
     var endpoint: String, keys: Keys
+    /// Which news the phone wants: an agent that asks or fails, and one that finished. nil from a page or a record
+    /// older than the choice, which takes the first alone.
+    var asks: Bool?, finishes: Bool?
+
+    /// Whether the phone wants this push: the one about an agent that finished, or the other.
+    func takes(finished: Bool) -> Bool { finished ? finishes == true : asks != false }
 
     /// The browsers' own push services. A phone can't aim this Mac's posts anywhere else.
     static let hosts = ["push.apple.com", "fcm.googleapis.com", "push.services.mozilla.com", "notify.windows.com"]
@@ -23,6 +29,8 @@ struct PushSubscription: Codable, Equatable, Sendable {
         else { return nil }
         self.endpoint = endpoint
         keys = Keys(p256dh: p256dh, auth: auth)
+        asks = sent?["asks"]?.bool
+        finishes = sent?["finishes"]?.bool
     }
 }
 

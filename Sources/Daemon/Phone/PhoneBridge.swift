@@ -23,7 +23,7 @@ actor PhoneBridge {
     /// The news that the daemon sends the bridge through `hear`, taken in the order it happened.
     enum News: Sendable {
         case started(Asker), settings, reconcile, session(Session), removed(String), stop
-        case push(title: String, body: String, agent: String)
+        case push(title: String, body: String, agent: String, finished: Bool)
     }
 
     let store: Store, settings: SettingsStore, setup: SessionSetup, live: SessionTable
@@ -164,7 +164,8 @@ actor PhoneBridge {
         case .removed(let id):
             removedAgent(id)
             endSharesOfClosed()
-        case .push(let title, let body, let agent): push(title: title, body: body, agent: agent)
+        case .push(let title, let body, let agent, let finished):
+            push(title: title, body: body, agent: agent, finished: finished)
         case .stop:
             asker = nil
             await apply()
