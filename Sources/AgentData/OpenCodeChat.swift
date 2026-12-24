@@ -142,13 +142,16 @@ public enum OpenCodeChat {
         func say(_ block: [String: Any]) {
             out.append(ChatLines.message(["role": "assistant", "content": [block]], at: at))
         }
-        for block in blocks {
+        for (index, block) in blocks.enumerated() {
             let words = block["text"] as? String ?? "", ended = date(block["time"], "completed")
             switch block["type"] as? String {
             case "reasoning":
                 at = ended ?? at
                 if !words.isEmpty { say(["type": "thinking", "thinking": words]) }
-            case "text": say(ChatLines.text(words))
+            case "text":
+                // OpenCode 2 keeps no time with a text, so the last one ends with its message.
+                at = ended ?? (index == blocks.count - 1 ? date(message["time"], "completed") : nil) ?? at
+                say(ChatLines.text(words))
             case "tool":
                 guard let id = block["id"] as? String, let name = block["name"] as? String else { continue }
                 let state = block["state"] as? [String: Any] ?? [:]

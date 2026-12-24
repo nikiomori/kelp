@@ -57,7 +57,8 @@ func anOpenCodeChatHasItsSteps(parts: Bool) throws {
             (
                 "assistant",
                 [
-                    "model": ["id": "gpt-6", "variant": "high"], "time": ["created": start],
+                    "model": ["id": "gpt-6", "variant": "high"],
+                    "time": ["created": start, "completed": start + 25_000],
                     "content": [
                         ["type": "reasoning", "text": "Look first.", "time": ["completed": start + 2000]],
                         ran(
@@ -90,6 +91,7 @@ func anOpenCodeChatHasItsSteps(parts: Bool) throws {
     let url = try #require(OpenCodeChat.url("ses_1", in: db)), chat = try readChat(url)
     #expect(chat.turns.map(\.role) == [.user, .did, .agent] && chat.turns.map(\.text)[2] == "Fixed.")
     #expect(chat.turns[0].text == "Fix it" && chat.turns[0].steps?.first?.pictures == 1)
+    #expect(chat.turns[2].at == Date(timeIntervalSince1970: Double(start) / 1000 + 25))   // when it was all said
     let run = chat.turns[1]
     #expect(run.thought?.text == "Look first." && run.steps?.map(\.tool) == ["Bash", "Edit", "Read", "Read", "Grep"])
     #expect(run.steps?.map(\.failed) == [true, nil, nil, true, nil] && run.steps?[2].pictures == 1)
@@ -149,7 +151,7 @@ func anOlderOpenCodeChatHasItsSteps(both: Bool) throws {
                     "metadata": ["filediff": ["patch": patch]]
                 ])
         ), ("m2", tool("c", "read", ["status": "error", "input": ["filePath": "/p/x"], "error": "No such file"])),
-        ("m2", ["type": "text", "text": "Fixed."])
+        ("m2", ["type": "text", "text": "Fixed.", "time": ["start": 1_797_947_323_000, "end": 1_797_947_348_000]])
     ]
     var sql = """
         CREATE TABLE session (id TEXT, parent_id TEXT, directory TEXT, time_updated INTEGER);
@@ -173,6 +175,7 @@ func anOlderOpenCodeChatHasItsSteps(both: Bool) throws {
     let url = try #require(OpenCodeChat.url("ses_1", in: db)), chat = try readChat(url)
     #expect(chat.turns.map(\.role) == [.user, .did, .agent] && chat.turns.map(\.text)[0] == "Fix it")
     #expect(chat.turns[0].steps?.first?.pictures == 1 && chat.turns[2].text == "Fixed.")
+    #expect(chat.turns[2].at == Date(timeIntervalSince1970: 1_797_947_348))   // when it was all said
     let run = chat.turns[1]
     #expect(run.thought?.text == "Look first." && run.steps?.map(\.tool) == ["Bash", "Edit", "Read"])
     #expect(run.steps?.map(\.failed) == [true, nil, true])
