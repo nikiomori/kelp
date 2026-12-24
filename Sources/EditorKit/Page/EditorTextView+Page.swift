@@ -79,22 +79,93 @@ extension EditorTextView {
         #selector(deleteToEndOfParagraph(_:)): #selector(moveToEndOfParagraphAndModifySelection(_:))
     ]
 
-    /// A command that moves the caret, which goes past hidden marks in one step.
+    /// A command that moves the caret, which goes past hidden marks in one step. A word's step that passed only marks
+    /// (a link's address) goes on to the next word.
     private func move(_ selector: Selector) {
+        guard !step(selector) else { return }
+        let start = selectedRange()
         page.settles = true
-        page.from = selectedRange()
         defer {
             page.settles = false
             page.from = nil
         }
-        super.doCommand(by: selector)
+        repeat {
+            page.from = selectedRange()
+            super.doCommand(by: selector)
+        } while Self.wordMoves.contains(selector) && selectedRange() != page.from && !passedWords(from: start)
+    }
+
+    private static let wordMoves: Set<Selector> = [
+        #selector(moveWordLeft(_:)), #selector(moveWordRight(_:)), #selector(moveWordBackward(_:)),
+        #selector(moveWordForward(_:)), #selector(moveWordLeftAndModifySelection(_:)),
+        #selector(moveWordRightAndModifySelection(_:)), #selector(moveWordBackwardAndModifySelection(_:)),
+        #selector(moveWordForwardAndModifySelection(_:))
+    ]
+
+    /// Whether a character that shows lies between where the caret was and where it is.
+    private func passedWords(from old: NSRange) -> Bool {
+        let new = selectedRange()
+        let ends = [(old.location, new.location), (NSMaxRange(old), NSMaxRange(new))]
+        return ends.contains { ends in
+            (min(ends.0, ends.1)..<max(ends.0, ends.1)).contains { !page.map.isHidden($0) }
+        }
+    }
+
+    /// ← and →, a character at a time as the page reads. The text view would start over from the line's end, as it knows
+    /// no place for a caret at a hidden mark.
+    /// Limit: in a line that mixes writing directions the caret moves as the word it's in does.
+    private func step(_ selector: Selector) -> Bool {
+        guard let step = Self.steps[selector] else { return false }
+        let range = selectedRange(), text = string as NSString
+        let isForward = step.isForward != (step.isDrawn && isRightToLeft(at: range.location))
+        var to = isForward ? NSMaxRange(range) : range.location
+        var anchor = to
+        if step.extends {
+            anchor = isForward ? range.location : NSMaxRange(range)
+            if let held = page.anchor, held == range.location || held == NSMaxRange(range) { anchor = held }
+            to = anchor == range.location ? NSMaxRange(range) : range.location
+        }
+        if step.extends || range.length == 0 {
+            guard isForward ? to < text.length : to > 0 else { return true }
+            let next = text.rangeOfComposedCharacterSequence(at: isForward ? to : to - 1)
+            to = writer.settled(isForward ? NSMaxRange(next) : next.location, from: to)
+        }
+        if !step.extends { anchor = to }
+        page.settles = true
+        page.isPlaced = true
+        setSelectedRange(NSRange(location: min(anchor, to), length: abs(anchor - to)))
+        page.settles = false
+        page.isPlaced = false
+        page.anchor = step.extends ? anchor : nil
+        scrollRangeToVisible(NSRange(location: to, length: 0))
+        return true
+    }
+
+    /// The commands that take one step. `isDrawn`: left and right, which turn around in right-to-left text.
+    private static let steps: [Selector: (isForward: Bool, extends: Bool, isDrawn: Bool)] = [
+        #selector(moveLeft(_:)): (false, false, true), #selector(moveRight(_:)): (true, false, true),
+        #selector(moveBackward(_:)): (false, false, false), #selector(moveForward(_:)): (true, false, false),
+        #selector(moveLeftAndModifySelection(_:)): (false, true, true),
+        #selector(moveRightAndModifySelection(_:)): (true, true, true),
+        #selector(moveBackwardAndModifySelection(_:)): (false, true, false),
+        #selector(moveForwardAndModifySelection(_:)): (true, true, false)
+    ]
+
+    private func isRightToLeft(at location: Int) -> Bool {
+        guard let layoutManager, layoutManager.numberOfGlyphs > 0 else { return false }
+        let glyph = min(layoutManager.glyphIndexForCharacter(at: location), layoutManager.numberOfGlyphs - 1)
+        var level: UInt8 = 0
+        layoutManager.getGlyphs(
+            in: NSRange(location: glyph, length: 1), glyphs: nil, properties: nil, characterIndexes: nil,
+            bidiLevels: &level)
+        return level % 2 == 1
     }
 
     // MARK: The caret
 
     /// Where a selection a click or a key made stands on the page: out of the hidden marks.
     func settled(_ ranges: [NSValue]) -> [NSValue] {
-        guard page.settles, ranges.count == 1, var range = ranges.first?.rangeValue else { return ranges }
+        guard page.settles, !page.isPlaced, ranges.count == 1, var range = ranges.first?.rangeValue else { return ranges }
         let writer = writer, from = page.from
         if range.length == 0 {
             range.location = writer.settled(range.location, from: from?.location)
@@ -123,6 +194,7 @@ extension EditorTextView {
     /// one it left is drawn again.
     func pageSelectionChanged(_ stillSelecting: Bool) {
         page.typing = nil
+        page.anchor = nil
         guard !stillSelecting else { return }
         let caret = selectedRange(), row = page.map.rows[page.map.row(at: caret.location)]
         let isInside = NSMaxRange(caret) <= NSMaxRange(row.text) && caret.location >= row.text.location

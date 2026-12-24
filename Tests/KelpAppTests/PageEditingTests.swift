@@ -36,7 +36,8 @@ struct PageEditingTests {
         "⌥": #selector(NSResponder.deleteWordBackward(_:)), "←": #selector(NSResponder.moveLeft(_:)),
         "→": #selector(NSResponder.moveRight(_:)), "↑": #selector(NSResponder.moveUp(_:)),
         "↓": #selector(NSResponder.moveDown(_:)), "⇢": #selector(NSResponder.moveRightAndModifySelection(_:)),
-        "⇠": #selector(NSResponder.moveLeftAndModifySelection(_:)), "⇥": #selector(NSResponder.moveToEndOfLine(_:))
+        "⇠": #selector(NSResponder.moveLeftAndModifySelection(_:)), "⇥": #selector(NSResponder.moveToEndOfLine(_:)),
+        "»": #selector(NSResponder.moveWordRight(_:)), "«": #selector(NSResponder.moveWordLeft(_:))
     ]
 
     private func press(_ keys: String, in editor: CodeEditor) {
@@ -74,7 +75,19 @@ struct PageEditingTests {
             ("**ab‸**", "⌫⌫c", "c‸"),
             // the caret goes past hidden marks in one step
             ("a‸ **b** c", "→→→x", "a **b** x‸c"),
-            ("a **b** c‸", "←←←x", "a **xb‸** c"),
+            ("a **b** c‸", "←←←x", "a x‸**b** c"),
+            ("a **b‸** c", "→x", "a **b** x‸c"),
+            ("a **b‸** c", "←x", "a x‸**b** c"),
+            ("a **b‸** c\n\nd **e** f", "↓x", "a **b** c\n\nd **ex‸** f"),
+            ("a **b‸** c", "⇥x", "a **b** cx‸"),
+            ("a `b‸` c", "→x", "a `b`x‸ c"),
+            ("one **two‸** six", "⇢⇢⌫", "one **two‸**ix"),
+            ("one **two‸** six", "⇢⇢⇠⇠⇠⌫", "one **tw‸** six"),
+            ("one **two‸** six", "»x", "one **two** sixx‸"),
+            ("one **two‸** six", "«x", "one x‸**two** six"),
+            ("- one\n- ‸two", "←x", "- onex‸\n- two"),
+            ("- one‸\n- two", "→x", "- one\n- x‸two"),
+            ("# One\n\n‸two", "↑x", "# x‸One\n\ntwo"),
             // deleting
             ("one\n\ntwo‸", "⌫⌫⌫⌫", "one‸"),
             ("# Plan\n\n‸Words", "⌫", "# Plan‸Words"),

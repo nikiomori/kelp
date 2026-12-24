@@ -28,6 +28,10 @@ final class PageLayout: @unchecked Sendable {   // used on the main thread only,
     var typing: [PageMap.Style]?
     /// While a key or a click moves the caret: it stays out of hidden marks. `from`: where a key moves it from.
     var settles = false, from: NSRange?
+    /// Whether the selection being made was worked out by the page, so it's right as it is.
+    var isPlaced = false
+    /// The end that stays while ⇧← and ⇧→ move the other.
+    var anchor: Int?
     var look = PageLook()
     /// The box under the pointer, by its row's words.
     var pointedBox: Int?

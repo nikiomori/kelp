@@ -140,12 +140,11 @@ extension PageWriter {
             if stop >= until || next <= at { break }
             at = next
         }
-        if !out, let number = made.firstMatch(of: /^[ \t>]*(\d+)[.)]/), startsList(first, by) {
-            // The first of a new list is number one.
-            let old = number.output.1
-            made.replaceSubrange(old.startIndex..<old.endIndex, with: "1")
-            from -= old.count - 1
-            to -= old.count - 1
+        if let old = made.firstMatch(of: /^[ \t>]*(\d+)[.)]/)?.output.1 {
+            let number = String(number(first, in: map.rows[first].depth + (out ? -1 : 1)))
+            made.replaceSubrange(old.startIndex..<old.endIndex, with: number)
+            from += number.count - old.count
+            to += number.count - old.count
         }
         var edit = Edit(NSRange(location: start, length: until - start), made, caret: from)
         edit.selection.length = max(0, to - from)
@@ -171,8 +170,12 @@ extension PageWriter {
         return lead.utf16.count - quotes(lead) - own
     }
 
-    private func startsList(_ index: Int, _ by: Int) -> Bool {
-        !map.rows[..<index].reversed().prefix { $0.depth > map.rows[index].depth }.contains { $0.marker != nil }
+    /// The number an item gets when it moves to the list `depth` deep: the next one there, or the first.
+    private func number(_ index: Int, in depth: Int) -> Int {
+        guard let above = map.rows[..<index].lastIndex(where: { $0.depth <= depth }), map.rows[above].depth == depth,
+            let number = lead(above).firstMatch(of: /(\d+)[.)][ \t]/)?.output.1
+        else { return 1 }
+        return (Int(number) ?? 0) + 1
     }
 
     /// The column an item's mark is in, its quotes' marks aside.
