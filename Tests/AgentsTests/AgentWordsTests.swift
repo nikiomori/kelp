@@ -71,3 +71,62 @@ func openCodesTurnEndsAsItSays(event: String, hook: String) throws {
     #expect(js.exception == nil)
     #expect(js.evaluateScript("said.join()").toString() == "working a,done a,working b")
 }
+
+/// The words of an answer go on to the chat as they come: numbered within their message, and those that come while a
+/// run is on its way together in the next. A thought's, a subagent's and those of another chat stay out.
+@Test(arguments: [true, false])
+func aPluginPassesOnTheWordsOfAnAnswer(openCode2: Bool) throws {
+    let js = try #require(JSContext())
+    js.evaluateScript(
+        """
+        var said = [], runs = [], waits = [], listener, process = { env: { KELP_SESSION: "s" } };
+        function setTimeout(then) { waits.push(then); }
+        function spawn(_, args) { return { on: (event, done) => event === "exit" && runs.push(done),
+          stdin: { on() {}, end: (json) => { const m = JSON.parse(json);
+            said.push([args[1], m.hook_event_name, m.message_id, m.index, m.delta].join(" ")); } } }; }
+        """)
+    if openCode2 {
+        js.evaluateScript(
+            Hooks.tuiPluginJS.replacing(/import .*;/, with: "").replacing("export default", with: "var plugin ="))
+        js.evaluateScript(
+            """
+            plugin.setup({
+              ui: { router: { current: () => ({ type: "session", sessionID: "a" }) } },
+              data: { listen: (heard) => { listener = heard; },
+                session: { root: (id) => id === "child" ? "a" : id } },
+            });
+            const piece = (type) => (sessionID, id, delta) => listener({ details: {
+              type: "session." + type + ".delta", data: { sessionID, assistantMessageID: id, ordinal: 0, delta } } });
+            var text = piece("text"), thought = piece("reasoning");
+            """)
+    } else {
+        js.evaluateScript(
+            Hooks.pluginJS.replacing(/import .*;/, with: "").replacing("export const", with: "var"))
+        js.evaluateScript(
+            """
+            KelpStatus().then((plugin) => {
+              const send = (type, properties) => plugin.event({ event: { type, properties } });
+              send("session.created", { info: { id: "child", parentID: "a" } });
+              const piece = (type) => (sessionID, id, delta) => {
+                send("message.part.updated", { sessionID, part: { id: id + " 0", type } });
+                send("message.part.delta", { sessionID, partID: id + " 0", field: "text", delta });
+              };
+              text = piece("text"); thought = piece("reasoning");
+            });
+            var text, thought;
+            """)
+    }
+    js.evaluateScript(
+        #"thought("a", "t", "Hm"); text("child", "c", "Its"); text("a", "m", "One "); text("a", "m", "two ")"#)
+    js.evaluateScript(#"text("a", "m", "three")"#)
+    #expect(js.evaluateScript("said.join()").toString() == "saying MessageDisplay m 0 0 One ")
+    js.evaluateScript("runs.shift()()")
+    js.evaluateScript("waits.shift()()")
+    js.evaluateScript("runs.shift()()")
+    js.evaluateScript("waits.shift()()")   // nothing more to say
+    js.evaluateScript(#"text("a", "n", "Next")"#)
+    #expect(js.exception == nil)
+    #expect(
+        js.evaluateScript("said.slice(1).join()").toString()
+            == "saying MessageDisplay m 0 1 two three,saying MessageDisplay n 0 0 Next")
+}

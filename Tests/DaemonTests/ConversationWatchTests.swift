@@ -76,6 +76,10 @@ private final class Heard: Sendable {
     #expect(w.d.sessions.existing(s.id)?.snapshot.status != .working)   // the words say nothing of the turn
     _ = try await w.c.call(SessionHook(id: s.id, event: "working", hookName: "UserPromptSubmit"))
     #expect(try await waitFor(5) { heard.saying == nil })
+    try await say("c", 0, "Again.")
+    #expect(try await waitFor(5) { heard.saying == "Again." })
+    _ = try await w.c.call(SessionHook(id: s.id, event: "working"))   // as OpenCode's plugin says it
+    #expect(try await waitFor(5) { heard.saying == nil })
 }
 
 @Test(arguments: [
