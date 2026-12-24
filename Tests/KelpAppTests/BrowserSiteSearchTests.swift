@@ -31,10 +31,19 @@ func aSiteIsSearchedFromItsFirstLetters(typed: String, visited: [String], addres
 
 @Test func everyKnownSearchIsAWholeAddress() {
     for search in SiteSearch.known {
-        let url = URL(string: BrowserTab.query("a b&c", at: search.address))
-        #expect(url?.scheme == "https" && url?.absoluteString.hasSuffix("a%20b%26c") == true, "\(search.name)")
+        let url = URL(string: BrowserTab.query("a b&c/d?", at: search.address))
+        #expect(url?.scheme == "https" && url?.absoluteString.hasSuffix("a%20b%26c%2Fd%3F") == true, "\(search.name)")
     }
     #expect(Set(SiteSearch.known.map(\.name)).count == SiteSearch.known.count)
+}
+
+@Test(arguments: [
+    ("https://en.wikipedia.org/wiki/Tide", "wikipedia.org", true), ("https://x.com/kelp", "x.com", true),
+    ("https://x.company.com/", "x.com", false), ("https://netflix.com/", "x.com", false),
+    ("http://localhost:3000/a", "localhost:3000", true), ("http://localhost:4000/a", "localhost:3000", false)
+])
+func aPageIsOnItsSite(url: String, site: String, want: Bool) {
+    #expect(SiteSearch(name: site, site: site, address: "").isOn(url) == want)
 }
 
 extension OneAtATime {

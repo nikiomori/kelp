@@ -11,6 +11,8 @@ package protocol WindowPlace: AnyObject {
     var view: NSView { get }
     /// What is in front there, which a tab's commands act on.
     var front: TabContent? { get }
+    /// Whether a window of its own has the keys: the commands are for it then, whatever the main one shows.
+    var hasKeys: Bool { get }
     /// Where a card over what is in front shows.
     var pane: NSView { get }
     func focus()
@@ -40,6 +42,9 @@ extension Workbench {
     /// Whether what the user does now is for the place, not for the projects or a window of its own.
     var placeInFront: Bool { inPlace && keyMini == nil && keyPageWindow == nil && !inOwnWindow(workspaceId) }
 
+    /// Whether a command is for the place: it is in front, or a window of its own has the keys.
+    var placeHasKeys: Bool { place?.hasKeys == true || placeInFront }
+
     /// Makes what the address of one of the shell's tabs shows (a chat, a file), for a place to show too.
     package func content(of uri: String) -> TabContent? { app.extensions.tabProvider(for: uri)?.make(uri) }
 
@@ -58,9 +63,12 @@ extension Workbench {
     /// Opens a web page another app sent: in the browser, or as a tab while no built-in brings one.
     func open(fromApp address: String) {
         revealMain()
-        place = place ?? app.extensions.all.place?()
-        if place?.openAlone(address) == true { return }
-        if !inPlace, place != nil { switchPlace() }
+        if let make = app.extensions.all.place {   // none while the built-in that brings it is off
+            let there = place ?? make()
+            place = there
+            if there.openAlone(address) { return }
+            if !inPlace { switchPlace() }
+        }
         if inPlace, let place { place.open(fromApp: address) } else { open(address) }
         window?.window?.makeKeyAndOrderFront(nil)
     }

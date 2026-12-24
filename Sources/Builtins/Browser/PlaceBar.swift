@@ -22,6 +22,9 @@ final class PlaceBar {
     }()
     /// Only on an extension's page in a store.
     let get = TextButton(String(localized: "Add to Kelp"), symbol: "puzzlepiece.extension") {}
+    /// Only in a small window of its own, where nothing stands beside the page: makes it a tab.
+    let keep = TextButton(String(localized: "Open as a Tab"), symbol: "arrow.up.left.and.arrow.down.right") {}
+    var isAlone = false { didSet { (keep.isHidden, add.isHidden) = (!isAlone, isAlone) } }
     /// Only on pages shown together: puts this one back among the tabs.
     let close = IconButton(.symbol("xmark"), tip: String(localized: "Close Split View"), target: nil, action: nil)
     /// Says that the page is a private one.
@@ -51,7 +54,7 @@ final class PlaceBar {
     }
 
     func bar(_ leading: [NSView], _ address: AddressField, _ trailing: [NSView]) -> Bar {
-        for part in [lead, close, get, capture, blocked] as [NSView] { part.isHidden = true }
+        for part in [lead, close, get, keep, capture, blocked] as [NSView] { part.isHidden = true }
         width.isActive = true
         address.isBezeled = false
         address.drawsBackground = false
@@ -61,7 +64,7 @@ final class PlaceBar {
         seal.toolTip = String(localized: "Private: forgotten when this space closes")
         seal.setAccessibilityLabel(seal.toolTip)
         let bar = Bar.content(
-            [lead] + leading + [seal, address], [blocked, capture, extensions] + trailing + [get, add, close],
+            [lead] + leading + [seal, address], [blocked, capture, extensions] + trailing + [get, add, keep, close],
             stretching: address)
         row = bar
         return bar

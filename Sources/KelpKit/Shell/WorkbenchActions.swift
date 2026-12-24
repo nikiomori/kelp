@@ -41,7 +41,7 @@ extension Workbench {
     // What a built-in may do to the tabs of the workspace on screen (it never gets the editor area itself).
     /// The built content of the tab with focus there, or the file of the Mini window that has the keys.
     package var focusedContent: TabContent? {
-        keyMini?.content ?? (placeInFront ? place?.front : editor?.focusedContent)
+        keyMini?.content ?? (placeHasKeys ? place?.front : editor?.focusedContent)
     }
     /// What the tab with focus shows (its URI's body, "host:<name>" → "<name>") when its URI has `scheme`, else nil.
     package func frontTab(scheme: String) -> String? {

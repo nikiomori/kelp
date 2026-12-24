@@ -82,7 +82,8 @@ extension BrowserTab {
                 }
                 $0.add(String(localized: "Open Link in Space"), submenu: spaces)
             }
-            $0.add(String(localized: "Open Link in Private Tab")) { home.open(private: link) }
+            $0.add(String(localized: "Open Link in Private Tab")) { [weak self] in home.open(private: link, from: self)
+            }
         }
         menu.removeItem(open)
     }

@@ -120,7 +120,7 @@ final class PlaceTab: PlaceRow {
         target: nil, action: nil)
     private let speaker = IconButton(nil, tip: "", target: nil, action: nil)
     private let spinner = NSProgressIndicator()
-    private var tile = false, away = false
+    private var tile = false, away = false, isPlaying = false
 
     init() {
         super.init(frame: .zero)
@@ -171,7 +171,7 @@ final class PlaceTab: PlaceRow {
         label.ink = selected || picked ? .labelColor : .secondaryLabelColor
         label.isHidden = bare
         restFill = selected ? .fillSelected : picked && !paired ? .fillHover : tile && !paired ? .fillRest : nil
-        speaker.isHidden = sound == nil || bare
+        isPlaying = sound != nil
         speaker.image = sound?.icon
         speaker.toolTip = sound?.action
         let address = page.address == PlaceTabs.blank ? nil : page.address
@@ -202,7 +202,7 @@ final class PlaceTab: PlaceRow {
         super.layout()
         let slot = Metrics.iconSlot, inset = Metrics.gapWide, middle = (bounds.height - slot) / 2, bare = bare
         label.isHidden = bare
-        if bare { speaker.isHidden = true }
+        speaker.isHidden = !isPlaying || bare
         icon.frame = NSRect(x: bare ? (bounds.width - slot) / 2 : inset, y: middle, width: slot, height: slot)
         spinner.frame = icon.frame
         var end = layClose()

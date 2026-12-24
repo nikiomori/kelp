@@ -62,7 +62,6 @@ extension BrowserTab: WKUIDelegate {
         let key = "about:blank#opened-\(UUID().uuidString.prefix(6))"
         Self.opened[key] = (popup, conditions)
         if let home { home.open(key, from: self) } else { app.workbench.open(key) }
-        home?.comeForward(from: self)
         return popup
     }
 

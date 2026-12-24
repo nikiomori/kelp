@@ -47,8 +47,9 @@ extension BrowserPlace {
         focus()
     }
     /// Opens a link among the private tabs, in front.
-    func open(private link: String) {
+    func open(private link: String, from page: BrowserTab? = nil) {
         newPrivateTab()
+        comeForward(from: page)
         go(link)
     }
 }

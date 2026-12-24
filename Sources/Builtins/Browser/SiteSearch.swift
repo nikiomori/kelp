@@ -44,18 +44,21 @@ struct SiteSearch: Hashable {
         func fits(_ search: SiteSearch) -> Bool {
             search.name.lowercased().hasPrefix(typed) || search.site.hasPrefix(typed)
         }
-        func isOn(_ url: String, _ search: SiteSearch) -> Bool {
-            guard let host = URL(string: url)?.host?.lowercased() else { return false }
-            return host == search.site || host.hasSuffix("." + search.site)
-        }
         let known = known.filter(fits)
         for url in visited {
             // Of two on one site, the nearer: drive.google.com is Google's too.
-            let there = known.filter { isOn(url, $0) }.max { $0.site.count < $1.site.count }
+            let there = known.filter { $0.isOn(url) }.max { $0.site.count < $1.site.count }
             if let there { return there.inLanguage(of: url) }
             if let own = learned(from: url), fits(own) { return own }
         }
         return known.first
+    }
+
+    /// Whether a page is on the site, or on a part of it with a name of its own.
+    func isOn(_ url: String) -> Bool {
+        guard let parts = URLComponents(string: url), let host = parts.host?.lowercased() else { return false }
+        let name = BrowserHistory.bare(host) + (parts.port.map { ":\($0)" } ?? "")
+        return name == site || name.hasSuffix("." + site)
     }
 
     /// A site's own search, from the address of one the user made there.
@@ -87,7 +90,7 @@ extension BrowserPlace {
     /// What the bar offers while a site is searched: its search, then its pages the user went to.
     func siteRows(_ typed: String, on search: SiteSearch) -> [AddressSuggestions.Row] {
         let titles = BrowserHistory.titles
-        let theirs = BrowserHistory.urls.filter { BrowserHistory.bare($0).hasPrefix(search.site) }
+        let theirs = BrowserHistory.urls.filter(search.isOn)
         let found =
             typed.isEmpty
             ? Array(BrowserHistory.distinct(theirs, titles: titles).prefix(6))

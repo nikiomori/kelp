@@ -61,6 +61,40 @@ func aTabJoinsThoseShown(split: String, id: String, side: PlaceTabs.Side, want: 
     #expect(grid.splits == [] && Set(grid.pages.map(\.id)) == ["a", "b", "c", "d"])
 }
 
+/// Picked together, pinned tabs and loose ones: those that are pinned stay where they are, whole.
+@Test func aMixedPickLeavesThePinnedOnesAlone() {
+    var all = tabs("abcx")
+    all.pin("a", tile: true)
+    let folder = all.makeGroup("Folder", with: ["b"]), was = all
+    let made = all.split(["a", "b", "x"], as: .columns)
+    #expect(made.keys.sorted() == ["a", "b"])
+    #expect(words(all.split("x")) == "\(made["a"] ?? "") \(made["b"] ?? "") x")
+    for id in ["a", "b"] {
+        #expect(all[id]?.tile == was[id]?.tile && all[id]?.group == was[id]?.group && all.split(id) == nil)
+    }
+    #expect(all.shelf == [folder] && all.unit("x").allSatisfy { all[$0]?.loose == true })
+}
+
+/// The list of tabs is in the order they are seen in, also when one leaves the others.
+@Test func theOneThatLeavesStandsAfterTheOthers() {
+    var all = tabs("abcx", "a b c")
+    all.unsplit("b")
+    #expect(all.pages.map(\.id) == ["a", "c", "b", "x"])
+}
+
+/// A link's page beside pinned ones, all in new tabs: the pinned ones keep their place among the pins.
+@Test func thePinsKeepTheirOrderWhenOthersJoin() {
+    var all = tabs("abcx", "a b")
+    all.pin("a")
+    all.pin("c")
+    let address = "https://github.com/o/r/pull/1", live = all.makeLive("Pulls", from: .init())
+    all.pages.append(.init(id: "p", address: address, group: live, pinnedAt: address, project: "r"))
+    all.tidy()
+    let shelf = all.shelf
+    all.split("a", with: "p")
+    #expect(all.shelf == shelf && words(all.split("a")) == "a b" && all.unit("a") == ["a", "b"])
+}
+
 /// A tab closed from among others comes back where it was, as long as they are still there.
 @Test func aClosedPageComesBackToItsPlace() {
     var all = tabs("abcx", "a b/c")
@@ -153,6 +187,8 @@ func pagesAreArranged(ids: String, way: PlaceTabs.Arrangement, want: String) {
     #expect(try JSONDecoder().decode(Split.self, from: data) == split)
     let earlier = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
     #expect(earlier["left"] as? String == "a" && earlier["right"] as? String == "b" && earlier["share"] != nil)
+    let bare = #"{"columns":[{"cells":[{"tab":"a"},{"tab":"a"}]},{"cells":[]},{"cells":[{"tab":"b"}]}]}"#
+    #expect(try JSONDecoder().decode(Split.self, from: Data(bare.utf8)) == read("a b"))   // damaged, it's still two
     let old = #"{"left":"a","right":"b","share":0.3}"#
     #expect(try JSONDecoder().decode(Split.self, from: Data(old.utf8)) == .init(left: "a", right: "b", share: 0.3))
 }

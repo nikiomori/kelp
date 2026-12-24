@@ -190,7 +190,7 @@ final class PageLogins: NSObject, WKScriptMessageHandler {
         switch row {
         case .account(let entry): Task { await tab?.fill(entry.login, at: target) }
         case .strong: Task { await useStrong(at: target) }
-        case .all: tab?.app.workbench.open("passwords:")
+        case .all: tab.map { $0.app.workbench.open($0.passwords) }
         }
     }
 

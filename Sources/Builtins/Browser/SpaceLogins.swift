@@ -22,6 +22,14 @@ extension PlaceSpaces {
     }
 }
 
+extension BrowserTab {
+    /// The address of the tab with the passwords this page can use.
+    var passwords: String {
+        let store = web.configuration.websiteDataStore.identifier?.uuidString
+        return "passwords:" + (store.flatMap { home?.all.space($0)?.id } ?? "")
+    }
+}
+
 extension BrowserPlace {
     /// Gives a space logins of its own, or those the other spaces share. Its open pages load again with them.
     func changeLogins(of id: String) {

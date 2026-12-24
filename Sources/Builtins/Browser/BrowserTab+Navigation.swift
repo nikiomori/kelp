@@ -214,7 +214,7 @@ extension BrowserTab {
         query(words, at: engine.address)
     }
     nonisolated static func query(_ words: String, at address: String) -> String {
-        let allowed = CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&+=#"))
+        let allowed = CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&+=#/?"))
         return address + (words.addingPercentEncoding(withAllowedCharacters: allowed) ?? words)
     }
 

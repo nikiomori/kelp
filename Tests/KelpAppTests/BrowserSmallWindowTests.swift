@@ -11,6 +11,8 @@ import WorkbenchKit
 
 // A link from another app in a small window of its own: read and closed there, or kept as a tab.
 
+private final class KeySmallWindow: SmallWindow { override var isKeyWindow: Bool { true } }
+
 extension OneAtATime {
     @MainActor @Suite(.serialized) struct BrowserSmallWindow {
         /// The projects show, the browser has one tab, and links from other apps open in a small window.
@@ -55,9 +57,10 @@ extension OneAtATime {
             place.all.openPrivate()
             rig.app.workbench.open(fromApp: "about:blank#news")
             let window = try #require(place.small.first), page = window.page
-            #expect(!page.isPrivate)
+            #expect(!page.isPrivate && page.placeBar.add.isHidden && !page.placeBar.keep.isHidden)
             #expect(try press(31, "o", in: window))
             #expect(rig.app.workbench.inPlace && place.all.current == home && place.small.isEmpty)
+            #expect(!page.placeBar.add.isHidden && page.placeBar.keep.isHidden && page.placeBar.room == 0)
             #expect(place.frontPage === page && place.tabs[place.tabs.front]?.address == "about:blank#news")
             #expect(page.view.window === rig.window)
         }
@@ -89,15 +92,80 @@ extension OneAtATime {
             window.page.address.stringValue = "mail"
             place.suggest(under: window.page)
             #expect(place.suggestions?.under === window.page)
-            place.go("about:blank#typed")
+            // Gone to from the main window while an address is half typed here, it opens there.
+            let shown = try #require(place.frontPage)
+            place.go("127.0.0.1:9/other")
             #expect(
-                window.page.start == "about:blank#news" && place.tabs[tabs.front]?.address == "https://mail.example/")
+                shown.address.stringValue == "http://127.0.0.1:9/other" && window.page.address.stringValue == "mail")
+            place.suggest(under: window.page)
+            place.pick(.visited("127.0.0.1:9/typed", title: ""))
+            #expect(window.page.address.stringValue == "http://127.0.0.1:9/typed")
 
             #expect(place.takes(try LinkClick("https://b.example/", .shift), from: window.page))
             #expect(place.glance == nil && place.tabs[place.tabs.front]?.address == "https://b.example/")
             #expect(rig.app.workbench.inPlace)
             place.close(window.page)   // window.close()
             #expect(place.small.isEmpty)
+        }
+
+        /// What it opens has its logins, whichever space the main window shows.
+        @Test func whatASmallWindowOpensStaysInItsSpace() throws {
+            let (rig, _) = try rig()
+            defer { end(rig) }
+            let place = rig.place, home = place.all.current
+            rig.app.workbench.open(fromApp: "about:blank#news")
+            let window = try #require(place.small.first)
+            for shown in ["Work", nil] {
+                if let shown { place.all.add(shown) } else { place.all.openPrivate() }
+                rig.app.workbench.leavePlace()
+                let front = place.all.current, count = place.all.space(home)?.tabs.pages.count ?? 0
+                place.follow("https://behind.example/", from: window.page, inFront: false)
+                #expect(place.all.space(home)?.tabs.pages.count == count + 1 && place.all.current == front)
+                place.open("about:blank#popup", from: window.page)
+                #expect(place.all.current == home && place.front?.uri == "about:blank#popup")
+                #expect(rig.app.workbench.inPlace)   // and is seen
+            }
+            rig.app.workbench.leavePlace()
+            place.open(private: "about:blank#secret", from: window.page)
+            #expect(rig.app.workbench.inPlace && place.all.isPrivate)
+        }
+
+        /// The menu's commands are for the window with the keys. What is about the tabs goes to the main one.
+        @Test func commandsAreForTheWindowWithTheKeys() throws {
+            let (rig, tabs) = try rig()
+            defer { end(rig) }
+            let place = rig.place, window = KeySmallWindow("about:blank#news", in: place)
+            place.small.append(window)
+            #expect(rig.app.workbench.focusedContent === window.page && !rig.app.workbench.inPlace)
+            place.run("editor.goToLine")
+            #expect((window.firstResponder as? NSText)?.delegate === window.page.address)
+            #expect(!rig.app.workbench.inPlace && place.tabs == tabs)
+            place.run("browser.new")
+            #expect(rig.app.workbench.inPlace)
+        }
+
+        /// Its page is a tab as it is only where the logins are those it has.
+        @Test func aSmallWindowsPageNeverTakesOtherLoginsAlong() throws {
+            let (rig, _) = try rig()
+            defer { end(rig) }
+            let place = rig.place, home = place.all.current
+            rig.app.workbench.open(fromApp: "about:blank#news")
+            let window = try #require(place.small.first)
+            place.all.change(home) { $0.ownLogins = true }
+            place.keep(window)
+            #expect(place.frontPage !== window.page && place.front?.uri == "about:blank#news")
+            #expect(place.frontPage?.web.configuration.websiteDataStore.identifier?.uuidString == home)
+        }
+
+        /// With the browser turned off, a link opens as a tab beside the agents.
+        @Test func noWindowOpensWhileTheBrowserIsOff() async throws {
+            let (rig, _) = try rig()
+            defer { end(rig) }
+            rig.app.extensions.setEnabled("kelp.browser", false)
+            defer { rig.app.extensions.setEnabled("kelp.browser", true) }
+            #expect(try await waitFor { rig.app.extensions.all.place == nil })
+            rig.app.workbench.open(fromApp: "about:blank#news")
+            #expect(rig.place.small.isEmpty && !rig.app.workbench.inPlace)
         }
     }
 }

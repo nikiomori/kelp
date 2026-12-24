@@ -62,7 +62,7 @@ final class BrowserPlace: WindowPlace {
         }
     }
 
-    var front: TabContent? { beside.hasFocus ? beside.panel?.content : frontPage }
+    var front: TabContent? { smallWithKeys?.page ?? (beside.hasFocus ? beside.panel?.content : frontPage) }
     var frontPage: BrowserTab? { tabs.front.flatMap { live[$0] } }
     func focus() { (glance?.page ?? frontPage)?.focus() }
 
@@ -180,11 +180,12 @@ final class BrowserPlace: WindowPlace {
         _ address: String, from opener: BrowserTab? = nil, in named: String? = nil, inFront: Bool = true,
         inPrivate: Bool = true
     ) -> BrowserTab? {
-        let from = named == nil ? opener.flatMap(id(of:)) : nil, space = from.flatMap(all.space(of:))
+        let from = named == nil ? opener.flatMap(id(of:)) : nil, space = named == nil ? self.space(of: opener) : nil
         let current = named ?? (inPrivate ? all.current : all.kept.current)
         let here = space ?? all.spaces.firstIndex { $0.id == current } ?? 0
         let id = all.spaces[here].tabs.open(address, from: from, inFront: inFront)
-        if inFront, !inPrivate || named != nil { all.current = current }
+        if inFront, !inPrivate || named != nil || small(of: opener) != nil { all.current = all.spaces[here].id }
+        if inFront { comeForward(from: opener) }
         if !inFront, live[id] == nil, let page = all.spaces[here].tabs[id] { _ = made(page) }   // it loads behind
         return live[id]
     }
@@ -332,7 +333,8 @@ final class BrowserPlace: WindowPlace {
             all.current = all.spaces[number - 1].id
             return
         }
-        let page = glance?.page ?? frontPage
+        let page = pageAtHand
+        if smallWithKeys != nil, !Self.ofPage.contains(command) { comeForward() }   // it's about the tabs
         switch command {
         case "workspace.next": all.step(1)
         case "workspace.previous": all.step(-1)
@@ -350,7 +352,7 @@ final class BrowserPlace: WindowPlace {
         case "editor.nextTab": tabs.step(1)
         case "workspace.switch": app.extensions.run("workspace.switch")
         case "editor.previousTab": tabs.step(-1)
-        case "editor.goToLine": frontPage?.focusAddress()
+        case "editor.goToLine": (smallWithKeys?.page ?? frontPage)?.focusAddress()
         case "view.previousPane": page?.goBack()
         case "view.nextPane": page?.web.goForward()
         case "terminal.quickLook": showCommand(history: true)

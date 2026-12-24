@@ -34,6 +34,11 @@ import WebKit
         server.server.cancel()
         rig.window.orderOut(nil)
     }
+    /// How many notices stand over the page.
+    var notices: Int {
+        func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
+        return rig.window.contentView.map(all)?.count { "\(type(of: $0))" == "BannerCard" } ?? 0
+    }
     func shows(_ id: String) async throws -> Bool {
         try await rig.tab.web.evaluateJavaScript("document.getElementById('\(id)').offsetHeight > 0") as? Bool == true
     }
@@ -79,6 +84,7 @@ extension OneAtATime {
         try await look.click("b12345")   // goes on until Esc
         let second = SiteLook.Part(selector: "#rest > p", page: "/")
         #expect(try await waitFor { look.looks.kept[site]?.hidden.last == second })
+        #expect(try await waitFor { look.notices == 1 })   // each in the place of the one before
         try await look.open("/other")
         #expect(try await !look.shows("ad"))
         #expect(try await look.shows("b12345"))

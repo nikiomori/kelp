@@ -11,16 +11,11 @@ extension SettingKeys {
 }
 
 @MainActor
-final class SmallWindow: NSWindow, NSWindowDelegate {
+class SmallWindow: NSWindow, NSWindowDelegate {
     let page: BrowserTab
     /// The space whose logins the page has.
     let space: String
     private weak var place: BrowserPlace?
-    private(set) lazy var keep = TextButton(
-        String(localized: "Open as a Tab"), symbol: "arrow.up.left.and.arrow.down.right"
-    ) { [weak self] in
-        self.map { $0.place?.keep($0) }
-    }
 
     init(_ address: String, in place: BrowserPlace) {
         space = place.all.kept.current
@@ -28,10 +23,12 @@ final class SmallWindow: NSWindow, NSWindowDelegate {
         self.place = place
         super.init(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 700),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered,
+            defer: false)
         isReleasedWhenClosed = false
         tabbingMode = .disallowed
         titlebarAppearsTransparent = true
+        titleVisibility = .hidden   // the page's bar says it, in the same row
         backgroundColor = .outside
         contentMinSize = NSSize(width: 480, height: 320)
         delegate = self
@@ -40,12 +37,10 @@ final class SmallWindow: NSWindow, NSWindowDelegate {
         (page.view.frame, page.view.autoresizingMask) = (room.bounds, [.width, .height])
         room.addSubview(page.view)
         contentView = room
-        keep.toolTip = "⌘O"
-        let bar = NSTitlebarAccessoryViewController(), held = NSView()
-        held.pin(keep, inset: NSEdgeInsets(top: 0, left: 0, bottom: 0, right: Metrics.gapWide))
-        held.frame.size = held.fittingSize
-        (bar.view, bar.layoutAttribute) = (held, .trailing)
-        addTitlebarAccessoryViewController(bar)
+        page.placeBar.isAlone = true
+        page.placeBar.room = (standardWindowButton(.zoomButton)?.frame.maxX ?? 0) + Metrics.gap
+        page.placeBar.keep.toolTip = "⌘O"
+        page.placeBar.keep.onClick = { [weak self] in self.map { $0.place?.keep($0) } }
         center()
         setFrameUsingName(Self.name)
         if let last = place.small.last { setFrameTopLeftPoint(last.cascadeTopLeft(from: .zero)) }
@@ -112,14 +107,33 @@ extension BrowserPlace {
         Task { _ = await window.page.close() }
     }
 
-    /// Makes a tab of the window's page, as it is, in front.
+    var hasKeys: Bool { smallWithKeys != nil }
+    /// The one the user types in now.
+    var smallWithKeys: SmallWindow? { small.first(where: \.isKeyWindow) }
+    /// The page the user is at: a small window's, one looked at, or the one in front.
+    var pageAtHand: BrowserTab? { smallWithKeys?.page ?? glance?.page ?? frontPage }
+    /// The commands that are for that page. The others are for the tabs.
+    static let ofPage: Set = [
+        "editor.goToLine", "view.previousPane", "view.nextPane", "files.quickOpen", "scripts.run", "view.biggerText",
+        "view.smallerText", "view.defaultTextSize"
+    ]
+    /// The space a page is in: its tab's, or the one whose logins a small window has.
+    func space(of page: BrowserTab?) -> Int? {
+        if let window = small(of: page) { return all.spaces.firstIndex { $0.id == window.space } }
+        return page.flatMap(id(of:)).flatMap(all.space(of:))
+    }
+
+    /// Makes a tab of the window's page in front, as it is while some space has the logins it has.
     func keep(_ window: SmallWindow) {
-        window.page.view.removeFromSuperview()
+        let page = window.page, store = page.web.configuration.websiteDataStore.identifier
+        page.view.removeFromSuperview()
+        (page.placeBar.isAlone, page.placeBar.room) = (false, 0)
         letGo(of: window)
-        let here = all.kept.current, isThere = all.space(window.space) != nil
-        all.current = isThere && all.logins(of: window.space) != all.logins(of: here) ? window.space : here
-        let id = tabs.open(window.page.uri, inFront: false)
-        live[id] = window.page
+        let own = store?.uuidString == window.space ? store : nil, here = all.kept.current
+        let fits = [here, window.space].first { all.space($0) != nil && all.logins(of: $0) == own }
+        all.current = fits ?? here
+        let id = tabs.open(page.uri, inFront: false)
+        if fits == nil { page.web.loadHTMLString("", baseURL: nil) } else { live[id] = page }
         tabs.front = id
         tabs.closeBlank()
         comeForward()

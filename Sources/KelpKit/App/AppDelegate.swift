@@ -257,7 +257,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func runCommand(_ sender: Any?) {
         guard let id = (sender as? NSUserInterfaceItemIdentification)?.identifier?.rawValue else { return }
         let picks = app.switcher.isOpen && id.hasPrefix("workspace.select.")   // ⌃1–9 pick a row of ⌃Tab's list
-        if !picks, app.workbench.placeInFront, let place = app.workbench.place, place.name(of: id) != nil {
+        if !picks, app.workbench.placeHasKeys, let place = app.workbench.place, place.name(of: id) != nil {
             return place.run(id)
         }
         app.extensions.command(id)?.run([:])
@@ -294,7 +294,7 @@ extension AppDelegate: NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if let id = item.identifier?.rawValue, let command = app.extensions.command(id) {
             if let there = app.workbench.place?.name(of: id) {
-                item.title = app.workbench.placeInFront ? there : loc(command.title)
+                item.title = app.workbench.placeHasKeys ? there : loc(command.title)
             }
             if let allowed = app.workbench.placeAllows(id) { return allowed }
         }

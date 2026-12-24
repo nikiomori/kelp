@@ -12,13 +12,15 @@ import WorkbenchKit
 func passwordsTab(uri: String, workspace: String?, app: AppModel) -> KelpKit.TabContent {   // not SwiftUI's
     HostedTabContent(
         uri: uri, title: String(localized: "Passwords"), icon: "key", app: app,
-        PasswordsTab(app: app, workspace: workspace))
+        PasswordsTab(app: app, workspace: workspace, own: UUID(uuidString: TabURI.body(uri))))
 }
 
 struct PasswordsTab: View {
     let app: AppModel, workspace: String?
+    /// The store of a browser's space that has logins of its own, named in the tab's address.
+    let own: UUID?
     var body: some View {
-        let store = PasswordBook.store(of: workspace, app)
+        let store = own ?? PasswordBook.store(of: workspace, app)
         PasswordsPage(app: app, store: store).id(store)   // another profile's browser starts afresh
             .keptFromAgents()
     }

@@ -116,7 +116,7 @@ extension PlaceTabs {
     mutating func tidy() {
         tidySplits()
         pages = pages.map(settled)
-        let shelf = shelf, spots = Dictionary(uniqueKeysWithValues: shelf.enumerated().map { ($1, $0) })
+        let shelf = shelf, spots = Dictionary(shelf.enumerated().map { ($1, $0) }) { first, _ in first }
         let places = Dictionary(pages.enumerated().map { ($1.id, $0) }) { first, _ in first }
         func key(_ page: Page) -> [Int] {
             let unit = unit(page.id), lead = unit[0], place = places[lead] ?? 0

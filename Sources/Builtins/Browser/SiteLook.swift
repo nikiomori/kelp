@@ -31,6 +31,14 @@ final class SiteLooks {
             if let data { UserDefaults.standard.set(data, forKey: Self.key) }
         }
     }
+    @ObservationIgnored private var told: AsyncStream<Never>.Continuation?
+    /// Says something about the parts being hidden, in the place of what it said last: they'd pile up over the page.
+    fileprivate func tell(_ words: String, action: (title: String, run: @MainActor () -> Void)? = nil) {
+        told?.finish()
+        let (over, next) = AsyncStream.makeStream(of: Never.self)
+        told = next
+        Banner.show(words, action: action, until: { for await _ in over {} })
+    }
     private init() {
         let data = UserDefaults.standard.data(forKey: Self.key)
         kept =
@@ -182,11 +190,12 @@ extension BrowserTab {
         let looks = SiteLooks.of(app)
         track(owner: self) {
             looks.script
-        } changed: { [weak self] script in
-            guard let self else { return }
+        } changed: { [weak self, weak content] script in
+            guard let self, let content else { return }
             // Added again after a change, it takes the earlier one's place on the next page.
             content.addUserScript(
                 WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Self.world))
+            guard web.url != nil else { return }   // an empty tab has nothing to dress, nor a process yet
             web.evaluateJavaScript(script, in: nil, in: Self.world)
             wearLook()
         }
@@ -232,7 +241,7 @@ extension BrowserTab {
     func pickParts() {
         web.window?.makeFirstResponder(web)   // Esc is the page's to hear
         web.evaluateJavaScript(SiteLooks.picker(accent: .themeAccent), in: nil, in: Self.world)
-        Banner.show(String(localized: "Click what you don’t want to see. Press Esc when you’re done."))
+        SiteLooks.of(app).tell(String(localized: "Click what you don’t want to see. Press Esc when you’re done."))
     }
 
     /// The part the user clicked. Only Kelp's own script can say it.
@@ -247,7 +256,7 @@ extension BrowserTab {
                 return
             }
         )
-        Banner.show(
+        looks.tell(
             part.page == nil
                 ? String(localized: "Hidden on \(BrowserHistory.bare(site))")
                 : String(localized: "Hidden on this page"),

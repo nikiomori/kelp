@@ -216,7 +216,7 @@ extension BrowserPlace {
 
     /// Goes to an address from the tab in front.
     func go(_ address: String) {
-        guard let tab = suggestions?.under ?? frontPage else { return closeSuggestions() }
+        guard let tab = frontPage else { return closeSuggestions() }
         go(address, in: tab)
     }
 
@@ -241,9 +241,12 @@ extension BrowserPlace {
         suggestions = nil
     }
     func pick(_ row: AddressSuggestions.Row) {
+        // The page whose address is typed, which can be one over the tab in front, or in a small window.
+        let under = suggestions?.under ?? frontPage
+        func go(_ address: String) { under.map { self.go(address, in: $0) } }
         switch row {
         case .tab(let page):
-            comeForward(from: suggestions?.under)
+            comeForward(from: under)
             closeSuggestions()
             let left = tabs.front
             view.window?.makeFirstResponder(nil)   // the field shows its page's address again

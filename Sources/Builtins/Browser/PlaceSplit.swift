@@ -9,8 +9,8 @@ extension PlaceTabs {
     /// Columns from the left, each with its pages from the top.
     struct Split: Hashable {
         /// `part`: how much of the room it has, against the others there.
-        struct Cell: Codable, Hashable { var tab: String, part = 1.0 }
-        struct Column: Codable, Hashable { var cells: [Cell], part = 1.0 }
+        struct Cell: Hashable { var tab: String, part = 1.0 }
+        struct Column: Hashable { var cells: [Cell], part = 1.0 }
         /// What can be dragged: the edge after a column, or after a page in one.
         enum Edge: Hashable { case column(Int), cell(Int, Int) }
         static let most = 4
@@ -135,8 +135,11 @@ extension PlaceTabs.Split: Codable {
     init(from decoder: Decoder) throws {
         let kept = try decoder.container(keyedBy: Keys.self)
         if let columns = try kept.decodeIfPresent([Column].self, forKey: .columns) {
-            self.init(columns: columns.filter { !$0.cells.isEmpty })
-            if all.count > 1 { return }
+            var seen: Set<String> = []
+            if let split = Self(columns: columns).only({ seen.insert($0).inserted }) {
+                self = split
+                return
+            }
         }
         self.init(
             left: try kept.decode(String.self, forKey: .left), right: try kept.decode(String.self, forKey: .right),
@@ -148,6 +151,23 @@ extension PlaceTabs.Split: Codable {
         try kept.encode(all[0], forKey: .left)
         try kept.encode(all[1], forKey: .right)
         try kept.encode(0.5, forKey: .share)
+    }
+}
+
+extension PlaceTabs.Split.Cell: Codable {
+    private enum Keys: String, CodingKey { case tab, part }
+    init(from decoder: Decoder) throws {
+        let kept = try decoder.container(keyedBy: Keys.self)
+        self.init(tab: try kept.decode(String.self, forKey: .tab))
+        part = try kept.decodeIfPresent(Double.self, forKey: .part) ?? 1
+    }
+}
+extension PlaceTabs.Split.Column: Codable {
+    private enum Keys: String, CodingKey { case cells, part }
+    init(from decoder: Decoder) throws {
+        let kept = try decoder.container(keyedBy: Keys.self)
+        self.init(cells: try kept.decode([PlaceTabs.Split.Cell].self, forKey: .cells))
+        part = try kept.decodeIfPresent(Double.self, forKey: .part) ?? 1
     }
 }
 
@@ -189,7 +209,18 @@ extension PlaceTabs {
             page.pinnedAt = place.stays ? page.pinnedAt ?? page.address : nil
             pages.insert(page, at: at + 1)
         }
-        keep(now, for: joins && !goesOn ? beside[0] : stays)
+        keep(now, for: joins && made.isEmpty ? beside[0] : stays)
+        return made
+    }
+    /// Shows several together. When some stay and others don't, the pages of all those that stay go on in new tabs.
+    mutating func split(_ ids: [String], as way: Arrangement) -> [String: String] {
+        let all = ids.compactMap { self[$0] }
+        let isMixed = Set(all.map(\.stays)).count > 1 || all.contains { group($0.group)?.live != nil }
+        var made: [String: String] = [:]
+        if isMixed { for page in all where page.stays { made[page.id] = goOn(page) } }
+        let new = all.map { made[$0.id] ?? $0.id }
+        for (last, next) in zip(new, new.dropFirst()) { split(last, with: next) }
+        if let first = new.first { arrange(first, as: way) }
         return made
     }
     /// Shows `other` where `id` is among those beside it, and `id` goes back to the list.
@@ -239,6 +270,7 @@ extension PlaceTabs {
         splits?.removeAll { $0 == split }
         if let left { splits?.append(left) }
         if let at { place(split.lead == id ? [id, near] : [split.lead, id], at: at) }
+        tidy()
     }
     /// Takes all of them from each other.
     mutating func unsplitAll(_ id: String) { for one in unit(id).dropFirst().reversed() { unsplit(one) } }
@@ -274,15 +306,7 @@ extension BrowserPlace {
     }
     /// Shows several beside a tab: two or three in a row, four in a grid.
     func split(_ id: String, with others: [String]) {
-        show(id) { tabs in
-            var made: [String: String] = [:], last = id
-            for other in others {
-                made.merge(tabs.split(made[last] ?? last, with: other)) { $1 }
-                last = other
-            }
-            tabs.arrange(made[id] ?? id, as: others.count > 2 ? .grid : .columns)
-            return made
-        }
+        show(id) { $0.split([id] + others, as: others.count > 2 ? .grid : .columns) }
     }
     /// Puts a tab let go over the page of another beside it, or in its place.
     func drop(_ id: String, _ drop: PlacePane.Drop, on other: String) {

@@ -69,10 +69,12 @@ final class PlacePane: NSView {
         }
         for edge in edges.keys where grips[edge] == nil {
             let grip = SideGrip()
-            if case .cell = edge { grip.isLevel = true }
-            grip.onDrag = { [weak self] at in
+            var isLevel = false
+            if case .cell = edge { isLevel = true }
+            grip.isLevel = isLevel
+            grip.onDrag = { [weak self, isLevel] at in
                 guard let self, bounds.width > 0, bounds.height > 0 else { return }
-                onResize(edge, Double(grip.isLevel ? at.y / bounds.height : at.x / bounds.width))
+                onResize(edge, Double(isLevel ? at.y / bounds.height : at.x / bounds.width))
             }
             grips[edge] = grip
             addSubview(grip, positioned: .below, relativeTo: lit)

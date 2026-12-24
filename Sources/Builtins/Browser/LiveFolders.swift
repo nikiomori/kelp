@@ -105,6 +105,7 @@ final class LiveFolders {
         pull.author == me || pull.reviewRequests?.contains(me) == true
     }
 
+    /// Limit: Kelp reads a project's newest hundred open issues, so an older one isn't found, and leaves as if closed.
     static func issues(_ all: [GitHub.Issue], for me: String) -> [GitHub.Issue] {
         all.filter { $0.assignees.contains(me) }
     }

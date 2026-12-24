@@ -11,7 +11,7 @@ extension BrowserPlace {
         guard let space = all.rule(for: address), all.kept.spaces.contains(where: { $0.id == space }) else {
             return nil
         }
-        let from = tab.flatMap(id(of:)).flatMap(all.space(of:)).map { all.spaces[$0].id } ?? all.current
+        let from = self.space(of: tab).map { all.spaces[$0].id } ?? all.current
         if let tab, let url = URL(string: address), !Self.leaves(tab.uri, for: url) { return nil }
         let isPrivate = tab?.isPrivate ?? all.isPrivate
         return isPrivate || from == space ? nil : space
