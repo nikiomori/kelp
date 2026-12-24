@@ -11,6 +11,7 @@ public enum TerminalReplies {
             #"\x1B\[>[0-9;]*q"#,   // XTVERSION
             #"\x1B\[\??[0-9;]*n"#,   // status / cursor position
             #"\x1B\[\?u"#,   // kitty keyboard flags
+            #"\x1B\[\?4m"#,   // how modified keys are sent
             #"\x1B\[\??[0-9;]*\$p"#,   // DECRQM
             #"\x1B\[(?:1[1-9]|2[01])(?:;[0-9]*)*t"#,   // window size reports
             #"\x1B\][0-9]+(?:;[^\x07\x1B]*)?;\?(?:\x07|\x1B\\)"#,   // OSC color / clipboard queries
@@ -23,6 +24,7 @@ public enum TerminalReplies {
         pattern: [
             #"\x1B\[[?>=]?[0-9;]*\$?[cRnyt]"#,   // attributes, cursor position, status, modes, window size
             #"\x1B\[\?[0-9;]*u"#,   // kitty keyboard flags (a key press has no "?")
+            #"\x1B\[>4;[0-9]m"#,   // how it sends modified keys (Crush asks at start)
             #"\x1B\[[IO]"#,   // focus in / out
             #"\x1B\][0-9]+;[^\x07\x1B]*(?:\x07|\x1B\\)"#,   // OSC answers
             #"\x1BP[^\x1B]*\x1B\\"#,   // DCS answers (XTVERSION "ghostty 1.3…")

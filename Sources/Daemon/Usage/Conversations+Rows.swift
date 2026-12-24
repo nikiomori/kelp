@@ -5,7 +5,7 @@ import Foundation
 extension Conversations {
     /// The file the chat view and the phone read `session`'s conversation from: `conversationFile`, and the ones only
     /// `ChatLines` can read (Grok's updates, Copilot's events, Droid's and Qwen Code's lines, and the databases of
-    /// Antigravity, OpenCode and Kilo).
+    /// Antigravity, OpenCode, Kilo and Crush).
     func chatFile(of session: Session, live: LiveSession?) -> URL? {
         switch session.agent {
         case "grok": Self.grokFile(of: session, root: UsageFormat.grok.defaultRoot)
@@ -21,6 +21,7 @@ extension Conversations {
         case "droid", "qwen":
             live?.transcriptPath.map { URL(fileURLWithPath: $0) }
                 ?? Self.newestChat(of: session, root: Self.chatRoot(session.agent))
+        case "crush": Self.crushChat(of: session)
         default: conversationFile(of: session, live: live)
         }
     }
@@ -91,6 +92,14 @@ extension Conversations {
         if let shown { return OpenCodeChat.url(shown, in: db) }
         let goesOn = !Set(session.argv).isDisjoint(with: ["--continue", "-c"])
         return OpenCodeChat.newest(cwd: session.cwd, since: goesOn ? .distantPast : session.createdAt, in: db)
+    }
+
+    /// Crush doesn't say which chat it shows, so this is the one last written to in its project since it started.
+    /// Limit: two in one project both show the newer chat.
+    static func crushChat(of session: Session, root: URL = CrushChat.root) -> URL? {
+        let goesOn = !Set(session.argv).isDisjoint(with: ["--continue", "-C"])
+        return CrushChat.newest(
+            since: goesOn ? .distantPast : session.createdAt, in: CrushChat.database(cwd: session.cwd, root: root))
     }
 
     private static func grokID(_ session: Session) -> String? {

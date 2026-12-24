@@ -5,7 +5,10 @@ import Foundation
 /// usage probe — must not press Enter while one is on screen. Each check takes `screen`, the recent output with escapes
 /// stripped.
 public enum StartupQuestion {
-    private static let trust = try? NSRegularExpression(pattern: AgentManifest.trust.pattern)
+    /// The trust question, or Crush's in a new project: "Would you like to initialize this project?  Yep!  Nope". A
+    /// letter answers that one, so a prompt's own "y" did.
+    private static let asked = try? NSRegularExpression(
+        pattern: AgentManifest.trust.pattern + "|(?i:would you like to initialize this project)")
 
     /// Puts a menu's options on lines of their own. tmux draws a menu with cursor moves, not line ends, between the
     /// options, so they arrive as one line.
@@ -13,9 +16,9 @@ public enum StartupQuestion {
         screen.replacing(/\s(?=\d{1,2}\.\s)/, with: "\n")
     }
 
-    /// Whether the words of the trust question are on screen.
+    /// Whether the words of the trust question, or of Crush's own, are on screen.
     public static func trustAsked(_ screen: String) -> Bool {
-        trust?.firstMatch(in: screen, range: NSRange(screen.startIndex..., in: screen)) != nil
+        asked?.firstMatch(in: screen, range: NSRange(screen.startIndex..., in: screen)) != nil
     }
 
     /// Whether a numbered menu with its cursor is on screen. The input box's own "❯" is followed by text, not "1.", and

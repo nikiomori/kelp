@@ -9,11 +9,12 @@ import Testing
 // Regressions the independent reviews found: each test failed on the code before its fix (see the commit that added it).
 
 /// A question at startup that Kelp leaves to the user holds the launch prompt back: its Enter would otherwise pick "Yes".
-/// The trust question until the user has answered (typed anything); any numbered menu (an MCP server's, say) until it
-/// gives way to the input box.
+/// The trust question, and Crush's own, until the user has answered (typed anything); any numbered menu (an MCP
+/// server's, say) until it gives way to the input box.
 @Test(
     arguments: [
         (#"Do you trust the files in this folder?\n> 1. Yes, proceed\n  2. No, exit\n"#, nil),
+        (#"Would you like to initialize this project?\n\n  Yep!   Nope\n"#, nil),
         (
             #"New MCP server found in .mcp.json: tools\n\xe2\x9d\xaf 1. Use this and all future MCP servers\n  2. Continue without\n"#,
             #"\xe2\x9d\xaf \n"#

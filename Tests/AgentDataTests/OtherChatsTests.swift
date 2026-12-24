@@ -5,7 +5,7 @@ import Testing
 
 @testable import AgentData
 
-// Grok's, Antigravity's, Copilot's, Droid's and Qwen Code's conversations, read as the chat view reads them.
+// Grok's, Antigravity's, Copilot's, Droid's, Qwen Code's and Crush's conversations, read as the chat view reads them.
 
 let chatPNG = Data([0x89, 0x50, 0x4E, 0x47, 0xFF, 0xFF, 0xFF])
 
@@ -403,4 +403,110 @@ func aFailedDroidTurnSaysWhy(end: String, said: [String]) throws {
     #expect(StepResult.read("a", picture: nil, in: url)?.text == "no rule")
     #expect(StepResult.read("b", picture: nil, in: url)?.lines == [" one", "-two", "+2", "+three"])
     #expect(StepResult.read("c", picture: nil, in: url)?.text == "let x")
+}
+
+// MARK: Crush
+
+private func crush(_ messages: [(role: String, parts: [(type: String, data: [String: Any])])]) throws -> URL {
+    func json(_ value: Any) throws -> String {
+        let data = try JSONSerialization.data(withJSONObject: value, options: .withoutEscapingSlashes)
+        return "'" + String(decoding: data, as: UTF8.self).replacing("'", with: "''") + "'"
+    }
+    var sql = """
+        CREATE TABLE sessions (id TEXT, parent_session_id TEXT, updated_at INTEGER);
+        CREATE TABLE messages (session_id TEXT, role TEXT, parts TEXT, model TEXT, created_at INTEGER,
+          is_summary_message INTEGER DEFAULT 0);
+        INSERT INTO sessions VALUES ('\(crushID)', NULL, 5000), ('m$$call', '\(crushID)', 9000);
+        INSERT INTO messages VALUES ('\(crushID)', 'assistant', '[]', 'glm-5', 1, 1);
+
+        """
+    for (index, message) in messages.enumerated() {
+        let parts = try json(message.parts.map { ["type": $0.type, "data": $0.data] })
+        let model = message.role == "assistant" ? "'glm-5'" : "NULL"
+        sql +=
+            "INSERT INTO messages VALUES ('\(crushID)', '\(message.role)', \(parts), \(model), \(1000 + index), 0);\n"
+    }
+    return try chatDatabase("p/.crush/crush.db", sql)
+}
+private let crushID = "bf5182b0-49dd-4771-8390-bda060cd8126"
+private func called(_ id: String, _ name: String, _ input: String) -> (type: String, data: [String: Any]) {
+    ("tool_call", ["id": id, "name": name, "input": input, "finished": true])
+}
+private func gave(
+    _ id: String, _ name: String, _ content: String, _ metadata: String = ""
+) -> (type: String, data: [String: Any]) {
+    ("tool_result", ["tool_call_id": id, "name": name, "content": content, "metadata": metadata, "is_error": false])
+}
+
+private func crushTurns(_ chat: URL) throws -> SessionConversation.Conversation {
+    ConversationTurns.chat(inTail: try #require(ChatLines.read(chat, count: 1 << 20)).data, cut: false)
+}
+
+@Test func aCrushChatHasItsSteps() throws {
+    let old = (1...9).map { "line \($0)\n" }.joined(), new = old.replacing("line 5", with: "line five")
+    let edit = try JSONSerialization.data(withJSONObject: ["old_content": old, "new_content": new])
+    let db = try crush([
+        ("user", [("text", ["text": "Fix it"]), ("finish", ["reason": "stop"])]),
+        (
+            "assistant",
+            [
+                ("reasoning", ["thinking": "Look first."]), ("text", ["text": "I run it."]),
+                called("a", "bash", #"{"command":"make","description":"Build"}"#),
+                called("b", "edit", #"{"file_path":"/p/a.swift"}"#),
+                called("c", "write", #"{"file_path":"/p/b.swift"}"#), ("finish", ["reason": "tool_use"])
+            ]
+        ),
+        (
+            "tool",
+            [
+                gave(
+                    "a", "bash", "no rule\n\nexit status 2\nExit code 2\n\n<cwd>/p</cwd>",
+                    #"{"output":"no rule\n\nexit status 2\nExit code 2"}"#),
+                gave("b", "edit", "<result>\nContent replaced\n</result>", String(decoding: edit, as: UTF8.self)),
+                gave("c", "write", "", #"{"diff":"--- a/b.swift\n+++ b/b.swift\n@@ -0,0 +1,2 @@\n+one\n+two\n"}"#)
+            ]
+        ),
+        ("assistant", [("text", ["text": "Done."]), ("finish", ["reason": "end_turn"])])
+    ])
+    let chat = try #require(CrushChat.newest(since: Date(timeIntervalSince1970: 4000), in: db))
+    #expect(chat.fragment == crushID)
+    #expect(CrushChat.newest(since: Date(timeIntervalSince1970: 6000), in: db) == nil, "a subagent's isn't the chat")
+    let read = try crushTurns(chat), run = read.turns[2]
+    #expect(read.turns.map(\.role) == [.user, .agent, .did, .agent] && read.setup?.model == "glm-5")
+    #expect(read.turns[1].thought?.text == "Look first." && run.steps?.map(\.tool) == ["Bash", "Edit", "Write"])
+    #expect(run.steps?.map(\.failed) == [true, nil, nil])
+    #expect(
+        run.files == [.init(path: "/p/a.swift", added: 1, removed: 1), .init(path: "/p/b.swift", added: 2, removed: 0)])
+    #expect(StepResult.read("a", picture: nil, in: chat)?.text == "no rule")
+    let lines = [" line 2", " line 3", " line 4", "-line 5", "+line five", " line 6", " line 7", " line 8"]
+    #expect(StepResult.read("b", picture: nil, in: chat)?.lines == lines)
+    #expect(ChatLines.read(chat, count: 10)?.whole == false)
+}
+
+@Test(arguments: [
+    (["reason": "error", "message": "Provider Error", "details": "refused"], ["Provider Error: refused"]),
+    (["reason": "canceled", "message": "User canceled request", "details": ""], [])
+])
+func aCrushTurnThatFailedSaysWhy(finish: [String: String], said: [String]) throws {
+    let db = try crush([("user", [("text", ["text": "Hello"])]), ("assistant", [("finish", finish)])])
+    let chat = try #require(CrushChat.newest(since: .distantPast, in: db))
+    #expect(try crushTurns(chat).turns.filter { $0.role == .agent }.map(\.text) == said)
+}
+
+@Test func crushSaysWhereAProjectsChatsAre() throws {
+    let root = try chatScratch("crush/projects.json")
+    try Data(#"{"projects":[{"path":"/no such/p","data_dir":"/elsewhere"}]}"#.utf8).write(to: root)
+    let folder = root.deletingLastPathComponent()
+    #expect(CrushChat.database(cwd: "/no such/p", root: folder).path == "/elsewhere/crush.db")
+    #expect(CrushChat.database(cwd: "/no such/q", root: folder).path == "/no such/q/.crush/crush.db")
+}
+
+@Test func editsFarApartAreShownApart() {
+    let old = (1...20).map { "\($0)\n" }.joined()
+    let new = old.replacing("2\n3\n", with: "2\n", maxReplacements: 1) + "end"
+    #expect(
+        ChatLines.numbered(from: old, to: new) == [
+            " 1 1", " 2 2", "-3 3", " 3 4", " 4 5", " 5 6", "...", " 17 18", " 18 19", " 19 20", "+20 end"
+        ])
+    #expect(ChatLines.numbered(from: old, to: old).isEmpty)
 }
