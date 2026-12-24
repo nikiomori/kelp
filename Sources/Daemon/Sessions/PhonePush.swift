@@ -41,7 +41,10 @@ enum PhonePush {
     }
 
     /// Whether the agent finished: told only to the phones that ask for it, and only if you're away as it finishes.
-    static func finished(_ session: Session) -> Bool { session.status == .done && !worthTelling(session) }
+    /// One already read when it finished has nothing to tell (a routine's quiet run).
+    static func finished(_ session: Session) -> Bool {
+        session.status == .done && session.unread && !worthTelling(session)
+    }
 
     /// The push's title and body. `name` is the agent's name. By default the body leaves out what the agent said,
     /// because it goes through someone else's server.

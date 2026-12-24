@@ -220,3 +220,118 @@ private final class Heard: @unchecked Sendable {
     // The archived group is no longer the chore's: brought back, it's the project's, and the next run makes one.
     #expect(routines.first { $0.id == old.id }?.worktreeId == nil)
 }
+
+/// What an agent's last line says of its run, in the dress agents put on it. The words anywhere else say nothing.
+@Test(arguments: [
+    ("Looked at 3 issues.\n\n[quiet] 3 issues, all labelled", RunVerdict.quiet("3 issues, all labelled")),
+    ("**[quiet]** nothing since Monday\n", .quiet("nothing since Monday")), ("`[QUIET]`", .quiet("")),
+    ("[failed]: Docker isn't running", .failed("Docker isn't running")),
+    ("- [failed]", .failed("The agent couldn't do it")),
+    ("[quiet] is what I'd say, but #131 is new.\nLabelled it.", nil), ("All quiet", nil), ("", nil)
+])
+func aRunsLastLineIsItsVerdict(_ reply: String, _ verdict: RunVerdict?) {
+    #expect(RunVerdict(reply: reply) == verdict)
+}
+
+/// A bot with a routine, and what a run of it has come to.
+private struct Runs {
+    let w: World, routine: Routine
+    init() async throws {
+        w = try await world(agents: [bot])
+        routine = try await w.c.call(
+            RoutineSet(
+                routine: Routine(
+                    name: "Issues", repoId: w.repo.id, agent: "bot", prompt: "x", every: .daily, time: farOff)))
+    }
+    /// Runs it now, and its agent ends its turn with `reply`.
+    func run(saying reply: String) async throws -> (run: Routine.Run, chat: Session?) {
+        let begun = try await w.c.call(RoutineRun(id: routine.id)), id = try #require(begun.sessionId)
+        _ = try await w.c.call(SessionHook(id: id, event: "working"))
+        try await stop(id, saying: reply)
+        let chat = w.d.sessions.existing(id)?.snapshot
+        _ = try await waitFor {
+            tick()
+            return try await latest()?.ended != nil
+        }
+        return (try #require(try await latest()), chat)
+    }
+    func stop(_ id: String, saying reply: String) async throws {
+        var stop = SessionHook(id: id, event: "done")
+        (stop.hookName, stop.reply) = ("Stop", reply)
+        _ = try await w.c.call(stop)
+    }
+    func latest() async throws -> Routine.Run? { try await w.c.call(RoutineList()).runs.first }
+    func tick() { w.d.workspaces.routines.tick(workspaces: w.d.workspaces, now: Date()) }
+    func isKept(_ id: String?) throws -> Bool { try id.flatMap(w.d.store.session) != nil }
+}
+
+/// A run with nothing new is read as it ends, so nothing tells of it, and its chat closes while its line stays. One that
+/// couldn't do its work has failed, on its agent too. Any other is done and news, as ever.
+@Test func aRunEndsAsItsAgentSays() async throws {
+    let runs = try await Runs()
+    defer { runs.w.d.stop() }
+    let quiet = try await runs.run(saying: "[quiet] 3 issues, all labelled")
+    #expect(quiet.chat?.status == .done && quiet.chat?.unread == false)
+    #expect(quiet.run.outcome == .quiet && quiet.run.summary == "3 issues, all labelled")
+    #expect(try await waitFor { try !runs.isKept(quiet.run.sessionId) })
+    #expect(try await runs.latest()?.id == quiet.run.id)
+
+    let failed = try await runs.run(saying: "I tried.\n[failed] Docker isn't running")
+    #expect(
+        failed.chat?.status == .error && failed.chat?.summary == "Docker isn't running" && failed.chat?.unread == true)
+    #expect(failed.run.outcome == .failed && failed.run.summary == "Docker isn't running")
+
+    let done = try await runs.run(saying: "Labelled #131")
+    #expect(done.chat?.status == .done && done.chat?.unread == true && done.run.outcome == .done)
+    #expect(try runs.isKept(done.run.sessionId) && runs.isKept(failed.run.sessionId))
+}
+
+/// The words count for the run alone: what you ask its chat afterwards ends as any turn does.
+@Test func aChatAfterItsRunHasNoVerdict() async throws {
+    let runs = try await Runs()
+    defer { runs.w.d.stop() }
+    let id = try #require(try await runs.run(saying: "Labelled #131").run.sessionId)
+    _ = try await runs.w.c.call(SessionHook(id: id, event: "working"))
+    try await runs.stop(id, saying: "[quiet] nothing")
+    #expect(runs.w.d.sessions.existing(id)?.snapshot.unread == true)
+    #expect(try await runs.latest()?.outcome == .done)
+}
+
+/// A quiet run's chat you have open, or went on with, isn't closed under you.
+@Test func aQuietRunsChatYouUseStays() async throws {
+    let runs = try await Runs()
+    defer { runs.w.d.stop() }
+    let begun = try await runs.w.c.call(RoutineRun(id: runs.routine.id)), id = try #require(begun.sessionId)
+    _ = try await runs.w.c.call(SessionHook(id: id, event: "working"))
+    _ = try await runs.w.c.call(SessionAttach(id: id))
+    try await runs.stop(id, saying: "[quiet]")
+    #expect(
+        try await waitFor {
+            runs.tick()
+            return try await runs.latest()?.outcome == .quiet
+        })
+    #expect(try runs.isKept(id))
+    // A turn of yours ends at another time than the run did.
+    let run = try #require(try await runs.latest())
+    try runs.w.d.store.update(Routine.Run.self, run.id) { $0.ended = $0.ended?.addingTimeInterval(-60) }
+    _ = try await runs.w.c.call(SessionHook(id: id, event: "working"))
+    try await runs.stop(id, saying: "Here is more")
+    _ = try await runs.w.c.call(SessionDetach(id: id))
+    runs.tick()
+    #expect(try runs.isKept(id))
+}
+
+/// Quiet runs don't push out the chats of the runs that had something to say.
+@Test func quietRunsDontCountAmongTheChatsKept() async throws {
+    let runs = try await Runs()
+    defer { runs.w.d.stop() }
+    let told = try await runs.run(saying: "Labelled #131")
+    let quiet = (1...Routines.keepRuns + 1).map {
+        Routine.Run(
+            routineId: runs.routine.id, due: Date(), started: Date().addingTimeInterval(Double($0)), ended: Date(),
+            outcome: .quiet)
+    }
+    for run in quiet { try runs.w.d.store.save(run) }
+    _ = try await runs.w.c.call(RoutineRun(id: runs.routine.id))
+    #expect(try runs.isKept(told.run.sessionId))
+}

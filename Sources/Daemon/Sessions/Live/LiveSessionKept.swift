@@ -44,6 +44,8 @@ extension LiveSession {
         var hooksSpoke = false
         /// Whose turn runs, which decides what Agents Overview's agent may do in it (`OverviewRules`).
         var turnRights = TurnRights()
+        /// What the last Stop said of the routine's run this chat is (`RunVerdict`), for the run's record.
+        var verdict: RunVerdict?
 
         init() {}
 
@@ -65,6 +67,7 @@ extension LiveSession {
             typing = try container.decodeIfPresent(String.self, forKey: .typing) ?? kept.typing
             hooksSpoke = try container.decodeIfPresent(Bool.self, forKey: .hooksSpoke) ?? kept.hooksSpoke
             turnRights = try container.decodeIfPresent(TurnRights.self, forKey: .turnRights) ?? kept.turnRights
+            verdict = try container.decodeIfPresent(RunVerdict.self, forKey: .verdict)
         }
     }
 

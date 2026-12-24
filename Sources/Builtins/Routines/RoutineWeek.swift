@@ -40,6 +40,29 @@ struct RoutineWeek {
         return out
     }
 
+    /// What a day's cell has room for: its quiet runs as one mark, which counts them, and beside it the runs that had
+    /// something to say, then the next time due.
+    struct Cell: Equatable {
+        var ran: [Mark] = [], quiet: [Mark] = [], ahead: [Mark] = [], more = 0
+    }
+
+    /// Three marks fit, or two and how many more. Beside quiet runs that is one fewer, and the times after the next one
+    /// aren't counted. A run that asks or failed is never among the ones left out while another could be.
+    static func cell(_ marks: [Mark]) -> Cell {
+        func isRun(_ mark: Mark) -> Bool { mark.run != nil }
+        let quiet = marks.filter { $0.kind == .run(.quiet) }
+        let shown = marks.filter { $0.kind != .run(.quiet) && (quiet.isEmpty || $0.kind != .planned) }
+        let room = quiet.isEmpty ? 3 : 2
+        guard shown.count > room else {
+            return Cell(ran: shown.filter(isRun), quiet: quiet, ahead: shown.filter { !isRun($0) })
+        }
+        let pressing = shown.filter { [.run(.asked), .run(.failed)].contains($0.kind) }
+        let kept = Set((pressing + shown.filter { !pressing.contains($0) }).prefix(room - 1).map(\.id))
+        let fits = shown.filter { kept.contains($0.id) }
+        return Cell(
+            ran: fits.filter(isRun), quiet: quiet, ahead: fits.filter { !isRun($0) }, more: shown.count - fits.count)
+    }
+
     /// "Weekdays at 9:00", "Every hour at :15", "Mondays at 10:00".
     static func schedule(_ routine: Routine, calendar: Calendar = .current) -> String {
         let at = time(routine.time)

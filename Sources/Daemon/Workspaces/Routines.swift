@@ -95,6 +95,7 @@ final class Routines: Sendable {
                 told = true
             }
             try putAwayDone(now: now)
+            try closeQuiet(now: now)
         }
         if told { changed() }
     }
@@ -158,7 +159,7 @@ final class Routines: Sendable {
         }
     }
 
-    private static let isOpen = [Routine.Run.Outcome.running, .asked].map(\.rawValue).contains(Column("outcome"))
+    static let isOpen = [Routine.Run.Outcome.running, .asked].map(\.rawValue).contains(Column("outcome"))
 
     private func open(_ routine: String) throws -> Routine.Run? {
         try store.db.read { try Routine.Run.filter(Column("routineId") == routine && Self.isOpen).fetchOne($0) }
@@ -173,7 +174,8 @@ final class Routines: Sendable {
         // run says why it didn't start.
         if let remote = workspaces.remotes.of(worktree.path), remote.connection == nil { try remote.connect() }
         let session = try SessionCreate(
-            worktreeId: worktree.id, agent: routine.agent, model: routine.model, prompt: routine.prompt,
+            worktreeId: worktree.id, agent: routine.agent, model: routine.model,
+            prompt: routine.chore == nil ? routine.prompt + "\n\n" + RunVerdict.note : routine.prompt,
             title: "\(routine.name) · \(due.formatted(.dateTime.month(.abbreviated).day()))"
         ).handle(sessions)
         let run = try store.save(Routine.Run(routineId: routine.id, sessionId: session.id, due: due, started: now))
@@ -198,22 +200,25 @@ final class Routines: Sendable {
     private static func why(_ error: Error) -> String { (error as? RPCError)?.message ?? error.localizedDescription }
 
     /// Closes the tabs of the runs older than the latest few, unless the run's agent is still working or waiting for an
-    /// answer, or its tab is open.
+    /// answer, or its tab is open. Quiet runs close by themselves and don't count.
     private func closeOld(_ routine: String) {
         Log.store.attempt("closing a routine's old runs") {
             let runs = try store.db.read {
-                try Routine.Run.filter(Column("routineId") == routine).order(Column("started").desc).fetchAll($0)
+                try Routine.Run.filter(
+                    Column("routineId") == routine && Column("outcome") != Routine.Run.Outcome.quiet.rawValue
+                ).order(Column("started").desc).fetchAll($0)
             }
             let old = try runs.dropFirst(Self.keepRuns).compactMap { try $0.sessionId.flatMap(store.session) }
-                // A session in an open tab is kept. A hidden tab lets go of its terminal, so the layout tells whether
-                // the tab is open, not the attachment.
-                .filter { session in
-                    try ![.working, .waiting].contains(session.status)
-                        && sessions.existing(session.id)?.isAttached != true
-                        && !store.inALayout("session:" + session.id)
-                }
+                .filter(isClosable)
             if !old.isEmpty { sessions.discard(old) }
         }
+    }
+
+    /// Whether a run's session can go: it neither works nor asks, and isn't in an open tab. A hidden tab lets go of
+    /// its terminal, so the layout tells whether the tab is open, not the attachment.
+    func isClosable(_ session: Session) throws -> Bool {
+        try ![.working, .waiting].contains(session.status) && sessions.existing(session.id)?.isAttached != true
+            && !store.inALayout("session:" + session.id)
     }
 
     /// Updates the run to match its session's current status. Returns true when that changed the run.
@@ -231,9 +236,8 @@ final class Routines: Sendable {
         case .working?, .idle?: updated.outcome = .running
         case .waiting?: (updated.outcome, updated.summary) = (.asked, session?.summary ?? "")
         case .done?:
-            (updated.outcome, updated.ended, updated.summary) = (
-                .done, session?.statusAt ?? Date(), session.map(reply) ?? ""
-            )
+            updated.ended = session?.statusAt ?? Date()
+            (updated.outcome, updated.summary) = session.map(result) ?? (.done, "")
         case .error?:
             (updated.outcome, updated.ended, updated.summary) = (
                 .failed, session?.statusAt ?? Date(), session?.summary ?? ""
@@ -249,13 +253,20 @@ final class Routines: Sendable {
         return true
     }
 
-    /// Returns the first line of the agent's last reply, or else the summary its row shows.
-    private func reply(_ session: Session) -> String {
-        let text = sessions.existing(session.id).flatMap(sessions.agentUsage.conversations.lastReply(of:))
+    /// How a finished run went, by what its agent said last (`RunVerdict`): the first line of its reply, or else the
+    /// summary its row shows, when it said nothing of the run.
+    private func result(_ session: Session) -> (Routine.Run.Outcome, String) {
+        let live = sessions.existing(session.id)
+        let text = live.flatMap(sessions.agentUsage.conversations.lastReply(of:))
+        switch live?.runVerdict ?? text.flatMap(RunVerdict.init) {
+        case .quiet(let words): return (.quiet, words)
+        case .failed(let why): return (.failed, why)
+        case nil: break
+        }
         let line = text?.split(whereSeparator: \.isNewline).first.map {
             $0.replacingOccurrences(of: "`", with: "").trimmingCharacters(in: .whitespaces)
         }
-        return String((line ?? session.summary).prefix(200))
+        return (.done, String((line ?? session.summary).prefix(200)))
     }
 }
 

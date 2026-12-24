@@ -60,3 +60,30 @@ private func berlin() throws -> (Calendar, (String) throws -> Date) {
     weekly.time = 10 * 60
     #expect(RoutineWeek.schedule(weekly, calendar: cal).hasPrefix("Mondays at "))
 }
+
+/// A day's cell: quiet runs are one mark, the others stand beside it with the next time due, and a run that failed is
+/// never behind the "+3".
+@Test func aDaysCellCountsItsQuietRuns() throws {
+    let (_, at) = try berlin()
+    func cell(_ ran: [Routine.Run.Outcome], next: Bool = false, planned: Int = 0) throws -> [String] {
+        let start = try at("2026-10-29 00:00")
+        let kinds =
+            ran.map(RoutineWeek.Mark.Kind.run) + (next ? [.next] : []) + Array(repeating: .planned, count: planned)
+        let marks = kinds.enumerated().map { i, kind in
+            let hour = start.addingTimeInterval(Double(i) * 3600)
+            var run: Routine.Run?
+            if case .run(let outcome) = kind { run = Routine.Run(routineId: "r", due: hour, outcome: outcome) }
+            return RoutineWeek.Mark(id: "\(i)", at: hour, kind: kind, run: run)
+        }
+        let cell = RoutineWeek.cell(marks)
+        return cell.ran.map(\.id) + (cell.quiet.isEmpty ? [] : ["\(cell.quiet.count) quiet"])
+            + cell.ahead.map(\.id) + (cell.more > 0 ? ["+\(cell.more)"] : [])
+    }
+    #expect(try cell([.done, .done, .done]) == ["0", "1", "2"])
+    #expect(try cell(Array(repeating: .done, count: 24)) == ["0", "1", "+22"])   // as before quiet runs
+    #expect(try cell([], next: true, planned: 23) == ["0", "1", "+22"])
+    #expect(try cell(Array(repeating: .quiet, count: 24)) == ["24 quiet"])
+    #expect(try cell([.quiet, .done, .quiet], next: true, planned: 20) == ["1", "2 quiet", "3"])
+    #expect(try cell([.done, .quiet, .done, .failed]) == ["3", "1 quiet", "+2"])
+    #expect(try cell([.done, .done, .done, .failed]) == ["0", "3", "+2"])
+}

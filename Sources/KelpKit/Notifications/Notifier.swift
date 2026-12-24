@@ -266,11 +266,13 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     /// Whether a change of status gets a banner: a chat that asks, failed (unless Kelp goes on by itself) or finished,
     /// unless its done is guessed from the screen (the row says so; a banner would claim it) or it is `away`: one that
-    /// stays out of the way until it asks, parked or a run of Kelp's own chores (`AppModel.isChore`).
+    /// stays out of the way until it asks, parked or a run of Kelp's own chores (`AppModel.isChore`). Nor does one that
+    /// is read as it finishes: a routine's run with nothing new.
     static func banners(_ session: Session, after old: Session?, away: Bool) -> Bool {
         guard old?.status != session.status, session.isChat, !leftToItsParent(session) else { return false }
         if session.status == .error { return session.continueAt == nil || session.limitHit != nil }
-        return session.status == .waiting || (session.status == .done && session.guessed != true && !away)
+        return session.status == .waiting
+            || (session.status == .done && session.unread && session.guessed != true && !away)
     }
 
     /// Whether a finished subagent is left to its parent, which reads the result and goes on; the parent is the one

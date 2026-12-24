@@ -33,6 +33,9 @@ extension Builtins {
             - The prompt is all the run's agent knows: it starts with nothing of this chat. Say what to look at,
               what to do and what to leave behind (a comment, a branch, a summary: a run's first line shows in the
               Routines tab).
+            - Kelp tells the run's agent how to end: a run with nothing new is quiet (no banner, its chat closes, the
+              week counts it), and one that couldn't do its work is marked failed. When the user wants to hear of every
+              run, write that in the prompt ("always report").
             - Nobody sits at a run: where its agent asks a permission, it waits until the user sees it. Ask for work
               the agent may do unasked, or tell the user what it will ask for.
             - `kelp routine list` prints the routines and their runs of the last two weeks, as JSON.
