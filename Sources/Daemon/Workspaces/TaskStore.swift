@@ -26,10 +26,10 @@ enum TaskStore {
         throw RPCError.invalidParams("no project holds \(cwd ?? repoId ?? "this folder")")
     }
 
-    /// Every page of the project at `root` that has task lines, and its list even when empty.
+    /// Every page of the project at `root` that has task lines or that a task links to, and its list even when empty.
     static func pages(root: String) -> [TaskPage] {
         let base = Artifacts.dir(root: root), fm = FileManager.default
-        var pages: [TaskPage] = []
+        var pages: [TaskPage] = [], others: [TaskPage] = []
         for (slug, record) in Artifacts.list(root: root) {
             guard let file = record.file, file.hasSuffix(".md") else { continue }
             let path = base.appendingPathComponent(slug).appendingPathComponent(file).path
@@ -37,15 +37,24 @@ enum TaskStore {
             let text = String(decoding: data, as: UTF8.self), tasks = TaskLines.parse(text)
             let isList = slug == listSlug, goal = TaskLines.goal(text), group = TaskLines.isGroup(text)
             let files = files(in: base.appendingPathComponent(slug))
-            guard isList || group || !tasks.isEmpty || goal != nil || !files.isEmpty else { continue }
             let modified = fm.modified(path).map { $0.timeIntervalSince1970.rounded(.down) }
-            pages.append(
-                TaskPage(
-                    path: path, slug: slug, title: record.title, modified: modified, tasks: tasks,
-                    isList: isList ? true : nil, sections: isList ? TaskLines.sections(text) : nil, goal: goal,
-                    group: group ? true : nil, files: files.isEmpty ? nil : files, notes: TaskLines.notes(text),
-                    chat: record.session))
+            let page = TaskPage(
+                path: path, slug: slug, title: record.title, modified: modified, tasks: tasks,
+                isList: isList ? true : nil, sections: isList ? TaskLines.sections(text) : nil, goal: goal,
+                group: group ? true : nil, files: files.isEmpty ? nil : files, notes: TaskLines.notes(text),
+                chat: record.session)
+            if isList || group || !tasks.isEmpty || goal != nil || !files.isEmpty {
+                pages.append(page)
+            } else {
+                others.append(page)
+            }
         }
+        // A page a task grew into may have only the person's words yet.
+        let linked = Set(
+            pages.flatMap(\.tasks).compactMap(\.page).map {
+                (($0 as NSString).deletingLastPathComponent as NSString).lastPathComponent
+            })
+        pages += others.filter { linked.contains($0.slug) }
         return pages.sorted { a, b in
             a.isList != b.isList ? a.isList == true : (a.modified ?? 0) > (b.modified ?? 0)
         }

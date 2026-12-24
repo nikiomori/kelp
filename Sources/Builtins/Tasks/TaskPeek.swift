@@ -17,8 +17,11 @@ final class TaskPeek: NSView {
     }
 
     let model: TasksModel
+    /// What's shown, and its words.
+    let words: TaskWords
     var target: Target? {
-        didSet { if target != oldValue { show() } }
+        get { words.target }
+        set { words.show(newValue) }
     }
     /// What the page's own links open (a task's group, a group's task): beside the table, its next page.
     var onOpen: (Target) -> Void = { _ in }
@@ -27,6 +30,7 @@ final class TaskPeek: NSView {
 
     init(model: TasksModel, expands: Bool) {
         self.model = model
+        words = TaskWords(model: model)
         super.init(frame: .zero)
         place.lineBreakMode = .byTruncatingMiddle
         place.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -40,7 +44,7 @@ final class TaskPeek: NSView {
             guard let self, let more else { return }
             let menu = NSMenu()
             switch target {
-            case .task(let id): model.rows.first { $0.id == id }.map { TaskActions.fill(menu, model.app, $0) }
+            case .task(let id): Self.row(model, id).map { TaskActions.fill(menu, model.app, $0) }
             case .group(let path):
                 menu.add(String(localized: "Show in Markdown")) {
                     self.model.app.workbench.open(TabURI.file(path))
@@ -61,27 +65,28 @@ final class TaskPeek: NSView {
         registerForDraggedTypes([.fileURL])
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-    }
-    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
-
-    private func show() {
-        guard let target else { return host.rootView = AnyView(EmptyView()) }
         host.rootView = AnyView(
-            TaskPageView(model: model, target: target, place: { [weak self] in self?.place.stringValue = $0 }) {
+            TaskPageView(model: model, words: words, place: { [weak self] in self?.place.stringValue = $0 }) {
                 [weak self] in self?.onOpen($0)
             })
     }
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-    /// The task's row, or the group's page and its rows, as the model has them now.
-    static func row(_ model: TasksModel, _ id: String) -> TaskRow? { model.rows.first { $0.id == id } }
+    /// The task's row, or the group's page and its rows, as the model has them now. A line with no id goes by its
+    /// number (`TaskRow.id`), and is found by it once more when it has got one.
+    static func row(_ model: TasksModel, _ id: String) -> TaskRow? {
+        let rows = model.rows
+        return rows.first { $0.id == id } ?? rows.first { "\($0.page.path)#\($0.task.line)" == id }
+    }
     static func group(_ model: TasksModel, _ path: String) -> (page: TaskPage, rows: [TaskRow])? {
-        for repo in model.watching {
-            guard let page = model.app.latest(TasksEvent.self, repo)?.pages.first(where: { $0.path == path }) else {
-                continue
-            }
-            return (page, model.rows.filter { $0.page.path == path })
-        }
-        return nil
+        guard let repo = repo(model, holding: path),
+            let page = model.app.latest(TasksEvent.self, repo)?.pages.first(where: { $0.path == path })
+        else { return nil }
+        return (page, model.rows.filter { $0.page.path == path })
+    }
+    /// The project that has the page `path`.
+    static func repo(_ model: TasksModel, holding path: String) -> String? {
+        model.watching.first { model.app.latest(TasksEvent.self, $0)?.pages.contains { $0.path == path } == true }
     }
 
     /// Keeps the files `paths` with what `target` shows.

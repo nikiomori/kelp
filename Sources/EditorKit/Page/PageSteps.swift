@@ -40,8 +40,9 @@ extension EditorTextView {
     /// What a row's box is to the app; nil for a row that has none, or on a page with no steps.
     func step(_ row: PageMap.Row) -> PageSteps.State? {
         guard case .box = row.marker, let steps = editor?.steps else { return nil }
-        let text = string as NSString
-        return steps.state(text.substring(with: text.lineRange(for: NSRange(location: row.text.location, length: 0))))
+        let line = (string as NSString).substring(
+            with: (string as NSString).lineRange(for: NSRange(location: row.text.location, length: 0)))
+        return steps.state(line.trimmingCharacters(in: .newlines))
     }
 
     /// The text's line a row is on, from 1.

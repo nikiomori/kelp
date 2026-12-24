@@ -44,10 +44,14 @@ final class FileField: PageField {
         if let path = place.path { made(path) }
     }
 
+    /// Asked for in the middle of the page's own layout, so nothing here may lay the window out.
     func height(at width: CGFloat) -> CGFloat {
-        if view.frame.width != width { view.setFrameSize(NSSize(width: width, height: view.frame.height)) }
-        view.layoutSubtreeIfNeeded()   // the words' height follows from their width
-        return view.fittingSize.height
+        let bars = over.arrangedSubviews.contains { !$0.isHidden } ? over.fittingSize.height : 0
+        let words = editor.view
+        guard !words.isHidden else { return bars }
+        // The words' height follows from their width.
+        if words.frame.width != width { words.setFrameSize(NSSize(width: width, height: words.frame.height)) }
+        return bars + words.intrinsicContentSize.height
     }
 
     func fileLine(_ line: Int) -> Int { file?.part?.line(line) ?? line }
@@ -59,6 +63,7 @@ final class FileField: PageField {
         guard file == nil, opening == nil else { return }
         opening = Task {
             let made = await place.make()
+            guard file == nil else { return }   // it was made some other way meanwhile
             opening = nil
             if let made { self.made(made) }   // else the words stay here, and the next ones try again
         }
@@ -74,7 +79,7 @@ final class FileField: PageField {
 
     /// Shows what `read` came to: the bar for the file's conflicts, or why it wasn't read.
     private func follow(_ tab: FileTab, _ read: @escaping @MainActor () async -> Void) {
-        opening = Task {
+        opening = Task { [self] in
             await read()
             opening = nil
             over.arrangedSubviews.forEach { $0.removeFromSuperview() }
