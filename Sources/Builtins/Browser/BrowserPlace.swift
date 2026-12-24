@@ -23,6 +23,8 @@ final class BrowserPlace: WindowPlace {
     /// The spaces that lock and were opened (SpaceLock.swift), and whether the Mac asks for its owner now.
     var unlocked: Set<String> = []
     @ObservationIgnored var unlocking = false
+    /// While what changes is another Mac's change (SpaceSync.swift).
+    @ObservationIgnored var takes = false
     /// The pages that are loaded, by tab id, and what opens those that sleep.
     var live: [String: BrowserTab] = [:]
     /// The tabs picked in the list to act on together, by id (of those shown together, the first's). None, or several.
@@ -90,20 +92,11 @@ final class BrowserPlace: WindowPlace {
         _ = OtherMacs.of(app)
     }
 
-    /// The tabs as kept, and a change to them from outside the browser (Settings), which may not have been opened yet.
+    /// The tabs as kept, also when the browser wasn't opened yet.
     static func kept(_ app: AppModel) -> PlaceSpaces? {
         app.uiState[key].flatMap { value in
             Logger.kelp("browser").attempt("reading the browser's tabs") { try value.decode(PlaceSpaces.self) }
         }
-    }
-    static func change(_ app: AppModel, _ change: (inout PlaceSpaces) -> Void) {
-        if let place = current(app), place.restored { return change(&place.all) }
-        guard app.uiState.loaded else { return NSSound.beep() }   // the tabs kept aren't known yet
-        let old = kept(app) ?? PlaceSpaces()
-        var all = old
-        change(&all)
-        all.note(since: old)
-        app.uiState[key] = Logger.kelp("browser").attempt("keeping the browser's tabs") { try JSONValue.from(all) }
     }
 
     /// The space that shows has a tab, and one of its tabs is in front.
@@ -121,7 +114,7 @@ final class BrowserPlace: WindowPlace {
             whole.current = whole.space(old.current) == nil || isShut(old.current) ? whole.alwaysOpen : old.current
         }
         Self.fill(&whole)
-        whole.note(since: old)
+        if !takes { whole.note(since: old) }
         let here = Set(whole.pages.map(\.id))
         for id in old.pages.map(\.id).filter({ !here.contains($0) }) + whole.signedOut(since: old) { drop(id) }
         if whole != all {

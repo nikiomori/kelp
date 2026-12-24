@@ -222,8 +222,8 @@ final class OtherMacs {
         guard !theirs.isEmpty, let now = BrowserPlace.kept(app) else { return }
         let place = BrowserPlace.current(app), here = place?.restored == true ? place?.all ?? now : now
         var all = here
-        all.take(theirs, open: Set(place?.live.keys.map { $0 } ?? []))
-        if all != here { BrowserPlace.change(app) { $0 = all } }
+        all.take(theirs, open: place?.loaded ?? [])
+        if all != here { BrowserPlace.change(app, taken: true) { $0 = all } }
     }
 
     /// Takes this Mac's list out of a folder. The others' stay.
@@ -253,12 +253,22 @@ final class OtherMacs {
 
     // MARK: what the user sees
 
+    /// The lists without the spaces that are locked on this Mac.
+    private var shown: [MacTabs] {
+        let all = BrowserPlace.current(app)?.all ?? BrowserPlace.kept(app)
+        let locked = Set((all?.spaces ?? []).filter { $0.locks == true }.map(\.id))
+        return macs.map { mac in
+            var mac = mac
+            mac.spaces.removeAll { locked.contains($0.id) }
+            return mac
+        }
+    }
     /// The addresses there, for the command bar.
-    var pages: [PlaceTabs.Page] { macs.flatMap(\.spaces).flatMap(\.tabs.pages) }
+    var pages: [PlaceTabs.Page] { shown.flatMap(\.spaces).flatMap(\.tabs.pages) }
 
     /// Each Mac with its tabs, and its spaces to copy.
     func add(to menu: NSMenu, _ place: BrowserPlace) {
-        for mac in macs {
+        for mac in shown {
             let there = NSMenu()
             there.autoenablesItems = false
             let ago = mac.at.formatted(.relative(presentation: .named))
@@ -273,12 +283,9 @@ final class OtherMacs {
             }
             if !mac.spaces.isEmpty { there.addItem(.separator()) }
             for space in mac.spaces {
-                let here = place.all.space(space.id)
                 if space.times != nil {
-                    guard here?.times == nil else { continue }   // it is the same already
-                    if here?.locks != true {
-                        there.add(String(localized: "Keep “\(space.name)” the Same Here")) { place.keepSame(space) }
-                    }
+                    guard place.all.space(space.id)?.times == nil else { continue }   // it is the same already
+                    there.add(String(localized: "Keep “\(space.name)” the Same Here")) { place.keepSame(space) }
                 }
                 there.add(String(localized: "Copy the Space “\(space.name)” Here")) { place.copy(space) }
             }

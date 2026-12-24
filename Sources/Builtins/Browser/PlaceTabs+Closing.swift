@@ -7,13 +7,8 @@ extension PlaceTabs {
     struct ClosedFolder: Codable, Equatable {
         let folder: Group, at: Int
         var pages: [Page]
-        let splits: [Split], left: Date
-
-        func without(_ page: String) -> Self {
-            var rest = self
-            rest.pages.removeAll { $0.id == page }
-            return rest
-        }
+        let splits: [Split]
+        var left: Date
     }
 
     /// Closes a tab. From the one in front it goes back to the tab that opened it, else to the next one of its kind,
@@ -26,6 +21,10 @@ extension PlaceTabs {
         for id in ids.filter({ $0 != front }) + ids.filter({ $0 == front }) {
             close(id, at: now, most: max(Self.mostClosed, ids.count))
         }
+    }
+    /// Closes those that another Mac closed, at the times it did. None that closed here is forgotten for them.
+    mutating func close(_ gone: [String: Date]) {
+        for (id, when) in gone.sorted(by: { $0.key < $1.key }) { close(id, at: when, most: closed.count + 1) }
     }
     private mutating func close(_ id: String, at now: Date, most: Int) {
         guard var page = self[id], let index = index(id) else { return }
@@ -57,10 +56,11 @@ extension PlaceTabs {
         return kind.firstIndex(of: lead).map { $0 + behind }
     }
 
-    /// Closes a folder with the tabs in it.
-    mutating func close(folder id: String) {
-        guard let gone = take(folder: id) else { return }
-        closedFolders = Array(((closedFolders ?? []) + [gone]).suffix(10))
+    /// Closes a folder with the tabs in it, or as another Mac did, at the time it did.
+    mutating func close(folder id: String, at when: Date? = nil) {
+        guard var gone = take(folder: id) else { return }
+        gone.left = when ?? gone.left
+        closedFolders = Array(((closedFolders ?? []) + [gone]).suffix(when == nil ? 10 : .max))
     }
     /// Takes a folder out of the list with the tabs in it.
     mutating func take(folder id: String) -> ClosedFolder? {
@@ -110,6 +110,23 @@ extension PlaceTabs {
     }
 
     // MARK: reopening
+
+    /// Takes from the closed ones what is in the list again, or Reopen Closed Tab would make a second one. What closed
+    /// with a folder that is back without it is closed by itself.
+    mutating func forget(_ back: Set<String>) {
+        closed.removeAll { back.contains($0.id) }
+        closedFolders = closedFolders?.compactMap { folder in
+            var rest = folder
+            rest.pages.removeAll { back.contains($0.id) }
+            guard back.contains(folder.folder.id) else { return rest }
+            closed += rest.pages.map { page in
+                var page = page
+                page.left = folder.left
+                return page
+            }
+            return nil
+        }
+    }
 
     /// The ids of the closed tabs and folders, the last one first.
     var closedLast: [String] {
