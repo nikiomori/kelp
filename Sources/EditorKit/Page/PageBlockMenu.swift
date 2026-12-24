@@ -78,12 +78,17 @@ extension EditorTextView {
         }
         guard isEditable else { return }
         menu.addItem(.separator())
-        menu.add(String(localized: "Delete"), change { $0.remove(block) })
+        let isTable = block.count == 1 && page.map.rows[block.lowerBound].kind == .object(.table)
+        menu.add(isTable ? String(localized: "Delete Table") : String(localized: "Delete"), change { $0.remove(block) })
     }
 
     /// The block a right-click is on, or those selected when it's in the selection.
     func addBlockItems(to menu: NSMenu, at point: NSPoint) {
+        if isEditable, let object = editor?.object(at: point), object.row.kind == .object(.table) {
+            open(object, at: point)
+        }
         guard let row = row(at: point) else { return }
+        if isEditable, let cell = cell(at: point) { addCellItems(to: menu, for: cell) }
         let selection = selectedRange(), blocks = writer.blocks(selection)
         let isInside = selection.length > 0 && blocks.contains(row)
         menu.addItem(.separator())

@@ -226,36 +226,6 @@ extension CodeEditor {
     }
 }
 
-/// The empty line after a final newline is as tall as the lines above it. The typesetter sets that line without asking
-/// the delegate, which gives every other line its height.
-final class EditorLayoutManager: NSLayoutManager {
-    /// The page the text shows as, when it does.
-    var page: PageLayout?
-
-    override func setExtraLineFragmentRect(
-        _ fragmentRect: NSRect, usedRect: NSRect, textContainer container: NSTextContainer
-    ) {
-        var fragmentRect = fragmentRect, usedRect = usedRect
-        if let page, page.isOn {
-            // A page ends with its last words. The line after them shows when it's a paragraph of its own.
-            guard let line = page.lastLine else {
-                return super.setExtraLineFragmentRect(.zero, usedRect: .zero, textContainer: container)
-            }
-            let top = fragmentRect.minY > 0 ? line.before : 0
-            fragmentRect.size.height = top + line.height
-            usedRect = NSRect(
-                x: line.indent, y: fragmentRect.minY + top + ((line.height - line.caret) / 2).rounded(), width: 0,
-                height: line.caret)
-            return super.setExtraLineFragmentRect(fragmentRect, usedRect: usedRect, textContainer: container)
-        }
-        if !fragmentRect.isEmpty {
-            fragmentRect.size.height += CodeEditor.lineExtra
-            usedRect.size.height += CodeEditor.lineExtra
-        }
-        super.setExtraLineFragmentRect(fragmentRect, usedRect: usedRect, textContainer: container)
-    }
-}
-
 /// The fill over a hovered fold's ⋯: a view of its own, so the fill fades in and out as a control's does. The pointer
 /// goes through it to the text.
 final class FoldPlate: NSView {

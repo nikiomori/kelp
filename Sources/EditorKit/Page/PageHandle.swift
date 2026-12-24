@@ -189,8 +189,12 @@ extension EditorTextView {
         var frame = NSRect(x: left, y: extent(rows[block.lowerBound]).top, width: 0, height: 0)
         for index in block {
             let row = rows[index], (_, bottom) = extent(row)
-            var widest = left + (textContainer?.size.width ?? 0)
-            if !row.isBoxed, !page.isDrawn(row), row.kind != .rule, let lm = layoutManager, let tc = textContainer {
+            var widest = left + page.column
+            if page.hasCells(row), let grid = gridFrame {
+                widest = grid.maxX + PageGrid.line
+            } else if !row.isBoxed, !page.isDrawn(row), row.kind != .rule, let lm = layoutManager,
+                let tc = textContainer
+            {
                 let glyphs = lm.glyphRange(forCharacterRange: row.text, actualCharacterRange: nil)
                 widest = left + max(PageLook.indent(row), lm.boundingRect(forGlyphRange: glyphs, in: tc).maxX)
             } else if let drawn = editor?.object(
@@ -250,7 +254,7 @@ extension EditorTextView {
         guard let place = landing.place else { return }
         // From under an item's mark, as far as the text goes.
         let left = textContainerOrigin.x + (place.depth.map { CGFloat($0) * PageLook.indent - 22 } ?? 0)
-        let right = textContainerOrigin.x + (textContainer?.size.width ?? 0)
+        let right = textContainerOrigin.x + page.column
         NSColor.themeAccent.setFill()
         let line = NSRect(x: left, y: (landingY(place.row) - 1).rounded(), width: right - left, height: 2)
         NSBezierPath(roundedRect: line, xRadius: 1, yRadius: 1).fill()

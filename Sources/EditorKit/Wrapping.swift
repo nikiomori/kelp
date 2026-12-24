@@ -17,7 +17,10 @@ final class WrappingContainer: NSTextContainer {
     /// One space of the editor's font.
     var space: CGFloat = 8
 
-    override var isSimpleRectangularTextContainer: Bool { hanging == .none }
+    /// The page with an open table, whose cells are each a column of their own.
+    private var page: PageLayout? { (layoutManager as? EditorLayoutManager)?.page.flatMap { $0.isOn ? $0 : nil } }
+
+    override var isSimpleRectangularTextContainer: Bool { hanging == .none && page?.grid == nil }
 
     override func lineFragmentRect(
         forProposedRect proposed: NSRect, at index: Int, writingDirection: NSWritingDirection,
@@ -25,6 +28,11 @@ final class WrappingContainer: NSTextContainer {
     ) -> NSRect {
         var rect = super.lineFragmentRect(
             forProposedRect: proposed, at: index, writingDirection: writingDirection, remaining: remaining)
+        if let page, let grid = page.grid {
+            remaining?.pointee = .zero
+            let (x, width) = grid.span(at: index) ?? (rect.minX, max(1, page.column - rect.minX))
+            return NSRect(x: x, y: rect.minY, width: width, height: rect.height)
+        }
         guard hanging != .none, index > 0, let string = layoutManager?.textStorage?.string as NSString?,
             index <= string.length,
             string.character(at: index - 1) != 10

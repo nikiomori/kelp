@@ -7,7 +7,7 @@ extension PageWriter {
     public func toggle(_ style: PageMap.Style, _ selection: NSRange, typing: [PageMap.Style]? = nil) -> Edit? {
         let index = map.row(at: selection.location)
         guard selection.length > 0 else {
-            guard map.rows[index].kind.isWords else { return nil }
+            guard map.rows[index].kind.isWords || cell(at: selection.location) != nil else { return nil }
             let now = typing ?? styles(at: selection.location)
             let next = now.contains(style) ? now.filter { $0 != style } : now + [style]
             return Edit(NSRange(location: selection.location, length: 0), "", caret: selection.location, typing: next)
@@ -25,7 +25,8 @@ extension PageWriter {
 
     /// Makes the selection a link to `address`; with nil, words again.
     public func link(_ selection: NSRange, to address: String?) -> Edit? {
-        set(.link(address ?? ""), address != nil, parts(selection))
+        let address = cells(in: selection).isEmpty ? address : address?.replacing("|", with: "%7C")
+        return set(.link(address ?? ""), address != nil, parts(selection))
     }
 
     /// The link `location` is in, or at the edge of.
@@ -38,9 +39,9 @@ extension PageWriter {
 
     /// The styles of what's typed at `location`.
     public func styles(at location: Int) -> [PageMap.Style] {
-        let index = map.row(at: location)
-        guard map.rows[index].kind.isWords else { return [] }
-        let runs = runs(paragraph(index))
+        let index = map.row(at: location), cell = cell(at: location)
+        guard map.rows[index].kind.isWords || cell != nil else { return [] }
+        let runs = cell.map { PageRuns(text, map, $0.words) } ?? runs(paragraph(index))
         return runs.styles(at: location).map { runs.marks[$0].style }
     }
 
@@ -56,12 +57,15 @@ extension PageWriter {
 
     /// The selection, paragraph by paragraph, without the spaces at its ends.
     private func parts(_ selection: NSRange) -> [Part] {
-        var parts: [Part] = [], index = map.row(at: selection.location)
-        while index < map.rows.count, map.rows[index].range.location < NSMaxRange(selection) {
-            let rows = paragraph(index), whole = words(rows)
+        var parts: [Part] = [], index = map.row(at: selection.location), wholes = cells(in: selection).map(\.words)
+        let isInTable = !wholes.isEmpty
+        while !isInTable, index < map.rows.count, map.rows[index].range.location < NSMaxRange(selection) {
+            let rows = paragraph(index)
             index = rows.upperBound + 1
-            guard map.rows[rows.lowerBound].kind.isWords else { continue }
-            let runs = runs(rows), all = runs.runs.map(\.words).joined() as NSString
+            if map.rows[rows.lowerBound].kind.isWords { wholes.append(words(rows)) }
+        }
+        for whole in wholes {
+            let runs = PageRuns(text, map, whole), all = runs.runs.map(\.words).joined() as NSString
             var from = runs.offset(of: max(selection.location, whole.location))
             var to = runs.offset(of: min(NSMaxRange(selection), NSMaxRange(whole)))
             while from < to, [9, 10, 32].contains(all.character(at: from)) { from += 1 }
@@ -99,6 +103,7 @@ extension PageWriter {
     /// Where a caret put at `location` stands: never among hidden marks. At a mark it stands before it, right after the
     /// character shown there, so what's typed goes on like that character. `from` is where it was, to go past a mark.
     public func settled(_ location: Int, from: Int? = nil) -> Int {
+        if let place = settledInTable(location, from: from) { return place }
         let index = map.row(at: location), row = map.rows[index]
         guard row.kind.isWords || row.kind.isCode || row.kind == .rule else { return location }
         if location < row.text.location {
@@ -129,7 +134,7 @@ extension PageWriter {
         return NSMaxRange(text.rangeOfComposedCharacterSequence(at: next))
     }
 
-    private func end(of index: Int) -> Int {
+    func end(of index: Int) -> Int {
         let row = map.rows[index], end = NSMaxRange(row.text)
         if row.kind == .rule { return row.text.location }
         guard row.kind.isWords, let mark = map.hidden(around: end), mark.location < end else { return end }
@@ -140,6 +145,7 @@ extension PageWriter {
 
     /// The Markdown of a selection, every style it cuts through closed.
     public func markdown(_ range: NSRange) -> String {
+        if let words = markdownInCell(range) { return words }
         let first = map.row(at: range.location), last = map.row(at: NSMaxRange(range))
         guard map.rows[first].kind.isWords, map.rows[last].kind.isWords else {
             return text.substring(with: range)

@@ -58,6 +58,8 @@ public struct PageMap: Equatable, Sendable {
     public internal(set) var hidden: [NSRange] = []
     /// The soft line breaks, each shown as a space.
     public internal(set) var joins: [Int] = []
+    /// The table being typed in: its cells' words show (`opening`). It's still one row.
+    public internal(set) var table: PageTable?
 
     public init(_ text: String) {
         var reader = PageReader(text)

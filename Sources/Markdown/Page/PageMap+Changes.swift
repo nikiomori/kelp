@@ -68,5 +68,5 @@ extension PageMap.Row {
 }
 
 extension NSRange {
-    fileprivate func moved(_ by: Int) -> NSRange { NSRange(location: location + by, length: length) }
+    func moved(_ by: Int) -> NSRange { NSRange(location: location + by, length: length) }
 }

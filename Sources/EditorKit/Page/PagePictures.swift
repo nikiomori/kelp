@@ -73,7 +73,7 @@ extension CodeEditor {
             let made = page.pictures.made[object]
             if made == nil || page.pictures.isStale { missing.append(object) }
             let picture = made ?? (isSame ? old[index].picture : nil)
-            if !page.isOpen(row) {
+            if page.isDrawn(row) {
                 heights.append((row.text.location, max(PageLook.line, picture.map(fitted)?.height ?? 0)))
             }
             return (row.text.location, picture)
