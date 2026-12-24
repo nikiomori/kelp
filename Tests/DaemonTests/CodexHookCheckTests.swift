@@ -37,11 +37,14 @@ func theInstalledCodexTrustsKelpsHooks() throws {
     if let home = ProcessInfo.processInfo.environment["CODEX_HOME"] {
         try FileManager.default.createDirectory(atPath: home, withIntermediateDirectories: true)
     }
-    let started = Date()
-    let answer = CodexHookCheck.hooksList(codex)
-    #expect(
-        CodexHookCheck.agrees(answer),
-        "\(Date().timeIntervalSince(started)) s: \(String(describing: answer).prefix(600))")
+    // Asked again when it doesn't: Codex sets up a new home as it first starts, and one starting there meanwhile (for
+    // another test, which reads its limits) quits without an answer.
+    var answer: [String: Any]?
+    let agrees = waitBlocking(15) {
+        answer = CodexHookCheck.hooksList(codex)
+        return CodexHookCheck.agrees(answer)
+    }
+    #expect(agrees, "\(String(describing: answer).prefix(600))")
     // The hooks a host's Codex gets, asked of this one: the same hash for their commands.
     let host = AgentUsage.askCodex(
         path: codex, args: CodexHooks.hostArgs, method: "hooks/list",

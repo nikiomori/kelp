@@ -52,9 +52,7 @@ private struct CodexHost {
     }
 }
 
-private let hostTmux = try? LoginPath.resolve("tmux")
-
-@Test(.enabled(if: hostTmux != nil)) func remoteCodexOpenRolloutOverridesLaunchResume() throws {
+@Test(.enabled(if: tmux != nil, "tmux isn't installed")) func remoteCodexOpenRolloutOverridesLaunchResume() throws {
     var host = CodexHost()
     let original = UUID(), name = Tmux.own()
     _ = try host.rollout(original, text: "original")
@@ -63,7 +61,7 @@ private let hostTmux = try? LoginPath.resolve("tmux")
     let bin = tmp(), ps = bin.appendingPathComponent("ps")
     try "#!/bin/sh\n/bin/ps \"$@\" | sed 's|.*/sleep$|codex|'\n".write(to: ps, atomically: true, encoding: .utf8)
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: ps.path)
-    let tmux = try #require(hostTmux)
+    let tmux = try #require(tmux)
     let run = "exec 3<\(ShellQuote.word(file.path)); exec /bin/sleep 60"
     try Subprocess.output([tmux, "new-session", "-d", "-s", name, "/bin/sh", "-c", run], cwd: "/", timeLimit: 5)
     defer { _ = try? Subprocess.output([tmux, "kill-session", "-t", "=" + name], cwd: "/", timeLimit: 5) }

@@ -292,17 +292,13 @@ private func sessions(_ r: Rig) async throws -> [Session] { try await r.c.call("
 }
 
 /// A program in a tmux pane is whoever is attached to that tmux session: nobody, and it's no user (what `tmux new -d`
-/// from an agent gives). A session of the default server's, named for this test, and ended by it.
-@Test(
-    .enabled(
-        if: FileManager.default.isExecutableFile(atPath: "/opt/homebrew/bin/tmux")
-            || FileManager.default.isExecutableFile(atPath: "/usr/local/bin/tmux")))
-func aTmuxPaneNobodysAttachedToIsNoUser() async throws {
+/// from an agent gives).
+@Test(.enabled(if: tmux != nil, "tmux isn't installed")) func aTmuxPaneNobodysAttachedToIsNoUser() async throws {
     let d = try Daemon(root: tmp())
     defer { d.stop() }
     d.callers.strict.withLock { $0 = true }
-    let tmux = try LoginPath.resolve("tmux"), name = "kelp-probe-\(UUID().uuidString.prefix(6))",
-        env = ["PATH": "/usr/bin:/bin"]
+    let tmux = try #require(tmux), name = "kelp-probe-\(UUID().uuidString.prefix(6))",
+        env = ProcessInfo.processInfo.environment
     _ = try await Subprocess.run([tmux, "new-session", "-d", "-s", name, "sleep 30"], cwd: "/", env: env, timeLimit: 5)
     let out = try await Subprocess.run(
         [tmux, "list-panes", "-t", "=" + name, "-F", "#{pane_pid}"], cwd: "/", env: env, timeLimit: 5)

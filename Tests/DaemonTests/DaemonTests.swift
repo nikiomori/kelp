@@ -91,6 +91,14 @@ func saved(_ w: World, _ id: String) async {
     guard let ls = w.d.sessions.existing(id) else { return }
     await withCheckedContinuation { c in ls.inOrder { c.resume() } }
 }
+/// The agent begins a turn, which is listed with its snapshot kept once the turn's own work has run. That is git runs on
+/// a queue of low priority, so on a busy Mac they take seconds: awaited, not given a time.
+@discardableResult
+func beginTurn(_ w: World, _ live: LiveSession) async throws -> SessionTurns.Mark {
+    live.noteTurn(.working)
+    await live.turnWorkDone()
+    return try #require(try await w.c.call(SessionTurns(id: live.snapshot.id)).first)
+}
 /// `daemon(agents:)` with one project (`makeRepo`) added.
 func world(agents: [AgentManifest] = []) async throws -> World {
     let (d, c, root) = try daemon(agents: agents)
