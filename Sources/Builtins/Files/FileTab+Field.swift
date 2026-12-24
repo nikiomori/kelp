@@ -35,8 +35,7 @@ extension FileTab {
         if own.isEmpty { edited(text ?? "") } else { editor.replace(own.map { ($0.range, $0.text) }) }
     }
 
-    /// Reads the file into `field`. Words typed there before there was a file are kept: they take the place of a new
-    /// page's empty heading, and go under anything else.
+    /// Reads the file into `field`. Words typed there before there was a file are kept, under what the file has.
     func read(into field: CodeEditor) async {
         let file: FilesRead.Result
         do { file = try await app.get(FilesRead(path: path)) } catch {
