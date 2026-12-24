@@ -281,6 +281,9 @@ extension Sessions {
         for child in try store.sessions()
         where [child.parent, child.startedBy, child.origin].contains(old) || child.origin == typedOld {
             try edit(child.id, pass)
+            // A running child is saved in its own time, and who ends with the new session is looked up in the store:
+            // closed right away, it would leave the child running.
+            try store.update(Session.self, child.id, pass)
         }
         for worktree in try store.worktrees() where worktree.madeBy == old || worktree.madeBy == typedOld {
             // In one write, because a copy saved back would undo a rename or an archive meanwhile, or bring a removed
