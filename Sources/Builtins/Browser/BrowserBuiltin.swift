@@ -40,6 +40,9 @@ extension Builtins {
                 pageCommand(app, "browser.reloadFromOrigin", "Reload Ignoring Cache") {
                     $0.reloadPage(fromOrigin: true)
                 },
+                pageCommand(app, "browser.inspect", "Web Inspector", key: "opt+cmd+i", when: { $0.inspector != nil }) {
+                    $0.toggleInspector()
+                },
                 pageCommand(app, "browser.copyAddress", "Copy Page Address", key: "shift+cmd+c") { $0.copyAddress() },
                 pageCommand(app, "browser.translate", "Translate Page", when: { $0.translation.offers }) {
                     $0.translation.toggle()
@@ -113,7 +116,11 @@ extension Builtins {
         _ run: @escaping @MainActor (BrowserTab) -> Void
     ) -> CommandSpec {
         .front(
-            id: id, title: title, key: key, target: { (app.workbench.focusedContent as? BrowserTab)?.shownPage },
+            id: id, title: title, key: key,
+            target: {
+                let page = app.workbench.focusedContent as? BrowserTab
+                return page?.home?.glance?.page ?? page?.shownPage   // the one looked at is over the other
+            },
             when: when,
             run: run)
     }

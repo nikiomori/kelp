@@ -30,7 +30,7 @@ final class AddressSuggestions {
         let words = typed.lowercased().split(separator: " ")
         guard !words.isEmpty else { return [] }
         let open = tabs.filter { page in
-            let text = (BrowserHistory.bare(page.address) + " " + page.title).lowercased()
+            let text = (BrowserHistory.bare(page.address) + " " + (page.name ?? "") + " " + page.title).lowercased()
             return page.address != PlaceTabs.blank && words.allSatisfy { text.contains($0) }
         }.prefix(3)
         let shown = Set(open.map(\.address))
@@ -171,7 +171,7 @@ struct SuggestionsView: View {
             switch row {
             case .tab(let page):
                 site(page.address, or: "square.on.square")
-                Text(verbatim: page.title.isEmpty ? BrowserHistory.bare(page.address) : page.title)
+                Text(verbatim: page.name ?? (page.title.isEmpty ? BrowserHistory.bare(page.address) : page.title))
                 Spacer(minLength: Metrics.gapWide)
                 Text("Go to Tab").foregroundStyle(.secondary)
             case .visited(let address, let title):
@@ -207,12 +207,10 @@ struct SuggestionsView: View {
 extension BrowserPlace {
     func startPage(isPrivate: Bool) -> NSView { PlaceStart.view(self, isPrivate: isPrivate) }
 
-    /// Goes to an address in the tab in front.
+    /// Goes to an address from the tab in front.
     func go(_ address: String) {
-        closeSuggestions()
-        guard let tab = frontPage else { return }
-        tab.load(address)
-        view.window?.makeFirstResponder(tab.web)
+        guard let tab = frontPage else { return closeSuggestions() }
+        go(address, in: tab)
     }
 
     /// `again`: the words are the same, and the search engine answered.

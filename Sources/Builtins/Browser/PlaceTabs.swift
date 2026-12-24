@@ -6,15 +6,17 @@ struct PlaceTabs: Codable, Equatable {
     struct Page: Codable, Hashable, Identifiable {
         let id: String
         var address: String, title = ""
+        /// What the user calls it, in place of its page's title.
+        var name: String?
         /// Pinned as its icon alone, over the list.
         var tile = false
         var group: String?
         /// The tab a link opened this one from.
         var opener: String?
-        /// Where it was pinned or put in a folder, or the pull request a live folder has it for. Closed, the tab goes
-        /// back there.
+        /// Where it was pinned or put in a folder, or the pull request or article a live folder has it for. Closed, the
+        /// tab goes back there.
         var pinnedAt: String?
-        /// The project whose pull request it stands for in a live folder.
+        /// The project whose pull request it stands for in a live folder, or the address of the feed its article is in.
         var project: String?
         /// What is shown beside it, by the address it has as one of the shell's tabs: a chat or a note.
         var beside: String?
@@ -29,7 +31,8 @@ struct PlaceTabs: Codable, Equatable {
 
         /// `tile` was kept as `pinned` when every pinned tab was one.
         enum CodingKeys: String, CodingKey {
-            case id, address, title, tile = "pinned", group, opener, pinnedAt, project, beside, seen, came, out, at,
+            case id, address, title, name, tile = "pinned", group, opener, pinnedAt, project, beside, seen, came, out,
+                at,
                 half, left
         }
 
@@ -39,15 +42,15 @@ struct PlaceTabs: Codable, Equatable {
         var pinned: Bool { stays && group == nil }
         /// Whether it stands under the line, with the tabs that close by themselves.
         var loose: Bool { !stays && group == nil }
-        /// Whether it is on its pull request, or on a part of it (its files, its commits).
+        /// Whether it is on its pull request or article, or on a part of it (a pull request's files, its commits).
         func isOnPull(at address: String) -> Bool {
             guard project != nil, let home = pinnedAt, address.hasPrefix(home) else { return false }
             return address.dropFirst(home.count).first?.isNumber != true   // /pull/58 isn't /pull/585
         }
     }
     /// What fills a live folder: a project's open pull requests, or with none named those of every project that are
-    /// the user's or wait for their review.
-    struct Live: Codable, Equatable { var project: String? }
+    /// the user's or wait for their review. Or a site's news.
+    struct Live: Codable, Equatable { var project: String?, feed: Feed.Source? }
     struct Group: Codable, Equatable, Identifiable {
         let id: String
         var name: String, folded = false
@@ -122,33 +125,61 @@ struct PlaceTabs: Codable, Equatable {
     /// Gives a live folder a tab for each pull request read, new ones first, and takes away those that closed. A tab
     /// whose page is `open` stays until it's let go of, and a project that couldn't be read keeps its tabs.
     mutating func fill(_ folder: String, with read: [LiveFolders.Read], open: Set<String>) {
+        let items = read.map { ($0.project, $0.pulls?.map { Feed.Item(address: $0.url, title: $0.title) }) }
+        fill(folder, items, open: open)
+    }
+    /// Gives a folder of news its newest articles, without those the user closed. One they looked at or named stays
+    /// until they put it away.
+    mutating func fill(_ folder: String, with feed: Feed, open: Set<String>) {
+        guard let index = groups.firstIndex(where: { $0.id == folder }), let source = groups[index].live?.feed else {
+            return
+        }
+        let gone = Set(source.gone ?? []), most = source.most ?? Feed.Source.usual
+        let left = feed.items.filter { !gone.contains($0.address) }.prefix(most)
+        let theirs = pages.filter { $0.group == folder && ($0.seen != nil || $0.name != nil) }.map(\.id)
+        fill(folder, [(source.url, Array(left))], open: open.union(theirs))
+        // As the feed has them, and those that left it under the rest.
+        let spots = Dictionary(feed.items.enumerated().map { ($1.address, $0) }) { first, _ in first }
+        func spot(_ page: Page) -> Int { page.pinnedAt.flatMap { spots[$0] } ?? .max }
+        let news = pages.indices.filter { pages[$0].group == folder }
+        for (index, page) in zip(news, news.map { pages[$0] }.sorted { spot($0) < spot($1) }) { pages[index] = page }
+    }
+    private mutating func fill(_ folder: String, _ read: [(project: String, items: [Feed.Item]?)], open: Set<String>) {
         guard group(folder)?.live != nil else { return }
-        let pulls = Dictionary(read.map { ($0.project, $0.pulls) }) { first, _ in first }
+        let items = Dictionary(read) { first, _ in first }
         pages.removeAll { page in
             guard page.group == folder, let project = page.project, page.id != front, !open.contains(page.id) else {
                 return false
             }
-            guard let now = pulls[project] else { return true }   // the project left Kelp
-            return now?.contains { $0.url == page.pinnedAt } == false
+            guard let now = items[project] else { return true }   // the project left Kelp
+            return now?.contains { $0.address == page.pinnedAt } == false
         }
         var here = Set(pages.filter { $0.group == folder && $0.project != nil }.compactMap(\.pinnedAt))
         var at = pages.firstIndex { $0.group == folder } ?? pages.count
         for project in read {
-            for pull in project.pulls ?? [] {
-                if here.insert(pull.url).inserted {
+            for item in project.items ?? [] {
+                if here.insert(item.address).inserted {
                     let page = Page(
-                        id: UUID().uuidString, address: pull.url, group: folder, pinnedAt: pull.url,
+                        id: UUID().uuidString, address: item.address, title: item.title, group: folder,
+                        pinnedAt: item.address,
                         project: project.project)
                     pages.insert(page, at: at)
                     at += 1
                 }
                 for index in pages.indices
-                where pages[index].pinnedAt == pull.url && pages[index].isOnPull(at: pages[index].address) {
-                    pages[index].title = pull.title
+                where !item.title.isEmpty && pages[index].pinnedAt == item.address
+                    && pages[index].isOnPull(at: pages[index].address)
+                {
+                    pages[index].title = item.title
                 }
             }
         }
         tidy()
+    }
+
+    /// Gives a tab a name of the user's, or with none its page's title again.
+    mutating func name(_ id: String, _ name: String) {
+        if let index = index(id) { pages[index].name = name.isEmpty ? nil : String(name.prefix(200)) }
     }
 
     mutating func step(_ by: Int) {

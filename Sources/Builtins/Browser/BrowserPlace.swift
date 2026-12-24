@@ -34,6 +34,7 @@ final class BrowserPlace: WindowPlace {
     @ObservationIgnored private(set) lazy var side = PlaceSidebar(self)
     @ObservationIgnored private(set) lazy var beside = PlaceBeside(self)
     @ObservationIgnored private(set) lazy var folders = LiveFolders(self)
+    @ObservationIgnored private(set) lazy var feeds = FeedFolders(self)
     @ObservationIgnored var suggestions: AddressSuggestions?
     @ObservationIgnored var asking: NSPopover?
 
@@ -148,6 +149,8 @@ final class BrowserPlace: WindowPlace {
     }
 
     func id(of tab: BrowserTab) -> String? { live.first { $0.value === tab }?.key }
+    /// The tabs with a page of theirs, awake or put to sleep where it was.
+    var loaded: Set<String> { Set(live.keys).union(asleep.keys) }
 
     /// Keeps the tabs' addresses and names as their pages change them.
     private func follow(_ pages: [String: [String]]) {
@@ -164,23 +167,24 @@ final class BrowserPlace: WindowPlace {
             }
             // A pull request's tab has its title, not all that the site puts around it.
             let page = all.spaces[space].tabs.pages[index], onPull = page.isOnPull(at: page.address)
-            let title = onPull ? folders.pull(page)?.title ?? page.title : now[1]
+            let title = onPull && !page.title.isEmpty ? folders.pull(page)?.title ?? page.title : now[1]
             all.spaces[space].tabs.pages[index].title = String(title.prefix(200))
         }
         self.all = all
     }
 
-    /// Opens an address in the space that shows, or in the one of the page it comes from. One that isn't the user's own
-    /// doing (an extension's) never opens among the private ones.
+    /// Opens an address in a space, or without one named in that of the page it comes from, or else the one that shows.
+    /// One that isn't the user's own doing (an extension's) never opens among the private ones.
     @discardableResult
-    func open(_ address: String, from opener: BrowserTab? = nil, inFront: Bool = true, inPrivate: Bool = true)
-        -> BrowserTab?
-    {
-        let from = opener.flatMap(id(of:)), space = from.flatMap(all.space(of:))
-        let current = inPrivate ? all.current : all.kept.current
+    func open(
+        _ address: String, from opener: BrowserTab? = nil, in named: String? = nil, inFront: Bool = true,
+        inPrivate: Bool = true
+    ) -> BrowserTab? {
+        let from = named == nil ? opener.flatMap(id(of:)) : nil, space = from.flatMap(all.space(of:))
+        let current = named ?? (inPrivate ? all.current : all.kept.current)
         let here = space ?? all.spaces.firstIndex { $0.id == current } ?? 0
         let id = all.spaces[here].tabs.open(address, from: from, inFront: inFront)
-        if inFront, !inPrivate { all.current = current }
+        if inFront, !inPrivate || named != nil { all.current = current }
         if !inFront, live[id] == nil, let page = all.spaces[here].tabs[id] { _ = made(page) }   // it loads behind
         return live[id]
     }
@@ -253,9 +257,10 @@ final class BrowserPlace: WindowPlace {
         all.current = ruled ?? all.kept.current   // never the private one
         opens(address)
     }
-    /// Opens an address in a new tab, or in the one in front while it is still empty.
+    /// Opens an address in a new tab, or in the one in front while it is still empty. A site with a space of its own
+    /// opens there.
     private func opens(_ address: String) {
-        if tabs[tabs.front]?.address == PlaceTabs.blank { go(address) } else { open(address) }
+        if ruled(address) == nil, tabs[tabs.front]?.address == PlaceTabs.blank { go(address) } else { follow(address) }
     }
 
     /// Lets go of a hidden page; its tab stays, and opens it as it was.
@@ -273,15 +278,23 @@ final class BrowserPlace: WindowPlace {
         guard let url = action.request.url, ["http", "https"].contains(url.scheme?.lowercased()),
             action.navigationType == .linkActivated
         else { return false }
+        // A page's script and an agent click too: they don't open tabs, nor take the user to another space.
+        guard action.isUsers, !tab.agentAnswers else { return false }
         let behind = action.modifierFlags.contains(.command) || action.buttonNumber == 4   // WebKit's middle button
         let shift = action.modifierFlags.contains(.shift)
         if !behind {
+            if !shift, !action.isRedirect, action.targetFrame?.isMainFrame != false,
+                ruled(url.absoluteString, tab) != nil
+            {
+                follow(url.absoluteString, from: tab)
+                return true
+            }
             let leaves = tabs[id(of: tab)]?.stays == true && Self.leaves(tab.uri, for: url)
             guard tab !== glance?.page, shift || leaves && action.targetFrame?.isMainFrame == true else { return false }
             look(at: url.absoluteString)
             return true
         }
-        open(url.absoluteString, from: tab, inFront: shift)
+        follow(url.absoluteString, from: tab, inFront: shift)
         return true
     }
 

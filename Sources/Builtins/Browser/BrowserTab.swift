@@ -204,7 +204,6 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         openedByPage = opened != nil
         web = opened?.web ?? BrowserWeb(frame: .zero, configuration: cfg)
         web.allowsBackForwardNavigationGestures = true
-        web.isInspectable = true
         let browser = Self.defaultBrowser()
         let ext = IconButton(browser?.icon ?? .symbol("safari"), tip: Self.openIn(browser), target: nil, action: nil)
         let more = IconButton(
@@ -225,9 +224,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
             home == nil
             ? Bar.content([back, forward, reload, hostChip, address], tools, stretching: address)
             : placeBar.bar([back, forward, reload], address, [recordButton, translation.button, more])
-        let body = NSView()
-        web.translatesAutoresizingMaskIntoConstraints = false
-        body.addSubview(web)
+        let body = NSView(), stage = PageStage(for: web, in: body)
         body.pin(ports)
         progress.fill = .themeAccent
         progress.alphaValue = 0
@@ -242,17 +239,18 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         agentSlotHeight.isActive = true
         switchHeight.isActive = true
         webFill = [
-            web.topAnchor.constraint(equalTo: body.topAnchor), web.bottomAnchor.constraint(equalTo: body.bottomAnchor),
-            web.leadingAnchor.constraint(equalTo: body.leadingAnchor),
-            web.trailingAnchor.constraint(equalTo: body.trailingAnchor)
+            web.topAnchor.constraint(equalTo: stage.topAnchor),
+            web.bottomAnchor.constraint(equalTo: stage.bottomAnchor),
+            web.leadingAnchor.constraint(equalTo: stage.leadingAnchor),
+            web.trailingAnchor.constraint(equalTo: stage.trailingAnchor)
         ]
         // A page wider than the pane starts at the pane's left edge and is cut on the right. A page taller than the
         // pane is cut at the bottom.
-        let middle = web.centerXAnchor.constraint(equalTo: body.centerXAnchor)
+        let middle = web.centerXAnchor.constraint(equalTo: stage.centerXAnchor)
         middle.priority = .defaultLow
         webFixed = [
-            web.topAnchor.constraint(equalTo: body.topAnchor),
-            web.leadingAnchor.constraint(greaterThanOrEqualTo: body.leadingAnchor), middle
+            web.topAnchor.constraint(equalTo: stage.topAnchor),
+            web.leadingAnchor.constraint(greaterThanOrEqualTo: stage.leadingAnchor), middle
         ]
         NSLayoutConstraint.activate(webFill)
         NSLayoutConstraint.activate([
@@ -295,6 +293,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
 
     /// What the tab listens to on its page, set before the page loads.
     private func followPage(_ box: BrowserBox) {
+        followMenus()
         if let home {
             ports.pin(home.startPage(isPrivate: isPrivate))
             placeBar.seal.isHidden = !isPrivate
@@ -390,10 +389,11 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         if web.isLoading { web.stopLoading() } else { reloadPage() }
     }
 
-    @objc private func go() {
-        home?.closeSuggestions()
+    @objc func go() {
         if giving.grant != nil { userTakes() }   // they go somewhere themselves, as with a click in the page
-        load(BrowserHistory.address(for: address.stringValue))
+        let to = BrowserHistory.address(for: address.stringValue)
+        if let home { return home.go(to, in: self) }
+        load(to)
         view.window?.makeFirstResponder(web)
     }
 }

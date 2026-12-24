@@ -144,7 +144,7 @@ extension PlaceTabs {
     }
     /// Makes a loose tab of a kept one's page, which is back where it was pinned. Returns the new tab.
     private mutating func goOn(_ page: Page) -> String {
-        var next = Page(id: UUID().uuidString, address: page.address, title: page.title)
+        var next = Page(id: UUID().uuidString, address: page.address, title: page.title, name: page.name)
         (next.beside, next.seen) = (page.beside, page.seen)
         pages.insert(next, at: pages.firstIndex(where: \.loose) ?? pages.count)
         if front == page.id { front = next.id }
@@ -209,7 +209,7 @@ extension PlaceTabs {
 extension PlaceTabs.Page {
     /// Back where it was pinned, its page let go of.
     mutating func goHome() { (address, seen, out) = (pinnedAt ?? address, nil, nil) }
-    /// Whether the user keeps it, pinned or in a folder. A pull request is in its folder by itself.
+    /// Whether the user keeps it, pinned or in a folder. A pull request or an article is in its folder by itself.
     var isKept: Bool { stays && project == nil }
     /// Whether a kept tab went on from the page it was pinned at, not only to another part of it.
     var isAway: Bool {

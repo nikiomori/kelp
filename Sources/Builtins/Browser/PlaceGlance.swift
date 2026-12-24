@@ -78,7 +78,7 @@ extension BrowserPlace {
     /// Opens a link the way its menu said.
     func open(_ address: String, as way: BrowserWeb.Way, from tab: BrowserTab) {
         switch way {
-        case .behind: open(address, from: tab, inFront: false)
+        case .behind: follow(address, from: tab, inFront: false)
         case .look: look(at: address)
         case .split:
             guard let id = id(of: tab) ?? tabs.front else { return }

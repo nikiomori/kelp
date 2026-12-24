@@ -76,7 +76,7 @@ final class PlaceSidebar: NSView {
         track(owner: self) { [weak place] in
             Values(
                 place?.all, place?.live.mapValues { $0.sound }, place?.live.mapValues { $0.loading },
-                place?.folders.shown, place?.picked,
+                place?.folders.shown, place?.feeds.reads, place?.picked,
                 BrowserMarks.driven(nil, app).mapValues { [$0.session, String(describing: $0.hold)] })
         } changed: { [weak self] _ in
             self?.update()
@@ -187,7 +187,7 @@ final class PlaceSidebar: NSView {
     /// The browser comes on screen: what was left unused since goes.
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        place.folders.onScreen = window != nil
+        (place.folders.onScreen, place.feeds.onScreen) = (window != nil, window != nil)
         if window != nil { place.closeUnused() } else { endDrag() }
     }
 

@@ -40,7 +40,9 @@ final class LiveFolders {
         }
     }
 
-    private var folders: [PlaceTabs.Group] { place.tabs.groups.filter { $0.live != nil } }
+    private var folders: [PlaceTabs.Group] {
+        place.tabs.groups.filter { $0.live != nil && $0.live?.feed == nil }
+    }
     /// What the folders on screen show, for the side to follow.
     var shown: [[Read]] { folders.compactMap { $0.live.map(read) } }
     private var watchedProjects: Set<String> {
@@ -67,7 +69,7 @@ final class LiveFolders {
         guard onScreen else { return }
         for folder in folders {
             guard let live = folder.live else { continue }
-            place.tabs.fill(folder.id, with: read(live), open: Set(place.live.keys))
+            place.tabs.fill(folder.id, with: read(live), open: place.loaded)
         }
     }
 
@@ -108,6 +110,7 @@ final class LiveFolders {
     /// Says that a live folder is empty, or that nothing could be read for it.
     func note(_ folder: PlaceTabs.Group, count: Int) -> Note? {
         guard let live = folder.live else { return nil }
+        if let feed = live.feed { return place.feeds.note(feed) }
         if live.project == nil, signedOut {
             return Note(
                 words: String(localized: "Signed out"), why: String(localized: "Sign in to GitHub: run gh auth login."))

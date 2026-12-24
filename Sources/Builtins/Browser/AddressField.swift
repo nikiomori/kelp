@@ -12,6 +12,12 @@ final class AddressField: NSTextField {
     /// The whole address, which comes for editing in place of the short one shown.
     var whole: (() -> String?)?
 
+    /// The menu of the address while it isn't edited.
+    var items: (() -> NSMenu?)?
+    override func menu(for event: NSEvent) -> NSMenu? {
+        currentEditor() == nil ? items?() ?? super.menu(for: event) : super.menu(for: event)
+    }
+
     override func becomeFirstResponder() -> Bool {
         if let whole = whole?() { stringValue = whole }
         return super.becomeFirstResponder()

@@ -34,7 +34,7 @@ import WorkbenchKit
     let home = place.all.current
     place.all.add("Work")
     let work = place.all.current
-    place.all.rule("https://github.com/kelp", on: true)
+    place.all.rule("https://github.com/kelp", to: work)
     place.all.current = home
     app.workbench.open(fromApp: "https://gist.github.com/x")
     #expect(place.all.current == work && place.frontPage?.address.stringValue == "https://gist.github.com/x")
@@ -46,16 +46,14 @@ import WorkbenchKit
     let home = all.current
     all.add("Work")
     let work = all.current
-    all.rule("https://x.com/a", on: true)
+    all.rule("https://x.com/a", to: work)
     #expect(all.rule(for: "https://docs.x.com/b") == work && all.rule(for: "https://notx.com") == nil)
     #expect(all.rule(for: "about:blank") == nil)
-    all.current = home
-    all.rule("https://docs.x.com", on: true)   // the same site: one rule, the newest
+    all.rule("https://docs.x.com", to: home)   // the same site: one rule, the newest
     #expect(all.rule(for: "https://x.com") == home)
-    all.rule("https://x.com/c", on: false)
+    all.rule("https://x.com/c", to: nil)
     #expect(all.rule(for: "https://x.com") == nil)
-    all.current = work
-    all.rule("https://x.com", on: true)
+    all.rule("x.com", to: work)
     all.remove(work)
     #expect(all.rule(for: "https://x.com") == nil)
 }

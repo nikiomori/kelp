@@ -134,7 +134,7 @@ extension WebExtensions {
     }
 
     /// What the extensions add to the menu of a page.
-    fileprivate func items(for page: BrowserTab) -> [NSMenuItem] {
+    func items(for page: BrowserTab) -> [NSMenuItem] {
         added.flatMap { running[$0.id]?.menuItems(for: page) ?? [] }
     }
     /// Whether a key was one of theirs.
@@ -157,7 +157,6 @@ extension BrowserTab {
         } changed: { [weak self] _ in
             if let self { all.show(in: placeBar.extensions, of: self) }
         }
-        (web as? BrowserWeb)?.more = { [weak self] in self.map(all.items) ?? [] }
         box.command = { all.takes($0) }
     }
 }

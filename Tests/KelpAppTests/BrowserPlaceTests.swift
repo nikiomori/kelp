@@ -492,6 +492,7 @@ private final class LinkClick: WKNavigationAction {
     override var modifierFlags: NSEvent.ModifierFlags { keys }
     override var buttonNumber: Int { 1 }
     override var targetFrame: WKFrameInfo? { nil }
+    override func value(forKey key: String) -> Any? { key == "_isUserInitiated" ? true : super.value(forKey: key) }
 }
 
 /// Where a clicked link goes by the keys held: here, over the page, behind it or in front.
@@ -576,39 +577,6 @@ func aPagesNameLeavesOutItsSites(title: String, site: String?, name: String?) {
     place.tabs.front = place.tabs.pages.dropLast().last?.id
     #expect(try await waitFor { scroll.contentView.bounds.minY > 0 })   // the tab in front shows
     main.window?.orderOut(nil)
-}
-
-/// WebKit's own menu item opens the link, told how: its window becomes a tab behind, a look or the page beside.
-@MainActor @Test func aLinksMenuOpensItInAsManyWays() throws {
-    final class Target: NSObject {
-        var sent = 0
-        @objc func open(_ sender: Any?) { sent += 1 }
-    }
-    let web = BrowserWeb(), target = Target(), menu = NSMenu()
-    let event = try #require(
-        NSEvent.mouseEvent(
-            with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
-            eventNumber: 0, clickCount: 1, pressure: 1))
-    func fill() {
-        menu.removeAllItems()
-        menu.addItem(withTitle: "Open Link", action: nil, keyEquivalent: "")
-        let item = menu.addItem(
-            withTitle: "Open Link in New Window", action: #selector(Target.open), keyEquivalent: "")
-        (item.identifier, item.target) = (.init("WKMenuItemIdentifierOpenLinkInNewWindow"), target)
-        web.willOpenMenu(menu, with: event)
-    }
-    fill()
-    #expect(menu.items.map(\.title) == ["Open Link", "Open Link in New Tab"])   // beside an agent
-    web.inPlace = true
-    fill()
-    let titles = ["Open Link", "Open Link in New Tab", "Quick Look at Link", "Open Link in Split View"]
-    #expect(menu.items.map(\.title) == titles)
-    for (index, way) in [(1, BrowserWeb.Way.behind), (2, .look), (3, .split)] {
-        menu.performActionForItem(at: index)
-        #expect(web.way == way && target.sent == index)
-    }
-    fill()
-    #expect(web.way == nil)   // what was chosen before isn't for the next link
 }
 
 @MainActor @Test func aLinkOpensTheWayItsMenuSaid() throws {

@@ -16,7 +16,7 @@ struct PlaceSpaces: Codable, Equatable {
     var besideWidth: Double?
     /// After how many hours a tab not looked at closes. nil: a week; 0: never.
     var unusedHours: Int?
-    /// The sites whose links from other apps open in a space of their own, each with that space's id.
+    /// The sites whose links open in a space of their own, each with that space's id.
     var rules: [String: String]?
     static let usualHours = 7 * 24
     static var unusedChoices: [(hours: Int, name: String)] {
@@ -107,12 +107,12 @@ struct PlaceSpaces: Codable, Equatable {
         if spaces.indices.contains(next) { current = spaces[next].id }
     }
 
-    /// The space an address's links from other apps open in. A site is its whole domain: gist.github.com is github.com.
+    /// The space an address's links open in. A site is its whole domain: gist.github.com is github.com.
     func rule(for address: String) -> String? { AgentSites.site(of: address).flatMap { rules?[$0] } }
-    /// Makes a site's links from other apps open in the space that shows, or takes its rule away.
-    mutating func rule(_ address: String, on: Bool) {
+    /// Makes a site's links open in a space, or with none, takes its rule away.
+    mutating func rule(_ address: String, to space: String?) {
         guard let site = AgentSites.site(of: address) else { return }
-        rules = (rules ?? [:]).filter { $0.key != site }.merging(on ? [site: current] : [:]) { $1 }
+        rules = (rules ?? [:]).filter { $0.key != site }.merging(space.map { [site: $0] } ?? [:]) { $1 }
     }
 
     /// Shows a tab, in whichever space it is.

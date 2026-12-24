@@ -51,6 +51,10 @@ extension BrowserTab {
             return
         }
         if message.name == LinkLine.handler { return linkLine.show(message.body as? String ?? "") }
+        if message.name == PageSpot.handler {
+            (web as? BrowserWeb)?.spot = PageSpot(message.body)
+            return
+        }
         if message.name == PageMeter.handler { return noteReading(message) }
         if #available(macOS 15.4, *), message.name == Self.storeHandler { return addFromStore() }
         // Any site can post to this handler, so only one message counts for each click the user made while Design Mode

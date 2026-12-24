@@ -165,6 +165,11 @@ extension WKNavigationAction {
     var isUsers: Bool {
         !responds(to: Selector(("_isUserInitiated"))) || value(forKey: "_isUserInitiated") as? Bool != false
     }
+    /// Whether a site sent the user on from the address they asked for. Limit: WebKit's answer isn't public. Without
+    /// it, none did.
+    var isRedirect: Bool {
+        responds(to: Selector(("_isRedirect"))) && value(forKey: "_isRedirect") as? Bool == true
+    }
 }
 
 // MARK: a login the browser asks for, and certificates

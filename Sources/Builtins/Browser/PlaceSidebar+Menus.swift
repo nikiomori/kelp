@@ -13,21 +13,18 @@ extension PlaceSidebar {
         menu.autoenablesItems = false
         addPins(to: menu, page)
         addMoves(to: menu, [id])
-        if !isPrivate, place.all.kept.spaces.count > 1, let site = AgentSites.site(of: page.address) {
-            let here = place.all.rule(for: page.address) == place.all.current
-            menu.add(String(localized: "Open \(site) Links from Other Apps Here")) {
-                place.all.rule(page.address, on: !here)
-            }.state = here ? .on : .off
-        }
+        place.addRule(to: menu, for: page.address)
         if place.tabs.split(id) != nil {
             menu.add(String(localized: "Close Split View")) { place.tabs.unsplit(id) }
         } else if let front = place.tabs.front, front != id {
             menu.add(String(localized: "Open in Split View")) { place.split(front, with: id) }
         }
-        menu.add(String(localized: "Copy Address")) {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(page.address, forType: .string)
-        }.isEnabled = !page.address.hasPrefix(PlaceTabs.blank)
+        menu.addItem(.separator())
+        if !page.tile { menu.add(String(localized: "Rename Tab")) { [weak self] in self?.rename(tab: id) } }
+        let isBlank = page.address.hasPrefix(PlaceTabs.blank)
+        menu.add(String(localized: "Reload Tab")) { place.live[id]?.reloadPage() }.isEnabled =
+            place.live[id] != nil && !isBlank
+        menu.add(String(localized: "Copy Address")) { BrowserTab.copy(page.address) }.isEnabled = !isBlank
         menu.add(String(localized: "Duplicate Tab")) { place.open(page.address, from: place.live[id]) }
         if let tab = place.live[id], let sound = tab.sound { menu.add(sound.action) { tab.toggleSound() } }
         if !isPrivate {
@@ -36,9 +33,13 @@ extension PlaceSidebar {
         }
         menu.addItem(.separator())
         if place.ending(id) == .sleep { menu.add(String(localized: "Put to Sleep")) { place.finish(id) } }
-        if page.project == nil { menu.add(String(localized: "Close Tab")) { place.close(id) } }
+        if !place.isPull(page) { menu.add(String(localized: "Close Tab")) { place.close(id) } }
         let kept = place.tabs.unit(id),
             others = place.tabs.pages.filter { !kept.contains($0.id) && !$0.stays }.map(\.id)
+        if let at = place.tabs.index(kept.last), page.loose {
+            let below = place.tabs.pages[(at + 1)...].map(\.id)
+            menu.add(String(localized: "Close Tabs Below")) { place.close(below) }.isEnabled = !below.isEmpty
+        }
         menu.add(String(localized: "Close Other Tabs")) { place.close(others) }.isEnabled =
             !others.isEmpty
         return menu
@@ -71,7 +72,7 @@ extension PlaceSidebar {
         }
         menu.add(String(localized: "Color"), submenu: colors)
         addSpaces(to: menu) { $0.send(folder: id, to: $1) }
-        menu.addItem(.separator())
+        if let feed = group.live?.feed { place.feeds.add(to: menu, id, feed) } else { menu.addItem(.separator()) }
         if place.ending(folder: id) == .sleep {
             menu.add(String(localized: "Put Its Tabs to Sleep")) { place.finishFolder(id) }
         }
@@ -93,6 +94,14 @@ extension PlaceSidebar {
         if !place.app.repos.isEmpty { live.addItem(.separator()) }
         for repo in place.app.repos { add(repo.name, repo.name, .init(project: repo.id)) }
         menu.add(String(localized: "New Folder of Open Pull Requests"), submenu: live)
+        if !place.all.isPrivate {
+            menu.add(String(localized: "New Folder of a Site’s News…")) {
+                let title = String(localized: "New Folder of a Site’s News")
+                Self.ask(title, about: String(localized: "The site’s address, or that of its RSS feed.")) { address in
+                    Task { await place.feeds.add(address) }
+                }
+            }
+        }
         menu.addItem(.separator())
         menu.add(String(localized: "New Space…")) { Self.ask(String(localized: "New Space")) { place.all.add($0) } }
         return menu
@@ -118,7 +127,7 @@ extension PlaceSidebar {
                 menu.add(gone.folder.name) { place.tabs.reopen(id) }.image = .symbol("folder")
             }
             guard let page = place.tabs.closed.last(where: { $0.id == id }) else { continue }
-            let item = menu.add(page.title.isEmpty ? BrowserHistory.bare(page.address) : page.title) {
+            let item = menu.add(page.name ?? (page.title.isEmpty ? BrowserHistory.bare(page.address) : page.title)) {
                 place.tabs.reopen(page.id)
             }
             let icon = SiteIcons.of(place.app).icon(page.address)?.copy() as? NSImage
@@ -165,6 +174,7 @@ extension PlaceSidebar {
         }
         menu.add(String(localized: "Icon"), submenu: icons)
         guard place.all.kept.spaces.count > 1 else { return menu }
+        menu.add(String(localized: "Sites That Open Here"), submenu: sitesMenu(of: id))
         menu.addItem(.separator())
         menu.add(String(localized: "Delete Space…")) {
             Task {
@@ -178,9 +188,11 @@ extension PlaceSidebar {
         return menu
     }
 
-    private static func ask(_ title: String, _ now: String = "", then: @escaping @MainActor (String) -> Void) {
+    private static func ask(
+        _ title: String, _ now: String = "", about: String = "", then: @escaping @MainActor (String) -> Void
+    ) {
         Task {
-            let name = await prompt(title, "", initial: now)?.trimmingCharacters(in: .whitespaces) ?? ""
+            let name = await prompt(title, about, initial: now)?.trimmingCharacters(in: .whitespaces) ?? ""
             if !name.isEmpty { then(name) }
         }
     }
@@ -195,9 +207,35 @@ extension PlaceSidebar {
         guard let name = names[id] else { return }
         list.scrollToVisible(name.frame)
         name.rename { [weak self] name in
-            guard let place = self?.place, let space = place.all.space(ofFolder: id) else { return }
-            place.all.spaces[space].tabs.change(group: id) { $0.name = name }
+            if let name, let place = self?.place, let space = place.all.space(ofFolder: id) {
+                place.all.spaces[space].tabs.change(group: id) { $0.name = name }
+            }
+            self?.update()
         }
+    }
+
+    private func rename(tab id: String) {
+        guard let row = row(id) else { return }
+        list.scrollToVisible(row.frame)
+        row.rename { [weak self] name in
+            if let name, let place = self?.place, let space = place.all.space(of: id) {
+                place.all.spaces[space].tabs.name(id, name)
+            }
+            self?.update()
+        }
+    }
+
+    /// The part of the list with nothing on it.
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard scroll.frame.contains(convert(event.locationInWindow, from: nil)), !scroll.isHidden else { return nil }
+        let menu = newTabMenu()
+        menu.addItem(.separator())
+        let more = addMenu()
+        for item in more.items {
+            more.removeItem(item)
+            menu.addItem(item)
+        }
+        return menu
     }
 
     private static var colors: [(name: String, color: NSColor)] {

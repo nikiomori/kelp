@@ -3,6 +3,15 @@ import AppKit
 import DesignKit
 import KelpKit
 
+extension PlaceTabs.Page {
+    /// What it's called in the list: the user's name for it, or its page's without the site's.
+    var called: String {
+        let site = SiteIcons.site(address)
+        if let name { return name }
+        return title.isEmpty ? site ?? String(localized: "New Tab") : BrowserHistory.name(title, on: site) ?? title
+    }
+}
+
 /// A row that can be dragged. It is a control, so a drag on it moves the row and not the window.
 @MainActor
 class PlaceRow: PointerControl {
@@ -21,6 +30,16 @@ class PlaceRow: PointerControl {
         }
     }
     let close = IconButton(nil, tip: "", target: nil, action: nil)
+    /// Set while the row's name is typed over.
+    fileprivate(set) var naming: NameEditor?
+    /// `done` gets nil when the name stays: what it's called may have changed since.
+    func edit(_ label: NSTextField, _ done: @escaping (String?) -> Void) {
+        guard naming == nil else { return }
+        naming = NameEditor(label) { [weak self] name in
+            self?.naming = nil
+            done(name)
+        }
+    }
     /// Whether the last click on any row's button put its page to sleep: that row can go, and another stand there.
     private static var slept = false
 
@@ -53,6 +72,7 @@ class PlaceRow: PointerControl {
     /// The row takes the mouse itself, but on its buttons. The window sends a whole drag to what it began on, and when
     /// that's hidden (a tile has no name, a page that loads no icon) nothing hears where it ends.
     override func hitTest(_ point: NSPoint) -> NSView? {
+        if let name = naming?.hit(point, in: self) { return name }
         let hit = super.hitTest(point)
         return hit == nil || hit is NSButton ? hit : self
     }
@@ -89,7 +109,7 @@ final class PlaceTab: PlaceRow {
     var onSound: () -> Void = {}, onBack: () -> Void = {}
     /// Whether it stands on a plate with the tab shown beside it, and is rounded to fit.
     var paired = false { didSet { layer?.cornerRadius = paired ? Metrics.radiusSM : Metrics.radiusMD } }
-    private let icon = NSImageView(), title = LitLabel(labelWithString: "")
+    private let icon = NSImageView(), label = LitLabel(labelWithString: "")
     /// The logo of the agent that has its page.
     let agent = NSImageView()
     /// Back to the page a pinned tab was pinned at, once it went on from there.
@@ -104,14 +124,14 @@ final class PlaceTab: PlaceRow {
         super.init(frame: .zero)
         layer?.cornerRadius = Metrics.radiusMD
         for image in [icon, agent] { image.imageScaling = .scaleProportionallyDown }
-        title.lineBreakMode = .byTruncatingTail
+        label.lineBreakMode = .byTruncatingTail
         back.onClick = { [weak self] in self?.onBack() }
         speaker.onClick = { [weak self] in self?.onSound() }
         speaker.isHidden = true
         spinner.style = .spinning
         spinner.controlSize = .small
         spinner.isDisplayedWhenStopped = false
-        for part in [icon, agent, spinner, title, speaker, back] as [NSView] { addSubview(part) }
+        for part in [icon, agent, spinner, label, speaker, back] as [NSView] { addSubview(part) }
         setAccessibilityRole(.radioButton)
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -119,11 +139,11 @@ final class PlaceTab: PlaceRow {
     /// The row that opens a tab.
     func showNew() {
         icon.image = .symbol("plus")
-        title.stringValue = String(localized: "New Tab")
-        title.font = .ui(TextSize.row)
+        label.stringValue = String(localized: "New Tab")
+        label.font = .ui(TextSize.row)
         toolTip = String(localized: "New Tab (⌘T)")
         setAccessibilityRole(.button)
-        setAccessibilityLabel(title.stringValue)
+        setAccessibilityLabel(label.stringValue)
     }
 
     /// Whether it is one of several picked tabs.
@@ -132,8 +152,7 @@ final class PlaceTab: PlaceRow {
     func show(
         _ page: PlaceTabs.Page, selected: Bool, icon image: NSImage, live: BrowserTab?, mark: LiveFolders.Mark?
     ) {
-        let site = SiteIcons.site(page.address)
-        let name = page.title.isEmpty ? site ?? String(localized: "New Tab") : page.title
+        let name = page.called
         let sound = live?.sound, loading = live?.loading == true
         tile = page.tile
         away = page.isAway
@@ -145,16 +164,17 @@ final class PlaceTab: PlaceRow {
         icon.contentTintColor = mark?.color
         icon.isHidden = loading
         if loading { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
-        title.stringValue = BrowserHistory.name(name, on: site) ?? name
-        title.font = .ui(TextSize.row)
-        title.ink = selected || picked ? .labelColor : .secondaryLabelColor
-        title.isHidden = tile
+        if naming == nil { label.stringValue = name }
+        label.font = .ui(TextSize.row)
+        label.ink = selected || picked ? .labelColor : .secondaryLabelColor
+        label.isHidden = tile
         restFill = selected ? .fillSelected : picked && !paired ? .fillHover : tile && !paired ? .fillRest : nil
         speaker.isHidden = sound == nil || tile
         speaker.image = sound?.icon
         speaker.toolTip = sound?.action
         let address = page.address == PlaceTabs.blank ? nil : page.address
-        toolTip = [name, mark?.words, address].compactMap { $0 }.joined(separator: "\n")
+        toolTip = [name, page.name.map { _ in page.title }, mark?.words, address].compactMap { $0 }.joined(
+            separator: "\n")
         setAccessibilityLabel([name, mark?.words].compactMap { $0 }.joined(separator: ", "))
         setAccessibilityValue(selected || picked ? 1 : 0)
         needsLayout = true
@@ -165,13 +185,16 @@ final class PlaceTab: PlaceRow {
     func show(agent logo: NSImage?, named who: String?, hold: PageHold?) {
         agent.image = logo
         agent.isHidden = logo == nil
-        title.working = hold == .acting
-        if hold == .asks { title.ink = .textOrange }
+        label.working = hold == .acting
+        if hold == .asks { label.ink = .textOrange }
         if hold == .asks, tile { restFill = .fillTint(.needsYou) }
         guard let who else { return }
         toolTip = [who, toolTip].compactMap { $0 }.joined(separator: "\n")
         setAccessibilityLabel([accessibilityLabel(), who].compactMap { $0 }.joined(separator: ", "))
     }
+
+    /// Types over its name where it stands; an empty one is its page's again.
+    func rename(_ done: @escaping (String?) -> Void) { edit(label, done) }
 
     override func layout() {
         super.layout()
@@ -193,8 +216,8 @@ final class PlaceTab: PlaceRow {
             agent.frame = NSRect(x: end - slot, y: middle, width: slot, height: slot)
             end -= slot + Metrics.iconGap
         }
-        let start = inset + slot + Metrics.gapWide, high = title.intrinsicContentSize.height
-        title.frame = NSRect(
+        let start = inset + slot + Metrics.gapWide, high = label.intrinsicContentSize.height
+        label.frame = NSRect(
             x: start, y: (bounds.height - high) / 2, width: max(end - start - Metrics.gapTight, 0), height: high)
     }
 

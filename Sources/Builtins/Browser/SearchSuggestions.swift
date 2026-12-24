@@ -60,15 +60,20 @@ enum SearchSuggestions {
         return Array(words.filter { $0.lowercased() != typed.lowercased() }.prefix(most))
     }
 
+    /// Asks as the browser does: Bing, and some sites with a feed, answer no one else.
+    static func request(_ url: URL) -> URLRequest {
+        var request = URLRequest(url: url)
+        request.setValue(
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+                + BrowserTab.safariName, forHTTPHeaderField: "User-Agent")
+        return request
+    }
+
     /// The engine's words for these, or none: a list without them says nothing about it.
     static func ask(_ typed: String, _ engine: SearchEngine) async -> [String] {
         guard let url = URL(string: BrowserTab.query(typed, at: engine.suggests)) else { return [] }
-        var request = URLRequest(url: url)
-        request.setValue(   // Bing answers no one but a browser
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) "
-                + BrowserTab.safariName, forHTTPHeaderField: "User-Agent")
         do {
-            return words(in: try await fetch(request), for: typed)
+            return words(in: try await fetch(request(url)), for: typed)
         } catch {
             Logger.kelp("browser").debug("no search suggestions: \(error)")
             return []

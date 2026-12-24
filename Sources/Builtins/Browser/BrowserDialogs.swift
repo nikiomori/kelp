@@ -48,11 +48,6 @@ extension BrowserTab: WKUIDelegate {
             }
             return nil
         }
-        if let home, let page = webView as? BrowserWeb, let way = page.way, let url = navigationAction.request.url {
-            page.way = nil
-            home.open(url.absoluteString, as: way, from: self)
-            return nil
-        }
         if home != nil, !byUser {
             asked.window = navigationAction.request.url.flatMap { $0.host == nil ? nil : $0 }
             placeBar.blocked.isHidden = asked.window == nil

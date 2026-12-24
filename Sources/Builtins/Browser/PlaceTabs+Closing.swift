@@ -22,10 +22,15 @@ extension PlaceTabs {
     private mutating func close(_ id: String, at now: Date, most: Int) {
         guard var page = self[id], let index = index(id) else { return }
         let beside = unit(id).first { $0 != id }
+        let news = groups.firstIndex { $0.id == page.group && $0.live?.feed != nil }
+        if let news, let article = page.pinnedAt {   // it doesn't come back with the next reading
+            let gone = groups[news].live?.feed?.gone ?? []
+            groups[news].live?.feed?.gone = (gone + [article]).suffix(Feed.Source.mostGone)
+        }
         (page.at, page.half, page.left) = (place(of: page), split(id), now)
         unsplit(id)
         pages.removeAll { $0.id == id }
-        if page.address != Self.blank, page.project == nil || page.seen != nil {
+        if page.address != Self.blank, page.project == nil || page.seen != nil || news != nil {
             closed = Array((closed + [page]).suffix(most))
         }
         if front == id {
@@ -70,6 +75,12 @@ extension PlaceTabs {
         splits = (splits ?? []) + gone.splits
         place([gone.folder.id], at: at)
         tidy()
+    }
+
+    /// Closes the empty tabs that show nothing beside them, once there is another.
+    mutating func closeBlank() {
+        let blank = pages.filter { $0.address == Self.blank && $0.beside == nil && $0.loose }.map(\.id)
+        if blank.count < pages.count { close(blank) }
     }
 
     /// Lets go of the pages of tabs that stay, and of those beside them: all are back where they were pinned, and the
@@ -125,6 +136,9 @@ extension PlaceTabs {
         let at = page.at ?? (page.loose ? 0 : Spot.last), half = page.half
         (page.at, page.half, page.left) = (nil, nil, nil)
         if page.group != nil, group(page.group) == nil { (page.group, page.pinnedAt) = (nil, nil) }
+        if let folder = groups.firstIndex(where: { $0.id == page.group }) {
+            groups[folder].live?.feed?.gone?.removeAll { $0 == page.pinnedAt }
+        }
         pages.append(page)
         let kept = page.tile ? Spot.tile(at) : page.group.map { .folder($0, at) } ?? .shelf(at)
         move(id, to: page.loose ? .loose(at) : kept)

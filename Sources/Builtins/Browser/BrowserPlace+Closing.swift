@@ -12,7 +12,11 @@ extension BrowserPlace {
     func ending(_ id: String) -> Ending? {
         guard let page = tabs[id], page.stays else { return .close }
         if isAwake(id) { return .sleep }
-        return page.tile || page.project != nil ? nil : .close
+        return page.tile || isPull(page) ? nil : .close
+    }
+    /// A pull request is in its live folder as long as it's open: it can't be closed there.
+    func isPull(_ page: PlaceTabs.Page) -> Bool {
+        page.project != nil && tabs.group(page.group)?.live?.feed == nil
     }
     func ending(folder id: String) -> Ending { inside(id).contains(where: isAwake) ? .sleep : .close }
     /// Whether a tab's page is open, or sleeps by itself as it was left, or its folded folder shows it, and so for the

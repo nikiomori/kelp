@@ -6,10 +6,9 @@ import KelpKit
 /// A folder's name over its tabs. A click folds it, and it is renamed where it stands. A live one with nothing in it
 /// says why.
 @MainActor
-final class GroupName: PlaceRow, NSTextFieldDelegate {
+final class GroupName: PlaceRow {
     private let icon = NSImageView(), label = NSTextField(labelWithString: "")
     private let why = NSTextField(labelWithString: "")
-    private var named: ((String) -> Void)?, before = ""
 
     init() {
         super.init(frame: .zero)
@@ -27,7 +26,7 @@ final class GroupName: PlaceRow, NSTextFieldDelegate {
         let kind = group.live == nil ? "" : ".badge.gearshape"
         icon.image = .symbol((group.folded ? "folder.fill" : "folder") + kind)
         icon.contentTintColor = tint
-        if named == nil { label.stringValue = group.name }
+        if naming == nil { label.stringValue = group.name }
         label.font = .ui(TextSize.row, weight: .medium)
         why.stringValue = note?.words ?? ""
         why.font = .ui(TextSize.row)
@@ -49,34 +48,6 @@ final class GroupName: PlaceRow, NSTextFieldDelegate {
         label.frame = NSRect(x: start, y: y, width: max(end - start - Metrics.gapTight, 0), height: high)
     }
 
-    // MARK: its name
-
-    /// Return or a click elsewhere keeps what is typed, Escape the name it had.
-    func rename(_ done: @escaping (String) -> Void) {
-        (named, before) = (done, label.stringValue)
-        (label.isEditable, label.isSelectable, label.drawsBackground) = (true, true, true)
-        label.delegate = self
-        window?.makeFirstResponder(label)
-        label.currentEditor()?.selectAll(nil)
-    }
-    func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
-        guard command == #selector(cancelOperation) else { return false }
-        label.stringValue = before
-        window?.makeFirstResponder(nil)
-        return true
-    }
-    func controlTextDidEndEditing(_ notification: Notification) {
-        guard let done = named else { return }
-        named = nil
-        (label.isEditable, label.isSelectable, label.drawsBackground) = (false, false, false)
-        let name = label.stringValue.trimmingCharacters(in: .whitespaces)
-        label.stringValue = name.isEmpty ? before : name
-        if !name.isEmpty, name != before { done(name) }
-    }
-    /// While it's edited, the name takes the mouse.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        let at = superview.map { label.convert(point, from: $0) } ?? point
-        return named != nil && label.bounds.contains(at)
-            ? label.hitTest(convert(point, from: superview)) : super.hitTest(point)
-    }
+    /// Types over its name where it stands. It always has one.
+    func rename(_ done: @escaping (String?) -> Void) { edit(label) { done($0?.isEmpty == true ? nil : $0) } }
 }

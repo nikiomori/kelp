@@ -133,13 +133,8 @@ extension BrowserPlace {
         // Ten rows: the one in front, and those the keys 1 to 9 pick.
         tabs.recent.prefix(10).map { page in
             let pair = tabs.unit(page.id).compactMap { tabs[$0] }
-            let names = pair.map { page in
-                let site = SiteIcons.site(page.address)
-                guard !page.title.isEmpty else { return site ?? String(localized: "New Tab") }
-                return BrowserHistory.name(page.title, on: site) ?? page.title
-            }
             let site = pair.count > 1 ? nil : SiteIcons.site(page.address)
-            return (page.id, names.joined(separator: " + "), site ?? "", side.icon(page))
+            return (page.id, pair.map(\.called).joined(separator: " + "), site ?? "", side.icon(page))
         }
     }
     func show(_ tab: String) { if tabs[tab] != nil { tabs.front = tab } }

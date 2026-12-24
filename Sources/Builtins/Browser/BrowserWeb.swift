@@ -55,54 +55,33 @@ final class BrowserWeb: WKWebView {
 
     /// How a link opens from the menu: in a tab behind, over the page, or beside it.
     enum Way { case behind, look, split }
-    /// What was chosen for the window WebKit asks for next (`createWebViewWith`), which knows the link's address.
-    var way: Way?
+    /// What the last right click was on, until its menu closes.
+    var spot = PageSpot()
+    var onMenu: (NSMenu, PageSpot) -> Void = { _, _ in }
     private var menuClosed = Date.distantPast
     /// A window that comes right after the menu was chosen in it, which WebKit doesn't count as the user's click.
     var menuJustClosed: Bool { menuClosed.timeIntervalSinceNow > -1 }
+    override func rightMouseDown(with event: NSEvent) {
+        spot = PageSpot()   // a page can say one and then open no menu
+        super.rightMouseDown(with: event)
+    }
     override func didCloseMenu(_ menu: NSMenu, with event: NSEvent?) {
         super.didCloseMenu(menu, with: event)
-        menuClosed = .now
+        (menuClosed, spot) = (.now, PageSpot())
     }
-    /// Whether the page is in the browser, where a link can open beside and over it.
-    var inPlace = false
-    /// What the extensions add to the menu.
-    var more: () -> [NSMenuItem] = { [] }
 
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         super.willOpenMenu(menu, with: event)
-        way = nil
         for item in menu.items {
             switch item.identifier?.rawValue {
-            case "WKMenuItemIdentifierOpenLinkInNewWindow": offer(item, in: menu)
+            case "WKMenuItemIdentifierOpenLinkInNewWindow": item.title = String(localized: "Open Link in New Tab")
             case "WKMenuItemIdentifierOpenImageInNewWindow": item.title = String(localized: "Open Image in New Tab")
             case "WKMenuItemIdentifierOpenMediaInNewWindow": item.title = String(localized: "Open Video in New Tab")
             case "WKMenuItemIdentifierOpenFrameInNewWindow": item.title = String(localized: "Open Frame in New Tab")
             default: break
             }
         }
-        let more = more()
-        if !more.isEmpty { menu.addItem(.separator()) }
-        more.forEach(menu.addItem)
-    }
-
-    private func offer(_ item: NSMenuItem, in menu: NSMenu) {
-        item.title = String(localized: "Open Link in New Tab")
-        guard inPlace, let action = item.action else { return }
-        let ways: [(String, Way)] = [
-            (item.title, .behind), (String(localized: "Quick Look at Link"), .look),
-            (String(localized: "Open Link in Split View"), .split)
-        ]
-        let at = menu.index(of: item)
-        menu.removeItem(item)
-        for (index, (title, way)) in ways.enumerated() {
-            let choice = menu.add(title) { [weak self] in
-                self?.way = way
-                NSApp.sendAction(action, to: item.target, from: item)   // WebKit's own item, which knows the link
-            }
-            menu.removeItem(choice)
-            menu.insertItem(choice, at: at + index)
-        }
+        onMenu(menu, spot)
     }
 }
 
@@ -152,14 +131,15 @@ final class LinkLine: NSView {
 }
 
 extension BrowserTab {
-    /// Follows the links under the pointer, and gives the page's menu its ways to open one.
+    /// Follows what is under the pointer: the link it is on, and what a right click was on.
     func followLinks() {
-        (web as? BrowserWeb)?.inPlace = true
         let content = web.configuration.userContentController
-        content.addUserScript(
-            WKUserScript(
-                source: LinkLine.script, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: Self.world))
-        content.add(WeakHandler(self), contentWorld: Self.world, name: LinkLine.handler)
+        for (script, name) in [(LinkLine.script, LinkLine.handler), (PageSpot.script, PageSpot.handler)] {
+            content.addUserScript(
+                WKUserScript(
+                    source: script, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: Self.world))
+            content.add(WeakHandler(self), contentWorld: Self.world, name: name)
+        }
         guard let body = web.superview else { return }
         linkLine.translatesAutoresizingMaskIntoConstraints = false
         body.addSubview(linkLine)

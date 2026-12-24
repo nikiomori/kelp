@@ -74,7 +74,7 @@ extension BrowserTab {
         }
     }
 
-    private func saveMenu() -> NSMenu {
+    func saveMenu() -> NSMenu {
         let menu = NSMenu()
         menu.add(String(localized: "Save as PDF…")) { [weak self] in Task { await self?.savePDF() } }
         menu.add(String(localized: "Copy Screenshot")) { [weak self] in self?.copyScreenshot() }
@@ -86,11 +86,15 @@ extension BrowserTab {
         return menu
     }
 
-    private func siteMenu() -> NSMenu {
+    func siteMenu() -> NSMenu {
         let menu = NSMenu()
         if let site, !isPrivate {
             menu.add(String(localized: "Always Mute This Site")) { [weak self] in self?.toggleSiteMute(site) }
                 .state = SiteList.muted.has(site, app) ? .on : .off
+            if let home, let url = page.url?.absoluteString {
+                home.addRule(to: menu, for: url)
+                menu.add(String(localized: "Follow Its News in a Folder")) { Task { await home.feeds.add(url) } }
+            }
         }
         addCapture(to: menu)
         addNews(to: menu)
@@ -103,21 +107,11 @@ extension BrowserTab {
         let menu = NSMenu()
         menu.add(String(localized: "Reload Ignoring Cache")) { [weak self] in self?.reloadPage(fromOrigin: true) }
         if inspector != nil {
-            menu.add(String(localized: "Show Web Inspector")) { [weak self] in self?.inspector?.perform(Self.showing) }
+            menu.add(String(localized: "Web Inspector")) { [weak self] in self?.toggleInspector() }
+                .state = inspectorShows ? .on : .off
         }
         return menu
     }
-    /// WebKit's own window for looking into a page, which "Inspect Element" opens. Limit: it isn't public. Without it
-    /// that is the only way in.
-    var inspector: NSObject? {
-        let name = Selector(("_inspector"))
-        guard web.responds(to: name), let found = web.perform(name)?.takeUnretainedValue() as? NSObject else {
-            return nil
-        }
-        return found.responds(to: Self.showing) ? found : nil
-    }
-    private static let showing = Selector(("show"))
-
     /// Saves the whole page, as long as it is, as one page of a PDF. Print… makes sheets of paper.
     func savePDF() async {
         let panel = NSSavePanel()

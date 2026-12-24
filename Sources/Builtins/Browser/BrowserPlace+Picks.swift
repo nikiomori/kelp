@@ -79,7 +79,7 @@ extension PlaceSidebar {
             NSPasteboard.general.setString(addresses.joined(separator: "\n"), forType: .string)
         }.isEnabled = !addresses.isEmpty
         menu.addItem(.separator())
-        let awake = all.filter { place.ending($0) == .sleep }, gone = pages.filter { $0.project == nil }.map(\.id)
+        let awake = all.filter { place.ending($0) == .sleep }, gone = pages.filter { !place.isPull($0) }.map(\.id)
         if !awake.isEmpty { menu.add(String(localized: "Put to Sleep")) { place.end(awake) } }
         if !gone.isEmpty { menu.add(String(localized: "Close \(gone.count) Tabs")) { place.close(gone) } }
         return menu
