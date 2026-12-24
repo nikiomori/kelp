@@ -90,6 +90,18 @@ private func twoMacs() throws -> (Mac, Mac, [String: String]) {
     #expect(two.space.tabs.pages.filter { $0.id == a }.count == 1)
 }
 
+/// One Mac closes a folder while a tab is put in it on another: that tab stays, pinned, on both.
+@Test func aFolderClosedElsewhereLeavesWhatWasPutInIt() throws {
+    var (one, two, ids) = try twoMacs()
+    let trip = try #require(ids["Trip"]), c = try #require(ids["c"])
+    one.change(2) { $0.close(folder: trip) }
+    two.change(3) { $0.move($0.open("https://d.example/d"), to: .folder(trip, 9)) }
+    try two.read(one)
+    try one.read(two)
+    #expect(two.names == ["a", "b", "d"] && one.names == two.names)
+    #expect(two.space.tabs.closed.map(\.id) == [c])
+}
+
 /// A space that is only on this Mac, or locks, takes and gives nothing, nor does a list with times to come.
 @Test func onlyWhatIsSharedMoves() throws {
     var (one, two, ids) = try twoMacs()

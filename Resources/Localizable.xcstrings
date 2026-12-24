@@ -176780,40 +176780,6 @@
         }
       }
     },
-    "In %@, with %@. Their tabs are in the menu of closed tabs and in ⌘T.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "В папке %@, вместе с %@. Их вкладки есть в меню закрытых вкладок и в ⌘T."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In %@, mit %@. Die Tabs sind im Menü der geschlossenen Tabs und in ⌘T."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "En %@, con %@. Sus pestañas están en el menú de pestañas cerradas y en ⌘T."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@にあり、%@と共有しています。タブは閉じたタブのメニューと⌘Tにあります。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "位于 %@，与 %@ 共用。其标签页显示在已关闭标签页菜单和 ⌘T 中。"
-          }
-        }
-      }
-    },
     "Couldn’t remove the list of this Mac’s tabs from “%@”.": {
       "localizations": {
         "ru": {
@@ -176946,6 +176912,142 @@
           "stringUnit": {
             "state": "translated",
             "value": "在浏览器中打开它即可查看其密码。"
+          }
+        }
+      }
+    },
+    "Same on My Other Macs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Одинаковое на других Mac"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf meinen anderen Macs gleich halten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Igual en mis otros Mac"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ほかのMacでも同じにする"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在我的其他 Mac 上保持一致"
+          }
+        }
+      }
+    },
+    "Its pinned tabs and folders. Other tabs stay on the Mac they’re open on.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закреплённые вкладки и папки. Остальные вкладки остаются на том Mac, где они открыты."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Angeheftete Tabs und Ordner. Andere Tabs bleiben auf dem Mac, auf dem sie geöffnet sind."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sus pestañas fijadas y carpetas. Las demás se quedan en el Mac donde están abiertas."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "固定したタブとフォルダが対象です。ほかのタブは、開いているMacにだけ残ります。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包括固定的标签页和文件夹。其他标签页留在打开它们的 Mac 上。"
+          }
+        }
+      }
+    },
+    "Keep “%@” the Same Here": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Держать «%@» одинаковым и здесь"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ auch hier gleich halten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantener «%@» igual aquí"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”をこのMacでも同じにする"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在此处也保持“%@”一致"
+          }
+        }
+      }
+    },
+    "In %@, with %@. Their tabs are in the menu of closed tabs and in ⌘T. Right-click a space to keep its pinned tabs the same on each.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В папке %@, вместе с %@. Их вкладки есть в меню закрытых вкладок и в ⌘T. Чтобы закреплённые вкладки пространства были одинаковыми на всех, щёлкните его правой кнопкой."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In %@, mit %@. Die Tabs sind im Menü der geschlossenen Tabs und in ⌘T. Mit einem Rechtsklick auf einen Bereich hältst du seine angehefteten Tabs auf allen gleich."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En %@, con %@. Sus pestañas están en el menú de pestañas cerradas y en ⌘T. Haz clic derecho en un espacio para que sus pestañas fijadas sean iguales en todos."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@にあり、%@と共有しています。タブは閉じたタブのメニューと⌘Tにあります。スペースを右クリックすると、固定したタブをどのMacでも同じにできます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位于 %@，与 %@ 共用。其标签页显示在已关闭标签页菜单和 ⌘T 中。右键点按空间，可让其固定的标签页在每台 Mac 上保持一致。"
           }
         }
       }
