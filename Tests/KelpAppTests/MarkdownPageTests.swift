@@ -14,6 +14,7 @@ extension OneAtATime {
     private func open(_ text: String, _ url: URL) -> MarkdownTab {
         _ = NSApplication.shared
         let tab = MarkdownTab(editor: CodeEditor(text: text, url: url), url: url, app: AppModel())
+        tab.mouseDown = { false }   // the Mac's own may be held
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 700), styleMask: [.titled], backing: .buffered,
             defer: true)
