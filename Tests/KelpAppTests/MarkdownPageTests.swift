@@ -12,9 +12,9 @@ import Testing
 extension OneAtATime {
     private static var windows: [NSWindow] = []
 
-    private func open(_ text: String, _ url: URL) -> MarkdownTab {
+    private func open(_ text: String, _ url: URL, _ app: AppModel = AppModel()) -> MarkdownTab {
         _ = NSApplication.shared
-        let tab = MarkdownTab(editor: CodeEditor(text: text, url: url), url: url, app: AppModel())
+        let tab = MarkdownTab(editor: CodeEditor(text: text, url: url), url: url, app: app)
         tab.mouseDown = { false }   // the Mac's own may be held
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 700), styleMask: [.titled], backing: .buffered,
@@ -109,6 +109,33 @@ extension OneAtATime {
         tab.table()
         #expect(tab.editor.text.hasPrefix("One\n\n|     |") && tab.editor.text.hasSuffix("|\n\nTwo\n"))
         #expect(tab.editor.selectedRange == NSRange(location: 7, length: 0))
+    }
+
+    /// A pasted picture is saved beside the file under its name and the next free number; a file from elsewhere is
+    /// copied there, and one that's in the file's folder already stays where it is.
+    @Test func aPictureIsSavedBesideTheFile() async throws {
+        let rig = try await AppRig(files: ["c d.png": "c"])
+        defer { rig.done() }
+        let docs = URL(fileURLWithPath: rig.repo).appendingPathComponent("docs")
+        try FileManager.default.createDirectory(
+            at: docs.appendingPathComponent("art"), withIntermediateDirectories: true)
+        for (name, text) in ["plan.md": "Plan\n", "plan-1.png": "taken", "art/b.png": "b"] {
+            try rig.write("docs/" + name, text)
+        }
+        let tab = open("Plan\n", docs.appendingPathComponent("plan.md"), rig.app),
+            save = try #require(tab.editor.savePicture)
+        let png = Data("picture".utf8)
+        for (image, address, saved) in [
+            (.data(png), "plan-2.png", "picture"), (.data(png), "plan-3.png", "picture"),
+            (.file(docs.appendingPathComponent("art/b.png")), "art/b.png", "b"),
+            (.file(docs.deletingLastPathComponent().appendingPathComponent("c d.png")), "c%20d.png", "c")
+        ] as [(PageImage, String, String)] {
+            let made = try #require(await save(image))
+            #expect(made.address == address)
+            let path = try #require(address.removingPercentEncoding)
+            #expect(try String(contentsOf: docs.appendingPathComponent(path), encoding: .utf8) == saved)
+        }
+        #expect(try String(contentsOf: docs.appendingPathComponent("plan-1.png"), encoding: .utf8) == "taken")
     }
 
     /// How a picture's path is written: one Markdown reads back, with a name for the words that stand for it.
