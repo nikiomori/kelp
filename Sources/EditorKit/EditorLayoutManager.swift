@@ -50,21 +50,8 @@ final class EditorLayoutManager: NSLayoutManager {
     override func fillBackgroundRectArray(
         _ rects: UnsafePointer<NSRect>, count: Int, forCharacterRange range: NSRange, color: NSColor
     ) {
-        guard let grid, let top = gridTop, NSIntersectionRange(range, grid.table.range).length > 0,
-            let origin = firstTextView?.textContainerOrigin
-        else { return super.fillBackgroundRectArray(rects, count: count, forCharacterRange: range, color: color) }
-        let table = grid.frame(top: top).offsetBy(dx: 0, dy: origin.y)
-        var grounds = cellGrounds(range).map { $0.offsetBy(dx: origin.x, dy: origin.y) }
-        for rect in UnsafeBufferPointer(start: rects, count: count) {   // the lines over the table and under it
-            let (over, under) = (min(rect.maxY, table.minY), max(rect.minY, table.maxY + PageGrid.under))
-            if over > rect.minY {
-                grounds.append(NSRect(x: rect.minX, y: rect.minY, width: rect.width, height: over - rect.minY))
-            }
-            if under < rect.maxY {
-                grounds.append(NSRect(x: rect.minX, y: under, width: rect.width, height: rect.maxY - under))
-            }
-        }
-        super.fillBackgroundRectArray(grounds, count: grounds.count, forCharacterRange: range, color: color)
+        let given = Array(UnsafeBufferPointer(start: rects, count: count)), own = grounds(given, of: range)
+        super.fillBackgroundRectArray(own, count: own.count, forCharacterRange: range, color: color)
     }
     override func glyphRange(forBoundingRect rect: NSRect, in container: NSTextContainer) -> NSRange {
         withRows(super.glyphRange(forBoundingRect: rect, in: container), in: rect)

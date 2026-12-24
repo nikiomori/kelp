@@ -221,6 +221,18 @@ extension PageEditingTests {
         #expect(across.count == 3)
         #expect(try cell(1, 0).contains(across[0]) && cell(2, 0).contains(across[2]))
         #expect(anna.contains(across[1]) && across[1].width == anna.width - 1)
+
+        // The text's own ground for it, from over the table to under it, is left only where the selection goes there.
+        let frame = try #require(tv.gridFrame), whole = frame.insetBy(dx: 0, dy: -60), all = editor.text as NSString
+        for (from, to, isOver, isUnder) in [
+            ("Copy", "Tom", false, false), ("Up", "Tom", true, false), ("Copy", "Down", false, true),
+            ("Up", "Down", true, true)
+        ] {
+            let start = all.range(of: from).location, end = NSMaxRange(all.range(of: to))
+            let grounds = lm.grounds([whole], of: NSRange(location: start, length: end - start))
+            #expect(grounds.contains { $0.minY < frame.minY } == isOver, "\(from)…\(to)")
+            #expect(grounds.contains { $0.maxY > frame.maxY } == isUnder, "\(from)…\(to)")
+        }
     }
 
     /// Whatever is typed in the cells, the file keeps a table of the same columns, the caret stays in a cell's words,

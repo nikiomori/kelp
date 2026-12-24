@@ -213,6 +213,27 @@ extension EditorLayoutManager {
         return glyphs.length > 0 ? NSUnionRange(glyphs, rows) : rows
     }
 
+    /// What to fill for the characters in `range`, which come to `rects` in the text view: in the open table its cells
+    /// (`cellGrounds`), and of the rest what's over the table and under it.
+    func grounds(_ rects: [NSRect], of range: NSRange) -> [NSRect] {
+        guard let grid, let top = gridTop, NSIntersectionRange(range, grid.table.range).length > 0,
+            let origin = firstTextView?.textContainerOrigin
+        else { return rects }
+        let from = grid.frame(top: top).minY + origin.y, to = grid.frame(top: top).maxY + PageGrid.under + origin.y
+        var grounds = cellGrounds(range).map { $0.offsetBy(dx: origin.x, dy: origin.y) }
+        if range.location < grid.table.range.location {
+            grounds += rects.filter { $0.minY < from }.map {
+                NSRect(x: $0.minX, y: $0.minY, width: $0.width, height: min($0.maxY, from) - $0.minY)
+            }
+        }
+        if NSMaxRange(range) > NSMaxRange(grid.table.range) + 1 {   // past the table's own line break
+            grounds += rects.filter { $0.maxY > to }.map {
+                NSRect(x: $0.minX, y: max($0.minY, to), width: $0.width, height: $0.maxY - max($0.minY, to))
+            }
+        }
+        return grounds
+    }
+
     /// The ground of what's selected in the table: its words, line by line, and all of a cell the selection goes past.
     /// Every line of the text would be filled to its end, over the cells beside it.
     func cellGrounds(_ range: NSRange) -> [NSRect] {
