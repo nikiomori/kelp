@@ -177391,6 +177391,142 @@
           }
         }
       }
+    },
+    "New Code…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый код…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuer Code …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Código nuevo…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しいコード…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新配对码…"
+          }
+        }
+      }
+    },
+    "Start with a new code?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Начать с новым кодом?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit einem neuen Code beginnen?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Empezar con un código nuevo?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しいコードで始めますか？"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用新配对码重新开始？"
+          }
+        }
+      }
+    },
+    "Do this if no other Mac has the code any more. Your tabs here stay as they are. The tabs that are locked in the folder stay locked.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сделайте это, если кода больше нет ни на одном Mac. Вкладки здесь останутся как есть. Зашифрованные вкладки в папке так и останутся зашифрованными."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mach das, wenn kein anderer Mac den Code mehr hat. Deine Tabs hier bleiben, wie sie sind. Die gesperrten Tabs im Ordner bleiben gesperrt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hazlo si ningún otro Mac tiene ya el código. Tus pestañas de aquí no cambian. Las que están cifradas en la carpeta seguirán cifradas."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コードを持つMacがもうない場合に使います。このMacのタブはそのままです。フォルダ内のロックされたタブはロックされたままです。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如果已没有任何 Mac 拥有配对码，请执行此操作。此处的标签页保持不变。文件夹中已锁定的标签页仍会锁定。"
+          }
+        }
+      }
+    },
+    "In %@. The tabs there are locked with another code. Enter it here, or this Mac’s code on your other Mac.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В папке %@. Вкладки там зашифрованы другим кодом. Введите его здесь или код этого Mac — на другом."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In %@. Die Tabs dort sind mit einem anderen Code gesperrt. Gib ihn hier ein, oder den Code dieses Mac auf dem anderen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En %@. Las pestañas están cifradas con otro código. Introdúcelo aquí, o el código de este Mac en el otro."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@にあります。タブは別のコードでロックされています。そのコードをここに、またはこのMacのコードをもう一方のMacに入力してください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位于 %@。那里的标签页使用另一个配对码锁定。请在此输入该配对码，或在另一台 Mac 上输入这台 Mac 的配对码。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -99,7 +99,10 @@ private struct OtherMacsRow: View {
             if macs.folder == nil {
                 Button("Choose Folder…") { Task { await choose() } }
             } else {
-                if macs.needsCode { Button("Enter Code…") { Task { await enter() } } }
+                if macs.needsCode {
+                    Button("Enter Code…") { Task { await enter() } }
+                    if macs.key == nil { Button("New Code…") { Task { await startAnew() } } }
+                }
                 if let key = macs.key {
                     Button("Copy the Code") {
                         copied = key.code
@@ -128,6 +131,13 @@ private struct OtherMacsRow: View {
                     """)
         }
         let place = (folder.path as NSString).abbreviatingWithTildeInPath
+        if macs.needsCode, macs.key != nil {
+            return String(
+                localized: """
+                    In \(place). The tabs there are locked with another code. Enter it here, or this Mac’s code on \
+                    your other Mac.
+                    """)
+        }
         if macs.needsCode {
             return String(
                 localized: """
@@ -157,8 +167,21 @@ private struct OtherMacsRow: View {
             String(localized: "Code of your other Mac"), about, initial: typed, action: String(localized: "Unlock"))
         {
             if await macs.enter(code) { return }
-            (typed, about) = (code, String(localized: "That code doesn’t open the tabs there. Copy it once more."))
+            typed = code
+            about = macs.problem ?? String(localized: "That code doesn’t open the tabs there. Copy it once more.")
         }
+    }
+
+    /// For when the Mac that had the code is gone, and its list is still there.
+    private func startAnew() async {
+        let alert = NSAlert(
+            question: String(localized: "Start with a new code?"),
+            detail: String(
+                localized: """
+                    Do this if no other Mac has the code any more. Your tabs here stay as they are. The tabs that are \
+                    locked in the folder stay locked.
+                    """), action: String(localized: "Start"))
+        if await runSheet(alert) == .alertFirstButtonReturn { await macs.startAnew() }
     }
 
     private func choose() async {

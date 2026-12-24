@@ -96,19 +96,21 @@ final class OtherMacs {
     /// A Mac not heard of for so long isn't shown, nor more than a few, and a file larger than any list is left alone.
     nonisolated static let longest: TimeInterval = 60 * 24 * 3600, largest = 5_000_000, mostMacs = 5
 
-    @ObservationIgnored private let app: AppModel
+    @ObservationIgnored let app: AppModel
     @ObservationIgnored private(set) var id = UUID().uuidString
     private(set) var folder: URL?
     /// Those that have a list there, the one used last first.
     private(set) var macs: [MacTabs] = []
     /// Why the folder can't be written or read.
-    private(set) var problem: String?
+    var problem: String? { unwritten ?? unread }
+    private var unwritten: String?
+    private var unread: String?
     /// What opens the lists, once this Mac has it, and whether those there need another.
     private(set) var key: TabsKey?
     private(set) var needsCode = false
     @ObservationIgnored let soon = Debounce()
     @ObservationIgnored private var waits = false
-    @ObservationIgnored private var writing: Task<Void, Never>?
+    @ObservationIgnored private var last: Task<Void, Never>?
     /// What this Mac's file has.
     @ObservationIgnored private var written: [PlaceSpaces.Space]?
 
@@ -133,7 +135,14 @@ final class OtherMacs {
             Logger.kelp("browser").attempt("reading where the Macs' tabs are") { try value.decode(Kept.self) }
         }
         folder = kept?.folder.map { URL(fileURLWithPath: $0, isDirectory: true) }
-        if let kept, kept.mac == Self.hardware { id = kept.id } else if folder != nil { keep() }
+        if let kept, kept.mac == Self.hardware {
+            id = kept.id
+        } else if let folder, let old = kept?.id {
+            keep()
+            inTurn { [self, id] in   // the key came along with the rest of that Mac
+                await run(folder) { if let key = try TabsKey.kept(old) { try key.keep(id) } }
+            }
+        }
         changed()
         Task { await read() }
     }
@@ -144,25 +153,40 @@ final class OtherMacs {
         }
     }
 
+    /// What is done with the folder, one after another: an older list never lands over a newer one, nor what was read
+    /// with an older key.
+    @discardableResult
+    private func inTurn(_ work: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        let task = Task { [before = last] in
+            await before?.value
+            await work()
+        }
+        last = task
+        return task
+    }
+
     /// Keeps this Mac's list in a folder from now on, or with none takes it away.
     func use(_ url: URL?) async {
-        (waits, written) = (false, nil)
+        let old = folder
         soon.cancel()
-        await writing?.value
-        if let old = folder, !(await take(from: old)) {
-            Banner.show(
-                String(localized: "Couldn’t remove the list of this Mac’s tabs from “\(old.lastPathComponent)”."),
-                style: .error)
-        }
-        // Off on every Mac and on again, there is a new code: what a lost Mac has opens nothing then.
-        if url == nil {
-            await Task.detached { [id] in TabsKey.forget(id) }.value
-            key = nil
-        }
-        (folder, macs, problem, needsCode) = (url, [], nil, false)
+        (waits, folder, macs, needsCode) = (false, url, [], false)
+        (unwritten, unread) = (nil, nil)
         keep()
-        await write()
-        await read()
+        await inTurn { [self] in
+            if let old, !(await take(from: old)) {
+                Banner.show(
+                    String(localized: "Couldn’t remove the list of this Mac’s tabs from “\(old.lastPathComponent)”."),
+                    style: .error)
+            }
+            // Off on every Mac and on again, there is a new code: what a lost Mac has opens nothing then.
+            if url == nil {
+                await Task.detached { [id] in TabsKey.forget(id) }.value
+                key = nil
+            }
+            written = nil
+            await writeNow()
+            await readNow()
+        }.value
     }
 
     /// The tabs changed: they are written in a while, with what else changes until then.
@@ -179,7 +203,10 @@ final class OtherMacs {
     /// The other Macs' lists, but those written too long ago and what is too large to be one.
     nonisolated private static func files(in folder: URL, but id: String) throws -> [URL] {
         let lists = lists(in: folder), keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey]
-        guard FileManager.default.fileExists(atPath: lists.path) else { return [] }
+        guard FileManager.default.fileExists(atPath: lists.path) else {
+            _ = try folder.checkResourceIsReachable()   // it says why, when the whole folder is gone
+            return []
+        }
         return try FileManager.default.contentsOfDirectory(at: lists, includingPropertiesForKeys: Array(keys)).filter {
             let name = $0.deletingPathExtension().lastPathComponent
             guard $0.pathExtension == "tabs", name != id, UUID(uuidString: name) != nil else { return false }
@@ -189,27 +216,24 @@ final class OtherMacs {
         }
     }
 
-    /// One at a time, each with the tabs as they are when its turn comes: an older list never lands over a newer one.
+    /// With the tabs as they are when its turn comes.
     func write() async {
         waits = false
-        let task = Task { [before = writing] in
-            await before?.value
-            await writeNow()
-        }
-        writing = task
-        await task.value
+        await inTurn { [self] in await writeNow() }.value
     }
-    private func writeNow() async {
-        guard let folder, let all = BrowserPlace.kept(app) else { return }
+    private func writeNow(withNewKey: Bool = false) async {
+        // Not opened yet, the browser has none. Before the state came, they aren't known.
+        let none = app.uiState.loaded ? PlaceSpaces() : nil
+        guard let folder, let all = BrowserPlace.kept(app) ?? none else { return }
         let name = SCDynamicStoreCopyComputerName(nil, nil) as String? ?? "Mac"
         let list = MacTabs(id: id, name: name, of: all), id = id
         guard list.spaces != written else { return }
-        let done: TabsKey?? = await run(folder) {
+        let done: TabsKey?? = await run(folder, writes: true) {
             let lists = Self.lists(in: folder)
             var key = try TabsKey.kept(id)
             if key == nil {
                 // Others are there already, with a key that this Mac has to be given.
-                guard try Self.files(in: folder, but: id).isEmpty else { return nil }
+                guard try withNewKey || Self.files(in: folder, but: id).isEmpty else { return nil }
                 let made = TabsKey()
                 try made.keep(id)
                 key = made
@@ -232,16 +256,18 @@ final class OtherMacs {
         (file.deletingPathExtension().lastPathComponent, try Data(contentsOf: file))
     }
 
-    func read() async {
+    func read() async { await inTurn { [self] in await readNow() }.value }
+    private func readNow() async {
         guard let folder else { return }
         let id = id
         let found = await run(folder) {
-            let key = try TabsKey.kept(id)
+            let files = try Self.files(in: folder, but: id)
+            guard let key = try TabsKey.kept(id) else { return (TabsKey?.none, [MacTabs](), !files.isEmpty) }
             var lists: [MacTabs] = [], locked = false
-            for file in try Self.files(in: folder, but: id) {
+            for file in files {
                 Logger.kelp("browser").attempt("reading another Mac's tabs") {
                     let (mac, sealed) = try Self.sealed(file)
-                    guard let list = key?.open(sealed, of: mac) else { return locked = true }
+                    guard let list = key.open(sealed, of: mac) else { return locked = true }
                     if let list = try MacTabs(list, named: mac) { lists.append(list) }
                 }
             }
@@ -252,28 +278,47 @@ final class OtherMacs {
         self.key = key
         // One whose key was made anew is left out; with none that opens, it's this Mac that lacks the key.
         needsCode = locked && lists.isEmpty
+        if key == nil, !locked { changed() }   // the Mac that had one left: this one begins
         macs = Array(
             lists.filter { -$0.at.timeIntervalSinceNow < Self.longest }.sorted { $0.at > $1.at }.prefix(Self.mostMacs))
     }
 
     /// Takes the code of another Mac, unless it opens none of the lists there.
     func enter(_ code: String) async -> Bool {
-        guard let folder, let key = TabsKey(code: code) else { return false }
-        let id = id
-        let opens = await run(folder) {
-            let fits = try Self.files(in: folder, but: id).contains {
-                let (mac, sealed) = try Self.sealed($0)
-                return key.open(sealed, of: mac) != nil
+        guard let key = TabsKey(code: code) else { return false }
+        var done = false
+        await inTurn { [self] in
+            guard let folder else { return }
+            let id = id
+            let opens = await run(folder) {
+                var failure: (any Error)?
+                let fits = try Self.files(in: folder, but: id).contains { file in
+                    do {
+                        let (mac, sealed) = try Self.sealed(file)
+                        return key.open(sealed, of: mac) != nil
+                    } catch {
+                        failure = error   // another may still open
+                        return false
+                    }
+                }
+                if fits { try key.keep(id) } else if let failure { throw failure }
+                return fits
             }
-            if fits { try key.keep(id) }
-            return fits
-        }
-        guard opens == true else { return false }
-        await writing?.value
-        written = nil   // locked anew
-        await write()
-        await read()
-        return true
+            guard opens == true else { return }
+            (done, written) = (true, nil)   // locked anew
+            await writeNow()
+            await readNow()
+        }.value
+        return done
+    }
+
+    /// Goes on with a code of its own where no Mac is left that has the one of the lists there.
+    func startAnew() async {
+        await inTurn { [self] in
+            written = nil
+            await writeNow(withNewKey: true)
+            await readNow()
+        }.value
     }
 
     /// The spaces that are the same on several Macs get what is new there.
@@ -298,74 +343,17 @@ final class OtherMacs {
 
     /// Works in the folder, off the main thread: a file in iCloud Drive comes down as it is read.
     @discardableResult
-    private func run<T: Sendable>(_ folder: URL, _ work: @escaping @Sendable () throws -> T) async -> T? {
+    private func run<T: Sendable>(
+        _ folder: URL, writes: Bool = false, _ work: @escaping @Sendable () throws -> T
+    ) async -> T? {
         let result = await Task.detached { Result { try work() } }.value
-        let isOurs = folder == self.folder   // or it was left while this ran
+        var made: T?, problem: String?
         switch result {
-        case .success(let made):
-            if isOurs { problem = nil }
-            return made
-        case .failure(let error):
-            if isOurs { problem = error.localizedDescription }
-            return nil
+        case .success(let value): made = value
+        case .failure(let error): problem = error.localizedDescription
         }
-    }
-
-    // MARK: what the user sees
-
-    /// The lists without the spaces that are locked on this Mac.
-    private var shown: [MacTabs] {
-        let all = BrowserPlace.current(app)?.all ?? BrowserPlace.kept(app)
-        let locked = Set((all?.spaces ?? []).filter { $0.locks == true }.map(\.id))
-        return macs.map { mac in
-            var mac = mac
-            mac.spaces.removeAll { locked.contains($0.id) }
-            return mac
-        }
-    }
-    /// The addresses there, for the command bar.
-    var pages: [PlaceTabs.Page] { shown.flatMap(\.spaces).flatMap(\.tabs.pages) }
-
-    /// Each Mac with its tabs, and its spaces to copy.
-    func add(to menu: NSMenu, _ place: BrowserPlace) {
-        for mac in shown {
-            let there = NSMenu()
-            there.autoenablesItems = false
-            let ago = mac.at.formatted(.relative(presentation: .named))
-            there.add(String(localized: "Updated \(ago)")) {}.isEnabled = false
-            for space in mac.spaces where !space.tabs.pages.isEmpty {
-                there.addItem(.sectionHeader(title: space.name))
-                for page in space.tabs.pages.prefix(30) {
-                    let item = there.add(page.called) { place.opens(page.address) }
-                    item.toolTip = page.address
-                    item.image = .symbol(page.stays ? "pin" : "globe")
-                }
-            }
-            if !mac.spaces.isEmpty { there.addItem(.separator()) }
-            for space in mac.spaces {
-                if space.times != nil {
-                    guard place.all.space(space.id)?.times == nil else { continue }   // it is the same already
-                    there.add(String(localized: "Keep “\(space.name)” the Same Here")) { place.keepSame(space) }
-                }
-                there.add(String(localized: "Copy the Space “\(space.name)” Here")) { place.copy(space) }
-            }
-            menu.add(String(localized: "Tabs on \(mac.name)"), submenu: there)
-        }
-        if !macs.isEmpty { menu.addItem(.separator()) }
-    }
-}
-
-extension BrowserPlace {
-    /// Adds a copy of another Mac's space, with its pinned tabs and folders, and shows it. Its pages load as they are
-    /// gone to.
-    func copy(_ space: PlaceSpaces.Space) {
-        guard let made = Logger.kelp("browser").attempt("copying a space", { try space.copied() }) else {
-            return Banner.show(String(localized: "Couldn’t copy the space."), style: .error)
-        }
-        var all = all
-        all.spaces.append(made)
-        all.spaces[all.spaces.count - 1].tabs.tidy()
-        all.current = made.id
-        self.all = all
+        // That it was read says nothing of whether it can be written. Or it was left while this ran.
+        if folder == self.folder { if writes { unwritten = problem } else { unread = problem } }
+        return made
     }
 }

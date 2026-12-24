@@ -232,6 +232,8 @@ extension OneAtATime {
         moved.start()
         again.start()
         #expect(moved.id != mine.id && here.app.uiState[OtherMacs.key]?["id"]?.string == moved.id)
+        await moved.read()
+        #expect(moved.key != nil && moved.key == mine.key)   // the code needn't be entered once more
         #expect(again.id == moved.id)
 
         // A folder that went away is said, not made anew.
@@ -239,5 +241,64 @@ extension OneAtATime {
         try FileManager.default.removeItem(at: folder)
         await mine.write()
         #expect(mine.problem != nil && !FileManager.default.fileExists(atPath: folder.path))
+        await mine.read()
+        #expect(mine.problem != nil)
+    }
+
+    /// Ways to be left without the code, or without a list, that each have a way out.
+    @Test(.timeLimit(minutes: 1)) func aMacIsNeverLockedOutForGood() async throws {
+        let rig = try AskRig()
+        defer { rig.window.orderOut(nil) }
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let lists = folder.appending(path: "Kelp Tabs"), lost = UUID().uuidString, lostKey = TabsKey()
+        try FileManager.default.createDirectory(at: lists, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let left = lists.appending(path: lost + ".tabs")
+        let list = MacTabs(id: lost, name: "Lost", of: PlaceSpaces())
+        try lostKey.lock(JSONEncoder().encode(list), of: lost).write(to: left)
+        let mac = OtherMacs.of(rig.app), own = lists.appending(path: mac.id + ".tabs")
+
+        // Beside one that can't be read, a right code is still right, and a wrong one says what is the matter.
+        let broken = lists.appending(path: "00000000-0000-4000-8000-000000000000.tabs")
+        try FileManager.default.createDirectory(at: broken, withIntermediateDirectories: true)
+        await mac.use(folder)
+        #expect(mac.needsCode && mac.key == nil && !FileManager.default.fileExists(atPath: own.path))
+        #expect(await !mac.enter(TabsKey().code))
+        #expect(mac.problem != nil)
+        #expect(await mac.enter(lostKey.code))
+        #expect(mac.problem == nil && !mac.needsCode && mac.macs.map(\.id) == [lost])
+        try FileManager.default.removeItem(at: broken)
+
+        // Off and on again, only the lost Mac's list is there, and no Mac has its code.
+        await mac.use(nil)
+        await mac.use(folder)
+        #expect(mac.needsCode && mac.key == nil)
+        await mac.startAnew()
+        #expect(mac.key != nil && mac.key != lostKey && FileManager.default.fileExists(atPath: own.path))
+
+        // The Mac whose code it needed left before it was entered: this one begins.
+        await mac.use(nil)
+        await mac.use(folder)
+        #expect(mac.needsCode)
+        try FileManager.default.removeItem(at: left)
+        await mac.read()
+        #expect(!mac.needsCode && mac.key == nil)
+        mac.soon.flush()
+        #expect(try await waitFor { mac.key != nil && FileManager.default.fileExists(atPath: own.path) })
+
+        // What can't be written is said, also once it was read. Turned off meanwhile, nothing of it stays.
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: lists.path)
+        rig.place.tabs.open("https://new.example/", inFront: false)
+        await mac.write()
+        await mac.read()
+        #expect(mac.problem != nil)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: lists.path)
+        await mac.write()
+        #expect(mac.problem == nil)
+        let code = try #require(mac.key).code
+        async let entering = mac.enter(code)
+        await mac.use(nil)
+        _ = await entering
+        #expect(try TabsKey.kept(mac.id) == nil && !FileManager.default.fileExists(atPath: own.path))
     }
 }
