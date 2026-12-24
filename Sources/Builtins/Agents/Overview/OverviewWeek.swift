@@ -4,7 +4,8 @@ import KelpKit
 import SwiftUI
 
 /// The last 7 days by how they are paid for: the dollars the API was paid, day by day and piece of work by piece of
-/// work, then each plan in percent of its week. The two are never added up. A click on a row shows the chats it took.
+/// work, then each plan in percent of its week, its work at what the API would have asked. The two are never added up.
+/// A click on a row shows the chats it took.
 struct OverviewWeek: View {
     static let fold = 6   // the rows shown before the rest fold
     let costs: OverviewCosts, app: AppModel
@@ -119,7 +120,7 @@ private struct CostRows: View {
         if most < group.rows.count {
             let rest = group.rows.dropFirst(shown.count)
             FoldLine(
-                rest: rest.count, amount: rest.isEmpty ? "" : group.pay.words(rest.reduce(0) { $0 + $1.amount }),
+                rest: rest.count, amount: rest.isEmpty ? "" : group.pay.words(rest.reduce(0) { $0 + $1.amount.price }),
                 font: TextSize.body, indent: CostRow.indent, height: CostRow.height
             ) {
                 unfolded.toggle()
@@ -133,7 +134,7 @@ private struct CostRow: View {
     static var indent: CGFloat {
         Metrics.inset + TextSize.of(Metrics.mark) * 2 + Metrics.gapWide * 2   // past the chevron and the mark
     }
-    private static let bar: CGFloat = 110, amount: CGFloat = 60
+    private static let bar: CGFloat = 104, amount: CGFloat = 66
     let row: OverviewCosts.Group.Row, group: OverviewCosts.Group, app: AppModel
     let open: Bool
     let toggle: () -> Void
@@ -152,12 +153,13 @@ private struct CostRow: View {
                     ForEach(Set(task.chats.map(\.agent)).sorted(), id: \.self) { AgentLogo(app: app, agent: $0) }
                 }
                 .fixedSize()
-                MeterBar(share: row.amount / max(group.rows[0].amount, .leastNonzeroMagnitude), tint: tint)
+                MeterBar(share: row.amount.price / max(group.rows[0].amount.price, .leastNonzeroMagnitude), tint: tint)
                     .frame(width: Self.bar)
-                Text(group.pay.words(row.amount))
+                Text(group.pay.words(row.amount.price))
                     .font(.ui(TextSize.body, weight: group.pay == .api ? .semibold : .regular).monospacedDigit())
                     .foregroundStyle(group.pay == .api ? .primary : .secondary)
                     .frame(minWidth: TextSize.of(Self.amount), alignment: .trailing).fixedSize()
+                    .help(group.pay.share(row.amount, app))
             }
             .lineLimit(1).padding(.horizontal, Metrics.inset).frame(minHeight: Self.height)
             .contentShape(Rectangle()).accessibilityElement(children: .combine)
@@ -179,7 +181,8 @@ private struct CostRow: View {
                 Text(chat.title).font(.ui(TextSize.row)).layoutPriority(1)
                 Text(model(chat)).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
                 Spacer(minLength: Metrics.gapWide)
-                Text(group.pay.words(chat.week)).font(.ui(TextSize.row).monospacedDigit()).foregroundStyle(.secondary)
+                Text(group.pay.words(chat.week.price)).font(.ui(TextSize.row).monospacedDigit())
+                    .foregroundStyle(.secondary).help(group.pay.share(chat.week, app))
             }
             .lineLimit(1).padding(.leading, Self.indent).padding(.trailing, Metrics.inset)
             .frame(minHeight: TextSize.of(Metrics.row)).contentShape(Rectangle())
