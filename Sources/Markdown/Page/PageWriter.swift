@@ -91,10 +91,12 @@ public struct PageWriter {
         string(lineStart(location), lineEnd(location)).allSatisfy { $0.isWhitespace || $0 == ">" }
     }
 
-    /// A paragraph's marks after its words: a heading's closing `##`, or its underline.
+    /// What a paragraph has after its words: a heading's closing `##` or its underline, a comment that isn't shown.
     func tail(_ rows: ClosedRange<Int>) -> NSRange {
         let row = map.rows[rows.upperBound], end = NSMaxRange(row.text)
-        guard case .heading = row.kind else { return NSRange(location: end, length: 0) }
+        guard case .heading = row.kind else {
+            return NSRange(location: end, length: row.kind == .text ? lineEnd(end) - end : 0)
+        }
         var last = lineEnd(end)
         let isUnderlined = !string(lineStart(row.text.location), row.text.location).contains("#")
         if isUnderlined, last < text.length {

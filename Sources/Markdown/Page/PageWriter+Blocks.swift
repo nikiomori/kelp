@@ -55,7 +55,7 @@ extension PageWriter {
     /// The block's Markdown, without the indent of the list it's in.
     public func markdown(of block: ClosedRange<Int>) -> String {
         let lines = lines(block), by = map.rows[block.lowerBound].depth > 0 ? column(block.lowerBound) : 0
-        return shifted(string(lines.location, NSMaxRange(lines)), by: -by)
+        return shifted(uncommented(lines.location, NSMaxRange(lines)), by: -by)
     }
 
     /// The blocks a selection touches, whole: side by side, as far out as the outermost of them.

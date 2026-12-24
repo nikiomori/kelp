@@ -198,7 +198,8 @@ extension PageWriter {
 
     /// The block again, under it, with the caret in the copy.
     public func duplicate(_ block: ClosedRange<Int>) -> Edit {
-        let lines = lines(block), words = string(lines.location, NSMaxRange(lines)), row = map.rows[block.lowerBound]
+        let lines = lines(block), words = uncommented(lines.location, NSMaxRange(lines)),
+            row = map.rows[block.lowerBound]
         let isTight =
             row.marker != nil && row.quote == 0
             && !(block.upperBound + 1 < map.rows.count

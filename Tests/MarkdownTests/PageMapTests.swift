@@ -66,6 +66,12 @@ func page(_ md: String) -> [String] {
         // An item without words yet, under another: not the line that makes a heading of it.
         ("- a\n  - ", ["• a", "  • "]), ("1. a\n   1. \n   2. b", ["1. a", "  1. ", "  2. b"]),
         ("- \n  - b", ["• ", "  • b"]),
+        // The comment a paragraph ends with isn't shown (a task's id), and doesn't make it something drawn.
+        ("- [ ] a <!-- k:1 -->\n- [x] **b** `c`<!-- k:2 at:3 -->\n", ["☐ a", "☑ b c"]),
+        ("a\nb <!-- x -->\n\nc", ["a b", "c"]), ("- [ ] <!-- k:1 -->", ["☐ "]), ("é <!-- x --> ", ["é"]),
+        ("- [ ] a  <!-- k:1 -->", ["☐ a "]),
+        ("a <!-- x --> b", ["page a <!-- x --> b"]), ("`<!-- x -->`", ["<!-- x -->"]),
+        ("<b>a</b> <!-- x -->", ["page <b>a</b> <!-- x -->"]),
         ("a\n- ", ["a", "• "]), ("a\n-", ["## a"]), ("- [ ] a\n  - [ ] ", ["☐ a", "  ☐ "]),
         // Quotes.
         ("> a\n> b\n>\n> c", ["│a b", "│c"]), ("> - a\n> - b", ["│• a", "│• b"]), ("> a\n>\n> ", ["│a", "│"]),

@@ -90,7 +90,12 @@ func aParagraphTurnsInto(before: String, shape: PageWriter.Shape, after: String)
         ("a\n\n> b‸\n> c\n", "a\n\n> b\n> c\n\n> ‸b\n> c\n", "a‸\n", "> b\n> c"),
         ("# T‸\n\na", "# T\n\n# ‸T\n\na", "‸a", "# T"),
         ("a‸", "a\n\n‸a", "‸", "a"),
-        ("a\n\n```\nb‸\nc\n```\n\nd", "a\n\n```\nb\nc\n```\n\n```\n‸b\nc\n```\n\nd", "a\n\n‸d", "```\nb\nc\n```")
+        ("a\n\n```\nb‸\nc\n```\n\nd", "a\n\n```\nb\nc\n```\n\n```\n‸b\nc\n```\n\nd", "a\n\n‸d", "```\nb\nc\n```"),
+        // The comment a line ends with (a task's id) is that line's alone.
+        (
+            "- [ ] a‸ <!-- k:1 -->\n- b", "- [ ] a <!-- k:1 -->\n- [ ] ‸a\n- b", "- ‸b",
+            "- [ ] a"
+        )
     ])
 func aBlockIsCopiedAndDeleted(text: String, twice: String, gone: String, copied: String) {
     let (writer, caret) = read(text), block = writer.block(writer.map.row(at: caret.location))

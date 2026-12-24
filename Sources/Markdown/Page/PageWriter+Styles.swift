@@ -165,6 +165,19 @@ extension PageWriter {
         runs.remove(NSRange(location: 0, length: from))
         let start = words(above).location
         return (from == 0 ? string(lineStart(start), start) : "") + runs.written().text
-            + string(NSMaxRange(words(above)), words(below).location) + end.written().text
+            + uncommented(NSMaxRange(words(above)), words(below).location) + end.written().text
+    }
+
+    /// A part of the text without the comments its paragraphs end with: each is about the one line it's on, so a copy
+    /// doesn't take it.
+    func uncommented(_ from: Int, _ to: Int) -> String {
+        var out = "", at = from
+        for index in map.row(at: from)...map.row(at: to) where map.rows[index].kind == .text {
+            let comment = tail(index...index)
+            guard comment.length > 0, comment.location >= at, NSMaxRange(comment) <= to else { continue }
+            out += string(at, comment.location)
+            at = NSMaxRange(comment)
+        }
+        return out + string(at, to)
     }
 }

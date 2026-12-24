@@ -94,6 +94,13 @@ private func typed(_ keys: String, in marked: String) -> String {
         ("- [x] a‸", "↩b", "- [x] a\n- [ ] b‸"), ("- a‸b", "↩", "- a\n- ‸b"), ("- ‸a", "↩", "- \n- ‸a"),
         ("- a‸", "↩↩", "- a\n\n‸"), ("- a‸\n- c", "↩↩x", "- a\n\nx‸\n\n- c"), ("- a\n  - b‸", "↩↩", "- a\n  - b\n- ‸"),
         ("- a\n  - b‸", "↩↩↩", "- a\n  - b\n\n‸"), ("> - a‸", "↩↩", "> - a\n>\n> ‸"), ("- ‸", "↩", "‸"),
+        // The comment a line ends with (a task's id) stays with its first words.
+        ("- [ ] a‸ <!-- k:1 -->\n- [ ] c", "↩b", "- [ ] a <!-- k:1 -->\n- [ ] b‸\n- [ ] c"),
+        ("- [x] a‸b <!-- k:1 -->", "↩", "- [x] a <!-- k:1 -->\n- [ ] ‸b"),
+        ("- [ ] ‸a <!-- k:1 -->", "↩", "- [ ] \n- [ ] ‸a <!-- k:1 -->"),
+        ("- [ ] ‸ <!-- k:1 -->", "↩b", "b‸"), ("a‸ <!-- x -->", "↩b", "a <!-- x -->\n\nb‸"),
+        ("- **‸a** <!-- k:1 -->", "↩", "- \n- ‸**a** <!-- k:1 -->"),
+        ("- [ ] a‸b <!-- k:1 -->", "⏎", "- [ ] a <!-- k:1 -->\n- [ ] ‸b"),
         // Quotes too.
         ("> a‸", "↩b", "> a\n>\n> b‸"), ("> a‸", "↩↩b", "> a\n\nb‸"), ("> a‸\n\nc", "↩↩b", "> a\n\nb‸\n\nc"),
         // Code keeps its indent; Return on an empty last line leaves it.
@@ -114,7 +121,8 @@ func returnStartsWhatComesNext(before: String, keys: String, after: String) {
         ("**b‸**", "c", "**bc‸**"), ("**b‸**", " ", "**b** ‸"), ("**b‸**", " c", "**b c‸**"),
         ("**b‸** d", " c", "**b c‸** d"),
         ("_**b‸**_", " c", "_**b c‸**_"), ("‸", "a **b** c", "a **b** c‸"), ("`a‸`", " b", "`a b‸`"),
-        ("[a‸](u)", " b", "[a b‸](u)"),
+        ("[a‸](u)", " b", "[a b‸](u)"), ("- [ ] a‸ <!-- k:1 -->", "b c", "- [ ] ab c‸ <!-- k:1 -->"),
+        ("- [ ] **a‸** <!-- k:1 -->", " b", "- [ ] **a b‸** <!-- k:1 -->"),
         // A style with nothing selected is for what's typed next.
         ("a ‸", "ⓑb c", "a **b c‸**"), ("a ‸_b_", "c", "a c‸*b*"), ("a ‸", "ⓑⓘb", "a **_b‸_**"),
         ("**b‸**", "ⓑ c", "**b** c‸"), ("a ‸", "ⓑⓑb", "a b‸"),
@@ -132,6 +140,13 @@ func typingMeansWhatItLooksLike(before: String, keys: String, after: String) {
         ("a\n\n‸b", "⌫", "a‸b"), ("a\n\n‸\n\nb", "⌫", "a‸\n\nb"), ("a\n\n\n\n‸b", "⌫", "a\n\n‸b"), ("‸a", "⌫", "‸a"),
         ("# T\n\n‸a\nb", "⌫", "# T‸a b"), ("**a**\n\n‸**b**", "⌫", "**a‸b**"), ("T\n===\n\n‸a", "⌫", "T‸a\n==="),
         ("a\n\n---\n\n‸b", "⌫", "a\n\n‸b"),
+        // Of two comments the first one's is left, and one alone stays with its words.
+        ("- a <!-- k:1 -->\n\n‸b <!-- k:2 -->", "⌫", "- a‸b <!-- k:1 -->"),
+        ("a\n\n‸b <!-- k:2 -->", "⌫", "a‸b <!-- k:2 -->"), ("a‸ <!-- k:1 -->\n\nb", "⌦", "a‸b <!-- k:1 -->"),
+        ("- [ ] ‸b <!-- k:2 -->", "⌫", "‸b <!-- k:2 -->"), ("- [ ] b‸ <!-- k:2 -->", "⌫", "- [ ] ‸ <!-- k:2 -->"),
+        ("a\n\nb‸ <!-- x -->", "⌫", "a\n\n‸"), ("- b‸ <!-- x -->", "⌫", "- ‸"),
+        ("- [ ] a‸ <!-- k:1 -->\n\nb\\\nc", "⌦", "- [ ] a‸b c <!-- k:1 -->"),
+        ("- a‸b <!-- k:1 -->\n- c\n- d‸e <!-- k:2 -->", "⌫", "- a‸e <!-- k:1 -->"),
         ("a\\\n‸b", "⌫", "a‸b"), ("- [ ] ‸a", "⌫", "‸a"), ("```\na\n```\n\n‸", "⌫", "```\na‸\n```"),
         ("a\n\n```\n‸\n```", "⌫", "a\n\n‸"),
         ("- a\n\n  ```\n  b\n  ‸c\n  ```", "⌫", "- a\n\n  ```\n  b‸c\n  ```"),
@@ -203,7 +218,8 @@ func theCaretStandsWhereWordsShow(text: String, places: String) {
 /// What's copied from a page is Markdown by itself.
 @Test(
     arguments: [
-        ("a **b‸c** d‸e", "**c** d"), ("‸- a\n- b‸c", "- a\n- b"), ("a‸b\n\nc‸d", "b\n\nc"), ("‸# T‸", "T")
+        ("a **b‸c** d‸e", "**c** d"), ("‸- a\n- b‸c", "- a\n- b"), ("a‸b\n\nc‸d", "b\n\nc"), ("‸# T‸", "T"),
+        ("‸- [ ] a <!-- k:1 -->\n- [ ] b <!-- k:2 -->\n- [ ] c‸ <!-- k:3 -->", "- [ ] a\n- [ ] b\n- [ ] c")
     ])
 func aCopyIsMarkdownByItself(marked: String, copy: String) {
     let page = Written(marked)
@@ -211,15 +227,15 @@ func aCopyIsMarkdownByItself(marked: String, copy: String) {
 }
 
 /// No key leaves marks showing, nor loses or adds a letter but its own: any keys anywhere in a page.
-@Test(arguments: [11, 12]) func anyKeyLeavesAPage(seed: UInt64) {
+@Test(arguments: [11, 12, 13]) func anyKeyLeavesAPage(seed: UInt64) {
     let start = """
         # Plan
 
         Ships on **March 14** in _the `app`_, see [the **canvas**](u).
         Second line.
 
-        - one
-        - **two**
+        - one <!-- k:1 -->
+        - **two** <!-- k:2 -->
           - three
 
         > quote
