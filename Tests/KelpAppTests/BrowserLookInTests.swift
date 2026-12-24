@@ -48,8 +48,9 @@ extension OneAtATime {
         let colour = try picture(shown)
         #expect(colour.blueComponent > 0.8 && colour.redComponent < 0.3)
         #expect(place.tabs.front == other && place.live[id] === page)
-        let side = rig.window.convertToScreen(place.side.convert(place.side.bounds, to: nil))
-        #expect(try #require(shown.window).frame.intersection(side).width < 20)   // the other icons stay in reach
+        // It stands beside the list, over the page: the other icons stay in reach.
+        let edge = rig.window.convertToScreen(place.side.convert(place.side.scroll.frame, to: nil)).maxX
+        #expect(abs(try #require(shown.window).frame.minX - edge) < 30)
         row.onHover?(false)
         #expect(try await waitFor { !place.lookIn.card.isShown })
 
