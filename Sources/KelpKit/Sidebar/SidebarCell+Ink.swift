@@ -6,14 +6,15 @@ import DesignKit
 
 extension SidebarCell {
     /// The colour a chat's name says its state in: orange while it asks, red when it failed, blue when it has answered
-    /// and its work still runs, grey while it is paused, and the ink otherwise. Work is the light (`paint`), and
-    /// news without a mark on the logo is a step heavier.
+    /// and its work still runs, grey while it is paused or waits for its limit's reset to go on, and the ink otherwise.
+    /// Work is the light (`paint`), and news without a mark on the logo is a step heavier.
     func nameColor(_ session: Session) -> NSColor {
         switch session.shownStatus {
         case .waiting: SidebarInk.asks
         case .error: SidebarInk.failed
         case .working where session.answeredAtWork: SidebarInk.answered
         case .paused where !session.showsInterrupted: ink(.dim)
+        case .done where session.limitHit != nil && session.continueAt != nil: ink(.dim)
         default: ink(.full)
         }
     }

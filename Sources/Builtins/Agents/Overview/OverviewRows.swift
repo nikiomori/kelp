@@ -134,6 +134,58 @@ struct AskRow: View {
     }
 }
 
+/// A chat that a plan limit stopped, with the ways to go on that its own strip offers (`LimitStrip`). The chat it is
+/// handed to starts without taking the page's place.
+/// Limit: a paused chat can't be told to go on later, because its agent isn't running to be told.
+struct LimitRow: View {
+    let session: Session, app: AppModel, project: String?
+    /// Whether an answer has been given and the row hasn't moved yet.
+    let sent: Bool
+    let act: (@escaping @MainActor () async -> Bool) -> Void
+
+    var body: some View {
+        let name = app.catalog.name(session.agent)
+        NowRow(session: session, app: app) {
+            NowTitle(name: session.displayTitle, weight: .semibold, ink: .textOrange, place: project) {
+                Text(shortAgo(session.since)).fixedSize()
+            }
+            Text(verbatim: LimitStop.sentence(name, session)).font(.ui(TextSize.body))
+                .fixedSize(horizontal: false, vertical: true)
+            answers.hidden().accessibilityHidden(true)   // the room of those over the row
+        }
+        .overlay(alignment: .bottomTrailing) {   // over the row, as `AskRow`'s are
+            answers.padding(.horizontal, Metrics.inset).padding(.bottom, Metrics.gapWide).disabled(sent)
+        }
+    }
+
+    private var answers: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Metrics.gapWide) { buttons }
+            VStack(alignment: .trailing, spacing: Metrics.gap) { buttons }
+        }
+        .padding(.top, Metrics.gap)
+    }
+
+    @ViewBuilder private var buttons: some View {
+        let session = session, app = app, passed = session.limitHit?.resetAt.map { $0 <= Date() } ?? false
+        if let later = LimitStop.laterTitle(session), passed || session.status != .paused {
+            Button(later) { act { await LimitStop.continueLater(session, app) } }.fixedSize()
+        }
+        if let taker = LimitStop.pick(LimitStop.takers(for: session, app)) {
+            Button(LimitStop.handOffTitle(taker)) {
+                act {
+                    let method = SessionHandoff(
+                        id: session.id, agent: taker.id, full: false, prompt: SessionHandoff.goOn, draft: false)
+                    guard let next = await app.call(method) else { return false }
+                    app.upsert(next)
+                    return true
+                }
+            }
+            .buttonStyle(.borderedProminent).fixedSize()
+        }
+    }
+}
+
 /// A chat that finished today: bold until it is looked at, what it changed or its pull request, and its last words.
 struct FinishedRow: View {
     let card: OverviewCard, app: AppModel
@@ -181,24 +233,34 @@ struct FinishedRow: View {
 }
 
 /// A chat at work, in one quiet line: the step of its plan, or what it runs now, and what it has cost so far when the
-/// API is paid for it.
+/// API is paid for it. One set to go on at its limit's reset says when, and a right-click takes that back.
 struct WorkingRow: View {
     let card: OverviewCard, app: AppModel
     var dollars = 0.0
     private var s: Session { card.session }
+    private var continues: String? {
+        LimitStop.continues(s).map { String(localized: "Continues at \(LimitStop.clock($0))") }
+    }
 
     var body: some View {
         NowRow(session: s, app: app) {
             NowTitle(name: s.displayTitle, ink: .secondary, place: card.project) {
                 HStack(spacing: Metrics.gapWide) {
                     HStack(spacing: Metrics.gapTight) {
-                        let does = s.planWords ?? s.running ?? s.stepWords ?? ""
+                        let does = continues ?? s.planWords ?? s.running ?? s.stepWords ?? ""
                         Text(verbatim: does)
                         if dollars > 0 {
                             Text(verbatim: (does.isEmpty ? "" : "· ") + OverviewSpent.money(dollars)).fixedSize()
                         }
                     }
                     Text(shortAgo(s.since)).fixedSize()
+                }
+            }
+        }
+        .contextMenu {
+            if s.continueAt != nil {
+                Button(String(localized: "Cancel")) {
+                    Task { await app.call(SessionContinueAt(id: s.id, at: nil)) }
                 }
             }
         }

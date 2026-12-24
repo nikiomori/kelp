@@ -4619,6 +4619,10 @@
           "resets" : {
             "description" : "When the limit resets, as the agent printed it (\"3:40pm\", \"Oct 20 at 5am\"). nil when the agent didn't say.",
             "type" : "string"
+          },
+          "settled" : {
+            "description" : "True once the user has dealt with it: handed the work to another agent, or put the strip about it away. nil before.",
+            "type" : "boolean"
           }
         },
         "required" : [
@@ -18058,6 +18062,27 @@
           "type" : "null"
         }
       }
+    },
+    {
+      "description" : "Says the user put away the word of the plan limit that stopped a session (`LimitHit.settled`), so it no longer asks for them.",
+      "name" : "session.settleLimit",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
     },
     {
       "description" : "Returns what a step of a chat printed or changed (`SessionConversation.Step.id`), or one of its pictures. nil when the conversation no longer has it.",

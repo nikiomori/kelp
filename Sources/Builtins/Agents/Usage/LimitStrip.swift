@@ -25,6 +25,40 @@ extension LimitStop {
         takers.first { ($0.used ?? 100) < 90 } ?? takers.first { $0.used == nil } ?? takers.first
     }
 
+    /// Who could go on with a stopped session's work, the one its button names, and how full each plan is.
+    @MainActor static func takers(for session: Session, _ app: AppModel) -> [Taker] {
+        let used = (app.latest(LimitsEvent.self)?.usage.fresh() ?? []).reduce(into: [String: Double]()) {
+            $0[$1.agent] = max($0[$1.agent] ?? 0, $1.limit.percent)
+        }
+        return takers(app.catalog.installed.map { ($0.id, $0.name) }, except: session.agent, used: used)
+    }
+
+    static func handOffTitle(_ taker: Taker) -> String { String(localized: "Continue in \(taker.name)") }
+
+    /// "Continue at 3:41 PM", or "Continue" once the limit has reset. nil when the agent didn't say when it resets.
+    static func laterTitle(_ session: Session, now: Date = Date()) -> String? {
+        guard let reset = session.limitHit?.resetAt else { return nil }
+        return reset <= now
+            ? String(localized: "Continue") : String(localized: "Continue at \(clock(reset, now: now))")
+    }
+
+    /// Asks the daemon to type "continue" a minute after the reset, because a turn that goes on by itself has started
+    /// by then. When the reset has passed, it sends "continue" now. Returns whether the daemon took it.
+    @MainActor static func continueLater(_ session: Session, _ app: AppModel) async -> Bool {
+        guard let reset = session.limitHit?.resetAt else { return false }
+        return reset <= Date()
+            ? await app.call(SessionSend(id: session.id, text: "continue", enter: true)) != nil
+            : await app.call(SessionContinueAt(id: session.id, at: reset.addingTimeInterval(60))) != nil
+    }
+
+    /// What a stopped chat's row says: "Codex hit its 5-hour limit. It resets at 3:41 PM, in 2h 10m."
+    static func sentence(_ name: String, _ session: Session, now: Date = Date()) -> String {
+        let title = title(name, session, now: now) + "."
+        guard let reset = session.limitHit?.resetAt, reset > now else { return title }
+        let time = LimitForecast.duration(reset.timeIntervalSince(now))
+        return title + " " + String(localized: "It resets at \(clock(reset, now: now)), in \(time).")
+    }
+
     static func detail(_ session: Session, now: Date = Date()) -> String {
         if session.continueAt != nil {
             return String(
@@ -53,7 +87,6 @@ final class LimitStrip: NSView {
     private lazy var cancel = NSButton(
         title: String(localized: "Cancel"), target: self, action: #selector(cancelTapped))
     private var taker: String?
-    private var dismissed: Date?   // the limit hit that ✕ put away; the next hit shows again
     private var watchingPlans = false
     private var clock: Task<Void, Never>?
 
@@ -94,8 +127,8 @@ final class LimitStrip: NSView {
         handOff.action = #selector(handOffTapped)
         for b in [later, cancel] { b.bezelStyle = .push }
         let close = IconButton(.symbol("xmark"), tip: String(localized: "Dismiss")) { [weak self] in
-            self?.dismissed = self?.app.session(self?.id ?? "")?.limitHit?.at
-            self?.update()
+            guard let self else { return }
+            Task { [app = self.app, id = self.id] in await app.call(SessionSettleLimit(id: id)) }
         }
         let row = NSStackView(views: [mark, words, handOff, later, cancel, close])
         row.spacing = Metrics.gapWide
@@ -122,7 +155,7 @@ final class LimitStrip: NSView {
         let now = Date()
         // Out of the window it only stops watching, so a tab shown again doesn't greet the user with the strip rising.
         guard window != nil else { return showing(false) }
-        guard let session = app.session(id), let hit = session.limitHit, hit.at != dismissed else {
+        guard let session = app.session(id), let hit = session.limitHit, hit.settled != true else {
             if !isHidden, let superview { leaveGhost(in: superview) }   // goes as it came, in two thirds of the time
             isHidden = true
             showing(false)
@@ -131,36 +164,20 @@ final class LimitStrip: NSView {
         let arriving = isHidden
         title.stringValue = LimitStop.title(app.catalog.displayName(session), session, now: now)
         detail.stringValue = LimitStop.detail(session, now: now)
-        let reset = hit.resetAt, waiting = session.continueAt != nil, passed = reset.map { $0 <= now } ?? false
-        let takers =
-            waiting
-            ? []
-            : LimitStop.takers(
-                app.catalog.installed.map { ($0.id, $0.name) },
-                except: session.agent, used: planUse())
+        let waiting = session.continueAt != nil, laterTitle = LimitStop.laterTitle(session, now: now)
+        let takers = waiting ? [] : LimitStop.takers(for: session, app)
         let first = LimitStop.pick(takers)
         taker = first?.id
         handOff.isHidden = first == nil
-        handOff.title = first.map { String(localized: "Continue in \($0.name)") } ?? ""
+        handOff.title = first.map(LimitStop.handOffTitle) ?? ""
         handOff.menu = menu(takers)
-        later.isHidden = waiting || reset == nil
-        later.title =
-            passed
-            ? String(localized: "Continue")
-            : reset.map { String(localized: "Continue at \(LimitStop.clock($0, now: now))") } ?? ""
+        later.isHidden = waiting || laterTitle == nil
+        later.title = laterTitle ?? ""
         cancel.isHidden = !waiting
         showing(true)
         guard arriving else { return }
         isHidden = false
         comeIn()   // filled in first, so it rises at its height
-    }
-
-    /// Returns how full each agent's fullest plan limit is.
-    private func planUse() -> [String: Double] {
-        guard let limits = app.latest(LimitsEvent.self)?.usage else { return [:] }
-        return limits.fresh().reduce(into: [:]) {
-            $0[$1.agent] = max($0[$1.agent] ?? 0, $1.limit.percent)
-        }
     }
 
     private func menu(_ takers: [LimitStop.Taker]) -> NSMenu {
@@ -191,21 +208,12 @@ final class LimitStrip: NSView {
 
     @objc private func handOffTapped() { if let taker { hand(to: taker) } }
     private func hand(to agent: String) {
-        dismissed = app.session(id)?.limitHit?.at
         AgentActions(app).handoff(id, to: agent, full: false, send: true)
-        update()
     }
 
-    /// Asks the daemon to type "continue" a minute after the reset, because a turn that goes on by itself has started
-    /// by then. When the reset has passed, it sends "continue" now.
     @objc private func laterTapped() {
-        guard let reset = app.session(id)?.limitHit?.resetAt else { return }
-        let app = app, id = id
-        if reset <= Date() {
-            Task { await app.call(SessionSend(id: id, text: "continue", enter: true)) }
-        } else {
-            Task { await app.call(SessionContinueAt(id: id, at: reset.addingTimeInterval(60))) }
-        }
+        guard let session = app.session(id) else { return }
+        Task { [app] in await LimitStop.continueLater(session, app) }
     }
 
     @objc private func cancelTapped() {

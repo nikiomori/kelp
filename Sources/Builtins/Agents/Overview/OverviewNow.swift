@@ -3,7 +3,8 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// The chats of Now, each in one place: those that need the user, those that finished today, those at work.
+/// The chats of Now, each in one place: those that need the user, those that finished today, those at work or set to go
+/// on at their limit's reset.
 struct NowGroups {
     let needs: [Session]
     let finished: [OverviewCard]
@@ -16,10 +17,11 @@ struct NowGroups {
         func asks(_ s: Session) -> Bool { [.waiting, .error].contains(s.shownStatus) }
         needs = needing.filter { asks($0) && $0.id != beside }
         let rest = cards.filter { !asks($0.session) }
-        working = rest.filter { $0.session.shownStatus == .working }
+        func works(_ s: Session) -> Bool { s.shownStatus == .working || s.limitHit != nil && s.continueAt != nil }
+        working = rest.filter { works($0.session) }
         // Not looked at yet first, then the latest.
         finished = rest.filter {
-            $0.session.shownStatus != .working && ($0.worked || $0.session.shownStatus == .done)
+            !works($0.session) && ($0.worked || $0.session.shownStatus == .done)
         }.sorted {
             ($0.session.isNews ? 1 : 0, $0.session.since) > ($1.session.isNews ? 1 : 0, $1.session.since)
         }
@@ -44,10 +46,17 @@ final class NowAnswers {
 
     /// Gives a chat its answer. One it didn't take (answered in its terminal, or another question is up) opens instead.
     func give(_ s: Session, _ answer: String, app: AppModel, now: Date = Date()) {
+        act(s, app: app, now: now) {
+            await StripCard.choose(app, SessionChoose(id: s.id, answer: answer, question: s.summary))
+        }
+    }
+
+    /// Does what the user chose on a chat's row, once. The chat opens when it couldn't be done.
+    func act(_ s: Session, app: AppModel, now: Date = Date(), _ work: @escaping @MainActor () async -> Bool) {
         guard !sent(s), now.timeIntervalSince(moved) >= StripCard.arming else { return }
         answered[s.id] = Self.question(s)
         Task {
-            if await !StripCard.choose(app, SessionChoose(id: s.id, answer: answer, question: s.summary)) {
+            if await !work() {
                 answered[s.id] = nil
                 app.workbench.focus(session: s.id)
             }
@@ -74,8 +83,14 @@ struct OverviewNow: View {
             if !groups.needs.isEmpty {
                 group(String(localized: "Needs You"), groups.needs.count, ink: .textOrange) {
                     rows(groups.needs) { s in
-                        AskRow(session: s, app: app, project: project(s.id), sent: answers.sent(s)) {
-                            answers.give(s, $0, app: app)
+                        if s.stoppedAtLimit {
+                            LimitRow(session: s, app: app, project: project(s.id), sent: answers.sent(s)) {
+                                answers.act(s, app: app, $0)
+                            }
+                        } else {
+                            AskRow(session: s, app: app, project: project(s.id), sent: answers.sent(s)) {
+                                answers.give(s, $0, app: app)
+                            }
                         }
                     }
                 }

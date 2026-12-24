@@ -170,11 +170,11 @@ private let dayChats = [
     }
     let now = groups()
     // The longest wait first.
-    #expect(now.needs.map(\.id) == ["s0", "s1", "ov"])
+    #expect(now.needs.map(\.id) == ["s4", "s0", "s1", "ov"])   // "s4" stands at its plan's limit
     #expect(now.working.map(\.id) == ["s2", "s3"])
-    #expect(Set(now.finished.map(\.id)) == Set((4...10).map { "s\($0)" }))
+    #expect(Set(now.finished.map(\.id)) == Set((5...10).map { "s\($0)" }))
     #expect(Set(now.sessions.map(\.id)).count == now.sessions.count)
-    #expect(groups(beside: "ov").needs.map(\.id) == ["s0", "s1"])
+    #expect(groups(beside: "ov").needs.map(\.id) == ["s4", "s0", "s1"])
     // Not looked at yet comes before the latest.
     let last = try #require(now.finished.last?.id)
     app.sessions[try #require(app.sessions.firstIndex { $0.id == last })].unread = true
@@ -183,6 +183,13 @@ private let dayChats = [
     app.sessions[2].status = .error
     #expect(groups().needs.map(\.id).contains("s2") && !groups().working.map(\.id).contains("s2"))
     app.sessions[2].status = .working
+    // Told to go on at the reset, it is at work; handed on or put away, it is done with.
+    app.sessions[4].continueAt = Date().addingTimeInterval(600)
+    #expect(groups().working.map(\.id).contains("s4") && !groups().needs.map(\.id).contains("s4"))
+    app.sessions[4].continueAt = nil
+    app.sessions[4].limitHit?.settled = true
+    #expect(groups().finished.map(\.id).contains("s4") && !groups().needs.map(\.id).contains("s4"))
+    app.sessions[4].limitHit?.settled = nil
 
     guard let dir = ProcessInfo.processInfo.environment["KELP_SHOT"] else { return }
     for (name, page) in [("now", OverviewView.Page.now), ("today", .today), ("week", .week)] {
