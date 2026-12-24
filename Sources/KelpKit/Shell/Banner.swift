@@ -1,6 +1,7 @@
 import AppKit
 import Core
 import DesignKit
+import SwiftUI
 
 /// A short message in the top right corner of the editor area, under its tabs and the tab's own bar: errors,
 /// confirmations and (when macOS notifications are off) what an agent did. It blocks nothing: it never covers the
@@ -28,11 +29,7 @@ package enum Banner {
         title: String? = nil, subtitle: String? = nil, icon: NSImage? = nil, lasts: TimeInterval? = nil,
         stays: Bool = false, gone: (@MainActor () -> Void)? = nil, until: (@MainActor () async -> Void)? = nil
     ) {
-        // With Kelp behind another app there is no main window, and the agents' strip is up: a panel of its own size,
-        // which a banner would stretch.
-        guard let window = NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible && !($0 is NSPanel) }),
-            let stack = stack(in: window)
-        else {
+        guard let window, let stack = stack(in: window) else {
             gone?()
             return
         }
@@ -54,16 +51,7 @@ package enum Banner {
             text: text, style: style, title: title, subtitle: subtitle, icon: icon, action: action,
             stays: stays || fix?.blocking == true)   // when git can't run at all, it stays until closed
         card.gone = gone
-        stack.rearrange { stack.insertArrangedSubview(card, at: 0) }
-        card.appear()
-        cards.dropFirst(most).forEach { $0.dismiss() }   // the oldest fades out, as one whose time came does
-        // VoiceOver announces it too, because the banner is out of the keyboard's way and would go unheard.
-        NSAccessibility.post(
-            element: window, notification: .announcementRequested,
-            userInfo: [
-                .announcement: Self.spoken(text, title: title, style: style),
-                .priority: (style == .error ? NSAccessibilityPriorityLevel.high : .medium).rawValue
-            ])
+        place(card, in: stack, saying: Self.spoken(text, title: title, style: style), urgent: style == .error)
         if !card.stays { card.leave(after: lasts ?? (action != nil ? 10 : style == .error ? 6 : 4)) }
         if let until {
             Task { [weak card] in
@@ -71,6 +59,51 @@ package enum Banner {
                 if card?.leaving == false { card?.dismiss() }
             }
         }
+    }
+
+    /// Shows a card with content of its own (agents to update, with a button each) where banners sit. It stays until it
+    /// is closed. `closed` runs once it leaves, however it does. Returns what takes the card away after a time (not
+    /// while the pointer is on it), or nil when no window can show it, and then `closed` never runs.
+    package static func show(
+        _ content: some View, spoken: String, closed: @escaping @MainActor () -> Void
+    ) -> (@MainActor (_ after: TimeInterval) -> Void)? {
+        guard let window, let stack = stack(in: window) else { return nil }
+        let card = BannerCard(NSHostingView(rootView: content))
+        card.gone = closed
+        place(card, in: stack, saying: spoken, urgent: false)
+        return { [weak card] in card?.leave(after: $0) }
+    }
+
+    /// Puts a card on top of the others. VoiceOver announces it too, because the banner is out of the keyboard's way
+    /// and would go unheard.
+    private static func place(_ card: BannerCard, in stack: NSStackView, saying words: String, urgent: Bool) {
+        stack.rearrange { stack.insertArrangedSubview(card, at: 0) }
+        card.appear()
+        let staying = cards.map(\.stays)
+        // They fade out, as one whose time came does.
+        leaving(staying, most: most).map { cards[$0] }.forEach { $0.dismiss() }
+        guard let window = stack.window else { return }
+        NSAccessibility.post(
+            element: window, notification: .announcementRequested,
+            userInfo: [
+                .announcement: words,
+                .priority: (urgent ? NSAccessibilityPriorityLevel.high : .medium).rawValue
+            ])
+    }
+
+    /// Which banners make room for the newest when more than `most` show, as places in `staying` (newest first; true
+    /// for one that stays until it is answered). The oldest of those that would leave by themselves go first, so a few
+    /// agents that finish don't take away what waits for the user.
+    static func leaving(_ staying: [Bool], most: Int) -> [Int] {
+        let older = staying.indices.dropFirst().reversed()
+        return Array(
+            (older.filter { !staying[$0] } + older.filter { staying[$0] }).prefix(max(0, staying.count - most)))
+    }
+
+    /// The window banners show in. With Kelp behind another app there is no main window, and the agents' strip is up: a
+    /// panel of its own size, which a banner would stretch.
+    private static var window: NSWindow? {
+        NSApp.mainWindow ?? NSApp.windows.first { $0.isVisible && !($0 is NSPanel) }
     }
 
     /// What VoiceOver says for a banner. An error says that it is one, which sighted eyes read off its red sign.
@@ -229,6 +262,26 @@ private final class BannerCard: NSView {
         column.orientation = .vertical
         column.alignment = .leading
         column.spacing = Metrics.gapWide
+        ground(column)
+        buttons?.widthAnchor.constraint(equalTo: top.widthAnchor).isActive = true   // puts the button at the right edge
+    }
+
+    /// A card with content of its own, which leaves room for the ✕ in its top right corner. It stays until closed.
+    init(_ content: NSView) {
+        stays = true
+        super.init(frame: .zero)
+        close.onClick = { [weak self] in self?.dismiss() }
+        ground(content)
+        close.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(close)
+        NSLayoutConstraint.activate([
+            close.topAnchor.constraint(equalTo: topAnchor, constant: Metrics.gapWide),
+            close.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Metrics.insetTrailing)
+        ])
+    }
+
+    /// Puts what the card says on its ground, at the width every banner has.
+    private func ground(_ column: NSView) {
         // The column is pinned with insets instead of using the stack's edgeInsets, because those give way to a long
         // line, which then pushes the icon and the button to the card's very edges.
         let padded = NSView()
@@ -241,7 +294,6 @@ private final class BannerCard: NSView {
         let width = padded.widthAnchor.constraint(equalToConstant: Self.width)
         width.priority = .init(NSLayoutConstraint.Priority.required.rawValue - 1)
         NSLayoutConstraint.activate([width, padded.widthAnchor.constraint(lessThanOrEqualToConstant: Self.width)])
-        buttons?.widthAnchor.constraint(equalTo: top.widthAnchor).isActive = true   // puts the button at the right edge
         pin(FloatingCard(padded, radius: Metrics.radiusLG))
         addTrackingArea(
             NSTrackingArea(
@@ -281,7 +333,7 @@ private final class BannerCard: NSView {
         let at = Date().addingTimeInterval(seconds)
         leaveAt = at
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
-            guard let self, leaveAt == at, !hovering else { return }
+            guard let self, leaveAt == at, !leaving, !hovering else { return }
             dismiss()
         }
     }

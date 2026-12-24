@@ -60,7 +60,7 @@ extension AgentManifest {
             id: "opencode", name: "OpenCode", command: "opencode", hooks: .pluginDir(env: "OPENCODE_CONFIG_DIR"),
             modelFlag: "-m",
             resumeArgs: ["--continue"],
-            install: "curl -fsSL https://opencode.ai/install | bash", update: "opencode upgrade", npm: "opencode-ai",
+            install: "curl -fsSL https://opencode.ai/install | bash", update: "opencode upgrade", npm: "@opencode/cli",
             about: "Open source, works with any model provider", site: "opencode.ai", featured: 3),
         .init(
             // Its menus' cursor is a dot: "Apply this change?  ● 1. Allow once".
@@ -80,6 +80,7 @@ extension AgentManifest {
             autoAnswers: [trust],
             resumeArgs: ["resume"],
             install: "curl https://cursor.com/install -fsS | bash", update: "cursor-agent update",
+            newestAt: "https://cursor.com/install",
             about: "Cursor’s agent in the terminal", color: "#262626", apps: ["Cursor"], site: "cursor.com",
             featured: 4,
             limitScreen: .cursor),

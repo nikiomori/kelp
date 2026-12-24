@@ -239,8 +239,8 @@ public struct AgentsVersions: InternalMethod {
     public static let name = "agents.versions"
     public typealias Result = [Item]
     public struct Item: Codable, Sendable, Equatable {
-        /// `version` is nil when the agent wasn't found or printed no version. `latest` is nil when it isn't on npm, or
-        /// npm isn't installed.
+        /// `version` is nil when the agent wasn't found or printed no version. `latest` is nil when nothing says which
+        /// is newest: npm (when it is installed), or the page the agent's manifest names.
         public var id: String, version: String?, latest: String?
         public init(id: String, version: String?, latest: String?) {
             self.id = id

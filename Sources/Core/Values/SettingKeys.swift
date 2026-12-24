@@ -11,6 +11,8 @@ public enum SettingKeys {
     /// waiting for Continue All.
     public static let resumeAfterCrash = Setting("sessions.resumeAfterCrash", false)
     public static let updateIdle = Setting("agents.updateIdle", true)
+    /// Whether a card says that agents on this Mac have a newer version.
+    public static let updateNotices = Setting("agents.updateNotices", true)
     public static let recap = Setting("agents.recap", true)
     public static let childReports = Setting("agents.childReports", true)
     public static let keepAwake = Setting("power.keepAwake", "agents")
