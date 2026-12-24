@@ -72,7 +72,7 @@ extension Builtins {
                 cmd("files.quickOpen", "Open Quickly…", "cmd+p") { app.workbench.openQuickly() },
                 cmd("files.new", "New File", "opt+cmd+n") { app.workbench.open(UntitledTab.next(app)) },
                 cmd("artifacts.overview", "Artifacts Overview") { app.workbench.open(OverviewTab.uri) },
-                cmd("markdown.cycleView", "Markdown: Source, Split, Preview", "shift+cmd+v") {
+                cmd("markdown.cycleView", "Markdown: Page or Source", "shift+cmd+v") {
                     markdown(app)?.cycleMode()
                 },
                 // What the bar over an agent's page does, as its buttons do.

@@ -1,0 +1,112 @@
+import AppKit
+import Core
+import EditorKit
+import KelpKit
+import Markdown
+import WebKit
+
+/// Draws what a Markdown page shows whole (tables, pictures, diagrams, formulas, HTML) the way the reading page draws
+/// it. All of it is laid out in one web page off screen, and the editor gets a picture of each.
+@MainActor
+final class PageDrawer: NSObject, WKNavigationDelegate {
+    /// How long a picture from the web is waited for.
+    private static let wait = 4000
+    /// Room for a wide table.
+    private static let width: CGFloat = 2400
+    private static let world = WKContentWorld.world(name: "kelp")
+
+    private let folder: URL
+    private var loading: CheckedContinuation<Void, Never>?
+    /// The drawing being made: the next one waits for it, as there is one web page.
+    private var running: Task<[PageObject: PagePicture], Never>?
+    private lazy var web: WKWebView = {
+        let web = WKWebView(frame: NSRect(x: 0, y: 0, width: Self.width, height: 800))   // off screen: nothing sizes it
+        web.navigationDelegate = self
+        return web
+    }()
+
+    init(folder: URL) { self.folder = folder }
+
+    func draw(_ objects: [PageObject], definitions: String, dark: Bool) async -> [PageObject: PagePicture] {
+        let before = running
+        before?.cancel()
+        let task = Task { [weak self] () -> [PageObject: PagePicture] in
+            _ = await before?.value
+            guard !Task.isCancelled, let self else { return [:] }
+            return await make(objects, definitions, dark)
+        }
+        running = task
+        return await task.value
+    }
+
+    private func make(_ objects: [PageObject], _ definitions: String, _ dark: Bool) async -> [PageObject: PagePicture] {
+        let colors = CodeEditor.page, page = (colors.background.hexString, colors.text.hexString), folder = folder
+        let link = CodeEditor.pageLink.hexString
+        let sources = objects.map { (source: $0.source, width: Double($0.width)) }
+        // Off the main thread: a diagram brings mermaid's 5.5 MB script.
+        let (html, scripts) = await Task.detached {
+            MarkdownHTML.objects(sources, definitions: definitions, baseURL: folder, dark: dark, page: page,
+                link: link)
+        }.value
+        guard !Task.isCancelled else { return [:] }
+        web.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        let content = web.configuration.userContentController
+        content.removeAllUserScripts()
+        for script in scripts {
+            content.addUserScript(
+                WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Self.world))
+        }
+        await withCheckedContinuation { done in
+            loading = done
+            web.loadHTMLString(html, baseURL: folder)
+        }
+        do {
+            let found = try await web.callAsyncJavaScript(
+                MarkdownHTML.objectBoxes, arguments: ["wait": Self.wait], contentWorld: Self.world)
+            return await pictures(objects, found as? [[String: Any]] ?? [])
+        } catch { return [:] }   // the page went away: each row takes a line, and a click shows its Markdown
+    }
+
+    private func pictures(_ objects: [PageObject], _ found: [[String: Any]]) async -> [PageObject: PagePicture] {
+        let boxes = found.map { Self.rect($0["box"]) ?? .zero }
+        web.frame.size.height = max(1, boxes.map(\.maxY).max() ?? 1)
+        var made: [PageObject: PagePicture] = [:]
+        for ((object, box), found) in zip(zip(objects, boxes), found) {
+            guard !Task.isCancelled else { return [:] }
+            guard box.width >= 1, box.height >= 1 else { continue }
+            let shot = WKSnapshotConfiguration()
+            shot.rect = box.integral
+            guard let image = try? await web.takeSnapshot(configuration: shot) else { continue }
+            let links = (found["links"] as? [[String: Any]] ?? []).compactMap { link in
+                Self.rect(link["box"]).flatMap { box in (link["address"] as? String).map { (rect: box, address: $0) } }
+            }
+            made[object] = PagePicture(image: image, size: shot.rect.size, links: links)
+        }
+        return made
+    }
+
+    private static func rect(_ value: Any?) -> NSRect? {
+        guard let n = value as? [Double], n.count == 4 else { return nil }
+        return NSRect(x: n[0], y: n[1], width: n[2], height: n[3])
+    }
+
+    private func finish() {
+        loading?.resume()
+        loading = nil
+    }
+
+    // The document's own scripts don't run, and nothing takes the page elsewhere.
+    func webView(
+        _ webView: WKWebView, decidePolicyFor action: WKNavigationAction, preferences: WKWebpagePreferences,
+        decisionHandler: @escaping @MainActor (WKNavigationActionPolicy, WKWebpagePreferences) -> Void
+    ) {
+        preferences.allowsContentJavaScript = false
+        decisionHandler(action.navigationType == .other ? .allow : .cancel, preferences)
+    }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { finish() }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) { finish() }
+    func webView(
+        _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error
+    ) { finish() }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { finish() }
+}

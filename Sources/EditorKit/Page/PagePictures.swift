@@ -14,7 +14,7 @@ public struct PageObject: Hashable, Sendable {
 }
 
 /// A `PageObject` drawn. `links` are where its links are, from its top left.
-public struct PagePicture {
+public struct PagePicture: Sendable {
     public var image: NSImage, size: NSSize, links: [(rect: NSRect, address: String)]
     public init(image: NSImage, size: NSSize, links: [(rect: NSRect, address: String)] = []) {
         self.image = image

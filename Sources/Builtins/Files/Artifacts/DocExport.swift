@@ -6,6 +6,15 @@ import WebKit
 /// A document leaves as people pass documents on: a PDF in A4 pages as it prints, its Markdown as it is, or a Word file
 /// (the system's own writer: headings, lists, tables and links keep their look; code is plain text).
 extension MarkdownTab {
+    /// Prints the page as the preview shows it, through the system's print panel (which can also save a PDF).
+    func printPage() {
+        guard let window = view.window else { return }
+        if web.isHidden { selectMode(2) }
+        let op = web.printOperation(with: NSPrintInfo.shared)
+        op.view?.frame = web.bounds
+        op.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+    }
+
     /// The page as the preview shows it, in A4 pages, saved at `to` without a panel.
     func exportDocumentPDF(_ to: URL) async throws {
         guard let window = view.window else { throw CocoaError(.fileWriteUnknown) }

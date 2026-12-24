@@ -1,0 +1,90 @@
+import Foundation
+
+extension MarkdownHTML {
+    /// A page of the things an editor's page draws whole (`PageMap.Object`), one under another, each in a box of its
+    /// own (`section`, `width` wide) and as wide as it wants to be: the editor takes a picture of each.
+    /// `definitions` are the document's link definitions, which any of them can use, and `link` the colour links have on
+    /// the page around them.
+    public static func objects(
+        _ objects: [(source: String, width: Double)], definitions: String, baseURL: URL?, dark: Bool,
+        page: (background: String, text: String)?, link: String
+    ) -> (html: String, scripts: [String]) {
+        let body = objects.map { object in
+            "<section style=\"width:\(object.width)px\">\(render(object.source + "\n\n" + definitions))</section>"
+        }.joined(separator: "\n")
+        let style = """
+            <style>
+            :root,:root.dark{--link:\(esc(link))}
+            body{background:none;min-height:0}
+            .markdown-body{max-width:none;margin:0;padding:0}
+            section{display:flow-root;margin:0 0 32px;line-height:1.75}
+            section>*{margin-top:0!important;margin-bottom:0!important}
+            section>*+*{margin-top:14px!important}
+            section>table{max-width:none;overflow:visible}
+            </style>
+            """
+        let sources = objects.map(\.source).joined(separator: "\n")
+        return (
+            self.page(body: style + body, baseURL: baseURL, dark: dark, page: page, reading: true),
+            [mermaid(for: sources, dark: dark), math(for: body)].compactMap { $0 }
+        )
+    }
+
+    /// The JavaScript that says where each object of `objects` is once its diagrams and pictures are in: the box of
+    /// what it shows, then its links, each with its address and boxes. A picture that doesn't come in `wait`
+    /// milliseconds is drawn without.
+    public static let objectBoxes = """
+        const late = new Promise(r => setTimeout(r, wait));
+        const drawn = async () => {
+          while (document.querySelector('.mermaid:not([data-processed])')) await new Promise(r => setTimeout(r, 20));
+        };
+        const pictures = [...document.images].filter(i => !i.complete)
+          .map(i => new Promise(r => { i.onload = i.onerror = r; }));
+        await Promise.race([Promise.all([drawn(), ...pictures]), late]);
+        return [...document.querySelectorAll('section')].map(s => {
+          const all = [...s.querySelectorAll('*')].map(e => e.getBoundingClientRect()).filter(r => r.width && r.height);
+          const own = s.getBoundingClientRect();
+          const right = Math.max(own.left, ...all.map(r => r.right)), bottom = Math.max(own.top, ...all.map(r => r.bottom));
+          const links = [...s.querySelectorAll('a[href]')].flatMap(a => [...a.getClientRects()].map(r =>
+            ({ address: a.getAttribute('href'), box: [r.left - own.left, r.top - own.top, r.width, r.height] })));
+          return { box: [own.left, own.top, right - own.left, bottom - own.top], links };
+        });
+        """
+
+    /// The name a heading has in a link to it (`#before-launch`), as the page writes it.
+    static func slug(_ words: String) -> String {
+        var name = ""
+        for character in words.lowercased() {
+            if character.isLetter || character.isNumber || character == "-" || character == "_" {
+                name.append(character)
+            } else if character == " " {
+                name.append("-")
+            }
+        }
+        return name
+    }
+}
+
+extension PageMap {
+    /// Where the heading a link's `#name` leads to is.
+    public func heading(named name: String, in text: String) -> Int? {
+        let units = text as NSString
+        var seen: [String: Int] = [:]
+        for row in rows {
+            guard case .heading = row.kind else { continue }
+            var words = ""
+            for at in row.text.location..<NSMaxRange(row.text) where !isHidden(at) {
+                words.append(units.substring(with: NSRange(location: at, length: 1)))
+            }
+            let base = MarkdownHTML.slug(words), count = seen[base, default: 0]
+            seen[base] = count + 1
+            if (count == 0 ? base : "\(base)-\(count)") == name { return row.text.location }
+        }
+        return nil
+    }
+
+    /// The link definitions, for what's drawn apart from the rest of the text.
+    public func definitions(in text: String) -> String {
+        rows.filter { $0.kind == .source }.map { (text as NSString).substring(with: $0.text) }.joined(separator: "\n")
+    }
+}

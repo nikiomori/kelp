@@ -256,10 +256,7 @@ struct HTMLWriter: MarkupVisitor {
 
     mutating func visitHeading(_ heading: Heading) -> String {
         let html = inlines(heading.children)
-        var base = ""
-        for c in stripTags(html).replacing(entity, with: "").lowercased() {
-            if c.isLetter || c.isNumber || c == "-" || c == "_" { base.append(c) } else if c == " " { base.append("-") }
-        }
+        let base = MarkdownHTML.slug(stripTags(html).replacing(entity, with: ""))
         let seen = slugs[base, default: 0]
         slugs[base] = seen + 1
         let id = seen == 0 ? base : "\(base)-\(seen)"

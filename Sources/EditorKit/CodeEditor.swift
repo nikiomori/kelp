@@ -275,6 +275,7 @@ public final class CodeEditor: NSObject {
         let (old, fresh) = Self.changed(textView.string as NSString, text as NSString)
         textView.replace([old], with: [(text as NSString).substring(with: fresh)])
         textView.setSelectedRange(selection)
+        if showsPage, selection.length == 0 { textView.settleCaret() }
     }
 
     /// Moves the cursor to a line; `column` is 1-based, within the line.

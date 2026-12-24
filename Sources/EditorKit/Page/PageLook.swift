@@ -16,7 +16,7 @@ struct PageLook: Equatable {
 
     var background = NSColor.textBackgroundColor, text = NSColor.textColor
     var muted = NSColor.secondaryLabelColor, border = NSColor.separatorColor, subtle = NSColor.clear
-    var code = NSColor.clear, dot = NSColor.clear, link = NSColor.linkColor
+    var code = NSColor.clear, dot = NSColor.clear, link = NSColor.linkColor   // linkColor follows the appearance itself
 
     init() {}
     init(background: NSColor, text: NSColor) {
