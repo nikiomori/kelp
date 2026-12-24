@@ -51,7 +51,7 @@ struct OverviewToday: View {
             switch group.pay {
             case .api:
                 Dictionary(grouping: group.rows.flatMap(\.task.chats), by: \.agent)
-                    .map { Week(agent: $0, pay: .api, amount: $1.reduce(0) { $0 + $1.week }) }
+                    .map { Week(agent: $0, pay: .api, amount: $1.reduce(0) { $0 + $1.week.price }) }
                     .filter { $0.amount > 0 }.sorted { ($0.amount, $1.agent) > ($1.amount, $0.agent) }
             case .plan(let agent): [Week(agent: agent, pay: group.pay, amount: group.total)]
             case .unknown: []
@@ -85,6 +85,7 @@ private struct TodayProject: View {
                             unfolded.toggle()
                         }
                     }
+                    if !project.other.isEmpty { OtherLine(tasks: project.other, app: app) }
                 }
                 .padding(.vertical, Metrics.gapTight)
                 .groupCard()
@@ -111,13 +112,12 @@ private struct TodayProject: View {
         .font(.ui(TextSize.body)).lineLimit(1)
     }
 
-    /// "$9.80 today", "13 % of your Codex week", or both.
+    /// "$9.80 today", "13 % of your Codex week · ≈ $98.20", or both.
     private func spent(_ spent: OverviewSpent) -> String {
-        let plans = spent.shares.filter { $0.value > 0 }.sorted { $0.key < $1.key }.map { agent, share in
-            String(localized: "\(OverviewSpent.percent(share)) of your \(app.catalog.name(agent)) week")
-        }
+        let plans = spent.ofWeeks(app.catalog.name, figure: OverviewSpent.percent).map { [$0] } ?? []
         let dollars = spent.dollars > 0 ? [String(localized: "\(OverviewSpent.money(spent.dollars)) today")] : []
-        return (dollars + plans).joined(separator: " · ")
+        let worth = spent.worth > 0 ? [OverviewSpent.about(spent.worth)] : []
+        return (dollars + plans + worth).joined(separator: " · ")
     }
 }
 
@@ -177,7 +177,7 @@ private struct ProjectLogo: NSViewRepresentable {
 private struct TodayLine: View {
     static var indent: CGFloat { Metrics.inset + TextSize.of(Metrics.mark) + Metrics.gapWide }
     static var height: CGFloat { TextSize.of(Metrics.sheetInset + 8) }
-    private static let amount: CGFloat = 56   // the column of what each cost
+    static let amount: CGFloat = 64   // the column of what each cost
     let task: OverviewTask, model: OverviewModel
 
     var body: some View {
@@ -221,6 +221,7 @@ private struct TodayLine: View {
         )
         .foregroundStyle(spent.dollars > 0 ? .primary : .secondary)
         .frame(minWidth: TextSize.of(Self.amount), alignment: .trailing).fixedSize()
+        .help(spent.ofWeeks(model.app.catalog.name) ?? "")
     }
 
     /// "#124 · 9:40", "a commit · 10:20", "#128 · ready, 6 of 6 checks" or "not committed · +36 −12".
@@ -239,6 +240,26 @@ private struct TodayLine: View {
         return Text("not committed") + Text(verbatim: " · ")
             + Text(verbatim: "+\(left.added)").foregroundStyle(Color.textGreen)
             + Text(verbatim: " −\(left.removed)").foregroundStyle(Color.textRed)
+    }
+}
+
+/// What the day's work outside pull requests took: chats on the main branch, reviews, questions.
+private struct OtherLine: View {
+    let tasks: [OverviewTask], app: AppModel
+    var body: some View {
+        let spent = tasks.reduce(OverviewSpent()) { $0 + $1.spent(\.today) }
+        let chats = Set(tasks.flatMap(\.chats).filter { $0.today.price > 0 }.map(\.id))
+        HStack(spacing: Metrics.gapWide) {
+            Text("Not in a pull request").font(.ui(TextSize.body))
+            Spacer(minLength: Metrics.gapWide)
+            Text("\(chats.count) chats").font(.ui(TextSize.caption).monospacedDigit())
+            Text(spent.words ?? "").font(.ui(TextSize.body).monospacedDigit())
+                .frame(minWidth: TextSize.of(TodayLine.amount), alignment: .trailing).fixedSize()
+                .help(spent.ofWeeks(app.catalog.name) ?? "")
+        }
+        .foregroundStyle(.secondary).lineLimit(1)
+        .padding(.leading, TodayLine.indent).padding(.trailing, Metrics.inset).frame(minHeight: TodayLine.height)
+        .accessibilityElement(children: .combine)
     }
 }
 

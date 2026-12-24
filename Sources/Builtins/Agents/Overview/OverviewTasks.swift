@@ -6,27 +6,47 @@ import KelpKit
 /// can't read, so what its work took isn't said.
 enum OverviewPay: Hashable { case api, plan(String), unknown(String) }
 
-/// A sum: dollars for what the API was paid, and shares (0 to 1) of each plan's week, by agent. The two never add up.
+/// What some work took: its price at the API's rates, and its share (0 to 1) of its plan's week, 0 without a plan.
+struct OverviewAmount: Equatable { var price = 0.0, share = 0.0 }
+
+/// A sum: dollars for what the API was paid; what the work on plans would have cost there, which nobody paid; and
+/// that work's shares (0 to 1) of each plan's week, by agent. The three never add up.
 struct OverviewSpent: Equatable {
-    var dollars = 0.0, shares: [String: Double] = [:]
+    var dollars = 0.0, worth = 0.0, shares: [String: Double] = [:]
     static func + (a: OverviewSpent, b: OverviewSpent) -> OverviewSpent {
-        OverviewSpent(dollars: a.dollars + b.dollars, shares: a.shares.merging(b.shares, uniquingKeysWith: +))
+        var sum = OverviewSpent()
+        (sum.dollars, sum.worth) = (a.dollars + b.dollars, a.worth + b.worth)
+        sum.shares = a.shares.merging(b.shares, uniquingKeysWith: +)
+        return sum
     }
-    init(dollars: Double = 0, shares: [String: Double] = [:]) { (self.dollars, self.shares) = (dollars, shares) }
-    init(_ pay: OverviewPay, _ amount: Double) {
+    init() {}
+    init(_ pay: OverviewPay, _ amount: OverviewAmount) {
         switch pay {
-        case .api: dollars = amount
-        case .plan(let agent): shares = [agent: amount]
-        case .unknown: break
+        case .api: dollars = amount.price
+        case .plan(let agent): (worth, shares) = (amount.price, [agent: amount.share])
+        case .unknown: worth = amount.price
         }
     }
 
-    /// "$3.10", "9 %", or both; nil when it isn't known or was nothing.
+    /// "$3.10", "≈ $5.32" for work a plan covered, or both; nil when it was nothing.
     var words: String? {
-        let parts =
-            (dollars > 0 ? [Self.money(dollars)] : [])
-            + shares.sorted { $0.key < $1.key }.filter { $0.value > 0 }.map { Self.percent($0.value) }
+        let parts = (dollars > 0 ? [Self.money(dollars)] : []) + (worth > 0 ? [Self.about(worth)] : [])
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+    /// "0.34 % of your Claude Code week" for each plan, nil without one. `name` gives an agent's, `figure` writes a
+    /// share.
+    func ofWeeks(_ name: (String) -> String, figure: (Double) -> String = Self.exactly) -> String? {
+        let parts = shares.filter { $0.value > 0 }.sorted { $0.key < $1.key }.map { agent, share in
+            String(localized: "\(figure(share)) of your \(name(agent)) week")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+    /// All of it at the API's price, paid or not.
+    var price: Double { dollars + worth }
+    static func about(_ dollars: Double) -> String { "≈ " + money(dollars) }
+    /// A small share told apart from the next one, which `percent` doesn't do.
+    static func exactly(_ share: Double) -> String {
+        share >= 0.1 ? percent(share) : share < 0.0001 ? "<0.01 %" : String(format: "%.2f %%", share * 100)
     }
     static func money(_ dollars: Double) -> String {
         dollars.formatted(.currency(code: "USD").precision(.fractionLength(2)))
@@ -47,8 +67,8 @@ struct OverviewTask: Identifiable {
         /// The Kelp chat, when it is one.
         var session: String?
         var pay: OverviewPay
-        /// What it took today, in the last 7 days, and in all, in dollars or as a share of its plan's week.
-        var today: Double, week: Double, all: Double
+        /// What it took today, in the last 7 days, and in all.
+        var today: OverviewAmount, week: OverviewAmount, all: OverviewAmount
     }
     var id: String, title: String
     /// The project's name, and its id when it is one of Kelp's.
@@ -62,7 +82,7 @@ struct OverviewTask: Identifiable {
     var last: String
 
     var doneAt: Date? { if case .done(let at) = state { at } else { nil } }
-    func spent(_ span: KeyPath<Chat, Double>) -> OverviewSpent {
+    func spent(_ span: KeyPath<Chat, OverviewAmount>) -> OverviewSpent {
         chats.reduce(OverviewSpent()) { $0 + OverviewSpent($1.pay, $1[keyPath: span]) }
     }
 }
@@ -104,10 +124,12 @@ struct OverviewCosts {
                 planned[agent, default: 0] += sum(part, from: plan.since)
             }
         }
-        func amount(_ part: UsageTasks.Part, from: String) -> Double {
-            guard case .plan(let agent) = pay(part), let plan = known.plans[agent] else { return sum(part, from: from) }
-            let all = planned[agent] ?? 0
-            return all > 0 ? sum(part, from: max(from, plan.since)) / all * plan.used : 0
+        func amount(_ part: UsageTasks.Part, from: String) -> OverviewAmount {
+            var amount = OverviewAmount(price: sum(part, from: from))
+            if case .plan(let agent) = pay(part), let plan = known.plans[agent], let all = planned[agent], all > 0 {
+                amount.share = sum(part, from: max(from, plan.since)) / all * plan.used
+            }
+            return amount
         }
         func chat(_ part: UsageTasks.Part) -> OverviewTask.Chat {
             OverviewTask.Chat(
@@ -120,7 +142,7 @@ struct OverviewCosts {
             part.branch.map { "\(part.repo ?? part.project)|\($0)" } ?? part.chat
         }
         tasks = byTask.map { id, parts in
-            let chats = parts.map(chat).sorted { ($0.all, $0.id) > ($1.all, $1.id) }
+            let chats = parts.map(chat).sorted { ($0.all.price, $0.id) > ($1.all.price, $1.id) }
             let part = parts[0], sessions = chats.compactMap(\.session)   // a group is never empty
             let pr = part.branch.flatMap { Self.pullRequest($0, in: part.repo ?? "", known) }
             let left = sessions.compactMap(known.uncommitted)
@@ -163,13 +185,14 @@ struct OverviewCosts {
 
     /// What a chat at work has cost so far, when the API is paid for it.
     func dollars(of session: String) -> Double {
-        tasks.flatMap(\.chats).filter { $0.session == session && $0.pay == .api }.reduce(0) { $0 + $1.all }
+        tasks.flatMap(\.chats).filter { $0.session == session && $0.pay == .api }.reduce(0) { $0 + $1.all.price }
     }
 
     /// Today in one project: what got done, the latest first, what waits for the user or lies uncommitted, and what it
-    /// spent.
+    /// spent. `other` is today's work in no pull request and not in those lists, such as a review or a question.
     struct Project: Identifiable {
         var name: String, repo: String?, done: [OverviewTask], open: [OverviewTask], spent: OverviewSpent
+        var other: [OverviewTask] = []
         var id: String { repo ?? name }
     }
 
@@ -181,22 +204,25 @@ struct OverviewCosts {
                 task.doneAt == nil && (task.pr != nil || (task.state == .open && task.uncommitted != nil))
             }
             let spent = tasks.reduce(OverviewSpent()) { $0 + $1.spent(\.today) }
+            let listed = Set((done + open).map(\.id))
+            let other = tasks.filter { $0.pr == nil && !listed.contains($0.id) && $0.spent(\.today).words != nil }
             guard !done.isEmpty || !open.isEmpty || spent.words != nil else { return nil }
             return Project(
                 name: tasks[0].project, repo: tasks[0].repo,
                 done: done.sorted { ($0.doneAt ?? since) > ($1.doneAt ?? since) },
                 open: open.sorted { ($0.state == .ready ? 0 : 1, $0.title) < ($1.state == .ready ? 0 : 1, $1.title) },
-                spent: spent)
+                spent: spent, other: other)
         }
-        .sorted { ($1.done.count, $1.spent.dollars, $0.name) < ($0.done.count, $0.spent.dollars, $1.name) }
+        .sorted { ($1.done.count, $1.spent.price, $0.name) < ($0.done.count, $0.spent.price, $1.name) }
     }
 
     /// The week's work paid for one way, each piece with that part of its cost only, the dearest first.
     struct Group: Identifiable {
         struct Row: Identifiable {
-            var task: OverviewTask, amount: Double
+            var task: OverviewTask, amount: OverviewAmount
             var id: String { task.id }
         }
+        /// `total` is dollars, or for a plan its share.
         var pay: OverviewPay, rows: [Row], total: Double
         var id: OverviewPay { pay }
         /// The agents that did it, by id.
@@ -209,19 +235,26 @@ struct OverviewCosts {
         return pays.compactMap { pay -> Group? in
             let rows = tasks.compactMap { task -> Group.Row? in
                 var part = task
-                part.chats = task.chats.filter { $0.pay == pay && $0.week > 0 }.sorted { $0.week > $1.week }
-                return part.chats.isEmpty ? nil : Group.Row(task: part, amount: part.chats.reduce(0) { $0 + $1.week })
+                part.chats = task.chats.filter { $0.pay == pay && $0.week.price > 0 }.sorted {
+                    $0.week.price > $1.week.price
+                }
+                guard !part.chats.isEmpty else { return nil }
+                let amount = part.chats.reduce(into: OverviewAmount()) {
+                    ($0.price, $0.share) = ($0.price + $1.week.price, $0.share + $1.week.share)
+                }
+                return Group.Row(task: part, amount: amount)
             }
             guard !rows.isEmpty else { return nil }
             return Group(
-                pay: pay, rows: rows.sorted { ($0.amount, $0.id) > ($1.amount, $1.id) },
-                total: rows.reduce(0) { $0 + $1.amount })
+                pay: pay, rows: rows.sorted { ($0.amount.price, $0.id) > ($1.amount.price, $1.id) },
+                total: rows.reduce(0) { $0 + (pay.isPlan ? $1.amount.share : $1.amount.price) })
         }
         .sorted { ($0.pay.rank, $1.total, "\($0.pay)") < ($1.pay.rank, $0.total, "\($1.pay)") }
     }
 }
 
 extension OverviewPay {
+    fileprivate var isPlan: Bool { if case .plan = self { true } else { false } }
     fileprivate var rank: Int {
         switch self {
         case .api: 0
