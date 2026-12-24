@@ -104,7 +104,9 @@ extension ChatModel {
             "copilot": (
                 "/", [("compact", compact), ("init", String(localized: "Write instructions for this project"))]
             ),
+            "droid": (nil, [("compact", compact)]),
             "grok": ("/", [("compact", compact)]),
+            "kilo": (nil, [("compact", compact)]),
             "opencode": (nil, [("compact", compact), ("init", agents)]),
             "pi": ("/skill:", [("compact", compact)]),
             "qwen": ("/", [("compress", compact), ("init", String(localized: "Write a QWEN.md for this project"))])

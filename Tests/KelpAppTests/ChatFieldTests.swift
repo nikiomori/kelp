@@ -41,7 +41,8 @@ func commandsThatStartWithTheWordComeFirst(query: String, found: [String]) {
     arguments: [
         ("codex", ["/compact", "/init", "$tidy"]), ("copilot", ["/compact", "/init", "/tidy"]),
         ("grok", ["/compact", "/tidy"]), ("opencode", ["/compact", "/init"]), ("pi", ["/compact", "/skill:tidy"]),
-        ("qwen", ["/compress", "/init"]), ("droid", [])
+        ("qwen", ["/compress", "/init"]), ("kilo", ["/compact"]),
+        ("droid", ["/compact"]), ("cursor", [])
     ] as [(String, [String])])
 @MainActor func eachAgentOffersItsOwnCommands(agent: String, offered: [String]) {
     let readers = ["codex", "copilot", "grok", "opencode", "pi"]
