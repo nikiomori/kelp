@@ -15,12 +15,12 @@ extension PlaceSidebar {
         addMoves(to: menu, [id])
         place.addRule(to: menu, for: page.address)
         if place.tabs.split(id) != nil {
-            menu.add(String(localized: "Close Split View")) { place.tabs.unsplit(id) }
+            place.addSplit(to: menu, id)
         } else if let front = place.tabs.front, front != id {
             menu.add(String(localized: "Open in Split View")) { place.split(front, with: id) }
         }
         menu.addItem(.separator())
-        if !page.tile { menu.add(String(localized: "Rename Tab")) { [weak self] in self?.rename(tab: id) } }
+        if row(id)?.bare == false { menu.add(String(localized: "Rename Tab")) { [weak self] in self?.rename(tab: id) } }
         let isBlank = page.address.hasPrefix(PlaceTabs.blank)
         menu.add(String(localized: "Reload Tab")) { place.live[id]?.reloadPage() }.isEnabled =
             place.live[id] != nil && !isBlank

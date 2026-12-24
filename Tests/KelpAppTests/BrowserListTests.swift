@@ -94,7 +94,7 @@ func twoSideBySideMoveAsOne(id: String, to spot: PlaceTabs.Spot, want: String) {
 ])
 func aSplitIsOneThingInTheList(id: String, other: String, right: Bool, want: String) {
     var tabs = list()
-    let made = tabs.split(id, with: other, right: right)
+    let made = tabs.split(id, with: other, at: right ? .right : .left)
     var got = words(tabs)
     for new in made.values { got = got.replacingOccurrences(of: new, with: "…") }
     #expect(got == want)
@@ -360,9 +360,13 @@ func aTabDroppedOnThePageIsBesideTheOneThere(
     #expect(place.side.lift == nil && place.tabs["y"]?.tile == true)
 }
 
-/// On a half of two, a dropped tab takes the place of the one there. A page opened beside another one never does.
-@MainActor @Test(arguments: [(0.9, ["x", "z"]), (0.1, ["z", "y"])])
-func aTabDroppedOnAHalfTakesItsPlace(across: Double, want: [String]) async throws {
+/// In the middle of one of two pages a dropped tab takes its place, and at an edge it stands beside it. A page opened
+/// beside another one never takes a place.
+@MainActor
+@Test(arguments: [
+    (0.75, ["x", "z"]), (0.25, ["z", "y"]), (0.98, ["x", "y", "z"]), (0.02, ["z", "x", "y"]), (0.55, ["x", "z", "y"])
+])
+func aTabDroppedOnTwoPages(across: Double, want: [String]) async throws {
     var tabs = list()
     tabs.split("x", with: "y")
     let (main, place) = try await browser(tabs)
@@ -372,10 +376,10 @@ func aTabDroppedOnAHalfTakesItsPlace(across: Double, want: [String]) async throw
     try mouse.move(to: end)
     try mouse.letGo(at: end)
     #expect(place.tabs.unit("z") == want)
-    let right = want[1]
+    let right = want[want.count - 1]
     let new = place.tabs.open("about:blank#new", from: right, inFront: false)
     place.split(right, with: new)
-    #expect(place.tabs.unit(right) == [right, new])   // the link's own page stays, whichever half it was
+    #expect(place.tabs.unit(right) == want + [new])   // the link's own page stays, and those with it
 }
 
 /// An empty tab beside another one can't be kept, so the two go nowhere they would come apart.

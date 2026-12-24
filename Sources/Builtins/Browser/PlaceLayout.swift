@@ -80,13 +80,14 @@ struct PlaceLayout {
         let unit = tabs.unit(id)
         guard unit.count > 1 else { return frames[.tab(id)] = place }
         frames[.pair(id)] = place
-        for (tab, half) in zip(unit, Self.halves(of: place)) { frames[.tab(tab)] = half }
+        for (tab, half) in zip(unit, Self.parts(unit.count, of: place)) { frames[.tab(tab)] = half }
     }
-    /// Two tabs side by side on their plate, the same distance from its edges and from each other.
-    static func halves(of place: NSRect) -> [NSRect] {
-        let gap = Metrics.iconGap, inside = place.insetBy(dx: gap, dy: gap), wide = (inside.width - gap) / 2
-        return [0, wide + gap].map {
-            NSRect(x: inside.minX + $0, y: inside.minY, width: wide, height: inside.height)
+    /// Tabs shown together on their plate, the same distance from its edges and from each other.
+    static func parts(_ count: Int, of place: NSRect) -> [NSRect] {
+        let gap = Metrics.iconGap, inside = place.insetBy(dx: gap, dy: gap)
+        let wide = (inside.width - gap * CGFloat(count - 1)) / CGFloat(count)
+        return (0..<count).map {
+            NSRect(x: inside.minX + CGFloat($0) * (wide + gap), y: inside.minY, width: wide, height: inside.height)
         }
     }
 

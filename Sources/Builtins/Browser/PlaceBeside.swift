@@ -19,9 +19,9 @@ final class PlaceBeside {
     init(_ place: BrowserPlace) {
         self.place = place
         card = place.app.workbench.placeCard()
-        grip.onDrag = { [weak self] x in
+        grip.onDrag = { [weak self] at in
             guard let self else { return }
-            self.place.all.besideWidth = Double(max(room.maxX - x, Self.narrowest))
+            self.place.all.besideWidth = Double(max(room.maxX - at.x, Self.narrowest))
         }
         track(owner: self) { [weak self] in
             Values(self?.wanted, self?.panel?.content.uri)
@@ -191,10 +191,9 @@ extension BrowserPlace {
         go(home)
     }
 
-    /// Puts one of two pages side by side back among the tabs. An empty one just goes.
+    /// Puts one of the pages shown together back among the tabs. An empty one just goes.
     func closeHalf(_ tab: BrowserTab) {
-        guard let id = id(of: tab), let split = tabs.split(id) else { return }
-        let other = split.left == id ? split.right : split.left
+        guard let id = id(of: tab), let other = tabs.unit(id).first(where: { $0 != id }) else { return }
         tabs.unsplit(id)
         tabs.front = other
         if tabs[id]?.address == PlaceTabs.blank { close(id) }

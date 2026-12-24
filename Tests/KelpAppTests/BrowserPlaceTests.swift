@@ -328,10 +328,11 @@ func aChatThatAsksIsAnsweredOverThePage(onCard: Bool) throws {
     var tabs = strip()
     tabs.split("c", with: "f")
     #expect(order(tabs) == "a* b* dg eg c f")
-    tabs.share("f", 0.05)
-    #expect(tabs.split("c")?.share == 0.2)   // neither side is squeezed away
+    tabs.resize("f", .column(0), to: 0.05)
+    #expect(tabs.split("c") == .init(left: "c", right: "f", share: 0.2))   // neither side is squeezed away
+    tabs.unsplit("c")
     let new = tabs.open("https://new.example")
-    tabs.split("f", with: new, right: false)   // leaves c alone
+    tabs.split("f", with: new, at: .left)
     #expect(tabs.split("c") == nil && tabs.split("f") == .init(left: new, right: "f"))
     tabs.front = new
     tabs.close(new)
@@ -472,7 +473,7 @@ func whatIsTypedIsAnAddressOrASearch(typed: String, address: String?) {
     let page = try #require(place.glance?.page)
     place.glance(goes: .split)
     #expect(place.glance == nil && place.front === page && place.pages.pages.count == 2)
-    #expect(place.tabs.split(first)?.right == place.tabs.front)
+    #expect(place.tabs.split(first)?.all.last == place.tabs.front)
 
     place.look(at: "about:blank#other")
     place.tabs.front = first
@@ -590,7 +591,7 @@ func aPagesNameLeavesOutItsSites(title: String, site: String?, name: String?) {
     place.open("about:blank#2", as: .look, from: page)
     #expect(place.glance != nil && place.tabs.pages.count == 2)
     place.open("about:blank#3", as: .split, from: page)
-    #expect(place.tabs.split(first)?.right == place.tabs.front && place.pages.pages.count == 2)
+    #expect(place.tabs.split(first)?.all.last == place.tabs.front && place.pages.pages.count == 2)
     main.window?.orderOut(nil)
 }
 

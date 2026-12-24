@@ -22,7 +22,7 @@ final class PlaceBar {
     }()
     /// Only on an extension's page in a store.
     let get = TextButton(String(localized: "Add to Kelp"), symbol: "puzzlepiece.extension") {}
-    /// Only on two pages side by side: puts this one back among the tabs.
+    /// Only on pages shown together: puts this one back among the tabs.
     let close = IconButton(.symbol("xmark"), tip: String(localized: "Close Split View"), target: nil, action: nil)
     /// Says that the page is a private one.
     let seal = NSImageView(image: .symbol(PlaceSpaces.privateIcon))
@@ -37,7 +37,7 @@ final class PlaceBar {
             add.setAccessibilityLabel(String(localized: "Add"))
         }
     }
-    /// Set on the one of two pages side by side that isn't in front, as a pane without focus has its tabs.
+    /// Set on those of the pages shown together that aren't in front, as a pane without focus has its tabs.
     var isDimmed = false { didSet { row?.alphaValue = isDimmed ? Metrics.tabDim : 1 } }
     private lazy var width = lead.widthAnchor.constraint(equalToConstant: 0)
 

@@ -51,7 +51,7 @@ final class PlaceSidebar: NSView {
         newTab.onClick = { [weak self] in self?.place.newTab() }
         newTab.showNew()
         newTab.items = { [weak self] in self?.newTabMenu() }
-        grip.onDrag = { [weak self] x in self?.place.all.sideWidth = Double(x) }
+        grip.onDrag = { [weak self] at in self?.place.all.sideWidth = Double(at.x) }
         rim.onEnter = { [weak self] in self?.peek(true) }
         rim.onLeave = { [weak self] in self?.peek(false) }
         spaces.onPick = { [weak self] in self?.place.all.current = $0 }

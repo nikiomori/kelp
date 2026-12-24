@@ -73,10 +73,6 @@ struct PlaceTabs: Codable, Equatable {
     }
     /// The tabs and the folders closed last, newest last, for Reopen Closed Tab.
     var closed: [Page] = [], closedFolders: [ClosedFolder]?
-    /// Two tabs shown side by side, and how much of the width the left one takes.
-    struct Split: Codable, Hashable {
-        var left: String, right: String, share = 0.5
-    }
     var splits: [Split]?
     static let blank = "about:blank", mostClosed = 50
 
@@ -191,7 +187,7 @@ struct PlaceTabs: Codable, Equatable {
         front = row[(now + by + row.count) % row.count].id
     }
 
-    /// The tabs that were opened, the one in front first and then from the one seen last. Of two side by side, one.
+    /// The tabs that were opened, the one in front first and then from the one seen last. Of those shown together, one.
     var recent: [Page] {
         let seen = pages.filter { $0.id == front || $0.seen != nil }
             .sorted { $0.id == front || $1.id != front && ($0.seen ?? .distantPast) > ($1.seen ?? .distantPast) }

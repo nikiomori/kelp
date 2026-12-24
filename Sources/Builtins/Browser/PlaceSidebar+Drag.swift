@@ -1,5 +1,5 @@
 // A tab or a folder dragged on the browser's side. A copy of its row goes with the pointer, over the page too, and its
-// place in the list stays open where it would stand. Over the page, the half it would take is lit.
+// place in the list stays open where it would stand. Over the page, the part it would take is lit.
 import AppKit
 import DesignKit
 import KelpKit
@@ -16,7 +16,7 @@ extension PlaceSidebar {
         let card: FloatingCard, parts: [NSView]
         /// Where it would go in the list, or nil: it stays where it is.
         var spot: PlaceTabs.Spot?
-        /// The tab whose page it is over.
+        /// The tab whose page it is over, or that of one beside it.
         var over: String?
     }
 
@@ -32,11 +32,11 @@ extension PlaceSidebar {
             update()   // its place opens
         }
         guard let grip = lift?.grip else { return }
-        let right = half(under: event), was = lift?.spot
-        if right != nil { lift?.spot = nil }   // over the page, the list is as it was
-        if ended { return drop(id, right) }
-        place.pages.light(right)
-        if right == nil {
+        let drop = drop(under: event), was = lift?.spot
+        if drop != nil { lift?.spot = nil }   // over the page, the list is as it was
+        if ended { return self.drop(id, drop) }
+        place.pages.light(drop)
+        if drop == nil {
             list.autoscroll(with: event)
             let layout = places, high = layout.place(of: id)?.height ?? 0
             let spot = layout.spot(at: NSPoint(x: at.x, y: at.y - min(grip.y, high) + high / 2))
@@ -89,7 +89,7 @@ extension PlaceSidebar {
             origin: convert(NSPoint(x: at.x - grip.x, y: at.y - grip.y), from: list), size: place.size)
         let whole = NSRect(origin: .zero, size: place.size)
         let rows = lift.parts.filter { !($0 is CountCapsule) }
-        let frames = rows.count > 1 ? [whole] + PlaceLayout.halves(of: whole) : [whole]
+        let frames = rows.count > 1 ? [whole] + PlaceLayout.parts(rows.count - 1, of: whole) : [whole]
         for (part, frame) in zip(rows, frames) { part.frame = frame }
         if let count = lift.parts.last as? CountCapsule {
             let size = count.fittingSize
@@ -99,7 +99,7 @@ extension PlaceSidebar {
         }
     }
 
-    private func drop(_ id: String, _ right: Bool?) {
+    private func drop(_ id: String, _ drop: PlacePane.Drop?) {
         guard let gone = lift else { return }
         var tabs = listed
         // The row goes to its place from where it was let go.
@@ -108,9 +108,8 @@ extension PlaceSidebar {
             row.frame = list.convert(part.convert(part.bounds, to: self), from: self)
         }
         endDrag()
-        if let right, let over = gone.over {
-            // On a half of two, it takes the place of the one there.
-            place.split(tabs.split(over).map { right ? $0.left : $0.right } ?? over, with: id, right: right)
+        if let drop, let over = gone.over {
+            place.drop(id, drop, on: tabs.unit(over)[drop.page])
         } else {
             if gone.others.isEmpty, tabs[id] != nil, tabs.front.map(tabs.unit)?.contains(id) != true { tabs.front = id }
             if tabs != place.tabs { place.tabs = tabs }
@@ -118,9 +117,9 @@ extension PlaceSidebar {
         update()
     }
 
-    /// Whether what is dragged would take the page's right half, or its left; nil when it isn't over the page. What it
-    /// would stand beside comes in front there: the page before, or the one seen last when the tab in front is dragged.
-    private func half(under event: NSEvent) -> Bool? {
+    /// Where on the page what is dragged would go; nil when it isn't over the page. What it would stand beside comes in
+    /// front there: the page before, or the one seen last when the tab in front is dragged.
+    private func drop(under event: NSEvent) -> PlacePane.Drop? {
         let at = place.pages.convert(event.locationInWindow, from: nil)
         guard let lift, let tab = place.tabs[lift.id], !peeking, place.tabs.unit(tab.id).count == 1,
             lift.others.isEmpty,
@@ -130,6 +129,6 @@ extension PlaceSidebar {
         guard let other, place.tabs[other] != nil else { return nil }
         self.lift?.over = other
         if place.tabs.front != other { place.tabs.front = other }
-        return place.pages.isRight(at.x)
+        return place.pages.drop(at: at)
     }
 }

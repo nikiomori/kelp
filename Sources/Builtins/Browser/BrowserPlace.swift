@@ -22,7 +22,7 @@ final class BrowserPlace: WindowPlace {
     private var restored = false
     /// The pages that are loaded, by tab id, and what opens those that sleep.
     var live: [String: BrowserTab] = [:]
-    /// The tabs picked in the list to act on together, by id (of two side by side, the left one's). None, or several.
+    /// The tabs picked in the list to act on together, by id (of those shown together, the first's). None, or several.
     var picked: Set<String> = []
     @ObservationIgnored var privateStore: WKWebsiteDataStore?
     @ObservationIgnored var asleep: [String: @MainActor () -> TabContent] = [:]
@@ -46,10 +46,10 @@ final class BrowserPlace: WindowPlace {
 
     init(_ app: AppModel) {
         self.app = app
-        pages = PlacePane(on: [app.workbench.placeCard(), app.workbench.placeCard()])
+        pages = PlacePane { app.workbench.placeCard() }
         app.part { Opened() }.place = self
         pages.onPick = { [weak self] tab in self?.id(of: tab).map { self?.tabs.front = $0 } }
-        pages.onShare = { [weak self] share in self?.tabs.front.map { self?.tabs.share($0, share) } }
+        pages.onResize = { [weak self] edge, to in self?.tabs.front.map { self?.tabs.resize($0, edge, to: to) } }
         track(owner: self) {
             app.uiState.loaded
         } changed: { [weak self] in
@@ -131,9 +131,9 @@ final class BrowserPlace: WindowPlace {
     private func showFront() {
         guard let page = tabs[tabs.front] else { return }
         let tab = live[page.id] ?? made(page), split = tabs.split(page.id)
-        let both = split.map { [tabs[$0.left], tabs[$0.right]].compactMap { $0 } } ?? [page]
-        pages.show(both.map { live[$0.id] ?? made($0) }, front: tab, share: split?.share ?? 0.5)
-        for page in pages.pages { page.placeBar.close.isHidden = both.count < 2 }
+        let all = split?.all.compactMap { tabs[$0] } ?? [page]
+        pages.show(all.map { live[$0.id] ?? made($0) }, in: split, front: tab)
+        for page in pages.pages { page.placeBar.close.isHidden = all.count < 2 }
         side.needsLayout = true
         guard tab !== shown else { return }
         closeSuggestions()
@@ -207,19 +207,6 @@ final class BrowserPlace: WindowPlace {
         let id = tabs.open(page.uri, from: front, inFront: false)
         live[id] = page
         if beside { split(front, with: id) } else { tabs.front = id }
-    }
-
-    /// Shows a tab beside another, at its right or its left, in front. A tab made for a kept one's page takes the page
-    /// as it is, and the chat that has it.
-    func split(_ id: String, with other: String, right: Bool = true) {
-        var tabs = tabs
-        let made = tabs.split(id, with: other, right: right)
-        for (old, new) in made {
-            (live[new], live[old], asleep[new], asleep[old]) = (live[old], nil, asleep[old], nil)
-            AgentPages.of(app).move(tab: old, to: new)
-        }
-        tabs.front = made[other] ?? other
-        self.tabs = tabs
     }
 
     /// Closes the tabs left unused. One whose page is loaded stays: it plays, or holds something typed.

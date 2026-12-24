@@ -333,7 +333,10 @@ func newTabOpensOneWithAnyKey(keys: NSEvent.ModifierFlags) throws {
     #expect(titles("y").first == "Pin Tabs" && titles("y").last == "Close 2 Tabs")
     #expect(titles("z").first == "Pin Tab")   // one beside them has its own
     place.pick("p", range: false)
-    #expect(!titles("y").contains("Open in Split View"))
+    #expect(titles("y").contains("Open in Split View"))
+    for id in ["v", "w"] { place.pick(id, range: false) }
+    #expect(!titles("y").contains("Open in Split View"))   // four are the most
+    for id in ["v", "w"] { place.pick(id, range: false) }
     place.togglePin("y")
     #expect(words(place.tabs) == "t* p [g d e] q x y | v w z")   // what is pinned stays in its place
     #expect(titles("y").first == "Unpin Tabs")

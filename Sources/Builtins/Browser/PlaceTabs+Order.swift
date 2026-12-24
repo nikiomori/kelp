@@ -9,12 +9,9 @@ extension PlaceTabs {
         static let last = Int.max
     }
 
-    func split(_ id: String?) -> Split? { splits?.first { $0.left == id || $0.right == id } }
-    /// A tab with the one shown beside it, the left one first.
-    func unit(_ id: String) -> [String] { split(id).map { [$0.left, $0.right] } ?? [id] }
-    /// The tabs with a place of their own: of two side by side, the left one.
+    /// The tabs with a place of their own: of those shown together, the first.
     func leads(where holds: (Page) -> Bool) -> [Page] {
-        let behind = Set(splits?.map(\.right) ?? [])
+        let behind = Set((splits ?? []).flatMap { $0.all.dropFirst() })
         return pages.filter { !behind.contains($0.id) && holds($0) }
     }
     /// What stands between the tiles and the line, from the top: the folders and the pinned tabs, by id.
@@ -111,82 +108,19 @@ extension PlaceTabs {
         tidy()
     }
 
-    // MARK: side by side
-
-    /// Shows `other` beside `id`, at its right or its left, where `id` stands. Each leaves the split it was in. A tab
-    /// that stays keeps its place when the other doesn't, and so does a pull request's: its page goes on in a tab of
-    /// its own among the loose ones. Returns those new tabs, by the ids of the ones they came from.
-    @discardableResult
-    mutating func split(_ id: String, with other: String, right: Bool = true) -> [String: String] {
-        guard id != other, let one = self[id], let two = self[other] else { return [:] }
-        for tab in [id, other] { unsplit(tab) }
-        var made: [String: String] = [:]
-        // A live folder takes only its own, so a link opened from one of them doesn't bring others in.
-        if one.stays != two.stays || [one, two].contains(where: { group($0.group)?.live != nil }) {
-            for page in [one, two] {
-                if page.stays { made[page.id] = goOn(page) } else if page.group != nil { move(page.id, to: .loose(0)) }
-            }
-        }
-        let first = made[id] ?? id, second = made[other] ?? other
-        // Where the one that was loose stands, or `id`.
-        let (stays, comes) = made[id] != nil && made[other] == nil ? (second, first) : (first, second)
-        guard let place = self[stays], var page = index(comes).map({ pages.remove(at: $0) }),
-            let at = index(stays)
-        else { return made }
-        (page.tile, page.group, page.project) = (place.tile, place.group, nil)
-        page.pinnedAt = place.stays ? page.pinnedAt ?? page.address : nil
-        pages.insert(page, at: at + 1)
-        let pair = right ? Split(left: first, right: second) : Split(left: second, right: first)
-        order = shelf.filter { $0 != comes }.map { $0 == stays ? pair.left : $0 }
-        splits = (splits ?? []) + [pair]
-        tidy()
-        return made
-    }
-    /// Makes a loose tab of a kept one's page, which is back where it was pinned. Returns the new tab.
-    private mutating func goOn(_ page: Page) -> String {
-        var next = Page(id: UUID().uuidString, address: page.address, title: page.title, name: page.name)
-        (next.beside, next.seen) = (page.beside, page.seen)
-        pages.insert(next, at: pages.firstIndex(where: \.loose) ?? pages.count)
-        if front == page.id { front = next.id }
-        if let at = index(page.id) {
-            pages[at].goHome()
-            pages[at].beside = nil
-        }
-        return next.id
-    }
-
-    mutating func unsplit(_ id: String) {
-        guard let split = split(id) else { return }
-        // Each has a place of its own again, the right one under the left.
-        if let at = shelf.firstIndex(of: split.left) {
-            splits?.removeAll { $0 == split }
-            place([split.left, split.right], at: at)
-        } else {
-            splits?.removeAll { $0 == split }
-        }
-    }
-    mutating func share(_ id: String, _ share: Double) {
-        guard let at = splits?.firstIndex(where: { $0.left == id || $0.right == id }) else { return }
-        splits?[at].share = min(max(share, 0.2), 0.8)
-    }
-
     // MARK: order
 
     /// Puts the tabs in the order they are listed in: the tiles, the folders and the pinned as `shelf` has them, the
     /// loose ones. A split whose two don't stand together goes, and a pull request's tab out of its folder is a tab
     /// like any other.
     mutating func tidy() {
-        splits = splits.map { splits in
-            splits.filter { split in
-                guard let left = self[split.left], let right = self[split.right] else { return false }
-                return left.tile == right.tile && left.group == right.group && left.loose == right.loose
-            }
-        }
+        tidySplits()
         pages = pages.map(settled)
         let shelf = shelf, spots = Dictionary(uniqueKeysWithValues: shelf.enumerated().map { ($1, $0) })
         let places = Dictionary(pages.enumerated().map { ($1.id, $0) }) { first, _ in first }
         func key(_ page: Page) -> [Int] {
-            let lead = unit(page.id)[0], place = places[lead] ?? 0, behind = lead == page.id ? 0 : 1
+            let unit = unit(page.id), lead = unit[0], place = places[lead] ?? 0
+            let behind = unit.firstIndex(of: page.id) ?? 0
             if page.tile { return [0, 0, place, behind] }
             return page.loose ? [2, 0, place, behind] : [1, spots[page.group ?? lead] ?? 0, place, behind]
         }

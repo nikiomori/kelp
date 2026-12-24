@@ -61,7 +61,7 @@ extension PlaceTabs {
         let ids = inside.map(\.id)
         for index in inside.indices { inside[index].out = nil }
         let gone = ClosedFolder(
-            folder: folder, at: at, pages: inside, splits: splits?.filter { ids.contains($0.left) } ?? [], left: .now)
+            folder: folder, at: at, pages: inside, splits: splits?.filter { ids.contains($0.lead) } ?? [], left: .now)
         if let front, ids.contains(front) { self.front = seenLast(but: ids) }
         pages.removeAll { $0.group == id }
         groups.removeAll { $0.id == id }
@@ -142,10 +142,7 @@ extension PlaceTabs {
         pages.append(page)
         let kept = page.tile ? Spot.tile(at) : page.group.map { .folder($0, at) } ?? .shelf(at)
         move(id, to: page.loose ? .loose(at) : kept)
-        if let half, [half.left, half.right].allSatisfy({ self[$0] != nil && split($0) == nil }) {
-            splits = (splits ?? []) + [half]   // `tidy` takes it away if the two are no longer alike
-            tidy()
-        }
+        if let half { rejoin(id, half) }
     }
 
     /// Closes the tabs not looked at since `date`, but for the one in front, those pinned, in a folder or side by side,

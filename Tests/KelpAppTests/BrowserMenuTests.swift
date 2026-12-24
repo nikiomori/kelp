@@ -77,7 +77,7 @@ extension NSMenu {
     #expect(place.glance?.page.uri == link)
     place.closeGlance()
     try menu().choose(ways[2])
-    #expect(place.pages.pages.count == 2 && place.tabs.split(first)?.left == first)
+    #expect(place.pages.pages.count == 2 && place.tabs.split(first)?.lead == first)
 
     let home = place.all.current
     place.all.add("Work")

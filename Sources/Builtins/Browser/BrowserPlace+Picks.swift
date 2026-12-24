@@ -70,8 +70,8 @@ extension PlaceSidebar {
                 .isEnabled = ids.contains { place.tabs[$0]?.tile == false && canPin($0) }
         }
         addMoves(to: menu, ids)
-        if ids.count == 2, all.count == 2, let front = place.tabs.front, let other = ids.first(where: { $0 != front }) {
-            menu.add(String(localized: "Open in Split View")) { place.split(front, with: other) }
+        if ids.count == all.count, all.count <= PlaceTabs.Split.most, let first = all.first {
+            menu.add(String(localized: "Open in Split View")) { place.split(first, with: Array(all.dropFirst())) }
         }
         let addresses = pages.map(\.address).filter { !$0.hasPrefix(PlaceTabs.blank) }
         menu.add(String(localized: "Copy Addresses")) {

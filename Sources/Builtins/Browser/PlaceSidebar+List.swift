@@ -19,14 +19,14 @@ extension PlaceSidebar {
         }
         for group in groups { show(group, on: names[group.id] ?? made(folder: group.id)) }
         let splits = listed.splits ?? []
-        for (id, pair) in pairs where !splits.contains(where: { $0.left == id }) {
+        for (id, pair) in pairs where !splits.contains(where: { $0.lead == id }) {
             pair.removeFromSuperview()
             pairs[id] = nil
         }
         for split in splits {
-            let pair = pairs[split.left] ?? pairPlate()
-            pairs[split.left] = pair
-            let lit = [split.left, split.right].contains(place.tabs.front) || place.picked.contains(split.left)
+            let pair = pairs[split.lead] ?? pairPlate()
+            pairs[split.lead] = pair
+            let lit = place.tabs.front.map(split.all.contains) == true || place.picked.contains(split.lead)
             pair.fill = lit ? .fillHover : .fillRest
             if pair.superview == nil { list.addSubview(pair, positioned: .below, relativeTo: nil) }
         }

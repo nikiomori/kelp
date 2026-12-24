@@ -107,8 +107,10 @@ final class PlaceTab: PlaceRow {
     var onPress: ((NSEvent.ModifierFlags) -> Void)?
     private var picks = false
     var onSound: () -> Void = {}, onBack: () -> Void = {}
-    /// Whether it stands on a plate with the tab shown beside it, and is rounded to fit.
+    /// Whether it stands on a plate with the tabs shown beside it, and is rounded to fit.
     var paired = false { didSet { layer?.cornerRadius = paired ? Metrics.radiusSM : Metrics.radiusMD } }
+    /// Too narrow for its name, one of three or four on a plate shows only its icon, as a tile does.
+    var bare: Bool { tile || paired && bounds.width < Metrics.iconSlot * 5 }
     private let icon = NSImageView(), label = LitLabel(labelWithString: "")
     /// The logo of the agent that has its page.
     let agent = NSImageView()
@@ -167,9 +169,9 @@ final class PlaceTab: PlaceRow {
         if naming == nil { label.stringValue = name }
         label.font = .ui(TextSize.row)
         label.ink = selected || picked ? .labelColor : .secondaryLabelColor
-        label.isHidden = tile
+        label.isHidden = bare
         restFill = selected ? .fillSelected : picked && !paired ? .fillHover : tile && !paired ? .fillRest : nil
-        speaker.isHidden = sound == nil || tile
+        speaker.isHidden = sound == nil || bare
         speaker.image = sound?.icon
         speaker.toolTip = sound?.action
         let address = page.address == PlaceTabs.blank ? nil : page.address
@@ -198,17 +200,19 @@ final class PlaceTab: PlaceRow {
 
     override func layout() {
         super.layout()
-        let slot = Metrics.iconSlot, inset = Metrics.gapWide, middle = (bounds.height - slot) / 2
-        icon.frame = NSRect(x: tile ? (bounds.width - slot) / 2 : inset, y: middle, width: slot, height: slot)
+        let slot = Metrics.iconSlot, inset = Metrics.gapWide, middle = (bounds.height - slot) / 2, bare = bare
+        label.isHidden = bare
+        if bare { speaker.isHidden = true }
+        icon.frame = NSRect(x: bare ? (bounds.width - slot) / 2 : inset, y: middle, width: slot, height: slot)
         spinner.frame = icon.frame
         var end = layClose()
-        if tile { close.isHidden = true }
-        back.isHidden = !away || tile || paired || !hovering
+        if bare { close.isHidden = true }
+        back.isHidden = !away || bare || paired || !hovering
         for button in [back, speaker] where !button.isHidden {
             button.frame = NSRect(x: end - slot, y: middle, width: slot, height: slot)
             end -= slot + Metrics.iconGap
         }
-        if tile {
+        if bare {
             let small = Metrics.iconSmall
             agent.frame = NSRect(
                 x: icon.frame.maxX - small / 2, y: icon.frame.maxY - small / 2, width: small, height: small)
