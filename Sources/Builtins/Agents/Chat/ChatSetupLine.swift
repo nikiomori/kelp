@@ -71,6 +71,7 @@ struct ChatSetupLine: View {
                 wanted: opens ? model.menu?.rawValue : nil, taken: { model.menu = nil }
             )
             .disabled(model.tuning || busy)
+            .opacity(busy ? InkShade.faint.rawValue : 1)
             .help(busy ? String(localized: "\(what): it can change when the agent is done") : what)
         } else {
             ChoiceMenu.words(title, second).accessibilityElement(children: .combine)
