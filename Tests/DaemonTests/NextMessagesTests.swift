@@ -103,3 +103,27 @@ private func chat() async throws -> Chat {
     _ = try await c.call("session.hook", .obj(["id": .string(id), "event": "working"]))
     #expect(try await waitFor { try await f.row()?.questions == nil })
 }
+
+/// What waited when a turn was stopped waits for the user from then on: the next turn's end sends only what was added
+/// after. Taken out to be sent, it leaves the others held.
+@Test func aStopHoldsWhatWaits() async throws {
+    let f = try await chat()
+    defer { f.w.d.stop() }
+    let ls = try #require(f.w.d.sessions.existing(f.id))
+    try await f.say("working")
+    for words in ["one", "two"] { _ = try await f.w.c.call(SessionNext(id: f.id, add: words)) }
+    ls.state.withLock { $0.detector.override(.idle) }
+    #expect(try await f.tickKeeps())
+    #expect(try await waitFor(10) { try await f.row()?.nextHeld == 2 })
+    try await f.say("working")
+    _ = try await f.w.c.call(SessionNext(id: f.id, add: "three"))
+    try await f.say("done")
+    #expect(try await waitFor(10) { try await f.screen().contains("three") })
+    #expect(try await waitFor(10) { try await f.row()?.next == ["one", "two"] })
+    #expect(try await f.w.c.call(SessionNext(id: f.id, take: "one")))
+    let left = try await f.row()
+    #expect(left?.next == ["two"] && left?.nextHeld == 1)
+    #expect(try await f.w.c.call(SessionNext(id: f.id, take: "two")))
+    let none = try await f.row()
+    #expect(none?.next == nil && none?.nextHeld == nil)
+}
