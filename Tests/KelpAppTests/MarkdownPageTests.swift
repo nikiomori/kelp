@@ -1,7 +1,9 @@
 import AppKit
+import Core
 import Foundation
 import TestSupport
 import Testing
+import WorkbenchKit
 
 @testable import BuiltinFiles
 @testable import DesignKit
@@ -35,6 +37,54 @@ extension OneAtATime {
         #expect(tab.web.isHidden && !tab.editor.view.isHidden)
         tab.cycleMode()
         #expect(tab.editor.showsPage)
+    }
+
+    /// The Markdown side starts at the line numbers and ends at the pane's edge, wrapped or not, with none of the page's
+    /// margins; and the status bar says where the caret is. In a window on screen, as only there a new margin tiles the
+    /// scroll view at once.
+    @Test(arguments: [false, true]) func theMarkdownHasNoneOfThePagesMargins(wraps: Bool) async throws {
+        let rig = try await AppRig(files: ["plan.md": "# Plan\n\n" + String(repeating: "Some words. ", count: 400)])
+        defer { rig.done() }
+        let tab = FileTab(uri: TabURI.file(rig.workspace.path + "/plan.md"), app: rig.app)
+        await tab.loading?.value
+        let markdown = try #require(tab.markdown), editor = markdown.editor, tv = editor.textView
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1500, height: 700), styleMask: [.titled], backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = tab.view
+        window.orderFront(nil)
+        tab.view.layoutSubtreeIfNeeded()
+        editor.wrapsHere = wraps
+        editor.refreshAppearance()
+        #expect(editor.showsPage && tv.textContainerInset.width > CodeEditor.inset.width)
+        let bar = try #require(tab.view.descendant(EditorStatusBar.self))
+        #expect(bar.allSubviews(of: NSTextField.self).contains { $0.stringValue == "Line 1, Column 3" })
+        markdown.cycleMode()
+        tab.view.layoutSubtreeIfNeeded()
+        #expect(tv.textContainerInset == CodeEditor.inset)
+        let clip = try #require(tv.enclosingScrollView?.contentView)
+        #expect(clip.contentInsets.left > 0)   // the line numbers are back
+        #expect(tv.frame.maxX == clip.bounds.maxX || !wraps)
+        #expect(tv.textContainer?.widthTracksTextView == wraps)
+    }
+
+    /// A row that starts with marks (bold words, a link) stands where one without them does, with its bullet, number or
+    /// box beside it.
+    @Test func aRowCanStartWithHiddenMarks() throws {
+        func tops(_ words: String) throws -> [CGFloat] {
+            let starts = ["", "", "- ", "- ", "  - ", "1. ", "- [ ] ", "> ", "## "]
+            let text = "# Plan\n\n" + starts.map { $0 + words + " and more\n" }.joined(separator: "\n") + "\nEnd\n"
+            let view = open(text, URL(fileURLWithPath: "/tmp/rows.md")).editor.textView
+            view.layoutManager?.ensureLayout(for: try #require(view.textContainer))
+            return view.page.map.rows.map { view.lineRect(at: $0.text.location).minY }
+        }
+        let plain = try tops("Words")
+        #expect(Set(plain).count == plain.count)
+        for words in ["**Words**", "[Words](https://a.b)", "***Words***", "**[Words](https://a.b)**", "`Words`"] {
+            #expect(try tops(words) == plain, "\(words)")
+        }
     }
 
     /// Kelp's help, an agent's page and a file too long to write on this way keep the preview.

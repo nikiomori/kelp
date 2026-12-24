@@ -143,6 +143,18 @@ final class PageLayout: @unchecked Sendable {
         return next < hidden.count && hidden[next].location <= location
     }
 
+    /// The first character of a row's words that shows. The marks hidden before it (a row can start with bold words, or
+    /// a link) are laid out at the end of the line above.
+    func start(of row: PageMap.Row) -> Int {
+        var at = row.text.location
+        var next = hidden.partitionPoint { NSMaxRange($0) <= at }
+        while next < hidden.count, hidden[next].location <= at {
+            at = NSMaxRange(hidden[next])
+            next += 1
+        }
+        return at < NSMaxRange(row.text) ? at : row.text.location
+    }
+
     /// The rows in or at the edge of `range`.
     func rows(in range: NSRange) -> Range<Int> {
         let first = map.row(at: range.location)
@@ -165,7 +177,7 @@ final class PageLayout: @unchecked Sendable {
     func room(around line: NSRange) -> (over: CGFloat, under: CGFloat) {
         let index = map.row(at: line.location)
         guard index < map.rows.count else { return (0, 0) }
-        let row = map.rows[index], isFirst = line.location <= row.text.location
+        let row = map.rows[index], isFirst = line.location <= start(of: row)
         let isLast = NSMaxRange(line) >= NSMaxRange(row.text), pads = PageLook.padding(row, isOpen: isOpen(row))
         let over = look.space(index > 0 ? map.rows[index - 1] : nil, row) + pads.over
         return (isFirst ? over : 0, isLast ? pads.under : 0)
