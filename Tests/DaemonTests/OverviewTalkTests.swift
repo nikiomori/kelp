@@ -7,7 +7,8 @@ import Testing
 
 // Talking to Agents Overview: one chat that reaches every project, but only in a turn the user began.
 
-private let fake = AgentManifest(id: "fake", name: "Fake", command: "/bin/zsh", args: ["-c", "cat"])
+private let fake = AgentManifest(
+    id: "fake", name: "Fake", command: "/bin/zsh", args: ["-c", "cat"], resumeArgs: ["--resume"])
 
 private struct Rig {
     let w: World, workspace: Worktree, chat: Session, other: Session
@@ -56,6 +57,28 @@ private func rig() async throws -> Rig {
     #expect(!turn.users && turn.started == 1)
     turn.userSent()
     #expect(turn.started == 0)
+}
+
+/// Kelp's own "continue" goes on with the turn that was cut short: the user's stays the user's, with the agents it has
+/// started still counted, and a report's never becomes the user's.
+@Test(arguments: [true, false]) func aContinuedTurnIsWhoseItWas(users: Bool) {
+    var turn = TurnRights()
+    turn.userSent()
+    turn.startedAgent()
+    if !users { turn.reportSent() }
+    for _ in 0..<2 {   // cut short twice in a row
+        turn.began()
+        turn.ended()
+        #expect(!turn.users)
+        turn.continued()
+        turn.began()
+        #expect(turn.users == users && turn.started == 1)
+    }
+    turn.ended()
+    turn.began()   // something of its own woke it: nobody's
+    turn.ended()
+    turn.continued()
+    #expect(!turn.users)
 }
 
 @Test func overviewIsOneChatStartedByTheUsersFirstMessage() async throws {
@@ -178,4 +201,45 @@ private func rig() async throws -> Rig {
     #expect(try !r.live.turnRights.users)
     _ = try await r.w.c.call(SessionWrite(id: r.chat.id, base64: Data("\r".utf8).base64EncodedString()))
     #expect(try r.live.turnRights.users)
+}
+
+/// What Kelp types by itself, after an error that passes and to update an agent at rest, gives no turn of the user's to
+/// an Overview that a report woke.
+@Test func whatKelpTypesItselfIsNotTheUsersWord() async throws {
+    let r = try await rig()
+    defer { r.w.d.stop() }
+    let live = try r.live
+    #expect(try await waitFor(30) { live.state.withLock { $0.startedUp && $0.pendingPrompts.isEmpty } })
+    try r.rights { $0.reportSent() }
+    let failed: JSONValue = .obj([
+        "notification_type": "stop_failure", "message": "API Error: overloaded", "error": "overloaded"
+    ])
+    _ = try await r.w.c.call("session.hook", .obj(["id": .string(r.chat.id), "event": "working"]))
+    _ = try await r.w.c.call(
+        "session.hook", .obj(["id": .string(r.chat.id), "event": "done", "notification": failed]))
+    #expect(try await waitFor { live.snapshot.continueAt != nil })
+    live.state.withLock { $0.record.continueAt = Date() }
+    #expect(try await waitFor(15) { try await r.w.c.call(SessionRead(id: r.chat.id)).contains("continue") })
+    #expect(!live.turnRights.users && !live.turnRights.asked)
+
+    _ = try await r.w.c.call("session.hook", .obj(["id": .string(r.chat.id), "event": "working"]))
+    _ = try await r.w.c.call("session.hook", .obj(["id": .string(r.chat.id), "event": "done"]))
+    #expect(try await waitFor(15) { live.snapshot.status == .done && live.restartAgent(into: "2", quiet: 0) })
+    #expect(!live.turnRights.users && !live.turnRights.asked)
+}
+
+/// Going on by itself after Kelp went down, it may read and tell: nobody can say whose turn was cut short.
+@Test func overviewGoesOnAfterACrashWithoutTheUsersRights() async throws {
+    let r = try await rig()
+    _ = try r.w.d.settings.set(SettingKeys.resumeAfterCrash.key, .bool(true))
+    _ = try await r.w.c.call("session.hook", .obj(["id": .string(r.chat.id), "event": "working"]))
+    #expect(try await waitFor { try r.w.d.store.session(r.chat.id)?.status == .working })
+    r.w.d.stop()
+    let d = try await restarted(r.w.root)
+    defer { d.stop() }
+    let c = try client(r.w.root)
+    #expect(
+        try await waitFor(30) { try await c.call(SessionRead(id: r.chat.id)).contains(Session.goOnText) })
+    let rights = try #require(d.sessions.existing(r.chat.id)).turnRights
+    #expect(!rights.users && !rights.asked)
 }

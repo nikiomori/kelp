@@ -45,7 +45,13 @@ public struct SessionOffers: InternalMethod {
         public var name: String, about: String
         /// Not one of the agent's own: the user's, the project's or a plugin's.
         public var skill: Bool
-        public init(name: String, about: String, skill: Bool = false) {
+        /// What can follow it ("[name]"), and the other names it goes by.
+        public var hint: String?, aliases: [String]?
+        public init(
+            name: String, about: String, skill: Bool = false, hint: String? = nil, aliases: [String]? = nil
+        ) {
+            self.hint = hint
+            self.aliases = aliases
             self.name = name
             self.about = about
             self.skill = skill

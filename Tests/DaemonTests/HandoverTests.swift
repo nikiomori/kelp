@@ -47,6 +47,7 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         "lastSent", "turnPrompt", "turnSent",
         "retries",   // its `continueAt` is the record's: an update only starts the count of retries again
         "menuID", "permissionHookAt", "kelpQuestions",   // its commands' waits end with the daemon they waited on
+        "saying",   // shown again from the conversation's file once the message is over
         "tuning"   // a change of the model under way ends with the daemon that presses its keys
     ]
     #expect(

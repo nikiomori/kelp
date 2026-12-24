@@ -118,7 +118,9 @@ extension SessionOffers: Handled {
                 let about = command["description"]?.string ?? ""
                 return Command(
                     name: name, about: String(about.split(whereSeparator: \.isNewline).first ?? ""),
-                    skill: command["builtin"]?.bool != true)
+                    skill: command["builtin"]?.bool != true,
+                    hint: command["argumentHint"]?.string.flatMap { $0.isEmpty ? nil : $0 },
+                    aliases: command["aliases"]?.array?.compactMap(\.string))
             }
             return offers
         }

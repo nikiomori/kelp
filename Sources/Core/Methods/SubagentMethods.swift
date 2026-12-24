@@ -18,9 +18,12 @@ public struct SessionSubagentSteps: InternalMethod {
         public var step: SubagentStep
         /// When the subagent's transcript last changed. A long quiet means a long command, or a subagent that hangs.
         public var touched: Date
-        public init(step: SubagentStep, touched: Date) {
+        /// What it was started for, in its agent's words.
+        public var task: String?
+        public init(step: SubagentStep, touched: Date, task: String? = nil) {
             self.step = step
             self.touched = touched
+            self.task = task
         }
     }
     public typealias Result = [String: Last]

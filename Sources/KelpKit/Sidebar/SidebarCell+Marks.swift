@@ -68,10 +68,8 @@ extension SidebarCell {
     /// On a row of Chats, which lists every profile's chats, the mark of the profile the chat runs as, in its colour,
     /// so a chat on another profile's accounts is told apart. The default profile's chats have none.
     func showProfile(_ session: Session) {
-        let arrangement = app.arrangement, id = arrangement.profileId(of: session)
-        let profile =
-            owner?.holdsChats == true && arrangement.showsProfiles && id != Profile.defaultId
-            ? arrangement.profiles.first { $0.id == id } : nil
+        let runsAs = owner?.holdsChats == true ? app.arrangement.profile(of: session) : nil
+        let profile = runsAs?.isDefault == true ? nil : runsAs
         profileMark.isHidden = profile == nil
         profileMark.image = profile?.glyph
         profileMark.contentTintColor = profile?.hue.color

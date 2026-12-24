@@ -10,6 +10,7 @@ extension ConversationTurns {
         page: (SessionHook.PageTouch) -> SessionConversation.Page? = { _ in nil }
     ) -> SessionConversation.Conversation {
         var reader = Reader(), log = WorkLog(), setup = ChatSetupReader()
+        reader.commands = true
         for line in JSONL.lines(data) {
             guard let entry = JSONL.object(line) else { continue }
             reader.read(entry)
@@ -33,6 +34,7 @@ extension ConversationTurns {
                 pages: turn.role == .did ? pages(steps, page) : nil)
             made.ended = turn.role == .agent ? JSONL.date(source.ended) : nil
             made.thought = source.thought
+            made.printed = source.printed
             if source.pictures > 0 {
                 made.steps = source.at.map { [.init(tool: "", detail: "", id: $0, pictures: source.pictures)] }
             }

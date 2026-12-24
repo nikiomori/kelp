@@ -14,6 +14,8 @@ public enum Hooks {
         var here: String?
         var host: String?
         var wait: Int?
+        /// The agent goes on without waiting for this hook.
+        var aside = false
     }
 
     /// The hooks Kelp listens to. In a local session, Stop means done, and Notification means waiting (`kelp hook`
@@ -50,6 +52,9 @@ public enum Hooks {
             host: hostSubagent(
                 #""state=working:id=$(f agent_id):title=$(printf %s "$(f agent_type)"|base64|tr -d '\n')""#)),
         .init(hook: "SubagentStop", here: "subagent", host: hostSubagent(#""state=clear:id=$(f agent_id)""#)),
+        // Each few lines of an answer as they are shown, for the chat view: the agent's file has them only once the
+        // message is over, and at times once the command after it is.
+        .init(hook: "MessageDisplay", here: "saying", aside: true),
         .init(hook: "PreCompact", here: "compacting"),
         .init(hook: "SessionStart", matcher: "compact", here: "compacted")
     ]
@@ -78,6 +83,7 @@ public enum Hooks {
         for (listen, command, wait) in commands {
             var run: [String: JSONValue] = ["type": "command", "command": .string(command)]
             if let wait { run["timeout"] = .int(wait) }
+            if listen.aside { run["async"] = .bool(true) }
             var entry: [String: JSONValue] = ["hooks": .array([.object(run)])]
             if let matcher = listen.matcher { entry["matcher"] = .string(matcher) }
             hooks[listen.hook] = .array((hooks[listen.hook]?.array ?? []) + [.object(entry)])

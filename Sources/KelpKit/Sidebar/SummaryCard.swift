@@ -53,7 +53,8 @@ final class SummaryCard {
 
     private func view(_ kind: SummaryKind, _ counts: SummaryCounts) -> SummaryCardView {
         SummaryCardView(
-            heading: Self.heading(kind), rows: counts[kind].map { row($0, kind) },
+            heading: Self.heading(kind),
+            rows: counts[kind].map { row($0, kind) },
             foot: String(localized: "Click: the next one")
         ) { [weak self] id in
             self?.close()
@@ -71,7 +72,6 @@ final class SummaryCard {
     }
 
     private func row(_ session: Session, _ kind: SummaryKind) -> SummaryCardView.Row {
-        let place = app.worktree(session.worktreeId).flatMap { app.projectName($0.repoId) }
         let now: String
         switch kind {
         case .working:
@@ -90,28 +90,45 @@ final class SummaryCard {
             now = session.summary.isEmpty ? session.statusWords : session.summary
         }
         return SummaryCardView.Row(
-            id: session.id, icon: app.catalog.icon(session.agent, size: Metrics.tileRow),
-            title: app.catalog.displayName(session),
-            line: [place, now].compactMap { $0 }.joined(separator: " · "),
-            time: kind == .limit ? "" : shortAgo(SummaryCounts.since(session, kind)))
+            session, app, now: now, time: kind == .limit ? "" : shortAgo(SummaryCounts.since(session, kind)),
+            profile: app.arrangement.otherProfile(of: session))
     }
 }
 
+/// A list of chats under a heading, in the card of a count (`SummaryCard`) or of a profile (`ProfileCard`).
 struct SummaryCardView: View {
     struct Row: Identifiable {
         let id: String
         let icon: NSImage?
         let title: String, line: String, time: String
+        /// The profile whose icon the row ends with: the chat's, when the sidebar lists another one's projects.
+        let profile: Profile?
+
+        /// The row of `session`: its name, then its project and what it does or says `now`.
+        @MainActor init(_ session: Session, _ app: AppModel, now: String, time: String, profile: Profile? = nil) {
+            id = session.id
+            icon = app.catalog.icon(session.agent, size: Metrics.tileRow)
+            title = app.catalog.displayName(session)
+            let place = app.worktree(session.worktreeId).flatMap { app.projectName($0.repoId) }
+            line = [place, now].compactMap { $0 }.joined(separator: " · ")
+            self.time = time
+            self.profile = profile
+        }
     }
     let heading: String
+    /// The profile the card is about, its icon before the heading.
+    var profile: Profile?
     let rows: [Row]
-    let foot: String
+    var foot: String?
     let open: (String) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.lineGap) {
-            Text(heading).sectionTitle()
-                .padding(.bottom, Metrics.gapTight)
+            HStack(spacing: Metrics.gap) {
+                if let profile { mark(profile).accessibilityHidden(true) }   // the heading is its name
+                Text(heading).sectionTitle()
+            }
+            .padding(.bottom, Metrics.gapTight)
             ForEach(rows) { row in
                 Button {
                     open(row.id)
@@ -119,11 +136,18 @@ struct SummaryCardView: View {
                     line(row)
                 }.buttonStyle(PointerButtonStyle(flush: true))   // its words on the column's edge, its plate past it
             }
-            Divider().padding(.vertical, Metrics.gapTight)
-            Text(foot).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+            if let foot {
+                Divider().padding(.vertical, Metrics.gapTight)
+                Text(foot).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+            }
         }
         .frame(width: Metrics.popoverWidth)   // the text column, as HelpMark's
         .padding(Metrics.inset)
+    }
+
+    /// A profile's icon in its colour, as the sidebar's foot shows it.
+    private func mark(_ profile: Profile) -> some View {
+        Image(nsImage: profile.glyph).renderingMode(.template).foregroundStyle(Color(nsColor: profile.hue.color))
     }
 
     private func line(_ row: Row) -> some View {
@@ -134,6 +158,9 @@ struct SummaryCardView: View {
                 Text(row.line).font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: Metrics.gapWide)
+            if let profile = row.profile {
+                mark(profile).accessibilityLabel(String(localized: "Profile: \(profile.title)"))
+            }
             Text(row.time).font(.ui(TextSize.caption).monospacedDigit()).foregroundStyle(.secondary)
         }
         .padding(.vertical, Metrics.gapTight)
