@@ -206,3 +206,17 @@ extension OneAtATime {
     app.sessions = [session]
     #expect(model.running == nil)
 }
+
+/// A table's row is as high as its words: a short cell keeps to one line, in a wide chat and in a narrow one, where the
+/// table scrolls. SwiftUI's grid used to measure it at a third of the width, and left an empty line under it.
+@Test(arguments: [560.0, 180]) @MainActor func aShortCellTakesOneLine(width: CGFloat) {
+    let model = ChatModel(id: "a", app: BareApp().app)
+    func height(_ covers: String) -> CGFloat {
+        let text = "| Team | People | Covers |\n|---|---|---|\n| Sales | 4 | \(covers) |\n| Design | 2 | The site |"
+        let answer = AnswerText(
+            turn: "a", blocks: ChatMarkdown.blocks(text), code: .orange, needle: "", model: model)
+        return NSHostingView(rootView: answer.frame(width: width)).fittingSize.height
+    }
+    #expect(height("New customers, renewals") == height("Chat"))
+    #expect(height("Everything about the invoices, the refunds and those who pay twice") > height("Chat"))
+}

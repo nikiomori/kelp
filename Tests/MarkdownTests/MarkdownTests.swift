@@ -100,6 +100,10 @@ func aTaskTickedOnThePageTicksItsLine(text: String, line: Int, done: Bool, after
         ))
     #expect(h.contains(#"<p>after</p>"#))
     #expect(!r("a | b\n---").contains("<table"))
+    // A short cell with somewhere to break stays on one line; a long one wraps.
+    let long = "answers tickets and the chat, on weekdays"
+    let cells = r("| Phone | Covers |\n|---|---|\n| 555-0101 | \(long) |")
+    #expect(cells.contains("<tr><td nowrap>555-0101</td><td>\(long)</td></tr>"))
 }
 
 @Test func linksImagesAutolinks() {
