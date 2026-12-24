@@ -67,10 +67,7 @@ import Testing
     let live = try #require(w.d.sessions.existing(s.id))
     let file = { (name: String) in try? String(contentsOfFile: wt.path + "/" + name, encoding: .utf8) }
     let before = file("a.txt")
-    live.noteTurn(.working)
-    let turn = try #require(
-        try await waitFor(5) { !(try await w.c.call(SessionTurns(id: s.id))).isEmpty }
-            ? try await w.c.call(SessionTurns(id: s.id)).first : nil)
+    let turn = try await beginTurn(w, live)
     try "agent's\n".write(toFile: wt.path + "/a.txt", atomically: true, encoding: .utf8)
     try "made\n".write(toFile: wt.path + "/new.txt", atomically: true, encoding: .utf8)
     try "KEY=1\n".write(toFile: wt.path + "/.env", atomically: true, encoding: .utf8)
@@ -141,9 +138,7 @@ import Testing
             "cwd": .string(wt.path + "/pkg")
         ]), as: Session.self)
     let live = try #require(w.d.sessions.existing(s.id))
-    live.noteTurn(.working)
-    #expect(try await waitFor(5) { !(try await w.c.call(SessionTurns(id: s.id))).isEmpty })
-    let turn = try #require(try await w.c.call(SessionTurns(id: s.id)).first)
+    let turn = try await beginTurn(w, live)
     try "changed\n".write(toFile: wt.path + "/pkg/p.txt", atomically: true, encoding: .utf8)
     try "top\n".write(toFile: wt.path + "/top.txt", atomically: true, encoding: .utf8)
     live.noteTurn(.idle)
@@ -395,10 +390,7 @@ import Testing
     let s: Session = try await w.c.call(
         "session.create", .obj(["worktreeId": .string(wt.id), "agent": "claude-like"]), as: Session.self)
     let live = try #require(w.d.sessions.existing(s.id))
-    live.noteTurn(.working)
-    let turn = try #require(
-        try await waitFor(5) { !(try await w.c.call(SessionTurns(id: s.id))).isEmpty }
-            ? try await w.c.call(SessionTurns(id: s.id)).first : nil)
+    let turn = try await beginTurn(w, live)
     try "agent's\n".write(toFile: wt.path + "/a.txt", atomically: true, encoding: .utf8)
     try FileManager.default.createDirectory(atPath: wt.path + "/ro", withIntermediateDirectories: true)
     try "made\n".write(toFile: wt.path + "/ro/new.txt", atomically: true, encoding: .utf8)
@@ -411,11 +403,6 @@ import Testing
     }
     #expect(try String(contentsOfFile: wt.path + "/a.txt", encoding: .utf8) == "agent's\n")
     #expect(FileManager.default.fileExists(atPath: wt.path + "/ro/new.txt"))
-}
-
-/// What the turn queued so far has run: its snapshot taken, or its changes read.
-private func turnSettled(_ live: LiveSession) async {
-    await withCheckedContinuation { done in live.turnWork.async { done.resume() } }
 }
 
 /// A turn whose changes couldn't be read, or that had no snapshot to read them against, has no result: "changed no
@@ -431,10 +418,10 @@ private func turnSettled(_ live: LiveSession) async {
     /// One turn; `meanwhile` runs once its snapshot is taken (or wasn't).
     func turn(_ meanwhile: () throws -> Void = {}) async throws {
         live.noteTurn(.working)
-        await turnSettled(live)
+        await live.turnWorkDone()
         try meanwhile()
         live.noteTurn(.idle)
-        await turnSettled(live)
+        await live.turnWorkDone()
     }
     try await turn()
     #expect(live.lastTurn?.files.isEmpty == true)   // read, and nothing changed: that it may say
@@ -457,8 +444,7 @@ private func turnSettled(_ live: LiveSession) async {
     let s: Session = try await w.c.call(
         "session.create", .obj(["worktreeId": .string(wt.id), "agent": "claude-like"]), as: Session.self)
     let live = try #require(w.d.sessions.existing(s.id))
-    live.noteTurn(.working)
-    #expect(try await waitFor(5) { try await w.c.call(SessionTurns(id: s.id)).count == 1 })
+    try await beginTurn(w, live)
     try "agent\n".write(toFile: wt.path + "/agent.txt", atomically: true, encoding: .utf8)
     live.noteTurn(.idle)
     await live.turnWorkDone()

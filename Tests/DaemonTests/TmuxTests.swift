@@ -6,8 +6,16 @@ import Testing
 @testable import Daemon
 
 /// Real tmux, on a server of the tests' own (TMUX_TMPDIR is the test folder): the user's sessions are never seen.
-/// Each test ends only its own session, as they share that server.
-private let tmux = try? LoginPath.resolve("tmux")
+/// The tests share that server, so each ends only its own session, and one more stays while this process runs: tmux's
+/// server quits with its last session, and one that another test starts just then fails ("server exited unexpectedly").
+let tmux: String? = {
+    guard let tmux = LoginPath.find("tmux") else { return nil }
+    let stay = ["/bin/sh", "-c", "while kill -0 \(getpid()); do sleep 1; done"]
+    _ = try? Subprocess.run(
+        [tmux, "new-session", "-d", "-s", "stays"] + stay, cwd: "/", env: ProcessInfo.processInfo.environment,
+        timeLimit: 10)
+    return tmux
+}()
 
 private func tmuxSessions(_ c: RPCClient, _ wt: Worktree) async throws -> [String] {
     try await c.call(TmuxList(worktreeId: wt.id)).map(\.name)

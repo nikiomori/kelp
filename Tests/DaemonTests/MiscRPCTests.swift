@@ -261,14 +261,17 @@ func trustQuestionStandIn() -> String {
         "session.create", .obj(["worktreeId": .string(wt.id), "agent": "claude-like"]), as: Session.self)
     let live = try #require(w.d.sessions.existing(s.id))
     live.noteTurn(.working)   // turn 1: changes a file
-    #expect(try await waitFor(5) { live.turnBase != nil })
+    await live.turnWorkDone()
+    #expect(live.turnBase != nil)
     try "changed\n".write(toFile: wt.path + "/a.txt", atomically: true, encoding: .utf8)
     live.noteTurn(.idle)
-    #expect(try await waitFor(5) { live.lastTurn?.files.map(\.path) == ["a.txt"] })
+    await live.turnWorkDone()
+    #expect(live.lastTurn?.files.map(\.path) == ["a.txt"])
     live.noteTurn(.working)
     live.noteTurn(.idle)   // turn 2: over at once, changed nothing
+    await live.turnWorkDone()
     #expect(
-        try await waitFor(5) { live.lastTurn?.files.isEmpty == true },
+        live.lastTurn?.files.isEmpty == true,
         "turn 2 reported \(live.lastTurn?.files.map(\.path) ?? [])")
 }
 

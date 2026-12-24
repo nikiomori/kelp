@@ -46,9 +46,7 @@ private func orders(_ path: String) throws -> [String] {
         "session.create", .obj(["worktreeId": .string(wt.id), "agent": "claude-like"]), as: Session.self)
     let live = try #require(w.d.sessions.existing(s.id))
     let keeps = w.d.sessions.turns.databases
-    live.noteTurn(.working)
-    #expect(try await waitFor(5) { !(try await w.c.call(SessionTurns(id: s.id))).isEmpty })
-    let turn = try #require(try await w.c.call(SessionTurns(id: s.id)).first)
+    let turn = try await beginTurn(w, live)
     #expect(keeps.kept(turn.id).map(\.name) == ["shop"])
     let before = try orders(path)
 
@@ -92,9 +90,7 @@ private func orders(_ path: String) throws -> [String] {
     let s: Session = try await w.c.call(
         "session.create", .obj(["worktreeId": .string(wt.id), "agent": "claude-like"]), as: Session.self)
     let live = try #require(w.d.sessions.existing(s.id))
-    live.noteTurn(.working)
-    #expect(try await waitFor(5) { !(try await w.c.call(SessionTurns(id: s.id))).isEmpty })
-    let turn = try #require(try await w.c.call(SessionTurns(id: s.id)).first)
+    let turn = try await beginTurn(w, live)
     live.noteTurn(.idle)
     await saved(w, s.id)
     let plan = try await w.c.call(SessionTurnUndo(id: s.id, turn: turn.id))
@@ -124,7 +120,7 @@ private func orders(_ path: String) throws -> [String] {
     let sql = "WITH old AS (SELECT 1) DELETE FROM orders WHERE id = 1; SELECT count(*) FROM orders"
     _ = try await w.d.workspaces.databases.query(
         DatabaseQuery(worktreeId: wt.id, database: "shop", sql: sql), origin: s.id)
-    #expect(try await waitFor(5) { !(try await w.c.call(SessionTurns(id: s.id))).isEmpty })
+    await live.turnWorkDone()
     let turn = try #require(try await w.c.call(SessionTurns(id: s.id)).first)
     #expect(w.d.sessions.turns.databases.kept(turn.id).first?.runs.count == 1)
 }
@@ -205,9 +201,7 @@ func theSheetSaysWhatTheAgentDid(runs: [String: Int], said: String?) {
     let s: Session = try await w.c.call(
         "session.create", .obj(["worktreeId": .string(wt.id), "agent": "claude-like"]), as: Session.self)
     let live = try #require(w.d.sessions.existing(s.id))
-    live.noteTurn(.working)
-    #expect(try await waitFor(5) { !(try await w.c.call(SessionTurns(id: s.id))).isEmpty })
-    let turn = try #require(try await w.c.call(SessionTurns(id: s.id)).first)
+    let turn = try await beginTurn(w, live)
     let change = DatabaseQuery(worktreeId: wt.id, database: "app_fix", sql: "UPDATE a SET x = 1; UPDATE b SET y = 2")
     _ = try? await w.d.workspaces.databases.query(change, origin: s.id)
     live.noteTurn(.idle)

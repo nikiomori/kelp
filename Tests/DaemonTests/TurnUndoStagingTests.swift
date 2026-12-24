@@ -34,14 +34,8 @@ import Testing
     let s: Session = try await w.c.call(
         "session.create", .obj(["worktreeId": .string(wt.id), "agent": "claude-like"]), as: Session.self)
     let live = try #require(w.d.sessions.existing(s.id))
-    live.noteTurn(.working)
-    #expect(try await waitFor(10) { !(try await w.c.call(SessionTurns(id: s.id))).isEmpty })
-    let turn = try #require(try await w.c.call(SessionTurns(id: s.id)).first)
-    // The index is read before the turn is listed and kept just after: waited for, not assumed.
-    #expect(
-        try await waitFor(10) {
-            Git.succeeds(["rev-parse", "--verify", "-q", Turns.stagedRef(turn.id)], cwd: wt.path, remotes: .none)
-        })
+    let turn = try await beginTurn(w, live)
+    #expect(Git.succeeds(["rev-parse", "--verify", "-q", Turns.stagedRef(turn.id)], cwd: wt.path, remotes: .none))
     // The agent edits both files and stages everything.
     let agentTree = text([1: "mine", 5: "agent's", 10: "mine too"])
     try write("f.txt", agentTree)
