@@ -37,10 +37,12 @@ struct ChatView: View {
                 version: model.app.latest(ConversationEvent.self, model.id)?.version,
                 connections: model.app.connections)
         ) {
-            if model.loaded { return await model.load() }
-            await whileSlow({ slow = true }, during: { await model.load() })
+            if model.loaded { return await model.refresh() }
+            await whileSlow({ slow = true }, during: { await model.refresh() })
             slow = false
         }
+        // Asked before the first "/", which would else wait for it.
+        .task { if model.canTune { _ = await model.offers() } }
         .task(id: model.asks == nil ? nil : model.session?.summary) {
             await model.arm(model.asks == nil ? nil : model.session?.summary)
         }
@@ -108,6 +110,7 @@ struct ChatView: View {
                         if let sent = model.sent {
                             PromptBand(text: sent.text, model: model).opacity(InkShade.line.rawValue)
                         }
+                        if let saying = model.saying { SayingText(text: saying, model: model) }
                         if model.asks == nil, model.working { LiveLine(session: model.session) }
                     }
                     .frame(maxWidth: Self.column, alignment: .leading)
@@ -178,6 +181,16 @@ private struct LatestPill: View {
             .floatingCard(radius: TextSize.of(Metrics.row) / 2)
         }
         .buttonStyle(PointerButtonStyle(flush: true))
+    }
+}
+
+/// The words the agent is saying, laid out as the answer they become.
+private struct SayingText: View {
+    let text: String, model: ChatModel
+    var body: some View {
+        AnswerText(
+            turn: "saying", blocks: ChatMarkdown.blocks(text), code: Color(nsColor: model.app.themes.codeInk),
+            needle: model.found.needle, model: model)
     }
 }
 

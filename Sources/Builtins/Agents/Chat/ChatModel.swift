@@ -3,6 +3,10 @@ import Core
 import KelpKit
 import WorkbenchKit
 
+/// What the agents offered, by the folder and the login they were asked in.
+@MainActor
+final class ChatOffers { var byPlace: [[String]: SessionOffers.Offers] = [:] }
+
 /// One chat as Kelp draws it: its conversation, read from the file its agent keeps, and what the user does about it.
 /// The agent goes on in its own terminal, so everything sent goes there as if it were typed.
 @MainActor
@@ -98,11 +102,42 @@ final class ChatModel {
     /// left nothing newer to read, and asks no more.
     var asksFirst: Bool { conversation?.asksFirst == true && session?.status != .exited }
 
+    /// The agent's words as it shows them, until its file has them. A message cut to fit keeps its end, and one that
+    /// was stopped has more in the file, so its last words are looked for.
+    var saying: String? {
+        let text = app.latest(ConversationEvent.self, id)?.saying?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let text, !text.isEmpty else { return nil }
+        let end = text.suffix(200)
+        return turns.reversed().prefix { $0.role != .user }.contains { $0.role == .agent && $0.text.contains(end) }
+            ? nil : text
+    }
+
     // MARK: Reading
 
+    @ObservationIgnored private var changed = false
+    @ObservationIgnored private var reading: Task<Void, Never>?
+
+    /// Reads the conversation again. One read goes at a time and is let finish, and a change during it brings one more:
+    /// a file that grows faster than it is read would else never show.
+    func refresh() async {
+        changed = true
+        let task =
+            reading
+            ?? Task {
+                while changed {
+                    changed = false
+                    await load()
+                }
+                reading = nil
+            }
+        reading = task
+        await task.value
+    }
+
     func load() async {
+        let limit = limit
         let (value, error) = await app.tryCall(SessionConversation(id: id, limit: limit))
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, limit == self.limit else { return }   // more was asked for since
         failed = error
         // Nothing to read now (its host is away): what is shown stays.
         if let read = value ?? nil { show(read) }
@@ -194,10 +229,19 @@ final class ChatModel {
             && AgentCatalog.host(app.worktree(session.worktreeId)) == nil
     }
 
-    /// What the agent offers, asked once for as long as the chat is shown; again when it had no answer.
+    /// What the agent offers. Asking takes a second or two, as a Claude Code is started for it, so what one said in
+    /// this folder is shown at once, and it is asked again once for as long as the chat is shown.
     func offers() async -> SessionOffers.Offers {
-        let task = asked ?? Task { [app, id] in await app.call(SessionOffers(id: id)) }
+        let kept = app.part { ChatOffers() }, place = [session?.cwd ?? "", session?.profile ?? ""]
+        let task =
+            asked
+            ?? Task { [app, id] in
+                let offers = await app.quiet(SessionOffers(id: id))
+                if let offers, !offers.commands.isEmpty { kept.byPlace[place] = offers }
+                return offers
+            }
         asked = task
+        if let known = kept.byPlace[place] { return known }
         guard let offers = await task.value, !offers.commands.isEmpty else {
             asked = nil
             return .init()

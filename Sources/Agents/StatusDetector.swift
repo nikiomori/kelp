@@ -128,7 +128,7 @@ public struct StatusDetector: Sendable {
         case .waiting: status = .waiting
         case .done: status = .done
         case .error: status = .error
-        case .command, .subagent, .compacting, .compacted: return
+        case .command, .subagent, .compacting, .compacted, .saying: return
         }
         source = "hook: \(event.rawValue)"
     }
@@ -269,4 +269,6 @@ public enum HookEvent: String, Sendable, CaseIterable {
     case subagent
     /// The agent starts compacting its conversation, and then finishes.
     case compacting, compacted
+    /// The agent shows more words of a message.
+    case saying
 }

@@ -108,8 +108,11 @@ public struct SessionConversation: InternalMethod {
 public struct ConversationEvent: RPCEvent, Equatable {
     public static let name = "event.conversation"
     public var session: String, version: String
-    public init(session: String, version: String) {
+    /// The agent's last message as far as it has shown it, which the file may not hold yet.
+    public var saying: String?
+    public init(session: String, version: String, saying: String? = nil) {
         self.session = session
         self.version = version
+        self.saying = saying
     }
 }

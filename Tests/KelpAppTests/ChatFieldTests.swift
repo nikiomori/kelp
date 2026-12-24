@@ -71,6 +71,16 @@ func filesGoWithTheWords(text: String, files: [String], agent: String, message: 
 }
 
 extension OneAtATime {
+    /// The commands one chat was told are there at once for the next one in its folder, not for one elsewhere.
+    @Test func commandsKnownInAFolderAreThereAtOnce() async {
+        let app = BareApp().app
+        app.sessions = [session("a"), session("b", cwd: "/q")]
+        let known = SessionOffers.Offers(commands: [.init(name: "compact", about: "", skill: false)])
+        app.part { ChatOffers() }.byPlace[["/p", ""]] = known
+        #expect(await ChatModel(id: "a", app: app).offers() == known)
+        #expect(await ChatModel(id: "b", app: app).offers() == .init())
+    }
+
     /// What isn't sent stays with its chat, and goes with it.
     @Test func unsentWordsStayWithTheirChat() {
         let app = BareApp().app
