@@ -80,16 +80,44 @@ private final class OSAllocatedUnfairLockBox: @unchecked Sendable {
     var count: Int { lock.withLock { n } }
 }
 
-/// A host whose Codex says no isn't asked again at each start (up to 10 s each), only once that no is old.
-@Test func aHostsNoStandsAWhile() {
-    let asked = OSAllocatedUnfairLockBox()
-    let check = CodexHookCheck(
-        ask: { _ in nil },
-        askHost: { _ in
+/// A Codex that said no isn't asked again at each start (up to 5 s each, 10 on a host), only once that no is old: it may
+/// have given no answer because its Mac was busy. Its yes then stands.
+@Test(arguments: [nil, RemoteHost(host: "box", path: "/srv/app")])
+func aNoStandsAWhileThenCodexIsAskedAgain(host: RemoteHost?) {
+    func starts(_ n: Int, noStands: TimeInterval) -> (agreed: [Bool], asked: Int) {
+        let asked = OSAllocatedUnfairLockBox()
+        @Sendable func noAnswerAtFirst() -> [String: Any]? {
             asked.bump()
-            return nil
-        })
-    let host = RemoteHost(host: "box", path: "/srv/app")
-    #expect(!check.agrees(on: host) && !check.agrees(on: host))
-    #expect(asked.count == 1)
+            return asked.count == 1 ? nil : listed(trusted: true)
+        }
+        let check = CodexHookCheck(
+            ask: { _ in noAnswerAtFirst() }, askHost: { _ in noAnswerAtFirst() }, noStands: noStands)
+        return ((0..<n).map { _ in host.map(check.agrees(on:)) ?? check.agrees("/bin/sh") }, asked.count)
+    }
+    #expect(starts(3, noStands: 600) == ([false, false, false], 1))
+    #expect(starts(3, noStands: 0) == ([false, true, true], 2))
+}
+
+/// A chat's status comes from Codex's hooks only when its command line has them. A Codex that doesn't trust them gets
+/// none, nor does one in a dev container, though the Codex on this Mac trusts them: their screens are read.
+@Test(arguments: [(true, false, true), (false, false, false), (true, true, false)])
+func codexsHooksCountOnlyWhereTheyWerePassed(trusts: Bool, inContainer: Bool, hooked: Bool) async throws {
+    let w = try await world()
+    defer { w.d.stop() }
+    let codex = w.root.appendingPathComponent("codex").path, answer = w.root.appendingPathComponent("answer").path
+    try JSONSerialization.data(withJSONObject: listed(trusted: trusts)).write(to: URL(fileURLWithPath: answer))
+    try "#!/bin/sh\nwhile read -r l; do case $l in *hooks/list*) cat '\(answer)'; echo;; esac; done\n"
+        .write(toFile: codex, atomically: true, encoding: .utf8)
+    chmod(codex, 0o755)
+    if inContainer {
+        try w.d.store.setDaemonState(Repo.devContainerKey, [w.repo.id])
+        try "{}".write(toFile: w.repo.path + "/.devcontainer.json", atomically: true, encoding: .utf8)
+    }
+    let setup = w.d.sessions.setup,
+        manifest = AgentManifest(id: "codex", name: "Codex", command: codex, hooks: .codexConfig)
+    var env: [String: String] = [:]
+    let run = try setup.launch([codex], cwd: w.repo.path, manifest: manifest, tmux: nil, env: &env)
+    let live = setup.liveManifest(manifest, cwd: w.repo.path, worktreeId: nil, env: env, argv: [codex] + run)
+    #expect((live.hooks == .codexConfig) == hooked)
+    #expect(run.contains { $0.contains("trusted_hash") } == hooked)
 }

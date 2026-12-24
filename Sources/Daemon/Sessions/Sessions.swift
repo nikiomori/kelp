@@ -217,7 +217,8 @@ final class Sessions: Sendable, WorkspaceSessions {
         var env = setup.launchEnv(manifest, rec)
         let run = try setup.launch(argv, cwd: cwd, manifest: manifest, tmux: rec.tmux, env: &env)
         let ls = try LiveSession(
-            record: rec, manifest: setup.liveManifest(manifest, cwd: cwd, worktreeId: worktreeId, env: env, argv: argv),
+            record: rec,
+            manifest: setup.liveManifest(manifest, cwd: cwd, worktreeId: worktreeId, env: env, argv: argv + run),
             argv: run, env: env, historyDir: root.appendingPathComponent("history"), cols: launch.cols,
             rows: launch.rows,
             callbacks: callbacks(   // a dev server's URL (e.g. Jupyter Lab's) opens in the workspace's browser

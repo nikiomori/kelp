@@ -8,17 +8,22 @@ import os
 /// about 0.1 s) once per Codex binary (its path, size and date). Only then do its sessions get the hooks. A hash Codex
 /// doesn't agree with would stop the start at its "review these hooks" question, where the prompt Kelp types would
 /// land. Until then, and with a Codex that has no hooks, the session's status comes from its screen as before.
+/// A yes stands for good. A no stands for `noStands`, because it may only mean that Codex gave no answer: it was still
+/// setting up its home, or the Mac was too busy.
 final class CodexHookCheck: Sendable {
     private let known = OSAllocatedUnfairLock<[String: (answer: Bool, at: Date)]>(initialState: [:])
     private let ask: @Sendable (String) -> [String: Any]?
     private let askHost: @Sendable (RemoteHost) -> [String: Any]?
+    private let noStands: TimeInterval
 
     init(
         ask: @escaping @Sendable (String) -> [String: Any]? = CodexHookCheck.hooksList,
-        askHost: @escaping @Sendable (RemoteHost) -> [String: Any]? = CodexHookCheck.hooksList(on:)
+        askHost: @escaping @Sendable (RemoteHost) -> [String: Any]? = CodexHookCheck.hooksList(on:),
+        noStands: TimeInterval = 600
     ) {
         self.ask = ask
         self.askHost = askHost
+        self.noStands = noStands
     }
 
     func agrees(_ path: String) -> Bool {
@@ -27,17 +32,15 @@ final class CodexHookCheck: Sendable {
 
     /// Whether the Codex on a remote project's host trusts the hooks it gets there. It is asked over ssh, once per host
     /// while this kelpd runs (up to 10 s, at its first Codex session). With no Codex there, or one that doesn't know
-    /// hooks, its screen is read, and the host is asked again ten minutes later (Codex installed or updated there
-    /// meanwhile).
+    /// hooks, its screen is read until the host is asked again (Codex installed or updated there meanwhile).
     func agrees(on host: RemoteHost) -> Bool {
-        check("ssh:" + host.host, "codex on \(host.host)", noFor: 600) {
+        check("ssh:" + host.host, "codex on \(host.host)") {
             Self.agrees(askHost(host), events: CodexHooks.hostEvents)
         }
     }
 
-    /// `noFor` is how long a no stands before it's asked again; a yes stands for good.
-    private func check(_ id: String, _ what: String, noFor: TimeInterval = .infinity, _ ask: () -> Bool) -> Bool {
-        if let known = known.withLock({ $0[id] }), known.answer || Date().timeIntervalSince(known.at) < noFor {
+    private func check(_ id: String, _ what: String, _ ask: () -> Bool) -> Bool {
+        if let known = known.withLock({ $0[id] }), known.answer || Date().timeIntervalSince(known.at) < noStands {
             return known.answer
         }
         let answer = ask()
