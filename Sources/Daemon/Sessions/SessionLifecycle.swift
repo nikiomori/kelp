@@ -87,9 +87,9 @@ extension Sessions {
         let run = try setup.launch(argv, cwd: rec.cwd, manifest: manifest, tmux: rec.tmux, env: &env)
         let ls = try LiveSession(
             record: rec,
-            manifest: setup.liveManifest(manifest, cwd: rec.cwd, worktreeId: rec.worktreeId, env: env, argv: argv),
-            argv: run, env: env,
-            historyDir: root.appendingPathComponent("history"), cols: cols, rows: rows,
+            manifest: setup.liveManifest(
+                manifest, cwd: rec.cwd, worktreeId: rec.worktreeId, env: env, argv: argv + run),
+            argv: run, env: env, historyDir: root.appendingPathComponent("history"), cols: cols, rows: rows,
             callbacks: callbacks(for: rec))
         if rec.tmux != nil { ls.attachedToRunning() }
         do { try live.add(ls) } catch {   // its record stays paused
