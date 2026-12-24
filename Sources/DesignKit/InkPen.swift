@@ -13,13 +13,17 @@ public final class InkPen {
     public let layer = CALayer()
     public init() {}
 
-    /// The name as it is now, to write over. Nil when nothing would show of it: it isn't on screen, or Reduce Motion
-    /// is on.
+    /// The name as it is now, to write over, without the light that crosses it: `write` fades the words to the light's
+    /// rest, and a picture that had it already came out twice as faint. Nil when nothing would show of it: it isn't on
+    /// screen, or Reduce Motion is on.
     public static func old(_ name: NSTextField) -> Old? {
         guard name.window != nil, !Motion.reduced, !name.bounds.isEmpty,
             let rep = name.bitmapImageRepForCachingDisplay(in: name.bounds)
         else { return nil }
+        let light = name.layer?.mask
+        CATransaction.still { name.layer?.mask = nil }
         name.cacheDisplay(in: name.bounds, to: rep)
+        CATransaction.still { name.layer?.mask = light }
         let picture = NSImage(size: name.bounds.size)
         picture.addRepresentation(rep)
         return Old(picture: picture, width: name.attributedStringValue.size().width)

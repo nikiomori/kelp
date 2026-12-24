@@ -1,8 +1,8 @@
 import AppKit
 import Core
-import DesignKit
 import Testing
 
+@testable import DesignKit
 @testable import KelpKit
 
 // The light on a working chat's name: always somewhere on the words, as wide on a short name as on a long one, brighter
@@ -197,6 +197,29 @@ extension OneAtATime {
         window.displayIfNeeded()
         let copy = try #require(field.glintCopy), depth = try #require(copy.layer?.zPosition)
         #expect(field.subviews.filter { $0 !== copy }.allSatisfy { ($0.layer?.zPosition ?? 0) < depth })
+    }
+
+    /// The pen writes over the working name as bright as it is drawn, and fades it to the light's rest itself: a picture
+    /// with the light on it was faded twice, and the name went dark as the pen came. The light goes on under the picture.
+    @Test func aNameWrittenOverIsPicturedWithoutItsLight() throws {
+        Motion.pinned = false
+        defer { Motion.pinned = nil }
+        let window = NSWindow(
+            contentRect: .init(x: 0, y: 0, width: 300, height: 40), styleMask: [], backing: .buffered, defer: true)
+        window.appearance = NSAppearance(named: .darkAqua)
+        let field = NSTextField(labelWithString: "Test suite and CI speed")
+        field.textColor = .white
+        window.contentView?.addSubview(field)
+        field.sizeToFit()
+        field.shimmer(true)
+        let light = try #require(field.layer?.mask), old = try #require(InkPen.old(field))
+        #expect(field.layer?.mask === light)
+        let rep = try #require(old.picture.representations.first as? NSBitmapImageRep)
+        let middle = rep.pixelsWide / 4..<rep.pixelsWide * 3 / 4   // no light stands there before it moves
+        let alphas = middle.flatMap { x in
+            (0..<rep.pixelsHigh).map { rep.colorAt(x: x, y: $0)?.alphaComponent ?? 0 }
+        }
+        #expect(try #require(alphas.max()) > 0.9)
     }
 
     /// A blue name stands still under Reduce Motion and while it is renamed.
