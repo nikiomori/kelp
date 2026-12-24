@@ -37,16 +37,12 @@ final class AgentStrip {
     /// Fires when finished work that the user already read in Kelp is due to leave the strip.
     private var expiry: Timer?
     private var tipTimer: Timer?
-    /// Whether a strip hidden behind a screen edge is all the way out, because the pointer is on it.
-    var peeking = false
-    private var peekTimer: Timer?
-    let line = StripLine()
+    /// The strip while it stands behind a screen edge (`AgentStrip+Side`).
+    let side = StripSide()
+    /// Taps the trackpad as a card opens out of the edge.
+    var haptics: NSHapticFeedbackPerformer = NSHapticFeedbackManager.defaultPerformer
     /// The news already told, by a line out of the edge or by a flash of a tile, so each piece is told once.
     private var told: Set<String> = []
-    /// News waiting its turn to come out of the edge as a line, one after another.
-    private var pending: [StripItem] = []
-    private let glint = StripGlint()
-    private var glintSide: [NSLayoutConstraint] = []
     var panel: StripPanel?
     /// Counts each move the strip is sent on, so the spring back at the end of a move can tell whether a newer move
     /// has started since.
@@ -55,14 +51,15 @@ final class AgentStrip {
     /// thing does.
     var springs = false
     let row = StripRow()
+    lazy var rowGround = FloatingCard.ground(row, radius: StripButton.stripHeight / 2)
     private var buttons: [String: StripButton] = [:]
-    private var card: StripCard?
+    var card: StripCard?
     /// The chats the user took one by one, with the question they asked then (`SameQuestion`).
     private var apart: [String: String] = [:]
     private var observers: [NSObjectProtocol] = []
-    /// The opened workspace and peek state of the last layout. While the pointer is on the strip, the layout stays as
-    /// it was (`frozen`).
-    private(set) var laidOut: (opened: String?, peeking: Bool)?
+    /// The workspace opened into a pill at the last layout, nil behind an edge. While the pointer is on the strip, the
+    /// layout stays as it was (`frozen`).
+    private(set) var laidOut: String?
     /// Set when something changed while the strip stood still under the pointer, so it is laid out again once the
     /// pointer leaves.
     private(set) var deferred = false
@@ -74,7 +71,7 @@ final class AgentStrip {
     /// What the strip showed and where, at its last layout. A refresh that finds the same look lays out nothing.
     private var lastLook: Look?
     private struct Look: Equatable {
-        let state: State, place: StripPlace?, peeking: Bool, pointerOn: Bool, screens: [NSRect]
+        let state: State, place: StripPlace?, pointerOn: Bool, screens: [NSRect]
     }
 
     init(app: AppModel) { self.app = app }
@@ -82,21 +79,9 @@ final class AgentStrip {
     /// Returns the app's single strip.
     static func of(_ app: AppModel) -> AgentStrip { app.part { AgentStrip(app: app) } }
 
-    /// Adds the strip's items to the Dock icon's menu, to hide the strip for an hour or bring it back.
-    func dockItems(_ menu: NSMenu) {
-        guard !isOff else { return }
-        if hiddenUntil != nil {
-            menu.add(String(localized: "Show Agents Above the Dock")) { self.hide(until: nil) }
-        } else {
-            menu.add(String(localized: "Hide Agents Above the Dock for 1 Hour")) {
-                self.hide(until: Date().addingTimeInterval(3600))
-            }
-        }
-    }
-
     func start() {
-        track(owner: self) { [app] in
-            Self.state(app, putOff: [])
+        track(owner: self) { [app, weak self] in
+            Self.state(app, putOff: [], behind: self?.place?.edge != nil)
         } changed: { [weak self] _ in
             self?.refresh()
         }
@@ -123,8 +108,8 @@ final class AgentStrip {
     }
 
     /// Builds the strip's state. Sessions on a muted row stay off the strip, as they stay off banners, and so do the
-    /// sessions put off with Later.
-    static func state(_ app: AppModel, putOff: Set<String>) -> State {
+    /// sessions put off with Later. Behind an edge (`behind`), so does finished work once it was looked at.
+    static func state(_ app: AppModel, putOff: Set<String>, behind: Bool = false) -> State {
         // Not the groups of Kelp's own chores, which are in no list: what they ask comes through Needs You.
         let shown = app.openWorkspaces.map { worktree in
             (
@@ -135,7 +120,7 @@ final class AgentStrip {
         }
         let loud = app.sessions.filter { !Mutes.isMuted($0, in: app) && !putOff.contains(StripModel.key($0)) }
         return State(
-            items: StripModel.items(loud, workspaces: shown).map { ci($0, app) },
+            items: StripModel.items(loud, workspaces: shown, keepsRead: !behind).map { ci($0, app) },
             mode: app.settings[SettingKeys.dockStrip],
             comesFor: app.settings[SettingKeys.dockStripComesFor],
             fullScreen: app.settings[SettingKeys.dockStripFullScreen])
@@ -185,28 +170,31 @@ final class AgentStrip {
     func refresh() {
         let live = Set(app.sessions.map(StripModel.key))
         putOff.formIntersection(live)
-        state = Self.state(app, putOff: putOff)
+        state = Self.state(app, putOff: putOff, behind: place?.edge != nil)
         guard wanted else {
             goAway()
             return
         }
+        if let edge = place?.edge {
+            panel?.apply(fullScreen: state.fullScreen)
+            (laidOut, lastLook) = (nil, nil)
+            return refreshSide(at: edge, appeared: !isShowing)
+        }
         // The strip is up and would show the same things in the same place, on screens of the same size, so this
         // refresh has nothing to change.
         let look = Look(
-            state: state, place: place, peeking: peeking, pointerOn: row.pointerOn,
+            state: state, place: place, pointerOn: row.pointerOn,
             screens: NSScreen.screens.map(\.visibleFrame))
         if look == lastLook, isShowing, card == nil, !goesOn, !deferred, !calls.inCall { return }
         panel?.apply(fullScreen: state.fullScreen)
-        line.apply(fullScreen: state.fullScreen)
         let wasUp = isShowing
-        let hidden = place?.edge != nil && !peeking
         // While the pointer is on the strip, the tiles stay where they are, because a pill moving to other news would
         // slide away the tile the user is aiming at. Meanwhile news shows as a mark on its tile, and the strip is laid
         // out again once the pointer leaves.
-        let frozen = row.pointerOn && wasUp && laidOut?.peeking == peeking
-        var opened = hidden ? nil : StripModel.opened(state.items)
-        if frozen, let was = laidOut, state.items.contains(where: { $0.workspace == was.opened }) {
-            opened = was.opened
+        let frozen = row.pointerOn && wasUp && laidOut != nil
+        var opened = StripModel.opened(state.items)
+        if frozen, let was = laidOut, state.items.contains(where: { $0.workspace == was }) {
+            opened = was
         }
         deferred =
             frozen
@@ -225,7 +213,7 @@ final class AgentStrip {
         if !frozen {
             row.setViews(shownNow, in: .leading)
             buttons = buttons.filter { key, _ in state.items.contains { $0.workspace == key } }
-            laidOut = (opened, peeking)
+            laidOut = opened
         }
         if let card, !state.items.contains(where: { $0.session == card.session && $0.cell != .working }) {
             closeCard()
@@ -238,82 +226,25 @@ final class AgentStrip {
         } else if let card {
             card.regroup(group(of: card.session))
         }
-        showEdge(hidden: hidden)
         if !frozen { put(appearing: !wasUp) }
         lastLook = frozen ? nil : look
         follow(opened)
         expireDone()
-        tell(hidden: hidden, appeared: !wasUp)
+        // Nothing flashes when the strip has just come up, because that is news enough.
+        let news = takeNews(upTo: StripModel.loudest(state.comesFor))
+        if wasUp { for item in news { buttons[item.workspace]?.flash(item.cell) } }
         // When the strip first comes up during a call, it goes behind the edge, as it would have when the call began.
         if calls.inCall, !placedInCall, beforeCall == nil, place?.edge == nil, isShowing { call(true) }
     }
 
-    /// Shows the handle and its glint on the side of the strip away from the edge it hides behind.
-    func showEdge(hidden: Bool) {
-        let edge = place?.edge
-        if glint.superview == nil {
-            row.addSubview(glint)
-            glint.centerYAnchor.constraint(equalTo: row.centerYAnchor).isActive = true
-        }
-        glint.isHidden = edge == nil
-        glint.cell = state.items.map(\.cell).min()
-        glint.twice = state.items.count { $0.cell == .asks } > 1
-        let side: CGFloat = 4, room = StripModel.handle + side
-        row.edgeInsets = NSEdgeInsets(
-            top: side, left: edge == .right ? room : side, bottom: side, right: edge == .left ? room : side)
-        NSLayoutConstraint.deactivate(glintSide)
-        guard let edge else { return }
-        let inset = (StripModel.sliver - StripGlint.size.width) / 2
-        glintSide = [
-            edge == .right
-                ? glint.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: inset)
-                : glint.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -inset)
-        ]
-        NSLayoutConstraint.activate(glintSide)
-    }
-
-    /// Tells each piece of news once, if it is as loud as what brings the strip up (the Comes Up For setting). While
-    /// the strip hides behind an edge, news comes out of the edge as a line, one after another. While the strip is out,
-    /// the news flashes its tile. Nothing flashes when the strip has just come up, because that is news enough.
-    private func tell(hidden: Bool, appeared: Bool) {
-        let upTo = StripModel.loudest(state.comesFor)
+    /// Returns each piece of news once, if it is as loud as `upTo`.
+    func takeNews(upTo: DockFace.Cell) -> [StripItem] {
         let news = StripModel.news(state.items, told: told, upTo: upTo)
-        told = Set(state.items.filter { $0.cell != .working && $0.cell <= upTo }.map(StripModel.newsKey))
-        guard hidden else {
-            pending = []
-            if !appeared { for item in news { buttons[item.workspace]?.flash(item.cell) } }
-            return
-        }
-        let waiting = Set(pending.map(StripModel.newsKey))
-        pending += news.filter { !waiting.contains(StripModel.newsKey($0)) }
-        if !line.isShowing { tellNext() }
+        told = Set(state.items.filter { $0.cell != .working }.map(StripModel.newsKey))
+        return news
     }
 
-    /// Brings the next pending news that still stands out of the edge as a line. A click on the line opens the agent's
-    /// card there.
-    private func tellNext() {
-        let standing = Set(state.items.map(StripModel.newsKey))
-        pending = pending.filter { standing.contains(StripModel.newsKey($0)) }
-        guard let edge = place?.edge, let panel, isShowing, !peeking, !pending.isEmpty else { return }
-        let news = pending.removeFirst()
-        line.onClick = { [weak self] in self?.openFromLine(news) }
-        line.onGone = { [weak self] in self?.tellNext() }
-        line.show(news, more: pending.count, app: app, by: panel.frame, edge: edge)
-    }
-
-    /// Opens the agent's card beside the line, with the strip left behind the edge. Work still going on has no card, so
-    /// then the strip peeks out instead.
-    private func openFromLine(_ item: StripItem) {
-        guard let now = state.items.first(where: { $0.session == item.session }), now.cell != .working else {
-            return peekFromLine()
-        }
-        let by = line.frame
-        line.hide()
-        open(now, by: by, at: place?.edge == .right ? .bottomRight : .bottomLeft)
-    }
-
-    /// Called when the pointer enters or leaves the strip. The pointer on a hidden strip brings all of it out, and when
-    /// the pointer leaves, the strip goes back after a moment.
+    /// Called when the pointer enters or leaves the strip. What was put off under it is laid out once it leaves.
     func hoverStrip(_ on: Bool) {
         row.pointerOn = on
         relayout?.invalidate()
@@ -323,40 +254,6 @@ final class AgentStrip {
                 MainActor.assumeIsolated { if self?.row.pointerOn == false { self?.refresh() } }
             }
         }
-        peekTimer?.invalidate()
-        guard place?.edge != nil, on != peeking, on || card == nil else { return }
-        peekTimer = Timer.scheduledTimer(withTimeInterval: on ? Motion.hoverOpenWarm : Motion.hoverOpen, repeats: false)
-        { [weak self] _ in
-            MainActor.assumeIsolated { self?.settle(on) }   // the main run loop's timer
-        }
-    }
-
-    /// A pointer that moves off the strip into the gap it left at the edge still counts as on it, so the strip waits
-    /// again instead of sliding back under the pointer.
-    private func settle(_ on: Bool) {
-        if !on, let edge = place?.edge, let panel,
-            StripModel.inGap(NSEvent.mouseLocation, beside: panel.frame, edge: edge)
-        {
-            return hoverStrip(false)
-        }
-        peek(on)
-    }
-
-    /// Brings the strip out after a click on the line. The pointer isn't on the strip yet, so the strip goes back after
-    /// a while unless the pointer comes to it.
-    private func peekFromLine() {
-        peek(true)
-        peekTimer = Timer.scheduledTimer(withTimeInterval: Motion.linger, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { if self?.row.pointerOn == false, self?.card == nil { self?.peek(false) } }   // the main run loop's timer
-        }
-    }
-
-    func peek(_ on: Bool) {
-        peekTimer?.invalidate()
-        guard place?.edge != nil, on != peeking else { return }
-        peeking = on
-        if on { line.hide() } else { tip?.hide() }
-        refresh()
     }
 
     /// Sets a timer for when the next finished, already-read agent is due to leave the strip. Nothing else changes at
@@ -422,9 +319,8 @@ final class AgentStrip {
         open(item)
     }
 
-    /// Opens the item's card. `by` and `at` say where the card stands when it isn't over the strip, as when it opens
-    /// from the line out of the edge.
-    private func open(_ item: StripItem, by anchor: NSRect? = nil, at side: StripCorner? = nil) {
+    /// Opens the item's card over the strip.
+    private func open(_ item: StripItem) {
         closeCard()
         guard let session = app.session(item.session), let panel else { return }
         let asking = places(state.items.filter { $0.cell == .asks }.compactMap { app.session($0.session) })
@@ -442,41 +338,44 @@ final class AgentStrip {
             case .left: self?.closeCard()
             }
         }
-        let by = anchor ?? panel.frame
-        newCard.show(
-            by: by, in: NSScreen.screens.first { $0.frame.intersects(by) }?.visibleFrame, at: side ?? corner)
+        let by = panel.frame
+        newCard.show(by: by, in: NSScreen.screens.first { $0.frame.intersects(by) }?.visibleFrame, at: corner)
         card = newCard
     }
 
     /// The chats that ask, as a card counts them: a group asking the same permission is one place.
-    private func places(_ sessions: [Session]) -> [[Session]] {
+    func places(_ sessions: [Session]) -> [[Session]] {
         let asking = sessions.filter { $0.status == .waiting && StripCardKind.of($0) != .look }
         return SameQuestion.places(asking, project: { [app] in app.worktree($0.worktreeId)?.repoId }, apart: apart)
     }
 
     /// The chats in projects not archived that ask the same as `id`, `id` among them.
-    private func group(of id: String) -> [Session] {
+    func group(of id: String) -> [Session] {
         let all = places(app.sessions.filter { app.worktree($0.worktreeId).map { !$0.archived } == true })
         return SameQuestion.place(of: id, in: all).map { all[$0] } ?? []
     }
 
     /// One by One: the group's chats get cards of their own, starting with the one clicked.
-    private func takeApart(_ item: StripItem) {
+    func takeApart(_ item: StripItem) {
         for s in card?.members ?? [] { apart[s.id] = s.summary }
-        open(item)
+        if place?.edge == nil { open(item) } else { openCard(item) }
     }
 
     func closeCard() {
+        // Behind an edge a card goes back by itself, so what was typed in it waits for the next time.
+        if let card, card.heads != nil, card.reply.superview != nil, !card.reply.stringValue.isEmpty {
+            side.drafts[card.session] = card.reply.stringValue
+        }
         card?.close()
         card = nil
-        if peeking, !row.pointerOn { hoverStrip(false) }
     }
 
     private func goAway() {
         lastLook = nil   // the panel is still up while it fades, so if it's wanted back, it's laid out again
         closeCard()
         tip?.hide()
-        line.hide()
+        side.hovering?.invalidate()
+        side.lasting?.invalidate()
         guard let panel, panel.isVisible else { return }
         guard animates else {
             panel.alphaValue = 0
