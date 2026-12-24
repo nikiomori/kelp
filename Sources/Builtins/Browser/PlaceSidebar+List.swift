@@ -58,6 +58,7 @@ extension PlaceSidebar {
 
     func icon(_ page: PlaceTabs.Page) -> NSImage {
         if let pull = place.folders.pull(page) { return .symbol(pull.symbol) }
+        if place.folders.isIssue(page) { return .symbol("smallcircle.filled.circle") }
         guard let site = SiteIcons.site(page.address) else { return .symbol("safari") }
         return SiteIcons.of(place.app).icon(page.address) ?? IconTile.site(site, size: Metrics.iconSlot)
     }

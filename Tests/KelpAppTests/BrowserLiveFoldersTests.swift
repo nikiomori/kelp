@@ -147,3 +147,36 @@ func aTabIsOnItsPullRequest(address: String, isOn: Bool) {
     app.workbench.switchPlace()
     #expect(try await waitFor { !place.folders.onScreen })   // out of sight, GitHub isn't asked
 }
+
+/// A folder of issues: a project's, and those assigned to the user in every project.
+@MainActor @Test func aFolderOfIssuesFollowsThem() async throws {
+    let rig = try AskRig(), place = rig.place, app = rig.app
+    defer { rig.window.orderOut(nil) }
+    func issue(_ number: Int, for assignees: [String] = []) -> GitHub.Issue {
+        GitHub.Issue(
+            number: number, title: "Issue \(number)", body: "", url: "https://github.com/o/r/issues/\(number)",
+            labels: [], assignees: assignees, state: "OPEN")
+    }
+    func menu() -> NSMenu? {
+        place.side.addMenu().items.first { $0.title == "New Folder of Open Issues" }?.submenu
+    }
+    let live = try #require(menu())
+    live.performActionForItem(at: try #require(live.items.firstIndex { $0.title == "Atlas" }))
+    let folder = try #require(place.tabs.groups.first)
+    #expect(folder.live == .init(project: "r1", issues: true) && menu()?.items.last?.isEnabled == false)
+    #expect(place.folders.note(folder, count: 0) == nil)
+    app.land(IssuesEvent(repo: "r1", error: "no network"))
+    #expect(place.folders.note(folder, count: 0)?.why == "no network")
+    app.land(PRsEvent(repo: "r1", prs: [pull(1)]))   // isn't for this folder
+    app.land(IssuesEvent(repo: "r1", issues: [issue(4), issue(3, for: ["me"])]))
+    func titles(_ folder: String) -> [String] { place.tabs.pages.filter { $0.group == folder }.map(\.title) }
+    #expect(try await waitFor { titles(folder.id) == ["Issue 4", "Issue 3"] })
+    let four = try #require(place.tabs.pages.first { $0.title == "Issue 4" })
+    #expect(place.folders.isIssue(four) && place.folders.pull(four) == nil)
+
+    let mine = LiveFolders.issues([issue(4), issue(3, for: ["me", "ann"]), issue(2, for: ["bob"])], for: "me")
+    #expect(mine.map(\.number) == [3])
+    app.land(IssuesEvent(repo: "r1", issues: []))
+    #expect(try await waitFor { titles(folder.id).isEmpty })
+    #expect(place.folders.note(folder, count: 0)?.words == "None open")
+}

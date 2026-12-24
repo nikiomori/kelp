@@ -15,6 +15,7 @@ import WebKit
 @MainActor private struct LookRig {
     let rig: AskRig, server: (server: NWListener, address: String)
     var tab: BrowserTab { rig.tab }
+    var looks: SiteLooks { SiteLooks.of(rig.app) }
 
     /// The page is served, as only a site has a look that is kept.
     init(_ body: String, head: String = "") async throws {
@@ -29,7 +30,7 @@ import WebKit
         #expect(try await waitFor(40) { rig.tab.page.url?.path == path && !rig.tab.web.isLoading })
     }
     func end() {
-        SiteLooks.shared.kept = [:]
+        looks.kept = [:]
         server.server.cancel()
         rig.window.orderOut(nil)
     }
@@ -71,13 +72,13 @@ extension OneAtATime {
         let site = try #require(look.tab.ownHost)
         look.tab.pickParts()
         try await look.click("ad")
-        #expect(try await waitFor { SiteLooks.shared.kept[site]?.hidden == [.init(selector: "div.banner")] })
+        #expect(try await waitFor { look.looks.kept[site]?.hidden == [.init(selector: "div.banner")] })
         #expect(try await waitFor { try await !look.shows("ad") })
         #expect(look.tab.page.url?.path == "/")   // the page got no click
 
         try await look.click("b12345")   // goes on until Esc
         let second = SiteLook.Part(selector: "#rest > p", page: "/")
-        #expect(try await waitFor { SiteLooks.shared.kept[site]?.hidden.last == second })
+        #expect(try await waitFor { look.looks.kept[site]?.hidden.last == second })
         try await look.open("/other")
         #expect(try await !look.shows("ad"))
         #expect(try await look.shows("b12345"))
@@ -89,7 +90,7 @@ extension OneAtATime {
         #expect(NSApp.sendAction(try #require(all.action), to: all.target, from: all))
         #expect(try await waitFor { try await look.shows("b12345") })
         #expect(try await look.shows("ad"))
-        #expect(SiteLooks.shared.kept.isEmpty)
+        #expect(look.looks.kept.isEmpty)
         #expect(!look.tab.siteMenu().items.contains { $0.title == "Show Hidden Parts" })
     }
 
@@ -106,7 +107,7 @@ extension OneAtATime {
             "dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'})); 0")
         #expect(try await waitFor { try await !picks() })
         try await look.click("top")
-        #expect(SiteLooks.shared.kept.isEmpty)
+        #expect(look.looks.kept.isEmpty)
     }
 
     /// A site with light colours only is turned over, but for its pictures, and stays so on its next page.
@@ -123,7 +124,7 @@ extension OneAtATime {
         let site = try #require(look.tab.ownHost)
         #expect(try await look.light(300, 300) > 0.95)
         await look.tab.toggleDark(site)
-        #expect(SiteLooks.shared.kept[site]?.dark == .turned)
+        #expect(look.looks.kept[site]?.dark == .turned)
         #expect(try await waitFor { try await look.light(300, 300) < 0.2 })
         #expect(try await look.light(600, 100) > 0.8)
         try await look.open("/next")
@@ -133,7 +134,7 @@ extension OneAtATime {
         #expect(try await look.light(50, 50) > 0.8)   // and what stays in place did
         await look.tab.toggleDark(site)
         #expect(try await waitFor { try await look.light(300, 300) > 0.95 })
-        #expect(SiteLooks.shared.kept.isEmpty && look.tab.web.appearance == nil)
+        #expect(look.looks.kept.isEmpty && look.tab.web.appearance == nil)
     }
 
     /// A site with dark colours of its own is asked for those.
@@ -149,7 +150,7 @@ extension OneAtATime {
         let site = try #require(look.tab.ownHost)
         #expect(try await waitFor { try await look.light(300, 300) > 0.95 })
         await look.tab.toggleDark(site)
-        #expect(SiteLooks.shared.kept[site]?.dark == .own)
+        #expect(look.looks.kept[site]?.dark == .own)
         #expect(try await waitFor { try await look.light(300, 300) < 0.4 })
     }
 }

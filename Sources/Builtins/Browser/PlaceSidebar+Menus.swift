@@ -81,19 +81,34 @@ extension PlaceSidebar {
         return menu
     }
 
-    /// The plus at the side's foot: a folder, one that fills itself, or a space.
-    func addMenu() -> NSMenu {
-        let menu = NSMenu(), place = place, live = NSMenu()
-        menu.add(String(localized: "New Folder")) { [weak self] in self?.newFolder() }
-        live.autoenablesItems = false
+    /// The folders that fill themselves with one kind of thing: the user's own, or a project's.
+    private func liveMenu(_ mine: String, _ name: String, _ all: PlaceTabs.Live) -> NSMenu {
+        let menu = NSMenu(), place = place
+        menu.autoenablesItems = false
         func add(_ title: String, _ name: String, _ source: PlaceTabs.Live) {
-            live.add(title) { place.tabs.makeLive(name, from: source) }
+            menu.add(title) { place.tabs.makeLive(name, from: source) }
                 .isEnabled = !place.tabs.groups.contains { $0.live == source }
         }
-        add(String(localized: "Mine, in All Projects"), String(localized: "My Pull Requests"), .init())
-        if !place.app.repos.isEmpty { live.addItem(.separator()) }
-        for repo in place.app.repos { add(repo.name, repo.name, .init(project: repo.id)) }
-        menu.add(String(localized: "New Folder of Open Pull Requests"), submenu: live)
+        add(mine, name, all)
+        if !place.app.repos.isEmpty { menu.addItem(.separator()) }
+        for repo in place.app.repos { add(repo.name, repo.name, .init(project: repo.id, issues: all.issues)) }
+        return menu
+    }
+
+    /// The plus at the side's foot: a folder, one that fills itself, or a space.
+    func addMenu() -> NSMenu {
+        let menu = NSMenu(), place = place
+        menu.add(String(localized: "New Folder")) { [weak self] in self?.newFolder() }
+        menu.add(
+            String(localized: "New Folder of Open Pull Requests"),
+            submenu: liveMenu(
+                String(localized: "Mine, in All Projects"), String(localized: "My Pull Requests"), .init())
+        )
+        menu.add(
+            String(localized: "New Folder of Open Issues"),
+            submenu: liveMenu(
+                String(localized: "Assigned to Me, in All Projects"), String(localized: "My Issues"),
+                .init(issues: true)))
         if !place.all.isPrivate {
             menu.add(String(localized: "New Folder of a Site’s News…")) {
                 let title = String(localized: "New Folder of a Site’s News")

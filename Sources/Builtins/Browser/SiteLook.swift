@@ -20,7 +20,7 @@ struct SiteLook: Codable, Equatable {
 
 @MainActor @Observable
 final class SiteLooks {
-    static let shared = SiteLooks()
+    static func of(_ app: AppModel) -> SiteLooks { app.part { SiteLooks() } }
     static let key = "browser.looks"
     /// By site; one shown as it comes has no entry.
     var kept: [String: SiteLook] {
@@ -179,8 +179,9 @@ extension BrowserTab {
         guard wears else { return }
         let content = web.configuration.userContentController
         content.add(WeakHandler(self), contentWorld: Self.world, name: SiteLooks.handler)
+        let looks = SiteLooks.of(app)
         track(owner: self) {
-            SiteLooks.shared.script
+            looks.script
         } changed: { [weak self] script in
             guard let self else { return }
             // Added again after a change, it takes the earlier one's place on the next page.
@@ -194,24 +195,24 @@ extension BrowserTab {
     /// A site with dark colours of its own shows them; one that is turned over is light before it is.
     func wearLook() {
         guard wears, conditions.appearance == nil else { return }
-        let dark = ownHost.flatMap { SiteLooks.shared.kept[$0]?.dark }
+        let dark = ownHost.flatMap { SiteLooks.of(app).kept[$0]?.dark }
         let look = dark.flatMap { NSAppearance(named: $0 == .own ? .darkAqua : .aqua) }
         if web.appearance != look { web.appearance = look }
     }
 
     func addLook(to menu: NSMenu) {
         guard wears, let site = ownHost else { return }
-        let look = SiteLooks.shared.kept[site]
+        let looks = SiteLooks.of(app), look = looks.kept[site]
         menu.add(String(localized: "Always Dark")) { [weak self] in Task { await self?.toggleDark(site) } }
             .state = look?.dark == nil ? .off : .on
         menu.add(String(localized: "Hide Parts of This Site…")) { [weak self] in self?.pickParts() }
         if look?.hidden.isEmpty == false {
-            menu.add(String(localized: "Show Hidden Parts")) { SiteLooks.shared.kept[site]?.hidden = [] }
+            menu.add(String(localized: "Show Hidden Parts")) { looks.kept[site]?.hidden = [] }
         }
     }
 
     func toggleDark(_ site: String) async {
-        let looks = SiteLooks.shared
+        let looks = SiteLooks.of(app)
         if looks.kept[site]?.dark != nil {
             looks.kept[site]?.dark = nil
             return
@@ -237,7 +238,7 @@ extension BrowserTab {
     /// The part the user clicked. Only Kelp's own script can say it.
     func hide(_ said: Any) {
         guard let site = ownHost, let said = said as? [String: String], let selector = said["selector"] else { return }
-        let part = SiteLook.Part(selector: selector, page: said["page"]), looks = SiteLooks.shared
+        let part = SiteLook.Part(selector: selector, page: said["page"]), looks = SiteLooks.of(app)
         looks.kept[site, default: SiteLook()].hidden.append(part)
         let undo = (
             title: String(localized: "Undo"),

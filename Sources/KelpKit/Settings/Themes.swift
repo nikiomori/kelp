@@ -78,7 +78,7 @@ package final class ThemeManager {
     private(set) package var editorRevision = 0
     private(set) var look = WindowLook()
     /// The font of the chrome's text, which panels rebuild for: the size from Text Size and the theme's font.
-    package private(set) var chromeText = " "
+    private(set) var chromeText = " "
     private(set) package var chromeDesign = Font.Design.default
 
     static let builtin: [Theme] = [

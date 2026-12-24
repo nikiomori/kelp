@@ -49,8 +49,12 @@ struct PlaceTabs: Codable, Equatable {
         }
     }
     /// What fills a live folder: a project's open pull requests, or with none named those of every project that are
-    /// the user's or wait for their review. Or a site's news.
-    struct Live: Codable, Equatable { var project: String?, feed: Feed.Source? }
+    /// the user's or wait for their review. Or the open issues, those of every project assigned to the user. Or a
+    /// site's news.
+    struct Live: Codable, Equatable {
+        var project: String?, feed: Feed.Source?
+        var issues: Bool?
+    }
     struct Group: Codable, Equatable, Identifiable {
         let id: String
         var name: String, folded = false
@@ -122,11 +126,10 @@ struct PlaceTabs: Codable, Equatable {
         return made.id
     }
 
-    /// Gives a live folder a tab for each pull request read, new ones first, and takes away those that closed. A tab
-    /// whose page is `open` stays until it's let go of, and a project that couldn't be read keeps its tabs.
+    /// Gives a live folder a tab for each pull request or issue read, new ones first, and takes away those that closed.
+    /// A tab whose page is `open` stays until it's let go of, and a project that couldn't be read keeps its tabs.
     mutating func fill(_ folder: String, with read: [LiveFolders.Read], open: Set<String>) {
-        let items = read.map { ($0.project, $0.pulls?.map { Feed.Item(address: $0.url, title: $0.title) }) }
-        fill(folder, items, open: open)
+        fill(folder, read.map { ($0.project, $0.items) }, open: open)
     }
     /// Gives a folder of news its newest articles, without those the user closed. One they looked at or named stays
     /// until they put it away.

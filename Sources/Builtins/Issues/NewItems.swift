@@ -84,11 +84,7 @@ final class NewItems {
     }
 }
 
-/// A project's open issues, for the panel and the count on its icon.
-extension IssuesEvent: Pushed {
-    package var key: String { repo }
-    package static var forgottenWith: WatchTopic? { .issues }
-
+extension IssuesEvent {
     /// Returns a project's open issues as `PRsEvent.open` does its pull requests: as the project's watch last read
     /// them, asked for again with `again`, or read once from the forge before any reading has landed.
     @MainActor static func open(_ repo: String, in app: AppModel, again: Bool) async throws -> [GitHub.Issue] {

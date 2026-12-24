@@ -34,6 +34,11 @@ extension PortsEvent: Pushed {
     package var key: String { worktree }
     package static var forgottenWith: WatchTopic? { .ports }
 }
+/// A project's open issues, for the Issues panel, the count on its icon, and the browser's folders of them.
+extension IssuesEvent: Pushed {
+    package var key: String { repo }
+    package static var forgottenWith: WatchTopic? { .issues }
+}
 /// A project's open pull requests, for the Issues panel and its count, ⌘P's "#" and the new-branch sheet.
 extension PRsEvent: Pushed {
     package var key: String { repo }

@@ -53,7 +53,7 @@ package final class Workbench {
     }
     /// The id of the inspector panel in its column beside the editors. It is nil while the inspector is hidden or only
     /// peeking.
-    package var panelBeside: String? { inspectorDocked ? inspectorPanel : nil }
+    var panelBeside: String? { inspectorDocked ? inspectorPanel : nil }
     /// True when the inspector is in its column beside the editors, not hidden or only peeking over them (the window
     /// sets this).
     var inspectorDocked = false
