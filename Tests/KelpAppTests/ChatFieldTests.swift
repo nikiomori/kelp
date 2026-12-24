@@ -198,7 +198,8 @@ extension OneAtATime {
     }
 
     /// A command with a screen of its own shows the terminal at once, and one nothing comes of does after a while. One
-    /// that prints, starts a turn or empties the page leaves the chat where it is.
+    /// that prints, starts a turn or empties the page leaves the chat where it is, also when it printed before the
+    /// app began to follow it.
     @Test(arguments: [
         ("mcp", false, false, 60.0, true), ("context", true, false, 0.05, false), ("init", false, true, 0.05, false),
         ("clear", false, false, 0.05, false), ("context", false, false, 0.05, true)
@@ -208,12 +209,11 @@ extension OneAtATime {
         var shown = false
         model.showTerminal = { shown = true }
         if works { app.sessions[0].status = .working }
-        async let follow: Void = model.followCommand("/" + name, wait: .seconds(wait))
-        await Task.yield()
+        let last = model.turns.last?.id
         if prints {
             model.show(.init(turns: [.init(id: "p", role: .user, text: "/context")], more: false, known: true))
         }
-        await follow
+        await model.followCommand("/" + name, after: last, wait: .seconds(wait))
         #expect(shown == shows)
     }
 
