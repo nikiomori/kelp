@@ -58,20 +58,13 @@ struct PageReader {
 
     private mutating func read(item: Markup, number: Int?, _ place: Place) {
         guard let item = item as? ListItem, let lines = lines(of: item) else { return }
-        let start = offset(item), line = lines.lowerBound, end = source.end(line)
-        let words = source.string(NSRange(location: start, length: max(0, end - start)))
+        let start = offset(item), line = lines.lowerBound
         let inside = Place(depth: place.depth + 1, quote: place.quote)
-        guard let mark = words.prefixMatch(of: /(?:[-*+]|\d{1,9}[.)])(?<gap>[ \t]*)(?<box>\[[ xX]\](?:[ \t]|$))?/)
-        else {
-            return item.children.forEach { read($0, inside) }
-        }
+        guard let mark = source.item(at: start, line) else { return item.children.forEach { read($0, inside) } }
         // `-` or `1.` alone is a character being typed, until a space follows it.
         guard item.childCount > 0 else { return add(.text, lines, from: start, place) }
         marker = number.map { .number($0) } ?? .bullet
-        if let box = mark.output.box, item.checkbox != nil {
-            let at = start + words[..<box.startIndex].utf16.count
-            marker = .box(done: box.dropFirst().first != " ", at: at)
-        }
+        if let box = mark.box, let state = item.checkbox { marker = .box(done: state == .checked, at: box) }
         for child in item.children { read(child, inside) }
         marker = nil
     }
@@ -87,15 +80,20 @@ struct PageReader {
                 heading, in: NSRange(location: start, length: source.end(last) - start), quote: place.quote)
         }
         // `#` alone is a character being typed, until a space follows it.
-        guard let mark = words.prefixMatch(of: /#{1,6}[ \t]+/) else { return add(.text, lines, from: start, place) }
-        let from = start + mark.output.utf16.count
-        var to = end
-        if let closing = words[mark.range.upperBound...].firstMatch(of: /(?:^|[ \t]+)#+[ \t]*$/) {
-            to = start + words[..<closing.range.lowerBound].utf16.count
-            hide(to, end)
-        }
+        let marks = words.prefix { $0 == "#" }.count, gap = words.dropFirst(marks).prefix { $0.isBlank }.count
+        guard gap > 0 else { return add(.text, lines, from: start, place) }
+        let from = start + marks + gap, to = start + marks + gap + Self.unclosed(words.dropFirst(marks + gap))
+        hide(to, end)
         add(.heading(heading.level), lines, from: from, to: to, place)
         inlines(heading, in: NSRange(location: from, length: max(0, to - from)), quote: place.quote)
+    }
+
+    /// How long a heading's words are (in UTF-16) without the `##` that can close it.
+    private static func unclosed(_ words: Substring) -> Int {
+        let trimmed = words.dropLast(words.reversed().prefix { $0.isBlank }.count)
+        let hashes = trimmed.reversed().prefix { $0 == "#" }.count, rest = trimmed.dropLast(hashes)
+        guard hashes > 0, rest.last?.isBlank ?? true else { return words.utf16.count }
+        return rest.dropLast(rest.reversed().prefix { $0.isBlank }.count).utf16.count
     }
 
     private mutating func read(_ paragraph: Paragraph, _ lines: ClosedRange<Int>, _ place: Place) {
@@ -156,9 +154,7 @@ struct PageReader {
             let indent = first.prefix { $0 == " " || $0 == "\t" }.utf16.count
             return add(code: lines, over: lines, indent: indent, place)
         }
-        let closing =
-            lines.count > 1
-            && source.text(lines.upperBound).firstMatch(of: /^[\s>]*(?:`{3,}|~{3,})[ \t]*$/) != nil
+        let closing = lines.count > 1 && source.isFence(lines.upperBound)
         let inside = lines.lowerBound + 1...max(lines.lowerBound + 1, lines.upperBound - (closing ? 1 : 0))
         // A block with no line inside has nothing to type on: it shows as it's written.
         guard lines.count > (closing ? 2 : 1) else { return add(.source, lines, from: start, place) }
@@ -216,7 +212,7 @@ struct PageReader {
         var last = range.upperBound.line - 1
         if range.upperBound.column <= 1 { last -= 1 }
         last = min(max(first, last), source.count - 1)
-        let isFenced = block is CodeBlock && source.text(first).contains(/`{3}|~{3}/)
+        let isFenced = block is CodeBlock && ["```", "~~~"].contains(where: source.text(first).contains)
         while last > first, !isFenced, source.isBlank(last), !source.isAfterBreak(last) { last -= 1 }
         return first < source.count ? first...last : nil
     }
@@ -224,7 +220,8 @@ struct PageReader {
     func offset(_ markup: Markup) -> Int { markup.range.map { source.offset($0.lowerBound) } ?? 0 }
 
     private func alert(_ line: Int) -> Bool {
-        source.text(line).contains(/^\s*>\s*\[!(?i)(note|tip|important|warning|caution)\]\s*$/)
+        let words = source.text(line)
+        return words.contains("[!") && words.contains(/^\s*>\s*\[!(?i)(note|tip|important|warning|caution)\]\s*$/)
     }
 
     /// The `---` block a file can start with (a skill's name and description): its lines are code. Returns the first
@@ -239,4 +236,8 @@ struct PageReader {
         add(code: 1...end - 1, over: 0...end, indent: 0, Place())
         return end + 1
     }
+}
+
+extension Character {
+    var isBlank: Bool { self == " " || self == "\t" }
 }

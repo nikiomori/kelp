@@ -102,21 +102,41 @@ extension PageReader {
     /// Words with no marks of their own: a backslash that keeps a mark from being one isn't shown, and an address is a
     /// link by itself. Not inside code and links (`but`).
     private mutating func plain(_ range: NSRange, but: [PageMap.Span]) {
-        let words = source.string(range)
-        guard words.contains("\\") || words.contains("http") || words.contains("www.") else { return }
-        func place(_ found: Range<String.Index>, _ length: Int) -> NSRange? {
-            let at = NSRange(location: range.location + words[..<found.lowerBound].utf16.count, length: length)
-            return but.contains { NSIntersectionRange($0.range, at).length > 0 && $0.style == .code } ? nil : at
+        let words = source.string(range) as NSString
+        /// The first `mark` from `from` on that isn't inside a style of `but` that `stands` tells.
+        func find(_ mark: String, from: Int, _ stands: (PageMap.Span) -> Bool) -> Int? {
+            var from = from
+            while from < words.length {
+                let found = words.range(of: mark, range: NSRange(location: from, length: words.length - from))
+                guard found.length > 0 else { return nil }
+                let at = range.location + found.location
+                guard let over = but.first(where: { NSLocationInRange(at, $0.range) && stands($0) }) else {
+                    return found.location
+                }
+                from = NSMaxRange(over.range) - range.location
+            }
+            return nil
         }
-        for escape in words.matches(of: /\\[!-\/:-@\[-`{-~]/) {
-            if let at = place(escape.range, 1) { hide(at.location, NSMaxRange(at)) }
-        }
-        for address in words.matches(of: /(?:https?:\/\/|www\.)[^\s<>"`]*[^\s<>"`.,;:!?'()\]*_~]/) {
-            guard let at = place(address.range, address.output.utf16.count),
-                !but.contains(where: { NSIntersectionRange($0.range, at).length > 0 })
+        var from = 0
+        while let at = find("\\", from: from, { $0.style == .code }) {
+            from = at + 2
+            guard from <= words.length, let next = UnicodeScalar(words.character(at: at + 1)), next.isASCII,
+                Character(next).isPunctuation || Character(next).isSymbol
             else { continue }
-            let to = String(address.output)
-            map.spans.append(.init(range: at, inner: at, style: .link(to.hasPrefix("www.") ? "https://" + to : to)))
+            hide(range.location + at, range.location + at + 1)
+        }
+        for start in ["http", "www."] {
+            from = 0
+            while let at = find(start, from: from, { _ in true }) {
+                from = at + start.count
+                let address = /(?:https?:\/\/|www\.)[^\s<>"`]*[^\s<>"`.,;:!?'()\]*_~]/
+                guard let found = words.substring(from: at).prefixMatch(of: address) else { continue }
+                let to = String(found.output), whole = NSRange(location: range.location + at, length: to.utf16.count)
+                from = at + whole.length
+                guard !but.contains(where: { NSIntersectionRange($0.range, whole).length > 0 }) else { continue }
+                map.spans.append(
+                    .init(range: whole, inner: whole, style: .link(start == "http" ? to : "https://" + to)))
+            }
         }
     }
 

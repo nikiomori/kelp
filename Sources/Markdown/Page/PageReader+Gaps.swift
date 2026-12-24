@@ -150,23 +150,62 @@ struct SourceLines {
     /// it as a heading, and a line break just made would be a `\`. It's at the line's end, so no place moves.
     func readable(from start: Int) -> String {
         let lines = (start..<count).map { line in
-            let words = text(line), waits = words.contains(Self.emptyItem) || isAfterBreak(line)
-            return words + (waits ? "\u{E000}" : "")
+            text(line) + (isEmptyItem(line) || isAfterBreak(line) ? "\u{E000}" : "")
         }
         let blank = (0..<start).map { String(repeating: " ", count: ends[$0] - starts[$0]) }
         return (blank + lines).joined(separator: "\n")
     }
 
-    private static var item: Regex<Substring> { /^[ \t>]*(?:[-*+]|\d{1,9}[.)])[ \t]/ }
-    private static var emptyItem: Regex<Substring> {
-        /^[ \t>]*(?:[-*+]|\d{1,9}[.)])[ \t]{1,4}(?:\[[ xX]\][ \t]+)?$/
+    /// A list item's marks at `start`: where they end, how wide the gap after the `-` or `1.` is, and where the `[` of
+    /// its box is. Character by character: a regex here is compiled at each line, which took most of a key's time.
+    func item(at start: Int, _ line: Int) -> (end: Int, gap: Int, box: Int?)? {
+        let end = ends[line]
+        func unit(_ at: Int) -> unichar { at < end ? units.character(at: at) : 10 }
+        func gap(_ at: Int) -> Int {
+            var after = at
+            while [9, 32].contains(unit(after)) { after += 1 }
+            return after - at
+        }
+        var at = start
+        if [42, 43, 45].contains(unit(at)) {   // * + -
+            at += 1
+        } else {
+            while (48...57).contains(unit(at)), at - start < 9 { at += 1 }
+            guard at > start, [41, 46].contains(unit(at)) else { return nil }   // ) .
+            at += 1
+        }
+        let wide = gap(at)
+        at += wide
+        guard wide > 0, unit(at) == 91, [32, 88, 120].contains(unit(at + 1)), unit(at + 2) == 93,   // [ ] [x] [X]
+            at + 3 == end || gap(at + 3) > 0
+        else { return (at, wide, nil) }
+        return (at + 3 + gap(at + 3), wide, at)
+    }
+
+    /// Where a line's words start, after its spaces and quote marks.
+    private func words(_ line: Int) -> Int {
+        (starts[line]..<ends[line]).first { ![9, 32, 62].contains(units.character(at: $0)) } ?? ends[line]
+    }
+
+    private func isEmptyItem(_ line: Int) -> Bool {
+        guard ends[line] > starts[line], [9, 32].contains(units.character(at: ends[line] - 1)),
+            let item = item(at: words(line), line)
+        else { return false }
+        return item.end == ends[line] && (1...4).contains(item.gap)
+    }
+
+    /// Whether a line has a code block's closing marks and nothing else.
+    func isFence(_ line: Int) -> Bool {
+        let marks = text(line).trimmingPrefix { $0.isWhitespace || $0 == ">" }.reversed().drop { $0.isBlank }
+        return marks.count >= 3 && (marks.allSatisfy { $0 == "`" } || marks.allSatisfy { $0 == "~" })
     }
 
     /// Whether a blank line is the new one of a line break. Its paragraph ends there: another blank line is after it,
     /// or in a list the next item (then the new line has the item's spaces).
     func isAfterBreak(_ line: Int) -> Bool {
         guard line > 0, isBlank(line), !isBlank(line - 1),
-            line + 1 == count || isBlank(line + 1) || !text(line).isEmpty && text(line + 1).contains(Self.item)
+            line + 1 == count || isBlank(line + 1)
+                || ends[line] > starts[line] && (item(at: words(line + 1), line + 1)?.gap ?? 0) > 0
         else { return false }
         return text(line - 1).reversed().prefix { $0 == "\\" }.count % 2 == 1
     }
