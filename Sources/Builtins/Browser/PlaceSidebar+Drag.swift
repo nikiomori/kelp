@@ -109,7 +109,7 @@ extension PlaceSidebar {
         guard let lift, let tab = place.tabs[lift.id], !peeking, place.tabs.unit(tab.id).count == 1,
             place.pages.bounds.contains(at)
         else { return nil }
-        let other = lift.over ?? (pressedOver == tab.id ? place.tabs.seenLast(but: tab.id) : pressedOver)
+        let other = lift.over ?? (pressedOver == tab.id ? place.tabs.seenLast(but: [tab.id]) : pressedOver)
         guard let other, place.tabs[other] != nil else { return nil }
         self.lift?.over = other
         if place.tabs.front != other { place.tabs.front = other }

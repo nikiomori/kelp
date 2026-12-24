@@ -1,0 +1,93 @@
+// Closing in the browser goes in two steps for what is kept: a pinned tab or a folder first lets go of its pages, and
+// once they are gone it can be closed itself. A loose tab closes at once.
+import AppKit
+import DesignKit
+import KelpKit
+
+extension BrowserPlace {
+    /// What closing does to a tab or a folder now.
+    enum Ending { case sleep, close }
+
+    /// nil when closing does nothing: a tile, or a live folder's pull request, whose page isn't open.
+    func ending(_ id: String) -> Ending? {
+        guard let page = tabs[id], page.stays else { return .close }
+        if isAwake(id) { return .sleep }
+        return page.tile || page.project != nil ? nil : .close
+    }
+    func ending(folder id: String) -> Ending { inside(id).contains(where: isAwake) ? .sleep : .close }
+    /// Whether a tab's page is open, or sleeps by itself as it was left, or its folded folder shows it, and so for the
+    /// tab beside it.
+    private func isAwake(_ id: String) -> Bool {
+        tabs.unit(id).contains {
+            live[$0] != nil || asleep[$0] != nil || $0 == tabs.front || tabs[$0]?.out == true
+        }
+    }
+    private func inside(_ folder: String) -> [String] { tabs.pages.filter { $0.group == folder }.map(\.id) }
+
+    /// ⌘W, a middle click and the button on the row.
+    func finish(_ id: String) {
+        switch ending(id) {
+        case .sleep:
+            let unit = tabs.unit(id)
+            Task {
+                if await letGo(unit), let space = all.space(of: id) { all.spaces[space].tabs.rest(id) }
+            }
+        case .close: close(id)
+        case nil: break
+        }
+    }
+    /// The button on a folder's row. With its pages gone it folds.
+    func finishFolder(_ id: String) {
+        guard ending(folder: id) == .sleep else { return closeFolder(id) }
+        let ids = inside(id)
+        Task {
+            guard await letGo(ids), let space = all.space(ofFolder: id) else { return }
+            all.spaces[space].tabs.rest(ids)
+            all.spaces[space].tabs.change(group: id) { $0.folded = true }
+        }
+    }
+    /// Closes the pages of tabs that stay. False when one doesn't close.
+    private func letGo(_ ids: [String]) async -> Bool {
+        for id in ids {
+            if let tab = live[id], await !tab.close() { return false }
+            drop(id)
+        }
+        return true
+    }
+    /// Forgets a tab's page. A download may keep the page, but not what it plays.
+    func drop(_ id: String) {
+        live[id]?.web.loadHTMLString("", baseURL: nil)
+        (live[id], asleep[id]) = (nil, nil)
+    }
+
+    func close(_ tab: BrowserTab) {
+        if tab === glance?.page { glance(goes: .close) } else { id(of: tab).map(close) }
+    }
+    func close(_ id: String) {
+        Task {
+            if let tab = live[id], await !tab.close() { return }
+            if let space = all.space(of: id) { all.spaces[space].tabs.close(id) }
+        }
+    }
+    /// Closes a folder with its tabs, which one click or ⌘⇧T brings back.
+    func closeFolder(_ id: String) {
+        guard let folder = tabs.group(id) else { return }
+        let space = all.current, inside = inside(id)
+        Task {
+            for tab in inside.compactMap({ live[$0] }) where await !tab.close() { return }
+            guard let at = all.space(ofFolder: id) else { return }
+            all.spaces[at].tabs.close(folder: id)
+            guard !inside.isEmpty else { return }
+            Banner.show(
+                String(localized: "Closed the folder “\(folder.name)”."),
+                action: (
+                    String(localized: "Undo"),
+                    { [weak self] in
+                        guard let self, all.spaces.contains(where: { $0.id == space }) else { return }
+                        all.current = space
+                        tabs.reopen(id)
+                    }
+                ))
+        }
+    }
+}

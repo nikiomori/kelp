@@ -1,4 +1,4 @@
-// The rows of the browser's side: a tab, as a line or a tile, and a folder's name.
+// The rows of the browser's side: a tab, as a line or a tile. A folder's: PlaceFolder.swift.
 import AppKit
 import DesignKit
 import KelpKit
@@ -11,6 +11,44 @@ class PlaceRow: PointerControl {
     /// Where it is held, in the window.
     private(set) var pressedAt: NSPoint?
     private var dragging = false
+
+    var onClose: () -> Void = {}
+    /// What its button does, which is there under the pointer: "−" lets go of what is open, "✕" closes the row itself.
+    var ending: BrowserPlace.Ending? {
+        didSet {
+            close.image = .symbol(ending == .sleep ? "minus" : "xmark", size: Metrics.iconTiny)
+            needsLayout = true
+        }
+    }
+    let close = IconButton(nil, tip: "", target: nil, action: nil)
+    /// Whether the last click on any row's button put its page to sleep: that row can go, and another stand there.
+    private static var slept = false
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        close.onClick = { [weak self] in self?.end(NSApp.currentEvent) }
+        onHover = { [weak self] _ in self?.needsLayout = true }
+        addSubview(close)
+    }
+    required init?(coder: NSCoder) { fatalError("not from a nib") }
+
+    /// The second click of a double one doesn't close what the first put to sleep.
+    func end(_ event: NSEvent?) {
+        let again = event.map { [.leftMouseUp, .otherMouseUp].contains($0.type) && $0.clickCount > 1 } == true
+        if again, Self.slept { return }
+        Self.slept = ending == .sleep
+        if ending != nil { onClose() }
+    }
+    /// Puts the button at the row's end, and returns where what stands before it ends.
+    func layClose() -> CGFloat {
+        let slot = Metrics.iconSlot, end = bounds.width - Metrics.gap
+        close.isHidden = ending == nil || !hovering
+        close.frame = NSRect(x: end - slot, y: (bounds.height - slot) / 2, width: slot, height: slot)
+        return close.isHidden ? end : end - slot - Metrics.iconGap
+    }
+    override func otherMouseUp(with event: NSEvent) {
+        if event.buttonNumber == 2 { end(event) } else { super.otherMouseUp(with: event) }
+    }
 
     /// The row takes the mouse itself, but on its buttons. The window sends a whole drag to what it began on, and when
     /// that's hidden (a tile has no name, a page that loads no icon) nothing hears where it ends.
@@ -46,38 +84,38 @@ class PlaceRow: PointerControl {
 final class PlaceTab: PlaceRow {
     /// A tab comes forward as the mouse goes down, as in other browsers.
     var onPress: (() -> Void)?
-    var onClose: () -> Void = {}, onSound: () -> Void = {}
+    var onSound: () -> Void = {}, onBack: () -> Void = {}
     /// Whether it stands on a plate with the tab shown beside it, and is rounded to fit.
     var paired = false { didSet { layer?.cornerRadius = paired ? Metrics.radiusSM : Metrics.radiusMD } }
     private let icon = NSImageView(), title = LitLabel(labelWithString: "")
     /// The logo of the agent that has its page.
     let agent = NSImageView()
-    private let close = IconButton(
-        .symbol("xmark", size: Metrics.iconTiny), tip: String(localized: "Close Tab (⌘W)"), target: nil, action: nil)
+    /// Back to the page a pinned tab was pinned at, once it went on from there.
+    let back = IconButton(
+        .symbol("arrow.uturn.backward", size: Metrics.iconTiny), tip: String(localized: "Back to the Pinned Page"),
+        target: nil, action: nil)
     private let speaker = IconButton(nil, tip: "", target: nil, action: nil)
     private let spinner = NSProgressIndicator()
-    private var tile = false, closes = true, isNew = false
+    private var tile = false, away = false
 
     init() {
         super.init(frame: .zero)
         layer?.cornerRadius = Metrics.radiusMD
         for image in [icon, agent] { image.imageScaling = .scaleProportionallyDown }
         title.lineBreakMode = .byTruncatingTail
-        close.onClick = { [weak self] in self?.onClose() }
+        back.onClick = { [weak self] in self?.onBack() }
         speaker.onClick = { [weak self] in self?.onSound() }
         speaker.isHidden = true
         spinner.style = .spinning
         spinner.controlSize = .small
         spinner.isDisplayedWhenStopped = false
-        for part in [icon, agent, spinner, title, speaker, close] as [NSView] { addSubview(part) }
-        onHover = { [weak self] _ in self?.needsLayout = true }
+        for part in [icon, agent, spinner, title, speaker, back] as [NSView] { addSubview(part) }
         setAccessibilityRole(.radioButton)
     }
     required init?(coder: NSCoder) { fatalError() }
 
     /// The row that opens a tab.
     func showNew() {
-        isNew = true
         icon.image = .symbol("plus")
         title.stringValue = String(localized: "New Tab")
         title.font = .ui(TextSize.row)
@@ -94,7 +132,11 @@ final class PlaceTab: PlaceRow {
         let name = page.title.isEmpty ? site ?? String(localized: "New Tab") : page.title
         let sound = live?.sound, loading = live?.loading == true
         tile = page.tile
-        closes = !page.stays || !tile && live != nil
+        away = page.isAway
+        close.toolTip =
+            ending == .sleep
+            ? String(localized: "Put to Sleep (⌘W)")
+            : page.stays ? String(localized: "Close Tab") : String(localized: "Close Tab (⌘W)")
         icon.image = image
         icon.contentTintColor = mark?.color
         icon.isHidden = loading
@@ -132,9 +174,10 @@ final class PlaceTab: PlaceRow {
         let slot = Metrics.iconSlot, inset = Metrics.gapWide, middle = (bounds.height - slot) / 2
         icon.frame = NSRect(x: tile ? (bounds.width - slot) / 2 : inset, y: middle, width: slot, height: slot)
         spinner.frame = icon.frame
-        close.isHidden = !closes || isNew || !hovering
-        var end = bounds.width - Metrics.gap
-        for button in [close, speaker] where !button.isHidden {
+        var end = layClose()
+        if tile { close.isHidden = true }
+        back.isHidden = !away || tile || paired || !hovering
+        for button in [back, speaker] where !button.isHidden {
             button.frame = NSRect(x: end - slot, y: middle, width: slot, height: slot)
             end -= slot + Metrics.iconGap
         }
@@ -151,15 +194,13 @@ final class PlaceTab: PlaceRow {
             x: start, y: (bounds.height - high) / 2, width: max(end - start - Metrics.gapTight, 0), height: high)
     }
 
+    /// A tile has no room for the way back to its page: a double click is that.
     override func mouseDown(with event: NSEvent) {
         super.mouseDown(with: event)
-        onPress?()
+        if tile, away, event.clickCount == 2 { onBack() } else { onPress?() }
     }
     /// VoiceOver's press and the keyboard's bring it in front too.
     override func clicked() { if let onPress { onPress() } else { super.clicked() } }
-    override func otherMouseUp(with event: NSEvent) {
-        if event.buttonNumber == 2, !isNew { onClose() } else { super.otherMouseUp(with: event) }
-    }
 }
 
 /// Where the first tile goes: there while a tab is dragged and there is none.
@@ -269,46 +310,5 @@ final class PlaceSpaceRow: NSView {
             button.frame = NSRect(x: CGFloat(index) * (side + Metrics.gapTight), y: 0, width: side, height: side)
             addSubview(button)
         }
-    }
-}
-
-/// A folder's name over its tabs. A click folds it. A live one with nothing in it says why.
-@MainActor
-final class GroupName: PlaceRow {
-    private let icon = NSImageView(), label = NSTextField(labelWithString: "")
-    private let why = NSTextField(labelWithString: "")
-
-    init() {
-        super.init(frame: .zero)
-        layer?.cornerRadius = Metrics.radiusMD
-        label.lineBreakMode = .byTruncatingTail
-        for part in [icon, label, why] as [NSView] { addSubview(part) }
-        setAccessibilityRole(.disclosureTriangle)
-    }
-    required init?(coder: NSCoder) { fatalError() }
-
-    func show(_ group: PlaceTabs.Group, tint: NSColor, note: LiveFolders.Note?) {
-        let kind = group.live == nil ? "" : ".badge.gearshape"
-        icon.image = .symbol((group.folded ? "folder.fill" : "folder") + kind)
-        icon.contentTintColor = tint
-        label.stringValue = group.name
-        label.font = .ui(TextSize.row, weight: .medium)
-        why.stringValue = note?.words ?? ""
-        why.font = .ui(TextSize.row)
-        why.textColor = .secondaryLabelColor
-        toolTip =
-            note?.why
-            ?? (group.folded ? String(localized: "Show the folder’s tabs") : String(localized: "Fold the folder"))
-        setAccessibilityLabel([group.name, note?.words].compactMap { $0 }.joined(separator: ", "))
-        needsLayout = true
-    }
-    override func layout() {
-        super.layout()
-        let slot = Metrics.iconSlot, inset = Metrics.gapWide, high = label.intrinsicContentSize.height
-        let words = ceil(why.fittingSize.width), start = inset + slot + Metrics.gapWide
-        icon.frame = NSRect(x: inset, y: (bounds.height - slot) / 2, width: slot, height: slot)
-        let y = (bounds.height - high) / 2, end = bounds.width - inset - words
-        why.frame = NSRect(x: end, y: y, width: words, height: high)
-        label.frame = NSRect(x: start, y: y, width: max(end - start - Metrics.gapTight, 0), height: high)
     }
 }

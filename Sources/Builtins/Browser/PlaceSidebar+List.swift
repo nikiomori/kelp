@@ -38,6 +38,7 @@ extension PlaceSidebar {
         let app = place.app, by = BrowserMarks.driven(nil, app)[page.id],
             kind = by.flatMap { app.session($0.session)?.agent }
         tab.paired = place.tabs.split(page.id) != nil
+        tab.ending = place.ending(page.id)
         tab.show(
             page, selected: page.id == place.tabs.front, icon: icon(page),
             live: place.live[page.id], mark: place.folders.mark(page))
@@ -48,7 +49,9 @@ extension PlaceSidebar {
 
     func show(_ folder: PlaceTabs.Group, on name: GroupName) {
         let count = place.tabs.pages.filter { $0.group == folder.id }.count
-        name.show(folder, tint: Self.tint(folder), note: place.folders.note(folder, count: count))
+        name.show(
+            folder, tint: Self.tint(folder), note: place.folders.note(folder, count: count),
+            ending: place.ending(folder: folder.id))
     }
 
     func icon(_ page: PlaceTabs.Page) -> NSImage {
@@ -66,6 +69,7 @@ extension PlaceSidebar {
         }
         tab.onClose = { [weak self] in self?.place.finish(id) }
         tab.onSound = { [weak self] in self?.place.live[id]?.toggleSound() }
+        tab.onBack = { [weak self] in self?.place.goHome(id) }
         tab.items = { [weak self] in self?.menu(for: id) }
         tab.onDrag = { [weak self] in self?.drag(id, $0, ended: $1) }
         tabs[id] = tab
@@ -75,6 +79,7 @@ extension PlaceSidebar {
     private func made(folder id: String) -> GroupName {
         let name = GroupName()
         name.onClick = { [weak self] in self?.place.tabs.change(group: id) { $0.folded.toggle() } }
+        name.onClose = { [weak self] in self?.place.finishFolder(id) }
         name.items = { [weak self] in self?.menu(of: id) }
         name.onDrag = { [weak self] in self?.drag(id, $0, ended: $1) }
         names[id] = name

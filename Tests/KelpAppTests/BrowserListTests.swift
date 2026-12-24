@@ -400,7 +400,7 @@ func aTabDroppedOnAHalfTakesItsPlace(across: Double, want: [String]) async throw
     tabs.pages.append(.init(id: "pull", address: address, group: live, pinnedAt: address, project: "r"))
     tabs.tidy()
     let link = tabs.open("https://a.example", from: "pull")
-    #expect(tabs[link]?.group == live)
+    #expect(tabs[link]?.loose == true)   // the folder's own tabs are all that is in it
     tabs.split(link, with: "z")
     #expect(tabs[link]?.loose == true && tabs["z"]?.loose == true && tabs.unit("z") == [link, "z"])
 }

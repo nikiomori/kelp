@@ -32,17 +32,20 @@ private func order(_ tabs: PlaceTabs) -> String {
     tabs.pages.map { $0.id + ($0.tile ? "*" : $0.pinned ? "!" : $0.group ?? "") }.joined(separator: " ")
 }
 
-@Test func linksOpenAfterTheirTabInItsGroupAndClosingGoesBack() {
+/// Links open in the order they were clicked: under their tab, or on top of the loose ones when that one is kept, so a
+/// folder has only what was put in it.
+@Test(arguments: [("c", ["a", "b", "d", "e", "c", "1", "2", "f"]), ("d", ["a", "b", "d", "e", "1", "2", "c", "f"])])
+func linksOpenAfterTheirTabAndClosingGoesBack(from: String, want: [String]) {
     var tabs = strip()
-    tabs.front = "d"
-    let first = tabs.open("https://1.example", from: "d", inFront: false)
-    let second = tabs.open("https://2.example", from: "d")
-    #expect(tabs.pages.map(\.id) == ["a", "b", "d", first, second, "e", "c", "f"])
-    #expect(tabs[second]?.group == "g")
+    tabs.front = from
+    let first = tabs.open("https://1.example", from: from, inFront: false)
+    let second = tabs.open("https://2.example", from: from)
+    #expect(tabs.pages.map { $0.id == first ? "1" : $0.id == second ? "2" : $0.id } == want)
+    #expect(tabs[second]?.loose == true)
     tabs.close(second)
-    #expect(tabs.front == "d")
+    #expect(tabs.front == from)
     tabs.reopen()
-    #expect(tabs.front == second && tabs[second]?.group == "g")
+    #expect(tabs.front == second && tabs[second]?.loose == true)
 }
 
 /// A new tab comes first under New Tab, one opened from a pinned site too, so ⌘1 to ⌘9 count them as they stand.
@@ -327,11 +330,11 @@ func aChatThatAsksIsAnsweredOverThePage(onCard: Bool) throws {
     #expect(order(tabs) == "a* b* dg eg c f")
     tabs.share("f", 0.05)
     #expect(tabs.split("c")?.share == 0.2)   // neither side is squeezed away
-    tabs.split("f", with: "d", right: false)   // leaves c alone
-    #expect(tabs.split("c") == nil && tabs.split("f") == .init(left: "d", right: "f"))
-    #expect(tabs["d"]?.group == nil)   // it came to the other's side, out of its folder
-    tabs.front = "d"
-    tabs.close("d")
+    let new = tabs.open("https://new.example")
+    tabs.split("f", with: new, right: false)   // leaves c alone
+    #expect(tabs.split("c") == nil && tabs.split("f") == .init(left: new, right: "f"))
+    tabs.front = new
+    tabs.close(new)
     #expect(tabs.front == "f" && tabs.split("f") == nil)   // the page that was beside it stays
 }
 

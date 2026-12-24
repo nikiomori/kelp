@@ -21,9 +21,9 @@ final class BrowserPlace: WindowPlace {
     }
     private var restored = false
     /// The pages that are loaded, by tab id, and what opens those that sleep.
-    private(set) var live: [String: BrowserTab] = [:]
+    var live: [String: BrowserTab] = [:]
     @ObservationIgnored var privateStore: WKWebsiteDataStore?
-    @ObservationIgnored private var asleep: [String: @MainActor () -> TabContent] = [:]
+    @ObservationIgnored var asleep: [String: @MainActor () -> TabContent] = [:]
     @ObservationIgnored private weak var shown: BrowserTab?
     @ObservationIgnored let pages: PlacePane
     @ObservationIgnored private(set) var command: PlaceCommand?
@@ -105,8 +105,7 @@ final class BrowserPlace: WindowPlace {
         Self.fill(&whole)
         let here = Set(whole.pages.map(\.id))
         for id in old.pages.map(\.id) where !here.contains(id) {
-            live[id]?.web.loadHTMLString("", baseURL: nil)   // a download may keep the tab, but not what it plays
-            (live[id], asleep[id]) = (nil, nil)
+            drop(id)
         }
         if whole != all {
             all = whole   // comes back here
@@ -156,6 +155,10 @@ final class BrowserPlace: WindowPlace {
             else { continue }
             let blank = now[0].hasPrefix(PlaceTabs.blank)
             all.spaces[space].tabs.pages[index].address = blank ? PlaceTabs.blank : now[0]
+            if !blank, all.spaces[space].tabs.pages[index].group != nil {
+                // A tab that waited empty in a folder is kept at its first page.
+                all.spaces[space].tabs.pages[index].pinnedAt = all.spaces[space].tabs.pages[index].pinnedAt ?? now[0]
+            }
             // A pull request's tab has its title, not all that the site puts around it.
             let page = all.spaces[space].tabs.pages[index], onPull = page.isOnPull(at: page.address)
             let title = onPull ? folders.pull(page)?.title ?? page.title : now[1]
@@ -252,27 +255,6 @@ final class BrowserPlace: WindowPlace {
         if tabs[tabs.front]?.address == PlaceTabs.blank { go(address) } else { open(address) }
     }
 
-    func close(_ tab: BrowserTab) {
-        if tab === glance?.page { glance(goes: .close) } else { id(of: tab).map(close) }
-    }
-    /// ⌘W and a middle click: a tab closes, and one that stays only lets go of its page.
-    func finish(_ id: String) {
-        guard tabs[id]?.stays == true else { return close(id) }
-        Task {
-            for id in tabs.unit(id) {
-                if let tab = live[id], await !tab.close() { return }
-                (live[id], asleep[id]) = (nil, nil)
-            }
-            tabs.rest(id)
-        }
-    }
-    func close(_ id: String) {
-        Task {
-            if let tab = live[id], await !tab.close() { return }
-            if let space = all.space(of: id) { all.spaces[space].tabs.close(id) }
-        }
-    }
-
     /// Lets go of a hidden page; its tab stays, and opens it as it was.
     func sleep(_ tab: BrowserTab) {
         guard let id = id(of: tab), view.window == nil || !pages.pages.contains(where: { $0 === tab }) else { return }
@@ -364,7 +346,7 @@ final class BrowserPlace: WindowPlace {
             } else {
                 tabs.front.map(finish)
             }
-        case "editor.reopenTab": if tabs.closed.isEmpty { NSSound.beep() } else { tabs.reopen() }
+        case "editor.reopenTab": if tabs.closedLast.isEmpty { NSSound.beep() } else { tabs.reopen() }
         case "editor.nextTab": tabs.step(1)
         case "workspace.switch": app.extensions.run("workspace.switch")
         case "editor.previousTab": tabs.step(-1)
@@ -384,7 +366,7 @@ final class BrowserPlace: WindowPlace {
     }
 
     func toggleSide() { all.sideHidden = all.sideHidden == true ? nil : true }
-    func togglePin(_ id: String) { if tabs[id]?.pinned == true { tabs.unpin(id) } else { tabs.pin(id) } }
+    func togglePin(_ id: String) { if tabs[id]?.isKept == true { tabs.unpin(id) } else { tabs.pin(id) } }
 }
 
 extension BrowserTab {

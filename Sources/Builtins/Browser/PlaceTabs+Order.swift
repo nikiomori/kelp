@@ -84,13 +84,15 @@ extension PlaceTabs {
     }
 
     /// Makes a folder, where the tab that goes in it is pinned, or under the others.
-    mutating func makeGroup(_ name: String, with id: String? = nil) {
+    @discardableResult
+    mutating func makeGroup(_ name: String, with id: String? = nil) -> String {
         let at = id.flatMap { id in shelf.firstIndex(of: unit(id)[0]) }
         let made = Group(id: UUID().uuidString, name: name)
         groups.append(made)
         place([made.id], at: at ?? Spot.last)
         if let id { put(id, in: made.id) }
         tidy()
+        return made.id
     }
 
     /// Takes a folder away. What was kept in it is pinned in its place; a live one's pull requests are loose tabs.
@@ -174,12 +176,10 @@ extension PlaceTabs {
         splits = splits.map { splits in
             splits.filter { split in
                 guard let left = self[split.left], let right = self[split.right] else { return false }
-                return left.tile == right.tile && left.group == right.group && left.stays == right.stays
+                return left.tile == right.tile && left.group == right.group && left.loose == right.loose
             }
         }
-        for index in pages.indices where pages[index].project != nil && group(pages[index].group)?.live == nil {
-            pages[index].project = nil
-        }
+        pages = pages.map(settled)
         let shelf = shelf, spots = Dictionary(uniqueKeysWithValues: shelf.enumerated().map { ($1, $0) })
         let places = Dictionary(pages.enumerated().map { ($1.id, $0) }) { first, _ in first }
         func key(_ page: Page) -> [Int] {
@@ -190,11 +190,32 @@ extension PlaceTabs {
         pages = pages.map { ($0, key($0)) }.sorted { $0.1.lexicographicallyPrecedes($1.1) }.map(\.0)
         order = shelf
     }
+    /// A tab as its folder makes it: in one it is kept, a live one has only its pull requests, and a folded one has out
+    /// the tabs that were in front there.
+    private func settled(_ tab: Page) -> Page {
+        var page = tab
+        let folder = group(page.group)
+        if folder?.live == nil { page.project = nil }
+        if folder == nil || folder?.live != nil && page.project == nil { page.group = nil }
+        if page.group != nil, page.pinnedAt == nil, page.address != Self.blank { page.pinnedAt = page.address }
+        if folder?.folded != true { page.out = nil } else if page.id == front { page.out = true }
+        return page
+    }
 }
 
 extension PlaceTabs.Page {
     /// Back where it was pinned, its page let go of.
-    mutating func goHome() { (address, seen) = (pinnedAt ?? address, nil) }
+    mutating func goHome() { (address, seen, out) = (pinnedAt ?? address, nil, nil) }
+    /// Whether the user keeps it, pinned or in a folder. A pull request is in its folder by itself.
+    var isKept: Bool { stays && project == nil }
+    /// Whether a kept tab went on from the page it was pinned at, not only to another part of it.
+    var isAway: Bool {
+        func bare(_ url: String) -> Substring {
+            let bare = BrowserHistory.bare(url).prefix { $0 != "#" }
+            return bare.hasSuffix("/") ? bare.dropLast() : bare
+        }
+        return project == nil && pinnedAt.map { bare($0) != bare(address) } == true
+    }
 
     /// The tab as it is at a place: pinned, kept in a folder, or neither.
     fileprivate func standing(at spot: PlaceTabs.Spot) -> Self {
@@ -206,7 +227,7 @@ extension PlaceTabs.Page {
             if case .tile = spot { page.tile = true }
             (page.group, page.project) = (nil, nil)
         case .folder(let folder, _):
-            if folder == group { return page }   // a link's page that is only looked at stays so
+            if folder == group { return page }
             page.pinnedAt = pinnedAt ?? (address == PlaceTabs.blank ? nil : address)
             (page.group, page.project) = (folder, nil)
         case .loose: (page.pinnedAt, page.group, page.project) = (nil, nil, nil)

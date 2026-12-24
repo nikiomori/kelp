@@ -159,7 +159,7 @@ private func anExportedFileIsRead(html: String, folders: [BrowserImport.Folder])
     let trip = tabs.groups.first?.id
     #expect(tabs[one]?.stays == true && tabs[two]?.stays == false)
     let link = tabs.open("https://a.example/hotels", from: one)
-    #expect(tabs[link]?.group == trip && tabs[link]?.stays == false)   // a link from it is only looked at
+    #expect(tabs[link]?.loose == true)   // a link from it is a tab like any other
     tabs.put(two, in: trip)
     tabs.put(blank, in: trip)
     #expect(tabs[two]?.stays == true && tabs[blank]?.stays == false)

@@ -11,7 +11,7 @@ extension PlaceSidebar {
         menu.autoenablesItems = false
         addPins(to: menu, page)
         let groups = NSMenu()
-        groups.add(String(localized: "New Folder…")) { Self.nameGroup { place.tabs.makeGroup($0, with: id) } }
+        groups.add(String(localized: "New Folder")) { [weak self] in self?.newFolder(with: id) }
         for group in place.tabs.groups where group.id != page.group && group.live == nil {
             groups.add(group.name) { place.tabs.put(id, in: group.id) }
         }
@@ -48,27 +48,24 @@ extension PlaceSidebar {
             menu.add(String(localized: "Show Beside Agents")) { place.showBesideAgents(id) }
         }
         menu.addItem(.separator())
-        menu.add(String(localized: "Close Tab")) { place.finish(id) }
-        if page.pinned {
-            menu.add(String(localized: "Remove Pinned Tab")) { place.close(id) }
-        } else if page.stays, page.project == nil {
-            menu.add(String(localized: "Remove Tab")) { place.close(id) }
-        }
+        if place.ending(id) == .sleep { menu.add(String(localized: "Put to Sleep")) { place.finish(id) } }
+        if page.project == nil { menu.add(String(localized: "Close Tab")) { place.close(id) } }
         let kept = place.tabs.unit(id),
             others = place.tabs.pages.filter { !kept.contains($0.id) && !$0.stays }.map(\.id)
-        menu.add(String(localized: "Close Other Tabs")) { others.forEach(place.close) }.isEnabled = !others.isEmpty
+        menu.add(String(localized: "Close Other Tabs")) { others.forEach(place.close) }.isEnabled =
+            !others.isEmpty
         return menu
     }
 
     /// How it is pinned, and for a pinned tab that went on from its page, the way back there or to stay here.
     private func addPins(to menu: NSMenu, _ page: PlaceTabs.Page) {
         let place = place, id = page.id, canPin = place.tabs.takes(id, at: .shelf(0))
-        menu.add(page.pinned ? String(localized: "Unpin Tab") : String(localized: "Pin Tab")) { place.togglePin(id) }
+        menu.add(page.isKept ? String(localized: "Unpin Tab") : String(localized: "Pin Tab")) { place.togglePin(id) }
             .isEnabled = canPin
         menu.add(page.tile ? String(localized: "Pin as Row") : String(localized: "Pin as Icon")) {
             place.tabs.pin(id, tile: !page.tile)
         }.isEnabled = canPin
-        if let home = page.pinnedAt, home != page.address, page.project == nil {
+        if page.isAway {
             menu.add(String(localized: "Back to the Pinned Page")) { place.goHome(id) }
             menu.add(String(localized: "Pin This Page Instead")) { place.tabs.pinHere(id) }
         }
@@ -77,9 +74,7 @@ extension PlaceSidebar {
     func menu(of id: String) -> NSMenu? {
         guard let group = place.tabs.group(id) else { return nil }
         let menu = NSMenu(), place = place
-        menu.add(String(localized: "Rename Folder…")) {
-            Self.nameGroup(group.name) { name in place.tabs.change(group: id) { $0.name = name } }
-        }
+        menu.add(String(localized: "Rename Folder")) { [weak self] in self?.rename(folder: id) }
         let colors = NSMenu()
         colors.add(String(localized: "None")) { place.tabs.change(group: id) { $0.tint = nil } }
             .state = group.tint == nil ? .on : .off
@@ -88,23 +83,26 @@ extension PlaceSidebar {
                 .state = index == group.tint ? .on : .off
         }
         menu.add(String(localized: "Color"), submenu: colors)
-        menu.addItem(.separator())
-        menu.add(String(localized: "Remove Folder, Keep Tabs")) { place.tabs.ungroup(id) }
-        menu.add(String(localized: "Close Folder")) {
-            var tabs = place.tabs
-            let inside = tabs.pages.filter { $0.group == id }
-            for page in inside where place.live[page.id] == nil { tabs.close(page.id) }
-            tabs.ungroup(id)
-            place.tabs = tabs
-            for page in inside where place.live[page.id] != nil { place.close(page.id) }
+        if !place.all.isPrivate, place.all.kept.spaces.count > 1 {
+            let spaces = NSMenu()
+            for space in place.all.kept.spaces where space.id != place.all.current {
+                spaces.add(space.name) { place.all.send(folder: id, to: space.id) }
+            }
+            menu.add(String(localized: "Move to Space"), submenu: spaces)
         }
+        menu.addItem(.separator())
+        if place.ending(folder: id) == .sleep {
+            menu.add(String(localized: "Put Its Tabs to Sleep")) { place.finishFolder(id) }
+        }
+        menu.add(String(localized: "Remove Folder, Keep Tabs")) { place.tabs.ungroup(id) }
+        menu.add(String(localized: "Close Folder")) { place.closeFolder(id) }
         return menu
     }
 
     /// The plus at the side's foot: a folder, one that fills itself, or a space.
     func addMenu() -> NSMenu {
         let menu = NSMenu(), place = place, live = NSMenu()
-        menu.add(String(localized: "New Folder…")) { Self.nameGroup { place.tabs.makeGroup($0) } }
+        menu.add(String(localized: "New Folder")) { [weak self] in self?.newFolder() }
         live.autoenablesItems = false
         func add(_ title: String, _ name: String, _ source: PlaceTabs.Live) {
             live.add(title) { place.tabs.makeLive(name, from: source) }
@@ -125,15 +123,20 @@ extension PlaceSidebar {
         menu.add(String(localized: "New Tab")) { place.newTab() }
         menu.add(String(localized: "New Private Tab")) { place.newPrivateTab() }
         menu.addItem(.separator())
-        menu.add(String(localized: "Reopen Closed Tab")) { place.tabs.reopen() }.isEnabled = !place.tabs.closed.isEmpty
+        menu.add(String(localized: "Reopen Closed Tab")) { place.tabs.reopen() }.isEnabled = !place.tabs.closedLast
+            .isEmpty
         return menu
     }
 
-    /// The tabs closed last, newest first, and when unused ones close by themselves.
+    /// The tabs and folders closed last, newest first, and when unused ones close by themselves.
     func closedMenu() -> NSMenu {
-        let menu = NSMenu(), place = place, closed = place.tabs.closed.suffix(15).reversed()
+        let menu = NSMenu(), place = place, closed = place.tabs.closedLast.prefix(15)
         menu.addItem(.sectionHeader(title: String(localized: "Closed Tabs")))
-        for page in closed {
+        for id in closed {
+            if let gone = place.tabs.closedFolders?.last(where: { $0.folder.id == id }) {
+                menu.add(gone.folder.name) { place.tabs.reopen(id) }.image = .symbol("folder")
+            }
+            guard let page = place.tabs.closed.last(where: { $0.id == id }) else { continue }
             let item = menu.add(page.title.isEmpty ? BrowserHistory.bare(page.address) : page.title) {
                 place.tabs.reopen(page.id)
             }
@@ -201,8 +204,19 @@ extension PlaceSidebar {
         }
     }
 
-    private static func nameGroup(_ now: String = "", then: @escaping @MainActor (String) -> Void) {
-        ask(now.isEmpty ? String(localized: "New Folder") : String(localized: "Rename Folder"), now, then: then)
+    /// Makes a folder, which is there at once with its name to be typed over.
+    func newFolder(with tab: String? = nil) {
+        let made = place.tabs.makeGroup(String(localized: "New Folder"), with: tab)
+        update()
+        rename(folder: made)
+    }
+    private func rename(folder id: String) {
+        guard let name = names[id] else { return }
+        list.scrollToVisible(name.frame)
+        name.rename { [weak self] name in
+            guard let place = self?.place, let space = place.all.space(ofFolder: id) else { return }
+            place.all.spaces[space].tabs.change(group: id) { $0.name = name }
+        }
     }
 
     private static var colors: [(name: String, color: NSColor)] {

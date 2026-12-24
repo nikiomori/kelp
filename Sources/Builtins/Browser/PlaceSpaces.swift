@@ -45,6 +45,7 @@ struct PlaceSpaces: Codable, Equatable {
     var pages: [PlaceTabs.Page] { spaces.flatMap(\.tabs.pages) }
     /// The space that holds a tab.
     func space(of page: String) -> Int? { spaces.firstIndex { $0.tabs[page] != nil } }
+    func space(ofFolder id: String) -> Int? { spaces.firstIndex { $0.tabs.group(id) != nil } }
 
     mutating func closeUnused(kept: Set<String>, now: Date = .now) {
         let hours = unusedHours ?? Self.usualHours
@@ -140,5 +141,12 @@ struct PlaceSpaces: Codable, Equatable {
         if let split { spaces[to].tabs.splits = (spaces[to].tabs.splits ?? []) + [split] }
         spaces[to].tabs.tidy()
         if spaces[to].tabs.front == nil { spaces[to].tabs.front = page }
+    }
+    /// Moves a folder with its tabs there, under the others.
+    mutating func send(folder id: String, to other: String) {
+        guard let from = space(ofFolder: id), let to = spaces.firstIndex(where: { $0.id == other }), from != to,
+            spaces[from].isPrivate == spaces[to].isPrivate, let folder = spaces[from].tabs.take(folder: id)
+        else { return }
+        spaces[to].tabs.bring(folder, at: PlaceTabs.Spot.last)
     }
 }
