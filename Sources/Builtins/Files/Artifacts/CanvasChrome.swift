@@ -159,7 +159,7 @@ enum CanvasChrome {
           --k-shadow-float: 0 0 0 .5px var(--k-sep), 0 0 14px rgba(0,0,0,.3);
           \(sizes) }
         @media (prefers-color-scheme: dark) { :root { \(dark) } }
-        body.kelp-with-col { padding-right: 300px; }
+        body.kelp-with-col { --column: 300px; padding-right: var(--column); }
         .kelp-col { position: fixed; top: 0; right: 0; bottom: 0; width: 260px; display: none; flex-direction: column;
           background: var(--k-win); border-left: 1px solid var(--k-sep); z-index: 20; color: var(--k-label);
           font: var(--k-text-row)/1.35 -apple-system, BlinkMacSystemFont, sans-serif; }
