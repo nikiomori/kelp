@@ -24,6 +24,31 @@ private let talk = [
     Turn(id: "u2", role: .user, text: "Thanks", at: at(100)), answer("a3", "Info.plist is at 2.", 101, 103)
 ]
 
+/// The words being said show until the file has them, whole, cut to fit, or with more after them.
+@Test(
+    arguments: [
+        ("One.\nTwo.\n", [], "One.\nTwo."), ("Two.", ["One."], "Two."), ("One.\nTwo.\n", ["One.\nTwo."], nil),
+        ("One.\nTwo.\n", ["One.\nTwo.\nThree, cut sh"], nil), (" \n", [], nil), (nil, [], nil),
+        (String(repeating: "a", count: 500) + " end.", ["…" + String(repeating: "a", count: 300) + " end."], nil)
+    ] as [(String?, [String], String?)])
+@MainActor func whatIsBeingSaidShowsUntilTheFileHasIt(saying: String?, file: [String], shown: String?) {
+    let app = BareApp().app, model = ChatModel(id: "a", app: app)
+    app.land(ConversationEvent(session: "a", version: "1", saying: saying))
+    // The same words in an earlier answer are another's.
+    let before = [answer("a0", saying ?? "", 1, 2), Turn(id: "u", role: .user, text: "Go", at: at(3))]
+    model.show(.init(turns: before + file.map { answer("a1", $0, 4, 5) }, more: false, known: true))
+    #expect(model.saying == shown)
+}
+
+/// A file that grows faster than it is read calls each read off for the next: the read goes on, or nothing would show.
+@Test @MainActor func aReadCalledOffIsLetFinish() async {
+    let model = ChatModel(id: "a", app: BareApp().app)
+    let reading = Task { await model.refresh() }
+    reading.cancel()
+    await reading.value
+    #expect(model.loaded)
+}
+
 /// The actions stand under the words each answer ends with, not under what it said on the way.
 @Test func eachAnswerEndsOnce() throws {
     let done = ChatAnswer.all(talk, working: false)
@@ -152,4 +177,32 @@ extension OneAtATime {
             #expect(try await waitFor(5) { abs(below()) < 2 })
         }
     }
+}
+
+/// A subagent's row names what it was started for as soon as its transcript says so, and its last step in words.
+@Test(arguments: [
+    ("Read", "/p/Retry.swift", "Reading Retry.swift"), ("Grep", "release()", "Searching for release()"),
+    ("Bash", "cd /p && swift test", "Running swift test"), ("mcp__docs__search", "retry", nil)
+])
+@MainActor func aSubagentAtWorkSaysWhatItDoes(tool: String, detail: String, words: String?) {
+    let app = BareApp().app, run = Subagent(id: "s", kind: "Explore", task: nil)
+    let work = SubagentWork(run, of: "a", in: app)
+    #expect(work.task == "Explore")
+    let step = SubagentStep(tool: tool, detail: detail, at: Date())
+    app.land(SubagentsEvent(session: "a", steps: ["s": .init(step: step, touched: Date(), task: "Check the code")]))
+    #expect(work.task == "Check the code")
+    let said = work.step { SessionStep(tool: $0.tool, detail: $0.detail)?.words ?? "none" }
+    #expect(said == words ?? "none")
+}
+
+/// A command's time and output go with the turn: once the agent rests, what was heard last isn't shown.
+@Test @MainActor func aCommandShowsOnlyWhileTheAgentWorks() {
+    let app = BareApp().app, model = ChatModel(id: "a", app: app)
+    var session = Session(id: "a", worktreeId: "w", cwd: "/p", command: "claude", agent: "claude", status: .working)
+    app.sessions = [session]
+    app.land(ConversationEvent(session: "a", version: "1", running: .init(since: at(1), lines: ["ok"])))
+    #expect(model.running?.lines == ["ok"])
+    session.status = .done
+    app.sessions = [session]
+    #expect(model.running == nil)
 }

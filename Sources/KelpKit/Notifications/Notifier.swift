@@ -169,8 +169,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
-        content.subtitle = ss.compactMap { app.projectName(app.worktree($0.worktreeId)?.repoId) }
-            .reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.joined(separator: ", ")
+        content.subtitle = ss.map { app.arrangement.place(of: $0, group: false) }
+            .reduce(into: [String]()) { if !$1.isEmpty, !$0.contains($1) { $0.append($1) } }.joined(separator: ", ")
         content.sound = sound(ss.contains { $0.status == .error } ? .error : .done)   // the failure sound if one failed
         content.userInfo = ["session": ss[0].id, "sessions": ss.map(\.id)]
         let first = ss[0].id
@@ -364,7 +364,6 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             waitForQuiet()
             return
         }
-        let model = app, wt = model.worktree(s.worktreeId)
         let content = UNMutableNotificationContent()
         let name = app.catalog.displayName(s), plans = app.extensions.all.plans
         content.title =
@@ -375,8 +374,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                 : s.status == .waiting
                     ? String(localized: " needs you")
                     : s.status == .error ? String(localized: " ran into an error") : String(localized: " finished"))
-        content.subtitle = [model.groupName(wt), model.projectName(wt?.repoId)].compactMap { $0 }.joined(
-            separator: " · ")   // as on the agent's Needs You row
+        content.subtitle = app.arrangement.place(of: s)
         content.body =
             s.limitHit.flatMap { plans?.banner($0) }
             ?? (s.summary.isEmpty

@@ -394,12 +394,15 @@ private func loneAgent() async throws -> (w: World, s: Session) {
     let line =
         #"{"type":"assistant","timestamp":"2026-11-02T06:25:15.000Z","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"/a.swift"}}]}}"#
     try Data((line + "\n").utf8).write(to: folder.appendingPathComponent("agent-a1.jsonl"))
+    try Data(#"{"agentType":"Explore","description":"Count files"}"#.utf8)
+        .write(to: folder.appendingPathComponent("agent-a1.meta.json"))
     _ = try await c.call(SessionHook(id: id, event: "working", transcript: dir.appendingPathComponent("0F.jsonl").path))
     #expect(try await c.call(SessionSubagentSteps(id: id)).isEmpty)
     var start = SessionHook(id: id, event: "subagent", hookName: "SubagentStart", agentId: "a1")
     start.agentType = "Explore"
     _ = try await c.call(start)
     #expect(try await waitFor(5) { try await c.call(SessionSubagentSteps(id: id))["a1"]?.step.detail == "/a.swift" })
+    #expect(try await c.call(SessionSubagentSteps(id: id))["a1"]?.task == "Count files")
     #expect(try await c.call(SessionSubagentJournal(id: id, subagent: "a1"))?.steps.count == 1)
     #expect(try await c.call(SessionSubagentJournal(id: id, subagent: "../a1")) == nil)
 }

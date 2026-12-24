@@ -149,7 +149,14 @@ extension CommandsEvent: Pushed {
         else { return nil }
         return pane
     }
+    let chat: @MainActor () -> ChatModel? = {   // the chat in front, when its model can be changed from here
+        guard let model = (app.workbench.focusedContent as? SessionTab)?.pane.chat?.model, model.canChoose
+        else { return nil }
+        return model
+    }
     return [
+        .front(id: "chat.model", title: "Change Model", key: "shift+cmd+m", target: chat) { $0.menu = .model },
+        .front(id: "chat.effort", title: "Change Effort", key: "shift+cmd+e", target: chat) { $0.menu = .effort },
         .front(id: "terminal.reset", title: "Reset Terminal", target: pane) { $0.resetTerminal() },
         .front(id: "terminal.quoteInReply", title: "Quote in Reply", target: quoting) { $0.quoteInReply() },
         // ⌘Y, as in the Finder: Quick Look on the path under the pointer, in an agent's pane as in a shell's.

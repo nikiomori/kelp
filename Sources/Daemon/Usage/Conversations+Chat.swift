@@ -58,7 +58,8 @@ final class ChatFile: Sendable {
 
     init(_ reader: WorkReader) { self.reader = reader }
 
-    /// Pushes the version of the file whenever it changes: twice a second here, every 3 s from a host.
+    /// Pushes the version of the file whenever it changes: twice a second here, five times
+    /// while the agent works, every 3 s from a host.
     func topic(_ key: String, _ offloads: Slots) -> Watches.Topic {
         Watches.Topic { [self] _ in
             guard let live = reader.live[key] else {   // ended: its file changes no more
@@ -66,8 +67,11 @@ final class ChatFile: Sendable {
             }
             do {
                 let version = try await offloads.run { self.version(of: live) }
-                let next: TimeInterval = conversations.host(of: live.snapshot) == nil ? 0.5 : 3
-                return (Watches.line(ConversationEvent(session: key, version: version)), next)
+                let session = live.snapshot, here = conversations.host(of: session) == nil
+                let next: TimeInterval = here ? (session.status == .working ? 0.2 : 0.5) : 3
+                let running = try await offloads.run { live.printing() }
+                let event = ConversationEvent(session: key, version: version, saying: live.saying, running: running)
+                return (Watches.line(event), next)
             } catch {   // the daemon is stopping
                 return (nil, nil)
             }

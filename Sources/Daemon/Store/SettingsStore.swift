@@ -126,7 +126,7 @@ final class SettingsStore: Sendable {
         let kinds = declared.withLock { $0 }
         guard !kinds.isEmpty, !key.hasPrefix("[") else { return nil }
         guard let kind = kinds[key] else {
-            guard self[key] == nil, let near = Self.nearest(key, in: kinds.keys) else { return nil }
+            guard self[key] == nil, let near = Typo.nearest(key, in: kinds.keys) else { return nil }
             return "“\(key)” isn't a setting Kelp knows. Did you mean \(near)?"
         }
         switch (kind, value) {
@@ -139,24 +139,6 @@ final class SettingsStore: Sendable {
         case (.text, _): return "“\(key)” is text."
         }
         return nil
-    }
-
-    /// Returns the declared key `key` is most likely a typo of: the same but for case, or one to two letters away.
-    static func nearest(_ key: String, in keys: some Sequence<String>) -> String? {
-        let typed = Array(key.lowercased())
-        return keys.map { ($0, distance(typed, Array($0.lowercased()))) }.filter { $0.1 <= 2 }
-            .min { ($0.1, $0.0) < ($1.1, $1.0) }?.0
-    }
-
-    /// The letters to add, remove or change to turn `a` into `b` (Levenshtein).
-    private static func distance(_ a: [Character], _ b: [Character]) -> Int {
-        var row = Array(0...b.count)
-        for (i, x) in a.enumerated() {
-            var next = [i + 1]
-            for (j, y) in b.enumerated() { next.append(min(row[j + 1] + 1, next[j] + 1, row[j] + (x == y ? 0 : 1))) }
-            row = next
-        }
-        return row[b.count]
     }
 
     /// Converts what older Kelps wrote into today's settings; nil when there's nothing to change. The artifacts switch

@@ -71,7 +71,7 @@ import os
     #expect(!(try await screen()).contains("half"))
 }
 
-/// Keys the user presses while a send waits for its Return (0.3 s, so the agent takes the text as typed) land after
+/// Keys the user presses while a send waits for its Return (up to 0.3 s, so the agent takes the text as typed) land after
 /// that Return: they used to go in between, and the Return sent them with the prompt ("hellox").
 @Test func keysPressedDuringASendComeAfterItsReturn() async throws {
     let w = try daemon()
@@ -87,6 +87,45 @@ import os
     }
     #expect(try await waitFor(10) { try await lines().contains("x") })
     #expect(try await lines().suffix(2) == ["hello", "x"])
+}
+
+/// Claude Code gets a send's Enter as soon as it shows the text. A command's or a file's list opens a moment later, a
+/// program that shows nothing may not have read the text, and Codex would take so quick an Enter for a part of a paste:
+/// they get theirs 0.3 s on.
+@Test(arguments: [
+    ("claude", "fix it", true, true), ("claude", "/context", true, false), ("claude", "read @a.swift", true, false),
+    ("claude", "fix it", false, false), ("codex", "fix it", true, false)
+])
+func enterComesOnceTheAgentShowsTheText(agent: String, text: String, shows: Bool, soon: Bool) async throws {
+    // Says how many hundredths of a second after a line's first key its Enter came.
+    let script = tmp().appendingPathComponent("gap.pl")
+    try FileManager.default.createDirectory(at: script.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try #"""
+    use Time::HiRes 'time'; $| = 1; system('stty raw -echo'); print "ready\r\n"; my ($n, $at) = (0, 0);
+    while (sysread(STDIN, my $keys, 1000)) {
+        $at ||= time;
+        if ($keys =~ /\r/) { $n++; printf "gap%d=%03d;\r\n", $n, 100 * (time - $at); $at = 0 }
+        elsif (\#(shows ? 1 : 0)) { print "." }
+    }
+    """#.write(to: script, atomically: true, encoding: .utf8)
+    let w = try daemon(agents: [
+        AgentManifest(id: agent, name: agent, command: "/usr/bin/perl", args: [script.path])
+    ])
+    defer { w.d.stop() }
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, agent: agent))
+    #expect(try await waitFor(30) { w.d.sessions.existing(s.id)?.startedUp == true })
+    var gaps: [Int] = []
+    for sent in 1...5 where gaps.isEmpty || soon && gaps.min() ?? 0 >= 25 {   // a busy Mac can be late once
+        _ = try await w.c.call(SessionSend(id: s.id, text: text))
+        var gap: Int?
+        _ = try await waitFor(10) {
+            let screen = try await w.c.call(SessionRead(id: s.id))
+            gap = screen.components(separatedBy: "gap\(sent)=").dropFirst().first.flatMap { Int($0.prefix(3)) }
+            return gap != nil
+        }
+        gaps.append(try #require(gap))
+    }
+    #expect(soon ? gaps.min() ?? 99 < 25 : gaps[0] >= 28, "\(gaps)")
 }
 
 /// A dialog that opens between a send's text and its Return doesn't take that Return as its answer: the first option is
