@@ -173,7 +173,7 @@ public final class EditorTextView: NSTextView {
                 $0.0.location < $1.0.location
             }
             let opened = folds.isEmpty ? [] : folds.edit(edits)
-            if !opened.isEmpty { DispatchQueue.main.async { [weak self] in opened.forEach { self?.relayOut($0) } } }
+            if !opened.isEmpty { DispatchQueue.main.async { [weak self] in self?.relayOut(opened) } }
         }
         return true
     }

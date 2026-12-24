@@ -145,10 +145,14 @@ extension EditorTextView: NSLayoutManagerDelegate {
         }
     }
 
-    func relayOut(_ range: NSRange) {
-        guard let lm = layoutManager, NSMaxRange(range) <= length else { return }
-        lm.invalidateGlyphs(forCharacterRange: range, changeInLength: 0, actualCharacterRange: nil)
-        lm.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil)
+    func relayOut(_ ranges: NSRange...) { relayOut(ranges) }
+    /// All of them before the view hears of it: `needsDisplay` lays the text out again up to what shows.
+    func relayOut(_ ranges: [NSRange]) {
+        guard let lm = layoutManager else { return }
+        for range in ranges where NSMaxRange(range) <= length {
+            lm.invalidateGlyphs(forCharacterRange: range, changeInLength: 0, actualCharacterRange: nil)
+            lm.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil)
+        }
         needsDisplay = true
         enclosingScrollView?.verticalRulerView?.needsDisplay = true
     }
