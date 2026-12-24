@@ -56,6 +56,8 @@ const EN = {
   stopThis: inTurn => `Stop this chat?${inTurn ? ' It is in the middle of a turn.' : ''}`,
   archiveThis: 'Archive this workspace? Its branch is merged and nothing is uncommitted.',
   answer: 'Answer', orType: 'Or type an answer',
+  ofQuestions: (n, all) => `${n} of ${all} · `, previous: 'Back', nextOne: 'Next',
+  held: 'Goes in when this turn ends', heldOver: 'Not sent yet', sendNow: 'Send Now', takeBack: 'Take Back',
   answerTo: name => `Your answer goes to ${name || 'the agent'}`,
   quiet: { hibernated: 'paused', exited: 'ended', idle: 'idle', done: 'done' },
   more: (n, kinds) => `${n} more: ${kinds}`,
@@ -98,7 +100,7 @@ const EN = {
   newBelow: n => `↓ ${n} new`,
   copy: 'Copy',
   message: 'Message',
-  send: 'Send', photo: 'Photo',
+  send: 'Send', photo: 'Photo', removePhoto: 'Remove Photo',
   quickContinue: ['Continue', 'continue'],
   quickGood: ['Looks Good, Go On', 'Looks good, go on'],
   back: 'Agents',
@@ -160,6 +162,8 @@ const RU = {
   stopThis: inTurn => `Остановить этот чат?${inTurn ? ' Агент посреди хода.' : ''}`,
   archiveThis: 'Убрать эту рабочую область в архив? Её ветка влита, незакоммиченного нет.',
   answer: 'Ответить', orType: 'Или напишите ответ',
+  ofQuestions: (n, all) => `${n} из ${all} · `, previous: 'Назад', nextOne: 'Далее',
+  held: 'Уйдёт, когда агент закончит', heldOver: 'Ещё не отправлено', sendNow: 'Отправить сейчас', takeBack: 'Вернуть',
   answerTo: name => `Ваш ответ получит ${name || 'агент'}`,
   quiet: { hibernated: 'на паузе', exited: 'завершён', idle: 'свободен', done: 'готово' },
   more: (n, kinds) => `Ещё ${n}: ${kinds}`,
@@ -200,7 +204,7 @@ const RU = {
   newBelow: n => `↓ ${n} ${one(n) ? 'новый' : 'новых'}`,
   copy: 'Скопировать',
   message: 'Сообщение',
-  send: 'Отправить', photo: 'Фото',
+  send: 'Отправить', photo: 'Фото', removePhoto: 'Убрать фото',
   quickContinue: ['Продолжай', 'продолжай'],
   quickGood: ['Хорошо, продолжай', 'Хорошо, продолжай'],
   back: 'Агенты',
@@ -391,6 +395,8 @@ let open = null;          // the current visit to an agent, including its conver
 let sending = null;
 const busy = new Map();   // agent id → 'flight' (answer on its way) | 'sent' (answered, its event not here yet)
 const notes = new Map();  // agent id → the line under its Allow and Deny
+const sheets = new Map();   // agent id → the answers so far to its dialog of several questions (`sheetOf`)
+const photos = new Map();   // agent id → the pictures that go with the next message (`addPhotos`)
 const apart = new Set();  // the questions several chats ask, answered one by one here (`same`)
 const rowEls = new Map();
 
@@ -529,6 +535,7 @@ function refresh(data, changes) {
   }
   if (open) open.gone = !agents.has(open.id);
   busy.clear();
+  for (const id of sheets.keys()) if (!agents.get(id)?.ask) sheets.delete(id);
   if (!paired) {
     paired = true;
     route();
@@ -609,7 +616,7 @@ function upsert(raw) {
   const a = kelp.agentFrom(raw), old = agents.get(a.id);
   agents.set(a.id, a);
   if (busy.get(a.id) === 'sent') busy.delete(a.id);
-  if (!a.ask) notes.delete(a.id);
+  if (!a.ask) { notes.delete(a.id); sheets.delete(a.id); }
   if (open?.id === a.id) {
     open.gone = false;
     if (conversationChanged(old, a)) requestOpen();
@@ -707,14 +714,16 @@ addEventListener('offline', () => { if (paired || reaching) lost(new TypeError('
 
 // ---- answers
 
-async function choose(agent, answer) {
+const choose = (agent, answer) => answering(agent, ({ id, ask }) => kelp.choose(id, answer, ask.text, ask.id));
+/** Sends an answer to what the agent asks; the buttons rest until the agent's next event. */
+async function answering(agent, send) {
   const { id, ask } = agent, question = ask?.text;
   if (question == null || busy.has(id) || !online) return;
   busy.set(id, 'flight');
   notes.delete(id);
   render();
   try {
-    const result = await kelp.choose(id, answer, question, ask.id);
+    const result = await send(agent);
     if (result?.ok === false) {
       busy.delete(id);
       notes.set(id, S.changed);
@@ -739,15 +748,22 @@ async function choose(agent, answer) {
   render();
 }
 
-/** Sends once and never again by itself: a second try could type the text twice. */
+/** Sends once and never again by itself: a second try could type the text twice. From the field, the pictures over it
+    go first; one that reached the Mac isn't sent again by the next try. */
 async function send(text, fromField) {
-  const id = open?.id;
-  if (!id || !text.trim() || sending) return;
+  const id = open?.id, pictures = fromField ? photos.get(id) ?? [] : [];
+  if (!id || !(text.trim() || pictures.length) || sending) return;
   sending = { id, clearDraft: fromField };
   $('send-error').textContent = '';
   renderAgent();
   try {
-    await kelp.reply(id, text);
+    for (const picture of pictures) picture.name ??= await kelp.photo(id, await jpeg(picture.file));
+    const names = pictures.map(picture => picture.name).join(' ').trim();
+    // The pictures first, as the Mac's chat sends them, but after a slash command.
+    const message = !names ? text : text.startsWith('/') ? `${text} ${names}` : `${names} ${text}`.trim();
+    if (message.trim()) await kelp.reply(id, message);
+    for (const picture of pictures) URL.revokeObjectURL(picture.address);
+    photos.delete(id);
     if (sending.clearDraft) {
       localStorage.removeItem('draft:' + id);
       if (open?.id === id) { $('text').value = ''; grow(); }
@@ -773,20 +789,39 @@ async function jpeg(file) {
   return new Uint8Array(await blob.arrayBuffer());
 }
 
-/** Sends a photo; the Mac saves it and types its path into the agent, where the next reply takes it along. */
-let sendingPhoto = false;
-async function sendPhoto(file) {
-  const id = open?.id;
-  if (!id || !file || sendingPhoto) return;
-  sendingPhoto = true;
+/** Keeps the picked pictures over the field; they go with your words.
+    Limit: held by the page alone, so they are gone if iOS closes the app before you send. */
+function addPhotos(files) {
+  if (!open || !files.length) return;
+  photos.set(open.id, [...(photos.get(open.id) ?? []), ...files.map(file => ({ file, address: URL.createObjectURL(file) }))]);
+  renderAgent();
+  text.focus();
+}
+function removePhoto(id, picture) {
+  URL.revokeObjectURL(picture.address);
+  const left = photos.get(id).filter(one => one !== picture);
+  if (left.length) photos.set(id, left); else photos.delete(id);
+  renderAgent();
+}
+
+/** A held message sent at once, or taken back into the field, before what is typed there. */
+const moving = new Set();
+async function moveHeld(id, words, now) {
+  if (moving.has(id) || !online) return;
+  moving.add(id);
   $('send-error').textContent = '';
   renderAgent();
   try {
-    await kelp.photo(id, await jpeg(file));
+    const { ok } = await kelp.next(id, words, now);
+    if (ok && !now) {
+      const draft = [words, localStorage.getItem('draft:' + id)].filter(Boolean).join('\n');
+      localStorage.setItem('draft:' + id, draft);
+      if (open?.id === id) { text.value = draft; grow(); }
+    }
   } catch (e) {
     if (open?.id === id && e.status !== 401) $('send-error').textContent = e.message || S.failed(mac);
   }
-  sendingPhoto = false;
+  moving.delete(id);
   renderAgent();
 }
 
@@ -1340,7 +1375,7 @@ $('start-form').onsubmit = async e => {
 /** A conversation's turns: what you asked, what the agent did, what it said. */
 function talk(turns) {
   return turns.map(turn =>
-    turn.role === 'user' ? el('p', 'asked', String(turn.text ?? ''))
+    turn.role === 'user' ? el('p', 'asked', withoutPaths(String(turn.text ?? '')))
     : turn.role === 'did' ? el('p', 'did', String(turn.text ?? ''))
     : el('div', 'said', ...said(turn.text)));
 }
@@ -1497,14 +1532,18 @@ function renderAgent() {
   $('a-session').hidden = $('a-ask-hint').hidden = !session;
   $('a-session').onclick = () => a && choose(a, 'session');
   set($('a-ask-hint'), session ? S.sessionHint(session) : '');
-  $('a-question').hidden = !question;
+  const sheet = question && a.ask.questions ? sheetOf(a) : null;
+  renderSheet(sheet && a, sheet, off);
+  $('a-question').hidden = !question || !!sheet;
   set($('a-question-text'), question ? a.ask.text : '');
   renderChoices(question ? a : null, off);
-  $('answer-lead').hidden = !question;
+  $('answer-lead').hidden = !question || !!sheet;
   set($('answer-lead-text'), question ? S.answerTo(overview ? S.overview : a.agentName) : '');
   $('composer').classList.toggle('answering', question);
-  text.placeholder = question ? (a.ask.choices ? S.orType : S.answer) : working ? S.whileWorking : overview ? S.askOrStart : S.message;
+  text.placeholder = question ? (a.ask.choices || sheet ? S.orType : S.answer) : working ? S.whileWorking : overview ? S.askOrStart : S.message;
   renderLive(working ? a : null);
+  renderNext(ended ? null : a);
+  renderPhotos();
   $('a-allow').disabled = $('a-deny').disabled = $('a-session').disabled = off;
   set($('a-ask-note'), notes.get(open.id) ?? '');
 
@@ -1523,21 +1562,132 @@ function renderAgent() {
 
   $('a-ended').hidden = !ended;
   $('composer').hidden = ended;
-  $('quick').hidden = !(a && (a.status === 'done' || a.status === 'error') && !a.ask && !a.limit && !overview);
+  $('quick').hidden = !(a && (a.status === 'done' || a.status === 'error') && !a.ask && !a.limit && !overview && !photos.has(a.id));
   $('send').disabled = $('quick-continue').disabled = $('quick-good').disabled = !!sending || !online;
-  $('photo').disabled = sendingPhoto || !online;
+  $('photo').disabled = !!sending || !online;
   if (followTurns) body.scrollTop = body.scrollHeight;
 }
 
 /** A question's answers as buttons, the first in the accent, as Kelp's banner offers them; typing still answers. */
 function renderChoices(a, off) {
   const box = $('a-choices'), choices = a?.ask.choices ?? [], note = a && notes.get(a.id);
-  const sig = JSON.stringify([a?.id, a?.ask.text, choices, off, note]);
+  const notesOf = a?.ask.notes ?? [], sig = JSON.stringify([a?.id, a?.ask.text, choices, notesOf, off, note]);
   box.hidden = !choices.length;
   if (box.sig === sig) return;
   box.sig = sig;
   const said = note ? [el('p', 'note', note)] : [];
-  box.replaceChildren(...choices.map((label, i) => answerButton(a, label, label, i === 0 ? 'primary' : '')), ...said);
+  box.replaceChildren(...choices.map((label, i) => {
+    const button = answerButton(a, label, label, i === 0 ? 'primary' : '');
+    if (notesOf[i]) button.append(el('small', '', notesOf[i]));
+    return button;
+  }), ...said);
+}
+
+/** The answers so far to a dialog of several questions, kept while it stands: the options ticked in each, or your own
+    words in their place. Another dialog starts afresh. */
+function sheetOf(a) {
+  const key = JSON.stringify(a.ask.questions);
+  if (sheets.get(a.id)?.key !== key) sheets.set(a.id, { key, at: 0, given: a.ask.questions.map(() => ({ ticked: new Set(), own: '' })) });
+  return sheets.get(a.id);
+}
+const answersIn = (question, { ticked, own }) => (own ? [own] : question.options.filter((_, i) => ticked.has(i)).map(option => option.label));
+/** Goes on to the next question, or sends every answer after the last. */
+function goOn(a) {
+  const sheet = sheetOf(a), { questions } = a.ask;
+  if (!answersIn(questions[sheet.at], sheet.given[sheet.at]).length) return;
+  if (sheet.at < questions.length - 1) { sheet.at++; renderAgent(); return; }
+  const answers = Object.fromEntries(questions.map((question, i) => [question.question, answersIn(question, sheet.given[i])]));
+  answering(a, () => kelp.answer(a.id, answers));
+}
+/** What you typed answers the question that is shown. */
+function sayInSheet(a, words) {
+  if (!words.trim() || busy.has(a.id) || !online) return;
+  const sheet = sheetOf(a);
+  sheet.given[sheet.at] = { ticked: new Set(), own: words.trim() };
+  text.value = '';
+  text.dispatchEvent(new Event('input'));
+  goOn(a);
+}
+function renderSheet(a, sheet, off) {
+  const box = $('a-sheet'), note = a && notes.get(a.id);
+  box.hidden = !a;
+  const sig = a ? JSON.stringify([a.id, sheet.key, sheet.at, [...sheet.given[sheet.at].ticked], sheet.given[sheet.at].own, off, note]) : '';
+  if (box.sig === sig) return;
+  box.sig = sig;
+  if (!a) return box.replaceChildren();
+  const { questions } = a.ask, question = questions[sheet.at], given = sheet.given[sheet.at], last = sheet.at === questions.length - 1;
+  const name = `sheet-${sheet.at}`, focused = box.contains(document.activeElement) ? document.activeElement.value : null;
+  const button = (words, cls, disabled, go) => {
+    const node = el('button', cls, words);
+    node.type = 'button';
+    node.disabled = disabled;
+    node.onclick = go;
+    return node;
+  };
+  const options = el('fieldset', '',
+    el('legend', '', questions.length > 1 && el('span', 'quiet', S.ofQuestions(sheet.at + 1, questions.length)), question.question),
+    ...question.options.map((option, i) => {
+      const input = el('input');
+      input.type = question.several ? 'checkbox' : 'radio';
+      input.name = name;
+      input.value = i;
+      input.checked = !given.own && given.ticked.has(i);
+      input.disabled = off;
+      input.onchange = () => {
+        if (!question.several) given.ticked.clear();
+        given.own = '';
+        if (input.checked) given.ticked.add(i); else given.ticked.delete(i);
+        renderAgent();
+      };
+      return el('label', '', input, el('span', '', option.label, option.about && el('small', '', option.about)));
+    }),
+    given.own && el('p', 'own', given.own));
+  box.replaceChildren(options, el('div', 'answer',
+    questions.length > 1 && button(S.previous, '', off || sheet.at === 0, () => { sheet.at--; renderAgent(); }),
+    button(last ? S.send : S.nextOne, 'primary', off || !answersIn(question, given).length, () => goOn(a))),
+    ...(note ? [el('p', 'note', note)] : []));
+  if (focused != null) box.querySelector(`input[value="${CSS.escape(focused)}"]`)?.focus();
+}
+
+/** A photo's path in a message, as the Mac names it, shown as a word. */
+const withoutPaths = words => words.replace(/@?\/\S*\/kelp-\w{8}\.jpg/g, `[${S.photo}]`);
+/** What waits for the turn's end, over the field. */
+function renderNext(a) {
+  const box = $('a-next'), held = a?.next ?? [], still = !!a && moving.has(a.id);
+  const sig = JSON.stringify([a?.id, held, still, online, !!a?.ask, a?.status]);
+  box.hidden = !held.length;
+  if (box.sig === sig) return;
+  box.sig = sig;
+  box.replaceChildren(...held.map(words => {
+    const move = (label, now, off) => {
+      const button = el('button', '', label);
+      button.type = 'button';
+      button.disabled = still || !online || off;
+      button.onclick = () => moveHeld(a.id, words, now);
+      return button;
+    };
+    return el('li', '', el('div', '', el('p', '', withoutPaths(words)), el('small', '', a.status === 'working' ? S.held : S.heldOver)),
+      move(S.sendNow, true, !!a.ask), move(S.takeBack, false));
+  }));
+}
+/** The pictures that go with the next message, each with a cross to leave it out. */
+function renderPhotos() {
+  const box = $('photos'), mine = photos.get(open.id) ?? [];
+  box.hidden = !mine.length;
+  const sig = JSON.stringify([open.id, mine.map(picture => picture.address), !!sending]);
+  if (box.sig === sig) return;
+  box.sig = sig;
+  const id = open.id;
+  box.replaceChildren(...mine.map(picture => {
+    const image = new Image(), button = el('button', '', image, iconNode('close'));
+    image.src = picture.address;
+    image.alt = '';
+    button.type = 'button';
+    button.disabled = !!sending;
+    button.setAttribute('aria-label', S.removePhoto);
+    button.onclick = () => removePhoto(id, picture);
+    return button;
+  }));
 }
 
 /** While it works, at the foot: its plan (the share done, the step under way, its steps, what it runs now), else what
@@ -1606,7 +1756,11 @@ text.addEventListener('input', () => {
   if (text.value) localStorage.setItem('draft:' + open.id, text.value);
   else localStorage.removeItem('draft:' + open.id);
 });
-$('send-form').addEventListener('submit', e => { e.preventDefault(); send(text.value, true); });
+$('send-form').addEventListener('submit', e => {
+  e.preventDefault();
+  const a = open && agents.get(open.id);
+  if (a?.ask?.questions) sayInSheet(a, text.value); else send(text.value, true);
+});
 text.addEventListener('keydown', e => {
   if (e.key !== 'Enter' || e.shiftKey || e.isComposing || !(keyboard.matches || e.metaKey)) return;
   e.preventDefault();
@@ -1635,9 +1789,9 @@ $('a-body').addEventListener('scroll', () => {
 $('stop').onclick = stop;
 $('photo').onclick = () => $('photo-file').click();
 $('photo-file').onchange = () => {
-  const file = $('photo-file').files[0];
+  const files = [...$('photo-file').files];
   $('photo-file').value = '';   // the same picture can be chosen again
-  sendPhoto(file);
+  addPhotos(files);
 };
 
 // The keyboard covers the bottom of the layout, not of what is seen: the page takes the height that is seen.

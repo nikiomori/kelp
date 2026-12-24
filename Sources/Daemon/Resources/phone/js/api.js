@@ -5,18 +5,26 @@ import { decode, encode, importKey, seal, stamp, unseal } from './seal.js';
 
 const STATUSES = ['working', 'waiting', 'done', 'error', 'idle', 'hibernated', 'exited'];
 
+const isQuestion = one => typeof one?.question === 'string' && Array.isArray(one.options) && one.options.length > 0
+  && one.options.every(option => typeof option?.label === 'string');
+
 /** An Agent as the page uses it: an unknown status is idle, an unknown kind of ask is a question (answered by text).
     A question may list `choices`, the labels of its answers, one of which `choose` takes; a permission may say what
-    This Session would allow (`session`). */
+    This Session would allow (`session`). A dialog of several questions lists them (`questions`: {question, several,
+    options: [{label, about}]}), and `answer` takes them all. `next` is what waits for the agent's turn to end. */
 export function agentFrom(raw) {
   const choices = Array.isArray(raw.ask?.choices) && raw.ask.choices.every(c => typeof c === 'string') ? raw.ask.choices : null;
   const permission = raw.ask?.kind === 'permission' && typeof raw.ask.id === 'string' && !!raw.ask.id;
   const session = permission && typeof raw.ask.session === 'string' ? raw.ask.session : null;
+  const notes = choices && Array.isArray(raw.ask.notes) ? raw.ask.notes : null;
+  const questions = !permission && Array.isArray(raw.ask?.questions) && raw.ask.questions.length && raw.ask.questions.every(isQuestion)
+    ? raw.ask.questions : null;
   const ask = raw.ask && typeof raw.ask.text === 'string'
-    ? { kind: permission ? 'permission' : 'question', text: raw.ask.text, id: raw.ask.id, choices, session,
+    ? { kind: permission ? 'permission' : 'question', text: raw.ask.text, id: raw.ask.id, choices, notes, questions, session,
         later: permission && raw.ask.later === true }
     : null;
-  return { ...raw, status: STATUSES.includes(raw.status) ? raw.status : 'idle', ask };
+  const next = Array.isArray(raw.next) ? raw.next.filter(text => typeof text === 'string') : [];
+  return { ...raw, status: STATUSES.includes(raw.status) ? raw.status : 'idle', ask, next };
 }
 
 /** `GET agents/<id>` may carry `turns`, the conversation's last ones in order: {role: "user", text, at?} what you
@@ -160,16 +168,23 @@ export const list = signal => api('GET', 'agents', undefined, signal);
 // `seen`: the conversation the page shows (`conversation`), so an unchanged one comes back as `same` alone.
 export const get = (agent, signal, seen) => api('GET', `agents/${id(agent)}`, seen ? { seen } : undefined, signal);
 export const choose = (agent, answer, question, questionId) => api('POST', `agents/${id(agent)}/choose`, { answer, question, questionId });
+/** The answers to a dialog of several questions: by each question's words, the labels picked or your own words. */
+export const answer = (agent, answers) => api('POST', `agents/${id(agent)}/answer`, { answers });
+/** Takes back a message that waits for the turn's end, or with `now` sends it at once. {ok: false}: it waits no more. */
+export const next = (agent, text, now) => api('POST', `agents/${id(agent)}/next`, { text, now });
 export const reply = (agent, text) => api('POST', `agents/${id(agent)}/reply`, { text });
 export const read = agent => api('POST', `agents/${id(agent)}/read`);
-/** A photo's bytes (a JPEG) for the agent, in parts one after another: a call is at most 128 KB, sealed and in base64. */
+/** A photo's bytes (a JPEG) for the agent, in parts one after another: a call is at most 128 KB, sealed and in base64.
+    Resolves with the words that name it in a message; with nothing where an older Mac typed them into the agent. */
 export const photoPart = 48 << 10;
 export async function photo(agent, bytes) {
   const upload = encode(crypto.getRandomValues(new Uint8Array(9))), parts = Math.ceil(bytes.length / photoPart);
+  let answer;
   for (let part = 0; part < parts; part++) {
     const data = encode(bytes.subarray(part * photoPart, (part + 1) * photoPart));
-    await api('POST', `agents/${id(agent)}/photo`, { upload, part, parts, data });
+    answer = await api('POST', `agents/${id(agent)}/photo`, { upload, part, parts, data, keep: true });
   }
+  return answer?.name ?? '';
 }
 /** Stops what a working agent does, as Esc in its terminal: it stays, and waits. Only where `GET agents` says `stops: true`. */
 export const stop = agent => api('POST', `agents/${id(agent)}/stop`);

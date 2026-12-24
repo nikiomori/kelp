@@ -1,0 +1,147 @@
+import Agents
+import Core
+import Foundation
+import Testing
+
+@testable import Daemon
+
+// What a phone sends to an agent: words held while it works, answers to several questions, a photo's name.
+
+/// A phone paired with a Mac whose Claude Code is a `cat`, which prints back what is typed into it.
+private final class PairedChat {
+    let w: World, id: String, phone: Phone
+    private var n: Double
+    init() async throws {
+        w = try await world(agents: [
+            AgentManifest(id: "claude", name: "Claude Code", command: "/bin/zsh", args: ["-c", "cat"])
+        ])
+        _ = try await w.c.call(SettingsSet(key: SettingKeys.phoneRelay.key, value: .string("http://127.0.0.1:9/")))
+        let client = w.c
+        #expect(try await waitFor { try await client.call(PhoneStatus()).relay != nil })
+        let link = try #require(try await w.c.call(PhonePair()).link)
+        n = Double(Int64(Date().timeIntervalSince1970 * 1000) * 4096)
+        let invitation = Phone(
+            bridge: w.d.sessions.phone, key: try key(String(try #require(link.split(separator: ".").last))))
+        phone = try await invitation.paired("Phone", n: n)
+        id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "claude")).id
+    }
+    func post(_ what: String, _ body: JSONValue) async throws -> PhoneBridge.Reply {
+        n += 1
+        return try await phone.ask("POST", "agents/\(id)/\(what)", body, n: n)
+    }
+    func shown() async throws -> JSONValue? {
+        n += 1
+        return try await phone.ask("GET", "agents/\(id)", n: n).body
+    }
+    func held() async throws -> [String]? { try await w.c.call(SessionList()).first { $0.id == id }?.next }
+    func say(_ state: String) async throws {
+        _ = try await w.c.call(SessionReport(id: id, state: state))
+        let (client, id) = (w.c, id)
+        #expect(
+            try await waitFor {
+                try await client.call(SessionList()).first { $0.id == id }?.status.rawValue == state
+            })
+    }
+    func screen(has words: String) async throws -> Bool {
+        let (client, id) = (w.c, id)
+        return try await waitFor(10) { try await client.call(SessionRead(id: id)).contains(words) }
+    }
+}
+
+/// Words sent to a working agent wait for its turn to end and show on the phone; it takes one back, or sends one now.
+@Test func aPhonesWordsWaitWhileTheAgentWorks() async throws {
+    let f = try await PairedChat()
+    defer { f.w.d.stop() }
+    try await f.say("working")
+    for words in ["first words", "second words"] {
+        #expect(try await f.post("reply", .object(["text": .string(words)])).status == 204)
+    }
+    #expect(try await f.held() == ["first words", "second words"])
+    #expect(try await f.shown()?["next"] == .array(["first words", "second words"]))
+    #expect(try await f.post("next", .object(["text": "first words"])).body?["ok"] == .bool(true))
+    #expect(try await f.post("next", .object(["text": "first words"])).body?["ok"] == .bool(false), "taken already")
+    #expect(try await f.held() == ["second words"])
+    #expect(try await f.post("next", .object(["text": "second words", "now": .bool(true)])).body?["ok"] == .bool(true))
+    #expect(try await f.held() == nil)
+    #expect(try await f.screen(has: "second words"))
+}
+
+/// A slash command isn't held, and neither are words for an agent that isn't working.
+@Test(arguments: [("working", "/compact"), ("done", "go on")])
+func aPhonesWordsGoInAtOnce(state: String, words: String) async throws {
+    let f = try await PairedChat()
+    defer { f.w.d.stop() }
+    try await f.say(state)
+    #expect(try await f.post("reply", .object(["text": .string(words)])).status == 204)
+    #expect(try await f.held() == nil)
+    #expect(try await f.screen(has: words))
+}
+
+/// A phone sees every question of a dialog with what each option means, and answers them all at once.
+@Test func aPhoneAnswersSeveralQuestions() async throws {
+    let f = try await PairedChat()
+    defer { f.w.d.stop() }
+    let (c, id) = (f.w.c, f.id)
+    func question(_ words: String, several: Bool) -> JSONValue {
+        .object([
+            "question": .string(words), "multiSelect": .bool(several),
+            "options": .array([
+                .object(["label": "Yes", "description": "Do it"]), .object(["label": "No"])
+            ])
+        ])
+    }
+    _ = try await c.call(
+        "session.hook",
+        .object([
+            "id": .string(id), "event": "waiting", "hook_event_name": "PermissionRequest",
+            "notification": .object([
+                "notification_type": "permission_request", "tool_name": "AskUserQuestion",
+                "tool_input": .object([
+                    "questions": .array([question("A?", several: false), question("B?", several: true)])
+                ])
+            ])
+        ]))
+    let waiting = Task { try await c.call(SessionPermissionWait(id: id)) }
+    let permissions = f.w.d.sessions.permissions
+    #expect(try await waitFor(5) { permissions.waits.withLock { $0[id] != nil } })
+    let ask = try await f.shown()?["ask"]
+    #expect(ask?["kind"] == "question")
+    let asked = ask?["questions"]?.array
+    #expect(asked?.map { $0["question"]?.string } == ["A?", "B?"])
+    #expect(asked?.map { $0["several"]?.bool } == [false, true])
+    #expect(asked?.first?["options"]?.array?.first == .object(["label": "Yes", "about": "Do it"]))
+
+    func answer(_ answers: [String: JSONValue]) async throws -> JSONValue? {
+        try await f.post("answer", .object(["answers": .object(answers)])).body?["ok"]
+    }
+    #expect(try await answer(["A?": .array(["Yes"])]) == .bool(false), "one is missing")
+    #expect(try await answer(["A?": .array(["Yes"]), "B?": .array(["Yes", "No"])]) == .bool(true))
+    let given = try JSONDecoder().decode([String: String].self, from: Data(try #require(try await waiting.value).utf8))
+    #expect(given["A?"] == "Yes" && given["B?"]?.contains("No") == true)
+}
+
+/// A single question's options come with what each means.
+@Test func aPhoneSeesWhatEachChoiceMeans() {
+    var s = Session(cwd: "/", command: "claude", agent: "claude", status: .waiting, summary: "Which one?")
+    s.choices = ["Pagefind", "Algolia"]
+    s.choiceNotes = ["In the browser", ""]
+    #expect(
+        PhoneAgent.from(s, name: "", project: "", workspace: "")["ask"]?["notes"] == .array(["In the browser", ""]))
+}
+
+/// A photo that goes with your words is saved and named, and nothing is typed into the agent for it.
+@Test func aPhotoThatWaitsForYourWordsIsOnlyNamed() async throws {
+    let f = try await PairedChat()
+    defer { f.w.d.stop() }
+    let photo = Data([0xFF, 0xD8, 0xFF, 0x01])
+    let reply = try await f.post(
+        "photo",
+        .object([
+            "upload": "a", "part": .int(0), "parts": .int(1), "data": .string(photo.base64URL), "keep": .bool(true)
+        ]))
+    let name = try #require(reply.body?["name"]?.string)
+    #expect(name.hasPrefix("@/") && FileManager.default.contents(atPath: String(name.dropFirst())) == photo)
+    #expect(try await f.post("reply", .object(["text": "look"])).status == 204)
+    #expect(try await f.screen(has: "look"))
+    #expect(try await !f.w.c.call(SessionRead(id: f.id)).contains(".jpg"))
+}
