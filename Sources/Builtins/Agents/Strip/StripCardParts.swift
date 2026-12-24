@@ -23,6 +23,34 @@ final class CardButton: NSButton {
     /// the button as the card's default answer.
     var quietKey: (key: String, modifiers: NSEvent.ModifierFlags)?
     @objc private func fire() { run?() }
+
+    /// The size the system's button had, once the button fills itself.
+    private var filled: NSSize?
+    override var intrinsicContentSize: NSSize { filled ?? super.intrinsicContentSize }
+    /// Draws the button on the accent itself. The system tints a primary button only in the window that has the
+    /// keyboard, and a card that opens under the pointer leaves the keyboard where it is.
+    func fillItself() {
+        filled = super.intrinsicContentSize
+        isBordered = false
+        wantsLayer = true
+        layer?.cornerRadius = Metrics.radiusSM
+        layer?.cornerCurve = .continuous
+        attributedTitle = NSAttributedString(
+            string: title,
+            attributes: [.foregroundColor: NSColor.white, .font: font ?? .ui(TextSize.body)]
+        )
+        fill()
+    }
+    private func fill() {
+        guard filled != nil else { return }
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = NSColor.controlAccentColor.cgColor
+        }
+    }
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        fill()
+    }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if let quietKey, isEnabled, event.charactersIgnoringModifiers == quietKey.key,
@@ -243,7 +271,7 @@ extension StripCard {
             }
             let title = isGroup ? String(localized: "Allow All") : StripModel.allow(asks)
             let allow = CardButton(title, key: "\r") { [weak self] in self?.answer("allow") }
-            NSButton.primary(allow)
+            stands(allow)
             self.allow = allow
             yes.append(allow)
             if !armed { arming(yes) }
@@ -252,13 +280,18 @@ extension StripCard {
             let goOn = QuickReply.goOn
             views.append(CardButton(goOn.title) { [weak self] in self?.say(goOn.text) })
             let send = CardButton(String(localized: "Send"), key: "\r") { [weak self] in self?.send() }
-            NSButton.primary(send)
+            stands(send)
             views.append(send)
         case .choices, .look: break
         }
         let bar = NSStackView(views: views)
         bar.spacing = Metrics.gap
         return bar
+    }
+
+    /// Makes the button the card's one primary action.
+    private func stands(_ button: CardButton) {
+        if heads == nil { NSButton.primary(button) } else { button.fillItself() }
     }
 
     /// Lets the answers that allow take clicks only once they have filled in, so a click meant for something else

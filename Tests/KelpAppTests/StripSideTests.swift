@@ -97,7 +97,8 @@ extension StripPlaceTests {
         #expect(try await waitFor { side.strip.card != nil })
         #expect(side.face == .card("site") && side.out == StripSide.cardWidth && side.taps.count == 1)
         #expect(side.words.contains("npm test") && side.controls().count == 2)
-        #expect(side.strip.panel?.isKeyWindow == false)
+        // Without the keyboard the system would leave Allow as grey as Deny, so it stands on a fill of its own.
+        #expect(side.strip.panel?.isKeyWindow == false && side.strip.card?.allow?.layer?.backgroundColor != nil)
         side.strip.hoverSide(false)
         #expect(try await waitFor { side.face == .tab })
         #expect(side.strip.card == nil && side.out == StripModel.sliver)
