@@ -53,6 +53,9 @@ extension Builtins {
                         "When Claude Code installs an update, an agent restarts into it once its turn is over, in the same conversation. Not while it asks you something, runs anything in the background, or has text in its prompt."
                 ),
                 s(
+                    SettingKeys.updateNotices, "Tell me about agent updates", .boolean,
+                    "Once for each new version. Agents that update themselves aren’t shown."),
+                s(
                     SettingKeys.recap, "Recap when you’re away", .boolean,
                     "What it did and what’s left, if it finishes while you’re away.",
                     help:

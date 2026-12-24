@@ -41,6 +41,7 @@ final class InspectorController: NSViewController {
     /// The constraints for each choice of Settings › Appearance › Inspector icons position: the row level with the
     /// tabs, a bar under the panel, or a column down the inspector's right edge (which has room for every icon).
     private var top: [NSLayoutConstraint] = [], bottom: [NSLayoutConstraint] = [], side: [NSLayoutConstraint] = []
+    private lazy var columnEdge = bar.trailingAnchor.constraint(equalTo: view.trailingAnchor)   // one of `side`
     private let rowSep = NSBox()   // the line over the bar at the bottom
     /// The panel's name in the inspector's top band, level with the traffic lights, because the icons alone don't say
     /// which panel is open.
@@ -137,7 +138,6 @@ final class InspectorController: NSViewController {
             // A column of bare icons needs no capsule's room round them: an icon's own width parts it from the card.
             bar.widthAnchor.constraint(equalToConstant: Metrics.segment.width),
             bar.topAnchor.constraint(equalTo: under.topAnchor, constant: Metrics.insetTrailing),
-            bar.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Card.gap),
             host.trailingAnchor.constraint(equalTo: bar.leadingAnchor),
             host.topAnchor.constraint(equalTo: under.topAnchor),
             host.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -Card.gap),
@@ -167,6 +167,7 @@ final class InspectorController: NSViewController {
         root.onShow = { [weak self] in self?.showSelected() }
         root.onLayout = { [weak self] in self?.fold() }
         view = root
+        side.append(columnEdge)
         followModel(sep)
     }
 
@@ -174,15 +175,10 @@ final class InspectorController: NSViewController {
     /// shown panel, the badges and where the icons sit. `sep` is the line over the panel, hidden when the icons are at
     /// the bottom.
     private func followModel(_ sep: NSBox) {
-        // Panels are built with the current text size, so they are rebuilt when it changes. The first call comes while
-        // none are built yet.
         track(owner: self) { [app] in
             app.themes.chromeText
         } changed: { [weak self] _ in
-            guard let self else { return }
-            panelTitle.font = .ui(TextSize.body, weight: .semibold)
-            made.keys.forEach(unmake)
-            showSelected()
+            self?.takeTextSize()
         }
         track(owner: self) { [app] in
             app.extensions.revision
@@ -217,6 +213,14 @@ final class InspectorController: NSViewController {
         }
     }
 
+    /// Panels and counts are built with the current text size, so they are built again when it changes.
+    func takeTextSize() {
+        panelTitle.font = .ui(TextSize.body, weight: .semibold)
+        columnEdge.constant = -Self.columnEdge
+        made.keys.forEach(unmake)
+        if !panels.isEmpty { rebuild() }   // none yet as the view loads
+    }
+
     /// Places the icons in a row level with the tabs (`top`), in a row under the panel (`bottom`), or in a column at
     /// the right edge (`side`). A column takes no alignment.
     private func place(at position: String, align side: String, _ sep: NSBox) {
@@ -226,6 +230,7 @@ final class InspectorController: NSViewController {
         let want = align[side] == nil ? "center" : side
         if !column { align[want]?.isActive = true }
         selector.orientation = column ? .vertical : .horizontal
+        counts.forEach { $0.beforeNext?.isActive = !column }
         let pad = Metrics.iconGap
         selector.edgeInsets = NSEdgeInsets(top: pad, left: column ? 0 : pad, bottom: pad, right: column ? 0 : pad)
         // The card's edge parts the panel from the icons, wherever they are, so the lines only hold places.
