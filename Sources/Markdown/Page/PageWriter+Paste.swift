@@ -5,6 +5,7 @@ extension PageWriter {
     /// row's line starts with, so they stay in its quote or its item. Whole blocks (a list, a heading) take the place
     /// of an empty row, and at a row's end they start under it.
     public func paste(_ pasted: String, at caret: Int) -> Edit? {
+        if cell(at: caret) != nil { return type(pasted.trimmingCharacters(in: .newlines), at: caret) }
         let index = map.row(at: caret), row = map.rows[index]
         guard !pasted.isEmpty, row.kind.isWords || row.kind.isCode else { return nil }
         var words = pasted.replacing("\r\n", with: "\n")

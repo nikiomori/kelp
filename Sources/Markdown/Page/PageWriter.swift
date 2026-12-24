@@ -18,10 +18,14 @@ public struct PageWriter {
     }
 
     let text: NSString, map: PageMap
+    /// Whether the text is the words of a table's cell: marks at its start are only characters.
+    let isCell: Bool
 
-    public init(_ text: String, _ map: PageMap) {
+    public init(_ text: String, _ map: PageMap) { self.init(text, map, isCell: false) }
+    init(_ text: String, _ map: PageMap, isCell: Bool) {
         self.text = text as NSString
         self.map = map
+        self.isCell = isCell
     }
 
     // MARK: Places
@@ -112,6 +116,7 @@ public struct PageWriter {
 
     /// `words` typed at `caret`, in the styles `typing` when they're chosen.
     public func type(_ words: String, at caret: Int, typing: [PageMap.Style]? = nil) -> Edit? {
+        if let made = typeInCell(words, at: caret, typing: typing) { return made }
         let index = map.row(at: caret), row = map.rows[index]
         switch row.kind {
         case .code, .object, .source: return nil
@@ -167,7 +172,7 @@ public struct PageWriter {
     /// Marks typed at a paragraph's start that Markdown would only take later, or take for more than was meant.
     private func shortcut(_ words: String, at caret: Int, _ index: Int) -> Edit? {
         let row = map.rows[index], start = row.text.location
-        guard caret > start, !row.continues, row.kind == .text else { return nil }
+        guard !isCell, caret > start, !row.continues, row.kind == .text else { return nil }
         let before = string(start, caret), isAlone = NSMaxRange(row.text) == caret
         switch (words, before) {
         case (" ", "[]"), (" ", "[ ]"), (" ", "[x]"):

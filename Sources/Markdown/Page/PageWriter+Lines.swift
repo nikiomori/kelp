@@ -4,6 +4,7 @@ import Foundation
 extension PageWriter {
     /// Return: the paragraph's rest goes to a new one, a list goes on, and an empty item or quote ends.
     public func newline(at caret: Int) -> Edit? {
+        if let made = under(caret) { return made }
         let index = map.row(at: caret), row = map.rows[index]
         switch row.kind {
         case .object, .source: return nil
@@ -113,6 +114,7 @@ extension PageWriter {
 
     /// Tab and ⇧Tab: the items `selection` touches go one list in or out, with what's inside them.
     public func indent(_ selection: NSRange, out: Bool) -> Edit? {
+        if let made = toCell(after: selection, back: out) { return made }
         let first = map.row(at: selection.location), last = map.row(at: NSMaxRange(selection))
         if case .code = map.rows[first].kind { return nil }
         let stay = Edit(NSRange(location: selection.location, length: 0), "", caret: selection.location)

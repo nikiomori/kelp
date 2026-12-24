@@ -339,8 +339,9 @@ extension Character {
 }
 
 extension String {
-    /// The words with their backslashes taken out, and with a backslash before each character that could be a mark.
-    var plain: String { replacing(/\\([!-\/:-@\[-`{-~])/) { String($0.1) } }
+    /// The words with their backslashes taken out, but for one before a bar, which keeps it from ending a table's cell;
+    /// and with a backslash before each character that could be a mark.
+    var plain: String { replacing(/\\([!-\/:-@\[-`{}~])/) { String($0.1) } }
     var escaped: String { replacing(/[\\*_`~\[\]<]/) { "\\" + $0.output } }
 }
 

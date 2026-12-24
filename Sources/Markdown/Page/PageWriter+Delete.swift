@@ -4,6 +4,7 @@ import Foundation
 extension PageWriter {
     /// ⌫ at `caret`. At a paragraph's start it takes the paragraph's marks off, then joins it to the one above.
     public func backspace(at caret: Int) -> Edit? {
+        if let made = inCell(caret, { $0.backspace(at: $1) }) { return made }
         let index = map.row(at: caret), row = map.rows[index]
         switch row.kind {
         case .source, .object: return nil
@@ -39,6 +40,7 @@ extension PageWriter {
 
     /// ⌦ at `caret`; at a paragraph's end the next one joins it.
     public func deleteForward(at caret: Int) -> Edit? {
+        if let made = inCell(caret, { $0.deleteForward(at: $1) }) { return made }
         let index = map.row(at: caret), row = map.rows[index]
         if row.kind.isCode, caret == NSMaxRange(row.text) {   // never the closing fence
             guard case .code(_, last: false) = row.kind else { return stay(caret) }
@@ -121,6 +123,7 @@ extension PageWriter {
 
     /// A selection deleted: what's left of its first and last paragraphs is one paragraph.
     public func delete(_ range: NSRange) -> Edit? {
+        if let made = deleteInCells(range) { return made }
         var first = map.row(at: range.location), last = map.row(at: NSMaxRange(range))
         var from = max(range.location, map.rows[first].text.location), to = NSMaxRange(range)
         // Up to a paragraph's start: that one isn't touched.
