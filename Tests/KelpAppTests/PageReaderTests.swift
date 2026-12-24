@@ -1,6 +1,7 @@
 import AppKit
 import Core
 import Network
+import PDFKit
 import TestSupport
 import Testing
 import WebKit
@@ -118,9 +119,9 @@ extension OneAtATime {
             for words in ["Enlarge", "Win a boat", "Home", "Share this", "Not for the eyes", "First!"] {
                 #expect(!text.contains(words), "\(words)")
             }
+            let formula = try await rig.js("kelpRead.box.querySelector('p:has(math)').textContent")
             #expect(
-                try await rig.js("kelpRead.box.querySelector('math').parentElement.textContent.replace(/\\s+/g, ' ').trim()")
-                    .hasPrefix("It is n old and weighs m"))
+                formula.split(whereSeparator: \.isWhitespace).joined(separator: " ") == "It is n old and weighs m here")
             #expect(try await rig.js("kelpRead.box.querySelector('h1').textContent") == "Low water")
             #expect(text.components(separatedBy: "Low water").count == 2)   // the heading once
             #expect(try await rig.js("kelpRead.box.querySelectorAll('[onclick],[class],[style],script').length") == "0")
@@ -262,6 +263,20 @@ extension OneAtATime {
             #expect(try await rig.js("getSelection()") == "Low")
             rig.reader.close()
             #expect(try await waitFor { try await rig.js("document.querySelectorAll('dialog:modal').length") == "1" })
+        }
+
+        /// Find and a PDF have the article, and nothing of the page under it.
+        @Test(.timeLimit(minutes: 1)) func theArticleAloneIsFoundAndSaved() async throws {
+            let rig = try await ReadRig(article)
+            defer { rig.end() }
+            await rig.reader.open()
+            #expect(rig.reader.on)
+            for (words, has) in [("halyard", true), ("First!", false)] {
+                #expect(try await rig.tab.web.find(words).matchFound == has, "\(words)")
+            }
+            let saved = try #require(PDFDocument(data: try await rig.tab.web.pdf())?.string)
+            #expect(saved.contains("At the ladder") && saved.contains("A note"))   // to its end
+            #expect(!saved.contains("First!") && !saved.contains("Home"))
         }
 
         /// A link's page that is still on its way leaves the view as it is.
