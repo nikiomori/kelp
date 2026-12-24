@@ -8,6 +8,8 @@ struct PlaceSpaces: Codable, Equatable {
         var name: String, icon: String, tabs = PlaceTabs()
         /// Set on the space that is never written down (PrivatePages.swift).
         var isPrivate: Bool?
+        /// Whether its pages have logins of their own (SpaceLogins.swift).
+        var ownLogins: Bool?
     }
     var spaces: [Space], current: String
     /// How wide the side is, and whether it's hidden. nil: as it comes.
@@ -43,6 +45,7 @@ struct PlaceSpaces: Codable, Equatable {
         set { spaces[index].tabs = newValue }
     }
     var pages: [PlaceTabs.Page] { spaces.flatMap(\.tabs.pages) }
+    func space(_ id: String) -> Space? { spaces.first { $0.id == id } }
     /// The space that holds a tab.
     func space(of page: String) -> Int? { spaces.firstIndex { $0.tabs[page] != nil } }
     func space(ofFolder id: String) -> Int? { spaces.firstIndex { $0.tabs.group(id) != nil } }

@@ -91,7 +91,7 @@ extension OneAtATime {
             #expect(try await passwords.password(for: login) == "test only")
         }
         #expect(await WKWebsiteDataStore.allDataStoreIdentifiers.contains(work.browserStore))
-        try await ProfilesSettings.removeBrowser(work)
+        try await BrowserPasswords.removeStore(work.browserStore)
         #expect(try await passwords.logins().isEmpty)
         #expect(await !WKWebsiteDataStore.allDataStoreIdentifiers.contains(work.browserStore))
     }

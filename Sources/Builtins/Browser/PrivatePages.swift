@@ -31,9 +31,10 @@ extension PlaceSpaces {
 }
 
 extension BrowserPlace {
-    /// Where the pages of a space keep their cookies, if not with the rest: the private space's own store, which lives
-    /// as long as it does.
+    /// Where the pages of a space keep their cookies, if not with the rest: a store of its own, or the private space's,
+    /// which lives as long as it does.
     func store(in space: String?) -> WKWebsiteDataStore? {
+        if let own = all.logins(of: space) { return WKWebsiteDataStore(forIdentifier: own) }
         guard all.spaces.first(where: { $0.id == space })?.isPrivate == true else { return nil }
         let store = privateStore ?? .nonPersistent()
         privateStore = store

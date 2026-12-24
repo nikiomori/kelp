@@ -650,7 +650,7 @@ package final class AppModel {
 
     /// Returns the only chat of a workspace, which its sidebar row is (`SidebarTree`), nil when it has none or several.
     /// A child of an agent there has no row, and a parked chat's is under Parked.
-    package func onlyChat(in worktreeId: String) -> Session? {
+    func onlyChat(in worktreeId: String) -> Session? {
         let chats = liveChats(in: worktreeId).filter { !arrangement.isParked($0.id) }, ids = Set(chats.map(\.id))
         let rows = chats.filter { chat in chat.parent.map { !ids.contains($0) } ?? true }
         return rows.count == 1 ? rows[0] : nil

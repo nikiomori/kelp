@@ -188,18 +188,12 @@ extension PlaceSidebar {
             item.state = icon == space.icon ? .on : .off
         }
         menu.add(String(localized: "Icon"), submenu: icons)
+        menu.add(String(localized: "Logins of Its Own")) { place.changeLogins(of: id) }.state =
+            space.ownLogins == true ? .on : .off
         guard place.all.kept.spaces.count > 1 else { return menu }
         menu.add(String(localized: "Sites That Open Here"), submenu: sitesMenu(of: id))
         menu.addItem(.separator())
-        menu.add(String(localized: "Delete Space…")) {
-            Task {
-                let sure = await confirm(
-                    String(localized: "Delete the space “\(space.name)”?"),
-                    detail: String(localized: "Its tabs, pinned sites and folders go with it."),
-                    action: String(localized: "Delete"), destructive: true)
-                if sure { place.all.remove(id) }
-            }
-        }
+        menu.add(String(localized: "Delete Space…")) { place.askToDelete(space: id) }
         return menu
     }
 

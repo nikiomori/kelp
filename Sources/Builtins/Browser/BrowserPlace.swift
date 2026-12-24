@@ -109,9 +109,7 @@ final class BrowserPlace: WindowPlace {
         var whole = all
         Self.fill(&whole)
         let here = Set(whole.pages.map(\.id))
-        for id in old.pages.map(\.id) where !here.contains(id) {
-            drop(id)
-        }
+        for id in old.pages.map(\.id).filter({ !here.contains($0) }) + whole.signedOut(since: old) { drop(id) }
         if whole != all {
             all = whole   // comes back here
             return

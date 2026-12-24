@@ -13,6 +13,8 @@ extension SettingKeys {
 @MainActor
 final class SmallWindow: NSWindow, NSWindowDelegate {
     let page: BrowserTab
+    /// The space whose logins the page has.
+    let space: String
     private weak var place: BrowserPlace?
     private(set) lazy var keep = TextButton(
         String(localized: "Open as a Tab"), symbol: "arrow.up.left.and.arrow.down.right"
@@ -21,7 +23,8 @@ final class SmallWindow: NSWindow, NSWindowDelegate {
     }
 
     init(_ address: String, in place: BrowserPlace) {
-        page = BrowserTab(uri: address, app: place.app, workspace: place.all.kept.current, home: place)
+        space = place.all.kept.current
+        page = BrowserTab(uri: address, app: place.app, workspace: space, home: place)
         self.place = place
         super.init(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 700),
@@ -113,7 +116,8 @@ extension BrowserPlace {
     func keep(_ window: SmallWindow) {
         window.page.view.removeFromSuperview()
         letGo(of: window)
-        if all.isPrivate { all.current = all.kept.current }
+        let here = all.kept.current, isThere = all.space(window.space) != nil
+        all.current = isThere && all.logins(of: window.space) != all.logins(of: here) ? window.space : here
         let id = tabs.open(window.page.uri, inFront: false)
         live[id] = window.page
         tabs.front = id
