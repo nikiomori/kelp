@@ -240,6 +240,10 @@ extension CodeEditor {
             reveal()   // it may still be waiting for its pictures
         }
         page.isWritten = face == .written   // the reader asks
+        // A page is laid out from its top on, never only near the screen. That leaves the layout manager to guess how
+        // high the rest is, and with a table's Markdown hidden in one line each guess moved the page and asked for the
+        // next: a click never returned.
+        tv.layoutManager?.allowsNonContiguousLayout = face == .code
         if face != .code { page.read(tv.string) }
         page.isOn = face == .page
         if face == .code {

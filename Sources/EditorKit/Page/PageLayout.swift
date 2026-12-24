@@ -216,7 +216,17 @@ final class PageLayout: @unchecked Sendable {
     /// line at one of its slashes, with the full stop after the link alone on the next.
     func breaks(before location: Int, in text: NSString) -> Bool {
         var before = location - 1
-        while before >= 0, isHidden(before) || gap(at: before) == Self.codeGap { before -= 1 }
+        while before >= 0 {
+            // Past all of what's hidden at once: a closed table can be thousands of characters, each asked about.
+            let next = hidden.partitionPoint { NSMaxRange($0) <= before }
+            if next < hidden.count, hidden[next].location <= before {
+                before = hidden[next].location - 1
+            } else if gap(at: before) == Self.codeGap {
+                before -= 1
+            } else {
+                break
+            }
+        }
         guard before >= 0, before < location - 1 else { return true }
         return gap(at: before) != nil || [9, 10, 32, 45].contains(text.character(at: before))
     }

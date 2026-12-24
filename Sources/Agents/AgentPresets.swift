@@ -75,11 +75,13 @@ extension AgentManifest {
         .init(
             // Cursor Agent's permission dialogs have "Skip (esc or n)", for a file "Reject & propose changes (esc or n
             // or p)", and for a deletion "Keep (n)".
+            // Its installer runs again as the update, because `cursor-agent update` fails once the sign-in has expired.
             id: "cursor", name: "Cursor Agent", command: "cursor-agent",
             waitingPatterns: defaultWaiting + [#"\(esc or n\b"#, #"Keep \(n\)"#], modelFlag: "--model",
             autoAnswers: [trust],
             resumeArgs: ["resume"],
-            install: "curl https://cursor.com/install -fsS | bash", update: "cursor-agent update",
+            install: "curl https://cursor.com/install -fsS | bash",
+            update: "curl https://cursor.com/install -fsS | bash",
             newestAt: "https://cursor.com/install",
             about: "Cursor’s agent in the terminal", color: "#262626", apps: ["Cursor"], site: "cursor.com",
             featured: 4,

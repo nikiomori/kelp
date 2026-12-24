@@ -95,7 +95,11 @@ extension EditorTextView {
     /// Opens something drawn whole for a click at `point`: a table's caret goes to the cell clicked.
     func open(_ object: (row: PageMap.Row, picture: PagePicture?, frame: NSRect), at point: NSPoint) {
         window?.makeFirstResponder(self)
+        let onScreen = object.frame.minY - visibleRect.minY
         open(object.row)
+        // What was open above it has closed: what was clicked stays under the pointer.
+        let top = (gridFrame ?? lineRect(at: object.row.text.location)).minY - onScreen
+        if abs(top - visibleRect.minY) > page.look.sizes.line { scroll(NSPoint(x: visibleRect.minX, y: top)) }
         guard let frame = gridFrame, let editorLayout, let container = textContainer else {
             return setSelectedRange(NSRange(location: object.row.text.location, length: 0))
         }
