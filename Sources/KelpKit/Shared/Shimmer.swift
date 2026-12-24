@@ -3,8 +3,8 @@ import DesignKit
 
 extension NSTextField {
     /// How much of a working name shows between the lights, of the ink it is drawn in (`lit`), so the name is read
-    /// wherever the light is.
-    var shimmerRest: Double { InkShade.working(dark: onDark).rest }
+    /// wherever the light is. Of a glint's pale copy nothing shows there.
+    var shimmerRest: Double { self is GlintLabel ? 0 : InkShade.working(dark: onDark).rest }
     /// How far the light reaches each side of its middle, the same on a short name and a long one. A glint on a light
     /// ground pales the letters under it, so it is narrow: two or three at a time.
     var shimmerReach: CGFloat { onDark ? 30 : 24 }
@@ -21,11 +21,21 @@ extension NSTextField {
     /// and on its tab. A `quiet` chat's light is fainter. Draw the words in `lit(_:)` for the light to be brighter than
     /// the ink. Under Reduce Motion the light stands still on the left of the name. Off, it takes away only its own
     /// mask, so a name being written in (`SidebarCell.writeIn`) keeps its.
-    func shimmer(_ on: Bool, quiet: Bool = false) {
-        guard on else {
-            if layer?.mask?.name == Self.shimmerName { layer?.mask = nil }
-            return
+    ///
+    /// A `glint` is the same light on a name in blue, which stays whole between the lights: the agent has answered, and
+    /// its work still runs. A mask can't brighten letters, so on a dark ground the light is a pale copy of the words
+    /// over them. A name being renamed, and any under Reduce Motion, has none.
+    func shimmer(_ on: Bool, quiet: Bool = false, glint: Bool = false) {
+        let on = on && !(glint && (Motion.reduced || isEditable)), copy = glintCopy
+        if on, glint, onDark {
+            dropShimmer()
+            let copy = copy ?? GlintLabel(labelWithString: "")
+            copy.follow(self)
+            return copy.shimmer(true)
         }
+        copy?.removeFromSuperview()
+        guard on else { return dropShimmer() }
+        if glint, let mask = layer?.mask, mask.name != Self.shimmerName { return }   // it is being written in
         wantsLayer = true
         guard let layer else { return }
         let mask = (layer.mask?.name == Self.shimmerName ? layer.mask : nil) ?? Self.shimmerMask()
@@ -41,6 +51,7 @@ extension NSTextField {
         CATransaction.still {
             mask.frame = layer.bounds
             mask.setValue(quiet, forKey: "quiet")
+            mask.setValue(glint, forKey: "glint")
             mask.setValue(reach, forKey: "reach")
             mask.backgroundColor = onDark ? NSColor.black.withAlphaComponent(shimmerRest).cgColor : nil
             lights.opacity = onDark && quiet ? Self.quietLight : 1
@@ -69,9 +80,19 @@ extension NSTextField {
     /// Fits the light to the words again after the field changed size (the name was cut shorter or has more room) or
     /// went from a light ground to a dark one.
     func refitShimmer() {
-        guard layer?.mask?.name == Self.shimmerName else { return }
-        shimmer(true, quiet: layer?.mask?.value(forKey: "quiet") as? Bool ?? false)
+        guard glintCopy == nil else { return shimmer(true, glint: true) }
+        guard let mask = layer?.mask, mask.name == Self.shimmerName else { return }
+        let said = { mask.value(forKey: $0) as? Bool ?? false }
+        shimmer(true, quiet: said("quiet"), glint: said("glint"))
     }
+
+    /// Takes the light's mask away, and leaves another's (a pen's).
+    private func dropShimmer() {
+        if layer?.mask?.name == Self.shimmerName { layer?.mask = nil }
+    }
+
+    /// The pale copy of the words over a name with a glint, on a dark ground.
+    var glintCopy: GlintLabel? { subviews.lazy.compactMap { $0 as? GlintLabel }.first }
 
     /// Where the lights' edges stand on a layer two names wide (0…1), a light at each end and one in the middle.
     /// On a name narrower than two reaches the light is narrowed with it.
@@ -121,6 +142,27 @@ extension NSTextField {
         mask.addSublayer(lights)
         return mask
     }
+}
+
+/// The pale copy of a name's words that shows where its glint is (`NSTextField.shimmer`).
+final class GlintLabel: NSTextField {
+    /// Lies over `name`'s words, letter on letter.
+    func follow(_ name: NSTextField) {
+        if superview !== name {
+            textColor = .glintBlue
+            setAccessibilityElement(false)
+            name.wantsLayer = true
+            name.addSubview(self)
+            wantsLayer = true
+            layer?.zPosition = 1   // AppKit draws a label's words in a view of its own, made when it first shows
+        }
+        if stringValue != name.stringValue { stringValue = name.stringValue }
+        if font != name.font { font = name.font }
+        lineBreakMode = name.lineBreakMode
+        frame = name.bounds
+    }
+    /// The name under it takes the clicks.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
 /// Words a working light runs over while `working` (an agent's step in a page's bar, a chat on a pull request),
