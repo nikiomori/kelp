@@ -108,12 +108,6 @@ struct SourceLines {
         (starts[line]..<ends[line]).allSatisfy { [9, 32, 62].contains(units.character(at: $0)) }
     }
 
-    /// How many spaces a line starts with, its quote marks aside.
-    func indent(_ line: Int) -> Int {
-        guard line < count else { return 0 }
-        return (starts[line]..<ends[line]).prefix { [32, 62].contains(units.character(at: $0)) }.count
-    }
-
     /// Where a paragraph's line starts after its `quote` quote marks and its spaces (`indent` of them at most).
     func start(_ line: Int, past quote: Int, indent: Int = .max) -> Int {
         var at = starts[line], left = quote
@@ -151,10 +145,30 @@ struct SourceLines {
         return at
     }
 
-    /// The text with every character before `line` a space, its line breaks kept.
-    func blanked(before line: Int) -> String {
-        let cut = starts[line]
-        return (0..<cut).map { units.character(at: $0) == 10 ? "\n" : " " }.joined() + units.substring(from: cut)
+    /// The text as cmark gets it: every character before the line `start` (front matter) is a space, and a line that
+    /// waits for its first word has a stand-in for one. Without it an empty item (`- `) would underline the words above
+    /// it as a heading, and a line break just made would be a `\`. It's at the line's end, so no place moves.
+    func readable(from start: Int) -> String {
+        let lines = (start..<count).map { line in
+            let words = text(line), waits = words.contains(Self.emptyItem) || isAfterBreak(line)
+            return words + (waits ? "\u{E000}" : "")
+        }
+        let blank = (0..<start).map { String(repeating: " ", count: ends[$0] - starts[$0]) }
+        return (blank + lines).joined(separator: "\n")
+    }
+
+    private static var item: Regex<Substring> { /^[ \t>]*(?:[-*+]|\d{1,9}[.)])[ \t]/ }
+    private static var emptyItem: Regex<Substring> {
+        /^[ \t>]*(?:[-*+]|\d{1,9}[.)])[ \t]{1,4}(?:\[[ xX]\][ \t]+)?$/
+    }
+
+    /// Whether a blank line is the new one of a line break. Its paragraph ends there: another blank line is after it,
+    /// or in a list the next item (then the new line has the item's spaces).
+    func isAfterBreak(_ line: Int) -> Bool {
+        guard line > 0, isBlank(line), !isBlank(line - 1),
+            line + 1 == count || isBlank(line + 1) || !text(line).isEmpty && text(line + 1).contains(Self.item)
+        else { return false }
+        return text(line - 1).reversed().prefix { $0 == "\\" }.count % 2 == 1
     }
 }
 

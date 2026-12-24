@@ -6,6 +6,8 @@ import SwiftMarkdown
 struct PageReader {
     let source: SourceLines
     var map = PageMap(), hidden: [NSRange] = []
+    /// The lines of the paragraph whose styles are being read.
+    var paragraph: ParagraphLines?
     /// The marker of the list item being read, until its first row takes it.
     private var marker: PageMap.Marker?
 
@@ -16,10 +18,9 @@ struct PageReader {
 
     mutating func read() -> PageMap {
         let start = frontMatter()
-        let options: ParseOptions = [.disableSmartOpts]
-        // The lines the front matter had stay, blank, so every place the parser gives is a place in the text.
-        let text = start == 0 ? source.string : source.blanked(before: start)
-        for block in Document(parsing: text, options: options).children { read(block, Place()) }
+        for block in Document(parsing: source.readable(from: start), options: [.disableSmartOpts]).children {
+            read(block, Place())
+        }
         fillGaps()
         map.hidden = NSRange.joined(hidden)
         return map
@@ -60,28 +61,19 @@ struct PageReader {
         let start = offset(item), line = lines.lowerBound, end = source.end(line)
         let words = source.string(NSRange(location: start, length: max(0, end - start)))
         let inside = Place(depth: place.depth + 1, quote: place.quote)
-        guard let mark = words.prefixMatch(of: /(?:[-*+]|\d{1,9}[.)])(?<gap>[ \t]*)(?<box>\[[ xX]\](?:[ \t]|$))?/) else {
+        guard let mark = words.prefixMatch(of: /(?:[-*+]|\d{1,9}[.)])(?<gap>[ \t]*)(?<box>\[[ xX]\](?:[ \t]|$))?/)
+        else {
             return item.children.forEach { read($0, inside) }
         }
-        let empty = mark.range.upperBound == words.endIndex && item.childCount == 0 || mark.output.box != nil
         // `-` or `1.` alone is a character being typed, until a space follows it.
-        if item.childCount == 0, mark.output.gap.isEmpty { return add(.text, lines, from: start, place) }
+        guard item.childCount > 0 else { return add(.text, lines, from: start, place) }
         marker = number.map { .number($0) } ?? .bullet
-        if let box = mark.output.box, item.checkbox != nil || empty {
+        if let box = mark.output.box, item.checkbox != nil {
             let at = start + words[..<box.startIndex].utf16.count
             marker = .box(done: box.dropFirst().first != " ", at: at)
         }
-        guard item.childCount > 0, !boxAlone(item, mark.output.box) else {
-            return add(.text, line...line, from: start + words[..<mark.range.upperBound].utf16.count, inside)
-        }
         for child in item.children { read(child, inside) }
         marker = nil
-    }
-
-    /// Whether an item is a box with no words yet, which cmark takes for the words "[ ]".
-    private func boxAlone(_ item: ListItem, _ box: Substring?) -> Bool {
-        guard box != nil, item.checkbox == nil, let words = item.child(at: 0) as? Paragraph else { return false }
-        return item.childCount == 1 && words.plainText.trimmingCharacters(in: .whitespaces).count <= 3
     }
 
     private mutating func read(_ heading: Heading, _ lines: ClosedRange<Int>, _ place: Place) {
@@ -91,7 +83,8 @@ struct PageReader {
             let last = max(lines.lowerBound, lines.upperBound - 1)
             add(.heading(heading.level), lines, from: start, to: source.end(last), place)
             hide(source.end(last), source.end(lines.upperBound))
-            return inlines(heading, in: NSRange(location: start, length: source.end(last) - start))
+            return inlines(
+                heading, in: NSRange(location: start, length: source.end(last) - start), quote: place.quote)
         }
         // `#` alone is a character being typed, until a space follows it.
         guard let mark = words.prefixMatch(of: /#{1,6}[ \t]+/) else { return add(.text, lines, from: start, place) }
@@ -102,7 +95,7 @@ struct PageReader {
             hide(to, end)
         }
         add(.heading(heading.level), lines, from: from, to: to, place)
-        inlines(heading, in: NSRange(location: from, length: max(0, to - from)))
+        inlines(heading, in: NSRange(location: from, length: max(0, to - from)), quote: place.quote)
     }
 
     private mutating func read(_ paragraph: Paragraph, _ lines: ClosedRange<Int>, _ place: Place) {
@@ -131,7 +124,7 @@ struct PageReader {
             map.rows[index].continues = continued
             continued = true
         }
-        inlines(paragraph, in: whole)
+        inlines(paragraph, in: whole, quote: place.quote)
     }
 
     /// Whether the reading page draws the paragraph: it has a picture, a formula or HTML in it.
@@ -156,19 +149,24 @@ struct PageReader {
         let first = source.text(lines.lowerBound), start = offset(code)
         let fence = source.string(NSRange(location: start, length: max(0, source.end(lines.lowerBound) - start)))
         let isFenced = fence.hasPrefix("```") || fence.hasPrefix("~~~")
-        if isFenced, ["mermaid", "math"].contains(code.language?.lowercased()) { return add(object: .page, lines, place) }
+        if isFenced, ["mermaid", "math"].contains(code.language?.lowercased()) {
+            return add(object: .page, lines, place)
+        }
         guard isFenced else {
             let indent = first.prefix { $0 == " " || $0 == "\t" }.utf16.count
             return add(code: lines, over: lines, indent: indent, place)
         }
-        let closing = lines.count > 1
+        let closing =
+            lines.count > 1
             && source.text(lines.upperBound).firstMatch(of: /^[\s>]*(?:`{3,}|~{3,})[ \t]*$/) != nil
         let inside = lines.lowerBound + 1...max(lines.lowerBound + 1, lines.upperBound - (closing ? 1 : 0))
         // A block with no line inside has nothing to type on: it shows as it's written.
         guard lines.count > (closing ? 2 : 1) else { return add(.source, lines, from: start, place) }
         hide(start, source.next(lines.lowerBound))
         if closing { hide(source.end(inside.upperBound), source.end(lines.upperBound)) }
-        add(code: inside, over: lines, indent: start - source.start(lines.lowerBound, past: place.quote, indent: 0), place)
+        add(
+            code: inside, over: lines, indent: start - source.start(lines.lowerBound, past: place.quote, indent: 0),
+            place)
     }
 
     /// The lines of code `inside`, as rows; the first and the last also cover the block's fences (`lines`).
@@ -219,7 +217,7 @@ struct PageReader {
         if range.upperBound.column <= 1 { last -= 1 }
         last = min(max(first, last), source.count - 1)
         let isFenced = block is CodeBlock && source.text(first).contains(/`{3}|~{3}/)
-        while last > first, !isFenced, source.isBlank(last) { last -= 1 }
+        while last > first, !isFenced, source.isBlank(last), !source.isAfterBreak(last) { last -= 1 }
         return first < source.count ? first...last : nil
     }
 

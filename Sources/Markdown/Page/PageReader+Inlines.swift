@@ -4,20 +4,21 @@ import SwiftMarkdown
 /// The styles inside a paragraph or a heading, and their marks. Each mark is looked for in the text where the tree says
 /// it should be, and hidden only when it's there.
 extension PageReader {
-    mutating func inlines(_ block: Markup, in words: NSRange) {
+    /// `quote`: how many quotes the paragraph is in.
+    mutating func inlines(_ block: Markup, in words: NSRange, quote: Int) {
         let before = map.spans.count
+        paragraph = ParagraphLines(source, words, quote)
         for child in block.children { read(child, inside: words) }
         plain(words, but: map.spans[before...].filter { $0.style.isWhole })
     }
 
     private mutating func read(_ node: Markup, inside outer: NSRange) {
-        guard let found = node.range else { return }
-        // cmark's column leaves out the spaces it took off the start of a paragraph's further line.
-        let spaces = found.lowerBound.line > 1 ? source.indent(found.lowerBound.line - 1) : 0
-        for shift in 0...spaces {
+        guard let found = node.range, let paragraph else { return }
+        let to = min(paragraph.offset(found.upperBound.line - 1, found.upperBound.column), NSMaxRange(outer))
+        // A link over several lines is given its last line with the column it has on its first.
+        for line in stride(from: found.lowerBound.line - 1, through: paragraph.first, by: -1) {
             // A node inside another whose marks it shares in the tree (`***both***`) starts after them.
-            let from = max(source.offset(found.lowerBound) + shift, outer.location)
-            let to = min(source.offset(found.upperBound) + shift, NSMaxRange(outer))
+            let from = max(paragraph.offset(line, found.lowerBound.column), outer.location)
             if to > from, read(node, at: NSRange(location: from, length: to - from)) { return }
         }
     }
@@ -69,7 +70,9 @@ extension PageReader {
             add(range, NSRange(location: range.location + 1, length: range.length - 2), .link(address))
             return true
         }
-        guard words.hasPrefix("["), let length = Self.label(words), length > 0 else { return false }
+        guard words.hasPrefix("["), words.hasSuffix(")") || words.hasSuffix("]"), let length = Self.label(words),
+            length > 0
+        else { return false }
         let inner = NSRange(location: range.location + 1, length: length)
         add(range, inner, .link(address))
         for child in link.children { read(child, inside: inner) }
@@ -80,7 +83,10 @@ extension PageReader {
     private static func label(_ words: String) -> Int? {
         var deep = 0, escaped = false
         for (at, unit) in words.utf16.enumerated() {
-            if escaped { escaped = false; continue }
+            if escaped {
+                escaped = false
+                continue
+            }
             switch unit {
             case 92: escaped = true
             case 91: deep += 1
@@ -118,6 +124,40 @@ extension PageReader {
         map.spans.append(.init(range: range, inner: inner, style: style))
         hide(range.location, inner.location)
         hide(NSMaxRange(inner), NSMaxRange(range))
+    }
+}
+
+/// Where a paragraph's words are on its lines. cmark counts columns in the words it kept, without the spaces and quote
+/// marks its further lines start with, and doesn't start a new line after a `\`: that column goes on from the last one.
+struct ParagraphLines {
+    let first: Int
+    private let source: SourceLines, starts: [Int], base: Int
+
+    init(_ source: SourceLines, _ words: NSRange, _ quote: Int) {
+        self.source = source
+        first = source.line(at: words.location)
+        let last = max(first, source.line(at: NSMaxRange(words)))
+        starts = [words.location] + (first..<last).map { source.start($0 + 1, past: quote) }
+        base =
+            source.string(NSRange(location: source.begin(first), length: words.location - source.begin(first))).utf8
+            .count
+    }
+
+    /// The place in the text of a line and a UTF-8 column of cmark's.
+    func offset(_ line: Int, _ column: Int) -> Int {
+        var index = min(max(0, line - first), starts.count - 1), left = column - 1 - base
+        while true {
+            let at = starts[index], next = source.next(first + index)
+            let words = source.string(NSRange(location: at, length: max(0, next - at)))
+            guard left >= words.utf8.count, index + 1 < starts.count else {
+                guard left > 0 else { return at }
+                return at
+                    + (words.utf8.index(words.startIndex, offsetBy: left, limitedBy: words.endIndex) ?? words.endIndex)
+                    .utf16Offset(in: words)
+            }
+            left -= words.utf8.count
+            index += 1
+        }
     }
 }
 

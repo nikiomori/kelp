@@ -3,15 +3,21 @@ import Testing
 
 @testable import Markdown
 
+/// A row's words as they show, without what's hidden.
+func shown(_ row: PageMap.Row, _ map: PageMap, _ text: NSString) -> String {
+    var shown: [unichar] = []
+    for at in row.text.location..<NSMaxRange(row.text) where !map.hidden.contains(where: { NSLocationInRange(at, $0) })
+    {
+        shown.append(map.joins.contains(at) ? 32 : text.character(at: at))
+    }
+    return String(utf16CodeUnits: shown, count: shown.count)
+}
+
 /// The page a text makes, a row to a line: what stands before its words, then the words that show.
 func page(_ md: String) -> [String] {
     let map = PageMap(md), text = md as NSString
     return map.rows.map { row in
-        var shown: [unichar] = []
-        for at in row.text.location..<NSMaxRange(row.text) where !map.hidden.contains(where: { NSLocationInRange(at, $0) }) {
-            shown.append(map.joins.contains(at) ? 32 : text.character(at: at))
-        }
-        let words = String(utf16CodeUnits: shown, count: shown.count)
+        let words = shown(row, map, text)
         let kind =
             switch row.kind {
             case .text: ""
@@ -48,6 +54,12 @@ func page(_ md: String) -> [String] {
         ("- a\n- b\n  - c\n    d\n\n1. x\n2. y", ["• a", "• b", "  • c d", "1. x", "2. y"]),
         ("3) x\n\n4) y\n\n   more", ["3. x", "4. y", "more"]), ("- [x] a\n- [ ] b\n- [ ] \n", ["☑ a", "☐ b", "☐ "]),
         ("- \n- b", ["• ", "• b"]), ("a\n\n- ", ["a", "• "]), ("- # T\n", ["• # T"]),
+        // A line break made, its new line still without words.
+        ("a\\\n", ["a", "↳"]), ("a\\\n\n\nb", ["a", "↳", "b"]), ("a\\\n\nb", ["a\\", "b"]), ("a\\", ["a\\"]),
+        // An item without words yet, under another: not the line that makes a heading of it.
+        ("- a\n  - ", ["• a", "  • "]), ("1. a\n   1. \n   2. b", ["1. a", "  1. ", "  2. b"]),
+        ("- \n  - b", ["• ", "  • b"]),
+        ("a\n- ", ["a", "• "]), ("a\n-", ["## a"]), ("- [ ] a\n  - [ ] ", ["☐ a", "  ☐ "]),
         // Quotes.
         ("> a\n> b\n>\n> c", ["│a b", "│c"]), ("> - a\n> - b", ["│• a", "│• b"]), ("> a\n>\n> ", ["│a", "│"]),
         ("> a\nlazy", ["│a lazy"]), ("> ", ["│"]), (">> a", ["││a"]),
@@ -56,7 +68,8 @@ func page(_ md: String) -> [String] {
         ("****", ["rule ****"]), ("** a**", ["** a**"]),
         // Code: its fences aren't shown, its lines are as they are.
         ("```swift\nlet x = 1\n\n  y\n```\n", ["code^ let x = 1", "code ", "code$   y"]), ("```\na\n```", ["code^$ a"]),
-        ("    a\n    b\n", ["code^ a", "code$ b"]), ("- a\n\n  ```\n  x\n    y\n  ```", ["• a", "code^ x", "code$   y"]),
+        ("    a\n    b\n", ["code^ a", "code$ b"]),
+        ("- a\n\n  ```\n  x\n    y\n  ```", ["• a", "code^ x", "code$   y"]),
         ("> ```\n> x\n> ```", ["│code^$ x"]), ("```\n```", ["source ```\n```"]), ("```\na", ["code^$ a"]),
         ("---\nname: x\n---\n\nText", ["code^$ name: x", "Text"]),
         // What is drawn whole.
@@ -75,15 +88,34 @@ func aTextIsAPage(md: String, rows: [String]) { #expect(page(md) == rows) }
         ("***x*** **a _b_ c**", "x a b c", [("**x**", .italic), ("x", .bold), ("a _b_ c", .bold), ("b", .italic)]),
         ("é😀 **ö😀** x", "é😀 ö😀 x", [("ö😀", .bold)]), ("`` a`b ``", "a`b", [("a`b", .code)]),
         ("[t **b**](u \"n\") x", "t b x", [("t **b**", .link("u")), ("b", .bold)]),
-        ("<https://e.com> at https://a.b/c.", "https://e.com at https://a.b/c.",
-         [("https://e.com", .link("https://e.com")), ("https://a.b/c", .link("https://a.b/c"))]),
-        (#"1\. a\*b \x"#, #"1. a*b \x"#, []), ("[](u) [x]", "[](u) [x]", []), ("a\n**b**\n  `c`", "a b c", [("b", .bold), ("c", .code)])
+        (
+            "<https://e.com> at https://a.b/c.", "https://e.com at https://a.b/c.",
+            [("https://e.com", .link("https://e.com")), ("https://a.b/c", .link("https://a.b/c"))]
+        ),
+        (#"1\. a\*b \x"#, #"1. a*b \x"#, []), ("[](u) [x]", "[](u) [x]", []),
+        ("a\n**b**\n  `c`", "a b c", [("b", .bold), ("c", .code)]),
+        ("[a\n  **b**](u) *c\n d*", "a b c d", [("a\n  **b**", .link("u")), ("b", .bold), ("c\n d", .italic)]),
+        ("x [a\n**b**\n  c](u) _d_", "x a b c d", [("a\n**b**\n  c", .link("u")), ("b", .bold), ("d", .italic)])
     ] as [(String, String, [(String, PageMap.Style)])])
 func stylesAreFound(md: String, shown: String, spans: [(String, PageMap.Style)]) {
     let map = PageMap(md), text = md as NSString
     #expect(page(md) == [shown])
     let found = map.spans.map { "\(text.substring(with: $0.inner)) \($0.style)" }
     #expect(found.sorted() == spans.map { "\($0.0) \($0.1)" }.sorted())
+}
+
+/// The same after a hard break, and inside a list or a quote.
+@Test(
+    arguments: [
+        ("- **a\\\n  b** `c`", ["a\\\n  b", "c"]), ("> x\\\n> **a**\\\n>  _é_ `c`", ["a", "é", "c"]),
+        ("1. é **a**\n   *b*\n   [c](u)", ["a", "b", "c"]), ("> - a\n>   **b\n>   c**", ["b\n>   c"]),
+        ("a  \n **b**", ["b"]), ("- [ ] a **b**\n  *c*", ["b", "c"]), ("## a **b** ##", ["b"]),
+        ("a\r\n  **b**\r\n _c_", ["b", "c"]),
+        ("[a](u\n \"t\") **b**", ["a", "b"]), ("`a\n  b` **c**", ["a\n  b", "c"])
+    ])
+func stylesAreFoundOnAnyLine(md: String, words: [String]) {
+    let map = PageMap(md)
+    #expect(map.spans.map { (md as NSString).substring(with: $0.inner) } == words)
 }
 
 /// What the editor relies on, for any text: the rows cover it from end to end, each ends with its line, its words are
@@ -99,7 +131,8 @@ func stylesAreFound(md: String, shown: String, spans: [(String, PageMap.Style)])
     for file in files {
         let whole = try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8)
         for turn in 0..<12 {
-            let text = turn == 0 ? whole : String(whole.prefix(Int.random(in: 0...min(whole.count, 9000), using: &random)))
+            let text =
+                turn == 0 ? whole : String(whole.prefix(Int.random(in: 0...min(whole.count, 9000), using: &random)))
             let map = PageMap(text), string = text as NSString
             var at = 0
             for row in map.rows {
