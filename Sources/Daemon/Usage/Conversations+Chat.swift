@@ -69,7 +69,9 @@ final class ChatFile: Sendable {
                 let version = try await offloads.run { self.version(of: live) }
                 let session = live.snapshot, here = conversations.host(of: session) == nil
                 let next: TimeInterval = here ? (session.status == .working ? 0.2 : 0.5) : 3
-                return (Watches.line(ConversationEvent(session: key, version: version, saying: live.saying)), next)
+                let running = try await offloads.run { live.printing() }
+                let event = ConversationEvent(session: key, version: version, saying: live.saying, running: running)
+                return (Watches.line(event), next)
             } catch {   // the daemon is stopping
                 return (nil, nil)
             }

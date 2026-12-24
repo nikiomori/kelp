@@ -84,7 +84,7 @@ struct ChatView: View {
                 .font(.ui(TextSize.heading, weight: .medium)).offset(y: -Metrics.emptyLift)
         } else if model.working {
             VStack(alignment: .leading) {
-                LiveLine(session: model.session)
+                ChatLive(model: model)
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: Self.column, alignment: .leading).padding(Metrics.chatInset)
@@ -111,7 +111,7 @@ struct ChatView: View {
                             PromptBand(text: sent.text, model: model).opacity(InkShade.line.rawValue)
                         }
                         if let saying = model.saying { SayingText(text: saying, model: model) }
-                        if model.asks == nil, model.working { LiveLine(session: model.session) }
+                        if model.asks == nil, model.working { ChatLive(model: model) }
                     }
                     .frame(maxWidth: Self.column, alignment: .leading)
                     .padding(.horizontal, Metrics.chatInset).padding(.vertical, Metrics.pageInset)
@@ -181,24 +181,5 @@ private struct LatestPill: View {
             .floatingCard(radius: TextSize.of(Metrics.row) / 2)
         }
         .buttonStyle(PointerButtonStyle(flush: true))
-    }
-}
-
-/// The words the agent is saying, laid out as the answer they become.
-private struct SayingText: View {
-    let text: String, model: ChatModel
-    var body: some View {
-        AnswerText(
-            turn: "saying", blocks: ChatMarkdown.blocks(text), code: Color(nsColor: model.app.themes.codeInk),
-            needle: model.found.needle, model: model)
-    }
-}
-
-/// What the agent does now, with the working light over it.
-private struct LiveLine: View {
-    let session: Session?
-    var body: some View {
-        Text(session?.stepWords ?? String(localized: "Working")).font(.ui(TextSize.reading)).lineLimit(1)
-            .truncationMode(.middle).workingLight()
     }
 }
