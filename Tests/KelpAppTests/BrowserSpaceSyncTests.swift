@@ -43,11 +43,14 @@ private struct Mac {
             #expect(new.tabs[new.tabs.front]?.address == old.tabs[old.tabs.front]?.address)
         }
     }
+    /// The tabs there are, also closed. A folder of news that is back gets its articles from the site.
     private static func ids(_ all: PlaceSpaces) -> Set<String> {
-        Set(
-            all.spaces.flatMap { space in
-                (space.tabs.pages + space.tabs.closed + (space.tabs.closedFolders ?? []).flatMap(\.pages)).map(\.id)
-            })
+        var pages: [PlaceTabs.Page] = []
+        for space in all.spaces {
+            pages += space.tabs.pages + space.tabs.closed
+            for folder in space.tabs.closedFolders ?? [] { pages += folder.pages }
+        }
+        return Set(pages.filter { $0.project == nil }.map(\.id))
     }
     var kept: [String] { space.sequence.filter { space.kept[$0] != nil } }
     /// The names of what is kept, from the top, with what is in a folder after it.
@@ -193,6 +196,75 @@ private func twoMacs() throws -> (Mac, Mac, [String: String]) {
     try two.read(one)
     #expect(two.tabs.front == "1" && two.tabs["1"]?.loose == true && two.tabs.group(news) == nil)
     #expect(two.tabs["2"] == nil && two.tabs.closedFolders?.first?.pages.map(\.id) == ["2"])
+
+    // Back, it asks the site for its articles, but for those put away here.
+    two.all.spaces[0].tabs.closedFolders?[0].pages = []
+    one.change(6) { $0.reopen([news], inFront: false) }
+    try two.read(one)
+    #expect(two.tabs.group(news) != nil && two.tabs.closed.isEmpty)
+}
+
+/// A tab that another Mac closed and brought back has here what it had: where it went on, and the note beside it.
+@Test func aTabThatIsBackIsAsItWas() throws {
+    var (one, two, ids) = try twoMacs()
+    let a = try #require(ids["a"]), trip = try #require(ids["Trip"]), news = UUID().uuidString
+    two.change(2) { tabs in
+        tabs.index(a).map { tabs.pages[$0].address = "https://a.example/thread/42" }
+        tabs.set(beside: "note", on: a)
+    }
+    one.change(2) {
+        $0.groups.append(.init(id: news, name: "News", live: .init(feed: .init(url: "https://n.example/"))))
+    }
+    try two.read(one)
+    two.change(2) { tabs in
+        let at = "https://n.example/1"
+        tabs.pages.append(.init(id: "1", address: at, group: news, pinnedAt: at, project: "https://n.example/"))
+        tabs.pages.append(
+            .init(id: "2", address: at + "2", group: news, pinnedAt: at + "2", project: "https://n.example/"))
+        tabs.tidy()
+        tabs.close("1")   // put away
+    }
+    one.change(3) { $0.close(a) }
+    for folder in [trip, news] { one.change(3) { $0.close(folder: folder) } }
+    try two.read(one)
+    #expect(two.names == ["b"])
+    one.change(4) { $0.reopen([a, trip, news], inFront: false) }
+    try two.read(one)
+    #expect(Set(two.names) == ["a", "b", "Trip", "c", "News"])
+    #expect(two.tabs[a]?.address == "https://a.example/thread/42" && two.tabs[a]?.beside == "note")
+    #expect(two.tabs.group(news)?.live?.feed?.gone == ["https://n.example/1"])
+    #expect(two.tabs.closed.map(\.id) == ["1"])   // the other article isn't closed, it's the folder's again
+}
+
+/// A tab pinned anew stands where it was pinned last, on each Mac.
+@Test func aTabPinnedAnewStandsLast() throws {
+    var (one, two, ids) = try twoMacs()
+    for name in ["a", "b"] {   // whichever id comes first
+        let id = try #require(ids[name])
+        two.change(2) { $0.unpin(id) }
+        two.change(3) { $0.pin(id) }
+        try one.read(two)
+        try two.read(one)
+        #expect(two.names.last == name && one.names == two.names)
+    }
+}
+
+/// Thousands of tabs, as bookmarks brought along are, don't hold Kelp up: it reads each time it comes forward.
+@Test(.timeLimit(.minutes(1))) func manyTabsAreReadAtOnce() throws {
+    var one = Mac()
+    one.change(1) { tabs in
+        tabs.pages += (1...1900).map { name in
+            let address = "https://\(name).example/"
+            return .init(id: UUID().uuidString, address: address, pinnedAt: address)
+        }
+        tabs.tidy()
+    }
+    var two = Mac(PlaceSpaces())
+    let clock = ContinuousClock()
+    two.all.spaces[0] = .init(id: one.space.id, name: "Home", icon: "house", times: SpaceTimes())
+    try two.read(one)
+    #expect(clock.measure { two.all.take([one.space], open: []) } < .seconds(3))   // 0.2 as it is
+    #expect(two.kept.count == 1900)
 }
 
 /// However much another Mac closed, all of it is in Closed Tabs, and a folder it took from around its tabs isn't.
@@ -214,6 +286,13 @@ private func twoMacs() throws -> (Mac, Mac, [String: String]) {
     try two.read(one)
     #expect(two.names == ["a", "b", "c"] && two.tabs.closed.count == 60)
     #expect(two.tabs.closedFolders?.map(\.folder.id).sorted() == folders.sorted())
+
+    // Then the list is as short as ever, without those closed first.
+    let last = two.all.spaces[0].tabs.open("https://last.example/", inFront: false)
+    two.all.spaces[0].tabs.closed.insert(.init(id: "own", address: "https://own.example/", left: .now), at: 0)
+    two.all.spaces[0].tabs.close([ids["a"] ?? "": Date(timeIntervalSinceReferenceDate: 4)])
+    two.all.spaces[0].tabs.close(last)
+    #expect(two.tabs.closed.count == 50 && Set(two.tabs.closed.map(\.id)).isSuperset(of: ["own", last, ids["a"] ?? ""]))
 }
 
 /// A tab pinned at a file is this Mac's: the others keep the page it was pinned at, until it is closed here.

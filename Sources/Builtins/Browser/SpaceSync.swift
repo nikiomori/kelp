@@ -67,13 +67,14 @@ extension PlaceSpaces.Space {
         guard var times, old.times == times, old != self else { return }
         let was = old.kept, kept = kept
         func next(_ id: String) -> Date { SpaceTimes.next(now, after: times.edited[id] ?? times.gone[id]) }
+        let isBack = kept.keys.contains { was[$0] == nil && times.gone[$0] != nil }   // it may stand elsewhere now
         for (id, item) in kept where was[id] != item { (times.edited[id], times.gone[id]) = (next(id), nil) }
-        for id in Set(was.keys).union(times.edited.keys) where kept[id] == nil && !isOwn(id) {
+        for id in Set(was.keys).union(times.edited.keys) where kept[id] == nil && tabs[id]?.isKept != true {
             (times.edited[id], times.gone[id]) = (nil, next(id))
         }
         // What came or went finds its place by what stands before it.
         func both(_ id: String) -> Bool { kept[id] != nil && was[id] != nil }
-        if sequence.filter(both) != old.sequence.filter(both) {
+        if isBack || sequence.filter(both) != old.sequence.filter(both) {
             times.arranged = SpaceTimes.next(now, after: times.arranged)
         }
         if name != old.name || icon != old.icon { times.named = SpaceTimes.next(now, after: times.named) }
@@ -81,17 +82,17 @@ extension PlaceSpaces.Space {
         self.times = times
     }
 
-    /// Whether a tab is pinned at a page that no other Mac may have, a file say. It stays as it is on each.
-    private func isOwn(_ id: String) -> Bool { kept[id] == nil && tabs[id]?.isKept == true }
-
-    /// Takes what is newer in another Mac's. `open` are the tabs whose pages are loaded here, `taken` the ids that
-    /// other spaces have: one that moves between two spaces comes once it left the first.
+    /// Takes what is newer in another Mac's. `open` are the tabs whose pages are loaded here, `closed` those
+    /// that were closed, and `taken` the ids that other spaces have: one that moves between two spaces comes once it
+    /// left the first.
     /// Limit: a tab moved to another space on one Mac and changed later on a second stays in both places, one a Mac.
-    mutating func take(_ other: Self, open: Set<String>, taken: Set<String>) {
+    mutating func take(_ other: Self, open: Set<String>, closed: [String: PlaceTabs.Page], taken: Set<String>) {
         guard var times = times?.checked, let theirs = other.times, id == other.id, locks != true else { return }
         let here = kept, there = other.kept, before = sequence
         let news = Set(there.keys).union(theirs.gone.keys).filter { id in
-            if there[id] != nil, taken.contains(id) || isOwn(id) { return false }
+            // Pinned here at a page that no other Mac may have, a file say, it stays as it is on each.
+            let isOwn = here[id] == nil && tabs[id]?.isKept == true
+            if there[id] != nil, isOwn || taken.contains(id) { return false }
             guard let when = there[id] == nil ? theirs.gone[id] : theirs.edited[id] ?? .distantPast else {
                 return false
             }
@@ -101,9 +102,10 @@ extension PlaceSpaces.Space {
             return when > ours || when == ours && Self.order(there[id], over: here[id])
         }
         // The folders first, for the tabs that go in them.
-        for id in news.sorted() where there[id]?.isFolder == true { set(id, there[id], from: other) }
+        for id in news.sorted() where there[id]?.isFolder == true { set(id, there[id]) }
         for id in news.sorted() where there[id]?.isFolder == false {
-            set(id, there[id], from: other, open.contains(id) || tabs.front == id)
+            let isOpen = open.contains(id) || tabs.front == id
+            set(id, there[id], isOpen, closed[id], title: other.tabs[id]?.title ?? "")
         }
         close(theirs.gone.filter { news.contains($0.key) && there[$0.key] == nil }, open: open)
         for id in news { (times.edited[id], times.gone[id]) = (theirs.edited[id], theirs.gone[id]) }
@@ -123,18 +125,24 @@ extension PlaceSpaces.Space {
         (one.map { "\($0)" } ?? "") > (other.map { "\($0)" } ?? "")
     }
 
-    private mutating func set(_ id: String, _ item: Kept?, from other: Self, _ isOpen: Bool = false) {
+    /// Has it here as it is there. One that was closed here is back with what it had: where it went, the note beside it.
+    private mutating func set(
+        _ id: String, _ item: Kept?, _ isOpen: Bool = false, _ closed: PlaceTabs.Page? = nil, title: String = ""
+    ) {
+        let folder = tabs.closedFolders?.last { $0.folder.id == id }?.folder
         tabs.forget([id])
         switch item {
         case .folder(let name, let tint, let feed, let most):
-            if tabs.group(id) == nil { tabs.groups.append(.init(id: id, name: name, folded: true)) }
+            if tabs.group(id) == nil { tabs.groups.append(folder ?? .init(id: id, name: name, folded: true)) }
             guard let index = tabs.groups.firstIndex(where: { $0.id == id }) else { return }
             (tabs.groups[index].name, tabs.groups[index].tint) = (name, tint)
             let gone = tabs.groups[index].live?.feed?.gone
             tabs.groups[index].live = feed.map { .init(feed: .init(url: $0, most: most, gone: gone)) }
         case .page(let home, let name, let tile, let folder):
             if tabs[id] == nil {
-                tabs.pages.append(.init(id: id, address: home, title: other.tabs[id]?.title ?? "", came: .now))
+                var page = closed ?? .init(id: id, address: home, title: title)
+                (page.at, page.half, page.left, page.came) = (nil, nil, nil, .now)
+                tabs.pages.append(page)
             }
             guard let index = tabs.index(id) else { return }
             // One that went on from its page stays where it is.
@@ -179,7 +187,8 @@ extension PlaceSpaces.Space {
         return all
     }
     private mutating func arrange(_ order: [String]) {
-        guard sequence != order.filter({ tabs[$0]?.stays == true || tabs.group($0) != nil }) else { return tabs.tidy() }
+        let there = Set(tabs.pages.filter(\.stays).map(\.id) + tabs.groups.map(\.id))
+        guard sequence != order.filter(there.contains) else { return tabs.tidy() }
         let spots = Dictionary(order.enumerated().map { ($1, $0) }) { first, _ in first }
         tabs.pages = tabs.pages.enumerated().sorted {
             (spots[$0.element.id] ?? .max, $0.offset) < (spots[$1.element.id] ?? .max, $1.offset)
@@ -202,7 +211,9 @@ extension PlaceSpaces {
             guard let index = spaces.firstIndex(where: { $0.id == other.id }) else { continue }
             let rest = spaces.indices.filter { $0 != index }.map { spaces[$0].tabs }
             let taken = Set(rest.flatMap { $0.pages.map(\.id) + $0.groups.map(\.id) })
-            spaces[index].take(other, open: open, taken: taken)
+            let closed = spaces.flatMap { $0.tabs.closed + ($0.tabs.closedFolders ?? []).flatMap(\.pages) }
+            spaces[index].take(
+                other, open: open, closed: Dictionary(closed.map { ($0.id, $0) }) { $1 }, taken: taken)
         }
         let here = Set(spaces.flatMap { $0.tabs.pages.map(\.id) + $0.tabs.groups.map(\.id) })
         for index in spaces.indices { spaces[index].tabs.forget(here) }
@@ -241,7 +252,7 @@ extension BrowserPlace {
         all.change(space.id) { $0.times = $0.times ?? SpaceTimes() }
         all.take([space], open: loaded)
         all.current = space.id
-        Self.change(app, taken: true) { $0 = all }
+        self.all = all
         Task { await OtherMacs.of(app).write() }
     }
 }

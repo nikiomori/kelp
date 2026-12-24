@@ -22,9 +22,16 @@ extension PlaceTabs {
             close(id, at: now, most: max(Self.mostClosed, ids.count))
         }
     }
-    /// Closes those that another Mac closed, at the times it did. None that closed here is forgotten for them.
+    /// Closes those that another Mac closed, at the times it did.
+    /// Limit: all are among the closed ones, but the next tab closed here leaves only the last `mostClosed`, as ever.
     mutating func close(_ gone: [String: Date]) {
         for (id, when) in gone.sorted(by: { $0.key < $1.key }) { close(id, at: when, most: closed.count + 1) }
+        sortClosed()
+    }
+    /// The one closed last goes last, or the wrong ones are forgotten first.
+    private mutating func sortClosed() {
+        closed.sort { ($0.left ?? .distantPast) < ($1.left ?? .distantPast) }
+        closedFolders?.sort { $0.left < $1.left }
     }
     private mutating func close(_ id: String, at now: Date, most: Int) {
         guard var page = self[id], let index = index(id) else { return }
@@ -61,6 +68,7 @@ extension PlaceTabs {
         guard var gone = take(folder: id) else { return }
         gone.left = when ?? gone.left
         closedFolders = Array(((closedFolders ?? []) + [gone]).suffix(when == nil ? 10 : .max))
+        if when != nil { sortClosed() }
     }
     /// Takes a folder out of the list with the tabs in it.
     mutating func take(folder id: String) -> ClosedFolder? {
@@ -112,20 +120,21 @@ extension PlaceTabs {
     // MARK: reopening
 
     /// Takes from the closed ones what is in the list again, or Reopen Closed Tab would make a second one. What closed
-    /// with a folder that is back without it is closed by itself.
+    /// with a folder that is back without it is closed by itself, but for articles, which the folder gets again.
     mutating func forget(_ back: Set<String>) {
         closed.removeAll { back.contains($0.id) }
         closedFolders = closedFolders?.compactMap { folder in
             var rest = folder
             rest.pages.removeAll { back.contains($0.id) }
             guard back.contains(folder.folder.id) else { return rest }
-            closed += rest.pages.map { page in
+            closed += rest.pages.filter { $0.project == nil }.map { page in
                 var page = page
                 page.left = folder.left
                 return page
             }
             return nil
         }
+        sortClosed()
     }
 
     /// The ids of the closed tabs and folders, the last one first.

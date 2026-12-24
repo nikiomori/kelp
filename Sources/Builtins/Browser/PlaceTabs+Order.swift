@@ -16,11 +16,11 @@ extension PlaceTabs {
     }
     /// What stands between the tiles and the line, from the top: the folders and the pinned tabs, by id.
     var shelf: [String] {
-        let rows = leads { $0.pinned && !$0.tile }.map(\.id)
-        let kept = (order ?? []).filter { rows.contains($0) || group($0) != nil }
+        let rows = leads { $0.pinned && !$0.tile }.map(\.id), known = Set(rows + groups.map(\.id))
+        let kept = (order ?? []).filter(known.contains), placed = Set(kept)
         func first(_ folder: Group) -> Int { pages.firstIndex { $0.group == folder.id } ?? -1 }
-        let folders = groups.filter { !kept.contains($0.id) }.sorted { first($0) < first($1) }.map(\.id)
-        return kept + folders + rows.filter { !kept.contains($0) }
+        let folders = groups.filter { !placed.contains($0.id) }.sorted { first($0) < first($1) }.map(\.id)
+        return kept + folders + rows.filter { !placed.contains($0) }
     }
 
     // MARK: moving
