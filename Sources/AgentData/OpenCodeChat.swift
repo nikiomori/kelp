@@ -35,10 +35,13 @@ public enum OpenCodeChat {
 
     /// Returns the last messages of the chat that take `count` bytes as pi's, and whether those are all. `slim` leaves
     /// out the pictures' bytes, which then don't count.
-    static func read(_ url: URL, count: Int, slim: Bool) -> (data: Data, whole: Bool)? {
+    static func read(
+        _ url: URL, count: Int, slim: Bool, caches: URL = ModelWindows.caches
+    ) -> (data: Data, whole: Bool)? {
         guard let id = url.fragment, Self.url(id, in: url) != nil else { return nil }
         return AgentDatabases.copied(url) { db in
             var messages: [[[String: Any]]] = [], size = 0, whole = true, model: [String: Any]?, old = false
+            var used: Int?, window: Int?
             let row = { (st: OpaquePointer) in
                 guard size < count else { return whole = false }
                 let raw = [AgentDatabases.blob(st, 1), AgentDatabases.blob(st, 2)]
@@ -48,7 +51,14 @@ public enum OpenCodeChat {
                 let own = message["content"] as? [[String: Any]] ?? []
                 var blocks = own.isEmpty ? JSONL.object(parts)?["parts"] as? [[String: Any]] ?? [] : own
                 if old { (message, blocks) = asNow(message, blocks) }
-                model = model ?? message["model"] as? [String: Any]
+                let runs = message["model"] as? [String: Any]
+                model = model ?? runs
+                if used == nil, let tokens = tokens(message), let provider = runs?["providerID"] as? String,
+                    let id = runs?["id"] as? String
+                {
+                    used = tokens
+                    window = ModelWindows.modelsDev(provider, id, in: ModelWindows.cache(for: url, in: caches))
+                }
                 messages.append(
                     AgentDatabases.text(st, 0) == "user" ? [prompt(message)] : answer(message, blocks))
             }
@@ -73,9 +83,19 @@ public enum OpenCodeChat {
             }
             let effort = model?["variant"] as? String
             let setup = ChatLines.setup(
-                model: model?["id"] as? String, effort: effort == "default" ? nil : effort)
+                model: model?["id"] as? String, effort: effort == "default" ? nil : effort, used: used,
+                window: window)
             return (ChatLines.data(messages.reversed().flatMap { $0 } + setup), whole)
         }
+    }
+
+    /// How many tokens the conversation took with this answer. nil for a prompt, and for an answer cut short.
+    private static func tokens(_ message: [String: Any]) -> Int? {
+        guard let counts = message["tokens"] as? [String: Any] else { return nil }
+        let cache = counts["cache"] as? [String: Any] ?? [:]
+        let all =
+            ["input", "output", "reasoning"].map { JSONL.int(counts, $0) } + cache.keys.map { JSONL.int(cache, $0) }
+        return all.reduce(0, +) > 0 ? all.reduce(0, +) : nil
     }
 
     /// A message of OpenCode 1's or Kilo's and its parts, as OpenCode 2 has them.
@@ -89,7 +109,10 @@ public enum OpenCodeChat {
         var message = message
         let chosen = message["model"] as? [String: Any]
         if let id = chosen?["modelID"] ?? message["modelID"] {
-            message["model"] = ["id": id, "variant": chosen?["variant"] ?? message["variant"]].compactMapValues { $0 }
+            message["model"] = [
+                "id": id, "providerID": chosen?["providerID"] ?? message["providerID"],
+                "variant": chosen?["variant"] ?? message["variant"]
+            ].compactMapValues { $0 }
         }
         if let error = message["error"] as? [String: Any] {
             // MessageAbortedError: the person stopped it.

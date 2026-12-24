@@ -182,6 +182,32 @@ func anOlderOpenCodeChatHasItsSteps(both: Bool) throws {
     #expect(StepResult.read("c", picture: nil, in: url)?.text == "No such file")
 }
 
+/// How full Kilo's context is: what its last whole answer took, of what its list says the model takes. A model that
+/// isn't in the list has no figure.
+@Test(arguments: [("glm-5", 200_000), ("mine", nil)] as [(String, Int?)])
+func aKiloChatSaysHowFullItIs(model: String, window: Int?) throws {
+    let db = try chatDatabase(
+        "kilo/kilo.db",
+        """
+        CREATE TABLE message (id TEXT, session_id TEXT, time_created INTEGER, data TEXT);
+        CREATE TABLE part (id TEXT, message_id TEXT, data TEXT);
+        INSERT INTO message VALUES
+          ('m1', 'ses_1', 1, '{"role":"assistant","modelID":"\(model)","providerID":"zai",
+            "tokens":{"input":1,"output":1}}'),
+          ('m2', 'ses_1', 2, '{"role":"assistant","modelID":"\(model)","providerID":"zai",
+            "tokens":{"total":9,"input":100,"output":20,"reasoning":5,"cache":{"read":3000,"write":7}}}'),
+          ('m3', 'ses_1', 3, '{"role":"assistant","modelID":"\(model)","providerID":"zai",
+            "tokens":{"input":0,"output":0,"cache":{"read":0,"write":0}}}');
+        """)
+    let list = try chatScratch("kilo/models.json")
+    try Data(#"{"zai":{"models":{"glm-5":{"limit":{"context":200000}},"old":{}}}}"#.utf8).write(to: list)
+    let url = try #require(OpenCodeChat.url("ses_1", in: db))
+    let caches = list.deletingLastPathComponent().deletingLastPathComponent()
+    let read = try #require(OpenCodeChat.read(url, count: 1 << 20, slim: true, caches: caches))
+    let setup = ConversationTurns.chat(inTail: read.data, cut: false).setup
+    #expect(setup?.model == model && setup?.context == window.map { .init(used: 3132, window: $0) })
+}
+
 /// A turn an older one failed says why, and one the person stopped doesn't.
 @Test(arguments: [("APIError", ["Go", "No balance"]), ("MessageAbortedError", ["Go"])])
 func aFailedOlderOpenCodeTurnSaysWhy(name: String, said: [String]) throws {

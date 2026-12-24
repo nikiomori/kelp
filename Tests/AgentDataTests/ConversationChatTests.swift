@@ -137,6 +137,31 @@ func whatAChatRunsWithIsRead(then: [String: String], model: String, effort: Stri
     #expect(setup == ChatSetup(model: model, effort: effort, mode: mode))
 }
 
+/// How full Pi's context is, by its own list of models. A failed answer counts nothing, and after a compaction the
+/// next answer says.
+@Test func aPiChatSaysHowFullItIs() throws {
+    let list = try chatScratch("agent/models-store.json")
+    try Data(#"{"zai":{"models":[{"id":"glm-5","contextWindow":200000},{"id":"old"}]}}"#.utf8).write(to: list)
+    #expect(ModelWindows.pi("zai", "glm-5", in: list) == 200_000 && ModelWindows.pi("zai", "old", in: list) == nil)
+    var reader = ChatSetupReader()
+    reader.window = { ModelWindows.pi($0, $1, in: list) }
+    func answer(_ model: String, _ used: Int) {
+        reader.read([
+            "type": "message",
+            "message": ["role": "assistant", "provider": "zai", "model": model, "usage": ["totalTokens": used]]
+        ])
+    }
+    answer("glm-5", 4084)
+    answer("glm-5", 0)
+    #expect(reader.setup.context == .init(used: 4084, window: 200_000))
+    reader.read(["type": "compaction"])
+    #expect(reader.setup.context == nil)
+    answer("glm-5", 900)
+    #expect(reader.setup.context?.used == 900)
+    answer("mine", 950)
+    #expect(reader.setup.context == nil)
+}
+
 @Test func whatACodexChatRunsWithIsRead() throws {
     let usage: [String: Any] = ["last_token_usage": ["total_tokens": 50], "model_context_window": 200]
     let lines: [[String: Any]] = [

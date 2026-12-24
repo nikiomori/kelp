@@ -4,6 +4,8 @@ import Foundation
 /// Reads what a chat runs with from the lines of its file, oldest first: the last one that says so counts.
 struct ChatSetupReader {
     private(set) var setup = ChatSetup()
+    /// How many tokens a provider's model takes, for pi, whose chats don't say.
+    var window: (_ provider: String, _ model: String) -> Int? = { ModelWindows.pi($0, $1) }
     // Claude Code's own words after /model and /effort. A model set between two turns is in no reply yet.
     private static let modelSet = HeldRegex(
         #/
@@ -29,7 +31,13 @@ struct ChatSetupReader {
             let message = entry["message"] as? [String: Any]
             if message?["role"] as? String == "assistant", let model = message?["model"] as? String {
                 setup.model = model
+                // A turn that failed or was stopped has nothing counted.
+                let used = (message?["usage"] as? [String: Any])?["totalTokens"] as? Int ?? 0
+                if used > 0, let provider = message?["provider"] as? String {
+                    setup.context = window(provider, model).map { .init(used: used, window: $0) }
+                }
             }
+        case "compaction": setup.context = nil   // pi's: how much is left shows with the next answer
         case "model_change":
             if let model = (entry["modelId"] ?? entry["model"]) as? String { setup.model = model }
         case "thinking_level_change":
