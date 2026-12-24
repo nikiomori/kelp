@@ -43,6 +43,11 @@ extension EditorTextView {
 
     func commandOnPage(_ selector: Selector) {
         if slash.handle(selector) { return }
+        // Esc is the app's page's, which it may close.
+        if page.isField, selector == #selector(cancelOperation(_:)) {
+            _ = nextResponder?.tryToPerform(selector, with: nil)
+            return
+        }
         let caret = selectedRange()
         guard isEditable else { return move(selector) }
         if Self.changes.contains(selector) { openAtCaret() }
@@ -267,6 +272,11 @@ extension EditorTextView {
         let images = pictures(on: pasteboard)
         guard images.isEmpty else {
             addPictures(images)
+            return true
+        }
+        let files = files(on: pasteboard)
+        guard files.isEmpty else {
+            editor?.takeFiles?(files)
             return true
         }
         guard isEditable, let words = pasteboard.string(forType: .string) else { return false }

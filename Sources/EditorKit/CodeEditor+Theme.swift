@@ -127,7 +127,7 @@ extension CodeEditor {
 
     /// Re-applies colors, font and wrapping (at first, and after Settings or the appearance change them).
     public func refreshAppearance() {
-        let look = Self.colors, font = Self.font, tv = textView
+        let look = ownColors, font = Self.font, tv = textView
         lookPending = false
         if !showsPage { dressCode(look, font) }
         tv.backgroundColor = look.background
@@ -161,6 +161,9 @@ extension CodeEditor {
         if stickyTop != nil { refreshSticky(restyled: true) }   // rows shown were made in the old look
         tv.needsDisplay = true
     }
+
+    /// The look that came while the editor was off screen.
+    func dressIfPending() { if lookPending { refreshAppearance() } }
 
     /// The code's font, colour and tab width on all of the text.
     private func dressCode(_ look: Colors, _ font: NSFont) {
@@ -204,7 +207,7 @@ extension CodeEditor {
         scroll.hasHorizontalScroller = !on
         tc.containerSize = NSSize(
             width: on ? tv.bounds.width : CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
-        if on { tv.frame.size.width = scroll.contentSize.width }
+        if on, field == nil { tv.frame.size.width = scroll.contentSize.width }
         fitWrapColumn()
         guard let wrapping = tc as? WrappingContainer else { return }
         let hanging = on && !showsPage ? Self.current.wrappingIndent : .none,

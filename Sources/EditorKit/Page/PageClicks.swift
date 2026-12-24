@@ -12,6 +12,7 @@ extension EditorTextView {
             return true
         }
         if isEditable, let row = box(at: at), case .box(let isDone, let place) = row.marker {
+            if takeStep(row) { return true }
             let kept = selectedRange()
             make(writer.tick(at: place, !isDone, caret: kept.location))
             if kept.length > 0 { setSelectedRange(kept) }
@@ -74,7 +75,8 @@ extension EditorTextView {
         let handle = handle ?? PageHandle(self)
         self.handle = handle
         handle.point(at: at)
-        if box != nil || ([handle] + strips).contains(where: { !$0.isHidden && $0.frame.contains(at) }) {
+        let run = pointRun(at: at)
+        if box != nil || ([handle] + run + strips).contains(where: { !$0.isHidden && $0.frame.contains(at) }) {
             NSCursor.arrow.set()
         } else if event.modifierFlags.contains(.command), address(at: at) != nil {
             NSCursor.pointingHand.set()

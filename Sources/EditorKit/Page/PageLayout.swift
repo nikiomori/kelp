@@ -6,6 +6,10 @@ import Markdown
 /// bar don't change. It's used on the main thread only, where the layout manager asks for glyphs.
 final class PageLayout: @unchecked Sendable {
     var isOn = false
+    /// Whether the page is a field on a page of the app's (`CodeEditor.init(field:)`).
+    var isField = false
+    /// How high the field's words are (`fitField`): the text view would leave out the room around the last line.
+    var fieldHeight: CGFloat = 0
     private(set) var map = PageMap("")
     /// The same with every table closed, and the open one's cells.
     private var closed = PageMap("")

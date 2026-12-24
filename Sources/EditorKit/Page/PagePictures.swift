@@ -82,7 +82,10 @@ extension CodeEditor {
         }
         let moved = !zip(heights, page.heights).allSatisfy { $0 == $1 } || heights.count != page.heights.count
         page.heights = heights
-        if moved { heights.forEach { textView.relayOut(NSRange(location: $0.at, length: 1)) } }
+        if moved {
+            heights.forEach { textView.relayOut(NSRange(location: $0.at, length: 1)) }
+            textView.fitField()
+        }
         if missing.isEmpty { reveal() } else { ask(for: missing) }
     }
 
@@ -151,11 +154,14 @@ extension CodeEditor {
     }
 }
 
-/// What the app gives a page (`CodeEditor.drawObjects`, `onLink`, `savePicture`).
+/// What the app gives a page (`CodeEditor.drawObjects`, `onLink`, `savePicture`, `takeFiles`, `steps`, `placeholder`).
 struct PageUse {
     var draw: (([PageObject]) async -> [PageObject: PagePicture])?
     var open: ((String) -> Void)?
     var save: ((PageImage) async -> (address: String, name: String)?)?
+    var files: (([URL]) -> Void)?, steps: PageSteps?, placeholder: String?
+    /// ▶ beside a step (`PageSteps`), once there was one to show it by.
+    var run: PageRun?
     /// Until the page has shown once with what it draws.
     var waits = true
 }

@@ -9,7 +9,8 @@ extension EditorTextView {
 
     /// Under the words.
     func drawPage(in rect: NSRect) {
-        drawDots(in: rect)
+        if !page.isField { drawDots(in: rect) }
+        drawPlaceholder()
         let rows = shownRows(in: rect)
         drawGrid()
         drawCode(rows)
@@ -97,7 +98,9 @@ extension EditorTextView {
         guard let marker = row.marker else { return }
         let line = lineRect(at: row.text.location), color = row.quote > 0 ? page.look.muted : page.look.text
         switch marker {
-        case .box(let isDone, _): drawBox(boxFrame(row), isDone, isPointed: page.pointedBox == row.text.location)
+        case .box(let isDone, _):
+            let ink = page.look.text.withAlphaComponent(step(row) == .proposed ? Metrics.unavailable : 1)
+            drawBox(boxFrame(row), isDone, isPointed: page.pointedBox == row.text.location, ink: ink)
         case .bullet:
             let frame = NSRect(
                 x: left(row) - page.look.sizes.bullet, y: line.midY - Self.bullet / 2 + 0.5, width: Self.bullet,
@@ -116,11 +119,11 @@ extension EditorTextView {
         }
     }
 
-    private func drawBox(_ frame: NSRect, _ isDone: Bool, isPointed: Bool) {
+    private func drawBox(_ frame: NSRect, _ isDone: Bool, isPointed: Bool, ink: NSColor) {
         let path = NSBezierPath(
             roundedRect: isDone ? frame : frame.insetBy(dx: 0.65, dy: 0.65), xRadius: 3.5, yRadius: 3.5)
         guard isDone else {
-            page.look.text.withAlphaComponent(isPointed ? Self.pointedBorder : Self.border).setStroke()
+            ink.withAlphaComponent(ink.alphaComponent * (isPointed ? Self.pointedBorder : Self.border)).setStroke()
             path.lineWidth = 1.3
             return path.stroke()
         }
