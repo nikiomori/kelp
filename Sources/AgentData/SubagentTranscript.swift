@@ -25,13 +25,19 @@ public enum SubagentTranscript {
         return nil
     }
 
+    /// What the subagent whose transcript is `url` was started for.
+    public static func task(_ url: URL) -> String? { meta(of: url)?["description"] as? String }
+
+    private static func meta(of url: URL) -> [String: Any]? {
+        FileManager.default.contents(atPath: url.deletingPathExtension().appendingPathExtension("meta.json").path)
+            .flatMap(JSONL.object)
+    }
+
     /// Reads the whole transcript. The file is memory-mapped, not read, because a long transcript runs to tens of
     /// megabytes, and most of its lines are skipped without being parsed.
     public static func journal(_ url: URL) throws -> SessionSubagentJournal.Journal {
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
-        let meta = FileManager.default.contents(
-            atPath: url.deletingPathExtension().appendingPathExtension("meta.json").path
-        ).flatMap(JSONL.object)
+        let meta = meta(of: url)
         var journal = SessionSubagentJournal.Journal(
             kind: meta?["agentType"] as? String ?? "", task: meta?["description"] as? String)
         var lastText: String?

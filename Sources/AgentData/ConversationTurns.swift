@@ -81,6 +81,10 @@ public enum ConversationTurns {
         var turns: [Turn] = []
         /// Where each of `turns` came from, for the chat view (`chat(inTail:cut:limit:)`).
         var sources: [Source] = []
+        /// Slash commands and what they print are turns too, as in the chat view.
+        var commands = false
+        /// A command whose output, if it has any, is in the entries after it.
+        private var command: String?
         /// Whether any entry was one of a conversation's, said by someone or not.
         var known = false
         private var run = Run()
@@ -98,6 +102,7 @@ public enum ConversationTurns {
             /// When its last words were written, and how many pictures a prompt came with.
             var ended: String?, pictures = 0
             var thought: SessionConversation.Thought?
+            var printed: SessionConversation.Turn.Printed?
         }
 
         /// Reads a Claude Code transcript entry, a pi/oh-my-pi session message, or a Codex response item.
@@ -106,6 +111,7 @@ public enum ConversationTurns {
             before = self.at
             self.at = at
             known = known || ["user", "assistant", "message", "response_item"].contains(entry["type"] as? String)
+            if commands, readCommand(entry) { return }
             switch (entry["type"] as? String, payload?["type"] as? String) {
             case (let role?, _) where role == "user" || role == "assistant":
                 // A subagent's lines, Claude Code's own notes and a compaction's summary are skipped, because no one
@@ -125,6 +131,49 @@ public enum ConversationTurns {
                 run.note(call: payload?["call_id"] ?? payload?["id"], at: at)
             default: break
             }
+        }
+
+        /// Reads a line about one of Claude Code's slash commands: the command, or what it printed. A command that
+        /// starts a turn is a prompt, and names its message first.
+        private mutating func readCommand(_ entry: [String: Any]) -> Bool {
+            let type = entry["type"] as? String
+            guard type == "user" || type == "system" && entry["subtype"] as? String == "local_command",
+                entry["isSidechain"] as? Bool != true,
+                let text = (entry["message"] as? [String: Any])?["content"] as? String ?? entry["content"] as? String
+            else { return false }
+            if text.hasPrefix("<command-"), let name = text.firstMatch(of: JSONL.commandName.regex)?.1 {
+                known = true
+                let rest = text.firstMatch(of: JSONL.commandArgs.regex)?.1 ?? ""
+                let line = [name, rest].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .filter { !$0.isEmpty }.joined(separator: " ")
+                command = nil
+                if text.hasPrefix("<command-message>") {
+                    add(line, role: .user, at: at)
+                } else if let (name, rest) = ClaudeCommands.parse(line), !ClaudeCommands.choices.contains(name),
+                    name != "clear", !rest.isEmpty || !ClaudeCommands.opensScreen(name)
+                {
+                    command = line
+                }
+                return true
+            }
+            if let printed = JSONL.printed(text) {
+                known = true
+                if let command, !printed.isEmpty {
+                    add(command, role: .user, at: at)
+                    add(printed, role: .agent, printed: .plain)
+                }
+                command = nil
+                return true
+            }
+            // After /context's drawing comes the same as Markdown, for the agent: its first table is the chat's.
+            if entry["isMeta"] as? Bool == true, sources.last?.printed == .plain, turns.count > 1,
+                turns[turns.count - 2].text == "/context", let table = JSONL.contextTable(text)
+            {
+                turns[turns.count - 1].text = table
+                sources[sources.count - 1].printed = .markdown
+                return true
+            }
+            return false
         }
 
         private mutating func readPi(_ message: [String: Any], at: String?) {
@@ -183,16 +232,23 @@ public enum ConversationTurns {
                 text: String(all.prefix(Self.longestThought)), seconds: (thought?.seconds ?? 0) + (took ?? 0))
         }
 
-        private mutating func add(_ text: String, role: Turn.Role, at: String? = nil, pictures: Int = 0) {
+        private mutating func add(
+            _ text: String, role: Turn.Role, at: String? = nil, pictures: Int = 0,
+            printed: SessionConversation.Turn.Printed? = nil
+        ) {
             guard !text.isEmpty || pictures > 0 else { return }
             endRun()
-            if role == .agent, turns.last?.role == .agent, let last = turns.indices.last {
+            if role == .agent, printed == nil, sources.last?.printed == nil, turns.last?.role == .agent,
+                let last = turns.indices.last
+            {
                 turns[last].text += "\n\n" + text
                 sources[last].ended = self.at
             } else {
                 turns.append(Turn(role: role, text: text, at: at))
                 sources.append(
-                    Source(at: self.at, ended: self.at, pictures: pictures, thought: role == .agent ? thought : nil))
+                    Source(
+                        at: self.at, ended: self.at, pictures: pictures, thought: role == .agent ? thought : nil,
+                        printed: printed))
                 thought = nil
             }
         }

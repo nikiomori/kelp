@@ -42,6 +42,7 @@ const EN = {
   unread: 'unread',
   allow: 'Allow',
   deny: 'Deny',
+  notNow: 'Not Now',
   changed: 'The question changed. Check it and answer again.',
   // What a permission asks, as the Mac's card titles it, from Kelp's question ("Allow rm -rf node_modules?",
   // "Allow editing App.swift?"). A tool's bare name keeps the question as it is.
@@ -49,8 +50,11 @@ const EN = {
     run: 'Allow this command?', edit: 'Allow editing?', write: 'Allow writing?', read: 'Allow reading?',
     fetch: 'Allow fetching?', search: 'Allow a web search?',
   },
-  merge: 'Merge',
+  merge: 'Merge', runAgain: 'Run Again', stop: 'Stop', archive: 'Archive',
   mergeThis: checks => `Merge this pull request? ${checks ? `${checks[0]} of ${checks[1]} checks passed.` : 'No checks.'}`,
+  rerunThis: 'Run the failed checks again?',
+  stopThis: inTurn => `Stop this chat?${inTurn ? ' It is in the middle of a turn.' : ''}`,
+  archiveThis: 'Archive this workspace? Its branch is merged and nothing is uncommitted.',
   answer: 'Answer', orType: 'Or type an answer',
   ofQuestions: (n, all) => `${n} of ${all} · `, previous: 'Back', nextOne: 'Next',
   held: 'Goes in when this turn ends', heldOver: 'Not sent yet', sendNow: 'Send Now', takeBack: 'Take Back',
@@ -93,8 +97,10 @@ const EN = {
   session: 'This Session',
   sessionHint: words => `This Session allows ${words} until this chat ends.`,
   // Two chats or more of a project asking the same: one card answers them all.
-  verbs: { run: 'run', edit: 'edit', write: 'write', read: 'read', fetch: 'open', search: 'search the web for', use: 'use', merge: 'merge' },
+  verbs: { run: 'run', edit: 'edit', write: 'write', read: 'read', fetch: 'open', search: 'search the web for', use: 'use', merge: 'merge',
+    rerun: 'run again', stop: 'stop', archive: 'archive' },
   same: (n, verb) => `${n} chats ask to ${verb}`,
+  nChats: n => (n === 1 ? '1 chat' : `${n} chats`),
   wantsTo: (verb, what) => `wants to ${verb} ${what}`,
   overview: 'Agents Overview', askOrStart: 'Ask or start something', overviewAsks: 'Agents Overview needs you',
   away: time => `While you were away · ${time}`,
@@ -161,13 +167,17 @@ const RU = {
   unread: 'не прочитано',
   allow: 'Разрешить',
   deny: 'Запретить',
+  notNow: 'Не сейчас',
   changed: 'Вопрос изменился. Посмотрите его и ответьте ещё раз.',
   allowTo: {
     run: 'Разрешить эту команду?', edit: 'Разрешить правку?', write: 'Разрешить запись?', read: 'Разрешить чтение?',
     fetch: 'Разрешить загрузку?', search: 'Разрешить поиск в сети?',
   },
-  merge: 'Влить',
+  merge: 'Влить', runAgain: 'Запустить снова', stop: 'Остановить', archive: 'В архив',
   mergeThis: checks => `Влить этот пул-реквест? ${checks ? `Проверок прошло: ${checks[0]} из ${checks[1]}.` : 'Проверок нет.'}`,
+  rerunThis: 'Запустить упавшие проверки снова?',
+  stopThis: inTurn => `Остановить этот чат?${inTurn ? ' Агент посреди хода.' : ''}`,
+  archiveThis: 'Убрать эту рабочую область в архив? Её ветка влита, незакоммиченного нет.',
   answer: 'Ответить', orType: 'Или напишите ответ',
   ofQuestions: (n, all) => `${n} из ${all} · `, previous: 'Назад', nextOne: 'Далее',
   held: 'Уйдёт, когда агент закончит', heldOver: 'Ещё не отправлено', sendNow: 'Отправить сейчас', takeBack: 'Вернуть',
@@ -208,8 +218,10 @@ const RU = {
   chats: 'Чаты',
   session: 'На этот чат',
   sessionHint: words => `«На этот чат» разрешает ${words} до конца этого чата.`,
-  verbs: { run: 'выполнить', edit: 'изменить', write: 'записать', read: 'прочитать', fetch: 'открыть', search: 'найти в интернете', use: 'использовать', merge: 'влить' },
+  verbs: { run: 'выполнить', edit: 'изменить', write: 'записать', read: 'прочитать', fetch: 'открыть', search: 'найти в интернете', use: 'использовать', merge: 'влить',
+    rerun: 'запустить снова', stop: 'остановить', archive: 'убрать в архив' },
   same: (n, verb) => `${n} ${few(n) ? 'чата' : 'чатов'} хотят ${verb}`,
+  nChats: n => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'чат' : few(n) ? 'чата' : 'чатов'}`,
   wantsTo: (verb, what) => `хочет ${verb} ${what}`,
   overview: 'Обзор агентов', askOrStart: 'Спросите или запустите', overviewAsks: 'Обзор агентов ждёт вас',
   away: time => `Пока вас не было · ${time}`,
@@ -342,13 +354,26 @@ function permit(ask) {
   // Agents Overview asks before it merges: "Allow merging webshop #128 Order emails → main (squash, 6 of 6 checks passed)?".
   const merge = body.match(/^merging (.+?) (#\d+ .+) \((\w+), (?:no checks|(\d+) of (\d+) checks passed)\)$/s);
   if (merge) return [S.mergeThis(merge[4] && [merge[4], merge[5]]), `${merge[2]}\n${merge[3]} · ${merge[1]}`, 'merge'];
+  // What else it asks for: "Allow stopping a chat in docs in the middle of its turn: API pages · 25 min · +210 −4?".
+  const rerun = body.match(/^re-running the failed checks of (.+?) (#\d+ .+)$/s);
+  if (rerun) return [S.rerunThis, `${rerun[2]}\n${rerun[1]}`, 'rerun'];
+  const stop = body.match(/^stopping a chat in (.+?) in the middle of its turn: (.+) · (\d+) min( · \+\d+ −\d+)?$/s)
+    ?? body.match(/^stopping a chat in (.+?): (.+)$/s);
+  if (stop) {
+    const time = +stop[3] ? ` · ${stop[3]}${S.units.m}` : '';
+    return [S.stopThis(stop[3] !== undefined), `${stop[2]}${time}${stop[4] ?? ''}\n${stop[1]}`, 'stop'];
+  }
+  const archive = body.match(/^archiving a workspace in (.+?): (.+) · (\d+) chats?$/s);
+  if (archive) return [S.archiveThis, `${archive[2]} · ${S.nChats(+archive[3])}\n${archive[1]}`, 'archive'];
   const verb = Object.keys(VERBS).find(v => body.startsWith(v + ' '));
   if (verb) return [S.allowTo[VERBS[verb]], body.slice(verb.length + 1).replace(/^“(.*)”$/s, '$1'), VERBS[verb]];
   if (/^[\w-]+(: [\w-]+)?$/.test(body)) return [ask.text, null, 'use'];
   return [S.allowTo.run, body, 'run'];
 }
 /** The word on the button that lets the agent go on. */
-const allowWord = asked => (asked?.[2] === 'merge' ? S.merge : S.allow);
+const allowWord = asked => ({ merge: S.merge, rerun: S.runAgain, stop: S.stop, archive: S.archive })[asked?.[2]] ?? S.allow;
+/** The word on the other one: a pull request seen through to its merge stays open. */
+const denyWord = ask => (ask?.later ? S.notNow : S.deny);
 /** A project's tile: its icon where the Mac has one, else its first letter on its colour. */
 function tileNode(name, project) {
   const tile = el('span', 'tile', name.slice(0, 1).toUpperCase());
@@ -892,7 +917,7 @@ function lineOf(a) {
     : a.limit ? `${S.limitLead} ${S.limitShort(a.limit.kind, a.limit.resets)}`
     : a.status === 'error' ? a.summary
     : plan ? planLine(plan) : null;
-  return what ? el('p', 'line' + (a.ask?.kind === 'question' ? ' question' : ''), el('span', 'says', what)) : null;
+  return what ? el('p', 'line' + (a.ask ? ' question' : ''), el('span', 'says', what)) : null;
 }
 /** Whether a chat's row says how long ago: only while it waits on you or has stopped, as in the sidebar. */
 const timed = a => !!a.ask || a.status === 'waiting' || a.status === 'error' || !!a.limit;
@@ -922,7 +947,7 @@ function row(a) {
   if (a.ask?.kind === 'permission') {
     li.append(el('div', 'inline',
       asked?.[1] && el('code', 'command', asked[1]),
-      el('div', 'answer', answerButton(a, 'deny', S.deny),
+      el('div', 'answer', answerButton(a, 'deny', denyWord(a.ask)),
         a.ask.session && answerButton(a, 'session', S.session, 'session'), answerButton(a, 'allow', allowWord(asked), 'primary')),
       a.ask.session && el('p', 'hint', S.sessionHint(a.ask.session)),
       note && el('p', 'note', note)));
@@ -1781,6 +1806,7 @@ function renderAgent() {
   $('a-ask-buttons').hidden = a?.ask?.kind !== 'permission';
   $('a-ask-copy').hidden = !asked?.[1];
   set($('a-allow'), allowWord(asked));
+  set($('a-deny'), denyWord(a?.ask));
   $('a-allow').onclick = () => a && choose(a, 'allow');
   $('a-deny').onclick = () => a && choose(a, 'deny');
   // This Session, where the agent offers it, and what it would allow.

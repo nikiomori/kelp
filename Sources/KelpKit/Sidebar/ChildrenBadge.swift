@@ -45,13 +45,6 @@ final class ChildrenBadge: PointerControl {
     }
     private static let edge: CGFloat = 2
 
-    /// The status the badge shows for an agent. An agent that a plan limit stopped hasn't finished, whatever its status
-    /// says, when Kelp isn't continuing it by itself, because someone has to decide.
-    static func status(_ session: Session) -> AgentStatus {
-        session.status == .done && session.limitHit != nil && session.continueAt == nil
-            ? .waiting : session.shownStatus
-    }
-
     /// The dots for what runs under an agent, and the number beside them when they don't fit. A turn's finished
     /// subagents show only beside one still at work. A started agent lives on until its parent ends, so it always
     /// shows.
@@ -60,7 +53,7 @@ final class ChildrenBadge: PointerControl {
     ) {
         guard !kids.isEmpty || !running.isEmpty else { return ([], nil) }
         let started: [Pip] = kids.map {
-            switch status($0) {
+            switch $0.shownStatus {
             case .waiting: .asks
             case .error: .failed
             case .working: .works
@@ -86,7 +79,7 @@ final class ChildrenBadge: PointerControl {
         count.stringValue = marks.count.map(String.init) ?? ""
         // Its words are read only while it shows: putting them together on every row's update cost a quarter of it.
         guard !isHidden else { return }
-        let done = finished.count + kids.count { Self.status($0) == .done }
+        let done = finished.count + kids.count { $0.shownStatus == .done }
         setAccessibilityLabel(String(localized: "\(kids.count + running.count) at work, \(done) finished"))
     }
 

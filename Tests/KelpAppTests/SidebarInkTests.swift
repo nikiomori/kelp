@@ -56,17 +56,26 @@ extension OneAtATime {
         }
     }
 
-    /// A chat that has answered while its work still runs stands still in blue, bold until it's read, with no mark, and
+    /// A chat that has answered while its work still runs is blue with a glint, bold until it's read, with no mark, and
     /// calls nobody: it isn't among what wants you.
     @Test(arguments: [true, false])
-    func anAnswerWhileWorkRunsIsABlueNameThatStandsStill(unread: Bool) throws {
+    func anAnswerWhileWorkRunsIsABlueNameWithAGlint(unread: Bool) throws {
+        Motion.pinned = false
+        defer { Motion.pinned = nil }
         var session = chat("a", .working, unread: unread)
         session.answered = true
         try withSidebar(repos: [atlas], worktrees: [home], sessions: [session]) { vc, o in
             let row = try cell(vc, o, 1)
             #expect(row.nameInk == SidebarInk.answered)
             #expect(row.title.font == (unread ? row.ink.news : row.ink.font))
-            #expect(row.face.mark.status == nil && row.title.layer?.mask == nil)
+            #expect(row.face.mark.status == nil)
+            for look in [NSAppearance.Name.darkAqua, .aqua] {
+                row.title.appearance = NSAppearance(named: look)
+                row.update()
+                let copy = row.title.glintCopy
+                #expect((copy != nil) == (look == .darkAqua) && (row.title.layer?.mask == nil) == (copy != nil))
+                #expect(copy == nil || copy?.stringValue == row.title.stringValue && copy?.font == row.title.font)
+            }
             #expect(row.accessibilityLabel()?.contains("Answered, work still runs") == true)
             #expect(!session.wantsYou && AttentionQueue(vc.app).sessions.isEmpty)
         }
@@ -100,6 +109,32 @@ extension OneAtATime {
         }
     }
 
+    /// A working chat that answers while its work still runs has the blue written in, by a blue pen, and the glint is
+    /// there once the pen is done, on a dark ground and on a light one. A chat that was blue already isn't written
+    /// again.
+    @Test(arguments: [NSAppearance.Name.darkAqua, .aqua])
+    func anAnswerWhileWorkRunsIsWrittenInInBlue(look: NSAppearance.Name) async throws {
+        Motion.pinned = false
+        defer { Motion.pinned = nil }
+        let (vc, o, window) = try makeSidebar(repos: [atlas], worktrees: [home], sessions: [chat("a", .working)])
+        defer { withExtendedLifetime(window) {} }
+        let name = try cell(vc, o, 1)
+        name.title.appearance = NSAppearance(named: look)
+        name.update()
+        vc.app.sessions[0].answered = true
+        name.update()
+        #expect(name.pen.layer.superlayer != nil)
+        #expect(name.pen.layer.sublayers?.last?.backgroundColor == SidebarInk.answered.cgColor)
+        let reveal = name.title.layer?.mask
+        #expect(reveal != nil && reveal?.name == nil)
+        name.update()
+        #expect(name.title.layer?.mask === reveal)   // news meanwhile doesn't cut the pen short
+        let glints = { (name.title.glintCopy ?? name.title).layer?.mask }
+        #expect(try await waitFor { name.pen.layer.superlayer == nil && glints()?.name == "shimmer" })
+        name.update()
+        #expect(name.pen.layer.superlayer == nil)
+    }
+
     /// A working chat that has said nothing for minutes says for how long at the row's end, and its light is fainter
     /// but crosses at the same pace, on a dark ground and on a light one. News takes both away.
     @Test(arguments: [NSAppearance.Name.darkAqua, .aqua])
@@ -128,6 +163,24 @@ extension OneAtATime {
             #expect(name.trailing.isHidden)
             #expect(pass() == dozing)
             #expect(try strength() > faint * 1.5)
+        }
+    }
+
+    /// A chat a plan limit stopped is orange with its time, as a question is; told to go on at the reset it is grey, and
+    /// put away it is a finished chat's.
+    @Test func aLimitAsksUntilSomeoneSaysHowToGoOn() throws {
+        var stopped = chat("a", .done)
+        stopped.limitHit = LimitHit(kind: "5-hour", resets: "3:40pm")
+        try withSidebar(repos: [atlas], worktrees: [home], sessions: [stopped]) { vc, o in
+            let row = try cell(vc, o, 1)
+            #expect(row.title.textColor == .textOrange && !row.trailing.stringValue.isEmpty)
+            vc.app.sessions[0].continueAt = Date().addingTimeInterval(600)
+            row.update()
+            #expect(row.title.textColor == row.ink(.dim) && row.trailing.stringValue.isEmpty)
+            vc.app.sessions[0].continueAt = nil
+            vc.app.sessions[0].limitHit?.settled = true
+            row.update()
+            #expect(row.title.textColor == row.ink(.full))
         }
     }
 

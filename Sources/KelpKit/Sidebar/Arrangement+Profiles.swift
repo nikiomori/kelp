@@ -24,6 +24,25 @@ extension Arrangement {
         return NoProject.holds(app.repo(repo)) ? listed(session.kelpProfile) : profileId(ofProject: repo)
     }
 
+    /// The profile `session` runs as, for what names it away from the list (a banner). Nil with one profile.
+    func profile(of session: Session) -> Profile? {
+        guard showsProfiles else { return nil }
+        let id = profileId(of: session)
+        return profiles.first { $0.id == id }
+    }
+    /// That profile when the sidebar lists another one's projects, for a chat named beside the list (a count's card).
+    func otherProfile(of session: Session) -> Profile? {
+        profile(of: session).flatMap { $0.id == shownProfile ? nil : $0 }
+    }
+    /// Where a chat's banner says it is, the profile first: "Work · Fix login · Billing". `group` nil leaves that out.
+    func place(of session: Session, group: Bool = true) -> String {
+        let worktree = app.worktree(session.worktreeId)
+        let parts = [
+            profile(of: session)?.title, group ? app.groupName(worktree) : nil, app.projectName(worktree?.repoId)
+        ]
+        return parts.compactMap { $0 }.joined(separator: " · ")
+    }
+
     /// The profile the sidebar lists: the one shown last while it's there, and the default one with one profile.
     var shownProfile: String { showsProfiles ? listed(profile) : Profile.defaultId }
     /// The projects the sidebar lists: the shown profile's, and No Project, whose chats (Chats, under the projects) are

@@ -199,7 +199,7 @@ extension LiveSession.State {
     mutating func readTopic(_ text: String, _ data: Data) -> String? {
         guard wantsTopic, data.range(of: Data("\u{1B}]".utf8)) != nil || !titleCarry.isEmpty,
             let topic = TerminalTitle.scan(text, carry: &titleCarry).last.flatMap({
-                TerminalTitle.topic($0, names: selfNames)
+                TerminalTitle.topic($0, names: selfNames, namesChats: agent.transcript == .claude)
             }), topic != lastTopic
         else {
             return nil

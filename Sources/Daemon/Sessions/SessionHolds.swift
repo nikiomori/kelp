@@ -77,7 +77,7 @@ extension SessionKill {
     /// Ends a held session whose minute is over, as a kill ends it (`SessionHolds.whenOver`, which the daemon sets).
     static func endHeld(_ id: String, _ sessions: Sessions?) {
         guard let sessions else { return }
-        do { _ = try SessionKill(id: id).handle(sessions) } catch {
+        do { _ = try SessionKill(id: id).end(sessions) } catch {
             Log.session.error("couldn't end held session \(id, privacy: .public): \(error)")
         }
     }

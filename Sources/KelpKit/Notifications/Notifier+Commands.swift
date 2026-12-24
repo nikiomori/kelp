@@ -13,7 +13,8 @@ extension Notifier {
         let status: AgentStatus = session.commandMark == .error ? .error : .done
         guard rule.level(status, turn: ended.timeIntervalSince(command.started)) != .off else { return }
         let wt = app.worktree(session.worktreeId)
-        let place = [app.projectName(wt?.repoId), app.groupName(wt)].compactMap { $0 }.joined(separator: " · ")
+        let place = [app.arrangement.profile(of: session)?.title, app.projectName(wt?.repoId), app.groupName(wt)]
+            .compactMap { $0 }.joined(separator: " · ")
         let (title, body) = Self.commandBanner(command, place: place, name: app.catalog.displayName(session))
         let content = UNMutableNotificationContent()
         content.title = title

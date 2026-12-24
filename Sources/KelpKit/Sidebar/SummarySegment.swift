@@ -1,4 +1,5 @@
 import AppKit
+import Core
 import DesignKit
 
 /// One count in the row above the projects ("2 working · 12m"). It is a button that goes to the next chat it counts,
@@ -8,6 +9,8 @@ import DesignKit
 final class SummarySegment: PointerControl {
     let kind: SummaryKind
     private let mark = StatusMark(.row)
+    /// The icon of the peeked chat's profile, when the sidebar lists another one's projects.
+    let profileMark = NSImageView()
     private let label = NSTextField(labelWithString: "")
     /// The word after a peek's name, such as "done". It stays whole while the name gives way.
     private let verb = NSTextField(labelWithString: "")
@@ -17,10 +20,10 @@ final class SummarySegment: PointerControl {
     /// How much to shorten the text: 0 keeps all of it, 1 leaves out the time, and 2 keeps only the number (or the
     /// clock).
     var level = 0 { didSet { if level != oldValue { show() } } }
-    /// The chat that just got into the count, named for a moment: its name and what it did ("fix flaky test", "done").
-    var peek: (name: String, verb: String)? {
-        didSet { if peek?.name != oldValue?.name || peek?.verb != oldValue?.verb { show() } }
-    }
+    /// The chat that just got into the count, named for a moment: its name and what it did ("fix flaky test", "done"),
+    /// after the icon of its profile when that isn't the one the sidebar lists.
+    struct Peek: Equatable { var name: String, verb: String, profile: Profile? }
+    var peek: Peek? { didSet { if peek != oldValue { show() } } }
     /// The room a long name has, so it ends in "…" rather than pushing Add Project away.
     private lazy var widest: NSLayoutConstraint = {
         let constraint = widthAnchor.constraint(lessThanOrEqualToConstant: 0)
@@ -43,7 +46,9 @@ final class SummarySegment: PointerControl {
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         verb.textColor = .secondaryLabelColor
         verb.setContentCompressionResistancePriority(.required, for: .horizontal)
-        let content = NSStackView(views: [mark, label, verb])
+        profileMark.imageScaling = .scaleProportionallyDown
+        profileMark.setAccessibilityElement(false)   // the segment's label says it
+        let content = NSStackView(views: [mark, profileMark, label, verb])
         content.detachesHiddenViews = true
         content.spacing = Metrics.gap
         content.translatesAutoresizingMaskIntoConstraints = false
@@ -51,6 +56,8 @@ final class SummarySegment: PointerControl {
         translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
             height,
+            profileMark.widthAnchor.constraint(equalToConstant: Metrics.iconPoint),
+            profileMark.heightAnchor.constraint(equalToConstant: Metrics.iconPoint),
             content.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Metrics.gap),
             content.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Metrics.gap),
             content.centerYAnchor.constraint(equalTo: centerYAnchor)
@@ -80,6 +87,7 @@ final class SummarySegment: PointerControl {
         }
         let named = peek.map {
             wide($0.name, .ui(TextSize.caption, weight: .semibold)) + Metrics.gap + wide($0.verb, .ui(TextSize.caption))
+                + ($0.profile == nil ? 0 : Metrics.iconPoint + Metrics.gap)
         }
         let text = named ?? wide(words[min(level, words.count - 1)], .uiDigits(TextSize.caption))
         return 2 * Metrics.gap + 12 + Metrics.gap + text
@@ -99,10 +107,14 @@ final class SummarySegment: PointerControl {
         label.stringValue = text
         verb.stringValue = peek?.verb ?? ""
         verb.isHidden = peek == nil
+        profileMark.isHidden = peek?.profile == nil
+        profileMark.image = peek?.profile?.glyph
+        profileMark.contentTintColor = peek?.profile?.hue.color
         // A named chat is news, so it has the weight of news (600), and no plate: a fill would read as a button held.
         label.font = peek == nil ? .uiDigits(TextSize.caption) : .ui(TextSize.caption, weight: .semibold)
         label.textColor = peek == nil ? .secondaryLabelColor : .labelColor
-        let said = peek.map { "\($0.name) \($0.verb)" } ?? words[0]
+        let named = peek.map { [$0.profile?.title, "\($0.name) \($0.verb)"].compactMap { $0 }.joined(separator: ", ") }
+        let said = named ?? words[0]
         setAccessibilityLabel(String(localized: "\(said). Show the next one."))
     }
 

@@ -170,6 +170,9 @@ private struct Shop {
     // In a turn, as an agent's work is: the record of a chat between turns, saved at any time, clears what it did.
     _ = try await shop.w.c.call(SessionHook(id: shop.agent.id, event: "working"))
     try #require(try await waitFor { try await shop.status() == .working })
+    // The status reads "working" before a save begun earlier, of the idle record, is heard of. Wait for that one.
+    let live = try #require(shop.w.d.sessions.existing(shop.agent.id))
+    await withCheckedContinuation { saved in live.inOrder { saved.resume() } }
     shop.dbs.agents.allow(shop.agent.id, true)
     _ = try await shop.run("SELECT * FROM orders").value
     _ = try await shop.run("SELECT * FROM users").value

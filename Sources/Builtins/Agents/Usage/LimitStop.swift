@@ -16,9 +16,17 @@ enum LimitStop {
         date.formatted(date: calendar.isDate(date, inSameDayAs: now) ? .omitted : .abbreviated, time: .shortened)
     }
 
+    /// When a session told to go on does, as its words say it: the limit's reset, though Kelp types a minute after it
+    /// (`continueLater`), so the time is the one its button had. nil when nobody told it to.
+    static func continues(_ session: Session) -> Date? {
+        guard let at = session.continueAt else { return nil }
+        guard let reset = session.limitHit?.resetAt, abs(at.timeIntervalSince(reset)) <= 60 else { return at }
+        return reset
+    }
+
     /// The second line of the session's row.
     static func rowLine(_ session: Session, now: Date = Date()) -> (word: String, text: String)? {
-        if let at = session.continueAt {   // at a limit's reset, or after an API error that passes
+        if let at = continues(session) {   // at a limit's reset, or after an API error that passes
             return (String(localized: "Continues"), String(localized: "at \(clock(at, now: now))"))
         }
         guard let hit = session.limitHit else { return nil }
@@ -33,7 +41,7 @@ enum LimitStop {
     }
 
     static func title(_ name: String, _ session: Session, now: Date = Date()) -> String {
-        if let at = session.continueAt { return String(localized: "\(name) will continue at \(clock(at, now: now))") }
+        if let at = continues(session) { return String(localized: "\(name) will continue at \(clock(at, now: now))") }
         if let at = session.limitHit?.resetAt, at <= now { return String(localized: "\(name): the limit has reset") }
         return String(localized: "\(name) hit its \(session.limitHit?.kind ?? "") limit")
     }

@@ -327,10 +327,11 @@ final class AgentSummary: NSView {
         update()
     }
 
-    private func peekWords(_ kind: SummaryKind) -> (name: String, verb: String)? {
+    private func peekWords(_ kind: SummaryKind) -> SummarySegment.Peek? {
         guard let peeking, peeking.kind == kind, let session = app.session(peeking.id) else { return nil }
         let verb = kind == .done ? String(localized: "done") : String(localized: "at its limit")
-        return (app.catalog.displayName(session), verb)
+        return .init(
+            name: app.catalog.displayName(session), verb: verb, profile: app.arrangement.otherProfile(of: session))
     }
 
     /// The capsule's menu: go to the agent that needs you, and pick what the second line on the rows says.
@@ -359,7 +360,7 @@ struct SummaryShown: Equatable {
         func entry(_ session: Session, _ since: Date) -> Entry {
             Entry(id: session.id, status: session.shownStatus, since: since, until: session.continueAt)
         }
-        queue = attention.map { entry($0, $0.statusAt ?? $0.createdAt) }
+        queue = attention.map { entry($0, $0.since) }
         self.counts = SummaryKind.allCases.map { kind in counts[kind].map { entry($0, SummaryCounts.since($0, kind)) } }
         self.card = card.map { counts[$0] } ?? []
     }

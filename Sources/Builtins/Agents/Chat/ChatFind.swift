@@ -19,8 +19,8 @@ struct ChatFound: Equatable {
         guard !needle.isEmpty else { return [] }
         func has(_ text: String) -> Bool { text.range(of: needle, options: .caseInsensitive) != nil }
         return turns.flatMap { turn -> [ChatSpot] in
-            guard turn.role != .did, has(turn.text) || turn.role == .agent else { return [] }
-            if turn.role == .user { return [ChatSpot(turn: turn.id, block: 0)] }
+            guard turn.role != .did, has(turn.text) || turn.role == .agent && turn.printed != .plain else { return [] }
+            if turn.role == .user || turn.printed == .plain { return [ChatSpot(turn: turn.id, block: 0)] }
             return ChatMarkdown.blocks(turn.text).enumerated().filter { has($1.words) }.map {
                 ChatSpot(turn: turn.id, block: $0.offset)
             }
@@ -54,6 +54,7 @@ extension ChatModel {
             await loadEarlier()
             if limit == before || failed != nil { break }
         }
+        if let spot = found.spot { unfold(spot.turn) }
         found.steps += 1
     }
 }

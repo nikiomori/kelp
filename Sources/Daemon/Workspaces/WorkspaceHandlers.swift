@@ -162,19 +162,6 @@ extension WorktreeList: Handled {
     }
 }
 
-extension WorktreeArchive: Handled {
-    static let agents = AgentAccess.acts
-    var fence: Fence { Fence(ends: .workspace(id)) }
-    func handle(_ workspaces: Workspaces) throws -> Done {
-        guard let workspace = try workspaces.store.worktree(id), let repo = try workspaces.store.repo(workspace.repoId)
-        else {
-            throw RPCError.noWorkspace(id)
-        }
-        try workspaces.archive(workspace, repo)
-        return Done()
-    }
-}
-
 extension WorktreeRemove: Handled {
     static let agents = AgentAccess.acts
     var fence: Fence {

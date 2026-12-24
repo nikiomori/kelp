@@ -2090,6 +2090,14 @@
       "ConversationEvent" : {
         "description" : "A watched chat's conversation changed: `version` is new each time its file is.",
         "properties" : {
+          "running" : {
+            "$ref" : "#/components/schemas/ConversationEvent.Running",
+            "description" : "The command the agent itself runs now, not one of its subagents'."
+          },
+          "saying" : {
+            "description" : "The agent's last message as far as it has shown it, which the file may not hold yet.",
+            "type" : "string"
+          },
           "session" : {
             "type" : "string"
           },
@@ -2100,6 +2108,25 @@
         "required" : [
           "session",
           "version"
+        ],
+        "type" : "object"
+      },
+      "ConversationEvent.Running" : {
+        "properties" : {
+          "lines" : {
+            "description" : "The last lines it printed so far, when its agent writes them down as they come.",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "since" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          }
+        },
+        "required" : [
+          "since"
         ],
         "type" : "object"
       },
@@ -4592,6 +4619,10 @@
           "resets" : {
             "description" : "When the limit resets, as the agent printed it (\"3:40pm\", \"Oct 20 at 5am\"). nil when the agent didn't say.",
             "type" : "string"
+          },
+          "settled" : {
+            "description" : "True once the user has dealt with it: handed the work to another agent, or put the strip about it away. nil before.",
+            "type" : "boolean"
           }
         },
         "required" : [
@@ -4816,6 +4847,89 @@
           "worktree"
         ],
         "type" : "object"
+      },
+      "PRFollow" : {
+        "description" : "A chat's pull request that kelpd sees through to its merge (`session.follow`). It hands a failed check's log, or a conflict with the base branch, to the chat, and asks the user once the pull request can go in.",
+        "properties" : {
+          "base" : {
+            "type" : "string"
+          },
+          "checks" : {
+            "type" : "integer"
+          },
+          "given" : {
+            "description" : "The commit whose failure or conflict the chat was given last, and when.",
+            "type" : "string"
+          },
+          "givenAt" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "head" : {
+            "description" : "The pull request's commit when it was last read, which is the one a merge lands.",
+            "type" : "string"
+          },
+          "id" : {
+            "description" : "Tells this following from one the user ended and began again.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "integer"
+          },
+          "passed" : {
+            "type" : "integer"
+          },
+          "project" : {
+            "type" : "string"
+          },
+          "since" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "state" : {
+            "$ref" : "#/components/schemas/PRFollow.State"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "tries" : {
+            "type" : "integer"
+          },
+          "url" : {
+            "type" : "string"
+          },
+          "what" : {
+            "description" : "The failed check the chat was given, or nil for a conflict with the base branch.",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "base",
+          "checks",
+          "id",
+          "number",
+          "passed",
+          "project",
+          "since",
+          "state",
+          "title",
+          "tries",
+          "url"
+        ],
+        "type" : "object"
+      },
+      "PRFollow.State" : {
+        "enum" : [
+          "watching",
+          "fixing",
+          "ready",
+          "review",
+          "tried",
+          "unpushed",
+          "blocked"
+        ],
+        "type" : "string"
       },
       "PRsEvent" : {
         "description" : "A project's open pull requests, or why they couldn't be read.",
@@ -5978,6 +6092,10 @@
             "description" : "How the session's program ended: the exit code, or 128 plus the signal that stopped it. nil while it runs.",
             "type" : "integer"
           },
+          "follow" : {
+            "$ref" : "#/components/schemas/PRFollow",
+            "description" : "Its pull request that kelpd sees through to the merge (`session.follow`). nil when it follows none."
+          },
           "given" : {
             "items" : {
               "type" : "string"
@@ -6021,6 +6139,10 @@
               "type" : "string"
             },
             "type" : "array"
+          },
+          "nextHeld" : {
+            "description" : "How many of them, from the first, wait for the user to send them: their turn was stopped, or failed.",
+            "type" : "integer"
           },
           "origin" : {
             "description" : "The session whose program asked for this one (`session.create` from inside a session, `--outlive` too). The daemon sets it from the caller's process, never from what the caller sent, so an agent may act on what it started and nothing more.",
@@ -6496,6 +6618,10 @@
             },
             "type" : "array"
           },
+          "printed" : {
+            "$ref" : "#/components/schemas/SessionConversation.Turn.Printed",
+            "description" : "The agent's turn is what a slash command printed, not words of its own: as it stands, or as Markdown."
+          },
           "role" : {
             "$ref" : "#/components/schemas/SessionConversation.Role"
           },
@@ -6521,6 +6647,13 @@
           "text"
         ],
         "type" : "object"
+      },
+      "SessionConversation.Turn.Printed" : {
+        "enum" : [
+          "plain",
+          "markdown"
+        ],
+        "type" : "string"
       },
       "SessionForkPoints.Point" : {
         "description" : "A finished turn: the prompt that started it, and when it was sent.",
@@ -6613,9 +6746,39 @@
         ],
         "type" : "object"
       },
+      "SessionHook.Words" : {
+        "properties" : {
+          "index" : {
+            "type" : "integer"
+          },
+          "message" : {
+            "description" : "The message, and which of its pieces this is, from 0.",
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "index",
+          "message",
+          "text"
+        ],
+        "type" : "object"
+      },
       "SessionOffers.Command" : {
         "properties" : {
           "about" : {
+            "type" : "string"
+          },
+          "aliases" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "hint" : {
+            "description" : "What can follow it (\"[name]\"), and the other names it goes by.",
             "type" : "string"
           },
           "name" : {
@@ -6891,6 +7054,10 @@
         "properties" : {
           "step" : {
             "$ref" : "#/components/schemas/SubagentStep"
+          },
+          "task" : {
+            "description" : "What it was started for, in its agent's words.",
+            "type" : "string"
           },
           "touched" : {
             "description" : "When the subagent's transcript last changed. A long quiet means a long command, or a subagent that hangs.",
@@ -13656,6 +13823,33 @@
       }
     },
     {
+      "description" : "Runs a pull request's failed checks again (GitHub Actions), those that failed only. `pr` defaults to the workspace's linked PR. Agents Overview's agent may ask for this too, on its row (`OverviewAsk.rerun`).",
+      "name" : "github.pr-rerun",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "pr",
+          "required" : false,
+          "schema" : {
+            "type" : "integer"
+          }
+        },
+        {
+          "name" : "worktreeId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      }
+    },
+    {
       "description" : "Returns pull request `pr` with its description, changed files and conversation (GitHub).",
       "name" : "github.prView",
       "paramStructure" : "by-name",
@@ -17000,6 +17194,33 @@
       "x-internal" : true
     },
     {
+      "description" : "Follows the pull request of the session's branch to its merge, or stops. The user's own, and Agents Overview's agent may ask for it in a turn the user began.",
+      "name" : "session.follow",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "on",
+          "required" : true,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      }
+    },
+    {
       "description" : "Starts a new chat beside this one, in the same folder, from a copy of its conversation; this chat goes on as it was. Only Claude Code and Codex fork a conversation (`--fork-session`, `codex fork`), so other agents are refused.",
       "name" : "session.fork",
       "paramStructure" : "by-name",
@@ -17405,6 +17626,14 @@
           "required" : false,
           "schema" : {
             "type" : "string"
+          }
+        },
+        {
+          "description" : "The words a message has just been shown to go on with (Claude Code's MessageDisplay).",
+          "name" : "words",
+          "required" : false,
+          "schema" : {
+            "$ref" : "#/components/schemas/SessionHook.Words"
           }
         }
       ],
@@ -17974,6 +18203,27 @@
           "type" : "null"
         }
       }
+    },
+    {
+      "description" : "Says the user put away the word of the plan limit that stopped a session (`LimitHit.settled`), so it no longer asks for them.",
+      "name" : "session.settleLimit",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
     },
     {
       "description" : "Returns what a step of a chat printed or changed (`SessionConversation.Step.id`), or one of its pictures. nil when the conversation no longer has it.",

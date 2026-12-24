@@ -40,6 +40,12 @@ import Testing
         #expect(!PhonePush.finished(Session(cwd: "/", command: "x", status: status)))
     }
     #expect(PhonePush.message(done, name: "Codex", place: "api", details: false).title == "Codex finished")
+    // Its followed pull request can go in: it asks you, though the agent itself is done.
+    var asking = done
+    asking.follow = PRFollow(number: 8, title: "Mail", url: "", base: "main", project: "api")
+    asking.follow?.state = .ready
+    #expect(!PhonePush.finished(asking))
+    #expect(PhonePush.message(asking, name: "Codex", place: "api", details: false).title == "Codex needs you")
     let keys = #""keys":{"p256dh":"","auth":""}"#
     for (choice, asks, finishes) in [
         ("", true, false), (#","asks":true,"finishes":true"#, true, true),

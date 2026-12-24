@@ -24,6 +24,25 @@ extension Profile {
         return img
     }
 
+    /// `glyph` in the middle of a square of `side`, cut away around `mark`, a state's mark on its corner, with a clear
+    /// ring as a chat's logo has (`AgentFace.cut`). The cut is in the picture, not a mask on the button, because the
+    /// mark stands in the button and a mask would cut it too.
+    @MainActor func glyph(in side: CGFloat, around mark: NSRect) -> NSImage {
+        let glyph = glyph
+        let img = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
+            let size = glyph.size
+            glyph.draw(
+                at: NSPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2),
+                from: .zero, operation: .sourceOver, fraction: 1)
+            NSGraphicsContext.current?.compositingOperation = .destinationOut
+            NSBezierPath(ovalIn: mark.insetBy(dx: -AgentFace.ring, dy: -AgentFace.ring)).fill()
+            return true
+        }
+        img.isTemplate = true
+        img.accessibilityDescription = title
+        return img
+    }
+
     /// Its icon, or its initials, alone, for a button or the title bar to tint in its colour (the sidebar's switcher).
     /// The initials are words, so they grow with Text size where the icon doesn't; two letters are a step smaller than
     /// one, as a tile's are.

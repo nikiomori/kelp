@@ -36,7 +36,8 @@ enum PhonePush {
     /// Whether the session is worth a push: a question, a failure or a plan limit, which stand still until someone
     /// looks. A failure Kelp goes on from by itself isn't.
     static func worthTelling(_ session: Session) -> Bool {
-        session.limitHit != nil || session.status == .waiting || (session.status == .error && session.continueAt == nil)
+        session.limitHit != nil || session.followAsks || session.status == .waiting
+            || (session.status == .error && session.continueAt == nil)
     }
 
     /// Whether the agent finished: told only to the phones that ask for it, and only if you're away as it finishes.
@@ -49,7 +50,8 @@ enum PhonePush {
         let what =
             session.limitHit != nil
             ? "hit its limit"
-            : session.status == .waiting ? "needs you" : session.status == .done ? "finished" : "ran into an error"
+            : session.followAsks || session.status == .waiting
+                ? "needs you" : session.status == .done ? "finished" : "ran into an error"
         return ("\(name) \(what)", details && !session.summary.isEmpty ? "\(place): \(session.summary)" : place)
     }
 

@@ -37,10 +37,12 @@ struct ChatView: View {
                 version: model.app.latest(ConversationEvent.self, model.id)?.version,
                 connections: model.app.connections)
         ) {
-            if model.loaded { return await model.load() }
-            await whileSlow({ slow = true }, during: { await model.load() })
+            if model.loaded { return await model.refresh() }
+            await whileSlow({ slow = true }, during: { await model.refresh() })
             slow = false
         }
+        // Asked before the first "/", which would else wait for it.
+        .task { if model.canTune { _ = await model.offers() } }
         .task(id: model.asks == nil ? nil : model.session?.summary) {
             await model.arm(model.asks == nil ? nil : model.session?.summary)
         }
@@ -82,7 +84,7 @@ struct ChatView: View {
                 .font(.ui(TextSize.heading, weight: .medium)).offset(y: -Metrics.emptyLift)
         } else if model.working {
             VStack(alignment: .leading) {
-                LiveLine(session: model.session)
+                ChatLive(model: model)
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: Self.column, alignment: .leading).padding(Metrics.chatInset)
@@ -92,23 +94,37 @@ struct ChatView: View {
     }
 
     private var conversation: some View {
-        let answers = ChatAnswer.all(model.turns, working: model.working)
+        let answers = model.answers, stopped = model.stopped
+        let items = ChatItem.all(stopped.map { model.turns(without: $0) } ?? model.turns, answers)
+        let folded = Set(items.compactMap { if case .fold(let fold) = $0 { fold.id } else { nil } })
         return GeometryReader { pane in
             ScrollViewReader { scroll in
                 ScrollView {
                     VStack(alignment: .leading, spacing: Metrics.chatGap) {
                         if model.conversation?.more == true { earlier(scroll) }
-                        ForEach(model.turns) { turn in
-                            TurnView(
-                                turn: turn, model: model, code: model.app.themes.codeInk,
-                                page: turn.id == model.turns.last?.id ? model.pageNow : nil,
-                                answer: answers[turn.id], needle: model.found.needle
-                            ).equatable().id(turn.id)
+                        ForEach(items) { item in
+                            switch item {
+                            case .turn(let turn):
+                                TurnView(
+                                    turn: turn, model: model, code: model.app.themes.codeInk,
+                                    page: turn.id == model.turns.last?.id ? model.pageNow : nil,
+                                    answer: answers[turn.id]?.timed(!folded.contains(ChatFold.id(of: turn.id))),
+                                    needle: model.found.needle
+                                ).equatable().id(turn.id)
+                            case .fold(let fold):
+                                ChatFoldView(
+                                    fold: fold, model: model, code: model.app.themes.codeInk,
+                                    needle: model.found.needle)
+                            }
+                        }
+                        if let stopped, let session = model.session {
+                            ChatStopped(model: model, reason: stopped, session: session)
                         }
                         if let sent = model.sent {
                             PromptBand(text: sent.text, model: model).opacity(InkShade.line.rawValue)
                         }
-                        if model.asks == nil, model.working { LiveLine(session: model.session) }
+                        if let saying = model.saying { SayingText(text: saying, model: model) }
+                        if model.asks == nil, model.working { ChatLive(model: model) }
                     }
                     .frame(maxWidth: Self.column, alignment: .leading)
                     .padding(.horizontal, Metrics.chatInset).padding(.vertical, Metrics.pageInset)
@@ -178,14 +194,5 @@ private struct LatestPill: View {
             .floatingCard(radius: TextSize.of(Metrics.row) / 2)
         }
         .buttonStyle(PointerButtonStyle(flush: true))
-    }
-}
-
-/// What the agent does now, with the working light over it.
-private struct LiveLine: View {
-    let session: Session?
-    var body: some View {
-        Text(session?.stepWords ?? String(localized: "Working")).font(.ui(TextSize.reading)).lineLimit(1)
-            .truncationMode(.middle).workingLight()
     }
 }

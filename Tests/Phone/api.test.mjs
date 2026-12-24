@@ -11,6 +11,12 @@ test('a permission keeps what This Session would allow', () => {
   assert.equal(asked.session, 'npm test commands');
 });
 
+test('a followed pull request can wait: its No is Not Now', () => {
+  assert.equal(ask({ kind: 'permission', id: 'q', later: true }).later, true);
+  assert.equal(ask({ kind: 'permission', id: 'q' }).later, false);
+  assert.equal(ask({ kind: 'question', later: true }).later, false);
+});
+
 test('This Session is offered only for a permission, and only in words', () => {
   assert.equal(ask({ kind: 'permission', id: 'q' }).session, null);
   assert.equal(ask({ kind: 'permission', id: 'q', session: 1 }).session, null);

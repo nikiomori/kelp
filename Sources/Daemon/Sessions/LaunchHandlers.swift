@@ -121,7 +121,9 @@ extension SessionRestart: Handled {
     private func start(after old: Session, _ sessions: Sessions, owed: [OwedInput]) throws -> Session {
         let manifest = try sessions.setup.manifest(old.agent, command: nil, fallbackArgv: old.argv)
         var launch = Sessions.Launch(self)
-        launch.title = old.titleManual ? old.title : nil
+        // A conversation that goes on keeps its name; one started afresh gets a new one.
+        launch.title = old.titleManual || (resume != false && !old.title.isEmpty) ? old.title : nil
+        launch.titleIsAuto = !old.titleManual
         launch.parent = old.parent
         launch.startedBy = old.startedBy
         launch.origin = old.origin
@@ -204,7 +206,8 @@ extension HistoryResume: Handled {
             throw RPCError.invalidParams("the session's folder no longer exists: \(cwd)")
         }
         var launch = Sessions.Launch(self)
-        launch.title = session.title.isEmpty ? "Resumed \(session.agent.rawValue)" : session.title
+        launch.title = session.title.isEmpty ? nil : session.title
+        launch.titleIsAuto = true
         var manifest = try sessions.setup.manifest(session.agent.rawValue, command: nil)
         guard let flag = manifest.resumeIdFlag else {
             throw RPCError.invalidParams("\(manifest.name) can't go on with a conversation by its id")

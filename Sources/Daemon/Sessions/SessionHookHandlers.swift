@@ -14,6 +14,7 @@ extension SessionHook: Handled {
             try sessions.trail(id)?.add("\(trailLine): nothing runs here")
             return Done()
         }
+        if heardWords(ls, sessions.watches) { return Done() }
         if let transcript, !transcript.isEmpty {
             ls.transcriptPath = transcript
             sessions.follow(ls, transcript: transcript)
@@ -39,10 +40,7 @@ extension SessionHook: Handled {
             sessions.touchCommands(ls)
         }
         noteEndedTasks(ls, sessions)
-        if let edited {   // for whoever follows its edits
-            ls.edited(edited)
-            sessions.touchEdits(ls)
-        }
+        noteEdit(ls, sessions)
         if event == .subagent {   // a subagent starting or stopping says nothing of the turn; its Stop does
             ls.trail.add(trailLine)
             let changed = ls.subagent(agentId, kind: hookName == "SubagentStart" ? agentType ?? "" : nil)
@@ -101,6 +99,13 @@ extension SessionHook: Handled {
         case .done, .working: break
         }
         return Done()
+    }
+
+    /// For whoever follows its edits.
+    private func noteEdit(_ ls: LiveSession, _ sessions: Sessions) {
+        guard let edited else { return }
+        ls.edited(edited)
+        sessions.touchEdits(ls)
     }
 
     /// Takes the background shells a `<task-notification>` prompt says ended off the record, and ends their commands.

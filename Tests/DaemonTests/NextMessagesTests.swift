@@ -75,6 +75,19 @@ private func chat() async throws -> Chat {
     #expect(try await f.w.c.call(SessionList()).first { $0.id == again.id }?.next == ["two"])
 }
 
+/// A chat started again goes on with its followed pull request, and with what a stopped turn left for the user to send
+/// still theirs to send.
+@Test func aRestartKeepsTheFollowedPullRequestAndWhatIsHeld() async throws {
+    let f = try await chat()
+    defer { f.w.d.stop() }
+    let follow = PRFollow(number: 7, title: "Fix it", url: "https://example.com/pull/7", base: "main", project: "atlas")
+    try f.w.d.sessions.edit(f.id) { ($0.next, $0.nextHeld, $0.follow) = (["one", "two"], 2, follow) }
+    let again = try await f.w.c.call(SessionRestart(id: f.id))
+    let row = try await f.w.c.call(SessionList()).first { $0.id == again.id }
+    #expect(row?.next == ["one", "two"] && row?.nextHeld == 2)
+    #expect(row?.follow?.id == follow.id)
+}
+
 /// Several questions are answered whole through the hook that waits for them, and only while it waits.
 @Test func severalQuestionsAreAnsweredThroughTheirHook() async throws {
     let f = try await chat()
@@ -102,4 +115,28 @@ private func chat() async throws -> Chat {
     #expect(try await waiting.value == #"{"A?":"Yes","B?":"No"}"#)
     _ = try await c.call("session.hook", .obj(["id": .string(id), "event": "working"]))
     #expect(try await waitFor { try await f.row()?.questions == nil })
+}
+
+/// What waited when a turn was stopped waits for the user from then on: the next turn's end sends only what was added
+/// after. Taken out to be sent, it leaves the others held.
+@Test func aStopHoldsWhatWaits() async throws {
+    let f = try await chat()
+    defer { f.w.d.stop() }
+    let ls = try #require(f.w.d.sessions.existing(f.id))
+    try await f.say("working")
+    for words in ["one", "two"] { _ = try await f.w.c.call(SessionNext(id: f.id, add: words)) }
+    ls.state.withLock { $0.detector.override(.idle) }
+    #expect(try await f.tickKeeps())
+    #expect(try await waitFor(10) { try await f.row()?.nextHeld == 2 })
+    try await f.say("working")
+    _ = try await f.w.c.call(SessionNext(id: f.id, add: "three"))
+    try await f.say("done")
+    #expect(try await waitFor(10) { try await f.screen().contains("three") })
+    #expect(try await waitFor(10) { try await f.row()?.next == ["one", "two"] })
+    #expect(try await f.w.c.call(SessionNext(id: f.id, take: "one")))
+    let left = try await f.row()
+    #expect(left?.next == ["two"] && left?.nextHeld == 1)
+    #expect(try await f.w.c.call(SessionNext(id: f.id, take: "two")))
+    let none = try await f.row()
+    #expect(none?.next == nil && none?.nextHeld == nil)
 }
