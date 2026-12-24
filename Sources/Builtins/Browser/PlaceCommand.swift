@@ -7,7 +7,7 @@ import SwiftUI
 
 @MainActor
 final class PlaceCommand: NSView {
-    private let list: AddressSuggestions
+    let list: AddressSuggestions
     private let host: NSHostingView<CommandView>
     private let onClose: () -> Void
 
@@ -17,8 +17,9 @@ final class PlaceCommand: NSView {
         host = NSHostingView(
             rootView: CommandView(
                 list: list, history: history,
-                rows: { [weak place] typed, suggested in
-                    (history ? place?.historyRows(typed) : place?.commandRows(typed, suggested)) ?? []
+                rows: { [weak place] typed, suggested, site in
+                    if let site { return place?.siteRows(typed, on: site) ?? [] }
+                    return (history ? place?.historyRows(typed) : place?.commandRows(typed, suggested)) ?? []
                 },
                 onPick: { [weak place] row in
                     onClose()
@@ -43,23 +44,48 @@ final class PlaceCommand: NSView {
 
 private struct CommandView: View {
     let list: AddressSuggestions, history: Bool
-    let rows: (_ typed: String, _ suggested: [String]) -> [AddressSuggestions.Row]
+    let rows: (_ typed: String, _ suggested: [String], _ site: SiteSearch?) -> [AddressSuggestions.Row]
     let onPick: (AddressSuggestions.Row) -> Void, onClose: () -> Void
     @State private var words = ""
+    /// The site that is searched, and the one Tab would search.
+    @State private var site: SiteSearch?
+    private var offered: SiteSearch? {
+        history || site != nil ? nil : SiteSearch.find(typed, in: BrowserHistory.urls)
+    }
+    private var asks: String {
+        if let site { return String(localized: "Search \(site.name)") }
+        return history
+            ? String(localized: "Search history") : String(localized: "Search, enter an address, or find a tab")
+    }
     @FocusState private var typing: Bool
 
     var body: some View {
         VStack(spacing: 0) {
-            TextField(
-                history
-                    ? String(localized: "Search history")
-                    : String(localized: "Search, enter an address, or find a tab"), text: $words
-            )
-            .textFieldStyle(.plain).font(.ui(TextSize.title)).focused($typing)
+            HStack(spacing: Metrics.gapWide) {
+                if let site {
+                    Text(verbatim: site.name).font(.ui(TextSize.heading)).foregroundStyle(.secondary)
+                        .padding(.horizontal, Metrics.gapWide).padding(.vertical, Metrics.gapTight)
+                        .background(Color(nsColor: .fillSelected), in: .rect(cornerRadius: Metrics.radiusSM))
+                }
+                TextField(asks, text: $words)
+                    .textFieldStyle(.plain).font(.ui(TextSize.title)).focused($typing)
+                    .onSubmit { list.chosen.map { onPick(list.rows[$0]) } }
+                    .onKeyPress(.downArrow) { move(1) }
+                    .onKeyPress(.upArrow) { move(-1) }
+                    .onKeyPress(.tab) { offered.map { search($0) } ?? .ignored }
+                    .onKeyPress(keys: [.delete, "\u{7F}"]) { _ in   // the second is what the key itself sends
+                        site != nil && words.isEmpty ? search(nil) : .ignored
+                    }
+                if let offered {
+                    Button {
+                        _ = search(offered)
+                    } label: {
+                        Text("Tab to search \(offered.name)").font(.ui(TextSize.row)).foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain).fixedSize()
+                }
+            }
             .padding(Metrics.pageTop)
-            .onSubmit { list.chosen.map { onPick(list.rows[$0]) } }
-            .onKeyPress(.downArrow) { move(1) }
-            .onKeyPress(.upArrow) { move(-1) }
             if !list.rows.isEmpty {
                 Divider()
                 if history {
@@ -83,17 +109,23 @@ private struct CommandView: View {
             typing = true
         }
         .onChange(of: words) { fill() }
-        .onChange(of: list.suggested) { list.fill(rows(typed, list.suggested), again: true) }
+        .onChange(of: list.suggested) { if site == nil { list.fill(rows(typed, list.suggested, nil), again: true) } }
     }
 
     private var typed: String { words.trimmingCharacters(in: .whitespaces) }
     private func fill() {
-        if !history { list.ask(typed) }
-        list.fill(rows(typed, list.suggested))
+        if !history { list.ask(site == nil ? typed : "") }   // what a site is asked isn't for the search engine
+        list.fill(rows(typed, list.suggested, site))
+    }
+    /// Searches a site, or with none everything again.
+    private func search(_ other: SiteSearch?) -> KeyPress.Result {
+        (site, words) = (other, "")
+        fill()
+        return .handled
     }
     private func forget(_ address: String) {
         BrowserHistory.forget(address)
-        list.fill(rows(typed, []), again: true)
+        list.fill(rows(typed, [], nil), again: true)
     }
     private func move(_ by: Int) -> KeyPress.Result {
         list.move(by)

@@ -9,6 +9,7 @@ import SwiftUI
 final class AddressSuggestions {
     enum Row: Hashable {
         case tab(PlaceTabs.Page), visited(String, title: String), search(String), suggested(String), ask(String)
+        case site(SiteSearch, String)
     }
     private(set) var rows: [Row] = []
     /// The row the arrows are on. nil: Return takes what is typed.
@@ -189,6 +190,10 @@ struct SuggestionsView: View {
                 site(goes ? BrowserHistory.address(for: words) : "", or: goes ? "globe" : "magnifyingglass")
                 Text(goes ? "Go to \(words)" : "Search for “\(words)”")
                 Spacer(minLength: 0)
+            case .site(let search, let words):
+                site(search.address, or: "magnifyingglass")
+                Text("Search \(search.name) for “\(words)”")
+                Spacer(minLength: 0)
             case .suggested(let words):
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary).frame(width: Metrics.iconSlot)
                 Text(verbatim: words)
@@ -244,6 +249,7 @@ extension BrowserPlace {
         case .visited(let address, _): go(address)
         case .search(let words): go(BrowserHistory.address(for: words))
         case .suggested(let words): go(BrowserTab.search(words, with: app.settings[SettingKeys.search]))
+        case .site(let search, let words): go(BrowserTab.query(words, at: search.address))
         case .ask(let words): ask(words)
         }
     }

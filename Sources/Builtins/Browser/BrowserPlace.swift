@@ -246,6 +246,7 @@ final class BrowserPlace: WindowPlace {
         case .visited(let address, _): opens(address)
         case .search(let words): opens(BrowserHistory.address(for: words))
         case .suggested(let words): opens(BrowserTab.search(words, with: app.settings[SettingKeys.search]))
+        case .site(let search, let words): opens(BrowserTab.query(words, at: search.address))
         case .ask(let words): ask(words)
         }
     }
