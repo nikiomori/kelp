@@ -124,7 +124,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +6: a subagent at work, on its agent's card and in the chat (`SubagentWork`), and a step in words.
     // +1: whether a plan limit stopped a chat and nobody has said how it goes on (`Session.stoppedAtLimit`).
     // +3: what a chat says of its followed pull request, on its row and card, and since when (`Session.since`).
-    #expect(declared == 606, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    #expect(declared == 607, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -627,7 +627,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         ),
         "Builtins/Agents/Session/PathPreview.swift": (3, "a path a terminal printed is a file, before it's a link"),
         "Builtins/Agents/Session/HostDrop.swift": (
-            2, "a file from this Mac dropped or pasted for a host's session, and a pasted image, copied there"
+            3, "a file from this Mac dropped or pasted for a host's session, and a pasted image or long text, saved"
         ),
         "Builtins/Agents/Chat/ChatPictures.swift": (
             2, "a picture from a chat, in the temporary folder, for Quick Look to show"

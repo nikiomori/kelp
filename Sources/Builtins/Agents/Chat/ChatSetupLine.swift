@@ -8,11 +8,14 @@ import SwiftUI
 /// menus that change them for this chat. For an agent Kelp can't change them for, they are plain words.
 struct ChatSetupLine: View {
     let model: ChatModel, setup: ChatSetup
+    /// When a message typed now is sent.
+    var when: Text?
 
     var body: some View {
         HStack(spacing: Metrics.inset) {
             mode
             Spacer(minLength: 0)
+            when
             context
             engine
         }

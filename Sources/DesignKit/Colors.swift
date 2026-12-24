@@ -59,6 +59,8 @@ extension NSColor {
     /// What came and isn't with you yet, as Mail's unread dot: a commit a pull would bring. Quiet, where orange calls
     /// for you. Lighter than systemBlue in dark appearances, darker in light ones, for text.
     public static let textBlue = dynamic(light: NSColor(hex: 0x0A5FD0), dark: NSColor(hex: 0x6CB2FF))
+    /// The middle of the light that crosses a name in `textBlue` on a dark ground.
+    public static let glintBlue = NSColor(hex: 0xF2F8FF)
 
     /// A git status letter's colour, as Files, Source Control and the diff show it: M amber, U and A green, D and !
     /// red, R and C the accent.

@@ -290,7 +290,10 @@ extension Sessions {
             }
         }
         if let was = try store.session(old), was.next != nil || was.follow != nil {
-            try edit(new) { ($0.next, $0.follow) = (was.next ?? $0.next, was.follow) }
+            try edit(new) {
+                if was.next != nil { ($0.next, $0.nextHeld) = (was.next, was.nextHeld) }
+                $0.follow = was.follow
+            }
         }
         existing(new)?.giveBack(owed + (existing(old)?.takeOwed() ?? []) + (try store.takeOwed(old)))
     }
