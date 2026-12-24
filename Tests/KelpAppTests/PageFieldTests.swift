@@ -71,6 +71,21 @@ struct PageFieldTests {
         #expect(editor.view.intrinsicContentSize.height == editor.textView.page.look.sizes.line)
     }
 
+    /// Its colours are the page's around it, light or dark, whatever the editor's theme is: code on a grey that shows
+    /// there, and tables and pictures drawn on the page's own ground.
+    @Test(arguments: [NSAppearance.Name.aqua, .darkAqua]) func aFieldsColoursAreThePagesAround(name: NSAppearance.Name)
+        throws
+    {
+        let (editor, scroll) = field("One `two`")
+        scroll.window?.appearance = NSAppearance(named: name)
+        let ground = try #require(editor.pageText.background.usingColorSpace(.sRGB))
+        let code = try #require(editor.textView.page.look.code.usingColorSpace(.sRGB))
+        let words = try #require(editor.pageText.color.usingColorSpace(.sRGB))
+        let isDark = name == .darkAqua
+        #expect((ground.brightnessComponent < 0.5) == isDark)
+        #expect((code.brightnessComponent > 0.5) == isDark && (words.brightnessComponent > 0.5) == isDark)
+    }
+
     /// The caret goes out of sight at the bottom: the app's page scrolls to it.
     @Test func theAppsPageScrollsToTheCaret() {
         let text = (1...40).map { "Line \($0)" }.joined(separator: "\n\n")

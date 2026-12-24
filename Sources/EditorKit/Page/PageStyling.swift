@@ -244,7 +244,7 @@ extension CodeEditor {
         let page = textView.page
         let look =
             isField
-            ? PageLook(background: Self.colors.background, text: colors.text, sizes: .field)
+            ? PageLook(background: fieldGround, text: colors.text, sizes: .field)
             : PageLook(background: colors.background, text: colors.text)
         if look != page.look {
             page.look = look

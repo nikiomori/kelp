@@ -72,7 +72,7 @@ final class PageDrawer: NSObject, WKNavigationDelegate {
         _ objects: [PageObject], _ definitions: String, _ text: CodeEditor.PageText, _ dark: Bool
     ) async -> [PageObject: PagePicture] {
         let folder = folder
-        let page = (background: CodeEditor.page.background.hexString, text: text.color.hexString)
+        let page = (background: text.background.hexString, text: text.color.hexString)
         let look: MarkdownHTML.ObjectLook = (dark, page, CodeEditor.pageLink.hexString)
         let sources = objects.map { (source: $0.source, width: Double($0.width)) }
         // Off the main thread: a diagram brings mermaid's 5.5 MB script.

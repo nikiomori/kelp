@@ -8,6 +8,8 @@ final class PageFieldView: NSView {
     private let text: EditorTextView
     /// Called when the view comes into a window, as `EditorScrollView.onWindow` is.
     var onWindow: (() -> Void)?
+    /// Called when the page around it turns light or dark: the field's colours are that page's.
+    var onAppearance: (() -> Void)?
 
     init(_ text: EditorTextView) {
         self.text = text
@@ -31,6 +33,10 @@ final class PageFieldView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if window != nil { onWindow?() }
+    }
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        onAppearance?()
     }
 }
 
@@ -81,6 +87,7 @@ extension CodeEditor {
         self.init(text: "", url: url)
         let field = PageFieldView(textView)
         field.onWindow = { [weak self] in self?.dressIfPending() }
+        field.onAppearance = { [weak self] in self?.refreshAppearance() }
         self.field = field
         scroll.documentView = nil
         gutter = nil
@@ -90,6 +97,18 @@ extension CodeEditor {
         showsPage = true
         setText(text)
         textView.setSelectedRange(NSRange(location: 0, length: 0))
+    }
+
+    /// What the app's page stands on, as the field's appearance has it: the greys of code and rules go by it, and
+    /// tables and pictures are drawn on it.
+    /// Limit: in a theme whose window is see-through they stand on the window's own colour.
+    var fieldGround: NSColor {
+        var ground = NSColor.cardGround
+        // The view's: it hears of a new appearance before the text in it has it.
+        view.effectiveAppearance.performAsCurrentDrawingAppearance {
+            ground = NSColor.cardGround.usingColorSpace(.sRGB) ?? ground
+        }
+        return ground
     }
 
     /// The theme's colours, or in a field the app's own around it.
