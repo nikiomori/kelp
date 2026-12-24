@@ -186,6 +186,15 @@ export async function photo(agent, bytes) {
   }
   return answer?.name ?? '';
 }
+/** What the agent changed since its branch left its base: {count, added, removed, files: [{path, added, removed,
+    hunks: [{name, lines}]}]}, each line with its mark (+, - or a space) before it; a file has `binary` or `large` in
+    place of its hunks. With `count` the totals alone. An older Mac answers 404. */
+export const changes = (agent, count, signal) => api('GET', `agents/${id(agent)}/changes`, count ? { count } : undefined, signal);
+/** The pull request of the agent's branch, or undefined: {number, title, state, passed, failed, pending, into?, head?,
+    held?}. `head`, the commit to merge, is there where it can be merged from here; `held` says why GitHub won't yet. */
+export const pull = async agent => (await api('GET', `agents/${id(agent)}/pull`))?.pull;
+/** Merges it by `method` (squash, merge or rebase), only while `head` is still its latest commit. */
+export const merge = (agent, { number, head }, method) => api('POST', `agents/${id(agent)}/merge`, { pr: number, head, method });
 /** Stops what a working agent does, as Esc in its terminal: it stays, and waits. Only where `GET agents` says `stops: true`. */
 export const stop = agent => api('POST', `agents/${id(agent)}/stop`);
 /** `GET agents` may also carry `projects` [{id, name, icon, color?}], every project of the Mac, the ones with no agent too,

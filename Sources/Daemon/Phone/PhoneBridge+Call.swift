@@ -159,7 +159,9 @@ extension PhoneBridge {
         }
         guard parts.count == 2 || parts.count == 3, parts[0] == "agents", let id = parts[1].removingPercentEncoding,
             parts.count == 2
-                ? method == "GET" : method == "POST" && Self.toAgent.contains(parts[2])
+                ? method == "GET"
+                : (method == "GET" && Self.ofAgent.contains(parts[2]))
+                    || (method == "POST" && Self.toAgent.contains(parts[2]))
         else { return .failed(404, "No such path.") }
         guard let session = session(id), PhoneAgent.shown(session) else { return .failed(404, "This agent is gone.") }
         guard asker != nil else { return .failed(503, "The Mac is not answering.") }
@@ -205,6 +207,9 @@ extension PhoneBridge {
                 try await say(text, to: session)
                 return Reply(status: 204)
             case "next": return try await next(sent, of: session)
+            case "changes": return try await changes(sent, of: session)
+            case "pull": return try await pull(of: session)
+            case "merge": return try await merge(sent, of: session)
             case "answer":
                 guard case .object(let given)? = sent?["answers"] else { return .failed(400, "Send {\"answers\"}.") }
                 let answers = given.mapValues { $0.array?.compactMap(\.string) ?? [] }
@@ -250,7 +255,9 @@ extension PhoneBridge {
 
 extension PhoneBridge {
     /// What may be posted to `agents/<id>/`.
-    static let toAgent: Set = ["choose", "answer", "reply", "next", "read", "stop", "photo"]
+    static let toAgent: Set = ["choose", "answer", "reply", "next", "read", "stop", "photo", "merge"]
+    /// What may be read from `agents/<id>/`.
+    static let ofAgent: Set = ["changes", "pull"]
 
     /// Sends what was typed. While the agent works it is held until the turn ends, as Kelp's own chat does, but not a
     /// slash command, nor for an agent whose turns Kelp can't read: it may never hear that the turn ended.
