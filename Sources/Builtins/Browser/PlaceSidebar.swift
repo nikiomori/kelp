@@ -1,5 +1,5 @@
-// The browser's side: the pinned sites, the folders and the tabs, and the way to the agents at its foot. Hidden, its
-// buttons stand at the start of the page's bar.
+// The browser's side: the tabs and the folders, and the way to the agents at its foot. Hidden, its buttons stand at the
+// start of the page's bar.
 import AppKit
 import Core
 import DesignKit
@@ -13,16 +13,15 @@ final class PlaceSidebar: NSView {
     private let toggle = IconButton(.symbol("sidebar.left"), tip: "", target: nil, action: nil)
     let agents = TextButton(String(localized: "Agents"), symbol: "chevron.left.forwardslash.chevron.right") {}
     var tabs: [String: PlaceTab] = [:], names: [String: GroupName] = [:]
-    /// The colour behind each open folder, and what stands over the folders and over the other tabs.
-    var cards: [String: FillStack] = [:]
-    let foldersTitle = SectionHeading(String(localized: "Folders")),
-        recentTitle = SectionHeading(String(localized: "Recent"))
+    /// The plates of the tabs shown side by side, by the left one's id.
+    var pairs: [String: FillStack] = [:]
+    /// The line over the loose tabs, a private space's name for them, and where a first tile can be dropped.
+    let line = FillStack(), heading = SectionHeading(String(localized: "Private Tabs")),
+        firstTile = PlaceEmptyTile()
     /// The tab in front that the list was last scrolled to.
     var revealed: String?
-    /// The tab being dragged, and where the pointer holds it.
-    var dragged: (id: String, grip: NSPoint)?
-    /// Where the pinned sites end in the list: a tab dragged over them is pinned.
-    var pinsEnd: CGFloat = 0
+    /// What is dragged.
+    var lift: Lift?
     /// The tab that was in front when one was pressed: the page a tab dropped over it is shown beside.
     var pressedOver: String?
     /// The spaces at the side's foot.
@@ -61,11 +60,9 @@ final class PlaceSidebar: NSView {
             addSubview(part)
         }
         for button in [toggle, needs, agents] as [NSView] { addSubview(button) }
-        for title in [foldersTitle, recentTitle] {
-            title.leadingInset = Metrics.gapWide
-            list.addSubview(title)
-        }
-        list.addSubview(newTab)
+        line.fill = .separatorColor
+        heading.leadingInset = Metrics.gapWide
+        for part in [line, heading, firstTile, newTab] as [NSView] { list.addSubview(part) }
         scroll.swiped = { [weak self] in self?.place.all.step($0) }
         track(owner: self) { [weak place] in
             place?.all.spaces.map { [$0.id, $0.name, $0.icon, $0.id == place?.all.current ? "1" : ""] } ?? []
@@ -169,7 +166,7 @@ final class PlaceSidebar: NSView {
     }
 
     func peek(_ on: Bool) {
-        guard on != peeking, hiddenSide, dragged == nil else { return }
+        guard on != peeking, hiddenSide, lift == nil else { return }
         peeking = on
         for part in [plate, scroll, spaces] as [NSView] where on { part.fadeIn(Motion.base) }
         needsLayout = true

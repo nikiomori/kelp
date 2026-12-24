@@ -261,7 +261,7 @@ extension AppDelegate {
                 $0.allowsKeyEquivalentWhenHidden = true
             }
         }
-        // ⌃Tab / ⌃⇧Tab open the workspace switcher (in the Window menu), and tabs keep ⇧⌘] / ⇧⌘[.
+        // ⌃Tab / ⌃⇧Tab open the switcher (in the Window menu), and tabs keep ⇧⌘] / ⇧⌘[.
         menuBuilder.add(view, "-", "workbench.commandPalette", "files.quickOpen", "agents.history", "-")
         view.addItem(
             withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f"
@@ -294,11 +294,7 @@ extension AppDelegate {
             win, "agents.nextNeedingYou", "agents.overview", "artifacts.overview", "tasks.show", "agents.usage",
             "workbench.scratch", "workspace.switch")
         let back = win.add(String(localized: "Previous Screen"), key: "\t") {
-            if app.workbench.placeInFront {
-                app.workbench.place?.run("editor.previousTab")
-            } else {
-                app.extensions.run("workspace.switch", ["by": -1])
-            }
+            app.extensions.run("workspace.switch", ["by": -1])
         }
         back.keyEquivalentModifierMask = [.control, .shift]
         menuBuilder.add(win, "workspace.next", "workspace.previous", "workspace.back", "workspace.forward")

@@ -11,37 +11,25 @@ import WorkbenchKit
 
 // The browser as the window's other place: its tabs as data, going there and back, and what a page is sent with.
 
-/// Tabs named by their address: "a b" pinned first, then "[g d e] c f", with "c" in front.
+/// Tabs named by their address: the tiles "a b" first, then the folder "[g d e]", and "c f" loose, with "c" in front.
 private func strip() -> PlaceTabs {
-    func page(_ id: String, pinned: Bool = false, group: String? = nil) -> PlaceTabs.Page {
-        var page = PlaceTabs.Page(id: id, address: "https://\(id).example", pinned: pinned)
+    func page(_ id: String, tile: Bool = false, group: String? = nil) -> PlaceTabs.Page {
+        var page = PlaceTabs.Page(id: id, address: "https://\(id).example", tile: tile)
         page.group = group
         return page
     }
     var tabs = PlaceTabs()
     tabs.pages = [
-        page("a", pinned: true), page("b", pinned: true), page("d", group: "g"), page("e", group: "g"), page("c"),
+        page("a", tile: true), page("b", tile: true), page("d", group: "g"), page("e", group: "g"), page("c"),
         page("f")
     ]
     tabs.groups = [.init(id: "g", name: "Work")]
     tabs.front = "c"
     return tabs
 }
+/// Each tab as it stands: "a*" a tile, "b!" pinned in a row, "dg" in the folder, "c" loose.
 private func order(_ tabs: PlaceTabs) -> String {
-    tabs.pages.map { $0.id + ($0.pinned ? "*" : "") + ($0.group == nil ? "" : "g") }.joined(separator: " ")
-}
-
-@Test(arguments: [
-    ("f", 3, "a* b* dg fg eg c"),   // between two of a group: joins
-    ("d", 6, "a* b* eg c f d"),   // away from its group: leaves
-    ("e", 2, "a* b* eg dg c f"),   // within its group
-    ("f", 0, "a* b* dg eg f c"),   // never among the pinned, nor over the folders
-    ("a", 5, "b* a* dg eg c f")   // a pinned one stays among them
-])
-func aDraggedTabJoinsAndLeavesGroups(tab: String, to: Int, want: String) {
-    var tabs = strip()
-    tabs.move(tab, to: to)
-    #expect(order(tabs) == want)
+    tabs.pages.map { $0.id + ($0.tile ? "*" : $0.pinned ? "!" : $0.group ?? "") }.joined(separator: " ")
 }
 
 @Test func linksOpenAfterTheirTabInItsGroupAndClosingGoesBack() {
@@ -90,7 +78,7 @@ func closingBringsATabThatWasOpen(closed: String, seen: [String], front: String?
 
 @Test func pinsGroupsAndFoldingKeepTheStripWhole() {
     var tabs = strip()
-    tabs.pin("d", true)
+    tabs.pin("d", tile: true)
     #expect(order(tabs) == "a* b* d* eg c f")
     tabs.change(group: "g") { $0.folded = true }
     #expect(tabs.shown.map(\.id) == ["a", "b", "d", "c", "f"])
@@ -99,12 +87,13 @@ func closingBringsATabThatWasOpen(closed: String, seen: [String], front: String?
     tabs.choose(9)
     #expect(tabs.front == "f")
     tabs.close("e")
-    #expect(tabs.groups.isEmpty)   // a group without tabs goes
+    #expect(tabs.groups.map(\.id) == ["g"])   // a folder stays when its last tab goes
     tabs.makeGroup("Trip", with: "c")
-    tabs.put("f", in: tabs.groups.first?.id)
-    #expect(tabs.pages.suffix(2).allSatisfy { $0.group == tabs.groups.first?.id })
+    let trip = tabs.groups.last?.id
+    tabs.put("f", in: trip)
+    #expect(tabs.pages.suffix(2).allSatisfy { $0.group == trip })
     tabs.put("c", in: nil)
-    #expect(tabs.pages.last?.id == "c")
+    #expect(tabs["c"]?.pinned == true && tabs.shelf == ["g", trip, "c"])   // kept in a folder, it stays kept out of it
 }
 
 @Test func theAddressFieldFindsTabsAndPagesByName() {
@@ -256,7 +245,7 @@ func aChatThatAsksIsAnsweredOverThePage(onCard: Bool) throws {
     let place = try #require(app.workbench.place as? BrowserPlace), side = place.side
     place.restore()
     var tabs = strip()
-    for index in tabs.pages.indices { tabs.pages[index].address = PlaceTabs.blank }   // nothing loads
+    for (index, page) in tabs.pages.enumerated() { tabs.pages[index].address = "about:blank#" + page.id }
     place.tabs = tabs
     #expect(try await waitFor { side.row("f") != nil && side.row("d") != nil })
     side.layoutSubtreeIfNeeded()
@@ -286,9 +275,9 @@ func aChatThatAsksIsAnsweredOverThePage(onCard: Bool) throws {
         side.layoutSubtreeIfNeeded()
     }
     try drag("f", to: "a")
-    #expect(place.tabs["f"]?.pinned == true && place.tabs.front == "f")
+    #expect(place.tabs["f"]?.tile == true && place.tabs.front == "f")
     try drag("f", to: "d")
-    #expect(place.tabs["f"]?.pinned == false)
+    #expect(place.tabs["f"]?.tile == false && place.tabs["f"]?.group == "g")
     main.window?.orderOut(nil)
 }
 
@@ -335,7 +324,7 @@ func aChatThatAsksIsAnsweredOverThePage(onCard: Bool) throws {
 @Test func aSplitKeepsItsTabsTogetherAndEndsWithEither() {
     var tabs = strip()
     tabs.split("c", with: "f")
-    #expect(order(tabs) == "a* b* dg eg c f" && tabs.after("c") == "f")
+    #expect(order(tabs) == "a* b* dg eg c f")
     tabs.share("f", 0.05)
     #expect(tabs.split("c")?.share == 0.2)   // neither side is squeezed away
     tabs.split("f", with: "d", right: false)   // leaves c alone
@@ -393,7 +382,8 @@ func whatIsTypedIsAnAddressOrASearch(typed: String, address: String?) {
     place.view.layoutSubtreeIfNeeded()
     place.pages.layoutSubtreeIfNeeded()
     #expect(place.pages.pages.map(ObjectIdentifier.init) == [left, right].map(ObjectIdentifier.init))
-    #expect(left.view.frame.maxX < right.view.frame.minX && right.view.frame.width > 0)
+    let halves = [left, right].map { $0.view.convert($0.view.bounds, to: place.pages) }
+    #expect(halves[0].maxX < halves[1].minX && halves[1].width > 0)   // each on a card of its own
     place.pages.onPick(left)
     #expect(place.front === left && place.pages.pages.count == 2)
     place.sleep(right)
@@ -569,7 +559,7 @@ func aPagesNameLeavesOutItsSites(title: String, site: String?, name: String?) {
     place.restore()
     main.window?.setContentSize(NSSize(width: 1200, height: 800))   // it comes as the last test's window was left
     let first = try #require(place.tabs.front)
-    place.tabs.pin(place.tabs.open("about:blank#pin", inFront: false), true)
+    place.tabs.pin(place.tabs.open("about:blank#pin", inFront: false), tile: true)
     #expect(try await waitFor { place.tabs.pages.allSatisfy { place.side.row($0.id) != nil } })
     main.window?.contentView?.layoutSubtreeIfNeeded()
     let scroll = try #require(place.side.row(first)?.enclosingScrollView)

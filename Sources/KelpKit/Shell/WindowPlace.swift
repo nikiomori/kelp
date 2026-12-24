@@ -17,6 +17,10 @@ package protocol WindowPlace: AnyObject {
     /// What a command of the shell's does in this place ("New Tab" for ⌘T), or nil when it does nothing here.
     func name(of command: String) -> String?
     func run(_ command: String)
+    /// Its tabs for ⌃Tab: the one in front, then the others from the one seen last.
+    var recent: [(id: String, name: String, site: String, icon: NSImage)] { get }
+    /// Brings one of them in front.
+    func show(_ tab: String)
     /// Opens a web page another app sent.
     func open(fromApp address: String)
     /// The chat it shows beside what is in front: the user sees it, so nothing has to say it's news.

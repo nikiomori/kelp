@@ -82,9 +82,10 @@ package enum IconTile {
         return img
     }
 
-    /// A web site: its first letter in white on the hue its name always gets.
+    /// A web site: its first letter in white on the hue its name always gets. "www." is no part of the name.
     package static func site(_ host: String, size: CGFloat) -> NSImage {
-        letter(host, color: hue(host).ink(false), size: size)
+        let name = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+        return letter(name, color: hue(name).ink(false), size: size)
     }
 
     /// A site's own icon as it is, but one that is a dark mark on nothing (GitHub's) stands on a light tile in a dark

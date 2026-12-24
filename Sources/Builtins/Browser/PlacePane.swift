@@ -1,23 +1,25 @@
-// Where the browser shows its page, or two side by side.
+// Where the browser shows its page, or two side by side, each on a card of its own.
 import AppKit
 import DesignKit
 import KelpKit
 
 @MainActor
 final class PlacePane: NSView {
-    /// The half the user clicked in, and how much of the width the left page takes as its edge is dragged.
+    /// The half the user clicked in, and how much of the width the left page takes as the gap between them is dragged.
     var onPick: (BrowserTab) -> Void = { _ in }, onShare: (Double) -> Void = { _ in }
     private(set) var pages: [BrowserTab] = []
     private var share = 0.5, front = 0
-    private let edge = SideGrip(), line = FillStack(), mark = FillStack(), drop = FillStack()
+    private let cards: [NSView], edge = SideGrip(), drop = FillStack()
     private var clicks: Any?
+    private static let gap = Metrics.gapWide
 
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        line.fill = .separatorColor
-        mark.fill = .themeAccent
-        drop.fill = .fillSelected
-        for part in [line, mark, edge, drop] as [NSView] {
+    /// `cards`: two, for the pages to stand on.
+    init(on cards: [NSView]) {
+        self.cards = cards
+        super.init(frame: .zero)
+        drop.fill = .fillPressed
+        drop.layer?.cornerCurve = .continuous
+        for part in cards + [edge, drop] {
             part.isHidden = true
             addSubview(part)
         }
@@ -29,42 +31,53 @@ final class PlacePane: NSView {
     isolated deinit { clicks.map(NSEvent.removeMonitor) }
     override var isFlipped: Bool { true }
 
+    /// A page stays on the card it is on: moved to another, it would draw itself anew.
     func show(_ pages: [BrowserTab], front: BrowserTab, share: Double) {
-        for old in self.pages where !pages.contains(where: { $0 === old }) && old.view.superview === self {
+        for old in self.pages where !pages.contains(where: { $0 === old }) && card(of: old) != nil {
             old.view.removeFromSuperview()
         }
-        for page in pages where page.view.superview !== self {
+        for page in pages where card(of: page) == nil {
+            guard let free = cards.first(where: { card in !pages.contains { self.card(of: $0) === card } }) else {
+                break
+            }
             page.view.translatesAutoresizingMaskIntoConstraints = true
-            addSubview(page.view, positioned: .below, relativeTo: line)
+            free.addSubview(page.view)
         }
         self.pages = pages
         (self.share, self.front) = (share, pages.firstIndex { $0 === front } ?? 0)
-        for part in [line, mark, edge] as [NSView] { part.isHidden = pages.count < 2 }
+        for card in cards { card.isHidden = !pages.contains { self.card(of: $0) === card } }
+        for page in pages { page.placeBar.isDimmed = pages.count > 1 && page !== front }
+        edge.isHidden = pages.count < 2
         watchClicks(pages.count > 1)
         needsLayout = true
     }
+    private func card(of page: BrowserTab) -> NSView? { cards.first { $0 === page.view.superview } }
 
+    /// Whether a place across the page is in its right half, or over the page that is there.
+    func isRight(_ x: CGFloat) -> Bool { x > (pages.count > 1 ? halves[1].minX : bounds.midX) }
     /// The half a dragged tab would take, lit; nil when it isn't over the page.
     func light(_ right: Bool?) {
         drop.isHidden = right == nil
-        drop.frame = NSRect(x: right == true ? bounds.midX : 0, y: 0, width: bounds.width / 2, height: bounds.height)
+        guard let right else { return }
+        drop.layer?.cornerRadius = cards[0].layer?.cornerRadius ?? 0
+        drop.frame = halves[right ? 1 : 0]
+    }
+
+    private var halves: [NSRect] {
+        let room = bounds.width - Self.gap, left = (room * (pages.count > 1 ? share : 0.5)).rounded()
+        return [(0, left), (left + Self.gap, room - left)].map { x, width in
+            NSRect(x: x, y: 0, width: max(width, 0), height: bounds.height)
+        }
     }
 
     override func layout() {
         super.layout()
-        guard pages.count > 1 else {
-            pages.first?.view.frame = bounds
-            return
+        for (page, place) in zip(pages, pages.count > 1 ? halves : [bounds]) {
+            guard let card = card(of: page) else { continue }
+            card.frame = place
+            page.view.frame = card.bounds
         }
-        let left = (bounds.width * share).rounded()
-        let halves = [
-            NSRect(x: 0, y: 0, width: left, height: bounds.height),
-            NSRect(x: left + 1, y: 0, width: bounds.width - left - 1, height: bounds.height)
-        ]
-        for (page, half) in zip(pages, halves) { page.view.frame = half }
-        line.frame = NSRect(x: left, y: 0, width: 1, height: bounds.height)
-        mark.frame = NSRect(x: halves[front].minX, y: 0, width: halves[front].width, height: Metrics.strokeBold)
-        edge.frame = NSRect(x: left - Metrics.gapTight, y: 0, width: Metrics.gapWide, height: bounds.height)
+        edge.frame = NSRect(x: halves[0].maxX, y: 0, width: Self.gap, height: bounds.height)
         window?.invalidateCursorRects(for: edge)
     }
 
@@ -78,7 +91,7 @@ final class PlacePane: NSView {
             : NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
                 if let self, event.window === window {
                     let at = convert(event.locationInWindow, from: nil)
-                    if let page = pages.first(where: { $0.view.frame.contains(at) }), pages[front] !== page {
+                    if let page = zip(pages, halves).first(where: { $1.contains(at) })?.0, pages[front] !== page {
                         onPick(page)
                     }
                 }

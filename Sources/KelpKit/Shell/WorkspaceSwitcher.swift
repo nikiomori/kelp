@@ -8,7 +8,7 @@ import WorkbenchKit
 /// flips to the previous screen without showing the switcher. The screen you're on is the first row, dimmed, so the
 /// next row is where you were before. The rows look like the sidebar's: the status, the project's icon, the name, and
 /// one line of what's there (what the agent says, or a server's load). Servers' pages and Agents Overview are
-/// screens too.
+/// screens too. In a place of its own (the browser) it walks that place's tabs instead.
 @MainActor
 final class WorkspaceSwitcher {
     let app: AppModel
@@ -18,6 +18,8 @@ final class WorkspaceSwitcher {
     private var resigned: NSObjectProtocol?
     /// Workspace ids, server pages ("host:<name>") and `Workbench.screens`, in the order `RecentScreens` gives them.
     private var items: [String] = []
+    /// The place whose tabs the items are.
+    private var place: WindowPlace?
     private var index = 0
     private var rows: [NSView] = []
     private var pointerFrom: NSPoint?
@@ -54,6 +56,15 @@ final class WorkspaceSwitcher {
 
     /// Lists the screens and puts the panel up. Returns the first row that isn't the screen you're on.
     private func open() -> Int {
+        if app.workbench.placeInFront, let place = app.workbench.place {
+            let tabs = place.recent
+            (self.place, items) = (place, tabs.map(\.id))
+            show(first: 1) { offset, _ in
+                let tab = tabs[offset]
+                return SwitcherRow.tab(tab.name, site: tab.site, icon: tab.icon).view(number: offset, here: offset == 0)
+            }
+            return 1
+        }
         let model = app, wb = app.workbench
         let current = wb.page ?? wb.workspaceId
         let workspaces = wb.workspacesInOrder
@@ -71,9 +82,15 @@ final class WorkspaceSwitcher {
             current: current, recent: wb.recentWorkspaces, stirred: stirred,
             live: Set(workspaces.map(\.id) + servers + wb.screens))
         let first = items.first == current ? 1 : 0
-        guard items.count > first, let window = app.workbench.mainWindow else { return first }
+        show(first: first) { offset, id in row(id, number: offset, here: offset == 0 && first == 1) }
+        return first
+    }
+
+    /// Puts the panel up with a row for each item, if there is one to go to.
+    private func show(first: Int, row: (Int, String) -> NSView) {
+        guard items.count > first, let window = app.workbench.mainWindow else { return }
         pointerFrom = NSEvent.mouseLocation
-        rows = items.enumerated().map { offset, id in row(id, number: offset, here: offset == 0 && first == 1) }
+        rows = items.enumerated().map(row)
         let card = SwitcherCard(rows: rows, hint: Self.hint(), maxHeight: max(window.frame.height - 80, 160))
         let floating = NSPanel(
             contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -102,7 +119,6 @@ final class WorkspaceSwitcher {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.close() }   // queue: .main
         }
-        return first
     }
 
     /// The panel's frame: over the window's middle, a little high, and kept on screen when the window is partly off it.
@@ -173,9 +189,10 @@ final class WorkspaceSwitcher {
     }
 
     private func commit() {
-        let pick = items.indices.contains(index) ? items[index] : nil
+        let pick = items.indices.contains(index) ? items[index] : nil, place = place
         close()
         guard let pick else { return }
+        if let place { return place.show(pick) }
         if app.worktree(pick) != nil { app.workbench.show(workspace: pick) } else { app.workbench.show(page: pick) }
     }
 
@@ -189,6 +206,7 @@ final class WorkspaceSwitcher {
         panel = nil
         rows = []
         items = []
+        place = nil
     }
 
     private func highlight() {

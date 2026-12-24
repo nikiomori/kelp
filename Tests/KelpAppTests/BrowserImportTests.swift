@@ -124,7 +124,7 @@ private func anExportedFileIsRead(html: String, folders: [BrowserImport.Folder])
     #expect(!BrowserImport(folders: found).taken.words("Dia").contains("stay"))
 }
 
-/// What the user puts in a folder is kept there, as a pinned tab is. Out of it, it's a tab like any other.
+/// What the user puts in a folder is kept there, as a pinned tab is, and stays pinned when the folder goes.
 @Test func aTabPutInAFolderStays() throws {
     var tabs = PlaceTabs()
     let one = tabs.open("https://a.example/"), two = tabs.open("https://b.example/", from: one)
@@ -138,9 +138,11 @@ private func anExportedFileIsRead(html: String, folders: [BrowserImport.Folder])
     tabs.put(blank, in: trip)
     #expect(tabs[two]?.stays == true && tabs[blank]?.stays == false)
     tabs.put(two, in: nil)
+    #expect(tabs[two]?.pinned == true && tabs.shelf == [trip, two])   // out of it, it's still kept
+    tabs.unpin(two)
     #expect(tabs[two]?.stays == false)
     tabs.ungroup(try #require(trip))
-    #expect(tabs.pages.allSatisfy { !$0.stays })
+    #expect(tabs.shelf == [one] && tabs[one]?.pinned == true && tabs[blank]?.loose == true)
 }
 
 extension OneAtATime {

@@ -33,8 +33,7 @@ final class PlaceBeside {
     /// What the tab in front has beside it, or the one it's shown side by side with. A chat that ended for good, or
     /// that isn't known yet, isn't there.
     private var wanted: String? {
-        let tabs = place.tabs,
-            pair = tabs.split(tabs.front).map { [$0.left, $0.right] } ?? [tabs.front].compactMap { $0 }
+        let tabs = place.tabs, pair = tabs.front.map(tabs.unit) ?? []
         guard let uri = pair.compactMap({ tabs[$0]?.beside }).first else { return nil }
         return TabURI.scheme(uri) != "session" || place.app.session(TabURI.body(uri)) != nil ? uri : nil
     }
@@ -130,6 +129,21 @@ final class BesidePanel: NSView {
 }
 
 extension BrowserPlace {
+    var recent: [(id: String, name: String, site: String, icon: NSImage)] {
+        // Ten rows: the one in front, and those the keys 1 to 9 pick.
+        tabs.recent.prefix(10).map { page in
+            let pair = tabs.unit(page.id).compactMap { tabs[$0] }
+            let names = pair.map { page in
+                let site = SiteIcons.site(page.address)
+                guard !page.title.isEmpty else { return site ?? String(localized: "New Tab") }
+                return BrowserHistory.name(page.title, on: site) ?? page.title
+            }
+            let site = pair.count > 1 ? nil : SiteIcons.site(page.address)
+            return (page.id, names.joined(separator: " + "), site ?? "", side.icon(page))
+        }
+    }
+    func show(_ tab: String) { tabs.front = tab }
+
     /// The chat on screen beside the page.
     var chat: String? {
         guard let uri = beside.panel?.content.uri, TabURI.scheme(uri) == "session" else { return nil }
@@ -171,9 +185,15 @@ extension BrowserPlace {
     func openBeside() {
         guard let front = tabs.front else { return }
         let id = tabs.open(PlaceTabs.blank, from: front, inFront: false)
-        tabs.split(front, with: id)
-        tabs.front = id
+        split(front, with: id)
         frontPage?.focusAddress()
+    }
+
+    /// Takes a pinned tab back to the page it was pinned at.
+    func goHome(_ id: String) {
+        guard let home = tabs[id]?.pinnedAt else { return }
+        tabs.front = id
+        go(home)
     }
 
     /// Puts one of two pages side by side back among the tabs. An empty one just goes.

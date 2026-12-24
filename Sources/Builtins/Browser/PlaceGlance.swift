@@ -83,9 +83,7 @@ extension BrowserPlace {
         case .look: look(at: address)
         case .split:
             guard let id = id(of: tab) ?? tabs.front else { return }
-            let other = tabs.open(address, from: id, inFront: false)
-            tabs.split(id, with: other)
-            tabs.front = other
+            split(id, with: tabs.open(address, from: id, inFront: false))
         }
     }
 

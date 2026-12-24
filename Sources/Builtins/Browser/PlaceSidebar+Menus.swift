@@ -9,10 +9,10 @@ extension PlaceSidebar {
         guard let page = place.tabs[id] else { return nil }
         let menu = NSMenu(), place = place, isPrivate = place.all.isPrivate
         menu.autoenablesItems = false
-        menu.add(page.pinned ? String(localized: "Unpin Tab") : String(localized: "Pin Tab")) { place.togglePin(id) }
+        addPins(to: menu, page)
         let groups = NSMenu()
         groups.add(String(localized: "New Folder…")) { Self.nameGroup { place.tabs.makeGroup($0, with: id) } }
-        for group in place.tabs.groups where group.id != page.group {
+        for group in place.tabs.groups where group.id != page.group && group.live == nil {
             groups.add(group.name) { place.tabs.put(id, in: group.id) }
         }
         menu.add(String(localized: "Move to Folder"), submenu: groups)
@@ -35,7 +35,7 @@ extension PlaceSidebar {
         if place.tabs.split(id) != nil {
             menu.add(String(localized: "Close Split View")) { place.tabs.unsplit(id) }
         } else if let front = place.tabs.front, front != id {
-            menu.add(String(localized: "Open in Split View")) { place.tabs.split(front, with: id) }
+            menu.add(String(localized: "Open in Split View")) { place.split(front, with: id) }
         }
         menu.add(String(localized: "Copy Address")) {
             NSPasteboard.general.clearContents()
@@ -59,6 +59,20 @@ extension PlaceSidebar {
         return menu
     }
 
+    /// How it is pinned, and for a pinned tab that went on from its page, the way back there or to stay here.
+    private func addPins(to menu: NSMenu, _ page: PlaceTabs.Page) {
+        let place = place, id = page.id, canPin = page.address != PlaceTabs.blank
+        menu.add(page.pinned ? String(localized: "Unpin Tab") : String(localized: "Pin Tab")) { place.togglePin(id) }
+            .isEnabled = canPin
+        menu.add(page.tile ? String(localized: "Pin as Row") : String(localized: "Pin as Icon")) {
+            place.tabs.pin(id, tile: !page.tile)
+        }.isEnabled = canPin
+        if let home = page.pinnedAt, home != page.address, page.project == nil {
+            menu.add(String(localized: "Back to the Pinned Page")) { place.goHome(id) }
+            menu.add(String(localized: "Pin This Page Instead")) { place.tabs.pinHere(id) }
+        }
+    }
+
     func menu(of id: String) -> NSMenu? {
         guard let group = place.tabs.group(id) else { return nil }
         let menu = NSMenu(), place = place
@@ -77,7 +91,7 @@ extension PlaceSidebar {
             var tabs = place.tabs
             let inside = tabs.pages.filter { $0.group == id }
             for page in inside where place.live[page.id] == nil { tabs.close(page.id) }
-            tabs.change(group: id) { $0.live = nil }
+            tabs.ungroup(id)
             place.tabs = tabs
             for page in inside where place.live[page.id] != nil { place.close(page.id) }
         }
@@ -88,6 +102,7 @@ extension PlaceSidebar {
     func addMenu() -> NSMenu {
         let menu = NSMenu(), place = place, live = NSMenu()
         menu.add(String(localized: "New Private Tab")) { place.newPrivateTab() }
+        menu.add(String(localized: "New Folder…")) { Self.nameGroup { place.tabs.makeGroup($0) } }
         menu.add(String(localized: "New Space…")) { Self.ask(String(localized: "New Space")) { place.all.add($0) } }
         live.autoenablesItems = false
         live.addItem(.sectionHeader(title: String(localized: "Open Pull Requests")))

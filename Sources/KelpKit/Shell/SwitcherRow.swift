@@ -13,6 +13,8 @@ struct SwitcherRow {
     var ci: NSView?
     var when = ""
     var spoken: [String] = []
+    /// Whether the rows have a column for the state of an agent: a web page has none.
+    var hasMark = true
 
     /// The row for a workspace. It shows the workspace's agent that matters most (what it asks, does or did), with the
     /// folder's changes and pull request.
@@ -88,6 +90,15 @@ struct SwitcherRow {
         return row
     }
 
+    /// The row for one of the browser's tabs: its site's icon, its name, and the site.
+    static func tab(_ name: String, site: String, icon: NSImage) -> SwitcherRow {
+        var row = SwitcherRow(name: Self.name(name, place: site.isEmpty || site == name ? [] : [site], badges: []))
+        row.icon.image = icon
+        row.spoken = [name, site]
+        row.hasMark = false
+        return row
+    }
+
     /// "Kelp · main · +3 −1": the name, then where it is and what's changed, quieter.
     private static func name(_ title: String, place: [String], badges: [NSAttributedString]) -> NSAttributedString {
         let text = NSMutableAttributedString(
@@ -149,7 +160,7 @@ struct SwitcherRow {
         let key = NSTextField.keyHint((1...9).contains(number) && !here ? "\(number)" : "")
         key.alignment = .center
         key.widthAnchor.constraint(equalToConstant: side).isActive = true   // so the numbers line up, and the times
-        let line = NSStackView(views: [slot, icon, text] + (ci.map { [$0] } ?? []) + [time, key])
+        let line = NSStackView(views: (hasMark ? [slot] : []) + [icon, text] + (ci.map { [$0] } ?? []) + [time, key])
         line.distribution = .fill
         line.spacing = Metrics.gapWide
         line.alignment = .centerY

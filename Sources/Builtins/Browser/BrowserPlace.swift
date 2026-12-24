@@ -12,7 +12,7 @@ final class BrowserPlace: WindowPlace {
     static let key = "browser.spaces"
     @ObservationIgnored let app: AppModel
     @ObservationIgnored private(set) lazy var view: NSView = side
-    @ObservationIgnored let pane: NSView
+    var pane: NSView { pages }
     /// Read once the daemon's state is there, and kept there from then on.
     var all = PlaceSpaces() { didSet { if all != oldValue { changed(from: oldValue) } } }
     var tabs: PlaceTabs {
@@ -25,7 +25,7 @@ final class BrowserPlace: WindowPlace {
     @ObservationIgnored var privateStore: WKWebsiteDataStore?
     @ObservationIgnored private var asleep: [String: @MainActor () -> TabContent] = [:]
     @ObservationIgnored private weak var shown: BrowserTab?
-    @ObservationIgnored let pages = PlacePane()
+    @ObservationIgnored let pages: PlacePane
     @ObservationIgnored private(set) var command: PlaceCommand?
     /// The link's page being looked at over the one in front.
     @ObservationIgnored var glance: PlaceGlance?
@@ -41,9 +41,8 @@ final class BrowserPlace: WindowPlace {
 
     init(_ app: AppModel) {
         self.app = app
-        pane = app.workbench.placeCard()
+        pages = PlacePane(on: [app.workbench.placeCard(), app.workbench.placeCard()])
         app.part { Opened() }.place = self
-        pane.pin(pages)
         pages.onPick = { [weak self] tab in self?.id(of: tab).map { self?.tabs.front = $0 } }
         pages.onShare = { [weak self] share in self?.tabs.front.map { self?.tabs.share($0, share) } }
         track(owner: self) {
@@ -195,8 +194,18 @@ final class BrowserPlace: WindowPlace {
     func keep(_ page: BrowserTab, from front: String, beside: Bool) {
         let id = tabs.open(page.uri, from: front, inFront: false)
         live[id] = page
-        if beside { tabs.split(front, with: id) }
-        tabs.front = id
+        if beside { split(front, with: id) } else { tabs.front = id }
+    }
+
+    /// Shows a tab beside another, at its right or its left, in front. Beside one of two, it takes the place of the one
+    /// there. A tab made for a kept one's page takes the page as it is.
+    func split(_ id: String, with other: String, right: Bool = true) {
+        var tabs = tabs
+        let stays = tabs.split(id).map { right ? $0.left : $0.right } ?? id,
+            made = tabs.split(stays, with: other, right: right)
+        for (old, new) in made { (live[new], live[old], asleep[new], asleep[old]) = (live[old], nil, asleep[old], nil) }
+        tabs.front = made[other] ?? other
+        self.tabs = tabs
     }
 
     /// Closes the tabs left unused. One whose page is loaded stays: it plays, or holds something typed.
@@ -248,8 +257,10 @@ final class BrowserPlace: WindowPlace {
     func finish(_ id: String) {
         guard tabs[id]?.stays == true else { return close(id) }
         Task {
-            if let tab = live[id], await !tab.close() { return }
-            (live[id], asleep[id]) = (nil, nil)
+            for id in tabs.unit(id) {
+                if let tab = live[id], await !tab.close() { return }
+                (live[id], asleep[id]) = (nil, nil)
+            }
             tabs.rest(id)
         }
     }
@@ -312,7 +323,7 @@ final class BrowserPlace: WindowPlace {
         case "editor.reopenTab": return String(localized: "Reopen Closed Tab")
         case "editor.nextTab": return String(localized: "Next Tab")
         case "editor.previousTab": return String(localized: "Previous Tab")
-        case "workspace.switch": return String(localized: "Next Tab")
+        case "workspace.switch": return String(localized: "Recent Tabs")
         case "editor.goToLine": return String(localized: "Open Location…")
         case "view.previousPane": return String(localized: "Back")
         case "view.nextPane": return String(localized: "Forward")
@@ -352,7 +363,8 @@ final class BrowserPlace: WindowPlace {
                 tabs.front.map(finish)
             }
         case "editor.reopenTab": if tabs.closed.isEmpty { NSSound.beep() } else { tabs.reopen() }
-        case "editor.nextTab", "workspace.switch": tabs.step(1)
+        case "editor.nextTab": tabs.step(1)
+        case "workspace.switch": app.extensions.run("workspace.switch")
         case "editor.previousTab": tabs.step(-1)
         case "editor.goToLine": frontPage?.focusAddress()
         case "view.previousPane": page?.goBack()
@@ -370,7 +382,7 @@ final class BrowserPlace: WindowPlace {
     }
 
     func toggleSide() { all.sideHidden = all.sideHidden == true ? nil : true }
-    func togglePin(_ id: String) { tabs.pin(id, tabs[id]?.pinned != true) }
+    func togglePin(_ id: String) { if tabs[id]?.pinned == true { tabs.unpin(id) } else { tabs.pin(id) } }
 }
 
 extension BrowserTab {

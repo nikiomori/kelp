@@ -14,11 +14,11 @@ extension PlaceSidebar {
 
     /// The folder at a point of the list. A live one takes nothing: it holds what it finds itself.
     private func folder(at point: NSPoint) -> String? {
-        place.tabs.groups.first { group in
-            group.live == nil
-                && [names[group.id], cards[group.id]].contains {
-                    $0?.isHidden == false && $0?.frame.contains(point) == true
-                }
+        let layout = places
+        return place.tabs.groups.first { folder in
+            let inside = place.tabs.leads { $0.group == folder.id }.compactMap { layout.place(of: $0.id) }
+            return folder.live == nil
+                && inside.reduce(layout.place(of: folder.id) ?? .zero, NSUnionRect).contains(point)
         }?.id
     }
 

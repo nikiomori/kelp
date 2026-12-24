@@ -24,6 +24,10 @@ final class BrowserBox: NSView {
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let mods = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        // ⌃Tab is the menu's. The page would take it to go to the next view of the window.
+        if event.keyCode == 48, mods.subtracting(.shift) == .control {
+            return NSApp.mainMenu?.performKeyEquivalent(with: event) == true
+        }
         guard mods.contains(.command), let focus = window?.firstResponder as? NSView, focus.isDescendant(of: self)
         else { return super.performKeyEquivalent(with: event) }
         if mods != .command, command(event) { return true }

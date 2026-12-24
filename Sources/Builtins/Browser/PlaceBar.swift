@@ -27,6 +27,9 @@ final class PlaceBar {
     /// Says that the page is a private one.
     let seal = NSImageView(image: .symbol(PlaceSpaces.privateIcon))
     private let lead = NSView()
+    private weak var row: Bar?
+    /// Set on the one of two pages side by side that isn't in front, as a pane without focus has its tabs.
+    var isDimmed = false { didSet { row?.alphaValue = isDimmed ? Metrics.tabDim : 1 } }
     private lazy var width = lead.widthAnchor.constraint(equalToConstant: 0)
 
     /// Room at its start for the window's own buttons, while the side is hidden and the page is under them.
@@ -48,9 +51,11 @@ final class PlaceBar {
         seal.contentTintColor = .secondaryLabelColor
         seal.toolTip = String(localized: "Private: forgotten when this space closes")
         seal.setAccessibilityLabel(seal.toolTip)
-        return Bar.content(
+        let bar = Bar.content(
             [lead] + leading + [seal, address], [blocked, capture, extensions] + trailing + [get, add, close],
             stretching: address)
+        row = bar
+        return bar
     }
 
     /// The site, which says where the user is, and then the page's own name for itself. An http page keeps its scheme:

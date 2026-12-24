@@ -79,9 +79,9 @@ func aPageGoesToAnotherBrowserThanKelp(usual: String?, goes: String) {
 @Test func aPinnedTabClosesBackToWhereItWasPinned() throws {
     var tabs = PlaceTabs()
     let mail = tabs.open("https://mail.x"), other = tabs.open("https://a.x")
-    tabs.pin(mail, true)
+    tabs.pin(mail)
     tabs.front = mail
-    tabs.pages[0].address = "https://mail.x/inbox/7"
+    tabs.pages[0].address = "https://mail.x/inbox/7"   // pinned, it stands over the other
     tabs.rest(mail)
     #expect(tabs[mail]?.address == "https://mail.x" && tabs[mail]?.pinned == true && tabs.front == other)
     tabs.close(other)
@@ -91,8 +91,9 @@ func aPageGoesToAnotherBrowserThanKelp(usual: String?, goes: String) {
 
 @MainActor @Test func commandWLetsGoOfAPinnedPageAndKeepsItsTab() async throws {
     let (app, main, place) = try browser()
-    let first = try #require(place.tabs.front)
-    place.tabs.pin(first, true)
+    let first = place.tabs.open("about:blank#mail")
+    #expect(try await waitFor(40) { place.live[first] != nil })
+    place.tabs.pin(first)
     place.run("editor.closeTab")
     #expect(try await waitFor { place.live[first] == nil })
     #expect(place.tabs[first]?.pinned == true && place.tabs.front != first)

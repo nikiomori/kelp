@@ -113,19 +113,24 @@ struct PlaceSpaces: Codable, Equatable {
         spaces[index].tabs.front = page
     }
 
-    /// Moves a tab to the end of another space. The user stays where they are.
+    /// Moves a tab, with the one beside it, to the end of another space: a kept one is pinned there. The user stays
+    /// where they are.
     mutating func send(_ page: String, to id: String) {
         guard let from = space(of: page), let to = spaces.firstIndex(where: { $0.id == id }), from != to,
-            spaces[from].isPrivate == spaces[to].isPrivate,   // its page has the cookies of where it is
-            var moved = spaces[from].tabs[page]
+            spaces[from].isPrivate == spaces[to].isPrivate   // its page has the cookies of where it is
         else { return }
+        let unit = spaces[from].tabs.unit(page), split = spaces[from].tabs.split(page)
+        var moved = spaces[from].tabs.pages.filter { unit.contains($0.id) }
         let closed = spaces[from].tabs.closed
-        spaces[from].tabs.close(page)
-        spaces[from].tabs.closed = closed   // it went, it isn't closed
-        (moved.group, moved.opener, moved.project) = (nil, nil, nil)
-        if !moved.pinned { moved.pinnedAt = nil }
-        let pins = spaces[to].tabs.pages.filter(\.pinned).count
-        spaces[to].tabs.pages.insert(moved, at: moved.pinned ? pins : spaces[to].tabs.pages.count)
+        for page in moved { spaces[from].tabs.close(page.id) }
+        spaces[from].tabs.closed = closed   // they went, they aren't closed
+        for index in moved.indices {
+            if moved[index].project != nil { moved[index].pinnedAt = nil }
+            (moved[index].group, moved[index].opener, moved[index].project) = (nil, nil, nil)
+        }
+        spaces[to].tabs.pages += moved
+        if let split { spaces[to].tabs.splits = (spaces[to].tabs.splits ?? []) + [split] }
+        spaces[to].tabs.tidy()
         if spaces[to].tabs.front == nil { spaces[to].tabs.front = page }
     }
 }
