@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import DesignKit
 import Network
 import PDFKit
 import TestSupport
@@ -265,6 +266,21 @@ extension OneAtATime {
             #expect(try await waitFor { try await rig.js("document.querySelectorAll('dialog:modal').length") == "1" })
         }
 
+        /// A longer word is looked for from where the shorter one was found, not after it.
+        @Test(.timeLimit(minutes: 1)) func aLongerWordStaysWhereItWasFound() async throws {
+            let rig = try await ReadRig(article)
+            defer { rig.end() }
+            await rig.reader.open()
+            rig.tab.finding.perform(.showFindPanel)
+            let card = try #require(rig.tab.view.allSubviews(of: FindCard.self).first)
+            for typed in ["har", "harb", "harbo", "harbour"] {
+                card.field.stringValue = typed
+                card.onSearch?(typed)
+                #expect(try await waitFor { card.total > 1 })
+                #expect(card.selected == 0, "\(typed)")
+                card.total = -1
+            }
+        }
         /// Find and a PDF have the article, and nothing of the page under it.
         @Test(.timeLimit(minutes: 1)) func theArticleAloneIsFoundAndSaved() async throws {
             let rig = try await ReadRig(article)
