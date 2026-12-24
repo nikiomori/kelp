@@ -38,7 +38,7 @@ extension Session {
         return st == .waiting || st == .error || (st == .done && unread) ? st : nil
     }
     /// Whether the agent is at work now, which its name's light says. One that has answered while its tests run isn't:
-    /// its name stands still in blue.
+    /// its name is blue, with a glint for the tests.
     var worksNow: Bool { shownStatus == .working && !answeredAtWork }
     /// Whether the agent's turn was cut short when Kelp went down (`interruptedAt`), and it waits to go on.
     package var interrupted: Bool { status == .paused && interruptedAt != nil }
