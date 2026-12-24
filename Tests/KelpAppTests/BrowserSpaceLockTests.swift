@@ -42,7 +42,7 @@ extension OneAtATime {
     @MainActor @Suite(.serialized) struct BrowserSpaceLock {
         /// Home shows and Work locks, each with a page. `yes` is what the Mac's owner answers.
         @MainActor final class Rig {
-            let ask: AskRig, home: String, work: String, page: String
+            let ask: AskRig, home: String, work: String, page: String, bank: String   // the page of `bank` isn't loaded
             var yes = false, asked: [String] = []
             var place: BrowserPlace { ask.place }
             init() throws {
@@ -52,8 +52,7 @@ extension OneAtATime {
                 place.all.add("Work")
                 work = place.all.current
                 page = try #require(place.tabs.front)
-                place.all.spaces[1].tabs.pages[0].address = "https://bank.example/account"
-                place.all.spaces[1].tabs.pages[0].title = "Account"
+                bank = place.tabs.open("https://bank.example/account", inFront: false)
                 ask.app.part { PasswordBook() }.unlock = { [unowned self] in
                     asked.append($0)
                     return yes
@@ -68,9 +67,10 @@ extension OneAtATime {
             defer { rig.end() }
             #expect(place.isShut(rig.work) && place.all.current == rig.home)
             #expect(try await waitFor { place.side.spaces.buttons[1].toolTip == "Work, locked" })
-            #expect(!place.commandRows("bank").contains { if case .tab = $0 { true } else { false } })
-            #expect(
-                !place.commandRows("").contains { if case .tab(let page) = $0 { page.id == rig.page } else { false } })
+            func finds(_ typed: String) -> Bool {
+                place.commandRows(typed).contains { if case .tab(let page) = $0 { page.id == rig.bank } else { false } }
+            }
+            #expect(!finds("bank") && !finds(""))
             #expect(!place.recent.contains { $0.id == rig.page })
             #expect(place.side.menu(ofSpace: rig.work)?.items.map(\.title) == ["Unlock…"])
             if #available(macOS 15.4, *) {
@@ -92,12 +92,14 @@ extension OneAtATime {
                 #expect(place.all.current == rig.home && place.isShut(rig.work))
             }
             #expect(rig.asked.allSatisfy { $0 == "show the space “Work”" })
-            #expect(try #require(place.all.space(rig.work)).tabs.pages.count == 2)   // what was opened there waits
+            #expect(try #require(place.all.space(rig.work)).tabs.pages.count == 3)   // what was opened there waits
             rig.yes = true
             place.all.show(rig.page)
             #expect(try await waitFor { place.all.current == rig.work })
             #expect(place.tabs.front == rig.page && !place.isShut(rig.work))
             #expect(try await waitFor { place.side.spaces.buttons[1].toolTip == "Work" })
+            place.all.current = rig.home
+            #expect(finds("bank"))   // open, it's found from the other spaces too
         }
 
         /// It shuts with the Mac, and by its menu. A page of it in a small window is a tab there again.

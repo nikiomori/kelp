@@ -27,6 +27,9 @@ extension OneAtATime {
         #expect(place.lookIn.page(id) == nil)   // it is on screen
         let other = place.tabs.open("about:blank#other")
         #expect(place.lookIn.page(other) == nil && place.lookIn.page(id) === page)
+        place.tabs.pages[try #require(place.tabs.index(id))].tile = false   // a loose one is read by going to it
+        #expect(place.lookIn.page(id) == nil && place.live[id] === page)
+        place.tabs.pages[try #require(place.tabs.index(id))].tile = true
 
         place.side.update()
         let row = try #require(place.side.tabs[id])
