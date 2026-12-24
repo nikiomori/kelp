@@ -216,10 +216,14 @@ extension EditorTextView {
         guard let scroll = enclosingScrollView, let lm = layoutManager, let tc = textContainer else { return }
         lm.ensureLayout(for: tc)
         sizeToFit()
-        guard place.y != 0 || place.location != 0 else { return scroll.contentView.scroll(to: .zero) }
-        let most = max(0, frame.height - scroll.contentView.bounds.height)
-        let y = min(max(0, caretRect(at: min(place.location, length)).minY - place.y), most)
-        scroll.contentView.scroll(to: NSPoint(x: 0, y: y))
-        scroll.reflectScrolledClipView(scroll.contentView)
+        scroll.tile()
+        let clip = scroll.contentView, left = -clip.contentInsets.left   // beside the line numbers, not under them
+        var y: CGFloat = 0
+        if place.y != 0 || place.location != 0 {
+            let most = max(0, frame.height - clip.bounds.height)
+            y = min(max(0, caretRect(at: min(place.location, length)).minY - place.y), most)
+        }
+        clip.scroll(to: NSPoint(x: left, y: y))
+        scroll.reflectScrolledClipView(clip)
     }
 }

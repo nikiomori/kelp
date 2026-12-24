@@ -338,6 +338,19 @@ extension PageEditingTests {
         }
     }
 
+    /// Turned to Markdown, the text starts beside the line numbers, not under them.
+    @Test func theTurnedTextStartsBesideItsNumbers() throws {
+        for (text, caret) in [("One\n\nTwo", 0), ("One\n\nTwo", 6), (String(repeating: "Words\n\n", count: 200), 900)] {
+            let editor = page(text), scroll = editor.scroll
+            editor.textView.setSelectedRange(NSRange(location: caret, length: 0))
+            editor.showsPage = false
+            let ruler = try #require(scroll.verticalRulerView)
+            #expect(editor.textView.convert(NSPoint.zero, to: scroll).x >= ruler.convert(ruler.bounds, to: scroll).maxX)
+            editor.showsPage = true
+            #expect(editor.textView.convert(NSPoint.zero, to: scroll).x == 0)
+        }
+    }
+
     /// A selection stays as the page turns, and a search that finds an address shows the card it's on.
     @Test func whatIsSelectedStays() {
         let editor = page("A [word](https://a.b/c) more")
