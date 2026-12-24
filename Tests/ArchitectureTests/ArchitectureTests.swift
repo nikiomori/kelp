@@ -651,7 +651,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             1, "the passwords exported to a file the user picked in a save panel: the daemon never sees one"
         ),
         "Builtins/Files/Preview.swift": (1, "an image's bytes, shown"),
-        "Builtins/Files/MarkdownTab+Page.swift": (
+        "Builtins/Files/PageTools+Page.swift": (
             1, "a pasted picture saved in the temporary folder, for the daemon to copy beside the file"
         ),
         "Builtins/Git/DiffViewController+Pictures.swift": (1, "a changed image's bytes, from the path kelpd gave"),

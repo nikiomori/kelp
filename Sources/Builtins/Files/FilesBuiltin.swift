@@ -15,6 +15,13 @@ extension Builtins {
         return tab
     }
 
+    /// The tools for the Markdown being written: the focused tab's, or those of the field that has the keys on another
+    /// built-in's page. Beeps when there's neither.
+    static func writing(_ app: AppModel) -> PageTools? {
+        if let field = CodeEditor.focused, field.isField { return PageTools(editor: field, url: field.url, app: app) }
+        return markdown(app)?.tools
+    }
+
     /// Returns the file in the focused tab, or beeps and returns nil when the tab holds something else.
     static func fileTab(_ app: AppModel) -> FileTab? {
         let tab = app.workbench.focusedContent as? FileTab
@@ -93,18 +100,18 @@ extension Builtins {
                     disk.measure(repoId, app: app, again: true)
                 },
                 // Markdown's commands, with GitHub's keys. They are enabled only in a Markdown file's editor.
-                cmd("markdown.bold", "Bold", "cmd+b") { markdown(app)?.bold() },
-                cmd("markdown.italic", "Italic", "cmd+i") { markdown(app)?.italic() },
-                cmd("markdown.code", "Code") { markdown(app)?.code() },
-                cmd("markdown.link", "Link…", "cmd+k") { markdown(app)?.link() },
-                cmd("markdown.bullets", "Bulleted List") { markdown(app)?.bullets() },
-                cmd("markdown.numbered", "Numbered List") { markdown(app)?.numbered() },
-                cmd("markdown.tasks", "Task List") { markdown(app)?.tasks() },
-                cmd("markdown.table", "Table") { markdown(app)?.table() },
-                cmd("markdown.text", "Text") { markdown(app)?.heading(0) },
-                cmd("markdown.heading1", "Heading 1") { markdown(app)?.heading(1) },
-                cmd("markdown.heading2", "Heading 2") { markdown(app)?.heading(2) },
-                cmd("markdown.heading3", "Heading 3") { markdown(app)?.heading(3) },
+                cmd("markdown.bold", "Bold", "cmd+b") { writing(app)?.bold() },
+                cmd("markdown.italic", "Italic", "cmd+i") { writing(app)?.italic() },
+                cmd("markdown.code", "Code") { writing(app)?.code() },
+                cmd("markdown.link", "Link…", "cmd+k") { writing(app)?.link() },
+                cmd("markdown.bullets", "Bulleted List") { writing(app)?.bullets() },
+                cmd("markdown.numbered", "Numbered List") { writing(app)?.numbered() },
+                cmd("markdown.tasks", "Task List") { writing(app)?.tasks() },
+                cmd("markdown.table", "Table") { writing(app)?.table() },
+                cmd("markdown.text", "Text") { writing(app)?.heading(0) },
+                cmd("markdown.heading1", "Heading 1") { writing(app)?.heading(1) },
+                cmd("markdown.heading2", "Heading 2") { writing(app)?.heading(2) },
+                cmd("markdown.heading3", "Heading 3") { writing(app)?.heading(3) },
                 cmd("editor.save", "Save", "cmd+s") {
                     guard let tab = app.workbench.focusedContent as? SavableTab else {
                         // ⌘S is Show Sidebar too: where nothing saves, the key goes on to it.

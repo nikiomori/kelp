@@ -7,9 +7,10 @@ extension MarkdownHTML {
     /// A page of the things an editor's page draws whole (`PageMap.Object`), one under another, each in a box of its
     /// own (`section`, `width` wide) and as wide as it wants to be: the editor takes a picture of each. `definitions`
     /// are the document's link definitions, which any of them can use, and `link` the colour links have on the page
-    /// around them.
+    /// around them, whose `text` has this size and line height.
     public static func objects(
-        _ objects: [(source: String, width: Double)], definitions: String, baseURL: URL?, look: ObjectLook
+        _ objects: [(source: String, width: Double)], definitions: String, baseURL: URL?, look: ObjectLook,
+        text: (size: Double, line: Double) = (16, 28)
     ) -> (html: String, scripts: [String]) {
         let body = objects.map { object in
             "<section style=\"width:\(object.width)px\">\(render(object.source + "\n\n" + definitions))</section>"
@@ -18,8 +19,8 @@ extension MarkdownHTML {
             <style>
             :root,:root.dark{--link:\(esc(look.link))}
             body{background:none;min-height:0}
-            .markdown-body{max-width:none;margin:0;padding:0}
-            section{display:flow-root;margin:0 0 32px;line-height:1.75}
+            .markdown-body{max-width:none;margin:0;padding:0;font-size:\(text.size)px}
+            section{display:flow-root;margin:0 0 32px;line-height:\(text.line / text.size)}
             section>*{margin-top:0!important;margin-bottom:0!important}
             section>*+*{margin-top:14px!important}
             section>table{max-width:none;overflow:visible}

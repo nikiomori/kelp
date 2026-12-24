@@ -157,7 +157,7 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
     required init?(coder: NSCoder) { fatalError() }
 
     override func loadView() {
-        if writesOnPage { setUpPage() }
+        if writesOnPage { tools.setUpPage() }
         mode.selectedSegment = segment(startInPreview ? 2 : defaultSegment)
         mode.target = self
         mode.action = #selector(modeChanged)
@@ -180,7 +180,7 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
         // not two. Any other file has the modes in the status bar.
         let isMotion = artifactBar != nil && page == .motion
         view = isMotion ? MotionSplit(stage: split, studio: motionStudio.view) : stacked(split)
-        view.addSubview(selectionBar)   // over the text, placed by frame
+        view.addSubview(tools.bar)   // over the text, placed by frame
         let before = editor.onSelection   // the breadcrumbs and the conflict bar follow the selection too
         editor.onSelection = { [weak self] in
             before?()
@@ -205,34 +205,23 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
         bar.editing = modeSegment != 2
         if artifactBar == nil { bar.show(modes: mode) }
     }
-    private lazy var selectionBar = MarkdownSelectionBar(
-        target: self,
-        items: [
-            ("bold", keyed(String(localized: "Bold"), "markdown.bold"), #selector(bold)),
-            ("italic", keyed(String(localized: "Italic"), "markdown.italic"), #selector(italic)),
-            (
-                "chevron.left.forwardslash.chevron.right", keyed(String(localized: "Code"), "markdown.code"),
-                #selector(code)
-            ),
-            ("link", keyed(String(localized: "Link"), "markdown.link"), #selector(link))
-        ]
-    ) { [weak self] in self?.editor.turn(into: $0) }
-    /// A formatting button's tooltip, with its command's key as it stands.
-    private func keyed(_ title: String, _ id: String) -> String { app.extensions.hint(title, id) }
-
-    /// Whether a mouse button is held. A test sets its own: the real one is held whenever someone at the Mac clicks.
-    var mouseDown: () -> Bool = { NSEvent.pressedMouseButtons != 0 }
-
-    /// Shows the selection bar over the selection once it's made (not while the mouse is still dragging), and hides it
-    /// when there's no selection.
-    private func placeSelectionBar() {
-        guard !mouseDown(), page != .html, page != .canvas, !editor.view.isHidden,
-            let selection = editor.selectionRect
-        else {
-            if !selectionBar.isHidden { selectionBar.crossfade() }   // it fades away as it came
-            return selectionBar.isHidden = true
+    private(set) lazy var tools: PageTools = {
+        let tools = PageTools(editor: editor, url: url, app: app)
+        tools.keep = { [weak self] in
+            await self?.copyBeside($0, failed: String(localized: "Couldn’t copy the picture."))
         }
-        selectionBar.show(over: view.convert(selection, from: editor.view), in: view, shape: editor.shape)
+        return tools
+    }()
+    private func placeSelectionBar() {
+        tools.placeBar(in: view, wanted: page != .html && page != .canvas && !editor.view.isHidden)
+    }
+    /// Whether the file is written on its page: Page and Markdown, not Edit, Split and Preview. Agents' pages and
+    /// Kelp's help are read.
+    /// Limit: a file longer than `CodeEditor.pageLimit` when it opens keeps the three, as a page that long is slow to
+    /// type on.
+    var canWriteOnPage: Bool {
+        page == .markdown && !ArtifactBar.isPage(url.path) && !startInPreview && editor.isMarkdown
+            && editor.text.utf16.count <= CodeEditor.pageLimit
     }
 
     /// Shows the preview and sends keys to it, so a canvas being presented steps with ← →.
@@ -246,7 +235,7 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
     func runJS(_ js: String) { web.evaluateJavaScript(js, in: nil, in: Self.world, completionHandler: nil) }
 
     @objc private func scrolled() {
-        if !selectionBar.isHidden { placeSelectionBar() }
+        if !tools.bar.isHidden { placeSelectionBar() }
         guard currentMode == "split", !web.isHidden, Date() > followingPreview else { return }
         runJS("kelpToLine(\(editor.topLine))")
     }

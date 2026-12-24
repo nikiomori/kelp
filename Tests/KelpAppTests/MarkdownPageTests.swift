@@ -15,7 +15,7 @@ extension OneAtATime {
     private func open(_ text: String, _ url: URL, _ app: AppModel = AppModel()) -> MarkdownTab {
         _ = NSApplication.shared
         let tab = MarkdownTab(editor: CodeEditor(text: text, url: url), url: url, app: app)
-        tab.mouseDown = { false }   // the Mac's own may be held
+        tab.tools.mouseDown = { false }   // the Mac's own may be held
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 700), styleMask: [.titled], backing: .buffered,
             defer: true)
@@ -86,11 +86,12 @@ extension OneAtATime {
         #expect(editor.text == "## One\n\nTwo\n")
         #expect(shapes.title == "Heading 2")
         let wide = bar.frame.width
-        tab.heading(2)   // again: back to text
+        tab.tools.heading(2)   // again: back to text
         #expect(editor.text == "One\n\nTwo\n")
         for (command, text) in [
-            (tab.bullets, "- One\n\nTwo\n"), (tab.numbered, "1. One\n\nTwo\n"), (tab.tasks, "- [ ] One\n\nTwo\n"),
-            (tab.tasks, "One\n\nTwo\n")
+            (tab.tools.bullets, "- One\n\nTwo\n"), (tab.tools.numbered, "1. One\n\nTwo\n"),
+            (tab.tools.tasks, "- [ ] One\n\nTwo\n"),
+            (tab.tools.tasks, "One\n\nTwo\n")
         ] {
             command()
             #expect(editor.text == text)
@@ -98,7 +99,7 @@ extension OneAtATime {
         tab.cycleMode()
         editor.textView.setSelectedRange(NSRange(location: 0, length: 3))
         #expect(!bar.isHidden && shapes.isHidden && bar.frame.width < wide)
-        tab.bullets()
+        tab.tools.bullets()
         #expect(editor.text == "- One\n\nTwo\n")
     }
 
@@ -106,7 +107,7 @@ extension OneAtATime {
     @Test func theTableCommandPutsOneUnderTheBlock() {
         let tab = open("One\n\nTwo\n", URL(fileURLWithPath: "/tmp/table.md"))
         tab.editor.textView.setSelectedRange(NSRange(location: 1, length: 0))
-        tab.table()
+        tab.tools.table()
         #expect(tab.editor.text.hasPrefix("One\n\n|     |") && tab.editor.text.hasSuffix("|\n\nTwo\n"))
         #expect(tab.editor.selectedRange == NSRange(location: 7, length: 0))
     }
@@ -145,7 +146,7 @@ extension OneAtATime {
             ("shots/a b (1).png", "shots/a%20b%20%281%29.png", "a b (1)"),
             ("снимок [2].png", "%D1%81%D0%BD%D0%B8%D0%BC%D0%BE%D0%BA%20%5B2%5D.png", "снимок 2")
         ] {
-            let written = MarkdownTab.written(path)
+            let written = PageTools.written(path)
             #expect(written.address == address && written.name == name)
         }
     }

@@ -14,6 +14,22 @@ extension CodeEditor {
     /// in.
     public func editLink() { textView.linkOnPage() }
 
+    /// How the page's words look, for what the app draws among them.
+    public struct PageText: Sendable {
+        public let size: Double, line: Double, color: NSColor
+    }
+    public var pageText: PageText {
+        let look = textView.page.look
+        var color = look.text
+        // The label colour is see-through: over the page it's this.
+        textView.effectiveAppearance.performAsCurrentDrawingAppearance {
+            if let own = look.text.usingColorSpace(.sRGB), let page = look.background.usingColorSpace(.sRGB) {
+                color = page.blended(withFraction: own.alphaComponent, of: own.withAlphaComponent(1)) ?? own
+            }
+        }
+        return PageText(size: look.sizes.text, line: look.sizes.line, color: color)
+    }
+
     /// The colour of a page's links, for what the app draws on it.
     public static var pageLink: NSColor {
         var color = NSColor.linkColor

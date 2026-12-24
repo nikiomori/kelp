@@ -14,7 +14,7 @@ extension OneAtATime {
         let editor = CodeEditor(text: "# Plan\n\nWrite the spec.\n", url: url)
         let tab = MarkdownTab(editor: editor, url: url, app: AppModel())
         var held = true
-        tab.mouseDown = { held }
+        tab.tools.mouseDown = { held }
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 700, height: 400), styleMask: [.titled], backing: .buffered,
             defer: true)
@@ -38,7 +38,7 @@ extension OneAtATime {
         #expect(!bar.isHidden)
         let shown = try #require(editor.selectionRect)
         #expect(bar.frame.minY >= tab.view.convert(shown, from: editor.view).maxY)
-        tab.bold()
+        tab.tools.bold()
         #expect(editor.text == "# Plan\n\nWrite **the** spec.\n")
     }
 }
