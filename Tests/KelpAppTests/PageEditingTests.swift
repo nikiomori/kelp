@@ -51,7 +51,7 @@ struct PageEditingTests {
         }
     }
 
-    private func marked(_ editor: CodeEditor) -> String {
+    func marked(_ editor: CodeEditor) -> String {
         let at = editor.selectedRange
         let text = (editor.text as NSString).replacingCharacters(
             in: NSRange(location: NSMaxRange(at), length: 0), with: "‸")
@@ -110,7 +110,7 @@ struct PageEditingTests {
 
 /// The mouse, the clipboard and the page around the keys.
 extension PageEditingTests {
-    private func board(_ text: String) -> NSPasteboard {
+    func board(_ text: String) -> NSPasteboard {
         let board = NSPasteboard(name: NSPasteboard.Name("kelp.test.page.\(UUID().uuidString)"))
         board.clearContents()
         board.setString(text, forType: .string)

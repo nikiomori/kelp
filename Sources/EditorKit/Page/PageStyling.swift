@@ -108,7 +108,11 @@ extension EditorTextView {
 
     /// The rows as the text is after an edit, before the app hears of it.
     public override func didChangeText() {
-        if page.isOn { stylePage() }
+        if page.isOn {
+            stylePage()
+            handle?.hide()
+            slash.refresh()
+        }
         super.didChangeText()
     }
 
@@ -116,6 +120,8 @@ extension EditorTextView {
     func newPage() {
         page.read(string)
         stylePage()
+        handle?.hide()
+        slash.close()
     }
 
     /// Dragging selected words would leave their marks behind.
@@ -173,6 +179,8 @@ extension CodeEditor {
             tv.textContainerInset = Self.inset
             tv.minSize = .zero
             tv.linkCard?.close()
+            tv.handle?.hide()
+            tv.slash.close()
         }
         page.isOn = on
         page.styled = nil

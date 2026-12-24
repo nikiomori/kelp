@@ -209,7 +209,7 @@ extension PageWriter {
         while case .code(_, false) = map.rows[row].kind, row + 1 < map.rows.count { row += 1 }
         return row
     }
-    private func blockClose(_ index: Int) -> Int {
+    func blockClose(_ index: Int) -> Int {
         let row = map.rows[index], end = NSMaxRange(row.text)
         guard case .code = row.kind, end < NSMaxRange(row.range) else { return lineEnd(end) }
         let close = lineEnd(min(end + 1, text.length))

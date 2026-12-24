@@ -20,9 +20,11 @@ public final class EditorTextView: NSTextView {
     var anchors: [Int] = []
     /// What's folded away (Folding).
     nonisolated let folds = Folds()
-    /// Markdown shown as a page (Page/), and the card under a link there.
+    /// Markdown shown as a page (Page/): a link's card, a block's ⋮⋮, the "/" list, where something dragged lands.
     nonisolated let page = PageLayout()
-    var linkCard: LinkCard?
+    var linkCard: LinkCard?, handle: PageHandle?
+    private(set) lazy var slash = PageSlash(self)
+    var landing: PageLanding? { didSet { needsDisplay = true } }
     /// Room for a suggestion's further lines (SuggestionGhost).
     nonisolated let ghostRoom = GhostRoom()
     /// The folded block whose ⋯ is under the pointer. It brightens (`foldPlate` fades in over it), and the pointer is
@@ -186,6 +188,7 @@ public final class EditorTextView: NSTextView {
             if replacementRange.location != NSNotFound || !typeOnPage(text) {
                 super.insertText(string, replacementRange: replacementRange)
             }
+            if text == "/" { slash.typed() }
             return
         }
         guard cursors.count > 1, replacementRange.location == NSNotFound, !hasMarkedText() else {
@@ -286,6 +289,7 @@ public final class EditorTextView: NSTextView {
         ] {
             menu.addItem(withTitle: title, action: action, keyEquivalent: "")   // the Edit menu shows the keys
         }
+        if page.isOn { addBlockItems(to: menu, at: convert(event.locationInWindow, from: nil)) }
         if let contextMenu {
             menu.addItem(.separator())
             contextMenu(menu)

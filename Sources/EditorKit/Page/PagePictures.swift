@@ -53,6 +53,12 @@ extension CodeEditor {
         set { pageUse.open = newValue }
     }
 
+    /// Saves a picture for the page: its address there and its name, or nil when nothing was saved.
+    public var savePicture: ((PageImage) async -> (address: String, name: String)?)? {
+        get { pageUse.save }
+        set { pageUse.save = newValue }
+    }
+
     /// Gives each drawn row its picture's height, and asks for the pictures there aren't yet.
     func placePictures() {
         let page = textView.page, text = textView.string as NSString
@@ -143,10 +149,11 @@ extension CodeEditor {
     }
 }
 
-/// What the app gives a page (`CodeEditor.drawObjects`, `onLink`).
+/// What the app gives a page (`CodeEditor.drawObjects`, `onLink`, `savePicture`).
 struct PageUse {
     var draw: (([PageObject]) async -> [PageObject: PagePicture])?
     var open: ((String) -> Void)?
+    var save: ((PageImage) async -> (address: String, name: String)?)?
     /// Until the page has shown once with what it draws.
     var waits = true
 }

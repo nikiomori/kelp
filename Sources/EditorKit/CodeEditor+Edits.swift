@@ -65,8 +65,13 @@ extension CodeEditor {
         textView.replace(blocks, with: blocks.map { _ in "" })
     }
 
-    /// ⌥↓ / ⌥↑ swap the selected lines with the line below or above, and the selections move along.
+    /// ⌥↓ / ⌥↑ swap the selected lines with the line below or above, and the selections move along. On a page, the
+    /// blocks selected go past their neighbour.
     public func moveLines(down: Bool) {
+        if showsPage {
+            if !textView.make(textView.writer.move(textView.selectedRange(), down: down)) { NSSound.beep() }
+            return
+        }
         let tv = textView, string = tv.string as NSString, sels = tv.cursors
         let blocks = Self.lineBlocks(sels, in: string)
         // Each block and its neighbour make one replacement. Blocks are at least a line apart, so the swaps don't meet.
