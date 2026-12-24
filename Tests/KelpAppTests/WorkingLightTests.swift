@@ -141,6 +141,77 @@ extension OneAtATime {
         }
     }
 
+    /// A glint leaves a blue name whole: on a dark ground a pale copy of the words lies over them, shown only in the
+    /// light, and on a light one the light pales the words themselves. Both cross at the working light's pace, and a
+    /// name follows its ground when that changes.
+    @Test func aGlintCrossesANameThatStaysWhole() throws {
+        Motion.pinned = false
+        defer { Motion.pinned = nil }
+        let field = NSTextField(labelWithString: "Test suite and CI speed")
+        field.font = .ui(TextSize.row)
+        field.frame = CGRect(x: 0, y: 0, width: 300, height: 16)
+        field.appearance = NSAppearance(named: .darkAqua)
+        field.shimmer(true, glint: true)
+        for dark in [true, false, true] {
+            field.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            field.refitShimmer()
+            let copy = field.glintCopy
+            #expect((copy != nil) == dark && (field.layer?.mask == nil) == dark)
+            let mask = try #require((copy ?? field).layer?.mask)
+            let lights = try #require(mask.sublayers?.first as? CAGradientLayer)
+            let inks = try #require(lights.colors as? [CGColor]).map(\.alpha)
+            let between = inks[3], middle = inks[0]
+            if let copy {
+                #expect(copy.stringValue == field.stringValue && copy.font == field.font && copy.frame == field.bounds)
+                #expect(mask.backgroundColor?.alpha == 0 && between == 0 && middle == 1)
+                #expect(copy.hitTest(.zero) == nil && !copy.isAccessibilityElement())
+            } else {
+                #expect(between == 1 && middle < 0.5)
+            }
+            let pass = try #require(lights.animation(forKey: "shimmer") as? CABasicAnimation)
+            #expect(try abs(#require(pass.toValue as? CGFloat) / CGFloat(pass.duration) - Motion.lightPace) < 0.001)
+        }
+        let copy = field.glintCopy
+        field.refitShimmer()
+        #expect(field.glintCopy === copy)   // laid out again, it isn't made again
+        field.shimmer(true)
+        #expect(field.glintCopy == nil && field.layer?.mask != nil)
+        field.shimmer(false)
+        #expect(field.glintCopy == nil && field.layer?.mask == nil)
+    }
+
+    /// The glint lies over the words whichever came first: AppKit draws a label's words in a view inside the label,
+    /// made when it first shows.
+    @Test(arguments: [true, false]) func aGlintLiesOverTheWords(shownFirst: Bool) throws {
+        Motion.pinned = false
+        defer { Motion.pinned = nil }
+        let window = NSWindow(
+            contentRect: .init(x: 0, y: 0, width: 300, height: 40), styleMask: [], backing: .buffered, defer: true)
+        window.appearance = NSAppearance(named: .darkAqua)
+        let field = NSTextField(labelWithString: "Test suite and CI speed")
+        window.contentView?.wantsLayer = true
+        window.contentView?.addSubview(field)
+        field.sizeToFit()
+        if shownFirst { window.displayIfNeeded() }
+        field.shimmer(true, glint: true)
+        window.displayIfNeeded()
+        let copy = try #require(field.glintCopy), depth = try #require(copy.layer?.zPosition)
+        #expect(field.subviews.filter { $0 !== copy }.allSatisfy { ($0.layer?.zPosition ?? 0) < depth })
+    }
+
+    /// A blue name stands still under Reduce Motion and while it is renamed.
+    @Test(arguments: [NSAppearance.Name.darkAqua, .aqua], [(true, false), (false, true)])
+    func aGlintStandsAside(_ look: NSAppearance.Name, _ why: (reduced: Bool, renamed: Bool)) {
+        Motion.pinned = why.reduced
+        defer { Motion.pinned = nil }
+        let field = NSTextField(labelWithString: "Test suite and CI speed")
+        field.appearance = NSAppearance(named: look)
+        field.sizeToFit()
+        field.isEditable = why.renamed
+        field.shimmer(true, glint: true)
+        #expect(field.glintCopy == nil && field.layer?.mask == nil)
+    }
+
     /// When the name is cut shorter (a narrower sidebar), the light fits the words that show.
     @Test func theLightFollowsTheNameWhenItIsCutShorter() throws {
         Motion.pinned = false
