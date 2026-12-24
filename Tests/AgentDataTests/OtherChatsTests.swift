@@ -404,6 +404,12 @@ func aFailedDroidTurnSaysWhy(end: String, said: [String]) throws {
             [
                 "model": "qwen4-coder", "contextWindowSize": 262_144,
                 "usageMetadata": ["promptTokenCount": 900, "totalTokenCount": 1000]
+            ]),
+        line(
+            "system", [],
+            [
+                "subtype": "chat_compression",
+                "systemPayload": ["info": ["originalTokenCount": 1000, "newTokenCount": 400]]
             ])
     ]).write(to: url)
     let chat = try readChat(url)
@@ -412,7 +418,7 @@ func aFailedDroidTurnSaysWhy(end: String, said: [String]) throws {
     #expect(run.thought?.text == "Look first." && run.steps?.map(\.tool) == ["Bash", "Edit", "Read"])
     #expect(run.steps?.map(\.failed) == [true, nil, nil])
     #expect(run.files == [.init(path: "/p/a.swift", added: 2, removed: 1)] && chat.setup?.model == "qwen4-coder")
-    #expect(chat.setup?.context == .init(used: 1000, window: 262_144))
+    #expect(chat.setup?.context == .init(used: 400, window: 262_144))   // after /compress
     #expect(StepResult.read("a", picture: nil, in: url)?.text == "no rule")
     #expect(StepResult.read("b", picture: nil, in: url)?.lines == [" one", "-two", "+2", "+three"])
     #expect(StepResult.read("c", picture: nil, in: url)?.text == "let x")

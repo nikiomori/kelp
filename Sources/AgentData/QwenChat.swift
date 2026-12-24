@@ -19,6 +19,9 @@ enum QwenChat {
                 window = entry["contextWindowSize"] as? Int ?? window
                 used = (entry["usageMetadata"] as? [String: Any])?["totalTokenCount"] as? Int ?? used
                 out.append(ChatLines.message(["role": "assistant", "content": parts.compactMap(block)], at: at))
+            case "system" where entry["subtype"] as? String == "chat_compression":
+                let info = (entry["systemPayload"] as? [String: Any])?["info"] as? [String: Any]
+                used = info?["newTokenCount"] as? Int ?? used
             case "tool_result":
                 let result = entry["toolCallResult"] as? [String: Any]
                 for part in parts {
