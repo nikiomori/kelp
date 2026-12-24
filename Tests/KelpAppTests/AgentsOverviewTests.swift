@@ -200,9 +200,9 @@ private let dayChats = [
     #expect(groups().finished.map(\.id).contains("s8"))
 
     guard let dir = ProcessInfo.processInfo.environment["KELP_SHOT"] else { return }
-    for (name, page) in [("now", OverviewView.Page.now), ("today", .today), ("week", .week)] {
+    for (name, page) in [("now", OverviewPlace.Page.now), ("today", .today), ("week", .week)] {
         let view = NSHostingView(
-            rootView: OverviewView(app: app, model: model, page: page).frame(width: 1500, height: 1250))
+            rootView: OverviewView(app: app, model: model, place: OverviewPlace(page)).frame(width: 1500, height: 1250))
         view.frame = NSRect(x: 0, y: 0, width: 1500, height: 1250)
         let window = NSWindow(
             contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
@@ -372,14 +372,15 @@ func theOverviewsHeaderCountsChatsAndProjects(projects: [String], says: String) 
 
 /// A period with no chats says so in the middle of the page, as Artifacts, Tasks and History do, not pinned under the
 /// header.
-@MainActor @Test(arguments: OverviewView.Page.allCases)
-func anEmptyPeriodIsCentredInThePage(page: OverviewView.Page) throws {
+@MainActor @Test(arguments: OverviewPlace.Page.allCases)
+func anEmptyPeriodIsCentredInThePage(page: OverviewPlace.Page) throws {
     let app = AppModel(builtins: [])
     let model = OverviewModel(app: app)
     model.loaded = true
     model.work = .init(parts: [], committed: [:])
     let size = NSSize(width: 800, height: 600)
-    let view = NSHostingView(rootView: OverviewView(app: app, model: model, page: page).frame(width: 800, height: 600))
+    let view = NSHostingView(
+        rootView: OverviewView(app: app, model: model, place: OverviewPlace(page)).frame(width: 800, height: 600))
     view.frame = NSRect(origin: .zero, size: size)
     let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: true)   // never shown
     window.contentView = view

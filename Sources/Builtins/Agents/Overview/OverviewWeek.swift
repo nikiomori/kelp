@@ -107,8 +107,7 @@ private struct CostRows: View {
     @State private var open: Set<String> = []
 
     var body: some View {
-        // One row more than fits is shown rather than folded: the line would take its place.
-        let most = group.rows.count == OverviewWeek.fold + 1 ? group.rows.count : OverviewWeek.fold
+        let most = FoldLine.shown(group.rows.count, most: OverviewWeek.fold)
         let shown = unfolded ? group.rows : Array(group.rows.prefix(most))
         ForEach(shown) { row in
             CostRow(row: row, group: group, app: app, open: open.contains(row.id)) {
@@ -117,21 +116,14 @@ private struct CostRows: View {
                 }
             }
         }
-        if shown.count < group.rows.count {
+        if most < group.rows.count {
             let rest = group.rows.dropFirst(shown.count)
-            Button {
-                unfolded = true
-            } label: {
-                HStack {
-                    Text("\(rest.count) more")
-                    Spacer(minLength: 0)
-                    Text(group.pay.words(rest.reduce(0) { $0 + $1.amount }))
-                }
-                .font(.ui(TextSize.body).monospacedDigit()).foregroundStyle(.secondary)
-                .padding(.leading, CostRow.indent).padding(.trailing, Metrics.inset)
-                .frame(minHeight: CostRow.height).contentShape(Rectangle())
+            FoldLine(
+                rest: rest.count, amount: rest.isEmpty ? "" : group.pay.words(rest.reduce(0) { $0 + $1.amount }),
+                font: TextSize.body, indent: CostRow.indent, height: CostRow.height
+            ) {
+                unfolded.toggle()
             }
-            .buttonStyle(PointerButtonStyle(flush: true))
         }
     }
 }

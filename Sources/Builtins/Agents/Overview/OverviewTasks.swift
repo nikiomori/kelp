@@ -166,7 +166,8 @@ struct OverviewCosts {
         tasks.flatMap(\.chats).filter { $0.session == session && $0.pay == .api }.reduce(0) { $0 + $1.all }
     }
 
-    /// Today in one project: what got done, what waits for the user or lies uncommitted, and what it spent.
+    /// Today in one project: what got done, the latest first, what waits for the user or lies uncommitted, and what it
+    /// spent.
     struct Project: Identifiable {
         var name: String, repo: String?, done: [OverviewTask], open: [OverviewTask], spent: OverviewSpent
         var id: String { repo ?? name }
@@ -183,7 +184,7 @@ struct OverviewCosts {
             guard !done.isEmpty || !open.isEmpty || spent.words != nil else { return nil }
             return Project(
                 name: tasks[0].project, repo: tasks[0].repo,
-                done: done.sorted { ($0.doneAt ?? since) < ($1.doneAt ?? since) },
+                done: done.sorted { ($0.doneAt ?? since) > ($1.doneAt ?? since) },
                 open: open.sorted { ($0.state == .ready ? 0 : 1, $0.title) < ($1.state == .ready ? 0 : 1, $1.title) },
                 spent: spent)
         }

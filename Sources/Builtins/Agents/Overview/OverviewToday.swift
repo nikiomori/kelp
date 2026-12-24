@@ -7,6 +7,7 @@ import SwiftUI
 /// Today by project: what got done, what waits to be merged or committed, and what each piece of it has cost so far,
 /// earlier days too; then how the week goes for each agent. A click on a line opens its pull request or its chat.
 struct OverviewToday: View {
+    static let fold = 5   // the finished tasks of a project shown before the rest fold
     let costs: OverviewCosts, model: OverviewModel
     private var app: AppModel { model.app }
 
@@ -19,51 +20,8 @@ struct OverviewToday: View {
     }
 
     var body: some View {
-        ForEach(costs.projects(since: model.today)) { project in
-            VStack(alignment: .leading, spacing: Metrics.gap) {
-                heading(project)
-                if !project.done.isEmpty || !project.open.isEmpty {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(project.done) { TodayLine(task: $0, model: model) }
-                        if !project.done.isEmpty, !project.open.isEmpty {
-                            Divider().padding(.leading, TodayLine.indent).padding(.vertical, Metrics.gapTight)
-                        }
-                        ForEach(project.open) { TodayLine(task: $0, model: model) }
-                    }
-                    .padding(.vertical, Metrics.gapTight)
-                    .groupCard()
-                    .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
-                }
-            }
-        }
+        ForEach(costs.projects(since: model.today)) { TodayProject(project: $0, model: model) }
         week
-    }
-
-    private func heading(_ project: OverviewCosts.Project) -> some View {
-        HStack(spacing: Metrics.gap) {
-            if let path = app.repo(project.repo)?.path {
-                ProjectLogo(path: path, app: app).frame(width: Metrics.tileRow, height: Metrics.tileRow)
-                    .accessibilityHidden(true)
-            }
-            Text(project.name).font(.ui(TextSize.body, weight: .semibold))
-            Text(
-                project.done.isEmpty
-                    ? String(localized: "nothing done yet") : String(localized: "\(project.done.count) done")
-            )
-            .foregroundStyle(.secondary)
-            Spacer(minLength: Metrics.gapWide)
-            Text(spent(project.spent)).font(.ui(TextSize.caption).monospacedDigit()).foregroundStyle(.secondary)
-        }
-        .font(.ui(TextSize.body)).lineLimit(1)
-    }
-
-    /// "$9.80 today", "13 % of your Codex week", or both.
-    private func spent(_ spent: OverviewSpent) -> String {
-        let plans = spent.shares.filter { $0.value > 0 }.sorted { $0.key < $1.key }.map { agent, share in
-            String(localized: "\(OverviewSpent.percent(share)) of your \(app.catalog.name(agent)) week")
-        }
-        let dollars = spent.dollars > 0 ? [String(localized: "\(OverviewSpent.money(spent.dollars)) today")] : []
-        return (dollars + plans).joined(separator: " · ")
     }
 
     /// The week so far, a row for each agent whose cost is known.
@@ -99,6 +57,67 @@ struct OverviewToday: View {
             case .unknown: []
             }
         }
+    }
+}
+
+/// A project's day: what waits there first, then the last of what got done, the rest behind a line.
+private struct TodayProject: View {
+    let project: OverviewCosts.Project, model: OverviewModel
+    private var app: AppModel { model.app }
+    @State private var unfolded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.gap) {
+            heading
+            if !project.done.isEmpty || !project.open.isEmpty {
+                let count = project.done.count, most = FoldLine.shown(count, most: OverviewToday.fold)
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(project.open) { TodayLine(task: $0, model: model) }
+                    if !project.done.isEmpty, !project.open.isEmpty {
+                        Divider().padding(.leading, TodayLine.indent).padding(.vertical, Metrics.gapTight)
+                    }
+                    ForEach(unfolded ? project.done : Array(project.done.prefix(most))) {
+                        TodayLine(task: $0, model: model)
+                    }
+                    if most < count {
+                        FoldLine(rest: unfolded ? 0 : count - most, indent: TodayLine.indent, height: TodayLine.height)
+                        {
+                            unfolded.toggle()
+                        }
+                    }
+                }
+                .padding(.vertical, Metrics.gapTight)
+                .groupCard()
+                .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
+            }
+        }
+    }
+
+    private var heading: some View {
+        HStack(spacing: Metrics.gap) {
+            if let path = app.repo(project.repo)?.path {
+                ProjectLogo(path: path, app: app).frame(width: Metrics.tileRow, height: Metrics.tileRow)
+                    .accessibilityHidden(true)
+            }
+            Text(project.name).font(.ui(TextSize.body, weight: .semibold))
+            Text(
+                project.done.isEmpty
+                    ? String(localized: "nothing done yet") : String(localized: "\(project.done.count) done")
+            )
+            .foregroundStyle(.secondary)
+            Spacer(minLength: Metrics.gapWide)
+            Text(spent(project.spent)).font(.ui(TextSize.caption).monospacedDigit()).foregroundStyle(.secondary)
+        }
+        .font(.ui(TextSize.body)).lineLimit(1)
+    }
+
+    /// "$9.80 today", "13 % of your Codex week", or both.
+    private func spent(_ spent: OverviewSpent) -> String {
+        let plans = spent.shares.filter { $0.value > 0 }.sorted { $0.key < $1.key }.map { agent, share in
+            String(localized: "\(OverviewSpent.percent(share)) of your \(app.catalog.name(agent)) week")
+        }
+        let dollars = spent.dollars > 0 ? [String(localized: "\(OverviewSpent.money(spent.dollars)) today")] : []
+        return (dollars + plans).joined(separator: " · ")
     }
 }
 
@@ -157,6 +176,7 @@ private struct ProjectLogo: NSViewRepresentable {
 /// One piece of work of the day.
 private struct TodayLine: View {
     static var indent: CGFloat { Metrics.inset + TextSize.of(Metrics.mark) + Metrics.gapWide }
+    static var height: CGFloat { TextSize.of(Metrics.sheetInset + 8) }
     private static let amount: CGFloat = 56   // the column of what each cost
     let task: OverviewTask, model: OverviewModel
 
@@ -190,7 +210,7 @@ private struct TodayLine: View {
             if task.state == .ready { merge }
             cost
         }
-        .lineLimit(1).padding(.horizontal, Metrics.inset).frame(minHeight: TextSize.of(Metrics.sheetInset + 8))
+        .lineLimit(1).padding(.horizontal, Metrics.inset).frame(minHeight: Self.height)
     }
 
     private var cost: some View {
