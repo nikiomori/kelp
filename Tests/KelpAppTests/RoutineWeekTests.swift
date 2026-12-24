@@ -87,3 +87,17 @@ private func berlin() throws -> (Calendar, (String) throws -> Date) {
     #expect(try cell([.done, .quiet, .done, .failed]) == ["3", "1 quiet", "+2"])
     #expect(try cell([.done, .done, .done, .failed]) == ["0", "3", "+2"])
 }
+
+/// The runs Kelp tells of itself, having no chat to: the missed ones, and the first of those that failed before their
+/// agent started.
+@Test func aRunWithNoChatIsToldOfOnce() {
+    func run(_ id: String, _ outcome: Routine.Run.Outcome, of routine: String = "a", chat: String? = nil) -> Routine.Run
+    {
+        Routine.Run(id: id, routineId: routine, sessionId: chat, due: Date(), outcome: outcome)
+    }
+    let runs = [   // newest first
+        run("still broken", .failed), run("another's", .failed, of: "b"), run("broken", .failed), run("quiet", .quiet),
+        run("missed", .missed), run("its chat tells", .failed, chat: "s"), run("done", .done, of: "b", chat: "t")
+    ]
+    #expect(RoutinesEvent(routines: [], runs: runs).tellable.map(\.id) == ["another's", "broken", "missed"])
+}

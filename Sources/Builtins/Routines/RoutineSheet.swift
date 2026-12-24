@@ -83,6 +83,17 @@ struct RoutineFormView: View {
                 .accessibilityLabel(Text("Prompt"))
                 .formField(Text("Prompt"))
             RepeatFields(routine: $form.routine)
+            VStack(alignment: .leading, spacing: Metrics.gapTight) {
+                TextField(
+                    String(localized: "Only If"),
+                    text: Binding(get: { form.routine.onlyIf ?? "" }, set: { form.routine.onlyIf = $0 })
+                )
+                .labelsHidden().font(.uiMono(TextSize.row)).autocorrectionDisabled()
+                Text("This command prints something. The agent gets what it printed. Empty: always starts.")
+                    .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .formField(Text("Only If"))
             Toggle(String(localized: "Missed while the Mac slept: run once it wakes"), isOn: $form.routine.onWake)
         }
         .formStyle(.columns)

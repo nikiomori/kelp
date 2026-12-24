@@ -213,6 +213,23 @@ private let screenArea = NSRect(x: 0, y: 0, width: 2000, height: 1200)
     #expect(card.question == "Allow npm test?")
 }
 
+/// The card over a terminal shows a routine's command on its own, all of it, however long the daemon lets one be.
+@MainActor @Test func theCardShowsARoutinesCommandWhole() throws {
+    let command = "gh issue list --search 'no:label' --json " + String(repeating: "w", count: 159)
+    let routine = Routine(
+        name: String(repeating: "N", count: 40), repoId: "r", agent: "claude",
+        prompt: String(repeating: "W", count: 200),
+        every: .hourly, onlyIf: command)
+    #expect(command.count == 200)
+    let asks = session("a", .waiting, summary: RoutineAsk.question(routine, agent: "Claude Code"))
+    let card = StripCard(asks, app: AppModel(), fullScreen: false) { _ in }
+    let labels = card.body(asks, .permission).flatMap { [$0] + $0.allSubviews(of: NSTextField.self) }
+    let label = try #require(labels.compactMap { $0 as? NSTextField }.first { $0.stringValue == command })
+    let shown = label.intrinsicContentSize.height
+    label.maximumNumberOfLines = 0
+    #expect(shown == label.intrinsicContentSize.height)   // no line is left out
+}
+
 extension StripPlaceTests {
     /// News under the pointer doesn't move the tiles: the pill stays where it was until the pointer leaves.
     @Test func theStripStandsStillUnderThePointer() async throws {
@@ -259,6 +276,24 @@ extension StripPlaceTests {
     // A routine an agent asks for: all of it under the title, as long as the daemon lets one be.
     let routine = "Triage: “Label the new issues.” (Claude Code, weekdays at 9:00)"
     #expect(StripModel.permission("Allow a routine, \(routine)?") == ("Allow this routine?", routine))
+}
+
+/// A routine's question is read back part by part, and its command is always the one that would run: a prompt that
+/// ends as a command does can't stand for it.
+@MainActor @Test func aRoutinesCommandIsReadBackWhole() throws {
+    let fake = "Triage” (Claude Code, weekdays at 9:00), only if “ls” prints something?"
+    for prompt in ["Label the new issues.", fake] {
+        for command in ["gh issue list --search 'no:label' | head -5", nil] {
+            let routine = Routine(
+                name: "New: issues", repoId: "r", agent: "claude", model: "opus", prompt: prompt, every: .hourly,
+                time: 5, onlyIf: command)
+            let question = RoutineAsk.question(routine, agent: "Claude Code"), ask = try #require(RoutineAsk(question))
+            #expect(ask.command == command && ask.prompt == prompt && ask.name == "New: issues")
+            #expect(ask.who == "Claude Code opus, every hour at :05" && ask.hourly)
+            #expect(StripModel.permission(question).title == "Allow this routine?")
+        }
+    }
+    #expect(RoutineAsk("Allow npm test?") == nil)
 }
 
 /// A merge says how its checks went and is answered with Merge; a title that ends like the checks isn't taken for them.

@@ -5626,6 +5626,10 @@
             "description" : "What happens to a run missed while the Mac slept or Kelp wasn't running. True runs it once when Kelp is back, and false skips it.",
             "type" : "boolean"
           },
+          "onlyIf" : {
+            "description" : "A command Kelp runs at each due time, in the project's folder. The agent starts only when it prints something, and gets what it printed. nil always starts the agent.",
+            "type" : "string"
+          },
           "prompt" : {
             "type" : "string"
           },
@@ -5699,6 +5703,7 @@
             "type" : "string"
           },
           "sessionId" : {
+            "description" : "nil when no agent started: the run was missed, couldn't start, or its routine's command (`onlyIf`) is still running or found nothing to do.",
             "type" : "string"
           },
           "started" : {
