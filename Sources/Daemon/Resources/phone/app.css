@@ -138,16 +138,16 @@ button.icon:active:not(:disabled) { background-color: var(--fill); }
   background: var(--ground);
 }
 [data-screen="pair"] #pair, [data-screen="list"] #list,
-[data-screen="agent"] :is(#list, #agent), [data-screen="panel"] :is(#list, #panel),
+[data-screen="agent"] :is(#list, #agent), [data-screen="panel"] :is(#list, #panel), [data-screen="tabs"] :is(#list, #tabs),
 [data-screen="changes"] :is(#list, #agent, #changes), .leaving { display: flex; }
 /* Pushed, the list slides a third of the way under the agent or the panel; popped, that slides back out. The agent
    does the same under its changes. */
 #list { transition: transform var(--push-in); }
-:is([data-screen="agent"], [data-screen="panel"], [data-screen="changes"]) #list, [data-screen="changes"] #agent { transform: translateX(-30%); }
+:is([data-screen="agent"], [data-screen="panel"], [data-screen="tabs"], [data-screen="changes"]) #list, [data-screen="changes"] #agent { transform: translateX(-30%); }
 #changes { z-index: 2; }
-#agent, #panel { z-index: 1; }
-#agent, #panel, #changes { box-shadow: -1px 0 0 var(--sep), -12px 0 32px rgb(0 0 0 / 0.08); transition: transform var(--push-in); }
-:is([data-screen="agent"], [data-screen="changes"]) #agent, [data-screen="panel"] #panel, [data-screen="changes"] #changes { animation: arrive var(--push-in); }
+#agent, #panel, #tabs { z-index: 1; }
+#agent, #panel, #tabs, #changes { box-shadow: -1px 0 0 var(--sep), -12px 0 32px rgb(0 0 0 / 0.08); transition: transform var(--push-in); }
+:is([data-screen="agent"], [data-screen="changes"]) #agent, [data-screen="panel"] #panel, [data-screen="tabs"] #tabs, [data-screen="changes"] #changes { animation: arrive var(--push-in); }
 .leaving { animation: leave var(--push-in) forwards; pointer-events: none; }
 @keyframes arrive { from { transform: translateX(100%); } }
 @keyframes leave { to { transform: translateX(100%); } }
@@ -602,15 +602,40 @@ section:first-child > .file { border-top: 0; }
 
 /* ---- a panel: its rows, each with its status as a dot, its title and the line under it */
 
-#panel .bar { padding: calc(env(safe-area-inset-top) + 0.25rem) 0.25rem 0.25rem 0; }
-#p-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.94rem; font-weight: 600; }
+#panel .bar, #tabs .bar { padding: calc(env(safe-area-inset-top) + 0.25rem) 0.25rem 0.25rem 0; }
+#p-title, #w-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.94rem; font-weight: 600; }
 #p-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: max(env(safe-area-inset-bottom), 1.5rem); }
 #p-project { margin: 0.5rem 1rem 0.25rem; font-weight: 600; }
-#p-rows { list-style: none; }
+#p-rows, #w-spaces ul { list-style: none; }
 #p-note, #p-empty-why { white-space: pre-wrap; }
-#p-note { margin-top: 0.5rem; }
+#p-note, #w-note { margin-top: 0.5rem; }
 #p-more { padding: 0.75rem 1rem; font-size: 0.765rem; }
-#p-empty { padding: 3rem 2rem; text-align: center; }
+#p-empty, #w-empty { padding: 3rem 2rem; text-align: center; }
+/* The browser's tabs: each space with the pinned ones over a line, and under them all a field for a link. */
+#w-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+#w-spaces h2 { margin: 1rem 1rem 0.25rem; font-size: 0.765rem; font-weight: 600; color: var(--sec); }
+#w-spaces section:first-child h2 { margin-top: 0.5rem; }
+#w-spaces ul + ul::before { content: ""; display: block; height: 1px; margin: 0.35rem 1rem; background: var(--sep); }
+.page {
+  display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); column-gap: 0.75rem; align-items: center;
+  min-height: var(--tap); padding: 0.55rem 1rem; color: inherit; text-decoration: none;
+}
+.page:active { background: var(--fill); }
+.page span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.page-title { font-size: 0.94rem; }
+.page-site { grid-column: 2; font-size: 0.765rem; color: var(--sec); }
+.page .tile {
+  grid-row: 1 / span 2; width: 1.5rem; height: 1.5rem; border-radius: 0.35rem; font-size: 0.75rem; font-weight: 600;
+  background: hsl(var(--hue) 42% 46%); color: #fff;
+}
+#w-send {
+  display: flex; align-items: center; gap: 0.5rem; margin: 0.5rem 0.75rem max(env(safe-area-inset-bottom), 0.75rem);
+  padding: 0.35rem 0.35rem 0.35rem 0.9rem; border-radius: 1.4rem; background: var(--fill);
+}
+#w-link { flex: 1; min-width: 0; min-height: 2.1rem; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; font-size: max(0.94rem, 16px); }
+#w-link::placeholder { color: var(--sec); }
+#w-send:has(#w-link:focus-visible) { box-shadow: 0 0 0 2px var(--accent); }
+#w-go { min-height: 2.1rem; padding: 0 0.9rem; border-radius: 1.1rem; }
 #p-empty-why { margin-top: 0.5rem; font-size: 0.765rem; }
 .item { display: flex; align-items: center; gap: 0.625rem; width: 100%; min-height: var(--tap); padding: 0.4375rem 1rem; text-align: left; }
 button.item { border-radius: 0; background: none; box-shadow: none; font-weight: 400; }
@@ -725,14 +750,14 @@ button.cell { width: 100%; justify-content: flex-start; font-size: 1.0625rem; fo
 @media (min-width: 768px) {
   :root { --side: clamp(20rem, 34vw, 25rem); }
   #list { right: auto; width: var(--side); transition: none; border-right: 1px solid var(--sep); }
-  :is([data-screen="agent"], [data-screen="panel"], [data-screen="changes"]) #list, [data-screen="changes"] #agent { transform: none; }
-  :is([data-screen="agent"], [data-screen="changes"]) #agent, [data-screen="panel"] #panel, [data-screen="changes"] #changes { left: var(--side); animation: none; box-shadow: none; }
+  :is([data-screen="agent"], [data-screen="panel"], [data-screen="tabs"], [data-screen="changes"]) #list, [data-screen="changes"] #agent { transform: none; }
+  :is([data-screen="agent"], [data-screen="changes"]) #agent, [data-screen="panel"] #panel, [data-screen="tabs"] #tabs, [data-screen="changes"] #changes { left: var(--side); animation: none; box-shadow: none; }
   .leaving { display: none; }
   [data-screen="list"] #pick {
     display: grid; place-items: center; position: fixed; inset: 0 0 0 var(--side);
     background: var(--ground); color: var(--sec);
   }
-  #back, #p-back { visibility: hidden; }   /* the list is right there; it keeps its place so the title stays put */
+  #back, #p-back, #w-back { visibility: hidden; }   /* the list is right there; it keeps its place so the title stays put */
   /* The chosen chat, as the sidebar marks it: the underline under its name, no plate. */
   .row.current .name, .to-panel.current .label { text-decoration: underline 1.5px; text-underline-offset: 0.25rem; }
   .row.current[data-ink="working"] .name { text-decoration-color: var(--sec); }

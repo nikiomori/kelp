@@ -646,7 +646,7 @@
       "AgentsVersions.Item" : {
         "properties" : {
           "id" : {
-            "description" : "`version` is nil when the agent wasn't found or printed no version. `latest` is nil when it isn't on npm, or npm isn't installed.",
+            "description" : "`version` is nil when the agent wasn't found or printed no version. `latest` is nil when nothing says which is newest: npm (when it is installed), or the page the agent's manifest names.",
             "type" : "string"
           },
           "latest" : {
@@ -5027,6 +5027,18 @@
         },
         "required" : [
           "state"
+        ],
+        "type" : "object"
+      },
+      "PhoneLinkEvent" : {
+        "description" : "Sent to Kelp's windows when a phone opens a link here: it becomes a tab of the browser, behind the one in front.",
+        "properties" : {
+          "url" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "url"
         ],
         "type" : "object"
       },
@@ -20642,6 +20654,13 @@
       "name" : "event.phone",
       "params" : {
         "$ref" : "#/components/schemas/PhoneEvent"
+      }
+    },
+    {
+      "description" : "Sent to Kelp's windows when a phone opens a link here: it becomes a tab of the browser, behind the one in front.",
+      "name" : "event.phoneLink",
+      "params" : {
+        "$ref" : "#/components/schemas/PhoneLinkEvent"
       }
     },
     {

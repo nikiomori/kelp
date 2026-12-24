@@ -106,6 +106,11 @@ extension Builtins {
                     guard let said = $0 as? NativeHostEvent else { return false }
                     if #available(macOS 15.4, *) { WebExtensions.of(app).heard(said) }
                     return true
+                },
+                {
+                    guard let link = $0 as? PhoneLinkEvent else { return false }
+                    BrowserPlace.opened(onPhone: link, app)
+                    return true
                 }
             ],
             place: { BrowserPlace(app) }

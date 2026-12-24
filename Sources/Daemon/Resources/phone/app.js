@@ -1,4 +1,5 @@
 import * as kelp from './js/api.js';
+import { webLink } from './js/links.js';
 
 // An iPhone keeps a Home Screen app's data apart from Safari's: pairing in Safari pairs Safari alone.
 // An iPad's Safari names itself a Mac: it has a touch screen, which a Mac hasn't.
@@ -78,6 +79,9 @@ const EN = {
   showTerminal: 'Show Terminal', showTalk: 'Show Conversation', screenFailed: "Couldn't read its terminal.",
   keyNames: { up: 'Up', down: 'Down', enter: 'Return' },
   emptyProjects: n => `${n} projects with no chats`,
+  tabs: 'Browser Tabs', tabsOn: mac => `Tabs on ${mac || 'Your Mac'}`, noTabs: 'No Tabs Open',
+  openLink: mac => `Open a link on ${mac || 'your Mac'}`, pasteLink: 'Paste', goLink: 'Open', noLink: "This isn't a web address.",
+  openedOn: mac => `Opened on ${mac || 'your Mac'}`, spaceTabs: { pinned: 'Pinned', open: 'Open' },
   panels: 'Panels', refresh: 'Refresh', nothingHere: 'Nothing Here', listFailed: "Couldn't Run the List's Command",
   running: "Running the list's command…", firstRows: (n, all) => `The first ${n} of ${all}`,
   doTo: (action, row) => `${action} ${row}?`, runsOnMac: command => `Runs on your Mac: ${command}`,
@@ -200,6 +204,9 @@ const RU = {
   showTerminal: 'Показать терминал', showTalk: 'Показать переписку', screenFailed: 'Не удалось прочитать терминал.',
   keyNames: { up: 'Вверх', down: 'Вниз', enter: 'Ввод' },
   emptyProjects: n => `Проекты без чатов: ${n}`,
+  tabs: 'Вкладки браузера', tabsOn: mac => `Вкладки: ${mac || 'ваш Mac'}`, noTabs: 'Нет открытых вкладок',
+  openLink: mac => `Открыть ссылку: ${mac || 'ваш Mac'}`, pasteLink: 'Вставить', goLink: 'Открыть', noLink: 'Это не адрес сайта.',
+  openedOn: mac => `Открыто: ${mac || 'ваш Mac'}`, spaceTabs: { pinned: 'Закреплённые', open: 'Открытые' },
   panels: 'Панели', refresh: 'Обновить', nothingHere: 'Здесь пусто', listFailed: 'Не удалось выполнить команду списка',
   running: 'Выполняю команду списка…', firstRows: (n, all) => `Первые ${n} из ${all}`,
   doTo: (action, row) => `${action}: ${row}?`, runsOnMac: command => `Выполнится на вашем Mac: ${command}`,
@@ -373,9 +380,10 @@ const allowWord = asked => ({ merge: S.merge, rerun: S.runAgain, stop: S.stop, a
 /** The word on the other one: a pull request seen through to its merge stays open. */
 const denyWord = ask => (ask?.later ? S.notNow : S.deny);
 /** A project's tile: its icon where the Mac has one, else its first letter on its colour. */
+const hueOf = name => [...name].reduce((hue, letter) => (hue * 31 + letter.charCodeAt(0)) % 360, 7);
 function tileNode(name, project) {
   const tile = el('span', 'tile', name.slice(0, 1).toUpperCase());
-  tile.style.setProperty('--hue', [...name].reduce((hue, letter) => (hue * 31 + letter.charCodeAt(0)) % 360, 7));
+  tile.style.setProperty('--hue', hueOf(name));
   if (/^#[0-9a-f]{6}$/i.test(project?.color?.light) && /^#[0-9a-f]{6}$/i.test(project.color.dark)) {
     tile.style.setProperty('--project-light', project.color.light);
     tile.style.setProperty('--project-dark', project.color.dark);
@@ -424,6 +432,8 @@ let panels = [];                  // the list panels of the user's extensions, t
 let panel = null;         // the panel that is open: its project, its rows, and the read under way
 /** Agents Overview's one chat, where it can be talked to: the line under the list leads to it, so it has no row. */
 const overviewChat = () => (talks ? [...agents.values()].find(a => a.role === 'overview') : undefined);
+let hasTabs = false;      // the Mac has a browser whose tabs can be shown
+let tabs = null;          // the tabs' screen while it is open: its spaces, and the read under way
 let open = null;          // the current visit to an agent, including its conversation and refresh state
 let sending = null;
 const busy = new Map();   // agent id → 'flight' (answer on its way) | 'sent' (answered, its event not here yet)
@@ -437,8 +447,8 @@ const rowEls = new Map();
 
 function screen(name) {
   const body = document.body, was = body.dataset.screen;
-  const depth = { agent: 1, panel: 1, changes: 2 }, pushed = name => name in depth;
-  // Back: the agent, its changes or the panel slides out to the right as iOS pops a view, then leaves the layout.
+  const depth = { agent: 1, panel: 1, tabs: 1, changes: 2 }, pushed = name => name in depth;
+  // Back: the agent, its changes, the panel or the tabs slide out to the right as iOS pops a view, then leaves the layout.
   clearTimeout(screen.popped);
   for (const id in depth) $(id).classList.remove('leaving');
   if (depth[was] > (depth[name] ?? 0) && (name === 'list' || name === 'agent') && !reduceMotion.matches && !swiped && !wide.matches) {
@@ -462,6 +472,7 @@ function showPair(text, how = text === S.connecting ? 'wait' : 'ask') {
   open?.detailRead?.abort();
   open = null;
   closePanel();
+  closeTabs();
   clearTimeout(retry);
   stream?.close();
   stream = null;
@@ -510,9 +521,14 @@ function route() {
   if (open && open.id !== id) open.detailRead?.abort();
   const at = location.hash.match(/^#panel=([^&]+)&(.+)$/)?.slice(1).map(decoded);
   if (!at || panel?.project !== at[0] || panel.id !== at[1]) closePanel();
+  const inTabs = location.hash === '#tabs';
+  if (!inTabs) closeTabs();
   if (at) {
     open = null;
     if (!panel) openPanel(...at);
+  } else if (inTabs) {
+    open = null;
+    if (!tabs) openTabs();
   } else if (!id) {
     open = null;
     screen('list');
@@ -564,6 +580,7 @@ function refresh(data, changes) {
   manages = data.manages === true;
   limits = Array.isArray(data.limits) ? data.limits : [];
   panels = Array.isArray(data.panels) ? data.panels : [];
+  hasTabs = data.tabs === true;
   if (newerPage(data.page)) return;
   const previous = open && agents.get(open.id);
   agents = new Map(data.agents.map(a => [a.id, kelp.agentFrom(a)]));
@@ -691,6 +708,7 @@ async function sync() {
       delay = 1000;
       setOnline(true);
       readPanel();
+      readTabs();
     } catch (error) { if (stream === mine) lost(error); }
   };
   mine.onerror = error => { if (stream === mine) lost(error); };
@@ -1560,6 +1578,107 @@ function askAction(row, action) {
 }
 $('act-no').onclick = () => $('act').close();
 
+// ---- the browser's tabs on the Mac
+
+function openTabs() {
+  tabs = { spaces: null, error: '', note: '' };
+  $('w-link').value = '';
+  $('w-spaces').replaceChildren();
+  $('w-spaces').sig = '';
+  screen('tabs');
+  $('w-body').scrollTop = 0;
+  readTabs();
+}
+function closeTabs() {
+  tabs?.reading?.abort();
+  tabs = null;
+}
+
+async function readTabs() {
+  const mine = tabs;
+  if (!mine || !online || document.hidden) return;
+  mine.reading?.abort();
+  const reading = mine.reading = new AbortController();
+  try {
+    const { spaces } = await kelp.tabs(reading.signal);
+    if (mine.reading === reading) Object.assign(mine, { spaces, error: '' });
+  } catch (error) {
+    if (mine.reading === reading) mine.error = error.message || S.failed(mac);
+  }
+  if (tabs === mine) renderTabs();
+}
+
+/** A tab, as a link that opens the page in this phone's own browser. */
+function tabNode({ title, url }) {
+  const address = webLink(url);
+  if (!address) return null;
+  const site = new URL(address).hostname.replace(/^www\./, ''), tile = el('span', 'tile', [...title][0]?.toUpperCase());
+  tile.style.setProperty('--hue', hueOf(site));
+  tile.setAttribute('aria-hidden', 'true');
+  const link = el('a', 'page', tile, el('span', 'page-title', title), el('span', 'page-site', site));
+  link.href = address;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  return el('li', '', link);
+}
+function spaceNode(space) {
+  const lists = ['pinned', 'open'].filter(kind => space[kind].length).map(kind => {
+    const list = el('ul', '', ...space[kind].map(tabNode));
+    list.setAttribute('aria-label', S.spaceTabs[kind]);
+    return list;
+  });
+  return el('section', '', el('h2', '', space.name), ...lists);
+}
+
+function renderTabs() {
+  $('tabs-open').hidden = !hasTabs;
+  if (!tabs) return;
+  const { spaces, error, note } = tabs;
+  set($('w-title'), S.tabsOn(mac));
+  const says = !online ? (phoneOff ? S.phoneOffline : S.cantReach(mac)) : error || note;
+  set($('w-note'), says);
+  $('w-note').hidden = !says;
+  const sig = JSON.stringify(spaces ?? []);
+  if ($('w-spaces').sig !== sig) {
+    $('w-spaces').sig = sig;
+    $('w-spaces').replaceChildren(...(spaces ?? []).map(spaceNode));
+  }
+  $('w-empty').hidden = !spaces || spaces.length > 0;
+  $('w-link').placeholder = S.openLink(mac);
+  $('w-link').setAttribute('aria-label', S.openLink(mac));
+  set($('w-go'), $('w-link').value.trim() ? S.goLink : S.pasteLink);
+  $('w-go').disabled = !online || !!tabs.sending;
+}
+
+async function sendLink(text) {
+  const mine = tabs, link = webLink(text);
+  if (!mine || mine.sending) return;
+  Object.assign(mine, { error: '', note: link ? '' : S.noLink, sending: !!link });
+  renderTabs();
+  if (!link) return;
+  try {
+    await kelp.openTab(link);
+    mine.note = S.openedOn(mac);
+    if (tabs === mine) $('w-link').value = '';
+  } catch (error) { mine.note = error.message || S.failed(mac); }
+  mine.sending = false;
+  if (tabs !== mine) return;
+  renderTabs();
+  $('w-body').scrollTop = 0;   // where it says so
+  setTimeout(readTabs, 500);   // the Mac has the tab in its list by then
+}
+$('tabs-open').onclick = () => { location.hash = 'tabs'; };
+$('w-back').onclick = () => { location.hash = ''; };
+$('w-refresh').onclick = () => { if (tabs) { tabs.note = ''; renderTabs(); readTabs(); } };
+$('w-link').oninput = () => { if (tabs) tabs.note = ''; renderTabs(); };
+// The system asks before the page may read the clipboard; where it can't, the field takes the link by hand.
+$('w-send').onsubmit = e => {
+  e.preventDefault();
+  if ($('w-link').value.trim()) return sendLink($('w-link').value);
+  const byHand = () => $('w-link').focus();
+  navigator.clipboard?.readText ? navigator.clipboard.readText().then(sendLink, byHand) : byHand();
+};
+
 // ---- starting an agent in a project
 
 let startIn = null;
@@ -2019,6 +2138,7 @@ function render() {
   renderAgent();
   renderChanges();
   renderPanel();
+  renderTabs();
   if (paired && document.visibilityState === 'visible') {
     const waiting = [...agents.values()].filter(a => a.status === 'waiting').length;
     navigator.setAppBadge?.(waiting)?.catch(() => {});
@@ -2101,7 +2221,7 @@ $('list').addEventListener('scroll', () => $('list').classList.toggle('scrolled'
 
 // Back from the screen's left edge, as a pushed view goes back. Safari has its own edge swipe (it goes back through
 // the hash), so only the Home Screen app, which has none, gets this one.
-if (standalone) for (const pane of [$('agent'), $('panel'), $('changes')]) {
+if (standalone) for (const pane of [$('agent'), $('panel'), $('tabs'), $('changes')]) {
   const under = $(pane.id === 'changes' ? 'agent' : 'list');
   let from = null;
   pane.addEventListener('touchstart', e => {
@@ -2272,12 +2392,12 @@ for (const [id, words] of Object.entries({
   'quick-continue': S.quickContinue[0], 'quick-good': S.quickGood[0],
   'menu-title': S.thisPhone, 'push-title': S.pushAsks, 'finish-title': S.pushFinishes, 'finish-state': S.finishWhen,
   'chat-rename': S.rename, 'chat-unread': S.markUnread, 'chat-close': S.closeChat, 'rename-title': S.renameChat, 'disconnect': S.disconnect,
-  'confirm-no': S.cancel, 'act-no': S.cancel, 'c-title': S.changes, 'c-merge': S.mergeAsk, 'c-retry': S.retry, 'home-hint-text': S.addToHome,
+  'confirm-no': S.cancel, 'act-no': S.cancel, 'c-title': S.changes, 'c-merge': S.mergeAsk, 'c-retry': S.retry, 'home-hint-text': S.addToHome, 'w-empty': S.noTabs,
   'start-kind-label': S.agentKind, 'start-text-label': S.whatToDo,
   'pair-copy': S.copyLink, 'pair-here': S.here, 'pair-paste': S.paste, 'pair-go': S.connect, 'pick': S.pick,
 })) $(id).textContent = words;
 for (const [id, words] of Object.entries({
-  'menu-open': S.menu, 'back': S.back, 'c-back': S.back, 'p-back': S.back, 'p-refresh': S.refresh, 'send': S.send, 'ask-send': S.send, 'photo': S.photo, 'home-hint-close': S.close, 'text': S.message, 'stop': S.stop,
+  'menu-open': S.menu, 'back': S.back, 'c-back': S.back, 'p-back': S.back, 'p-refresh': S.refresh, 'tabs-open': S.tabs, 'w-back': S.back, 'w-refresh': S.refresh, 'send': S.send, 'ask-send': S.send, 'photo': S.photo, 'home-hint-close': S.close, 'text': S.message, 'stop': S.stop,
   'a-more': S.menu, 'rename-no': S.cancel, 'rename-yes': S.done, 'start-yes': S.startIt, 'start-no': S.cancel,
 })) $(id).setAttribute('aria-label', words);
 text.placeholder = S.message;

@@ -116,6 +116,8 @@ extension PhoneBridge {
         let method = ask.method ?? "GET", path = ask.path ?? "", sent = ask.body
         switch (method, path) {
         case ("GET", "agents"): return await agentList()
+        case ("GET", "tabs"): return tabs()
+        case ("POST", "tabs"): return openTab(sent)
         case ("POST", "overview"):
             // What the user typed for Agents Overview. kelpd refuses it while Settings › Agents keeps that off.
             guard let text = sent?["text"]?.string else { return .failed(400, "Send {\"text\"}.") }
@@ -298,6 +300,7 @@ extension PhoneBridge {
         body["overview"] = .bool(settings[SettingKeys.overviewTalk] != "off")
         body.merge(await projectsAndKinds()) { _, new in new }
         body["limits"] = .array(await limits())
+        body["tabs"] = .bool(keptTabs != nil)
         body["panels"] = .array(
             await panels().map { .object(["id": .string($0.id), "title": .string($0.title)]) })
         return Reply(status: 200, body: .object(body))

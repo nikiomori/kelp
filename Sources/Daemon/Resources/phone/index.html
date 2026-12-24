@@ -39,6 +39,9 @@
     <h1 id="mac" class="sr"></h1>
     <p id="counts" hidden></p>
     <span class="fill"></span>
+    <button id="tabs-open" class="icon" type="button" hidden>
+      <svg aria-hidden="true"><use href="/icons/marks.svg#globe"/></svg>
+    </button>
     <button id="menu-open" class="icon" type="button" aria-haspopup="dialog">
       <svg aria-hidden="true"><use href="/icons/marks.svg#more"/></svg>
     </button>
@@ -217,6 +220,28 @@
     <p id="p-more" class="quiet" hidden></p>
     <div id="p-empty" class="quiet" hidden><p id="p-empty-text"></p><p id="p-empty-why"></p></div>
   </div>
+</main>
+
+<!-- The tabs of the browser on the Mac, and a link sent to it. -->
+<main id="tabs" class="screen">
+  <header class="bar">
+    <button id="w-back" class="icon" type="button">
+      <svg aria-hidden="true"><use href="/icons/marks.svg#back"/></svg>
+    </button>
+    <h1 id="w-title"></h1>
+    <button id="w-refresh" class="icon" type="button">
+      <svg aria-hidden="true"><use href="/icons/marks.svg#refresh"/></svg>
+    </button>
+  </header>
+  <div id="w-body">
+    <p id="w-note" class="strip" role="status" hidden></p>
+    <div id="w-spaces"></div>
+    <p id="w-empty" class="quiet" hidden></p>
+  </div>
+  <form id="w-send">
+    <input id="w-link" type="text" inputmode="url" enterkeyhint="go" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false">
+    <button id="w-go" class="primary" type="submit"></button>
+  </form>
 </main>
 
 <!-- On a wide screen, where the agent goes until one is chosen. -->
