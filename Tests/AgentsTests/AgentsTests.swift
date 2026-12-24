@@ -63,7 +63,7 @@ func hooklessCodex() throws -> AgentManifest {
 }
 
 @Test func installedAgentsKeepTheirModelAndContinueFlags() throws {
-    for id in ["pi", "grok", "antigravity", "qwen", "kilo", "crush", "droid", "copilot", "kimi"] {
+    for id in ["pi", "grok", "antigravity", "qwen", "kilo", "crush", "droid", "copilot", "kimi", "muse"] {
         let m = try #require(AgentManifest.presets.first { $0.id == id })
         #expect(m.argv(resume: true) != m.argv(), "\(id) resumes")
     }
@@ -72,6 +72,10 @@ func hooklessCodex() throws -> AgentManifest {
     let agy = try #require(AgentManifest.presets.first { $0.id == "antigravity" })
     #expect(
         agy.argv(model: "m", effort: "high", resume: true) == ["agy", "--model", "m", "--effort", "high", "--continue"])
+    let muse = try #require(AgentManifest.presets.first { $0.id == "muse" })
+    #expect(
+        muse.argv(model: "m", effort: "high", resume: true)
+            == ["muse", "--model", "m", "--reasoning-effort", "high", "resume", "--last"])
 }
 
 @Test func commitModelLaunchSelectors() throws {

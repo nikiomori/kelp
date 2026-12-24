@@ -143,6 +143,16 @@ extension AgentManifest {
             autoAnswers: [trust], resumeArgs: ["--continue"],
             install: "curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash", update: "kimi upgrade",
             about: "Moonshot AI’s coding agent", apps: ["Kimi"], site: "kimi.com"),
+        // Muse reports through OSC 7501 once Kelp answers its probe. It has no update command, because its launcher
+        // looks for a new version itself, at most once an hour, when Muse starts.
+        // Limit: a chat closed before its first message has nothing for `resume --last` to find, and Muse says so and
+        // ends, or takes the folder's latest. It has no option to name a new conversation.
+        .init(
+            id: "muse", name: "Muse", command: "muse", modelFlag: "--model",
+            effortArgs: Dictionary(uniqueKeysWithValues: efforts.map { ($0, ["--reasoning-effort", $0]) }),
+            resumeArgs: ["resume", "--last"], resumeIdFlag: "resume",
+            install: "curl -fsSL https://dev.meta.ai/install.sh | bash",
+            about: "Meta’s coding agent", site: "dev.meta.ai"),
         .init(
             // Kilo stays off a running `kilo daemon`, because its server, and so Kelp's plugin, would run in the
             // daemon's environment.
