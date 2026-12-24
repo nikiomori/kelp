@@ -132,13 +132,18 @@ func aMutedSessionsTabShowsTheBellItsRowDoes(muted: String, terminal: Bool, bell
     #expect(!Mutes.isMuted(session, in: app))
 }
 
-/// A window laid out round where the pointer is now, `at` its point under the pointer, never shown: what's under a
-/// pointer that stays still.
+/// A window that is never shown, with its pointer where the test puts it: nowhere near, until then. The Mac's own is in
+/// the user's hand, which may move it while the test runs.
+final class PointerWindow: NSWindow {
+    var pointer = NSPoint(x: -1000, y: -1000)
+    override var mouseLocationOutsideOfEventStream: NSPoint { pointer }
+}
+
+/// A window laid out with a pointer that stays still at `point`, never shown.
 @MainActor private func underThePointer(_ view: NSView, size: NSSize, at point: NSPoint) -> NSWindow {
-    let pointer = NSEvent.mouseLocation
-    let window = NSWindow(
-        contentRect: NSRect(origin: NSPoint(x: pointer.x - point.x, y: pointer.y - point.y), size: size),
-        styleMask: [.borderless], backing: .buffered, defer: true)
+    let window = PointerWindow(
+        contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: true)
+    window.pointer = point
     window.contentView = view
     view.layoutSubtreeIfNeeded()
     return window
