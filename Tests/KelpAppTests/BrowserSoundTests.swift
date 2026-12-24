@@ -26,6 +26,24 @@ func aPagesSpeaker(agent: Bool, plays: Bool, choice: Bool?, shows: TabSound?) {
     #expect(tab.sound == shows)
 }
 
+/// A tab too narrow for its speaker, one of four on a row, has it again once the list is wider.
+@MainActor @Test func theSpeakerIsBackWhenThereIsRoom() throws {
+    _ = testHome
+    let tab = PlaceTab()
+    tab.paired = true
+    tab.frame.size = NSSize(width: 40, height: 24)
+    let live = BrowserTab(uri: "about:blank", app: AppModel())
+    live.heard.playing = true
+    tab.show(.init(id: "a", address: "about:blank"), selected: false, icon: NSImage(), live: live, mark: nil)
+    tab.layoutSubtreeIfNeeded()
+    let speaker = try #require(tab.subviews.first { $0.toolTip == TabSound.playing.action })
+    #expect(speaker.isHidden)
+    tab.frame.size.width = 240
+    tab.needsLayout = true
+    tab.layoutSubtreeIfNeeded()
+    #expect(!speaker.isHidden)
+}
+
 /// Whether WebKit has the page muted.
 @MainActor private func isMuted(_ tab: BrowserTab) -> Bool { tab.web.value(forKey: "_mediaMutedState") as? Int == 1 }
 

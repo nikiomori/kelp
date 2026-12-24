@@ -3,6 +3,7 @@ import Core
 import TestSupport
 import Testing
 import WebKit
+import WorkbenchKit
 
 @testable import BuiltinBrowser
 @testable import KelpApp
@@ -48,6 +49,8 @@ extension OneAtATime {
             let after = try #require(place.live[id])
             #expect(after !== before && after.store?.uuidString == work && place.front === after)
             #expect(place.live.values.contains { $0 === shared })   // the others go on as they were
+            // The list of passwords a page leads to is of the logins it has.
+            #expect(shared.passwords == "passwords:" && UUID(uuidString: TabURI.body(after.passwords)) == after.store)
             place.look(at: "about:blank#look")
             #expect(place.glance?.page.store?.uuidString == work)
             place.closeGlance()
