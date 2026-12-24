@@ -323,6 +323,7 @@ final class BrowserPlace: WindowPlace {
         case "terminal.quickLook": return String(localized: "History…")
         case "files.quickOpen": return String(localized: "Print Page…")
         case "scripts.run": return String(localized: "Reload Page")
+        case "workspace.revealInFinder": return pageAtHand?.reader.name
         case "view.biggerText": return String(localized: "Zoom In")
         case "view.smallerText": return String(localized: "Zoom Out")
         case "view.defaultTextSize": return String(localized: "Actual Size")
@@ -366,6 +367,7 @@ final class BrowserPlace: WindowPlace {
         case "terminal.quickLook": showCommand(history: true)
         case "files.quickOpen": page?.printPage()
         case "scripts.run": page?.reloadPage()
+        case "workspace.revealInFinder": page?.reader.toggle()
         case "view.biggerText": page?.zoom(1)
         case "view.smallerText": page?.zoom(-1)
         case "view.defaultTextSize": page?.zoom(0)

@@ -198,6 +198,7 @@ extension BrowserTab {
         loginSite = nil
         reader.close()   // the agent works on the page itself
         giving.grant = PageGrant(session: session, address: url, sites: [site])
+        reader.showButton()
         AgentPages.of(app).browsed[AgentPages.Scope(workspace: place.workspace, owner: session, subagent: nil)] =
             AgentPages.Visit(tab: place.tab, sharedSite: nil, given: true)
         if usedSavedPassword { waitForSignIn() } else { startDrive() }
@@ -235,6 +236,7 @@ extension BrowserTab {
         giving.waits?.cancel()
         if let tabId { AgentPages.of(app).forget(tab: tabId) }
         endDrive()
+        reader.showButton()
         showAgentBar()
         showConditions()
     }

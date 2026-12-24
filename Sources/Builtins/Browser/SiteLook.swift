@@ -253,6 +253,7 @@ extension BrowserTab {
             looks.kept[site]?.dark = nil
             return
         }
+        reader.close()   // the page itself is looked at
         web.appearance = NSAppearance(named: .darkAqua)
         do {
             let light = try await web.callAsyncJavaScript(SiteLooks.isLight, contentWorld: Self.world) as? Bool

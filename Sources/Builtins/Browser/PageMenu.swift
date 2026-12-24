@@ -23,7 +23,7 @@ struct PageSpot: Equatable {
                 image: short(image ? image.currentSrc || image.src : ''),
                 words: (field?.type === 'password' ? ''
                     : field ? field.value.slice(field.selectionStart ?? 0, field.selectionEnd ?? 0)
-                    : String(getSelection())).slice(0, 2000),
+                    : globalThis.kelpRead?.words?.() || String(getSelection())).slice(0, 2000),
                 typed: field ? 'yes' : ''
             });
         }, true)
@@ -110,7 +110,7 @@ extension BrowserTab {
             part.add(String(localized: "Copy Address")) { [weak self] in self?.copyAddress() }
             part.add(String(localized: "Save Page"), submenu: saveMenu())
             part.add(String(localized: "Print Page…")) { [weak self] in self?.printPage() }
-            if reader.offers || reader.on { part.add(reader.name) { [weak self] in self?.reader.toggle() } }
+            if reader.canRead { part.add(reader.name) { [weak self] in self?.reader.toggle() } }
             if translation.offers {
                 part.add(translation.name) { [weak self] in self?.translation.toggle() }
             }

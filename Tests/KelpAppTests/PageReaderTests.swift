@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import Network
 import TestSupport
 import Testing
 import WebKit
@@ -24,7 +25,13 @@ private let article = """
       <figure><div><img src="/pier.png" alt="The pier"></div><figcaption>The pier at noon</figcaption></figure>
       <div>Words of a line <b>of their own</b><div>\(words)</div></div>
       <p class="gone">Not for the eyes</p><script>window.runs = (window.runs ?? 0) + 1</script>
-      <h2 id="at"><a href="#at">At the ladder</a></h2>
+      <h2 id="social-share"><a href="#social-share">At the ladder</a></h2>
+      <h1>A second part</h1><aside class="note">Mind the step</aside><aside>Win a boat</aside>
+      <p>It weighs <span class="mwe-math-element"><span style="display:none"><math><mi>m</mi></math></span><img
+        aria-hidden="true" src="/m.svg"></span> here</p>
+      <img data-src="/late.png" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="late">
+      <img data-src="http://[" alt="broken"><button><img src="/large.png" alt="large"> Enlarge</button>
+      <iframe src="https://evil.example/?youtube.com/embed"></iframe>
       <pre><span style="display:block">one</span><span style="display:block">two</span></pre>
       \(p(4))<ul><li id="n1">A note</li></ul>
     </article></form>
@@ -101,19 +108,24 @@ extension OneAtATime {
             rig.reader.button.onClick?()
             #expect(try await waitFor { rig.reader.on && rig.reader.button.isOn == true })
             let text = try await rig.text
-            for has in [
+            let has = [
                 "Low water", "Mara Lind", "The pier at noon", "Words of a line of their own", "one\ntwo",
-                "At the ladder"
-            ] {
-                #expect(text.contains(has), "\(has)")
+                "At the ladder",
+                "A second part", "Mind the step"
+            ]
+            for words in has { #expect(text.contains(words), "\(words)") }
+            for words in ["Enlarge", "Win a boat", "Home", "Share this", "Not for the eyes", "First!"] {
+                #expect(!text.contains(words), "\(words)")
             }
-            for not in ["Home", "Share this", "Not for the eyes", "First!"] { #expect(!text.contains(not), "\(not)") }
+            #expect(try await rig.js("kelpRead.box.querySelector('math').textContent") == "m")
             #expect(text.components(separatedBy: "Low water").count == 2)   // the heading once
             #expect(try await rig.js("kelpRead.box.querySelectorAll('[onclick],[class],[style],script').length") == "0")
             #expect(try await rig.js("kelpRead.box.querySelectorAll('h2 a').length") == "0")   // it led to itself
             #expect(try await rig.ask.read("String(window.runs)") == "1")
             #expect(try await rig.js("document.body.checkVisibility()") == "false")
-            #expect(try await rig.js("kelpRead.box.querySelector('img').src").hasSuffix("/pier.png"))
+            let pictures = "[...kelpRead.box.querySelectorAll('img')].map(one => one.src.split('/').at(-1)).join()"
+            #expect(try await rig.js(pictures) == "pier.png,late.png,large.png")
+            #expect(try await rig.js("kelpRead.box.querySelectorAll('iframe').length") == "0")
             #expect(try await rig.js("scrollY") == "0")
 
             // An agent asked about the page gets the article, not the comments.
@@ -196,6 +208,90 @@ extension OneAtATime {
             rig.reader.close()
             #expect(try await waitFor { try await rig.js("document.body.innerText").contains("First!") })
             #expect(try await !rig.js("document.body.innerText").contains("«"))
+        }
+
+        /// The key that shows a project's folder beside the agents. An agent's page is itself.
+        @Test(.timeLimit(minutes: 1)) func aKeyOpensItUnlessAnAgentWorksThere() async throws {
+            let rig = try await ReadRig(article), place = rig.ask.place
+            defer { rig.end() }
+            #expect(try await waitFor { rig.reader.offers })
+            #expect(place.name(of: "workspace.revealInFinder") == "Reading View")
+            #expect(try await waitFor { rig.reader.button.toolTip == "Reading View (⌥⌘R)" })
+            place.run("workspace.revealInFinder")
+            #expect(try await waitFor { rig.reader.on })
+            #expect(place.name(of: "workspace.revealInFinder") == "Close Reading View")
+            #expect(rig.tab.staysAwake)   // asleep, it would wake as the page
+            place.run("workspace.revealInFinder")
+            #expect(!rig.reader.on)
+
+            rig.tab.watch().driver = "s1"
+            rig.reader.showButton()
+            #expect(rig.reader.button.isHidden && !rig.reader.canRead)
+            await rig.reader.open()
+            #expect(!rig.reader.on)
+        }
+
+        /// What the page's own scripts do meanwhile doesn't take the view away.
+        @Test(.timeLimit(minutes: 1)) func thePageUnderItKeepsStill() async throws {
+            let rig = try await ReadRig(
+                article + """
+                    <video></video><dialog>Our letter</dialog><script>
+                    said = []
+                    addEventListener('scroll', () => { said.push('scroll'); history.replaceState({}, '', '/2') })
+                    const box = document.querySelector('dialog')
+                    box.addEventListener('close', () => said.push('close')); box.showModal()</script>
+                    """)
+            defer { rig.end() }
+            await rig.reader.open()
+            #expect(rig.reader.on)
+            #expect(try await rig.js("document.querySelectorAll('dialog:modal').length") == "0")
+            _ = try await rig.tab.web.evaluateJavaScript("scrollTo(0, 200); 0")
+            _ = try await rig.tab.web.evaluateJavaScript("history.replaceState({}, '', '/story?utm_source=x'); 0")
+            _ = try await rig.tab.web.callAsyncJavaScript(
+                "await new Promise(done => requestAnimationFrame(() => setTimeout(done, 100)))", contentWorld: .page)
+            #expect(try await rig.ask.read("said.join()") == "" && rig.reader.on)
+            // Selected words are the article's.
+            let select =
+                "const at = kelpRead.box.querySelector('h1').firstChild;"
+                + "getSelection().setBaseAndExtent(at, 0, at, 3)"
+            _ = try await rig.tab.web.callAsyncJavaScript(select, contentWorld: BrowserTab.world)
+            #expect(try await rig.js("kelpRead.words()") == "Low")
+            rig.reader.close()
+            #expect(try await waitFor { try await rig.js("document.querySelectorAll('dialog:modal').length") == "1" })
+        }
+
+        /// A link's page that is still on its way leaves the view as it is.
+        @Test(.timeLimit(minutes: 1)) func aSlowLinkKeepsTheViewUntilItsPageComes() async throws {
+            let server = try NWListener(using: .tcp, on: .any)   // takes the call and says nothing
+            server.newConnectionHandler = { $0.start(queue: .global()) }
+            server.start(queue: .global())
+            defer { server.cancel() }
+            #expect(try await waitFor { server.port.map { $0.rawValue != 0 } == true })
+            let rig = try await ReadRig(article)
+            defer { rig.end() }
+            await rig.reader.arrived()
+            await rig.reader.open()
+            let port = try #require(server.port).rawValue
+            _ = try await rig.tab.web.evaluateJavaScript("location.href = 'http://localhost:\(port)/'; 0")
+            #expect(try await waitFor { rig.tab.web.isLoading })
+            rig.reader.moved()
+            #expect(rig.reader.on)
+            rig.tab.web.stopLoading()
+            #expect(try await waitFor { !rig.tab.web.isLoading })
+            #expect(rig.reader.on)
+            #expect(try await rig.text.contains("Low water"))
+        }
+
+        /// Whether a site is light is seen on the site.
+        @Test(.timeLimit(minutes: 1)) func alwaysDarkLooksAtThePage() async throws {
+            let rig = try await ReadRig(article)
+            defer {
+                SiteLooks.of(rig.ask.app).kept = [:]
+                rig.end()
+            }
+            await rig.reader.open()
+            await rig.tab.toggleDark(try #require(rig.tab.ownHost))
+            #expect(!rig.reader.on)
         }
 
         /// Hiding parts and an agent's work are for the page itself.

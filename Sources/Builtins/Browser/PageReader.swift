@@ -14,7 +14,7 @@ final class PageReader: NSObject, WKScriptMessageHandler {
     private(set) var on = false
     @ObservationIgnored private weak var tab: BrowserTab?
     /// The page looked at, without the place on it.
-    @ObservationIgnored private var page: String?
+    @ObservationIgnored private var page: URL?
     let button = IconButton(.symbol("doc.plaintext"), tip: "", target: nil, action: nil)
 
     override init() {
@@ -36,16 +36,25 @@ final class PageReader: NSObject, WKScriptMessageHandler {
 
     var name: String { on ? String(localized: "Close Reading View") : String(localized: "Reading View") }
 
-    private func showButton() {
-        button.isHidden = !offers && !on
+    /// An agent works on the page itself, which the view takes away.
+    var canRead: Bool { (offers || on) && isFree }
+    private var isFree: Bool { tab?.drive == nil && tab?.giving.grant == nil }
+
+    func showButton() {
+        button.isHidden = !canRead
         button.isOn = on
-        button.toolTip = name + " (⌥⌘R)"
+        button.toolTip = tab?.app.extensions.hint(name, "workspace.revealInFinder") ?? name   // its key, in the browser
         button.setAccessibilityLabel(name)
         tab?.home?.side.needsLayout = true
     }
 
-    private static func bare(_ url: URL?) -> String? {
-        url.map { String($0.absoluteString.prefix { $0 != "#" }) }
+    /// Without what says where the visitor came from, too: sites take it off their address a little later.
+    private static func bare(_ url: URL?) -> URL? {
+        guard let url, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        parts.fragment = nil
+        let asked = parts.queryItems?.filter { !$0.name.hasPrefix("utm_") && !["fbclid", "gclid"].contains($0.name) }
+        parts.queryItems = asked?.isEmpty == false ? asked : nil
+        return parts.url
     }
 
     /// Another page is coming, and takes the view with it.
@@ -62,8 +71,9 @@ final class PageReader: NSObject, WKScriptMessageHandler {
 
     /// A site went to another of its pages without loading it.
     func moved() {
-        guard let page, let now = Self.bare(tab?.web.url), now != page else { return }
-        close()
+        // While a link loads it has the next page's address already, and may not get there.
+        guard let page, tab?.web.isLoading == false, let now = Self.bare(tab?.web.url), now != page else { return }
+        close(stays: false)
         offers = false
         Task { await arrived() }
     }
@@ -74,7 +84,7 @@ final class PageReader: NSObject, WKScriptMessageHandler {
     }
 
     func open() async {
-        guard let tab, let url = tab.web.url else { return NSSound.beep() }
+        guard let tab, let url = tab.web.url, isFree else { return NSSound.beep() }
         let look = tab.ownHost.flatMap { SiteLooks.of(tab.app).kept[$0] }
         await tell(Self.script)
         let shows = await tell(
@@ -89,10 +99,10 @@ final class PageReader: NSObject, WKScriptMessageHandler {
         }
     }
 
-    func close() {
+    func close(stays: Bool = true) {
         guard on else { return }
         on = false
-        Task { _ = await tell("kelpRead?.close()") }
+        Task { _ = await tell("kelpRead?.close(\(stays))") }
     }
 
     /// Esc, in the page.
