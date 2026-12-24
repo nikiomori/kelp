@@ -119,8 +119,8 @@ private struct OtherMacsRow: View {
         let names = macs.macs.map(\.name).formatted(.list(type: .and))
         return String(
             localized: """
-                In \(place), with \(names). Their tabs are in the menu of closed tabs and in ⌘T. Right-click a space to \
-                keep its pinned tabs the same on each.
+                In \(place), with \(names). Their tabs are in the menu of closed tabs and in ⌘T. Right-click a space \
+                to keep its pinned tabs the same on each.
                 """)
     }
 
