@@ -22,7 +22,7 @@ public final class EditorTextView: NSTextView {
     nonisolated let folds = Folds()
     /// Markdown shown as a page (Page/): a link's card, a block's ⋮⋮, the "/" list, where something dragged lands.
     nonisolated let page = PageLayout()
-    var linkCard: LinkCard?, handle: PageHandle?
+    var linkCard: LinkCard?, handle: PageHandle?, strips: [PageStrip] = []
     private(set) lazy var slash = PageSlash(self)
     var landing: PageLanding? { didSet { needsDisplay = true } }
     /// Room for a suggestion's further lines (SuggestionGhost).

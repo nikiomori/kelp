@@ -45,6 +45,11 @@ struct PageLook: Equatable {
         }
     }
 
+    /// The words of a table: its numbers stand one under another.
+    static func cell(isHead: Bool) -> NSFont {
+        .monospacedDigitSystemFont(ofSize: size, weight: isHead ? .semibold : .regular)
+    }
+
     /// How high the caret is among words of a font.
     static func caret(_ font: NSFont) -> CGFloat { (font.ascender - font.descender).rounded(.up) }
 

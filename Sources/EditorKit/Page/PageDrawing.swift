@@ -11,6 +11,7 @@ extension EditorTextView {
     func drawPage(in rect: NSRect) {
         drawDots(in: rect)
         let rows = shownRows(in: rect)
+        drawGrid()
         drawCode(rows)
         drawQuotes(rows)
     }
@@ -22,6 +23,7 @@ extension EditorTextView {
             if row.kind == .rule { drawRule(row) }
         }
         drawPictures(in: rect)
+        drawCellRing()
         drawLanding()
     }
 
@@ -52,6 +54,14 @@ extension EditorTextView {
                 x: origin.x + line.indent, y: origin.y + whole.maxY - line.height, width: 0, height: line.height)
         }
         guard length > 0 else { return .zero }
+        if let table = page.map.table, let cell = table.place(at: location).flatMap({ table[$0] }),
+            let caret = (lm as? EditorLayoutManager)?.cellCaret(
+                at: min(max(location, cell.words.location), NSMaxRange(cell.words)))
+        {
+            return NSRect(
+                x: origin.x + caret.minX, y: origin.y + caret.midY - PageLook.line / 2, width: caret.width,
+                height: PageLook.line)
+        }
         let glyph = lm.glyphIndexForCharacter(at: min(location, length - 1))
         var glyphs = NSRange()
         let whole = lm.lineFragmentRect(forGlyphAt: glyph, effectiveRange: &glyphs)
@@ -64,6 +74,7 @@ extension EditorTextView {
 
     /// A row's words from top to bottom.
     func extent(_ row: PageMap.Row) -> (top: CGFloat, bottom: CGFloat) {
+        if page.hasCells(row), let frame = gridFrame { return (frame.minY, frame.maxY) }
         let first = lineRect(at: row.text.location)
         guard row.text.length > 0, !page.isDrawn(row) else { return (first.minY, first.maxY) }
         return (first.minY, max(first.maxY, lineRect(at: NSMaxRange(row.text) - 1).maxY))
@@ -71,7 +82,7 @@ extension EditorTextView {
 
     /// The left side of a row's words.
     private func left(_ row: PageMap.Row) -> CGFloat { textContainerOrigin.x + PageLook.indent(row) }
-    private var right: CGFloat { textContainerOrigin.x + (textContainer?.size.width ?? 0) }
+    private var right: CGFloat { textContainerOrigin.x + page.column }
 
     // MARK: Lists
 
@@ -178,7 +189,7 @@ extension EditorTextView {
         }
         finish()
         page.look.code.setFill()
-        for row in rows where row.kind.isWords { drawCodeWords(row) }
+        for row in rows where row.kind.isWords || page.hasCells(row) { drawCodeWords(row) }
     }
 
     /// The ground of code in a line, on each line it's on.

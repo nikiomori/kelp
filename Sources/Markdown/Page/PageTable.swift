@@ -28,7 +28,7 @@ public struct PageTable: Equatable, Sendable {
     public let rows: [[Cell]]
 
     /// Reads the table at `range`; nil when its lines aren't one. `isItem`: its first line has a list's mark. `edited`
-    /// is what was just typed: a space there is part of its cell's words, as more are to come.
+    /// is where something was just typed or deleted: a space there is part of its cell's words, as more are to come.
     init?(_ text: NSString, _ range: NSRange, isItem: Bool = false, edited: NSRange? = nil) {
         self.range = range
         var lines: [Line] = [], at = range.location
@@ -73,7 +73,9 @@ public struct PageTable: Equatable, Sendable {
         while end > start, isBlank(end - 1) { end -= 1 }
         // Nothing in it: what's typed goes after the space that keeps it from the bar.
         guard start < end else { return Cell(words: NSRange(location: min(from + 1, to), length: 0), inside: inside) }
-        if let edited, edited.location >= start, NSMaxRange(edited) <= to { end = max(end, NSMaxRange(edited)) }
+        if let edited, edited.location > from, NSMaxRange(edited) <= to {
+            (start, end) = (min(start, edited.location), max(end, NSMaxRange(edited)))
+        }
         return Cell(words: NSRange(location: start, length: end - start), inside: inside)
     }
 
@@ -126,11 +128,11 @@ extension PageMap {
     /// The same with the table at `row` open: its cells' words show, in their styles, and nothing else of its lines.
     /// `isWhole` is false when a cell has what only the reading page draws (a picture, a formula, HTML): that shows as
     /// it's written.
-    func opening(_ row: Row, in text: String, edited: NSRange? = nil) -> (map: PageMap, isWhole: Bool)? {
+    public func opening(_ row: Row, in text: String, edited: NSRange? = nil) -> (map: PageMap, isWhole: Bool)? {
         guard row.kind == .object(.table),
             let table = PageTable(text as NSString, row.text, isItem: row.marker != nil, edited: edited)
         else { return nil }
-        let string = text as NSString, cells = table.cells
+        let string = text as NSString, cells = table.cells.filter { !PageTable.isPlain(string, $0.words) }
         // Each cell a paragraph, after a character that keeps its marks from being a list's or a heading's.
         var source = "", starts: [Int] = []
         for cell in cells {
@@ -138,21 +140,22 @@ extension PageMap {
             source += "(" + string.substring(with: cell.words) + "\n\n"
         }
         let read = PageMap(source + definitions(in: text))
-        var map = self, spans: [Span] = [], shown: [NSRange] = [], isWhole = true
+        var map = self, spans: [Span] = [], isWhole = true
         for (cell, start) in zip(cells, starts) {
             let paragraph = read.rows[read.row(at: start)], by = cell.words.location - start
-            shown.append(cell.words)
             guard paragraph.kind == .text else {
                 isWhole = false
                 continue
             }
             let words = NSRange(location: start, length: cell.words.length)
-            spans += read.spans(in: words).map {
+            let span = read.spans.firstIndex(past: { $0.range.location >= start })
+            spans += read.spans[span...].prefix { $0.range.location < NSMaxRange(words) }.map {
                 Span(range: $0.range.moved(by), inner: $0.inner.moved(by), style: $0.style)
             }
-            map.hidden += read.hidden.filter { NSIntersectionRange($0, words).length > 0 }.map { $0.moved(by) }
+            let mark = read.hidden.firstIndex(past: { NSMaxRange($0) > start })
+            map.hidden += read.hidden[mark...].prefix { $0.location < NSMaxRange(words) }.map { $0.moved(by) }
         }
-        map.hidden += table.marks(around: shown, in: string)
+        map.hidden += table.marks(around: cells.map(\.words), in: string)
         map.hidden = NSRange.joined(map.hidden)
         let at = map.spans.firstIndex { $0.range.location > row.text.location } ?? map.spans.count
         map.spans.insert(contentsOf: spans, at: at)
@@ -162,6 +165,14 @@ extension PageMap {
 }
 
 extension PageTable {
+    /// Whether a cell has only words, without a character that can be a mark or part of an address. Most are so, and a
+    /// table is read again at every key.
+    fileprivate static func isPlain(_ text: NSString, _ words: NSRange) -> Bool {
+        text.rangeOfCharacter(from: marks, range: words).length == 0
+            && text.range(of: "www.", options: .caseInsensitive, range: words).length == 0
+    }
+    private static let marks = CharacterSet(charactersIn: "\\`*_~[]<>&:@$!|")
+
     /// The character after each cell's words, which stands for the rest of the cell's line. The last cell of a line can
     /// have none: the line's break ends it.
     public var ends: [Int] {

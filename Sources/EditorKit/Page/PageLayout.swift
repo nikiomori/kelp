@@ -7,6 +7,11 @@ import Markdown
 final class PageLayout: @unchecked Sendable {
     var isOn = false
     private(set) var map = PageMap("")
+    /// The same with every table closed, and the open one's cells.
+    private var closed = PageMap("")
+    var grid: PageGrid?
+    /// How wide the text's column is.
+    var column: CGFloat = 0
     private(set) var length = 0
     private var endsWithBreak = false
     /// Characters with no glyph, top to bottom.
@@ -18,8 +23,10 @@ final class PageLayout: @unchecked Sendable {
     var draws = false, pictures = PagePictures()
     /// How high each row drawn whole is, by the character that stands for it, top to bottom.
     var heights: [(at: Int, height: CGFloat)] = []
-    /// Where a drawn row was opened to change its Markdown; it follows the edits.
-    var opened: NSRange?
+    /// Where a drawn row was opened to be changed; it follows the edits. A table opens to be typed in its cells
+    /// (`opensCells`), unless one has what only the reading page draws.
+    private(set) var opened: NSRange?
+    private var opensCells = false
     /// The last, empty row's line: the layout manager gives it no line of its own. Nil when the page ends with words.
     var lastLine: (indent: CGFloat, before: CGFloat, height: CGFloat, caret: CGFloat)?
     /// What the text's rows were when they were last styled, and what was edited since.
@@ -37,6 +44,7 @@ final class PageLayout: @unchecked Sendable {
     var pointedBox: Int?
 
     static let codeGap: CGFloat = 5   // the ground of code around its words
+    private static let cellGap = CGFloat.infinity   // the rest of the line, which only the layout knows
 
     /// Reads the text again after an edit to `range` (as it is now), `delta` longer.
     func read(_ text: String, edited range: NSRange, _ delta: Int) {
@@ -54,7 +62,7 @@ final class PageLayout: @unchecked Sendable {
             }
             opened = open
         }
-        take(text)
+        take(text, edited: range)
     }
 
     /// Reads all of a new text.
@@ -63,20 +71,39 @@ final class PageLayout: @unchecked Sendable {
         take(text)
     }
 
-    private func take(_ text: String) {
-        map = PageMap(text)
+    private func take(_ text: String, edited: NSRange? = nil) {
+        closed = PageMap(text)
+        openCells(in: text, edited: edited)
         length = text.utf16.count
         endsWithBreak = text.utf16.last == 10
         fit()
     }
 
+    /// Opens a drawn row to be changed; nil closes the one that was open.
+    func open(_ row: PageMap.Row?, in text: String) {
+        opened = row?.text
+        opensCells = row.flatMap { closed.opening($0, in: text)?.isWhole } ?? false
+        openCells(in: text)
+        fit()
+    }
+
+    private func openCells(in text: String, edited: NSRange? = nil) {
+        let row = opensCells ? closed.rows.first(where: isOpened) : nil
+        map = row.flatMap { closed.opening($0, in: text, edited: edited)?.map } ?? closed
+        if map.table == nil { grid = nil }
+    }
+
     /// Whether a row is drawn whole now, and not opened.
     func isDrawn(_ row: PageMap.Row) -> Bool {
         guard case .object = row.kind else { return false }
-        return !isOpen(row)
+        return !isOpened(row)
     }
     /// Whether a row that would be drawn whole shows its Markdown: it was opened, or nobody draws it.
-    func isOpen(_ row: PageMap.Row) -> Bool {
+    func isOpen(_ row: PageMap.Row) -> Bool { isOpened(row) && !hasCells(row) }
+    /// Whether a row is the table whose cells are typed in.
+    func hasCells(_ row: PageMap.Row) -> Bool { map.table?.range == row.text }
+    /// Whether a row that would be drawn whole is changed now, one way or the other.
+    func isOpened(_ row: PageMap.Row) -> Bool {
         guard case .object = row.kind else { return false }
         guard draws else { return true }
         guard let opened else { return false }
@@ -102,6 +129,7 @@ final class PageLayout: @unchecked Sendable {
             gaps.append((span.inner.location - 1, Self.codeGap))
             gaps.append((NSMaxRange(span.inner), Self.codeGap))
         }
+        gaps += (map.table?.ends ?? []).map { ($0, Self.cellGap) }
         hidden = ranges.sorted { $0.location < $1.location }
         self.gaps = gaps.sorted { $0.at < $1.at }
     }
@@ -137,6 +165,12 @@ final class PageLayout: @unchecked Sendable {
         let isLast = NSMaxRange(line) >= NSMaxRange(row.text), pads = PageLook.padding(row, isOpen: isOpen(row))
         let over = PageLook.space(index > 0 ? map.rows[index - 1] : nil, row) + pads.over
         return (isFirst ? over : 0, isLast ? pads.under : 0)
+    }
+
+    /// The room over the open table.
+    func space(over grid: PageGrid) -> CGFloat {
+        let index = map.row(at: grid.table.range.location)
+        return index > 0 ? PageLook.space(map.rows[index - 1], map.rows[index]) : 0
     }
 
     // MARK: Glyphs
@@ -183,7 +217,9 @@ extension EditorTextView {
         _ lm: NSLayoutManager, boundingBoxForControlGlyphAt glyph: Int, for container: NSTextContainer,
         proposedLineFragment line: NSRect, glyphPosition position: NSPoint, characterIndex location: Int
     ) -> NSRect {
-        NSRect(origin: position, size: NSSize(width: page.gap(at: location) ?? 0, height: 1))
+        var width = page.gap(at: location) ?? 0
+        if width.isInfinite { width = page.grid?.gap(at: location, line: line, position: position) ?? 0 }
+        return NSRect(origin: position, size: NSSize(width: width, height: 1))
     }
 
     public nonisolated func layoutManager(
@@ -200,21 +236,39 @@ extension EditorTextView {
     ) -> Bool {
         let characters = lm.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
         let (over, under) = page.room(around: characters)
+        if let grid = page.grid,
+            grid.lay(
+                characters, &rect.pointee, &used.pointee, space: page.space(over: grid), isHidden: page.isHidden)
+        {
+            centre(lm, characters, used, baseline)
+            return true
+        }
         rect.pointee.size.height += over + under
         used.pointee.origin.y += over
         baseline.pointee += over
         if let height = page.height(in: characters) {
             rect.pointee.size.height += height - used.pointee.height
             used.pointee.size.height = height
-        } else if let storage = lm.textStorage, characters.location < storage.length {
-            let look = storage.attributes(at: characters.location, effectiveRange: nil)
-            baseline.pointee -= look[.pageLift] as? CGFloat ?? 0
-            // The caret is as high as the used part of a line: as its words, not as the line.
-            let caret = min((look[.font] as? NSFont).map(PageLook.caret) ?? .infinity, used.pointee.height)
-            used.pointee.origin.y += ((used.pointee.height - caret) / 2).rounded()
-            used.pointee.size.height = caret
+        } else {
+            centre(lm, characters, used, baseline)
         }
         return true
+    }
+
+    /// The words in the middle of their line.
+    private nonisolated func centre(
+        _ lm: NSLayoutManager, _ characters: NSRange, _ used: UnsafeMutablePointer<NSRect>,
+        _ baseline: UnsafeMutablePointer<CGFloat>
+    ) {
+        guard let storage = lm.textStorage, characters.location < storage.length, used.pointee.height > 0 else {
+            return
+        }
+        let look = storage.attributes(at: characters.location, effectiveRange: nil)
+        baseline.pointee -= look[.pageLift] as? CGFloat ?? 0
+        // The caret is as high as the used part of a line: as its words, not as the line.
+        let caret = min((look[.font] as? NSFont).map(PageLook.caret) ?? .infinity, used.pointee.height)
+        used.pointee.origin.y += ((used.pointee.height - caret) / 2).rounded()
+        used.pointee.size.height = caret
     }
     // swiftlint:enable function_parameter_count
 }

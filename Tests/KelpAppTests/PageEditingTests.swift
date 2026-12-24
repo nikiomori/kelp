@@ -38,7 +38,9 @@ struct PageEditingTests {
         "→": #selector(NSResponder.moveRight(_:)), "↑": #selector(NSResponder.moveUp(_:)),
         "↓": #selector(NSResponder.moveDown(_:)), "⇢": #selector(NSResponder.moveRightAndModifySelection(_:)),
         "⇠": #selector(NSResponder.moveLeftAndModifySelection(_:)), "⇥": #selector(NSResponder.moveToEndOfLine(_:)),
-        "»": #selector(NSResponder.moveWordRight(_:)), "«": #selector(NSResponder.moveWordLeft(_:))
+        "»": #selector(NSResponder.moveWordRight(_:)), "«": #selector(NSResponder.moveWordLeft(_:)),
+        "↤": #selector(NSResponder.moveToLeftEndOfLine(_:)), "↦": #selector(NSResponder.moveToRightEndOfLine(_:)),
+        "⌘": #selector(NSResponder.deleteToBeginningOfLine(_:))
     ]
 
     func press(_ keys: String, in editor: CodeEditor) {
@@ -121,7 +123,7 @@ extension PageEditingTests {
         editor.textView.setSelectedRange((editor.text as NSString).range(of: words))
     }
 
-    private func click(_ editor: CodeEditor, at point: NSPoint, _ flags: NSEvent.ModifierFlags = []) throws -> Bool {
+    func click(_ editor: CodeEditor, at point: NSPoint, _ flags: NSEvent.ModifierFlags = []) throws -> Bool {
         let tv = editor.textView
         let event = try #require(
             NSEvent.mouseEvent(
@@ -280,10 +282,9 @@ extension PageEditingTests {
             editor.textView.textStorage?.isEqual(to: page(editor.text).textView.textStorage ?? NSTextStorage()) == true)
     }
 
-    /// Tables and pictures show as Markdown until something draws them; then a click opens one, and leaving closes it.
-    @Test func aTableIsDrawnAndOpens() async throws {
-        let table = "| A | B |\n|---|---|\n| 1 | 2 |", editor = page("Before‸\n\n\(table)\n\nAfter"),
-            tv = editor.textView
+    /// Pictures and HTML show as Markdown until something draws them; then a click opens one, and leaving closes it.
+    @Test func aPictureIsDrawnAndOpens() async throws {
+        let editor = page("Before‸\n\n![a](b.png)\n\nAfter"), tv = editor.textView
         let row = tv.page.map.rows[1]
         #expect(!tv.page.isDrawn(row))
         editor.drawObjects = { objects in
@@ -304,7 +305,7 @@ extension PageEditingTests {
         #expect(tv.page.isOpen(tv.page.map.rows[1]))
         #expect(tv.selectedRange().location == row.text.location)
         press("x", in: editor)
-        #expect(editor.text.contains("x| A | B |"))
+        #expect(editor.text.contains("\nx![a]"))
         press("⌫", in: editor)
         tv.setSelectedRange(NSRange(location: 0, length: 0))
         #expect(!tv.page.isOpen(tv.page.map.rows[1]))
@@ -315,9 +316,9 @@ extension PageEditingTests {
         let editor = page("| A | B |\n|---|---|\n| 1 | 2 |\n\nAfter"), page = editor.textView.page
         editor.drawObjects = { _ in [:] }
         #expect(page.isDrawn(page.map.rows[0]) && !page.isOpen(page.map.rows[0]))
-        press("⌦", in: editor)
-        #expect(page.isOpen(page.map.rows[0]))
-        #expect(editor.text.hasPrefix(" A | B |"))
+        press("⌦x", in: editor)
+        #expect(page.hasCells(page.map.rows[0]))
+        #expect(editor.text.hasPrefix("| x‸ | B |".replacing("‸", with: "")))
     }
 
     /// What's typed stands where the same page has it when it's opened: no line jumps under the caret.

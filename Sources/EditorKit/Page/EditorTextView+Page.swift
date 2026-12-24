@@ -52,7 +52,7 @@ extension EditorTextView {
             let isBreak =
                 selector != #selector(insertNewline(_:))
                 || NSApp.currentEvent.map { $0.type == .keyDown && $0.modifierFlags.contains(.shift) } == true
-            if caret.length > 0 { deleteSelection() }
+            if caret.length > 0, writer.cell(at: caret.location) == nil { deleteSelection() }
             let at = selectedRange().location
             if !make(isBreak ? writer.lineBreak(at: at) : writer.newline(at: at)) { Typing.newline(self) }
         case #selector(insertTab(_:)), #selector(insertBacktab(_:)):
@@ -64,7 +64,13 @@ extension EditorTextView {
             if !make(writer.deleteForward(at: caret.location)) { super.doCommand(by: selector) }
         case #selector(deleteBackward(_:)), #selector(deleteForward(_:)): deleteSelection()
         case _ where Self.deletions[selector] != nil:
+            let cell = writer.cell(at: caret.location)
             if caret.length == 0, let extend = Self.deletions[selector] { move(extend) }
+            if caret.length == 0, let cell {   // the cell beside it stays
+                let part = NSIntersectionRange(selectedRange(), cell.words)
+                setSelectedRange(part.length > 0 ? part : caret)
+                return deleteSelection()
+            }
             // Nothing before it on its line: at a paragraph's start this is ⌫.
             guard selectedRange().length > 0 else { return commandOnPage(#selector(deleteBackward(_:))) }
             deleteSelection()
@@ -77,11 +83,11 @@ extension EditorTextView {
         #selector(insertBacktab(_:)), #selector(deleteBackward(_:)), #selector(deleteForward(_:))
     ]
 
-    /// What's drawn whole is changed as Markdown: with the caret put there by the page (a file that starts with a
-    /// table), the first key opens it.
+    /// What's drawn whole is opened to be changed: with the caret put there by the page (a file that starts with a
+    /// table), by the first key.
     func openAtCaret() {
         let row = page.map.rows[page.map.row(at: selectedRange().location)]
-        if case .object = row.kind, page.isDrawn(row), !page.isOpen(row) { open(row) }
+        if page.isDrawn(row) { open(row) }
     }
 
     /// ⌥⌫, ⌘⌫ and the like, by the selection each deletes.
@@ -97,7 +103,7 @@ extension EditorTextView {
     /// A command that moves the caret, which goes past hidden marks in one step. A word's step that passed only marks
     /// (a link's address) goes on to the next word.
     private func move(_ selector: Selector) {
-        guard !step(selector) else { return }
+        guard !step(selector), !stepLine(selector), !stepToEdge(selector) else { return }
         let start = selectedRange()
         page.settles = true
         defer {
@@ -122,7 +128,9 @@ extension EditorTextView {
         let new = selectedRange()
         let ends = [(old.location, new.location), (NSMaxRange(old), NSMaxRange(new))]
         return ends.contains { ends in
-            (min(ends.0, ends.1)..<max(ends.0, ends.1)).contains { !page.map.isHidden($0) }
+            (min(ends.0, ends.1)..<max(ends.0, ends.1)).contains {
+                !page.map.isHidden($0) && page.grid?.isEnd($0) != true
+            }
         }
     }
 
@@ -148,9 +156,11 @@ extension EditorTextView {
         if !step.extends { anchor = to }
         page.settles = true
         page.isPlaced = true
+        page.from = range
         setSelectedRange(NSRange(location: min(anchor, to), length: abs(anchor - to)))
         page.settles = false
         page.isPlaced = false
+        page.from = nil
         page.anchor = step.extends ? anchor : nil
         scrollRangeToVisible(NSRange(location: to, length: 0))
         return true
@@ -222,15 +232,16 @@ extension EditorTextView {
             return showLinkCard()
         }
         // Not for a caret put there by the page itself, as at the start of a file.
-        if !page.isOpen(row), page.settles || caret.length > 0 { open(row) }
+        if !page.isOpened(row), page.settles || caret.length > 0 { open(row) }
         showLinkCard()
     }
 
-    /// Shows a drawn row's Markdown to change; with nil, draws again the one that was open.
+    /// Opens a drawn row to be changed, a table in its cells and anything else as its Markdown; with nil, draws again
+    /// the one that was open.
     func open(_ row: PageMap.Row?) {
-        let was = page.map.rows.first(where: page.isOpen)
-        page.opened = row?.text
-        page.fit()
+        let was = page.map.rows.first(where: page.isOpened), from = page.from?.location
+        page.open(row, in: string)
+        defer { if page.map.table != nil { enterTable(from: from) } }
         guard page.draws, let storage = textStorage else { return }
         for row in [was, row].compactMap({ $0 }) {
             page.edited = page.edited.map { NSUnionRange($0, row.range) } ?? row.range

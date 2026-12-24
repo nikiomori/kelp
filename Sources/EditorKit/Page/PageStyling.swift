@@ -6,7 +6,9 @@ import Markdown
 extension EditorTextView {
     /// Styles the rows that read differently since they were last styled; all of them at first and in a new look.
     func stylePage() {
-        guard page.isOn, !hasMarkedText(), let storage = textStorage else { return }
+        guard page.isOn, let storage = textStorage else { return }
+        // An input method's letters keep their own look until they're done; the cells after them still move.
+        guard !hasMarkedText() else { return fitGrid() }
         let all = NSRange(location: 0, length: storage.length)
         var part = all
         if let styled = page.styled {
@@ -30,14 +32,29 @@ extension EditorTextView {
         let above = page.map.rows[max(0, page.map.row(at: part.location) - 1)].text.location
         let from = min(above, part.location)
         relayOut(NSRange(location: from, length: NSMaxRange(part) - from))
+        if page.map.table != nil { fitGrid() } else { fitContainer() }
     }
 
     private func style(_ index: Int, in storage: NSTextStorage) {
         let map = page.map, row = map.rows[index]
+        if let table = map.table, page.hasCells(row) { return style(table, row, in: storage) }
         storage.setAttributes(page.look.attributes(row, isOpen: page.isOpen(row)), range: row.range)
-        guard row.kind.isWords else { return }
-        for span in map.spans(in: row.text) {
-            let words = NSIntersectionRange(span.inner, row.text)
+        if row.kind.isWords { styleSpans(in: row.text, storage) }
+    }
+
+    private func style(_ table: PageTable, _ row: PageMap.Row, in storage: NSTextStorage) {
+        storage.setAttributes(page.look.attributes(PageMap("").rows[0]), range: row.range)
+        storage.addAttribute(.font, value: PageLook.cell(isHead: false), range: row.range)
+        if row.quote > 0 { storage.addAttribute(.foregroundColor, value: page.look.muted, range: row.range) }
+        for cell in table.rows[0] {
+            storage.addAttribute(.font, value: PageLook.cell(isHead: true), range: cell.inside)
+        }
+        styleSpans(in: table.range, storage)
+    }
+
+    private func styleSpans(in range: NSRange, _ storage: NSTextStorage) {
+        for span in page.map.spans(in: range) {
+            let words = NSIntersectionRange(span.inner, range)
             guard words.length > 0 else { continue }
             storage.enumerateAttribute(.font, in: words) { font, range, _ in
                 guard let font = font as? NSFont else { return }
@@ -81,13 +98,19 @@ extension EditorTextView {
             needsDisplay = true
         }
         let width = bounds.width - 2 * side
-        if let tc = textContainer, tc.size.width != width, width > 0 {
-            tc.size = NSSize(width: width, height: .greatestFiniteMagnitude)
-        }
+        if width > 0 { page.column = width }
+        fitContainer()
         if minSize.height != clip.bounds.height {
             minSize = NSSize(width: 0, height: clip.bounds.height)
             sizeToFit()
         }
+    }
+    /// The container is as wide as the column. Nothing is drawn past it, so for a wider table that's open it's as wide
+    /// as that, and the lines around it stay in the column (`WrappingContainer`).
+    func fitContainer() {
+        let width = max(page.column, page.grid.map { $0.edges[$0.edges.count - 1] + PageGrid.line } ?? 0)
+        guard let tc = textContainer, tc.size.width != width else { return }
+        tc.size = NSSize(width: width, height: .greatestFiniteMagnitude)
     }
     private static let narrowPage: CGFloat = 760, pageSide: CGFloat = 16
 
@@ -103,6 +126,7 @@ extension EditorTextView {
         super.setFrameSize(size)
         guard page.isOn, frame.width != before else { return }
         fitPage()
+        if page.map.table != nil { fitGrid() }
         editor?.placePictures()
     }
 
@@ -110,7 +134,7 @@ extension EditorTextView {
     public override func didChangeText() {
         if page.isOn {
             stylePage()
-            handle?.hide()
+            hidePointed()
             slash.refresh()
         }
         super.didChangeText()
@@ -120,8 +144,14 @@ extension EditorTextView {
     func newPage() {
         page.read(string)
         stylePage()
-        handle?.hide()
+        hidePointed()
         slash.close()
+    }
+
+    /// What shows under the pointer goes, until it moves: a block's handle, a table's strips.
+    func hidePointed() {
+        handle?.hide()
+        pointStrips(at: nil)
     }
 
     /// Dragging selected words would leave their marks behind.
@@ -179,7 +209,7 @@ extension CodeEditor {
             tv.textContainerInset = Self.inset
             tv.minSize = .zero
             tv.linkCard?.close()
-            tv.handle?.hide()
+            tv.hidePointed()
             tv.slash.close()
         }
         page.isOn = on

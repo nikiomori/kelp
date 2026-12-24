@@ -183,7 +183,7 @@ extension PageEditingTests {
         #expect(editor.text == "- One\n- Two\n\nThree")
         let table = page("| A |\n|---|\n| 1 |"), other = NSMenu()
         table.textView.addBlockItems(to: other, at: middle("| A", in: table))
-        #expect(other.items.map(\.title) == ["", "Duplicate", "Copy as Markdown", "", "Delete"])
+        #expect(other.items.map(\.title) == ["", "Duplicate", "Copy as Markdown", "", "Delete Table"])
     }
 
     /// An agent changed the file while a block was dragged, or its menu was open: the rows are others now, so nothing

@@ -190,7 +190,8 @@ extension PageTable {
         return (made.joined(separator: lineBreak), caret)
     }
 
-    /// Each line with its cells changed, a short one filled up first. The second argument tells the line under the head.
+    /// Each line with its cells changed, a short one filled up first. The second argument says it's the line under the
+    /// head.
     private func everyLine(in text: NSString, _ change: (inout [String], Bool) -> Void) -> [String] {
         lines.indices.map { index in
             var cells = lines[index].cells.map { text.substring(with: $0.inside) }

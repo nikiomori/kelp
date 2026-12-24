@@ -209,6 +209,8 @@ Markdown, so undo, find, autosave and an agent's edits don't know the difference
 - A pasted, dropped or chosen picture is written beside the file (`MarkdownTab.savePicture`) and linked by a relative path.
 - Tables, pictures, diagrams, formulas and HTML are pictures taken of one web page off screen (`Builtins/Files/PageDrawer`),
   in the look of the preview; a click shows their Markdown.
+- A click on a table opens its cells instead. `PageTable` finds them in the text, each is written in as a paragraph of its
+  own by the same `PageWriter`, and `PageGrid` puts their words side by side as lines of the one text view.
 
 Agents' pages, Kelp's help and files over 120,000 characters keep the preview (`MarkdownTab.canWriteOnPage`).
 

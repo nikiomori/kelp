@@ -20,9 +20,7 @@ extension EditorTextView {
         guard isEditable, event.clickCount == 1, !event.modifierFlags.contains(.shift),
             let object = editor?.object(at: at)
         else { return false }
-        window?.makeFirstResponder(self)
-        open(object.row)
-        setSelectedRange(NSRange(location: object.row.text.location, length: 0))
+        open(object, at: at)
         return true
     }
 
@@ -69,13 +67,14 @@ extension EditorTextView {
             needsDisplay = true
         }
         guard let event, let at else {
-            handle?.hide()
+            hidePointed()
             return false
         }
+        pointStrips(at: at)
         let handle = handle ?? PageHandle(self)
         self.handle = handle
         handle.point(at: at)
-        if box != nil || !handle.isHidden && handle.frame.contains(at) {
+        if box != nil || ([handle] + strips).contains(where: { !$0.isHidden && $0.frame.contains(at) }) {
             NSCursor.arrow.set()
         } else if event.modifierFlags.contains(.command), address(at: at) != nil {
             NSCursor.pointingHand.set()
