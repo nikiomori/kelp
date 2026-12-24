@@ -18,12 +18,14 @@ struct PlaceTabs: Codable, Equatable {
         var project: String?
         /// What is shown beside it, by the address it has as one of the shell's tabs: a chat or a note.
         var beside: String?
-        /// When it was last in front, for closing those left unused.
+        /// When it was last in front, or nil: never, or its page was let go of.
         var seen: Date?
+        /// When it opened, for closing those left unused.
+        var came: Date?
 
         /// `tile` was kept as `pinned` when every pinned tab was one.
         enum CodingKeys: String, CodingKey {
-            case id, address, title, tile = "pinned", group, opener, pinnedAt, project, beside, seen
+            case id, address, title, tile = "pinned", group, opener, pinnedAt, project, beside, seen, came
         }
 
         /// Whether closing it only lets go of its page: it's pinned, or kept in a folder.
@@ -67,9 +69,11 @@ struct PlaceTabs: Codable, Equatable {
     func index(_ id: String?) -> Int? { pages.firstIndex { $0.id == id } }
     func group(_ id: String?) -> Group? { groups.first { $0.id == id } }
 
-    /// The tabs with a place in the list: a folded folder shows only the one in front, and what is beside it.
-    var shown: [Page] {
-        let lit = front.map(unit) ?? []
+    /// The tabs with a place in the list: a folded folder shows only the one in front, with what is beside it, and the
+    /// one that is dragged.
+    var shown: [Page] { shown(with: nil) }
+    func shown(with lifted: String?) -> [Page] {
+        let lit = [front, lifted].compactMap { $0 }.flatMap(unit)
         return pages.filter { lit.contains($0.id) || group($0.group)?.folded != true }
     }
 
@@ -77,7 +81,7 @@ struct PlaceTabs: Codable, Equatable {
     /// group.
     @discardableResult
     mutating func open(_ address: String, from opener: String? = nil, inFront: Bool = true) -> String {
-        var page = Page(id: UUID().uuidString, address: address, seen: .now)
+        var page = Page(id: UUID().uuidString, address: address, came: .now)
         var at = pages.firstIndex(where: \.loose) ?? pages.count
         if let opener, let index = index(opener) {
             page.opener = opener
@@ -114,11 +118,10 @@ struct PlaceTabs: Codable, Equatable {
     /// the tab seen before comes in front, or a new one.
     mutating func rest(_ id: String) {
         let unit = unit(id)
-        for index in pages.indices where unit.contains(pages[index].id) {
-            if let address = pages[index].pinnedAt { pages[index].address = address }
+        if let front, unit.contains(front) {
+            if let before = seenLast(but: id) { self.front = before } else { open(Self.blank) }
         }
-        guard let front, unit.contains(front) else { return }
-        if let before = seenLast(but: id) { self.front = before } else { open(Self.blank) }
+        for index in pages.indices where unit.contains(pages[index].id) { pages[index].goHome() }
     }
     /// The tab seen last of those that aren't shown with `id`.
     func seenLast(but id: String) -> String? {
@@ -140,9 +143,11 @@ struct PlaceTabs: Codable, Equatable {
     /// Closes the tabs not looked at since `date`, but for the one in front, those pinned, in a folder or side by side,
     /// and those `kept`. One that has no date yet gets today's.
     mutating func closeUnused(since date: Date, kept: Set<String>) {
-        for index in pages.indices where pages[index].seen == nil && pages[index].loose { pages[index].seen = .now }
+        for index in pages.indices where pages[index].loose && pages[index].seen == nil && pages[index].came == nil {
+            pages[index].came = .now
+        }
         for page in pages where page.id != front && page.loose && split(page.id) == nil && !kept.contains(page.id) {
-            if let seen = page.seen, seen < date { close(page.id) }
+            if let last = page.seen ?? page.came, last < date { close(page.id) }
         }
     }
 

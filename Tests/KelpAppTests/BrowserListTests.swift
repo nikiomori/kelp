@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import DesignKit
 import TestSupport
 import Testing
 import WorkbenchKit
@@ -231,35 +232,178 @@ func aDragFindsItsPlace(id: String, over part: PlaceLayout.Part, down: Double, w
     var tabs = tabs
     for index in tabs.pages.indices { tabs.pages[index].address = "about:blank#" + tabs.pages[index].id }
     place.tabs = tabs
-    #expect(try await waitFor(40) { place.side.row("z") != nil && place.live["x"] != nil })
+    #expect(try await waitFor(40) { place.side.row("z") != nil && !place.live.isEmpty })
+    #expect(try await waitFor(40) { place.tabs.front.map { place.live[$0] != nil } == true })
     place.view.layoutSubtreeIfNeeded()
     return (main, place)
 }
 
-/// Dragged to a half of the page, a tab is shown there beside the one in front, and the two are one row in the list.
-@MainActor @Test(arguments: [("z", 0.9, ["x", "z"]), ("z", 0.1, ["z", "x"]), ("x", 0.9, ["y", "x"])])
-func aTabDroppedOnThePageIsBesideTheOneThere(id: String, across: Double, want: [String]) async throws {
-    var tabs = list()
-    (tabs.front, tabs.front) = ("y", "x")   // y was seen before x
-    let (main, place) = try await browser(tabs)
-    defer { main.window?.orderOut(nil) }
-    let row = try #require(place.side.row(id)), pages = place.pages
-    func event(_ type: NSEvent.EventType, _ at: NSPoint) throws -> NSEvent {
+/// The mouse on a row: pressed in its middle, moved to points of the window, and let go at the last one.
+@MainActor private struct Mouse {
+    let row: PlaceRow
+    func press() throws { row.mouseDown(with: try event(.leftMouseDown, middle)) }
+    func move(to point: NSPoint) throws { row.mouseDragged(with: try event(.leftMouseDragged, point)) }
+    func letGo(at point: NSPoint) throws { row.mouseUp(with: try event(.leftMouseUp, point)) }
+    private var middle: NSPoint { row.convert(NSPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil) }
+    private func event(_ type: NSEvent.EventType, _ at: NSPoint) throws -> NSEvent {
         try #require(
             NSEvent.mouseEvent(
                 with: type, location: at, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
                 eventNumber: 0, clickCount: 1, pressure: 1))
     }
-    let start = row.convert(NSPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil)
-    let end = pages.convert(NSPoint(x: pages.bounds.width * across, y: pages.bounds.midY), to: nil)
-    row.mouseDown(with: try event(.leftMouseDown, start))
-    row.mouseDragged(with: try event(.leftMouseDragged, end))
+}
+extension BrowserPlace {
+    /// A point of the page, across it from 0 to 1, and one over a part of the list, both in the window.
+    fileprivate func onPage(_ across: Double) -> NSPoint {
+        pages.convert(NSPoint(x: pages.bounds.width * across, y: pages.bounds.midY), to: nil)
+    }
+    fileprivate func onList(_ part: PlaceLayout.Part) throws -> NSPoint {
+        let place = try #require(side.places.frames[part])
+        return side.list.convert(NSPoint(x: place.midX, y: place.midY), to: nil)
+    }
+}
+
+/// Dragged to a half of the page, a tab is shown there beside the one in front, and the two are one row in the list.
+/// What it crosses in the list on the way doesn't pin it, nor put it in a folder.
+@MainActor
+@Test(
+    arguments: [
+        ("z", nil, 0.9, ["x", "z"]), ("z", nil, 0.1, ["z", "x"]), ("x", nil, 0.9, ["y", "x"]),
+        ("z", .tab("p"), 0.9, ["x", "z"]), ("z", .tab("d"), 0.9, ["x", "z"]), ("z", .tab("t"), 0.9, ["x", "z"])
+    ] as [(String, PlaceLayout.Part?, Double, [String])])
+func aTabDroppedOnThePageIsBesideTheOneThere(
+    id: String, over part: PlaceLayout.Part?, across: Double, want: [String]
+) async throws {
+    var tabs = list()
+    (tabs.front, tabs.front) = ("y", "x")   // y was seen before x
+    let (main, place) = try await browser(tabs)
+    defer { main.window?.orderOut(nil) }
+    let mouse = Mouse(row: try #require(place.side.row(id))), end = place.onPage(across)
+    try mouse.press()
+    if let part { try mouse.move(to: try place.onList(part)) }
+    #expect(place.tabs.pages.count == 8 && place.tabs[id]?.loose == true)   // the tabs change on the drop alone
+    try mouse.move(to: end)
     #expect(place.side.lift?.card.superview === place.side)
-    row.mouseUp(with: try event(.leftMouseUp, end))
+    try mouse.letGo(at: end)
     #expect(place.side.lift == nil && place.tabs.unit(id) == want && place.tabs.front == id)
+    #expect(place.tabs.pages.count == 8 && place.tabs[id]?.loose == true)
+    #expect(mouse.row.pressed == false)
     let places = place.side.places
     #expect(want.map { places.frames[.tab($0)]?.minY }.allSatisfy { $0 == places.frames[.tab(id)]?.minY })
     #expect(try await waitFor { place.pages.pages.count == 2 })
+}
+
+/// A kept tab that crosses the line on its way to the page is still kept: its page goes on beside the other.
+@MainActor @Test func aPinnedTabKeepsItsPlaceOnItsWayToThePage() async throws {
+    let (main, place) = try await browser(list())
+    defer { main.window?.orderOut(nil) }
+    let mouse = Mouse(row: try #require(place.side.row("p"))), home = place.tabs["p"]?.pinnedAt
+    try mouse.press()
+    try mouse.move(to: try place.onList(.tab("y")))
+    try mouse.letGo(at: place.onPage(0.9))
+    #expect(place.tabs.shelf == ["p", "g", "q"] && place.tabs["p"]?.pinnedAt == home)
+    #expect(place.tabs.unit("x").count == 2 && !place.tabs.unit("x").contains("p"))
+}
+
+/// The one tab a folded folder shows can be dragged out of it, and a tab that goes in mid-drag ends the drag.
+@MainActor @Test func aDragOutlivesItsRowAndEndsWithItsTab() async throws {
+    var tabs = list()
+    tabs.groups[0].folded = true
+    tabs.front = "d"
+    let (main, place) = try await browser(tabs)
+    defer { main.window?.orderOut(nil) }
+    let row = try #require(place.side.row("d")), mouse = Mouse(row: row), end = place.onPage(0.9)
+    try mouse.press()
+    try mouse.move(to: end)
+    #expect(place.tabs.front == "x")   // what it would stand beside is in front, and the folder is folded
+    place.side.update()
+    #expect(place.side.row("d") === row && row.superview != nil && place.side.places.place(of: "d") != nil)
+    place.tabs.close("d")
+    place.side.update()
+    #expect(place.side.lift == nil && place.side.subviews.allSatisfy { !($0 is FloatingCard) })
+    try mouse.letGo(at: end)
+    #expect(place.tabs.split("x") == nil && place.tabs["d"] == nil)
+}
+
+/// On a half of two, a dropped tab takes the place of the one there. A page opened beside another one never does.
+@MainActor @Test(arguments: [(0.9, ["x", "z"]), (0.1, ["z", "y"])])
+func aTabDroppedOnAHalfTakesItsPlace(across: Double, want: [String]) async throws {
+    var tabs = list()
+    tabs.split("x", with: "y")
+    let (main, place) = try await browser(tabs)
+    defer { main.window?.orderOut(nil) }
+    let mouse = Mouse(row: try #require(place.side.row("z"))), end = place.onPage(across)
+    try mouse.press()
+    try mouse.move(to: end)
+    try mouse.letGo(at: end)
+    #expect(place.tabs.unit("z") == want)
+    let right = want[1]
+    let new = place.tabs.open("about:blank#new", from: right, inFront: false)
+    place.split(right, with: new)
+    #expect(place.tabs.unit(right) == [right, new])   // the link's own page stays, whichever half it was
+}
+
+/// An empty tab beside another one can't be kept, so the two go nowhere they would come apart.
+@Test func anEmptyHalfIsNotPulledFromTheOther() {
+    var tabs = list()
+    tabs.pages[tabs.pages.count - 1].address = PlaceTabs.blank
+    tabs.split("x", with: "z")
+    for spot in [PlaceTabs.Spot.tile(0), .shelf(0), .folder("g", 0)] {
+        #expect(!tabs.takes("x", at: spot))
+        tabs.move("x", to: spot)
+        #expect(words(tabs) == "t* p [g d e] q | x+z y")
+    }
+    tabs.unsplit("x")
+    #expect(tabs.takes("z", at: .folder("g", 0)))   // alone, it can wait there for its page
+}
+
+/// A live folder takes only its own: a tab beside a link opened from it stands with the loose ones.
+@Test func aSplitDoesNotBringOthersIntoALiveFolder() {
+    var tabs = list()
+    let live = tabs.makeLive("Pull Requests", from: .init())
+    let address = "https://github.com/a/b/pull/1"
+    tabs.pages.append(.init(id: "pull", address: address, group: live, pinnedAt: address, project: "r"))
+    tabs.tidy()
+    let link = tabs.open("https://a.example", from: "pull")
+    #expect(tabs[link]?.group == live)
+    tabs.split(link, with: "z")
+    #expect(tabs[link]?.loose == true && tabs["z"]?.loose == true && tabs.unit("z") == [link, "z"])
+}
+
+/// ⌃Tab goes back to what was looked at, not to a link opened behind, nor to a page just put away.
+@Test func recentTabsAreOnesThatWereLookedAt() {
+    var tabs = list()
+    for id in ["p", "z", "x"] { tabs.front = id }
+    let behind = tabs.open("https://b.example", from: "x", inFront: false)
+    #expect(tabs.recent.prefix(2).map(\.id) == ["x", "z"] && !tabs.recent.contains { $0.id == behind })
+    tabs.front = "p"
+    tabs.rest("p")
+    #expect(tabs.front == "x" && tabs.recent.prefix(2).map(\.id) == ["x", "z"])
+    tabs.closeUnused(since: .distantFuture, kept: [])
+    #expect(tabs[behind] == nil)   // left unused, it still closes
+}
+
+/// The chat that has a pinned tab's page keeps it when the page goes on beside another.
+@MainActor @Test func aChatKeepsThePageThatGoesOnBesideAnother() async throws {
+    var tabs = list()
+    tabs.front = "p"
+    let (main, place) = try await browser(tabs)
+    defer { main.window?.orderOut(nil) }
+    let page = try #require(place.live["p"]), pages = AgentPages.of(place.app)
+    let scope = AgentPages.Scope(workspace: "a", owner: "s1", subagent: nil)
+    pages.drives("page", .init(session: "s1", subagent: nil, workspace: "a", tab: "p"), handle: page)
+    pages.browsed[scope] = .init(tab: "p", sharedSite: nil, given: true)
+    place.split("p", with: "z")
+    let new = try #require(place.id(of: page))
+    #expect(new != "p" && place.live["p"] == nil && place.tabs.unit("z") == [new, "z"])
+    #expect(pages.pages["page"]?.tab == new && pages.browsed[scope]?.tab == new && pages.browsed[scope]?.given == true)
+}
+
+/// VoiceOver's press brings a tab in front, as a click does.
+@MainActor @Test func aTabAnswersVoiceOversPress() async throws {
+    let (main, place) = try await browser(list())
+    defer { main.window?.orderOut(nil) }
+    #expect(place.side.row("y")?.accessibilityPerformPress() == true && place.tabs.front == "y")
 }
 
 /// ⌃Tab goes to the window's menu though the page has the keyboard, which would take it for the next view.

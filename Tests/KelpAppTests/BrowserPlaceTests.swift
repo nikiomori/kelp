@@ -432,7 +432,7 @@ func whatIsTypedIsAnAddressOrASearch(typed: String, address: String?) {
         return all.tabs
     }
     #expect(order(all(nil)) == "a* b* dg eg c h i k")
-    #expect(all(nil).closed.map(\.id) == ["f", "j"] && all(nil)["k"]?.seen != nil)
+    #expect(all(nil).closed.map(\.id) == ["f", "j"] && all(nil)["k"]?.came != nil)
     #expect(order(all(nil, kept: ["f"])) == "a* b* dg eg c f h i k")
     #expect(all(0).pages.count == 10 && all(30 * 24).pages.count == 10)
 }

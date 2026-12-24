@@ -19,8 +19,11 @@ class PlaceRow: PointerControl {
     override func mouseDragged(with event: NSEvent) {
         guard let from = pressedAt, let onDrag else { return super.mouseDragged(with: event) }
         let now = event.locationInWindow
-        if !dragging, hypot(now.x - from.x, now.y - from.y) < Metrics.gapTight { return }
-        dragging = true
+        if !dragging {
+            guard hypot(now.x - from.x, now.y - from.y) >= Metrics.gapTight else { return }
+            dragging = true
+            letGo()
+        }
         onDrag(event, false)
     }
     /// Let go after a drag, it isn't a click.
@@ -145,6 +148,8 @@ final class PlaceTab: PlaceRow {
         super.mouseDown(with: event)
         onPress?()
     }
+    /// VoiceOver's press and the keyboard's bring it in front too.
+    override func clicked() { if let onPress { onPress() } else { super.clicked() } }
     override func otherMouseUp(with event: NSEvent) {
         if event.buttonNumber == 2, !isNew { onClose() } else { super.otherMouseUp(with: event) }
     }

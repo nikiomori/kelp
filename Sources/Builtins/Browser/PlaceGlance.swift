@@ -8,13 +8,12 @@ import WebKit
 final class PlaceGlance: NSView {
     enum Way { case close, tab, split }
     let page: BrowserTab
-    private let ground = FillStack(), card: NSView, under: NSView, name = NSTextField(labelWithString: "")
+    private let ground = FillStack(), card: NSView, name = NSTextField(labelWithString: "")
     private let buttons: [IconButton]
     private let onWay: (Way) -> Void
 
     init(_ page: BrowserTab, in place: BrowserPlace, onWay: @escaping (Way) -> Void) {
         (self.page, self.onWay) = (page, onWay)
-        under = place.pane
         card = place.app.workbench.placeCard()
         let hint = place.app.extensions.hint(String(localized: "Close"), "editor.closeTab")
         buttons = [
@@ -47,7 +46,7 @@ final class PlaceGlance: NSView {
         super.layout()
         ground.frame = bounds
         ground.layer?.cornerCurve = .continuous
-        ground.layer?.cornerRadius = under.layer?.cornerRadius ?? 0   // it lies on the page's own card
+        ground.layer?.cornerRadius = card.layer?.cornerRadius ?? 0   // it lies on the page's card, as round as this one
         let side = min(Metrics.sheetInset * 2, bounds.width / 10), bar = Metrics.titleBar, button = Metrics.iconButton
         card.frame = bounds.insetBy(dx: side, dy: Metrics.sheetInset)
         let size = card.bounds.size, below = card.isFlipped

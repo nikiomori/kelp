@@ -197,13 +197,15 @@ final class BrowserPlace: WindowPlace {
         if beside { split(front, with: id) } else { tabs.front = id }
     }
 
-    /// Shows a tab beside another, at its right or its left, in front. Beside one of two, it takes the place of the one
-    /// there. A tab made for a kept one's page takes the page as it is.
+    /// Shows a tab beside another, at its right or its left, in front. A tab made for a kept one's page takes the page
+    /// as it is, and the chat that has it.
     func split(_ id: String, with other: String, right: Bool = true) {
         var tabs = tabs
-        let stays = tabs.split(id).map { right ? $0.left : $0.right } ?? id,
-            made = tabs.split(stays, with: other, right: right)
-        for (old, new) in made { (live[new], live[old], asleep[new], asleep[old]) = (live[old], nil, asleep[old], nil) }
+        let made = tabs.split(id, with: other, right: right)
+        for (old, new) in made {
+            (live[new], live[old], asleep[new], asleep[old]) = (live[old], nil, asleep[old], nil)
+            AgentPages.of(app).move(tab: old, to: new)
+        }
         tabs.front = made[other] ?? other
         self.tabs = tabs
     }

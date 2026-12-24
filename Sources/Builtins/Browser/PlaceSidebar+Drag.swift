@@ -12,13 +12,16 @@ extension PlaceSidebar {
         let grip: NSPoint
         /// Its row again, on a card: two tabs side by side on their plate, or a tab, or a folder's name.
         let card: FloatingCard, parts: [NSView]
+        /// Where it would go in the list, or nil: it stays where it is.
+        var spot: PlaceTabs.Spot?
         /// The tab whose page it is over.
         var over: String?
     }
 
     func drag(_ id: String, _ event: NSEvent, ended: Bool) {
         let at = list.convert(event.locationInWindow, from: nil)
-        if lift == nil {
+        if lift?.id != id {
+            endDrag()
             guard !ended, let place = places.place(of: id), let from = (names[id] ?? tabs[id])?.pressedAt else {
                 return
             }
@@ -27,20 +30,25 @@ extension PlaceSidebar {
             update()   // its place opens
         }
         guard let grip = lift?.grip else { return }
-        let right = half(under: event)
-        place.pages.light(ended ? nil : right)
+        let right = half(under: event), was = lift?.spot
+        if right != nil { lift?.spot = nil }   // over the page, the list is as it was
         if ended { return drop(id, right) }
+        place.pages.light(right)
         if right == nil {
             list.autoscroll(with: event)
             let layout = places, high = layout.place(of: id)?.height ?? 0
-            var tabs = place.tabs
-            tabs.move(id, to: layout.spot(at: NSPoint(x: at.x, y: at.y - min(grip.y, high) + high / 2)))
-            if tabs != place.tabs {
-                place.tabs = tabs
-                update()
-            }
+            let spot = layout.spot(at: NSPoint(x: at.x, y: at.y - min(grip.y, high) + high / 2))
+            if place.tabs.takes(id, at: spot) { lift?.spot = spot }
         }
+        if lift?.spot != was { update() }
         follow(at)
+    }
+
+    /// Nothing is dragged any more: it was let go, or it's gone.
+    func endDrag() {
+        lift?.card.removeFromSuperview()
+        lift = nil
+        place.pages.light(nil)
     }
 
     private func lifted(_ id: String, grip: NSPoint) -> Lift {
@@ -76,17 +84,19 @@ extension PlaceSidebar {
 
     private func drop(_ id: String, _ right: Bool?) {
         guard let gone = lift else { return }
-        lift = nil
-        gone.card.removeFromSuperview()
+        var tabs = listed
         // The row goes to its place from where it was let go.
-        let rows = [names[id]].compactMap { $0 } + place.tabs.unit(id).compactMap { tabs[$0] }
+        let rows = [names[id]].compactMap { $0 } + tabs.unit(id).compactMap { self.tabs[$0] }
         for (row, part) in zip(rows, gone.parts.filter { $0 is PlaceRow }) {
             row.frame = list.convert(part.convert(part.bounds, to: self), from: self)
         }
+        endDrag()
         if let right, let over = gone.over {
-            place.split(over, with: id, right: right)
-        } else if place.tabs[id] != nil, place.tabs.front.map(place.tabs.unit)?.contains(id) != true {
-            place.tabs.front = id
+            // On a half of two, it takes the place of the one there.
+            place.split(tabs.split(over).map { right ? $0.left : $0.right } ?? over, with: id, right: right)
+        } else {
+            if tabs[id] != nil, tabs.front.map(tabs.unit)?.contains(id) != true { tabs.front = id }
+            if tabs != place.tabs { place.tabs = tabs }
         }
         update()
     }

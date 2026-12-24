@@ -153,6 +153,15 @@ final class AgentPages {
         }
     }
 
+    /// A page went on in another tab, with the chat that has it.
+    func move(tab old: String, to new: String) {
+        for (id, page) in pages where page.tab == old { change(id) { $0.tab = new } }
+        browsed = browsed.mapValues { $0.tab == old ? Visit(tab: new, sharedSite: $0.sharedSite, given: $0.given) : $0 }
+        for (key, tab) in app.uiState.all(prefix: BrowserRequests.loginKeys) where tab.string == old {
+            app.uiState[key] = .string(new)
+        }
+    }
+
     func handle(_ id: String) -> BrowserTab? { handles[id]?.page }
 
     /// Brings up the workspace that holds the page, or the browser for a tab of its own, with the page in front.

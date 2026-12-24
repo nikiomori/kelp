@@ -54,14 +54,15 @@ extension PlaceSidebar {
         } else if page.stays, page.project == nil {
             menu.add(String(localized: "Remove Tab")) { place.close(id) }
         }
-        let others = place.tabs.pages.filter { $0.id != id && !$0.stays }.map(\.id)
+        let kept = place.tabs.unit(id),
+            others = place.tabs.pages.filter { !kept.contains($0.id) && !$0.stays }.map(\.id)
         menu.add(String(localized: "Close Other Tabs")) { others.forEach(place.close) }.isEnabled = !others.isEmpty
         return menu
     }
 
     /// How it is pinned, and for a pinned tab that went on from its page, the way back there or to stay here.
     private func addPins(to menu: NSMenu, _ page: PlaceTabs.Page) {
-        let place = place, id = page.id, canPin = page.address != PlaceTabs.blank
+        let place = place, id = page.id, canPin = place.tabs.takes(id, at: .shelf(0))
         menu.add(page.pinned ? String(localized: "Unpin Tab") : String(localized: "Pin Tab")) { place.togglePin(id) }
             .isEnabled = canPin
         menu.add(page.tile ? String(localized: "Pin as Row") : String(localized: "Pin as Icon")) {

@@ -142,7 +142,7 @@ extension BrowserPlace {
             return (page.id, names.joined(separator: " + "), site ?? "", side.icon(page))
         }
     }
-    func show(_ tab: String) { tabs.front = tab }
+    func show(_ tab: String) { if tabs[tab] != nil { tabs.front = tab } }
 
     /// The chat on screen beside the page.
     var chat: String? {

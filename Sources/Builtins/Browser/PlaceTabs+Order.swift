@@ -31,12 +31,12 @@ extension PlaceTabs {
     /// Moves a tab, with the one beside it, or a folder with what is in it. An empty tab has nothing to pin, and a live
     /// folder takes only its own.
     mutating func move(_ id: String, to spot: Spot) {
+        guard takes(id, at: spot) else { return }
         if group(id) != nil {
             if case .shelf(let at) = spot { place([id], at: at) }
             return tidy()
         }
         let unit = unit(id), moved = pages.filter { unit.contains($0.id) }
-        guard !moved.isEmpty, moved.allSatisfy({ takes($0, at: spot) }) else { return }
         pages.removeAll { unit.contains($0.id) }
         let there: [Page], at: Int
         switch spot {
@@ -50,11 +50,17 @@ extension PlaceTabs {
         if case .shelf(let at) = spot { place([unit[0]], at: at) }
         tidy()
     }
-    private func takes(_ page: Page, at spot: Spot) -> Bool {
+    /// Whether a tab, with the one beside it, or a folder can stand there.
+    func takes(_ id: String, at spot: Spot) -> Bool {
+        if group(id) != nil { if case .shelf = spot { return true } else { return false } }
+        let moved = unit(id).compactMap { self[$0] }, isEmpty = moved.contains { $0.address == Self.blank }
         switch spot {
-        case .tile, .shelf: page.address != Self.blank
-        case .folder(let folder, _): group(folder).map { $0.live == nil || page.group == folder } ?? false
-        case .loose: true
+        case .tile, .shelf: return !moved.isEmpty && !isEmpty
+        case .folder(let folder, _):
+            // An empty tab can wait for its page in a folder, but not beside one that is kept there.
+            guard let folder = group(folder), !moved.isEmpty, moved.count == 1 || !isEmpty else { return false }
+            return folder.live == nil || moved.allSatisfy { $0.group == folder.id }
+        case .loose: return !moved.isEmpty
         }
     }
     /// Puts folders or pinned tabs at a place between the tiles and the line.
@@ -112,7 +118,8 @@ extension PlaceTabs {
         guard id != other, let one = self[id], let two = self[other] else { return [:] }
         for tab in [id, other] { unsplit(tab) }
         var made: [String: String] = [:]
-        if one.stays != two.stays || one.project != nil || two.project != nil {
+        // A live folder takes only its own, so a link opened from one of them doesn't bring others in.
+        if one.stays != two.stays || [one, two].contains(where: { group($0.group)?.live != nil }) {
             for page in [one, two] {
                 if page.stays { made[page.id] = goOn(page) } else if page.group != nil { move(page.id, to: .loose(0)) }
             }
@@ -136,9 +143,12 @@ extension PlaceTabs {
     private mutating func goOn(_ page: Page) -> String {
         var next = Page(id: UUID().uuidString, address: page.address, title: page.title)
         (next.beside, next.seen) = (page.beside, page.seen)
-        if let at = index(page.id) { (pages[at].address, pages[at].beside) = (page.pinnedAt ?? page.address, nil) }
         pages.insert(next, at: pages.firstIndex(where: \.loose) ?? pages.count)
         if front == page.id { front = next.id }
+        if let at = index(page.id) {
+            pages[at].goHome()
+            pages[at].beside = nil
+        }
         return next.id
     }
 
@@ -185,6 +195,9 @@ extension PlaceTabs {
 }
 
 extension PlaceTabs.Page {
+    /// Back where it was pinned, its page let go of.
+    mutating func goHome() { (address, seen) = (pinnedAt ?? address, nil) }
+
     /// The tab as it is at a place: pinned, kept in a folder, or neither.
     fileprivate func standing(at spot: PlaceTabs.Spot) -> Self {
         var page = self

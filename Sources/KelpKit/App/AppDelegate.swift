@@ -256,7 +256,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Runs the command that a menu item's identifier names (for the menu bar and the sidebar's Add Project menu).
     @objc func runCommand(_ sender: Any?) {
         guard let id = (sender as? NSUserInterfaceItemIdentification)?.identifier?.rawValue else { return }
-        if app.workbench.placeInFront, let place = app.workbench.place, place.name(of: id) != nil {
+        let picks = app.switcher.isOpen && id.hasPrefix("workspace.select.")   // ⌃1–9 pick a row of ⌃Tab's list
+        if !picks, app.workbench.placeInFront, let place = app.workbench.place, place.name(of: id) != nil {
             return place.run(id)
         }
         app.extensions.command(id)?.run([:])

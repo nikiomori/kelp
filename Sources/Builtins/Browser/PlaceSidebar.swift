@@ -183,7 +183,7 @@ final class PlaceSidebar: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         place.folders.onScreen = window != nil
-        if window != nil { place.closeUnused() }
+        if window != nil { place.closeUnused() } else { endDrag() }
     }
 
     /// Puts the agents' buttons at the side's foot. Returns where the room for the rest ends.

@@ -22,7 +22,7 @@ struct PlaceLayout {
     /// `lifted` is the tab or the folder that is dragged: its place stays open for it.
     init(_ tabs: PlaceTabs, width: CGFloat, isPrivate: Bool = false, lifted: String? = nil) {
         (self.tabs, self.lifted) = (tabs, lifted)
-        let shown = Set(tabs.shown.map(\.id))
+        let shown = Set(tabs.shown(with: lifted).map(\.id))
         putTiles(width: width)
         height = tilesEnd == 0 ? 0 : tilesEnd + Metrics.gap
         for id in tabs.shelf {

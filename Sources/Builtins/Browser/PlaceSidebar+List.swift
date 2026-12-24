@@ -6,7 +6,8 @@ import KelpKit
 
 extension PlaceSidebar {
     func update() {
-        let shown = place.tabs.shown, groups = place.tabs.groups, first = tabs.isEmpty
+        if let lift, place.tabs[lift.id] == nil, place.tabs.group(lift.id) == nil { endDrag() }
+        let listed = listed, shown = listed.shown(with: lift?.id), groups = listed.groups, first = tabs.isEmpty
         for (id, tab) in tabs where !shown.contains(where: { $0.id == id }) {
             tab.removeFromSuperview()
             tabs[id] = nil
@@ -17,7 +18,7 @@ extension PlaceSidebar {
             names[id] = nil
         }
         for group in groups { show(group, on: names[group.id] ?? made(folder: group.id)) }
-        let splits = place.tabs.splits ?? []
+        let splits = listed.splits ?? []
         for (id, pair) in pairs where !splits.contains(where: { $0.left == id }) {
             pair.removeFromSuperview()
             pairs[id] = nil
@@ -89,10 +90,16 @@ extension PlaceSidebar {
         return plate
     }
 
+    /// The tabs as the list shows them: what is dragged stands where it would go.
+    var listed: PlaceTabs {
+        var tabs = place.tabs
+        if let lift, let spot = lift.spot { tabs.move(lift.id, to: spot) }
+        return tabs
+    }
     /// Where everything on the list stands now.
     var places: PlaceLayout {
         PlaceLayout(
-            place.tabs, width: scroll.contentSize.width - Metrics.gapWide - Metrics.gapTight,
+            listed, width: scroll.contentSize.width - Metrics.gapWide - Metrics.gapTight,
             isPrivate: place.all.isPrivate, lifted: lift?.id)
     }
 
