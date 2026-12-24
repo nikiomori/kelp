@@ -9,7 +9,7 @@ import WebKit
 @testable import KelpApp
 @testable import KelpKit
 
-// How a site looks here: parts of it hidden by a click, and always dark, with its own colours or its light ones
+// How a site looks here: parts of it hidden by a click, its font, and always dark, with its own colours or its light ones
 // turned over.
 
 @MainActor private struct LookRig {
@@ -141,6 +141,37 @@ extension OneAtATime {
         await look.tab.toggleDark(site)
         #expect(try await waitFor { try await look.light(300, 300) > 0.95 })
         #expect(look.looks.kept.isEmpty && look.tab.web.appearance == nil)
+    }
+
+    /// The words get the font chosen, on every page of the site. Code and icons keep theirs.
+    @Test(.timeLimit(minutes: 1)) func aSiteHasTheFontChosenForIt() async throws {
+        let look = try await LookRig(
+            """
+            <p id="p">Words <b id="b">more</b></p><code id="code">let a</code><i class="nav-icon" id="icon">x</i>
+            """, head: "<style>* { font-family: Papyrus }</style>")
+        defer { look.end() }
+        func fonts() async throws -> [String]? {
+            try await look.tab.web.evaluateJavaScript(
+                "['p', 'b', 'code', 'icon'].map(id => getComputedStyle(document.getElementById(id)).fontFamily)")
+                as? [String]
+        }
+        func choose(_ title: String) throws {
+            let menu = try #require(look.tab.siteMenu().items.first { $0.title == "Font" }?.submenu)
+            let item = try #require(menu.items.first { $0.title == title })
+            #expect(NSApp.sendAction(try #require(item.action), to: item.target, from: item))
+        }
+        let own = Array(repeating: "Papyrus", count: 4)
+        #expect(try await fonts() == own)
+        try choose("Serif")
+        let serif = ["ui-serif", "ui-serif", "Papyrus", "Papyrus"]
+        #expect(try await waitFor { try await fonts() == serif })
+        let menu = look.tab.siteMenu().items.first { $0.title == "Font" }?.submenu
+        #expect(menu?.items.filter { $0.state == .on }.map(\.title) == ["Serif"])
+        try await look.open("/next")
+        #expect(try await fonts() == serif)
+        try choose("The Site’s Own")
+        #expect(try await waitFor { try await fonts() == own })
+        #expect(look.looks.kept.isEmpty)
     }
 
     /// A site with dark colours of its own is asked for those.

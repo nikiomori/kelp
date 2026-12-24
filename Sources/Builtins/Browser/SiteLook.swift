@@ -1,4 +1,5 @@
-// How a site looks here: the parts of it the user hid, and whether it is always dark. Kept for each site on this Mac.
+// How a site looks here: the parts of it the user hid, its font, and whether it is always dark. Kept for each site on
+// this Mac.
 import AppKit
 import DesignKit
 import KelpKit
@@ -14,8 +15,21 @@ struct SiteLook: Codable, Equatable {
     }
     /// The site's own dark colours, or for one that has none its light ones turned over.
     enum Dark: String, Codable { case own, turned }
+    /// By the name a style sheet has for it.
+    enum Font: String, Codable, CaseIterable {
+        case system = "system-ui", serif = "ui-serif", rounded = "ui-rounded", mono = "ui-monospace"
+        var name: String {
+            switch self {
+            case .system: String(localized: "System")
+            case .serif: String(localized: "Serif")
+            case .rounded: String(localized: "Rounded")
+            case .mono: String(localized: "Monospaced")
+            }
+        }
+    }
     var hidden: [Part] = []
     var dark: Dark?
+    var font: Font?
 }
 
 @MainActor @Observable
@@ -58,6 +72,7 @@ final class SiteLooks {
                 const look = looks[location.host], here = part => !part.page || part.page === location.pathname;
                 const rules = (look?.hidden ?? []).filter(here).map(part => part.selector + '{display:none!important}');
                 if (look?.dark === 'turned') rules.push(`\(Self.turned)`);
+                if (look?.font) rules.push(`\(Self.words) { font-family: ${look.font} !important }`);
                 if (!globalThis.kelpLook && !rules.length) return;
                 const sheet = globalThis.kelpLook ??= new CSSStyleSheet();
                 sheet.replaceSync(rules.join('\\n'));
@@ -70,6 +85,11 @@ final class SiteLooks {
             })(\(data.map { String(decoding: $0, as: UTF8.self) } ?? "{}"))
             """
     }
+    /// What has a font for a reason keeps it: code, formulas, and icons, which are letters of a font of their own.
+    private static let words = """
+        :not(code, pre, kbd, samp, code *, pre *, math, math *, i:empty, [aria-hidden="true"], [class*="icon" i],
+            [class*="symbol" i], [class*="katex" i], [class*="katex" i] *)
+        """
     /// Turned over twice, pictures are as they were.
     private static let turned = """
         html { filter: invert(1) hue-rotate(180deg) contrast(.9) !important; background-color: #fff !important }
@@ -214,6 +234,13 @@ extension BrowserTab {
         let looks = SiteLooks.of(app), look = looks.kept[site]
         menu.add(String(localized: "Always Dark")) { [weak self] in Task { await self?.toggleDark(site) } }
             .state = look?.dark == nil ? .off : .on
+        let fonts = NSMenu()
+        for font in [nil] + SiteLook.Font.allCases {
+            fonts.add(font?.name ?? String(localized: "The Site’s Own")) {
+                looks.kept[site, default: SiteLook()].font = font
+            }.state = look?.font == font ? .on : .off
+        }
+        menu.add(String(localized: "Font"), submenu: fonts)
         menu.add(String(localized: "Hide Parts of This Site…")) { [weak self] in self?.pickParts() }
         if look?.hidden.isEmpty == false {
             menu.add(String(localized: "Show Hidden Parts")) { looks.kept[site]?.hidden = [] }
