@@ -77,12 +77,7 @@ final class BrowserPlace: WindowPlace {
 
     func restore() {
         guard !restored else { return }
-        let kept = Self.kept(app)
-        // Limit: reads the tabs an earlier Kelp Dev kept; goes before this ships.
-        let earlier = app.uiState["browser.place"].flatMap { value in
-            Logger.kelp("browser").attempt("reading the earlier tabs") { try value.decode(PlaceTabs.self) }
-        }
-        var all = kept.flatMap { $0.spaces.isEmpty ? nil : $0 } ?? PlaceSpaces(earlier ?? PlaceTabs())
+        var all = Self.kept(app).flatMap { $0.spaces.isEmpty ? nil : $0 } ?? PlaceSpaces()
         if all.space(all.current)?.locks == true { all.current = all.alwaysOpen }
         all.tabs.pages += tabs.pages   // opened before the state came
         for index in all.spaces.indices { all.spaces[index].tabs.tidy() }
