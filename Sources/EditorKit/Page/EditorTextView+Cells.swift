@@ -11,7 +11,7 @@ extension EditorTextView {
     /// comes from the one over it.
     func fitGrid() {
         guard let table = page.map.table, let storage = textStorage else { return }
-        let row = page.map.rows[page.map.row(at: table.range.location)], left = PageLook.indent(row)
+        let row = page.map.rows[page.map.row(at: table.range.location)], left = page.look.indent(row)
         var steps = Array(repeating: Array(repeating: PageGrid.leastColumn, count: table.columns), count: 3)
         var isEmpty = Array(repeating: true, count: table.columns)
         for place in table.places {
@@ -26,7 +26,7 @@ extension EditorTextView {
         let room = max(PageLook.column, bounds.width - textContainerInset.width - PageLook.codePadding)
         let widths = PageGrid.widths(
             steps, room: min(room, bounds.width - textContainerInset.width) - left - PageGrid.line - PageStrip.room)
-        page.grid = PageGrid(table, left: left, widths: widths)
+        page.grid = PageGrid(table, left: left, widths: widths, sizes: page.look.sizes)
         fitContainer()
         relayOut(table.range)
         layoutManager?.ensureLayout(forCharacterRange: table.range)
@@ -120,7 +120,7 @@ extension EditorTextView {
         guard let place = table.place(at: from), let cell = table[place], let caret = editorLayout.cellCaret(at: from),
             let edge = editorLayout.cellCaret(at: isDown ? NSMaxRange(cell.words) : cell.words.location)
         else { return false }
-        var point = NSPoint(x: caret.minX, y: caret.midY + (isDown ? PageLook.line : -PageLook.line))
+        var point = NSPoint(x: caret.minX, y: caret.midY + (isDown ? page.look.sizes.line : -page.look.sizes.line))
         if abs(edge.midY - caret.midY) < 1 {   // on the cell's last line, or its first
             guard let next = table.beside(place, down: isDown).flatMap({ table[$0] }) else {
                 leaveTable(down: isDown, x: caret.minX + textContainerOrigin.x)

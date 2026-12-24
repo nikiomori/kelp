@@ -69,12 +69,14 @@ extension CodeEditor {
         let old = page.pictures.shown, isSame = old.count == rows.count
         var missing: [PageObject] = [], heights: [(at: Int, height: CGFloat)] = []
         page.pictures.shown = rows.enumerated().map { index, row in
-            let object = PageObject(source: row.source(in: text), width: (column - PageLook.indent(row)).rounded())
+            let object = PageObject(
+                source: row.source(in: text), width: (column - textView.page.look.indent(row)).rounded())
             let made = page.pictures.made[object]
             if made == nil || page.pictures.isStale { missing.append(object) }
             let picture = made ?? (isSame ? old[index].picture : nil)
             if page.isDrawn(row) {
-                heights.append((row.text.location, max(PageLook.line, picture.map(fitted)?.height ?? 0)))
+                heights.append(
+                    (row.text.location, max(textView.page.look.sizes.line, picture.map(fitted)?.height ?? 0)))
             }
             return (row.text.location, picture)
         }
@@ -145,7 +147,7 @@ extension CodeEditor {
         var size = picture.map(fitted) ?? .zero
         // One with nothing to see (a comment, a tag alone) still can be clicked.
         if size.height < 1 { size = NSSize(width: PageLook.column, height: line.height) }
-        return NSRect(origin: NSPoint(x: origin.x + PageLook.indent(row), y: line.minY), size: size)
+        return NSRect(origin: NSPoint(x: origin.x + textView.page.look.indent(row), y: line.minY), size: size)
     }
 }
 

@@ -328,8 +328,9 @@ public enum TaskLines {
     }
 
     /// `text` with `task` added as the last line under the heading `section` (a `##` heading), or under the first
-    /// `##` heading when `section` is nil (a group's tasks have their own), and the lines `steps` that belong to it (`take`) after it. A heading that
-    /// isn't there is added at the end. Returns the new text and the line the task went to (1-based).
+    /// `##` heading when `section` is nil (a group's tasks have their own), and the lines `steps` that belong to it
+    /// (`take`) after it. A heading that isn't there is added at the end. Returns the new text and the line the task
+    /// went to (1-based).
     public static func add(
         _ task: TaskLine, steps: [String] = [], under section: String?, to text: String, newSection: String
     ) -> (text: String, line: Int) {

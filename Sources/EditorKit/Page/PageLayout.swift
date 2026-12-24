@@ -163,14 +163,14 @@ final class PageLayout: @unchecked Sendable {
         guard index < map.rows.count else { return (0, 0) }
         let row = map.rows[index], isFirst = line.location <= row.text.location
         let isLast = NSMaxRange(line) >= NSMaxRange(row.text), pads = PageLook.padding(row, isOpen: isOpen(row))
-        let over = PageLook.space(index > 0 ? map.rows[index - 1] : nil, row) + pads.over
+        let over = look.space(index > 0 ? map.rows[index - 1] : nil, row) + pads.over
         return (isFirst ? over : 0, isLast ? pads.under : 0)
     }
 
     /// The room over the open table.
     func space(over grid: PageGrid) -> CGFloat {
         let index = map.row(at: grid.table.range.location)
-        return index > 0 ? PageLook.space(map.rows[index - 1], map.rows[index]) : 0
+        return index > 0 ? look.space(map.rows[index - 1], map.rows[index]) : 0
     }
 
     // MARK: Glyphs

@@ -44,10 +44,10 @@ extension EditorTextView {
 
     private func style(_ table: PageTable, _ row: PageMap.Row, in storage: NSTextStorage) {
         storage.setAttributes(page.look.attributes(PageMap("").rows[0]), range: row.range)
-        storage.addAttribute(.font, value: PageLook.cell(isHead: false), range: row.range)
+        storage.addAttribute(.font, value: page.look.cell(isHead: false), range: row.range)
         if row.quote > 0 { storage.addAttribute(.foregroundColor, value: page.look.muted, range: row.range) }
         for cell in table.rows[0] {
-            storage.addAttribute(.font, value: PageLook.cell(isHead: true), range: cell.inside)
+            storage.addAttribute(.font, value: page.look.cell(isHead: true), range: cell.inside)
         }
         styleSpans(in: table.range, storage)
     }
@@ -76,13 +76,13 @@ extension EditorTextView {
     /// what's typed there.
     private func styleLastLine() {
         guard let row = page.map.rows.last else { return }
-        let above = page.map.rows.dropLast().last
+        let above = page.map.rows.dropLast().last, look = page.look
         let isEmpty = row.text.length == 0 && row.text.location == page.length
         page.lastLine =
             isEmpty
             ? (
-                PageLook.indent(row), PageLook.space(above, row), row.isBoxed ? PageLook.codeLine : PageLook.line,
-                PageLook.caret(PageLook.font(row.kind))
+                look.indent(row), look.space(above, row), row.isBoxed ? look.sizes.codeLine : look.sizes.line,
+                PageLook.caret(look.font(row.kind))
             ) : nil
         if isEmpty { typingAttributes = page.look.attributes(row) }
     }
