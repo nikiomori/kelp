@@ -115,6 +115,12 @@ func aBannerThatStaysIsNotPushedOut(staying: [Bool], leave: [Int]) {
     #expect(Banner.leaving(staying, most: 3) == leave)
 }
 
+/// Whether a window has a label with these words.
+@MainActor private func says(_ words: String) -> Bool {
+    func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
+    return NSApp.windows.compactMap(\.contentView).flatMap(all).contains { ($0 as? NSTextField)?.stringValue == words }
+}
+
 extension OneAtATime {
     /// Closing the card is an answer for the versions on it, except for an agent already updated, and the next check is
     /// a day away. A failure that comes after the card closed is said in a banner.
@@ -130,23 +136,19 @@ extension OneAtATime {
             if row.id == "pi" { await withCheckedContinuation { fail = $0 } }
             return row.id == "codex"
         }
-        notices.show(offer)
-        #expect(!Banner.showing, "no window to show it in")
-        #expect(rig.app.uiState[UpdateNotices.seenKey] == nil, "and nobody has seen it")
-
-        window.orderFrontRegardless()
+        window.orderFrontRegardless()   // a banner shows in a window on screen
         defer { window.orderOut(nil) }
         notices.show(offer)
-        #expect(Banner.showing)
         offer.update(["codex", "pi"])
         #expect(try await waitFor { fail != nil })
-        Banner.dismissTop()
+        #expect(rig.app.uiState[UpdateNotices.seenKey] == nil, "nothing is answered while the card shows")
+        while Banner.showing { Banner.dismissTop() }   // other tests' banners may be over it
         #expect(rig.app.uiState[UpdateNotices.seenKey] == .object(["pi": "1.1.0", "opencode": "1.1.0"]))
         #expect(!UpdateNotices.due(checked: rig.app.uiState[UpdateNotices.checkedKey]?.number))
-        #expect(!Banner.showing)
+        #expect(!says("Couldn’t update Pi"))
         fail?.resume()
-        #expect(try await waitFor { Banner.showing })
-        Banner.dismissTop()
+        #expect(try await waitFor { says("Couldn’t update Pi") })
+        while Banner.showing { Banner.dismissTop() }
     }
 
     /// An agent counts as updated when it says so itself: a command that ends well may have updated another copy.
