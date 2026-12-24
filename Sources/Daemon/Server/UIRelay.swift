@@ -276,6 +276,8 @@ extension StateSet: Handled {
         case Repo.devContainerKey: "Only Kelp's window runs a project in its dev container."
         case Repo.machineKey: "Only Kelp's window runs a project's terminals in a machine."
         case Repo.notCleanedKey: "Only Kelp's window says which projects Kelp cleans by itself."
+        case Self.extensionsKey: "Only Kelp's window adds an extension to the browser."
+        case Self.captureKey: "Only Kelp's window lets a site use the camera."
         case _ where key.hasPrefix("lsp."): "Only Kelp's window can trust a project for language servers."
         default: nil
         }

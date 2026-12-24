@@ -257,8 +257,9 @@ import Testing
     // +2: the Dock icon last chosen, for the launch before the settings arrive and for the Dock while Kelp is closed.
     // +4: how far a site is zoomed, and the visited pages' names beside their addresses.
     // +1: clearing the pages visited.
-    #expect(app.count <= 92, "names a workspace, session or project? UIState. A per-Mac preference: raise this")
-    #expect(app.count >= 92, "\(app.count) now: lower this")
+    // +2: when each page was visited, beside its address and name.
+    #expect(app.count <= 94, "names a workspace, session or project? UIState. A per-Mac preference: raise this")
+    #expect(app.count >= 94, "\(app.count) now: lower this")
     #expect(all.count == app.count, "defaults under the app: \(all.filter { !app.contains($0) })")
 }
 

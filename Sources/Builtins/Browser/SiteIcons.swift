@@ -78,7 +78,7 @@ final class SiteIcons {
     private static func image(_ data: Data) -> NSImage? {
         guard let image = NSImage(data: data), image.isValid, image.size.width > 0 else { return nil }
         image.size = NSSize(width: Metrics.appIcon, height: Metrics.appIcon)
-        return image
+        return IconTile.legible(image)
     }
 
     /// Without the user's cookies, and no more than 1 MB of it.

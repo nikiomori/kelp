@@ -176,6 +176,18 @@ enum ExtensionShim {
     }
     static let version = "140.0"
 
+    private static let tag = "<script src=\"/\(name)\"></script>"
+    /// A page with the script first in its head. One without a head keeps its doctype before it, which says how it is
+    /// laid out.
+    static func begun(_ page: String) -> String {
+        let place =
+            page.firstMatch(of: #/<head(\s[^>]*)?>/#.ignoresCase())?.range
+            ?? page.firstMatch(of: #/<!doctype[^>]*>/#.ignoresCase())?.range
+        var page = page
+        page.insert(contentsOf: tag, at: place?.upperBound ?? page.startIndex)
+        return page
+    }
+
     /// Puts the scripts at the start of the extension in this folder: of its background part, of each of its pages and
     /// of what it runs in web pages. One that has them, from an earlier Kelp too, gets those of now.
     static func add(to folder: URL) throws {
@@ -186,18 +198,19 @@ enum ExtensionShim {
             Object.defineProperty(navigator, 'userAgent', { get: () => '\(browser(manifest))', configurable: true });
 
             """
-        let now = pages + "\n" + start + script, kept = folder.appendingPathComponent(name)
+        // In a block, so its names aren't those of the page's other scripts.
+        let now = pages + "\n" + start + "{\n" + script + "\n}", kept = folder.appendingPathComponent(name)
         let before =
             FileManager.default.fileExists(atPath: kept.path) ? try String(contentsOf: kept, encoding: .utf8) : nil
         guard before != now else { return }
         try pages.write(to: folder.appendingPathComponent(pagesName), atomically: true, encoding: .utf8)
         let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)
         for case let page as URL in files ?? .init() where ["html", "htm"].contains(page.pathExtension) {
-            var text = try String(contentsOf: page, encoding: .utf8)
-            guard !text.contains("<script src=\"/\(name)\">") else { continue }
-            let at = text.firstMatch(of: #/<head[^>]*>/#.ignoresCase())?.range.upperBound ?? text.startIndex
-            text.insert(contentsOf: "<script src=\"/\(name)\"></script>", at: at)
-            try text.write(to: page, atomically: true, encoding: .utf8)
+            // One in another encoding (a licence) is left as it is.
+            guard let text = String(data: try Data(contentsOf: page), encoding: .utf8), !text.contains(tag) else {
+                continue
+            }
+            try begun(text).write(to: page, atomically: true, encoding: .utf8)
         }
         if let scripts = manifest["content_scripts"] as? [[String: Any]] {
             manifest["content_scripts"] = scripts.map(withPages)

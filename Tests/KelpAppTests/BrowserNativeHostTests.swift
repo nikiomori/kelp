@@ -59,10 +59,24 @@ extension OneAtATime {
             const ended = new Promise(done => port.onDisconnect.addListener(() => done('ended')));
             if (said.length === 2) { port.postMessage('bye'); said.push(await ended); }
             const one = await chrome.runtime.sendNativeMessage('com.vault', 'é').then(m => m.heard, () => 'no app');
-            return said.concat(one).join(', ');
+            const none = await chrome.runtime.sendNativeMessage('com.vault', 'bye').then(() => 'said', () => 'gone');
+            return said.concat(one, none).join(', ');
             """
         let said = try await page.web.callAsyncJavaScript(script, contentWorld: .page) as? String
         let from = "chrome-extension://\(store)/"
-        #expect(said == (fromStore ? "1 \(from), 2 \(from), ended, é" : "ended, no app"))
+        #expect(said == (fromStore ? "1 \(from), 2 \(from), ended, é, gone" : "ended, no app, gone"))
+        guard fromStore else { return }
+
+        // kelpd goes, and with it the helper: the port says so, though nothing more is sent.
+        rig.app.connected = true
+        _ = try await page.web.callAsyncJavaScript(
+            """
+            const port = globalThis.port = chrome.runtime.connectNative('com.vault');
+            port.onDisconnect.addListener(() => { document.title = 'ended'; });
+            await new Promise(done => { port.onMessage.addListener(done); port.postMessage({ n: 3 }); });
+            """, contentWorld: .page)
+        #expect(!all.helpers.isEmpty && page.web.title == "o")
+        rig.app.connected = false
+        #expect(try await waitFor { page.web.title == "ended" })
     }
 }

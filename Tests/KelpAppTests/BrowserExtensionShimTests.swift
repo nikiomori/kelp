@@ -2,6 +2,7 @@
 import AppKit
 import Core
 import DesignKit
+import JavaScriptCore
 import TestSupport
 import Testing
 import WebKit
@@ -42,6 +43,46 @@ func anExtensionThatIsThereGetsTheNewShim(kind: String) throws {
     #expect(try read(ExtensionShim.name) == now)
     #expect(fresh[0].hasSuffix("its();") && !fresh[0].contains("old();"))
     #expect(fresh[2].components(separatedBy: ExtensionShim.pagesName).count == 2)   // not in the page's own world
+}
+
+/// What an extension's own scripts name at their top doesn't clash with the shim, which runs before them in the same
+/// page.
+@Test func theShimLeavesTheScriptsTheirNames() throws {
+    let folder = try extensionFolder(#"{"manifest_version": 3, "name": "Named", "version": "1"}"#, [:])
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try ExtensionShim.add(to: folder)
+    let context = try #require(JSContext())
+    context.evaluateScript("globalThis.navigator = {}; globalThis.browser = globalThis.chrome = { runtime: {} };")
+    context.evaluateScript(
+        try String(contentsOf: folder.appendingPathComponent(ExtensionShim.name), encoding: .utf8))
+    #expect(context.evaluateScript("browser = 1; browser.runtime !== undefined")?.toBool() == true)
+    #expect(context.evaluateScript("const held = 2, api = 3; held + api")?.toInt32() == 5)
+    context.exception = nil
+    #expect(context.evaluateScript("const browser = 4; browser")?.toInt32() == 4)
+    #expect(context.exception == nil)
+}
+
+/// The shim comes first in a page's head, or after its doctype, without which the page is laid out as an old one.
+@Test(arguments: [
+    ("<!doctype html><HEAD lang=en><p>", "<!doctype html><HEAD lang=en>*<p>"), ("<head><p>", "<head>*<p>"),
+    ("<!DOCTYPE html>\n<header>a</header>", "<!DOCTYPE html>*\n<header>a</header>"), ("<p>a", "*<p>a")
+])
+func theShimComesFirstInAPage(page: String, want: String) {
+    let tag = "<script src=\"/\(ExtensionShim.name)\"></script>"
+    #expect(ExtensionShim.begun(page) == want.replacingOccurrences(of: "*", with: tag))
+}
+
+/// A page in another encoding is left as it is, and the extension gets its shim all the same.
+@Test func aPageThatCantBeReadStopsNothing() throws {
+    let folder = try extensionFolder(
+        #"{"manifest_version": 3, "name": "Old", "version": "1"}"#, ["pop.html": "<head></head>"])
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let licence = Data([0x3C, 0x70, 0x3E, 0xE9, 0xFF]), file = folder.appendingPathComponent("licence.html")
+    try licence.write(to: file)
+    try ExtensionShim.add(to: folder)
+    #expect(try Data(contentsOf: file) == licence)
+    let page = try String(contentsOf: folder.appendingPathComponent("pop.html"), encoding: .utf8)
+    #expect(page.contains(ExtensionShim.name))
 }
 
 extension OneAtATime {

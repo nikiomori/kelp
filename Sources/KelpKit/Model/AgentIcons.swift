@@ -163,7 +163,7 @@ final class AgentIcons {
     }
 
     /// Average lightness of the opaque pixels — nil for colorful or fully opaque artwork, which needs no tile.
-    private static func luminance(_ img: NSImage) -> CGFloat? {
+    static func luminance(_ img: NSImage) -> CGFloat? {
         var sum: CGFloat = 0, count: CGFloat = 0, transparent = 0, saturated: CGFloat = 0
         for pixel in pixels(img) {
             if pixel.alphaComponent < 0.3 {

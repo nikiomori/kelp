@@ -254,6 +254,8 @@ public enum StateKeys {
 public struct StateSet: InternalMethod {
     public static let name = "state.set"
     public typealias Result = Done
+    /// The browser's extensions, and the sites that may use the camera and the microphone: only Kelp's window says.
+    public static let extensionsKey = "browser.extensions", captureKey = "browser.captureSites"
     public var key: String, value: JSONValue?
     public init(key: String, value: JSONValue?) {
         self.key = key

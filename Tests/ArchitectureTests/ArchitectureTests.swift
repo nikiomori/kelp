@@ -131,7 +131,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +6: a subagent at work, on its agent's card and in the chat (`SubagentWork`), and a step in words.
     // +1: whether a plan limit stopped a chat and nobody has said how it goes on (`Session.stoppedAtLimit`).
     // +3: what a chat says of its followed pull request, on its row and card, and since when (`Session.since`).
-    #expect(declared == 627, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    #expect(declared == 628, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -653,6 +653,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             2, "an extension with nothing in it, in the temporary folder, to clear what a removed one kept"
         ),
         "Builtins/Browser/ExtensionUpdates.swift": (2, "what a store sent of an extension, gone once it's read"),
+        "Builtins/Browser/PlaceDownloads.swift": (1, "the part that came of a download the user stopped, removed"),
         "Builtins/Browser/PlaceNotes.swift": (3, "the notes beside pages, in Kelp's own folder"),
         "Builtins/Browser/SiteIcons.swift": (3, "the sites' icons, kept in this Mac's caches"),
         "Builtins/Browser/WebExtensionFiles.swift": (

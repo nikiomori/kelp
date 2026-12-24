@@ -92,11 +92,15 @@ func theWatchedVideoComesAlong(first: String, uri: String, away: String, back: S
     #expect(try await waitFor(40) { tab.page.title == "Tides" && !tab.web.isLoading })
     func mode() async throws -> String? { try await tab.web.evaluateJavaScript("mode") as? String }
     tab.floatWatched(true)
+    #expect(await (tab.floating?.value ?? false) == (away != back))
     #expect(try await mode() == away)
-    _ = try await waitFor { tab.heard.floats == (away != back) }
     tab.floatWatched(false)
+    _ = await tab.floating?.value
     #expect(try await mode() == back)
-    #expect(try await waitFor { !tab.heard.floats })
+    tab.floatWatched(true)
+    tab.floatWatched(false)   // back before the page said a word
+    _ = await tab.floating?.value
+    #expect(try await mode() == back)
 }
 
 extension OneAtATime {

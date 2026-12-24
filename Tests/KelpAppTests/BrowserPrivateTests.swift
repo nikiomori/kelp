@@ -154,3 +154,34 @@ extension OneAtATime {
         #expect(all.window.pages.map(ObjectIdentifier.init) == [ObjectIdentifier(usual)])
     }
 }
+
+/// A site's icon that is a black mark on nothing stands on a light tile in a dark theme, and only there; one in colour
+/// is left alone.
+@MainActor @Test(arguments: [NSAppearance.Name.aqua, .darkAqua]) func aBlackIconShowsOnADarkRow(
+    theme: NSAppearance.Name
+)
+    throws
+{
+    func icon(_ color: NSColor) -> NSImage {
+        NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
+            color.setFill()
+            NSBezierPath(ovalIn: rect.insetBy(dx: 4, dy: 4)).fill()
+            return true
+        }
+    }
+    let red = icon(.systemRed), black = IconTile.legible(icon(.black))
+    #expect(IconTile.legible(red) === red)
+    let map = try #require(
+        NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 16, pixelsHigh: 16, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+            isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+    NSAppearance(named: theme)?.performAsCurrentDrawingAppearance {
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: map)
+        black.draw(in: NSRect(x: 0, y: 0, width: 16, height: 16))
+        NSGraphicsContext.restoreGraphicsState()
+    }
+    let edge = try #require(map.colorAt(x: 8, y: 1)), middle = try #require(map.colorAt(x: 8, y: 8))
+    #expect(middle.brightnessComponent < 0.1 && middle.alphaComponent > 0.9)
+    #expect((edge.alphaComponent > 0.9) == (theme == .darkAqua))
+}

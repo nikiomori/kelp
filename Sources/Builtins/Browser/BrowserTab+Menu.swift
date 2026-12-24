@@ -68,6 +68,11 @@ extension BrowserTab {
             }
         }
         menu.add(String(localized: "Clear Cookies and Data for This Site…")) { [weak self] in self?.clearSiteData() }
+        // An empty tab has no page to do these with.
+        menu.autoenablesItems = false
+        if page.url.map({ $0.absoluteString.hasPrefix(PlaceTabs.blank) }) ?? true {
+            for item in menu.items where item.submenu == nil { item.isEnabled = false }
+        }
         menu.addItem(.separator())
         let tip = menu.addItem(
             withTitle: String(localized: "Inspect: right-click the page › Inspect Element"), action: nil,

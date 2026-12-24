@@ -52,7 +52,8 @@ final class PlaceTab: PointerControl {
     func show(
         _ page: PlaceTabs.Page, selected: Bool, icon image: NSImage, live: BrowserTab?, mark: LiveFolders.Mark?
     ) {
-        let name = page.title.isEmpty ? SiteIcons.site(page.address) ?? String(localized: "New Tab") : page.title
+        let site = SiteIcons.site(page.address)
+        let name = page.title.isEmpty ? site ?? String(localized: "New Tab") : page.title
         let sound = live?.sound, loading = live?.loading == true
         pinned = page.pinned
         closes = !page.stays || !page.pinned && live != nil
@@ -60,7 +61,7 @@ final class PlaceTab: PointerControl {
         icon.contentTintColor = mark?.color
         icon.isHidden = loading
         if loading { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
-        title.stringValue = name
+        title.stringValue = BrowserHistory.name(name, on: site) ?? name
         title.font = .ui(TextSize.row)
         title.ink = selected ? .labelColor : .secondaryLabelColor
         title.isHidden = pinned

@@ -38,8 +38,10 @@ struct PlaceStart: View {
         }
         // A server on this Mac is told by what it shows.
         if site.hasPrefix("localhost"), let title = titles.first(where: { !$0.isEmpty }) { return title }
-        // "news.example.com" is example.com, and "www.shop.co.uk" is shop.co.uk.
-        let labels = site.split(separator: "."), most = labels.dropLast().last.map { $0.count > 3 ? 2 : 3 } ?? 1
+        // "news.example.com" is example.com, and "www.shop.co.uk" is shop.co.uk. A language's site keeps it: "ru.…".
+        let labels = site.split(separator: ".")
+        var most = labels.dropLast().last.map { $0.count > 3 ? 2 : 3 } ?? 1
+        if labels.dropLast(most).last?.count == 2 { most += 1 }
         return Int(labels.last ?? "") == nil ? labels.suffix(most).joined(separator: ".") : site
     }
     private var titles: [String: [String]] {

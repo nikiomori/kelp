@@ -355,7 +355,7 @@ final class BrowserPlace: WindowPlace {
         case "editor.nextTab", "workspace.switch": tabs.step(1)
         case "editor.previousTab": tabs.step(-1)
         case "editor.goToLine": frontPage?.focusAddress()
-        case "view.previousPane": page?.web.goBack()
+        case "view.previousPane": page?.goBack()
         case "view.nextPane": page?.web.goForward()
         case "terminal.quickLook": showCommand(history: true)
         case "files.quickOpen": page?.printPage()

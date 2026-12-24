@@ -8,6 +8,7 @@ extension PlaceSidebar {
     func menu(for id: String) -> NSMenu? {
         guard let page = place.tabs[id] else { return nil }
         let menu = NSMenu(), place = place, isPrivate = place.all.isPrivate
+        menu.autoenablesItems = false
         menu.add(page.pinned ? String(localized: "Unpin Tab") : String(localized: "Pin Tab")) { place.togglePin(id) }
         let groups = NSMenu()
         groups.add(String(localized: "New Folder…")) { Self.nameGroup { place.tabs.makeGroup($0, with: id) } }
@@ -39,7 +40,7 @@ extension PlaceSidebar {
         menu.add(String(localized: "Copy Address")) {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(page.address, forType: .string)
-        }
+        }.isEnabled = !page.address.hasPrefix(PlaceTabs.blank)
         menu.add(String(localized: "Duplicate Tab")) { place.open(page.address, from: place.live[id]) }
         if let tab = place.live[id], let sound = tab.sound { menu.add(sound.action) { tab.toggleSound() } }
         if !isPrivate {
@@ -53,9 +54,8 @@ extension PlaceSidebar {
         } else if page.stays, page.project == nil {
             menu.add(String(localized: "Remove Tab")) { place.close(id) }
         }
-        menu.add(String(localized: "Close Other Tabs")) {
-            for other in place.tabs.pages where other.id != id && !other.stays { place.close(other.id) }
-        }
+        let others = place.tabs.pages.filter { $0.id != id && !$0.stays }.map(\.id)
+        menu.add(String(localized: "Close Other Tabs")) { others.forEach(place.close) }.isEnabled = !others.isEmpty
         return menu
     }
 

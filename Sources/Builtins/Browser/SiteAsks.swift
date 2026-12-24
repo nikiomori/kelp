@@ -8,7 +8,7 @@ import WebKit
 
 extension SiteList {
     /// Who may use the camera, the microphone or the Mac's place without asking again ("camera meet.example.com").
-    static let capture = SiteList(key: "browser.captureSites")
+    static let capture = SiteList(key: StateSet.captureKey)
 
     /// The name a site is kept by: its host, and for any but the usual https one its scheme and port too, as what one
     /// server on this Mac may do is not for the next.

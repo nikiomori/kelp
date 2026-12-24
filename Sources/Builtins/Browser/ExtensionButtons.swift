@@ -16,6 +16,11 @@ extension WebExtensions {
         added.compactMap { one in running[one.id]?.action(for: page).map { (one, $0) } }
     }
 
+    /// Whether one that has no room in the page's bar has something to say: the puzzle is lit for it.
+    func hasNews(on page: BrowserTab?) -> Bool {
+        shown(on: page).dropFirst(Self.inBar).contains { $0.action.hasUnreadBadgeText }
+    }
+
     /// Does what an extension's button does on a page; the window it opens hangs from `view`.
     private func press(_ id: String, on page: BrowserTab?, from view: NSView) {
         guard let context = running[id] else { return }
@@ -62,7 +67,7 @@ extension WebExtensions {
     }
     private func showSettings() {
         app.extensions.run(
-            "workbench.openSettings", ["section": .string("browser"), "group": .string("Browser extensions")])
+            "workbench.openSettings", ["section": .string("browser"), "group": .string("Browser Extensions")])
     }
 
     /// A button's own menu: what the extension puts there, its options, and the way to be rid of it.

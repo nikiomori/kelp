@@ -46,7 +46,8 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     /// The page's address and title as of its last commit or load. What the tab shows follows these.
     var page: (url: URL?, title: String?) = (nil, nil)
     /// Whether the page makes sound, and what the user chose with this tab's speaker (BrowserSound.swift).
-    var heard: (playing: Bool, muteChoice: Bool?, floats: Bool) = (false, nil, false)
+    var heard: (playing: Bool, muteChoice: Bool?) = (false, nil)
+    @ObservationIgnored var floating: Task<Bool, Never>?
     @ObservationIgnored var soundWatch: SoundWatch?
     /// How the page runs (BrowserReadings.swift).
     var readings = PageReadings()
@@ -324,8 +325,8 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         address.delegate = self
         address.target = self
         address.action = #selector(go)
-        back.target = web
-        back.action = #selector(WKWebView.goBack(_:))
+        back.target = self
+        back.action = #selector(goBack)
         forward.target = web
         forward.action = #selector(WKWebView.goForward(_:))
         reload.target = self
@@ -365,7 +366,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     }
 
     func showButtons() {
-        back.isEnabled = web.canGoBack && signInCover == nil
+        back.isEnabled = canGoBack && signInCover == nil
         forward.isEnabled = web.canGoForward && signInCover == nil
         reload.image = .symbol(web.isLoading ? "xmark" : "arrow.clockwise")
         reload.toolTip = web.isLoading ? String(localized: "Stop Loading") : String(localized: "Reload (⌘R)")

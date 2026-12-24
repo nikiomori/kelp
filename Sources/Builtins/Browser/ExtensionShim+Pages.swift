@@ -7,10 +7,11 @@ extension ExtensionShim {
     /// At the start of the background part, of the extension's pages and of its scripts in web pages.
     static let pages = #"""
         (() => {
-            // WebKit looks for who listens through `browser` at each message; Proton Pass puts an empty one there.
+            // WebKit looks for who listens through `browser` at each message; Proton Pass puts an empty one there. It
+            // stays configurable, or a script's own `const browser` would be a mistake.
             const own = globalThis.browser;
             if (own?.runtime) try {
-                Object.defineProperty(globalThis, 'browser', { get: () => own, set() {}, configurable: false });
+                Object.defineProperty(globalThis, 'browser', { get: () => own, set() {}, configurable: true });
             } catch {}
             if (typeof document !== 'undefined' && !globalThis.requestIdleCallback) {
                 globalThis.requestIdleCallback = tell =>

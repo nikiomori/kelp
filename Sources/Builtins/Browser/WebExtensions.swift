@@ -24,7 +24,7 @@ struct AddedExtension: Codable, Equatable, Identifiable {
 @available(macOS 15.4, *)
 @MainActor @Observable
 final class WebExtensions: NSObject {
-    static let key = "browser.extensions"
+    static let key = StateSet.extensionsKey
     static func of(_ app: AppModel) -> WebExtensions { app.part { WebExtensions(app) } }
     @ObservationIgnored let app: AppModel
     @ObservationIgnored let controller: WKWebExtensionController
@@ -58,6 +58,7 @@ final class WebExtensions: NSObject {
         controller = WKWebExtensionController(configuration: setup)
         super.init()
         controller.delegate = self
+        followKelpd()
     }
 
     /// Those the user added, kept with the daemon's state.
@@ -99,6 +100,7 @@ final class WebExtensions: NSObject {
     }
 
     func stop(_ id: String) {
+        problems[id] = nil
         guard let context = running[id] else { return }
         Logger.kelp("browser").attempt("stopping an extension") { try controller.unload(context) }
         running[id] = nil
@@ -350,8 +352,7 @@ extension PlaceSidebar {
         track(owner: self) { [weak place] in
             _ = all.changes
             let front = place?.frontPage
-            let news = all.running.values.contains { $0.action(for: front)?.hasUnreadBadgeText == true }
-            return news
+            return all.hasNews(on: front)
         } changed: { [weak self] in
             self?.spaces.show(extensions: true, news: $0)
         }

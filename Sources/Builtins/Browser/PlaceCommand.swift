@@ -64,8 +64,10 @@ private struct CommandView: View {
                 Divider()
                 if history {
                     ScrollViewReader { scroll in
-                        ScrollView { SuggestionsView(list: list, onPick: onPick) }
-                            .onChange(of: list.chosen) { list.chosen.map { scroll.scrollTo(list.rows[$0]) } }
+                        ScrollView {
+                            SuggestionsView(list: list, times: BrowserHistory.times, onForget: forget, onPick: onPick)
+                        }
+                        .onChange(of: list.chosen) { list.chosen.map { scroll.scrollTo(list.rows[$0]) } }
                     }
                 } else {
                     SuggestionsView(list: list, onPick: onPick)
@@ -89,6 +91,10 @@ private struct CommandView: View {
         if !history { list.ask(typed) }
         list.fill(rows(typed, list.suggested))
     }
+    private func forget(_ address: String) {
+        BrowserHistory.forget(address)
+        list.fill(rows(typed, []), again: true)
+    }
     private func move(_ by: Int) -> KeyPress.Result {
         list.move(by)
         return .handled
@@ -104,14 +110,26 @@ extension BrowserPlace {
         }
         let found = AddressSuggestions.rows(typed, tabs: open, visited: visited, titles: titles)
         let asks: [AddressSuggestions.Row] = frontPage?.page.url == nil ? [] : [.ask(typed)]
-        return [.search(typed)] + found.filter { $0 != .search(typed) } + suggested.map { .suggested($0) } + asks
+        let first = Self.top(typed, tabs: open, visited: visited)
+        let all = first.map { [$0, .search(typed)] } ?? [.search(typed)]
+        return all + found.filter { !all.contains($0) } + suggested.map { .suggested($0) } + asks
+    }
+    /// The site the first letters are of, as other browsers go there: its tab if it's open, else its address.
+    nonisolated static func top(
+        _ typed: String, tabs: [PlaceTabs.Page], visited: [String]
+    ) -> AddressSuggestions.Row? {
+        guard let rest = BrowserHistory.completion(typed, in: visited) else { return nil }
+        let site = typed.lowercased() + rest
+        let open = tabs.first { [site, site + "/"].contains(BrowserHistory.bare($0.address).lowercased()) }
+        return open.map { .tab($0) } ?? .search(site)
     }
     /// The pages visited, newest first, or those with every word typed.
     func historyRows(_ typed: String) -> [AddressSuggestions.Row] {
         let visited = BrowserHistory.urls, titles = BrowserHistory.titles
         let found =
             typed.isEmpty
-            ? Array(visited.prefix(200)) : BrowserHistory.matches(typed, in: visited, titles: titles, most: 200)
+            ? Array(BrowserHistory.distinct(visited, titles: titles).prefix(200))
+            : BrowserHistory.matches(typed, in: visited, titles: titles, most: 200)
         return found.map { .visited($0, title: titles[$0] ?? "") }
     }
 }

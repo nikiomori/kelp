@@ -286,7 +286,7 @@ extension BrowserTab {
         return app.latest(PortsEvent.self, wid)?.ports.contains { ($0.host == nil ? $0.port : $0.here) == port } == true
     }
 
-    static func isLocal(_ url: URL) -> Bool { BrowserWords.isLoopback(host: url.host) }
+    nonisolated static func isLocal(_ url: URL) -> Bool { BrowserWords.isLoopback(host: url.host) }
 
     /// In the browser the address is at its side (`PlaceSidebar`), so the page has no bar.
     func focus() {

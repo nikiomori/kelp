@@ -110,8 +110,8 @@ extension BrowserTab {
             let at = try await run(Self.scrollJS, ["to": args["to"]?.string ?? "down"]) as? String ?? ""
             return try await settled(["scroll": .string(at)], after: before)
         case .back:
-            guard web.canGoBack else { throw RPCError.invalidParams("No page to go back to.") }
-            web.goBack()
+            guard canGoBack else { throw RPCError.invalidParams("No page to go back to.") }
+            goBack()
             return try await settled()
         case .eval:
             // This runs in the page's own world, because the agent asks about the page's state (its globals, its

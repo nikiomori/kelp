@@ -66,14 +66,16 @@ struct PlaceTabs: Codable, Equatable {
     /// The tabs with a place in the strip: a folded group shows only the one in front.
     var shown: [Page] { pages.filter { $0.id == front || group($0.group)?.folded != true } }
 
-    /// Adds a tab: at the end, or right after the tab its link is on and the others opened from there, in its group.
+    /// Adds a tab: first under New Tab, or right after the tab its link is on and the others opened from there, in its
+    /// group.
     @discardableResult
     mutating func open(_ address: String, from opener: String? = nil, inFront: Bool = true) -> String {
-        var page = Page(id: UUID().uuidString, address: address, seen: .now), at = pages.count
+        var page = Page(id: UUID().uuidString, address: address, seen: .now)
+        var at = pages.firstIndex { !stands($0) } ?? pages.count
         if let index = index(opener) {
             page.opener = opener
             page.group = pages[index].group
-            at = pages[index].pinned ? pages.filter(\.pinned).count : index + 1
+            if !pages[index].pinned { at = index + 1 }
             while at < pages.count, pages[at].opener == opener { at += 1 }
         }
         pages.insert(page, at: at)
@@ -81,7 +83,8 @@ struct PlaceTabs: Codable, Equatable {
         return page.id
     }
 
-    /// Closes a tab. From the one in front it goes back to the tab that opened it, else to the next one.
+    /// Closes a tab. From the one in front it goes back to the tab that opened it, else to the next one of its kind,
+    /// else to the one seen last: never to a page nobody opened, which would load.
     mutating func close(_ id: String) {
         guard let index = index(id) else { return }
         let beside = split(id).map { $0.left == id ? $0.right : $0.left }
@@ -90,8 +93,10 @@ struct PlaceTabs: Codable, Equatable {
             closed = Array((closed + [page]).suffix(Self.mostClosed))
         }
         if front == id {
-            let near = pages.isEmpty ? nil : pages[min(index, pages.count - 1)]
-            front = beside ?? self[page.opener]?.id ?? near?.id
+            let loose = stands(page) ? [] : pages.indices.filter { !stands(pages[$0]) }
+            let near = (loose.first { $0 >= index } ?? loose.last).map { pages[$0].id }
+            front = beside ?? self[page.opener]?.id ?? near ?? seenLast(but: id)
+            if front == nil, !pages.isEmpty { open(Self.blank) }
         }
         tidy()
     }
@@ -103,9 +108,13 @@ struct PlaceTabs: Codable, Equatable {
         if let address = pages[index].pinnedAt { pages[index].address = address }
         unsplit(id)
         guard front == id else { return }
-        let before = pages.filter { $0.id != id }.max { ($0.seen ?? .distantPast) < ($1.seen ?? .distantPast) }
-        if let before { front = before.id } else { open(Self.blank) }
+        if let before = seenLast(but: id) { front = before } else { open(Self.blank) }
     }
+    private func seenLast(but id: String) -> String? {
+        pages.filter { $0.id != id && $0.seen != nil }.max { ($0.seen ?? .now) < ($1.seen ?? .now) }?.id
+    }
+    /// Whether a tab has a place over the loose ones, among the pinned or in a folder.
+    private func stands(_ page: Page) -> Bool { page.pinned || page.group != nil }
 
     /// Reopens a closed tab, the last one if none is named.
     mutating func reopen(_ id: String? = nil) {
@@ -113,7 +122,8 @@ struct PlaceTabs: Codable, Equatable {
         var page = closed.remove(at: at)
         if group(page.group) == nil { page.group = nil }
         let last = pages.lastIndex { page.pinned ? $0.pinned : page.group != nil && $0.group == page.group }
-        pages.insert(page, at: last.map { $0 + 1 } ?? (page.pinned ? 0 : pages.count))
+        let first = page.pinned ? 0 : pages.firstIndex { !stands($0) } ?? pages.count
+        pages.insert(page, at: last.map { $0 + 1 } ?? first)
         front = page.id
         tidy()
     }
@@ -121,7 +131,7 @@ struct PlaceTabs: Codable, Equatable {
     /// Closes the tabs not looked at since `date`, but for the one in front, those pinned, in a folder or side by side,
     /// and those `kept`. One that has no date yet gets today's.
     mutating func closeUnused(since date: Date, kept: Set<String>) {
-        for index in pages.indices where pages[index].seen == nil { pages[index].seen = .now }
+        for index in pages.indices where pages[index].seen == nil && !stands(pages[index]) { pages[index].seen = .now }
         for page in pages
         where page.id != front && !page.pinned && page.group == nil && split(page.id) == nil && !kept.contains(page.id)
         {

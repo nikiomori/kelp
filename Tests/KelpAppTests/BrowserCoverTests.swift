@@ -1,4 +1,5 @@
 import AppKit
+import Core
 import Network
 import TestSupport
 import Testing
@@ -87,6 +88,32 @@ extension OneAtATime {
             site.send(Self.head, last: ends)
             #expect(try await waitFor { tab.ports.isHidden && cover.plate.isHidden })
             #expect(tab.web.isLoading == !ends)
+        }
+
+        /// A download the user stops is over for its tab too: it may sleep, and the file's name is free again.
+        @Test(.timeLimit(minutes: 1)) func aStoppedDownloadIsOver() async throws {
+            let rig = try AskRig(), tab = rig.tab, site = try await site(), folder = tmp()
+            let allowed = BrowserTab.downloadsAllowed
+            BrowserTab.downloadsAllowed.insert("localhost")
+            rig.app.settings.set(SettingKeys.downloads, folder.path)
+            defer {
+                BrowserTab.downloadsAllowed = allowed
+                rig.app.settings.set(SettingKeys.downloads, "")
+                site.server.cancel()
+                rig.window.orderOut(nil)
+                try? FileManager.default.removeItem(at: folder)
+            }
+            tab.load(site.address)
+            #expect(try await waitFor { site.connection.withLock { $0 != nil } })
+            site.send(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/zip\r\nContent-Length: 90000\r\n"
+                    + "Content-Disposition: attachment; filename=tides.zip\r\n\r\n"
+                    + String(repeating: "x", count: 9000))
+            let downloads = Downloads.of(rig.app)
+            #expect(try await waitFor(20) { downloads.items.count == 1 && !tab.downloading.isEmpty })
+            downloads.stop(try #require(downloads.items.first))
+            #expect(tab.downloading.isEmpty)
+            #expect(try await waitFor { !FileManager.default.fileExists(atPath: folder.path + "/tides.zip") })
         }
 
         /// A tab a link opened has no start page to show; when only a file comes of it, it does.

@@ -4,6 +4,7 @@ import Core
 import DesignKit
 import KelpKit
 import WebKit
+import os
 
 /// The sites the user always mutes (⋯ › Always Mute This Site), as `AgentSites.site` names them.
 @MainActor
@@ -57,26 +58,36 @@ extension BrowserTab {
 
     /// As the user goes to the agents, the video they were watching goes on over them, and comes back with the user.
     /// One without sound, or out of sight on its page, stays.
+    /// Each going and coming waits for the one before: a quick look at the agents would come back before the page said
+    /// whether it floated anything.
     func floatWatched(_ away: Bool) {
-        guard away ? !agent && !muted : heard.floats else { return }
-        web.evaluateJavaScript(
-            """
-            (() => {
-                const mode = 'picture-in-picture', all = [...document.querySelectorAll('video')];
-                const out = all.find(v => v.webkitPresentationMode === mode);
-                if (!\(away)) { out?.webkitSetPresentationMode('inline'); return false; }
-                if (out) return false;   // the user floated one already
-                const size = v => v.clientWidth * v.clientHeight, inSight = v => {
-                    const box = v.getBoundingClientRect();
-                    return box.width >= 200 && box.height >= 110 && box.bottom > 0 && box.top < innerHeight;
-                };
-                const seen = all.filter(v => !v.paused && !v.muted && v.volume > 0 && inSight(v))
-                    .sort((a, b) => size(b) - size(a))[0];
-                seen?.webkitSetPresentationMode(mode);
-                return !!seen;
-            })()
-            """
-        ) { [weak self] floats, _ in self?.heard.floats = floats as? Bool == true }
+        if away, agent || muted { return }
+        floating = Task { [weak self, floating] in
+            let floats = await floating?.value == true
+            guard floats != away, let self else { return floats }
+            do { return try await web.evaluateJavaScript(Self.floats(away)) as? Bool == true } catch {
+                Logger.kelp("browser").debug("a page kept its video: \(error)")
+                return false
+            }
+        }
+    }
+    private static func floats(_ away: Bool) -> String {
+        """
+        (() => {
+            const mode = 'picture-in-picture', all = [...document.querySelectorAll('video')];
+            const out = all.find(v => v.webkitPresentationMode === mode);
+            if (!\(away)) { out?.webkitSetPresentationMode('inline'); return false; }
+            if (out) return false;   // the user floated one already
+            const size = v => v.clientWidth * v.clientHeight, inSight = v => {
+                const box = v.getBoundingClientRect();
+                return box.width >= 200 && box.height >= 110 && box.bottom > 0 && box.top < innerHeight;
+            };
+            const seen = all.filter(v => !v.paused && !v.muted && v.volume > 0 && inSight(v))
+                .sort((a, b) => size(b) - size(a))[0];
+            seen?.webkitSetPresentationMode(mode);
+            return !!seen;
+        })()
+        """
     }
 
     /// Follows the page's sound, and mutes the web view as `muted` says.

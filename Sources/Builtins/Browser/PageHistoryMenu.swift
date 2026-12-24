@@ -17,11 +17,21 @@ extension BrowserTab: NSMenuDelegate {
         }
     }
 
+    /// The page the user was on when the next one failed. WebKit doesn't count an error page as one gone to, so this is
+    /// still its current one.
+    private var beforeFailed: WKBackForwardListItem? {
+        web.backForwardList.currentItem.flatMap { failed == nil || $0.url == failed ? nil : $0 }
+    }
+    var canGoBack: Bool { web.canGoBack || beforeFailed != nil }
+    @objc func goBack() {
+        if let beforeFailed { web.go(to: beforeFailed) } else { web.goBack() }
+    }
+
     /// The nearest page first.
     package func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        let list = web.backForwardList
-        for item in (menu === back.menu ? list.backList.reversed() : list.forwardList).prefix(15) {
+        let list = web.backForwardList, behind = [beforeFailed].compactMap { $0 } + list.backList.reversed()
+        for item in (menu === back.menu ? behind : list.forwardList).prefix(15) {
             let address = item.url.absoluteString, title = item.title ?? ""
             menu.add(title.isEmpty ? BrowserHistory.shown(address) : title) { [weak self] in
                 self?.web.go(to: item)

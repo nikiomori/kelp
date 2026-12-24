@@ -87,6 +87,23 @@ package enum IconTile {
         letter(host, color: hue(host).ink(false), size: size)
     }
 
+    /// A site's own icon as it is, but one that is a dark mark on nothing (GitHub's) stands on a light tile in a dark
+    /// theme, which would hide it.
+    package static func legible(_ icon: NSImage) -> NSImage {
+        guard let tone = AgentIcons.luminance(icon), tone < 0.35 else { return icon }
+        let img = NSImage(size: icon.size, flipped: false) { rect in
+            let dark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            if dark {
+                NSColor(white: 0.96, alpha: 1).setFill()
+                shape(rect).fill()
+            }
+            icon.draw(in: dark ? rect.insetBy(dx: rect.width / 8, dy: rect.height / 8) : rect)
+            return true
+        }
+        img.cacheMode = .never   // drawn again for each appearance
+        return img
+    }
+
     /// A person (a commit's author): their initial in the label's colour on a circle of the tile's hue for the name,
     /// because white letters on a bright colour were about 2:1.
     package static func person(_ name: String, size: CGFloat) -> NSImage {

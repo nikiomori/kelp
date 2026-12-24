@@ -57,7 +57,7 @@ struct BrowsingSettings: View {
                 ForEach(PlaceSpaces.unusedChoices, id: \.hours) { Text(verbatim: $0.name).tag($0.hours) }
             } label: {
                 Text("Close unused tabs")
-                note(String(localized: "Pinned tabs and folders stay"))
+                note(String(localized: "Pinned tabs and folders stay."))
             }
             LabeledContent {
                 Button("Clear History…") { Task { await BrowserHistory.askToClear() } }
@@ -118,7 +118,7 @@ struct ExtensionSettings: View {
     @State private var installed: [(name: String, url: URL)] = []
 
     var body: some View {
-        TitledSection("Browser extensions") {
+        TitledSection("Browser Extensions") {
             if #available(macOS 15.4, *) {
                 rows(WebExtensions.of(app))
             } else {

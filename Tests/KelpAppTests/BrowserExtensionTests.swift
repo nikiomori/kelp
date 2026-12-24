@@ -337,9 +337,20 @@ func aStoreSaysWhichVersionItHas(answer: String, version: String?) {
     #expect(try await runs("1.10"))
     #expect(all.added.map(\.id) == [id] && all.added.first?.path == kept.path)
 
+    all.stop(id)
+    try FileManager.default.moveItem(
+        at: kept.appendingPathComponent("manifest.json"), to: kept.appendingPathComponent("away"))
+    all.follow()
+    #expect(try await waitFor { all.problems[id] != nil })
+    try FileManager.default.moveItem(
+        at: kept.appendingPathComponent("away"), to: kept.appendingPathComponent("manifest.json"))
+    latest = ("1.11", #""storage""#)
+    await all.update(asked: false)
+    #expect(try await runs("1.11") && all.problems == [:])   // the new version mends it
+
     latest = ("2.0", #""storage", "cookies", "tabs""#)
     await all.update(asked: false)
-    #expect(asked.last == "package" && all.running[id]?.webExtension.version == "1.10")
+    #expect(asked.last == "package" && all.running[id]?.webExtension.version == "1.11")
     let window = try #require(main.window)
     window.makeKeyAndOrderFront(nil)
     let update = Task { await all.update(asked: true) }

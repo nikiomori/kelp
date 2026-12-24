@@ -57,6 +57,37 @@ func aDraggedTabJoinsAndLeavesGroups(tab: String, to: Int, want: String) {
     #expect(tabs.front == second && tabs[second]?.group == "g")
 }
 
+/// A new tab comes first under New Tab, one opened from a pinned site too, so ⌘1 to ⌘9 count them as they stand.
+@Test func aNewTabComesFirstUnderNewTab() {
+    var tabs = strip()
+    let new = tabs.open("https://new.example"), link = tabs.open("https://link.example", from: "a")
+    #expect(tabs.pages.map(\.id) == ["a", "b", "d", "e", link, new, "c", "f"])
+}
+
+/// Closing the tab in front brings a page the user had, never one nobody opened: that would load it.
+@Test(
+    arguments: [
+        ("c", ["f"], "f"),   // the next loose one
+        ("f", ["c"], "c"),   // or the one before
+        ("c", ["b", "a"], "a"),   // the last loose one: the one seen last
+        ("d", ["f", "b"], "b"),   // out of a folder too
+        ("c", [], nil)   // nothing else was ever opened: an empty tab
+    ] as [(String, [String], String?)])
+func closingBringsATabThatWasOpen(closed: String, seen: [String], front: String?) {
+    var tabs = strip()
+    if ["b", "a"].contains(seen.last) { tabs.pages.removeAll { $0.id == "f" && closed != "d" } }
+    if seen.isEmpty { tabs.pages.removeAll { $0.id == "f" } }
+    for (at, id) in seen.enumerated() {
+        for index in tabs.pages.indices where tabs.pages[index].id == id {
+            tabs.pages[index].seen = Date(timeIntervalSinceReferenceDate: Double(at))
+        }
+    }
+    tabs.front = closed
+    for index in tabs.pages.indices where !seen.contains(tabs.pages[index].id) { tabs.pages[index].seen = nil }
+    tabs.close(closed)
+    #expect(front.map { tabs.front == $0 } ?? (tabs[tabs.front]?.address == PlaceTabs.blank))
+}
+
 @Test func pinsGroupsAndFoldingKeepTheStripWhole() {
     var tabs = strip()
     tabs.pin("d", true)
@@ -93,13 +124,23 @@ func aDraggedTabJoinsAndLeavesGroups(tab: String, to: Int, want: String) {
     #expect(last == [.tab(tab), .visited(visited[1], title: "Tide plans")])
 }
 
+/// A place on a page (`#part`) is the page again; an app that names its screens after the `#` has as many.
+@Test func aPageIsListedOnceWhateverPartOfItWasSeen() {
+    let urls = [
+        "https://w.example/whale#songs", "https://w.example/whale", "https://app.example/#/a", "https://app.example/#/b"
+    ]
+    let titles = [urls[0]: "Whale", urls[1]: "Whale", urls[2]: "Inbox", urls[3]: "Plans"]
+    #expect(BrowserHistory.distinct(urls, titles: titles) == [urls[0], urls[2], urls[3]])
+    #expect(BrowserHistory.distinct(urls, titles: titles, but: urls[1]) == [urls[2], urls[3]])
+}
+
 @Test(arguments: [
     ("en.wikipedia.org", ["", "Whale - Wikipedia"], "Wikipedia"),
     ("github.com", ["Page not found · GitHub · GitHub"], "GitHub"),
     ("github.com", ["tide/app: Tide times"], "github.com"),   // its words, not the site's
     ("www.youtube.com", [], "youtube.com"),
     ("news.ycombinator.com", ["Hacker News"], "ycombinator.com"),
-    ("www.shop.co.uk", [], "shop.co.uk"),
+    ("www.shop.co.uk", [], "shop.co.uk"), ("ru.wikipedia.org", ["Киты — Википедия"], "ru.wikipedia.org"),
     ("192.168.1.20", [], "192.168.1.20"),
     ("localhost:8104", ["Tide docs"], "Tide docs"),
     ("localhost:8104", [], "localhost:8104")
@@ -418,6 +459,8 @@ func whatIsTypedIsAnAddressOrASearch(typed: String, address: String?) {
     tabs.close("f")
     tabs.reopen("d")
     #expect(order(tabs) == "a* b* eg dg c" && tabs.front == "d" && tabs.closed.map(\.id) == ["f"])
+    tabs.reopen()
+    #expect(order(tabs) == "a* b* eg dg f c")   // where a new tab comes
 }
 
 /// The page looked at takes the commands, closes with ⌘W before the tab under it, and becomes a tab as it is.
@@ -482,13 +525,39 @@ func aLinkGoesByTheKeysHeld(keys: NSEvent.ModifierFlags, looks: Bool, tabs: Int,
 @Test(arguments: [
     ("https://www.youtube.com/", "youtube.com"), ("https://kelp.dev/a/", "kelp.dev/a/"),
     ("https://ru.wikipedia.org/wiki/%D0%9A%D0%B8%D1%82%D1%8B", "ru.wikipedia.org/wiki/Киты"),
-    ("http://example.com/", "http://example.com"), ("http://localhost:3000/a?b=1", "http://localhost:3000/a?b=1"),
+    ("http://example.com/", "http://example.com"), ("http://localhost:3000/a?b=1", "localhost:3000/a?b=1"),
+    ("http://docs.localhost:5173/", "docs.localhost:5173"),   // this Mac's own pages are safe without https
     ("https://a.example/x%20y", "a.example/x%20y"),   // a space could hide where the address ends
     ("https://a.example/%E2%80%AEmoc", "a.example/%E2%80%AEmoc"),   // and this turns the text around
     ("https://a.example/%FF", "a.example/%FF"), ("about:blank#opened-1", "")
 ])
 func anAddressIsShownToRead(address: String, shown: String) {
     #expect(BrowserHistory.shown(address) == shown)
+}
+
+@Test(
+    arguments: [
+        ("Whale - Wikipedia", "en.wikipedia.org", "Whale"),
+        ("(3) Fog horns — live - YouTube", "youtube.com", "(3) Fog horns — live"),
+        ("Pull requests · GitHub", "github.com", "Pull requests"), ("YouTube", "youtube.com", nil),
+        ("", "a.example", nil),
+        ("Tide - Harbour notes", "github.com", "Tide - Harbour notes"),   // the end isn't the site's name
+        ("GitHub", "example.com", "GitHub"), ("a - b", nil, "a - b")
+    ] as [(String, String?, String?)])
+func aPagesNameLeavesOutItsSites(title: String, site: String?, name: String?) {
+    #expect(BrowserHistory.name(title, on: site) == name)
+}
+
+/// The history says when: the time today, else the day.
+@Test func theHistorySaysWhenAPageWasSeen() throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .current
+    let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 3, day: 14, hour: 15)))
+    let morning = now.addingTimeInterval(-4 * 3600), earlier = now.addingTimeInterval(-5 * 86400)
+    let said = [morning, earlier].map {
+        BrowserHistory.when($0.timeIntervalSinceReferenceDate, now: now, calendar: calendar)
+    }
+    #expect(said[0] == morning.formatted(date: .omitted, time: .shortened) && said[1] != said[0])
 }
 
 /// A pinned site stood half under the address: a page's news while the list bounced left it where it was. A list that
@@ -511,7 +580,7 @@ func anAddressIsShownToRead(address: String, shown: String) {
 
     for number in 0..<60 { place.tabs.open("about:blank#\(number)", inFront: false) }
     #expect(try await waitFor { scroll.verticalScrollElasticity == .automatic })
-    place.tabs.front = place.tabs.pages.last?.id
+    place.tabs.front = place.tabs.pages.dropLast().last?.id
     #expect(try await waitFor { scroll.contentView.bounds.minY > 0 })   // the tab in front shows
     main.window?.orderOut(nil)
 }

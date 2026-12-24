@@ -8,6 +8,36 @@ enum BrowserHistory {
     static let key = "browser.history"
     @MainActor static var urls: [String] { UserDefaults.standard.stringArray(forKey: key) ?? [] }
 
+    /// A page's name without its site's at the end ("Whale - Wikipedia"), which the address and the icon say already.
+    /// nil when it says nothing else.
+    static func name(_ title: String, on site: String?) -> String? {
+        func letters(_ text: some StringProtocol) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
+        let host = letters(site ?? "")
+        func isSites(_ part: some StringProtocol) -> Bool { letters(part).count > 2 && host.contains(letters(part)) }
+        if isSites(title) { return nil }
+        guard let end = title.firstMatch(of: #/\s+[-–—·|•]\s+([^-–—·|•]+)$/#), isSites(end.1),
+            end.range.lowerBound > title.startIndex
+        else { return title.isEmpty ? nil : title }
+        return String(title[..<end.range.lowerBound])
+    }
+
+    /// When each page was last gone to, by address, in seconds since 2001.
+    static let timesKey = "browser.historyTimes"
+    @MainActor static var times: [String: Double] {
+        UserDefaults.standard.dictionary(forKey: timesKey) as? [String: Double] ?? [:]
+    }
+    /// The time for a page of today, and the day for an earlier one.
+    static func when(_ time: Double, now: Date = .now, calendar: Calendar = .current) -> String {
+        let date = Date(timeIntervalSinceReferenceDate: time)
+        if calendar.isDate(date, inSameDayAs: now) { return date.formatted(date: .omitted, time: .shortened) }
+        let day = DateFormatter()
+        (day.dateStyle, day.doesRelativeDateFormatting) = (.medium, true)
+        return day.string(from: date)
+    }
+    @MainActor static func forget(_ address: String) {
+        keep(urls.filter { $0 != address }, titles.filter { $0.key != address })
+    }
+
     /// The pages' names, by address.
     static let titlesKey = "browser.historyTitles"
     @MainActor static var titles: [String: String] {
@@ -20,9 +50,13 @@ enum BrowserHistory {
         let kept = Set(all)
         var named = titles.filter { kept.contains($0.key) }
         if let title, !title.isEmpty { named[text] = String(title.prefix(200)) }
-        keep(all, named)
+        keep(all, named, now: text)
     }
-    @MainActor private static func keep(_ urls: [String], _ titles: [String: String]) {
+    @MainActor private static func keep(_ urls: [String], _ titles: [String: String], now: String? = nil) {
+        let kept = Set(urls)
+        var times = times.filter { kept.contains($0.key) }
+        if let now { times[now] = Date.now.timeIntervalSinceReferenceDate }
+        UserDefaults.standard.set(times, forKey: timesKey)
         UserDefaults.standard.set(urls, forKey: key)
         UserDefaults.standard.set(titles, forKey: titlesKey)
     }
@@ -34,6 +68,14 @@ enum BrowserHistory {
         let new = older.filter { known.insert($0.address).inserted }.prefix(max(most - now.count, 0))
         for link in new where !link.title.isEmpty { named[link.address] = String(link.title.prefix(200)) }
         keep(now + new.map(\.address), named)
+    }
+
+    /// The pages once each, but for the one in front. One gone to again at another place on it (`#part`) is the same
+    /// page while it has the same name.
+    static func distinct(_ urls: [String], titles: [String: String], but front: String? = nil) -> [String] {
+        func page(_ url: String) -> [Substring] { [url.prefix { $0 != "#" }, (titles[url] ?? url)[...]] }
+        var seen: Set<[Substring]> = front.map { [page($0)] } ?? []
+        return urls.filter { seen.insert(page($0)).inserted }
     }
 
     /// The visited pages whose name or address has every word typed, newest first; an address once, whatever its
@@ -91,10 +133,11 @@ enum BrowserHistory {
     }
 
     /// An address as the browser shows it: without what every page has (https, www, the last "/") and in letters, not
-    /// their codes. An http page keeps its scheme, which says it isn't secure.
+    /// their codes. An http page keeps its scheme, which says it isn't secure, but for this Mac's own.
     static func shown(_ url: String) -> String {
         if url.hasPrefix("about:blank") { return "" }
-        var text = url.hasPrefix("https://") ? bare(url) : url
+        let onThisMac = URL(string: url).map(BrowserTab.isLocal) == true
+        var text = url.hasPrefix("https://") || onThisMac ? bare(url) : url
         if text.hasSuffix("/"), bare(text).firstIndex(of: "/") == bare(text).indices.last {
             text.removeLast()
         }
@@ -113,7 +156,7 @@ enum BrowserHistory {
         if sure { clear() }
     }
     @MainActor static func clear() {
-        for key in [key, titlesKey] { UserDefaults.standard.removeObject(forKey: key) }
+        for key in [key, titlesKey, timesKey] { UserDefaults.standard.removeObject(forKey: key) }
     }
 
     static func bare(_ url: String) -> String {

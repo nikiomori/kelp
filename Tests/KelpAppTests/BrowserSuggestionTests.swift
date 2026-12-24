@@ -13,7 +13,8 @@ import Testing
     ("intranet.example", false), ("localhost:3000", false), ("https://a.example/?key=1", false),
     ("me@mail.example", false), ("/Users/me/notes", false),
     ("password " + String(repeating: "a1B2", count: 8), false),   // a key
-    (String(repeating: "long text ", count: 9), false)
+    ("Xk7mQ2vN9pLr", false), ("my Xk7mQ2vN9pLr", false),   // a pasted password
+    ("iPhone 17 Pro", true), ("WWDC2026", true), (String(repeating: "long text ", count: 9), false)
 ])
 func onlySearchWordsGoToTheEngine(typed: String, sent: Bool) {
     #expect(SearchSuggestions.sends(typed) == sent)
@@ -26,6 +27,38 @@ func onlySearchWordsGoToTheEngine(typed: String, sent: Bool) {
 ])
 func theEnginesAnswerIsRead(answer: String, words: [String]) {
     #expect(SearchSuggestions.words(in: Data(answer.utf8), for: "Wha") == words)
+}
+
+/// The first letters of a site go to it: to its tab when it is open, else to its address.
+@Test(arguments: [
+    ("you", "youtube.com", nil), ("wik", nil, "w"), ("Loc", "localhost:8104", nil), ("tide times", nil, nil),
+    ("nowhere", nil, nil), ("y", nil, nil)
+])
+func theFirstLettersGoToTheSite(typed: String, address: String?, tab: String?) {
+    let tabs = [
+        PlaceTabs.Page(id: "p", address: "https://www.youtube.com/watch?v=1"),
+        PlaceTabs.Page(id: "w", address: "https://wikipedia.org/")
+    ]
+    let visited = ["https://www.youtube.com/watch?v=1", "http://localhost:8104/plans", "https://wikipedia.org/"]
+    let row = BrowserPlace.top(typed, tabs: tabs, visited: visited)
+    #expect(row == (address.map { .search($0) } ?? tabs.first { $0.id == tab }.map { .tab($0) }))
+}
+
+/// Rows that come under a pointer at rest leave Return its first row; the pointer chooses once it moves.
+@MainActor @Test func aPointerAtRestChoosesNothing() throws {
+    let rig = try AskRig(), list = AddressSuggestions(rig.place)
+    defer { rig.window.orderOut(nil) }
+    var at = NSPoint(x: 5, y: 5)
+    list.pointer = { at }
+    list.fill([.search("a"), .search("b"), .search("c")])
+    list.point(at: 2)
+    #expect(list.chosen == 0)
+    at.x += 1
+    list.point(at: 2)
+    #expect(list.chosen == 2)
+    list.move(-1)   // the list may scroll under it
+    list.point(at: 2)
+    #expect(list.chosen == 1)
 }
 
 extension OneAtATime {
@@ -73,6 +106,65 @@ extension OneAtATime {
         rig.place.all.openPrivate()
         open.ask("moon phase")
         #expect(open.suggested == [])
+    }
+
+    /// The field completes an address; the engine's answer is still for what was typed, and moves nothing the arrows
+    /// chose. One that comes after the words changed is left.
+    @Test(.timeLimit(minutes: 1)) func theAnswerIsForWhatWasTyped() async throws {
+        let rig = try AskRig(), real = SearchSuggestions.fetch, field = rig.tab.address
+        let kept = (BrowserHistory.urls, BrowserHistory.titles, BrowserHistory.times)
+        defer {
+            SearchSuggestions.fetch = real
+            UserDefaults.standard.set(kept.0, forKey: BrowserHistory.key)
+            UserDefaults.standard.set(kept.1, forKey: BrowserHistory.titlesKey)
+            UserDefaults.standard.set(kept.2, forKey: BrowserHistory.timesKey)
+            rig.place.closeSuggestions()
+            rig.window.orderOut(nil)
+        }
+        BrowserHistory.clear()
+        BrowserHistory.visited(try #require(URL(string: "https://tidewater.example/")), title: "Tidewater")
+        SearchSuggestions.fetch = { _ in
+            if field.stringValue == "tidal" { rig.place.suggestions?.ask("tidal.") }
+            return Data(#"["tide",["tide times","tidal power"]]"#.utf8)
+        }
+        field.stringValue = "tide"
+        rig.place.suggest(under: rig.tab)
+        let list = try #require(rig.place.suggestions), search = AddressSuggestions.Row.search("tide")
+        field.stringValue = "tidewater.example"   // what the field makes of it
+        list.move(-1)
+        #expect(list.chosen.map { list.rows[$0] } == search)
+        #expect(try await waitFor { list.rows.contains(.suggested("tide times")) })
+        #expect(list.chosen.map { list.rows[$0] } == search)
+
+        var answers = 0
+        list.onSuggested = { answers += 1 }
+        field.stringValue = "tidal"
+        list.ask("tidal")
+        #expect(try await waitFor { list.asked == "tidal." })
+        field.stringValue = "tide"
+        list.ask("tide")
+        #expect(try await waitFor { list.suggested.contains("tide times") })
+        #expect(answers == 1)   // not the one for "tidal"
+    }
+
+    /// Back from an address that couldn't be opened is the page the user was on.
+    @Test(.timeLimit(minutes: 1)) func backLeavesAPageThatFailed() async throws {
+        let rig = try AskRig(), tab = rig.tab
+        let (server, address) = try await serving { _ in http("<title>Here</title><p>Hello</p>") }
+        defer {
+            server.cancel()
+            rig.window.orderOut(nil)
+        }
+        tab.load(address)
+        #expect(try await waitFor(40) { tab.page.title == "Here" && !tab.web.isLoading })
+        #expect(!tab.back.isEnabled)
+        tab.load("http://localhost:1/")
+        #expect(try await waitFor(20) { tab.failed != nil && !tab.web.isLoading && tab.back.isEnabled })
+        let menu = try #require(tab.back.menu)
+        tab.menuNeedsUpdate(menu)
+        #expect(menu.items.map(\.title) == ["Here"])
+        rig.place.run("view.previousPane")
+        #expect(try await waitFor(20) { tab.page.title == "Here" && tab.failed == nil && !tab.back.isEnabled })
     }
 
     /// Another site's click into a window that shows Kelp's error page is refused, and the error page still comes.

@@ -26,8 +26,9 @@ import WorkbenchKit
     app.workbench.switchPlace()
     let place = try #require(app.workbench.place as? BrowserPlace)
     place.restore()
+    let first = place.tabs.front
     place.open(PlaceTabs.blank)
-    return (app, main, place, place.tabs.pages.map(\.id))
+    return (app, main, place, [first, place.tabs.front].compactMap { $0 })
 }
 
 @MainActor @Test func aChatStandsBesideItsOwnTab() async throws {
@@ -95,7 +96,7 @@ import WorkbenchKit
     #expect(place.beside.hasFocus && place.front === place.beside.panel?.content)
     place.run("editor.closeTab")
     #expect(try await waitFor { place.beside.panel == nil })
-    #expect(place.tabs.pages.map(\.id) == ids)
+    #expect(Set(place.tabs.pages.map(\.id)) == Set(ids))
     main.window?.makeFirstResponder(nil)
     #expect(place.front is BrowserTab)
     place.run("editor.closeTab")
@@ -177,7 +178,9 @@ func aNoteIsNamedAfterItsPage(title: String, file: String) throws {
 @Test(arguments: [
     ("https://www.github.com/a/b", "Pull requests", "github.com  /  Pull requests"),
     ("https://atlas.example:8443/", nil, "atlas.example:8443"),
-    ("http://atlas.example/a", "Atlas", "http://atlas.example  /  Atlas"),   // it isn't secure, and says so
+    ("http://atlas.example/a", "Maps", "http://atlas.example  /  Maps"),   // it isn't secure, and says so
+    ("https://en.wikipedia.org/wiki/Whale", "Whale - Wikipedia", "en.wikipedia.org  /  Whale"),
+    ("https://www.youtube.com/", "YouTube", "youtube.com"),   // nothing is said twice
     ("about:blank", nil, "")
 ])
 func aPagesBarSaysItsSiteAndName(address: String, title: String?, words: String) {

@@ -1,6 +1,7 @@
 // An extension and its app on this Mac (Bitwarden's unlocks it with Touch ID). kelpd finds and runs the app's helper;
 // here are WebKit's two ways to reach it: one message with one answer, or a port that stays open.
 import Core
+import DesignKit
 import Foundation
 import KelpKit
 import WebKit
@@ -30,6 +31,14 @@ extension WebExtensions {
         if let message = said.message { helpers[said.id]?.yield(message) } else { hungUp(said.id) }
     }
     private func hungUp(_ id: String) { helpers.removeValue(forKey: id)?.finish() }
+    /// The helpers go with the kelpd that ran them.
+    func followKelpd() {
+        track(owner: self) { [app] in
+            app.connected
+        } changed: { [weak self] connected in
+            if !connected { self?.helpers.keys.forEach { self?.hungUp($0) } }
+        }
+    }
 
     private static func text(_ message: Any) -> String? {
         Logger.kelp("browser").attempt("writing an app a message") {
@@ -59,7 +68,10 @@ extension WebExtensions {
             do {
                 _ = try await app.get(call)
                 _ = try await app.get(NativeHostSend(id: id, message: text))
-                replyHandler(await answers.next().flatMap(Self.read), nil)
+                guard let answer = await answers.next() else {
+                    throw RPCError.internalError("The app closed without an answer.")
+                }
+                replyHandler(Self.read(answer), nil)
             } catch { replyHandler(nil, Self.told(error)) }
             hungUp(id)
             await app.quiet(NativeHostClose(id: id))
@@ -82,7 +94,6 @@ extension WebExtensions {
         Task {
             do {
                 _ = try await app.get(call)
-                // Limit: a helper that went with a restarted kelpd is missed at the next message, not at once.
                 for await text in sent { _ = try await app.get(NativeHostSend(id: id, message: text)) }
             } catch {
                 if !port.isDisconnected { port.disconnect(throwing: Self.told(error)) }

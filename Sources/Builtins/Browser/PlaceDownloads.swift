@@ -4,6 +4,7 @@ import DesignKit
 import KelpKit
 import SwiftUI
 import WebKit
+import os
 
 @MainActor @Observable
 final class Downloads {
@@ -32,10 +33,17 @@ final class Downloads {
         items.isEmpty ? .none : items.contains { $0.state == .coming } ? .coming : .done
     }
 
-    /// The tab hears how it ends, so it stays until then, closed or not.
+    /// The tab hears how it ends, so it stays until then, closed or not. One the user stops is over at once,
+    /// and the part of the file that came goes, as it looks like a whole one.
     func began(_ download: WKDownload, to file: URL, in tab: BrowserTab) {
         began(ObjectIdentifier(download), download.progress, to: file) {
-            withExtendedLifetime(tab) { download.cancel() }
+            tab.downloading[ObjectIdentifier(download)] = nil
+            download.delegate = nil
+            download.cancel { _ in   // WebKit calls back on the main thread
+                Logger.kelp("browser").attempt("removing a stopped download") {
+                    try FileManager.default.removeItem(at: file)
+                }
+            }
         }
         items.first?.isPrivate = tab.isPrivate
     }

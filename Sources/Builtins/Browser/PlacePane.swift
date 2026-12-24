@@ -56,14 +56,14 @@ final class PlacePane: NSView {
             pages.first?.view.frame = bounds
             return
         }
-        let left = (bounds.width * share).rounded(), top = Metrics.strokeBold
+        let left = (bounds.width * share).rounded()
         let halves = [
-            NSRect(x: 0, y: top, width: left, height: bounds.height - top),
-            NSRect(x: left + 1, y: top, width: bounds.width - left - 1, height: bounds.height - top)
+            NSRect(x: 0, y: 0, width: left, height: bounds.height),
+            NSRect(x: left + 1, y: 0, width: bounds.width - left - 1, height: bounds.height)
         ]
         for (page, half) in zip(pages, halves) { page.view.frame = half }
         line.frame = NSRect(x: left, y: 0, width: 1, height: bounds.height)
-        mark.frame = NSRect(x: halves[front].minX, y: 0, width: halves[front].width, height: top)
+        mark.frame = NSRect(x: halves[front].minX, y: 0, width: halves[front].width, height: Metrics.strokeBold)
         edge.frame = NSRect(x: left - Metrics.gapTight, y: 0, width: Metrics.gapWide, height: bounds.height)
         window?.invalidateCursorRects(for: edge)
     }

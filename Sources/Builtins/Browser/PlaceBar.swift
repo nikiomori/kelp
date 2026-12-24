@@ -64,7 +64,7 @@ final class PlaceBar {
         line.lineBreakMode = .byTruncatingTail
         let words = NSMutableAttributedString(
             string: BrowserHistory.shown(scheme + site), attributes: [.foregroundColor: NSColor.labelColor])
-        if let title, !title.isEmpty {
+        if let title = title.flatMap({ BrowserHistory.name($0, on: site) }) {
             words.append(
                 NSAttributedString(string: "  /  " + title, attributes: [.foregroundColor: NSColor.secondaryLabelColor])
             )

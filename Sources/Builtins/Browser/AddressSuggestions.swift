@@ -45,7 +45,7 @@ final class AddressSuggestions {
         _ visited: [String], tabs: [PlaceTabs.Page], titles: [String: String], but front: String?
     ) -> [Row] {
         let open = Dictionary(tabs.map { ($0.address, $0) }) { first, _ in first }
-        return visited.lazy.filter { $0 != front }.prefix(6)
+        return BrowserHistory.distinct(visited, titles: titles, but: front).prefix(6)
             .map { address in open[address].map(Row.tab) ?? .visited(address, title: titles[address] ?? "") }
     }
 
@@ -55,12 +55,12 @@ final class AddressSuggestions {
     /// Asks the search engine about the words typed, once the typing pauses for a moment.
     func ask(_ typed: String) {
         pause.cancel()
+        asked = typed
         let app = place?.app
         guard let app, app.settings[SettingKeys.suggest], place?.all.isPrivate == false, SearchSuggestions.sends(typed)
         else { return suggested = [] }
         let start = typed.lowercased()
         suggested = suggested.filter { $0.lowercased().hasPrefix(start) && $0.lowercased() != start }
-        asked = typed
         pause.after(0.15) { [weak self] in
             Task {
                 let words = await SearchSuggestions.ask(typed, app.settings[SettingKeys.search])
@@ -70,12 +70,22 @@ final class AddressSuggestions {
             }
         }
     }
-    @ObservationIgnored private var asked = ""
+    /// The words typed. The field may hold more: the rest of an address it completed.
+    @ObservationIgnored private(set) var asked = ""
+
+    /// Where the pointer is on screen. A test has its own.
+    @ObservationIgnored var pointer: () -> NSPoint = { NSEvent.mouseLocation }
+    @ObservationIgnored private var rested = NSPoint.zero
+    /// The pointer is over a row, which it chooses once it moves: rows that come under one at rest don't take Return
+    /// from the first.
+    func point(at index: Int) {
+        if pointer() != rested, chosen != index { chosen = index }
+    }
 
     /// Takes the new rows. `again`: the words are the same and more was found, so the chosen row stays chosen.
     private func take(_ rows: [Row], again: Bool, first: Int?) {
         let was = again ? chosen.flatMap { self.rows.indices.contains($0) ? self.rows[$0] : nil } : nil
-        (self.rows, chosen) = (rows, was.flatMap(rows.firstIndex(of:)) ?? first)
+        (self.rows, chosen, rested) = (rows, was.flatMap(rows.firstIndex(of:)) ?? first, pointer())
     }
 
     func show(_ rows: [Row], under field: NSView, again: Bool = false) {
@@ -92,6 +102,7 @@ final class AddressSuggestions {
     /// The rows of the command bar, which has no card of its own here: its first row is chosen.
     func fill(_ rows: [Row], again: Bool = false) { take(rows, again: again, first: rows.isEmpty ? nil : 0) }
     func move(_ by: Int) {
+        rested = pointer()   // the list may scroll under it
         if !rows.isEmpty { chosen = ((chosen ?? (by > 0 ? -1 : 0)) + by + rows.count) % rows.count }
     }
 
@@ -120,6 +131,8 @@ final class AddressSuggestions {
 
 struct SuggestionsView: View {
     let list: AddressSuggestions
+    /// In the history each page says when it was, and one can go.
+    var times: [String: Double] = [:], onForget: ((String) -> Void)?
     let onPick: (AddressSuggestions.Row) -> Void
 
     var body: some View {
@@ -133,7 +146,12 @@ struct SuggestionsView: View {
                         .rowPlate(hovered: false, selected: index == list.chosen).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .onHover { if $0 { list.chosen = index } }
+                .onContinuousHover { if case .active = $0 { list.point(at: index) } }
+                .contextMenu {
+                    if let onForget, case .visited(let address, _) = row {
+                        Button("Remove from History") { onForget(address) }
+                    }
+                }
             }
         }
         .padding(Metrics.rowPlateInset)
@@ -163,9 +181,13 @@ struct SuggestionsView: View {
                     Text(verbatim: BrowserHistory.shown(address)).foregroundStyle(.secondary).truncationMode(.middle)
                 }
                 Spacer(minLength: 0)
+                if let time = times[address] {
+                    Text(verbatim: BrowserHistory.when(time)).foregroundStyle(.secondary).fixedSize()
+                }
             case .search(let words):
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary).frame(width: Metrics.iconSlot)
-                Text(BrowserHistory.isAddress(words) ? "Go to \(words)" : "Search for “\(words)”")
+                let goes = BrowserHistory.isAddress(words)
+                site(goes ? BrowserHistory.address(for: words) : "", or: goes ? "globe" : "magnifyingglass")
+                Text(goes ? "Go to \(words)" : "Search for “\(words)”")
                 Spacer(minLength: 0)
             case .suggested(let words):
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary).frame(width: Metrics.iconSlot)
@@ -195,9 +217,9 @@ extension BrowserPlace {
 
     /// `again`: the words are the same, and the search engine answered.
     func suggest(under tab: BrowserTab, again: Bool = false) {
-        let typed = tab.address.stringValue.trimmingCharacters(in: .whitespaces)
         let list = suggestions ?? AddressSuggestions(self)
-        if !again { list.ask(typed) }
+        if !again { list.ask(tab.address.stringValue.trimmingCharacters(in: .whitespaces)) }
+        let typed = list.asked
         let rows = AddressSuggestions.rows(
             typed, tabs: tabs.pages.filter { $0.id != tabs.front }, visited: BrowserHistory.urls,
             titles: BrowserHistory.titles)

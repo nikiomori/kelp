@@ -42,7 +42,13 @@ enum SearchSuggestions {
     /// Whether the words may go out while they are typed.
     nonisolated static func sends(_ typed: String) -> Bool {
         (2...80).contains(typed.count) && !BrowserHistory.isAddress(typed) && !typed.contains(where: "@/\\:".contains)
-            && typed.split(separator: " ").allSatisfy { $0.count <= 25 }
+            && !typed.split(separator: " ").contains(where: looksSecret)
+    }
+    /// A key, or a password someone pasted: long, or of 8 letters and more, small and capital with digits among them.
+    nonisolated private static func looksSecret(_ word: some StringProtocol) -> Bool {
+        word.count > 25
+            || word.count >= 8 && word.contains(where: \.isNumber) && word.contains(where: \.isUppercase)
+                && word.contains(where: \.isLowercase)
     }
 
     nonisolated static func words(in answer: Data, for typed: String, most: Int = 4) -> [String] {
