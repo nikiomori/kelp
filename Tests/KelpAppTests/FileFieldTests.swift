@@ -4,6 +4,7 @@ import DesignKit
 import Foundation
 import TestSupport
 import Testing
+import WorkbenchKit
 
 @testable import BuiltinFiles
 @testable import EditorKit
@@ -92,6 +93,32 @@ extension OneAtATime {
         PageTools(editor: field.editor, url: field.editor.url, app: rig.app).bold()
         #expect(field.editor.text == "**Notes**")
         #expect(await field.close())
+    }
+
+    /// Words typed while the page is made some other way, with words of its own, go under those.
+    @Test func wordsTypedBeforeTheFileGoUnderIts() async throws {
+        let rig = try await AppRig(files: ["doc.md": "# Attach\n\nTheirs\n"])
+        defer { rig.done() }
+        let field = field(rig, nil)
+        type("Mine", in: field)
+        field.made(rig.repo + "/doc.md")
+        #expect(try await waitFor(10) { field.editor.text == "Theirs\n\nMine" })
+        #expect(await field.save())
+        #expect(
+            try String(contentsOfFile: rig.repo + "/doc.md", encoding: .utf8) == "# Attach\n\nTheirs\n\nMine\n")
+    }
+
+    /// What a crash left of a field's words comes back in it.
+    @Test func aFieldsWordsComeBackAfterACrash() async throws {
+        let rig = try await AppRig(files: ["doc.md": "# Attach\n\nOne\n"])
+        defer { rig.done() }
+        let path = rig.repo + "/doc.md", backup = UnsavedBackup(app: rig.app, uri: TabURI.file(path))
+        backup.keep("# Attach\n\nOne more\n")
+        backup.waiting.flush()
+        let field = field(rig, path)
+        #expect(try await waitFor(10) { field.editor.text == "One more" })
+        #expect(await field.save())
+        #expect(try String(contentsOfFile: path, encoding: .utf8) == "# Attach\n\nOne more\n")
     }
 
     /// A picture dropped before there's a file makes it too, and the page writes it by the path it's kept at.

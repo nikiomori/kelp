@@ -56,7 +56,9 @@ extension FileTab {
             let end = NSRange(location: 0, length: 0)
             field.replace([(end, split.body + "\n\n")])   // onChange tells of it
         }
-        if let kept = backup.text, kept != file.text {   // what a crash left behind
+        // What a crash left behind, unless it's what another tab of this file has unsaved now.
+        let isOpen = app.workbench.editedFiles.contains { $0.fileURL == url }
+        if typed.isEmpty, !isOpen, let kept = backup.text, kept != file.text {
             show(kept)
             edited(kept)
         }

@@ -120,7 +120,7 @@ final class FileField: PageField {
         if let file { return await file.close() }
         guard isDraft else { return true }
         return await confirm(
-            String(localized: "Close without what you wrote?"),
+            String(localized: "Close without saving what you wrote?"),
             detail: String(localized: "The task has no page to keep it on, and one couldn’t be made."),
             action: String(localized: "Close"), destructive: true)
     }

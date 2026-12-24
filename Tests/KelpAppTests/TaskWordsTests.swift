@@ -66,6 +66,11 @@ extension AppOfItsOwn {
         #expect(try await waitFor(5) { shown.controller.peek.target == .task(grown.id) })
         #expect(shown.words.field === field && shown.window.firstResponder === editor.textView)
         #expect(try await waitFor(10) { grown.grown(in: shown.pages)?.notes == "From the call" })
+        // The menu bar's commands act on the field that has the keys.
+        editor.textView.setSelectedRange(NSRange(location: 0, length: 4))
+        shown.rig.app.extensions.run("markdown.bold", [:])
+        #expect(editor.text == "**From** the call")
+        editor.textView.setSelectedRange(NSRange(location: editor.textView.length, length: 0))
         // Another task's page: this one's words are kept, the other's are its own.
         shown.type("!")
         shown.controller.showPage(.task(try #require(shown.row("Other")).id))

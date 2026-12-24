@@ -158,6 +158,7 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
 | runs (built-ins only) | what runs in a workspace (Run): the window bar's run chip and the page it serves, the Run menu's project commands, a run's tab (its look, port and Hide in Run Menu), the "+" menu's and the empty workspace's Run rows, the hover card's pages, a run's printed page, a new workspace's setup; none, and every session is a row and a tab |
 | statistics (built-ins only) | what went on in a project, at the foot of its empty workspace (Agents'): a view, read after the page is shown, or none when there is nothing to count; not asked for a project on a server |
 | fileView (built-ins only) | a file shown inside another built-in's page, to read and not to change, as a tab shows it (Files'; Servers' page shows a server's files with it) |
+| pageField (built-ins only) | the words of a Markdown page to write on inside another built-in's page (`PageField`), saved as they're typed and put together with what agents write (Files'; a task's page holds its notes and steps in it) |
 | skills (built-ins only) | a skill for agents about the built-in's feature (`SkillSpec`: Machines' `kelp vm`, Databases' `kelp db`, Browser's, Files' artifacts, Agents' terminals and child agents), written with the shell's own two (`AgentSkills`); off with its built-in |
 | tasks (built-ins only) | what another built-in's list of tasks does with one (`ListedTasks`: the Tasks tab's row and menu, opening its page, handing it to an agent): the Issues panel's Tasks source, a page's task lines (Tasks') |
 
@@ -223,8 +224,9 @@ Git runs in the daemon (`Daemon/SourceControl/GitHandlers.swift`: `git.branches`
 
 ## Tasks
 A task is a `- [ ]` line on a Markdown page in a project's `.kelp/artifacts`: the project's list (`tasks/doc.md`, made
-with the first task) or a page a task grew into (Open as Page, its steps under `## Plan`). The file is the record: no
-store keeps tasks. How a line reads and is written, its id, chats, issue and state, is `TaskLines` (Core, pure), which
+with the first task) or a page a task grew into, made with the first words or files put on it. Its notes and steps are
+written in place on the task's page (`TaskWords`, over a `PageField`), which shows its title and its facts apart from
+them (`TaskText`). The file is the record: no store keeps tasks. How a line reads and is written, its id, chats, issue and state, is `TaskLines` (Core, pure), which
 the daemon, the Tasks built-in and the CLI share; what the lists show (`TaskRow`, `TaskSource`, `TaskViews`) is pure
 too, beside it.
 
