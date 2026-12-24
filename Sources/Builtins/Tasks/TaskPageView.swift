@@ -7,9 +7,9 @@ import SwiftUI
 import WorkbenchKit
 
 /// The page itself (`TaskPeek`). A task's: its title, its facts (Status, Group, Done when, From, Chats), the button
-/// that starts an agent on it, its words (notes and steps, written on in place), its files and its chats. A group's: its
-/// title, how its tasks stand, who made it, its notes, its tasks and its files. It follows the model, so a tick or a new
-/// file shows at once.
+/// that starts an agent on it, its words (notes and steps, written on in place), its files and its chats. A group's:
+/// its title, how its tasks stand, who made it, its notes, its tasks and its files. It follows the model, so a tick or
+/// a new file shows at once.
 struct TaskPageView: View {
     let model: TasksModel
     let words: TaskWords

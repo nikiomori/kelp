@@ -17,8 +17,10 @@ extension Builtins {
 
     /// The tools for the Markdown being written: the focused tab's, or those of the field that has the keys on another
     /// built-in's page. Beeps when there's neither.
-    static func writing(_ app: AppModel) -> PageTools? {
-        if let field = CodeEditor.focused, field.isField { return PageTools(editor: field, url: field.url, app: app) }
+    static func writing(_ app: AppModel, in key: NSWindow? = NSApp.keyWindow) -> PageTools? {
+        if let field = CodeEditor.focused(in: key), field.isField {
+            return PageTools(editor: field, url: field.url, app: app)
+        }
         return markdown(app)?.tools
     }
 

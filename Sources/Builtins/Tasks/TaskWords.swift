@@ -118,7 +118,8 @@ final class TaskWords {
         }
         let change = TaskChange(
             path: row.page.path, task: TaskRef(row.task), grow: "", goalLabel: String(localized: "Done when"))
-        guard let line = await model.app.call(change) ?? nil else { return nil }
+        let app = model.app
+        guard let line = await app.call(change) ?? nil else { return nil }
         row.task = line   // the target gets its id with the list (`follow`): until then nothing goes by it
         return row.grownPage
     }

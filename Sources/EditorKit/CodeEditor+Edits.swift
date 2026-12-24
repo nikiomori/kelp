@@ -7,10 +7,13 @@ extension CodeEditor {
     public typealias EditPiece = (location: Int, column: Int, removed: String, inserted: String)
 
     /// The editor whose text view has the focus in the key window.
-    public static var focused: CodeEditor? {
+    public static var focused: CodeEditor? { focused(in: NSApp.keyWindow) }
+
+    /// The same in the window `key`, or in any when there's none.
+    public static func focused(in key: NSWindow?) -> CodeEditor? {
         all.allObjects.first { editor in
             let tv = editor.textView
-            return tv.window?.firstResponder === tv && (NSApp.keyWindow ?? tv.window) === tv.window
+            return tv.window?.firstResponder === tv && (key ?? tv.window) === tv.window
         }
     }
 

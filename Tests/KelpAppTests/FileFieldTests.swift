@@ -121,6 +121,17 @@ extension OneAtATime {
         #expect(try String(contentsOfFile: path, encoding: .utf8) == "# Attach\n\nOne more\n")
     }
 
+    /// The menu bar's commands (Bold) act on the field with the caret in the window that has the keys.
+    @Test func theMenusCommandsAreForTheFieldWithTheKeys() async throws {
+        let rig = try await AppRig()
+        defer { rig.done() }
+        let fields = [field(rig, nil), field(rig, nil)]
+        for field in fields {
+            let tools = try #require(Builtins.writing(rig.app, in: field.view.window))
+            #expect(tools.editor === field.editor)
+        }
+    }
+
     /// A picture dropped before there's a file makes it too, and the page writes it by the path it's kept at.
     @Test func aPictureMakesAFieldsFile() async throws {
         let rig = try await AppRig()
