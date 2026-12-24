@@ -58,6 +58,9 @@ public struct SessionConversation: InternalMethod {
         public var steps: [Step]?, files: [SessionTurn.Turn.File]?
         /// The artifact pages a `did` turn used, each once, in the order it reached them.
         public var pages: [Page]?
+        /// The agent's turn is what a slash command printed, not words of its own: as it stands, or as Markdown.
+        public var printed: Printed?
+        public enum Printed: String, Codable, Sendable, CaseIterable { case plain, markdown }
         public init(
             id: String, role: Role, text: String, at: Date? = nil, steps: [Step]? = nil,
             files: [SessionTurn.Turn.File]? = nil, pages: [Page]? = nil
