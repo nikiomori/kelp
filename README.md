@@ -61,7 +61,7 @@ the app. No Electron, no account, no cloud, no telemetry.
 
 <p align="center"><sub>
 Claude Code · Codex · Gemini CLI · Antigravity · OpenCode · Cursor Agent · GitHub Copilot · Grok · Amp · Aider · Goose ·
-Droid · Kilo Code · Qwen Code · Kimi · Pi · oh-my-pi · Crush · Hermes · Augment · Kiro · fx
+Droid · Kilo Code · Qwen Code · Kimi · Muse · Pi · oh-my-pi · Crush · Hermes · Augment · Kiro · fx
 </sub></p>
 
 ## How it works

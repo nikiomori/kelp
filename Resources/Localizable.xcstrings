@@ -87301,6 +87301,41 @@
         }
       }
     },
+    "Meta’s coding agent": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агент для кода от Meta"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Coding-Agent von Meta"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El agente de programación de Meta"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metaのコーディングエージェント"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meta 的编程智能体"
+          }
+        }
+      }
+    },
     "Moonshot AI’s coding agent": {
       "extractionState": "manual",
       "localizations": {
