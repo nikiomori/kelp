@@ -156209,36 +156209,36 @@
         }
       }
     },
-    "A line under its address, with Open Again. Kelp never closes it.": {
+    "Only beside an agent: a line under its address, with Open Again. Kelp never closes it.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Строка под адресом с кнопкой «Открыть заново». Kelp её не закрывает."
+            "value": "Только рядом с агентом: строка под адресом с кнопкой «Открыть снова». Kelp её не закрывает."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eine Zeile unter der Adresse mit „Neu öffnen“. Kelp schließt sie nie."
+            "value": "Nur neben einem Agenten: eine Zeile unter der Adresse mit „Wieder öffnen“. Kelp schließt sie nie."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Una línea bajo su dirección, con Abrir de nuevo. Kelp nunca la cierra."
+            "value": "Solo junto a un agente: una línea bajo su dirección, con «Volver a abrir». Kelp nunca la cierra."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アドレスの下に「開き直す」付きの行を表示します。Kelp がページを閉じることはありません。"
+            "value": "エージェントの横だけ：アドレスの下に「再び開く」付きの行を表示します。Kelp がページを閉じることはありません。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在地址下方显示一行提示和“重新打开”。Kelp 不会关闭它。"
+            "value": "仅限代理旁边：在地址下方显示一行提示和“重新打开”。Kelp 不会关闭它。"
           }
         }
       }
@@ -179345,6 +179345,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "命令未能运行"
+          }
+        }
+      }
+    },
+    "Float the video you’re watching": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Видео, которое вы смотрите, поверх окон"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laufendes Video schweben lassen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantener flotando el video que ves"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "視聴中のビデオを手前に表示"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "悬浮显示正在观看的视频"
+          }
+        }
+      }
+    },
+    "When you go to another tab or to the agents. It comes back to its page when you do.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Когда вы переходите на другую вкладку или к агентам. Возвращается на страницу вместе с вами."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn Sie zu einem anderen Tab oder zu den Agenten wechseln. Es kehrt mit Ihnen auf seine Seite zurück."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuando pasas a otra pestaña o a los agentes. Vuelve a su página cuando tú vuelves."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ほかのタブやエージェントに移ったとき。ページに戻ると、ビデオも元の場所に戻ります。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当你转到其他标签页或代理时。你返回页面时，视频也会回到原处。"
           }
         }
       }

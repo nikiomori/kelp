@@ -13,6 +13,9 @@ final class PlaceBar {
         tip: String(localized: "This page tried to open a window: click to open it"), target: nil, action: nil)
     /// Only while the page uses the camera or the microphone.
     let capture = IconButton(.symbol("video.fill"), tip: "", target: nil, action: nil)
+    /// Only while a video plays in the page: puts it in a window over the others, or back.
+    let float = IconButton(
+        .symbol("pip.enter"), tip: String(localized: "Picture in Picture"), target: nil, action: nil)
     /// The buttons of the extensions that run.
     let extensions: NSStackView = {
         let row = NSStackView()
@@ -54,7 +57,7 @@ final class PlaceBar {
     }
 
     func bar(_ leading: [NSView], _ address: AddressField, _ trailing: [NSView]) -> Bar {
-        for part in [lead, close, get, keep, capture, blocked] as [NSView] { part.isHidden = true }
+        for part in [lead, close, get, keep, capture, blocked, float] as [NSView] { part.isHidden = true }
         width.isActive = true
         address.isBezeled = false
         address.drawsBackground = false
@@ -64,7 +67,8 @@ final class PlaceBar {
         seal.toolTip = String(localized: "Private: forgotten when this space closes")
         seal.setAccessibilityLabel(seal.toolTip)
         let bar = Bar.content(
-            [lead] + leading + [seal, address], [blocked, capture, extensions] + trailing + [get, add, keep, close],
+            [lead] + leading + [seal, address],
+            [blocked, capture, float, extensions] + trailing + [get, add, keep, close],
             stretching: address)
         row = bar
         return bar

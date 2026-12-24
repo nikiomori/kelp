@@ -9,7 +9,7 @@ import os
 
 @MainActor @Observable
 final class BrowserPlace: WindowPlace {
-    static let key = "browser.spaces"
+    static let key = StateKeys.browserSpaces
     @ObservationIgnored let app: AppModel
     @ObservationIgnored private(set) lazy var view: NSView = side
     var pane: NSView { pages }
@@ -133,7 +133,12 @@ final class BrowserPlace: WindowPlace {
         guard let page = tabs[tabs.front] else { return }
         let tab = live[page.id] ?? made(page), split = tabs.split(page.id)
         let all = split?.all.compactMap { tabs[$0] } ?? [page]
+        let old = pages.pages
         pages.show(all.map { live[$0.id] ?? made($0) }, in: split, front: tab)
+        for page in old where !pages.pages.contains(where: { $0 === page }) && id(of: page) != nil {
+            page.floatWatched(true)
+        }
+        for page in pages.pages where !old.contains(where: { $0 === page }) { page.floatWatched(false) }
         for page in pages.pages { page.placeBar.close.isHidden = all.count < 2 }
         side.needsLayout = true
         guard tab !== shown else { return }

@@ -46,25 +46,41 @@ extension BrowserTab {
     func floatVideo() {
         web.evaluateJavaScript(
             """
-            (() => {
-                const size = v => v.clientWidth * v.clientHeight, mode = 'picture-in-picture';
-                const all = [...document.querySelectorAll('video')];
-                const out = all.find(v => v.webkitPresentationMode === mode);
+            (() => { \(Self.videosJS)
                 if (out) return out.webkitSetPresentationMode('inline');
-                all.filter(v => !v.paused).sort((a, b) => size(b) - size(a))[0]?.webkitSetPresentationMode(mode);
+                largest(v => !v.paused)?.webkitSetPresentationMode(mode);
             })(); 0
             """)
     }
 
-    /// As the user goes to the agents, the video they were watching goes on over them, and comes back with the user.
-    /// One without sound, or out of sight on its page, stays.
+    /// Whether its video is in the window over the others. Private in WebKit; without it, never.
+    var floatsVideo: Bool {
+        let key = "_isPictureInPictureActive"
+        return web.responds(to: Selector((key))) && web.value(forKey: key) as? Bool == true
+    }
+
+    /// The bar's button for it shows while a video plays with sound, and while one floats.
+    func offerFloat() async {
+        guard home != nil else { return }
+        var has = false
+        if heard.playing {
+            let ask = "(() => { \(Self.videosJS) return !!largest(v => !v.paused && v.clientWidth >= 200); })()"
+            do { has = try await web.evaluateJavaScript(ask) as? Bool == true } catch {
+                Logger.kelp("browser").debug("a page didn't say what plays: \(error)")
+            }
+        }
+        placeBar.float.isHidden = !(has && heard.playing || floatsVideo)
+    }
+
+    /// As the user goes to another tab or to the agents, the video they were watching goes on over them, and comes back
+    /// with the user. One without sound, out of sight on its page or in a space that is locked now stays.
     /// Each going and coming waits for the one before: a quick look at the agents would come back before the page said
     /// whether it floated anything.
     func floatWatched(_ away: Bool) {
-        if away, agent || muted { return }
+        if away, agent || muted || !app.settings[SettingKeys.floatVideo] { return }
         floating = Task { [weak self, floating] in
             let floats = await floating?.value == true
-            guard floats != away, let self else { return floats }
+            guard floats != away, let self, !away || home?.isShut(self) != true else { return floats }
             do { return try await web.evaluateJavaScript(Self.floats(away)) as? Bool == true } catch {
                 Logger.kelp("browser").debug("a page kept its video: \(error)")
                 return false
@@ -73,26 +89,32 @@ extension BrowserTab {
     }
     private static func floats(_ away: Bool) -> String {
         """
-        (() => {
-            const mode = 'picture-in-picture', all = [...document.querySelectorAll('video')];
-            const out = all.find(v => v.webkitPresentationMode === mode);
+        (() => { \(videosJS)
             if (!\(away)) { out?.webkitSetPresentationMode('inline'); return false; }
             if (out) return false;   // the user floated one already
-            const size = v => v.clientWidth * v.clientHeight, inSight = v => {
+            const inSight = v => {
                 const box = v.getBoundingClientRect();
                 return box.width >= 200 && box.height >= 110 && box.bottom > 0 && box.top < innerHeight;
             };
-            const seen = all.filter(v => !v.paused && !v.muted && v.volume > 0 && inSight(v))
-                .sort((a, b) => size(b) - size(a))[0];
+            const seen = largest(v => !v.paused && !v.muted && v.volume > 0 && inSight(v));
             seen?.webkitSetPresentationMode(mode);
             return !!seen;
         })()
         """
     }
+    private static let videosJS = """
+        const mode = 'picture-in-picture', all = [...document.querySelectorAll('video')];
+        const out = all.find(v => v.webkitPresentationMode === mode), size = v => v.clientWidth * v.clientHeight;
+        const largest = fits => all.filter(fits).sort((a, b) => size(b) - size(a))[0];
+        """
 
     /// Follows the page's sound, and mutes the web view as `muted` says.
     func followSound() {
-        soundWatch = SoundWatch(web) { [weak self] in self?.heard.playing = $0 }
+        placeBar.float.onClick = { [weak self] in self?.floatVideo() }
+        soundWatch = SoundWatch(web) { [weak self] in
+            self?.heard.playing = $0
+            Task { await self?.offerFloat() }
+        }
         track(owner: self) { [weak self] in
             self?.muted ?? false
         } changed: { [weak self] in

@@ -31,6 +31,9 @@ extension Builtins {
                             $0 == "auto" ? String(localized: "This Mac’s Language") : PageTranslation.name($0)
                         })),
                 s(
+                    SettingKeys.floatVideo, "Float the video you’re watching", .boolean,
+                    "When you go to another tab or to the agents. It comes back to its page when you do."),
+                s(
                     SettingKeys.sleepPages, "Put hidden pages to sleep", .number,
                     "Their memory goes back; a click opens them as they were.",
                     help:
@@ -43,7 +46,7 @@ extension Builtins {
                     ]),
                 s(
                     SettingKeys.bigPage, "Say when a page grows past", .number,
-                    "A line under its address, with Open Again. Kelp never closes it.",
+                    "Only beside an agent: a line under its address, with Open Again. Kelp never closes it.",
                     options: ["0", "1", "2", "4"],
                     labels: ["0": String(localized: "Never"), "1": "1 GB", "2": "2 GB", "4": "4 GB"])
             ],

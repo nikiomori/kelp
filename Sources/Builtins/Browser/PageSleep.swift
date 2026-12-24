@@ -10,6 +10,8 @@ extension SettingKeys {
     /// Minutes a hidden page stays awake, and the gigabytes past which a page's line says it keeps growing. 0 is never.
     static let sleepPages = Setting<Double>("browser.sleepMinutes", 5)
     static let bigPage = Setting<Double>("browser.bigPageGB", 1)
+    /// Whether the video being watched floats as the user leaves its tab (`floatWatched`).
+    static let floatVideo = Setting<Bool>("browser.floatVideo", true)
 }
 
 /// The user's pages nobody looks at, and when each goes to sleep. The last two hidden stay awake, so going back and
@@ -86,7 +88,7 @@ struct SleepingPage {
 extension BrowserTab: SleepingTab {
     private var busy: Bool {
         agent || drive != nil || giving.grant != nil || heard.playing || !downloading.isEmpty || downloadComing
-            || recording != nil || designOn || reader.on
+            || recording != nil || designOn || reader.on || floatsVideo
             || web.isLoading || web.cameraCaptureState != .none || web.microphoneCaptureState != .none
             || tellsNews || logins.holds || holds.opener || holds.posted || failed != nil || page.url == nil
     }
@@ -170,10 +172,11 @@ extension BrowserTab: SleepingTab {
         return bytes((memory + step / 2) / step * step)
     }
 
-    /// The page's weight once it is past the limit in Settings. The page stays open however heavy it gets.
+    /// The page's weight once it is past the limit in Settings, beside an agent: a page being built may leak. In the
+    /// browser a site is as large as it is (YouTube has over 1 GB). The page stays open however heavy it gets.
     var tooBig: String? {
         let limit = app.settings[SettingKeys.bigPage] * 1_073_741_824
-        return limit > 0 && Double(readings.memory ?? 0) > limit ? weight : nil
+        return home == nil && limit > 0 && Double(readings.memory ?? 0) > limit ? weight : nil
     }
 
     /// Opens the page again in a process of its own, as it was. A plain reload keeps the process, which doesn't give

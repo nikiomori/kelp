@@ -79,6 +79,19 @@ func aPagesSpeaker(agent: Bool, plays: Bool, choice: Bool?, shows: TabSound?) {
     #expect(tabs.allSatisfy { !$0.muted })
 }
 
+/// A page with a player that only says what it was told: a real one would put a window on the screen.
+private func playerPage(_ first: String = "") -> String {
+    """
+    <title>Tides</title><video id=v width=640 height=360></video><script>
+    let mode = 'inline';
+    Object.defineProperty(v, 'paused', { get: () => v.stopped === true });
+    Object.defineProperty(v, 'webkitPresentationMode', { get: () => mode });
+    v.webkitSetPresentationMode = to => { mode = to; };
+    \(first)
+    </script>
+    """
+}
+
 /// Going to the agents floats the video being watched, and coming back puts it in its page again; what is silent,
 /// small, scrolled away or an agent's stays, and so does one the user floated.
 @MainActor
@@ -96,17 +109,7 @@ func theWatchedVideoComesAlong(first: String, uri: String, away: String, back: S
     _ = testHome
     let tab = BrowserTab(uri: uri, app: AppModel())
     tab.web.frame = NSRect(x: 0, y: 0, width: 800, height: 600)
-    // A player that only says what it was told: a real one would put a window on the screen.
-    tab.web.loadHTMLString(
-        """
-        <title>Tides</title><video id=v width=640 height=360></video><script>
-        let mode = 'inline';
-        Object.defineProperty(v, 'paused', { get: () => v.stopped === true });
-        Object.defineProperty(v, 'webkitPresentationMode', { get: () => mode });
-        v.webkitSetPresentationMode = to => { mode = to; };
-        \(first)
-        </script>
-        """, baseURL: URL(string: "https://a.example"))
+    tab.web.loadHTMLString(playerPage(first), baseURL: URL(string: "https://a.example"))
     #expect(try await waitFor(40) { tab.page.title == "Tides" && !tab.web.isLoading })
     func mode() async throws -> String? { try await tab.web.evaluateJavaScript("mode") as? String }
     tab.floatWatched(true)
@@ -119,6 +122,58 @@ func theWatchedVideoComesAlong(first: String, uri: String, away: String, back: S
     tab.floatWatched(false)   // back before the page said a word
     _ = await tab.floating?.value
     #expect(try await mode() == back)
+}
+
+/// The same as the user goes from tab to tab: but not out of a space that locks behind them, nor once they turned it off.
+@MainActor
+@Test(.timeLimit(minutes: 1), arguments: ["", "locked", "off"])
+func theWatchedVideoFloatsOverOtherTabs(_ stays: String) async throws {
+    _ = testHome
+    let app = AppModel(), place = BrowserPlace(app)
+    place.restore()
+    if stays == "off" { app.settings.apply([SettingKeys.floatVideo.key: false]) }
+    var all = PlaceSpaces()
+    all.spaces = ["video", "other"].map { name in
+        let page = PlaceTabs.Page(id: name, address: "about:blank#" + name)
+        return PlaceSpaces.Space(id: name, name: name, icon: "star", tabs: PlaceTabs(pages: [page]))
+    }
+    all.current = "video"
+    if stays == "locked" { (all.spaces[0].locks, place.unlocked) = (true, ["video"]) }
+    place.all = all
+    let tab = try #require(place.live["video"])
+    tab.web.frame = NSRect(x: 0, y: 0, width: 800, height: 600)
+    tab.web.loadHTMLString(playerPage(), baseURL: URL(string: "https://a.example"))
+    #expect(try await waitFor(40) { tab.page.title == "Tides" && !tab.web.isLoading })
+    if stays == "locked" { place.shut(["video"]) } else { place.all.current = "other" }
+    #expect(place.frontPage !== tab)
+    _ = await tab.floating?.value
+    #expect(
+        try await tab.web.evaluateJavaScript("mode") as? String == (stays.isEmpty ? "picture-in-picture" : "inline"))
+    guard stays.isEmpty else { return }
+    place.all.current = "video"
+    _ = await tab.floating?.value
+    #expect(try await tab.web.evaluateJavaScript("mode") as? String == "inline")
+}
+
+/// The bar has a button for the video while one plays with sound: a song alone has none.
+@MainActor @Test(.timeLimit(minutes: 1), arguments: [true, false])
+func aPlayingVideoHasAButton(video: Bool) async throws {
+    _ = testHome
+    let place = BrowserPlace(AppModel()), tab = BrowserTab(uri: "about:blank", app: place.app, home: place)
+    tab.web.frame = NSRect(x: 0, y: 0, width: 800, height: 600)
+    tab.web.loadHTMLString(playerPage(video ? "" : "v.remove()"), baseURL: URL(string: "https://a.example"))
+    #expect(try await waitFor(40) { tab.page.title == "Tides" && !tab.web.isLoading })
+    let button = tab.placeBar.float
+    #expect(button.isHidden)
+    tab.heard.playing = true
+    await tab.offerFloat()
+    #expect(button.isHidden == !video)
+    guard video else { return }
+    button.onClick?()
+    #expect(try await waitFor { try await tab.web.evaluateJavaScript("mode") as? String == "picture-in-picture" })
+    tab.heard.playing = false
+    await tab.offerFloat()
+    #expect(button.isHidden)
 }
 
 extension OneAtATime {
