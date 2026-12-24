@@ -15,26 +15,29 @@ struct PlaceLayout {
     }
     private(set) var frames: [Part: NSRect] = [:]
     private(set) var height: CGFloat = 0
-    private let tabs: PlaceTabs, lifted: String?
+    private let tabs: PlaceTabs, lifted: String?, others: Set<String>
     private var tilesEnd: CGFloat = 0, rows: CGFloat = 0
     private let inset = Metrics.gapWide, line = TextSize.of(Metrics.rowSection)
     /// How much of a folder's name, at its top and its bottom, stands for the place over it and under it.
     private static let edge = 0.2
 
-    /// `lifted` is the tab or the folder that is dragged: its place stays open for it.
-    init(_ tabs: PlaceTabs, width: CGFloat, isPrivate: Bool = false, lifted: String? = nil) {
-        (self.tabs, self.lifted) = (tabs, lifted)
+    /// `lifted` is the tab or the folder that is dragged: its place stays open for it. The `others` dragged with it
+    /// have none until it's let go.
+    init(
+        _ tabs: PlaceTabs, width: CGFloat, isPrivate: Bool = false, lifted: String? = nil, others: Set<String> = []
+    ) {
+        (self.tabs, self.lifted, self.others) = (tabs, lifted, others)
         let shown = Set(tabs.shown(with: lifted).map(\.id))
         putTiles(width: width)
         height = tilesEnd == 0 ? 0 : tilesEnd + Metrics.gap
-        for id in tabs.shelf {
+        for id in tabs.shelf where !others.contains(id) {
             guard tabs.group(id) != nil else {
                 put(id, in: row(width))
                 continue
             }
             frames[.folder(id)] = row(width)
             guard id != lifted else { continue }
-            for page in tabs.leads(where: { $0.group == id && shown.contains($0.id) }) {
+            for page in standing(where: { $0.group == id && shown.contains($0.id) }) {
                 put(page.id, in: row(width, step: Metrics.indentStep))
             }
         }
@@ -45,17 +48,20 @@ struct PlaceLayout {
         }
         if isPrivate { frames[.heading] = row(width) }
         frames[.newTab] = row(width)
-        for page in tabs.leads(where: \.loose) { put(page.id, in: row(width)) }
+        for page in standing(where: \.loose) { put(page.id, in: row(width)) }
         if let lifted { frames[.landing] = place(of: lifted) }
     }
 
+    private func standing(where holds: (PlaceTabs.Page) -> Bool) -> [PlaceTabs.Page] {
+        tabs.leads(where: holds).filter { !others.contains($0.id) }
+    }
     private mutating func row(_ width: CGFloat, step: CGFloat = 0) -> NSRect {
         defer { height += line + Metrics.lineGap }
         return NSRect(x: inset + step, y: height, width: width - step, height: line)
     }
     /// The tiles share the width of the list, four or so in a row.
     private mutating func putTiles(width: CGFloat) {
-        let tiles = tabs.leads(where: \.tile), gap = Metrics.gap, high = Metrics.rowCard
+        let tiles = standing(where: \.tile), gap = Metrics.gap, high = Metrics.rowCard
         guard !tiles.isEmpty else {
             guard let page = tabs[lifted], page.address != PlaceTabs.blank else { return }
             frames[.firstTile] = NSRect(x: inset, y: 0, width: width, height: high)
@@ -95,7 +101,9 @@ struct PlaceLayout {
     /// Where what is dragged goes with its middle at `point`.
     func spot(at point: NSPoint) -> PlaceTabs.Spot {
         let lead = lifted.map { tabs.unit($0)[0] }, page = tabs[lead]
-        func over(_ ids: [String]) -> Int { ids.filter { $0 != lead && (place(of: $0)?.midY ?? 0) < point.y }.count }
+        func over(_ ids: [String]) -> Int {
+            ids.filter { $0 != lead && (place(of: $0)?.midY ?? .infinity) < point.y }.count
+        }
         if page != nil, point.y < tilesEnd {
             return .tile(
                 tabs.leads(where: \.tile).filter { tile in

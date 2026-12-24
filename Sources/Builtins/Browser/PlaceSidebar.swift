@@ -76,7 +76,7 @@ final class PlaceSidebar: NSView {
         track(owner: self) { [weak place] in
             Values(
                 place?.all, place?.live.mapValues { $0.sound }, place?.live.mapValues { $0.loading },
-                place?.folders.shown,
+                place?.folders.shown, place?.picked,
                 BrowserMarks.driven(nil, app).mapValues { [$0.session, String(describing: $0.hold)] })
         } changed: { [weak self] _ in
             self?.update()
@@ -172,6 +172,7 @@ final class PlaceSidebar: NSView {
     func peek(_ on: Bool) {
         guard on != peeking, hiddenSide, lift == nil else { return }
         peeking = on
+        if !on { place.picked = [] }
         for part in [plate, scroll, spaces] as [NSView] where on { part.fadeIn(Motion.base) }
         needsLayout = true
     }

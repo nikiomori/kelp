@@ -24,16 +24,30 @@ extension BrowserPlace {
     }
     private func inside(_ folder: String) -> [String] { tabs.pages.filter { $0.group == folder }.map(\.id) }
 
-    /// ⌘W, a middle click and the button on the row.
+    /// ⌘W, a middle click and the button on the row. Of several picked tabs, the kept ones that sleep already are left
+    /// alone while there is anything else to close or to put to sleep, but not when it's one of them that is closed.
     func finish(_ id: String) {
-        switch ending(id) {
-        case .sleep:
-            let unit = tabs.unit(id)
-            Task {
-                if await letGo(unit), let space = all.space(of: id) { all.spaces[space].tabs.rest(id) }
+        let ids = whole(together(id)), awake = ids.filter { ending($0) == .sleep }
+        let gone = ids.filter { ending($0) == .close }, loose = gone.filter { tabs[$0]?.stays != true }
+        let all = gone.contains(id) && !loose.contains(id) || loose.isEmpty && awake.isEmpty
+        end(awake, close: all ? gone : loose)
+    }
+    /// Puts kept tabs to sleep, with those beside them, and closes others.
+    func end(_ awake: [String], close gone: [String] = []) {
+        let kept = Array(Set(awake.flatMap(tabs.unit)))
+        Task {
+            guard await letGo(kept + gone), let space = (kept + gone).first.flatMap(all.space(of:)) else { return }
+            var tabs = all.spaces[space].tabs   // in one change: no tab that goes comes in front on the way
+            let id = all.spaces[space].id, wasFront = gone.contains { $0 == tabs.front }
+            tabs.close(gone)
+            tabs.rest(kept)   // after, or the tab that opened one of the others would come in front
+            let back = tabs.closed.map(\.id).filter(gone.contains)
+            all.spaces[space].tabs = tabs   // a private space goes with its last tab
+            if back.count > 1 {
+                offer(back: String(localized: "Closed \(back.count) tabs."), in: id) {
+                    $0.reopen(back, inFront: wasFront)
+                }
             }
-        case .close: close(id)
-        case nil: break
         }
     }
     /// The button on a folder's row. With its pages gone it folds.
@@ -63,12 +77,8 @@ extension BrowserPlace {
     func close(_ tab: BrowserTab) {
         if tab === glance?.page { glance(goes: .close) } else { id(of: tab).map(close) }
     }
-    func close(_ id: String) {
-        Task {
-            if let tab = live[id], await !tab.close() { return }
-            if let space = all.space(of: id) { all.spaces[space].tabs.close(id) }
-        }
-    }
+    func close(_ id: String) { close([id]) }
+    func close(_ ids: [String]) { end([], close: ids) }
     /// Closes a folder with its tabs, which one click or ⌘⇧T brings back.
     func closeFolder(_ id: String) {
         guard let folder = tabs.group(id) else { return }
@@ -77,17 +87,21 @@ extension BrowserPlace {
             for tab in inside.compactMap({ live[$0] }) where await !tab.close() { return }
             guard let at = all.space(ofFolder: id) else { return }
             all.spaces[at].tabs.close(folder: id)
-            guard !inside.isEmpty else { return }
-            Banner.show(
-                String(localized: "Closed the folder “\(folder.name)”."),
-                action: (
-                    String(localized: "Undo"),
-                    { [weak self] in
-                        guard let self, all.spaces.contains(where: { $0.id == space }) else { return }
-                        all.current = space
-                        tabs.reopen(id)
-                    }
-                ))
+            if !inside.isEmpty {
+                offer(back: String(localized: "Closed the folder “\(folder.name)”."), in: space) { $0.reopen(id) }
+            }
         }
+    }
+    /// Says what closed, with an Undo.
+    private func offer(back words: String, in space: String, _ undo: @escaping (inout PlaceTabs) -> Void) {
+        guard all.spaces.contains(where: { $0.id == space }) else { return }
+        let undoes: @MainActor () -> Void = { [weak self] in
+            guard let self, all.spaces.contains(where: { $0.id == space }) else { return }
+            all.current = space
+            var tabs = tabs
+            undo(&tabs)
+            self.tabs = tabs
+        }
+        Banner.show(words, action: (String(localized: "Undo"), undoes))
     }
 }

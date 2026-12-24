@@ -26,7 +26,8 @@ extension PlaceSidebar {
         for split in splits {
             let pair = pairs[split.left] ?? pairPlate()
             pairs[split.left] = pair
-            pair.fill = [split.left, split.right].contains(place.tabs.front) ? .fillHover : .fillRest
+            let lit = [split.left, split.right].contains(place.tabs.front) || place.picked.contains(split.left)
+            pair.fill = lit ? .fillHover : .fillRest
             if pair.superview == nil { list.addSubview(pair, positioned: .below, relativeTo: nil) }
         }
         showLifted()
@@ -39,6 +40,7 @@ extension PlaceSidebar {
             kind = by.flatMap { app.session($0.session)?.agent }
         tab.paired = place.tabs.split(page.id) != nil
         tab.ending = place.ending(page.id)
+        tab.picked = place.picked.contains(place.tabs.unit(page.id)[0])
         tab.show(
             page, selected: page.id == place.tabs.front, icon: icon(page),
             live: place.live[page.id], mark: place.folders.mark(page))
@@ -62,11 +64,8 @@ extension PlaceSidebar {
 
     private func made(_ id: String) -> PlaceTab {
         let tab = PlaceTab()
-        tab.onPress = { [weak self] in
-            guard let self else { return }
-            pressedOver = place.tabs.front
-            place.tabs.front = id
-        }
+        tab.onPress = { [weak self] in self?.press(id, $0) }
+        tab.onClick = { [weak self] in self?.place.choose(id) }
         tab.onClose = { [weak self] in self?.place.finish(id) }
         tab.onSound = { [weak self] in self?.place.live[id]?.toggleSound() }
         tab.onBack = { [weak self] in self?.place.goHome(id) }
@@ -98,21 +97,21 @@ extension PlaceSidebar {
     /// The tabs as the list shows them: what is dragged stands where it would go.
     var listed: PlaceTabs {
         var tabs = place.tabs
-        if let lift, let spot = lift.spot { tabs.move(lift.id, to: spot) }
+        if let lift, let spot = lift.spot { tabs.move(lift.ids, to: spot) }
         return tabs
     }
     /// Where everything on the list stands now.
     var places: PlaceLayout {
         PlaceLayout(
             listed, width: scroll.contentSize.width - Metrics.gapWide - Metrics.gapTight,
-            isPrivate: place.all.isPrivate, lifted: lift?.id)
+            isPrivate: place.all.isPrivate, lifted: lift?.id, others: lift?.others ?? [])
     }
 
     /// Puts each view in its place. What has none now (a dragged folder's tabs) isn't seen, and nor is the row whose
     /// copy goes with the pointer.
     func arrange(animated: Bool) {
         guard scroll.contentSize.width > Metrics.gapWide + Metrics.gapTight else { return }
-        let layout = places, held = Set(lift.map { [$0.id] + place.tabs.unit($0.id) } ?? [])
+        let layout = places, held = Set(lift?.ids.flatMap { [$0] + place.tabs.unit($0) } ?? [])
         var views: [(view: NSView, part: PlaceLayout.Part)] = [
             (line, .line), (heading, .heading), (newTab, .newTab), (firstTile, .firstTile), (landing, .landing)
         ]

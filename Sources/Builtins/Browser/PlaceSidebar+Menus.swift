@@ -7,30 +7,17 @@ import KelpKit
 extension PlaceSidebar {
     func menu(for id: String) -> NSMenu? {
         guard let page = place.tabs[id] else { return nil }
+        let picked = place.together(id)
+        if picked.count > 1 { return menu(ofPicked: picked) }
         let menu = NSMenu(), place = place, isPrivate = place.all.isPrivate
         menu.autoenablesItems = false
         addPins(to: menu, page)
-        let groups = NSMenu()
-        groups.add(String(localized: "New Folder")) { [weak self] in self?.newFolder(with: id) }
-        for group in place.tabs.groups where group.id != page.group && group.live == nil {
-            groups.add(group.name) { place.tabs.put(id, in: group.id) }
-        }
-        menu.add(String(localized: "Move to Folder"), submenu: groups)
-        if page.group != nil, page.project == nil {
-            menu.add(String(localized: "Remove from Folder")) { place.tabs.put(id, in: nil) }
-        }
-        if !isPrivate, place.all.kept.spaces.count > 1 {
-            let spaces = NSMenu()
-            for space in place.all.kept.spaces where space.id != place.all.current {
-                spaces.add(space.name) { place.all.send(id, to: space.id) }
-            }
-            menu.add(String(localized: "Move to Space"), submenu: spaces)
-            if let site = AgentSites.site(of: page.address) {
-                let here = place.all.rule(for: page.address) == place.all.current
-                menu.add(String(localized: "Open \(site) Links from Other Apps Here")) {
-                    place.all.rule(page.address, on: !here)
-                }.state = here ? .on : .off
-            }
+        addMoves(to: menu, [id])
+        if !isPrivate, place.all.kept.spaces.count > 1, let site = AgentSites.site(of: page.address) {
+            let here = place.all.rule(for: page.address) == place.all.current
+            menu.add(String(localized: "Open \(site) Links from Other Apps Here")) {
+                place.all.rule(page.address, on: !here)
+            }.state = here ? .on : .off
         }
         if place.tabs.split(id) != nil {
             menu.add(String(localized: "Close Split View")) { place.tabs.unsplit(id) }
@@ -52,7 +39,7 @@ extension PlaceSidebar {
         if page.project == nil { menu.add(String(localized: "Close Tab")) { place.close(id) } }
         let kept = place.tabs.unit(id),
             others = place.tabs.pages.filter { !kept.contains($0.id) && !$0.stays }.map(\.id)
-        menu.add(String(localized: "Close Other Tabs")) { others.forEach(place.close) }.isEnabled =
+        menu.add(String(localized: "Close Other Tabs")) { place.close(others) }.isEnabled =
             !others.isEmpty
         return menu
     }
@@ -83,13 +70,7 @@ extension PlaceSidebar {
                 .state = index == group.tint ? .on : .off
         }
         menu.add(String(localized: "Color"), submenu: colors)
-        if !place.all.isPrivate, place.all.kept.spaces.count > 1 {
-            let spaces = NSMenu()
-            for space in place.all.kept.spaces where space.id != place.all.current {
-                spaces.add(space.name) { place.all.send(folder: id, to: space.id) }
-            }
-            menu.add(String(localized: "Move to Space"), submenu: spaces)
-        }
+        addSpaces(to: menu) { $0.send(folder: id, to: $1) }
         menu.addItem(.separator())
         if place.ending(folder: id) == .sleep {
             menu.add(String(localized: "Put Its Tabs to Sleep")) { place.finishFolder(id) }
@@ -205,8 +186,8 @@ extension PlaceSidebar {
     }
 
     /// Makes a folder, which is there at once with its name to be typed over.
-    func newFolder(with tab: String? = nil) {
-        let made = place.tabs.makeGroup(String(localized: "New Folder"), with: tab)
+    func newFolder(with tabs: [String] = []) {
+        let made = place.tabs.makeGroup(String(localized: "New Folder"), with: tabs)
         update()
         rename(folder: made)
     }

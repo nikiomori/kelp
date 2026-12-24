@@ -30,14 +30,17 @@ extension PlaceTabs {
 
     /// Moves a tab, with the one beside it, or a folder with what is in it. An empty tab has nothing to pin, and a live
     /// folder takes only its own.
-    mutating func move(_ id: String, to spot: Spot) {
-        guard takes(id, at: spot) else { return }
-        if group(id) != nil {
-            if case .shelf(let at) = spot { place([id], at: at) }
+    mutating func move(_ id: String, to spot: Spot) { move([id], to: spot) }
+    /// Moves several tabs, one under another. Those that can't stand there stay where they are.
+    mutating func move(_ ids: [String], to spot: Spot) {
+        let ids = ids.filter { takes($0, at: spot) }, units = ids.map(unit), all = units.flatMap { $0 }
+        guard let first = ids.first else { return }
+        if group(first) != nil {
+            if case .shelf(let at) = spot { place([first], at: at) }
             return tidy()
         }
-        let unit = unit(id), moved = pages.filter { unit.contains($0.id) }
-        pages.removeAll { unit.contains($0.id) }
+        let moved = all.compactMap { self[$0] }
+        pages.removeAll { all.contains($0.id) }
         let there: [Page], at: Int
         switch spot {
         case .tile(let place): (there, at) = (leads(where: \.tile), place)
@@ -47,7 +50,7 @@ extension PlaceTabs {
         }
         let next = there.indices.contains(at) ? index(there[at].id) : nil
         pages.insert(contentsOf: moved.map { $0.standing(at: spot) }, at: next ?? pages.count)
-        if case .shelf(let at) = spot { place([unit[0]], at: at) }
+        if case .shelf(let at) = spot { place(units.map { $0[0] }, at: at) }
         tidy()
     }
     /// Whether a tab, with the one beside it, or a folder can stand there.
@@ -83,14 +86,14 @@ extension PlaceTabs {
         move(id, to: page.stays ? .shelf(under) : .loose(0))
     }
 
-    /// Makes a folder, where the tab that goes in it is pinned, or under the others.
+    /// Makes a folder, where the first of the tabs that go in it is pinned, or under the others.
     @discardableResult
-    mutating func makeGroup(_ name: String, with id: String? = nil) -> String {
-        let at = id.flatMap { id in shelf.firstIndex(of: unit(id)[0]) }
+    mutating func makeGroup(_ name: String, with ids: [String] = []) -> String {
+        let at = shelf.firstIndex { id in ids.contains { unit($0)[0] == id } }
         let made = Group(id: UUID().uuidString, name: name)
         groups.append(made)
         place([made.id], at: at ?? Spot.last)
-        if let id { put(id, in: made.id) }
+        move(ids, to: .folder(made.id, Spot.last))
         tidy()
         return made.id
     }

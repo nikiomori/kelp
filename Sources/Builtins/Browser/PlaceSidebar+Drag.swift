@@ -8,6 +8,8 @@ extension PlaceSidebar {
     /// What is dragged. The row itself stays in the list, unseen: it gets the mouse's events.
     struct Lift {
         let id: String
+        /// All that is dragged, in the list's order, and those of them that have no place on the way.
+        let ids: [String], others: Set<String>
         /// Where on it the pointer holds it.
         let grip: NSPoint
         /// Its row again, on a card: two tabs side by side on their plate, or a tab, or a folder's name.
@@ -58,7 +60,14 @@ extension PlaceSidebar {
         let held = FlippedView(), card = FloatingCard(held, radius: Metrics.radiusMD)
         parts.forEach(held.addSubview)
         addSubview(card)
-        return Lift(id: id, grip: grip, card: card, parts: parts)
+        let ids = place.together(id)
+        if ids.count > 1 {
+            let count = CountCapsule(.badge)
+            count.text = CountCapsule.text(ids.flatMap(place.tabs.unit).count)
+            held.addSubview(count)
+            parts.append(count)
+        }
+        return Lift(id: id, ids: ids, others: Set(ids).subtracting(unit + [id]), grip: grip, card: card, parts: parts)
     }
 
     /// Shows on the copy what the rows show.
@@ -79,8 +88,15 @@ extension PlaceSidebar {
         lift.card.frame = NSRect(
             origin: convert(NSPoint(x: at.x - grip.x, y: at.y - grip.y), from: list), size: place.size)
         let whole = NSRect(origin: .zero, size: place.size)
-        let frames = lift.parts.count > 1 ? [whole] + PlaceLayout.halves(of: whole) : [whole]
-        for (part, frame) in zip(lift.parts, frames) { part.frame = frame }
+        let rows = lift.parts.filter { !($0 is CountCapsule) }
+        let frames = rows.count > 1 ? [whole] + PlaceLayout.halves(of: whole) : [whole]
+        for (part, frame) in zip(rows, frames) { part.frame = frame }
+        if let count = lift.parts.last as? CountCapsule {
+            let size = count.fittingSize
+            count.frame = NSRect(
+                x: whole.maxX - size.width - Metrics.gap, y: (whole.height - size.height) / 2, width: size.width,
+                height: size.height)
+        }
     }
 
     private func drop(_ id: String, _ right: Bool?) {
@@ -96,7 +112,7 @@ extension PlaceSidebar {
             // On a half of two, it takes the place of the one there.
             place.split(tabs.split(over).map { right ? $0.left : $0.right } ?? over, with: id, right: right)
         } else {
-            if tabs[id] != nil, tabs.front.map(tabs.unit)?.contains(id) != true { tabs.front = id }
+            if gone.others.isEmpty, tabs[id] != nil, tabs.front.map(tabs.unit)?.contains(id) != true { tabs.front = id }
             if tabs != place.tabs { place.tabs = tabs }
         }
         update()
@@ -107,6 +123,7 @@ extension PlaceSidebar {
     private func half(under event: NSEvent) -> Bool? {
         let at = place.pages.convert(event.locationInWindow, from: nil)
         guard let lift, let tab = place.tabs[lift.id], !peeking, place.tabs.unit(tab.id).count == 1,
+            lift.others.isEmpty,
             place.pages.bounds.contains(at)
         else { return nil }
         let other = lift.over ?? (pressedOver == tab.id ? place.tabs.seenLast(but: [tab.id]) : pressedOver)

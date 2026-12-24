@@ -24,13 +24,13 @@ struct PlaceTabs: Codable, Equatable {
         var came: Date?
         /// Whether it was in front while its folder was folded: it shows under it until its page is let go of.
         var out: Bool?
-        /// Where it stood among the tabs of its kind, and when it closed.
-        var at: Int?, left: Date?
+        /// Where it stood among the tabs of its kind, and beside which, and when it closed.
+        var at: Int?, half: Split?, left: Date?
 
         /// `tile` was kept as `pinned` when every pinned tab was one.
         enum CodingKeys: String, CodingKey {
             case id, address, title, tile = "pinned", group, opener, pinnedAt, project, beside, seen, came, out, at,
-                left
+                half, left
         }
 
         /// Whether closing it only lets go of its page: it's pinned, or kept in a folder.
@@ -67,7 +67,7 @@ struct PlaceTabs: Codable, Equatable {
     /// The tabs and the folders closed last, newest last, for Reopen Closed Tab.
     var closed: [Page] = [], closedFolders: [ClosedFolder]?
     /// Two tabs shown side by side, and how much of the width the left one takes.
-    struct Split: Codable, Equatable {
+    struct Split: Codable, Hashable {
         var left: String, right: String, share = 0.5
     }
     var splits: [Split]?

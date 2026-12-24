@@ -10,14 +10,23 @@ extension PlaceTabs {
 
     /// Closes a tab. From the one in front it goes back to the tab that opened it, else to the next one of its kind,
     /// else to the one seen last: never to a page nobody opened, which would load.
-    mutating func close(_ id: String) {
+    mutating func close(_ id: String) { close([id]) }
+    /// Closes several, which Reopen Closed Tab brings back together. The one in front goes last, so that none of them
+    /// comes there after it.
+    mutating func close(_ ids: [String]) {
+        let now = Date.now
+        for id in ids.filter({ $0 != front }) + ids.filter({ $0 == front }) {
+            close(id, at: now, most: max(Self.mostClosed, ids.count))
+        }
+    }
+    private mutating func close(_ id: String, at now: Date, most: Int) {
         guard var page = self[id], let index = index(id) else { return }
         let beside = unit(id).first { $0 != id }
-        (page.at, page.left) = (place(of: page), .now)
+        (page.at, page.half, page.left) = (place(of: page), split(id), now)
         unsplit(id)
         pages.removeAll { $0.id == id }
         if page.address != Self.blank, page.project == nil || page.seen != nil {
-            closed = Array((closed + [page]).suffix(Self.mostClosed))
+            closed = Array((closed + [page]).suffix(most))
         }
         if front == id {
             let loose = page.loose ? pages.indices.filter { pages[$0].loose } : []
@@ -27,12 +36,12 @@ extension PlaceTabs {
         }
         tidy()
     }
-    /// Where a kept tab stands among those of its kind: the tiles, what is over the line, or its folder's.
+    /// Where a tab stands among those of its kind: the tiles, what is over the line, its folder's, or the loose ones.
     private func place(of page: Page) -> Int? {
         let lead = unit(page.id)[0], behind = lead == page.id ? 0 : 1
-        let kind =
-            page.pinned && !page.tile ? shelf : leads { $0.tile == page.tile && $0.group == page.group }.map(\.id)
-        return page.stays ? kind.firstIndex(of: lead).map { $0 + behind } : nil
+        let like = leads { $0.tile == page.tile && $0.group == page.group && $0.stays == page.stays }.map(\.id)
+        let kind = page.pinned && !page.tile ? shelf : like
+        return kind.firstIndex(of: lead).map { $0 + behind }
     }
 
     /// Closes a folder with the tabs in it.
@@ -91,22 +100,38 @@ extension PlaceTabs {
             .map(\.element.0)
     }
 
-    /// Brings back a closed tab, or a folder with its tabs, where it stood. The last one if none is named.
-    mutating func reopen(_ id: String? = nil) {
-        guard let id = id ?? closedLast.first else { return }
+    /// Brings back what closed last: a tab, or several that closed together, or a folder.
+    mutating func reopen() {
+        let last = closedLast, when = closed.first { $0.id == last.first }?.left
+        let together = closed.filter { $0.left != nil && $0.left == when }.map(\.id)
+        reopen(last.filter { $0 == last.first || together.contains($0) })
+    }
+    mutating func reopen(_ id: String) { reopen([id]) }
+    /// Brings back closed tabs and folders, the one closed last first, so each finds its place. That one was in front,
+    /// if any was, and is again.
+    mutating func reopen(_ ids: [String], inFront: Bool = true) {
+        let back = closedLast.filter(ids.contains)
+        for id in back { restore(id) }
+        if inFront { front = back.first { self[$0] != nil } ?? front }
+        tidy()
+    }
+    private mutating func restore(_ id: String) {
         if let at = closedFolders?.firstIndex(where: { $0.folder.id == id }) {
             let gone = closedFolders?.remove(at: at)
             return gone.map { bring($0, at: $0.at) } ?? ()
         }
         guard let index = closed.firstIndex(where: { $0.id == id }) else { return }
         var page = closed.remove(at: index)
-        let at = page.at ?? Spot.last
-        (page.at, page.left) = (nil, nil)
+        let at = page.at ?? (page.loose ? 0 : Spot.last), half = page.half
+        (page.at, page.half, page.left) = (nil, nil, nil)
         if page.group != nil, group(page.group) == nil { (page.group, page.pinnedAt) = (nil, nil) }
-        pages.insert(page, at: page.loose ? pages.firstIndex(where: \.loose) ?? pages.count : pages.count)
-        if page.stays { move(id, to: page.tile ? .tile(at) : page.group.map { .folder($0, at) } ?? .shelf(at)) }
-        front = id
-        tidy()
+        pages.append(page)
+        let kept = page.tile ? Spot.tile(at) : page.group.map { .folder($0, at) } ?? .shelf(at)
+        move(id, to: page.loose ? .loose(at) : kept)
+        if let half, [half.left, half.right].allSatisfy({ self[$0] != nil && split($0) == nil }) {
+            splits = (splits ?? []) + [half]   // `tidy` takes it away if the two are no longer alike
+            tidy()
+        }
     }
 
     /// Closes the tabs not looked at since `date`, but for the one in front, those pinned, in a folder or side by side,

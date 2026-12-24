@@ -285,7 +285,7 @@ func aPinnedTabKnowsWhenItWentOn(pinnedAt: String?, now: String, away: Bool) {
     let (main, place) = try await browser(list())
     defer { main.window?.orderOut(nil) }
     let home = place.all.current
-    place.side.newFolder(with: "y")
+    place.side.newFolder(with: ["y"])
     let group = try #require(place.tabs["y"]?.group)
     let editor = try #require(main.window?.firstResponder as? NSTextView)
     editor.insertText("Trip", replacementRange: editor.selectedRange())
@@ -322,7 +322,7 @@ func aPinnedTabKnowsWhenItWentOn(pinnedAt: String?, now: String, away: Bool) {
 func aNewFolderIsNamedInPlace(typed: String, escape: Bool, want: String) async throws {
     let (main, place) = try await browser(list())
     defer { main.window?.orderOut(nil) }
-    place.side.newFolder(with: "y")
+    place.side.newFolder(with: ["y"])
     let group = try #require(place.tabs["y"]?.group)
     let row = try #require(place.side.names[group]), editor = try #require(main.window?.firstResponder as? NSTextView)
     #expect(editor.string == "New Folder" && editor.selectedRange().length == 10)

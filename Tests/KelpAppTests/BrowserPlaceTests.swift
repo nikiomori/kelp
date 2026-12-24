@@ -91,7 +91,7 @@ func closingBringsATabThatWasOpen(closed: String, seen: [String], front: String?
     #expect(tabs.front == "f")
     tabs.close("e")
     #expect(tabs.groups.map(\.id) == ["g"])   // a folder stays when its last tab goes
-    tabs.makeGroup("Trip", with: "c")
+    tabs.makeGroup("Trip", with: ["c"])
     let trip = tabs.groups.last?.id
     tabs.put("f", in: trip)
     #expect(tabs.pages.suffix(2).allSatisfy { $0.group == trip })
@@ -451,9 +451,9 @@ func whatIsTypedIsAnAddressOrASearch(typed: String, address: String?) {
     tabs.close("d")
     tabs.close("f")
     tabs.reopen("d")
-    #expect(order(tabs) == "a* b* eg dg c" && tabs.front == "d" && tabs.closed.map(\.id) == ["f"])
+    #expect(order(tabs) == "a* b* dg eg c" && tabs.front == "d" && tabs.closed.map(\.id) == ["f"])
     tabs.reopen()
-    #expect(order(tabs) == "a* b* eg dg f c")   // where a new tab comes
+    #expect(order(tabs) == "a* b* dg eg c f")   // each where it stood
 }
 
 /// The page looked at takes the commands, closes with ⌘W before the tab under it, and becomes a tab as it is.

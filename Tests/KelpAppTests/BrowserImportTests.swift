@@ -155,7 +155,7 @@ private func anExportedFileIsRead(html: String, folders: [BrowserImport.Folder])
     var tabs = PlaceTabs()
     let one = tabs.open("https://a.example/"), two = tabs.open("https://b.example/", from: one)
     let blank = tabs.open(PlaceTabs.blank)
-    tabs.makeGroup("Trip", with: one)
+    tabs.makeGroup("Trip", with: [one])
     let trip = tabs.groups.first?.id
     #expect(tabs[one]?.stays == true && tabs[two]?.stays == false)
     let link = tabs.open("https://a.example/hotels", from: one)

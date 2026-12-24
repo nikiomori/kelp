@@ -82,8 +82,10 @@ class PlaceRow: PointerControl {
 /// One tab.
 @MainActor
 final class PlaceTab: PlaceRow {
-    /// A tab comes forward as the mouse goes down, as in other browsers.
-    var onPress: (() -> Void)?
+    /// A tab comes forward as the mouse goes down, as in other browsers. With ⌘ or ⇧ it is picked, and letting go
+    /// isn't a click.
+    var onPress: ((NSEvent.ModifierFlags) -> Void)?
+    private var picks = false
     var onSound: () -> Void = {}, onBack: () -> Void = {}
     /// Whether it stands on a plate with the tab shown beside it, and is rounded to fit.
     var paired = false { didSet { layer?.cornerRadius = paired ? Metrics.radiusSM : Metrics.radiusMD } }
@@ -124,6 +126,8 @@ final class PlaceTab: PlaceRow {
         setAccessibilityLabel(title.stringValue)
     }
 
+    /// Whether it is one of several picked tabs.
+    var picked = false
     /// `live` is its page while that's loaded, `mark` how the pull request it stands for is doing.
     func show(
         _ page: PlaceTabs.Page, selected: Bool, icon image: NSImage, live: BrowserTab?, mark: LiveFolders.Mark?
@@ -143,16 +147,16 @@ final class PlaceTab: PlaceRow {
         if loading { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
         title.stringValue = BrowserHistory.name(name, on: site) ?? name
         title.font = .ui(TextSize.row)
-        title.ink = selected ? .labelColor : .secondaryLabelColor
+        title.ink = selected || picked ? .labelColor : .secondaryLabelColor
         title.isHidden = tile
-        restFill = selected ? .fillSelected : tile && !paired ? .fillRest : nil
+        restFill = selected ? .fillSelected : picked && !paired ? .fillHover : tile && !paired ? .fillRest : nil
         speaker.isHidden = sound == nil || tile
         speaker.image = sound?.icon
         speaker.toolTip = sound?.action
         let address = page.address == PlaceTabs.blank ? nil : page.address
         toolTip = [name, mark?.words, address].compactMap { $0 }.joined(separator: "\n")
         setAccessibilityLabel([name, mark?.words].compactMap { $0 }.joined(separator: ", "))
-        setAccessibilityValue(selected ? 1 : 0)
+        setAccessibilityValue(selected || picked ? 1 : 0)
         needsLayout = true
     }
 
@@ -197,10 +201,14 @@ final class PlaceTab: PlaceRow {
     /// A tile has no room for the way back to its page: a double click is that.
     override func mouseDown(with event: NSEvent) {
         super.mouseDown(with: event)
-        if tile, away, event.clickCount == 2 { onBack() } else { onPress?() }
+        picks = onPress != nil && !event.modifierFlags.isDisjoint(with: [.command, .shift])
+        if tile, away, event.clickCount == 2, !picks { onBack() } else { onPress?(event.modifierFlags) }
     }
-    /// VoiceOver's press and the keyboard's bring it in front too.
-    override func clicked() { if let onPress { onPress() } else { super.clicked() } }
+    override func mouseUp(with event: NSEvent) {
+        super.mouseUp(with: event)
+        picks = false
+    }
+    override func clicked() { if !picks { super.clicked() } }
 }
 
 /// Where the first tile goes: there while a tab is dragged and there is none.

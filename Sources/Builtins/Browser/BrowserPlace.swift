@@ -22,6 +22,8 @@ final class BrowserPlace: WindowPlace {
     private var restored = false
     /// The pages that are loaded, by tab id, and what opens those that sleep.
     var live: [String: BrowserTab] = [:]
+    /// The tabs picked in the list to act on together, by id (of two side by side, the left one's). None, or several.
+    var picked: Set<String> = []
     @ObservationIgnored var privateStore: WKWebsiteDataStore?
     @ObservationIgnored var asleep: [String: @MainActor () -> TabContent] = [:]
     @ObservationIgnored private weak var shown: BrowserTab?
@@ -116,6 +118,7 @@ final class BrowserPlace: WindowPlace {
             Downloads.of(app).forgetPrivate()
         }
         showFront()
+        tidyPicks()
         app.uiState[Self.key] = Logger.kelp("browser").attempt("keeping the browser's tabs") {
             try JSONValue.from(all.kept)
         }
@@ -365,8 +368,10 @@ final class BrowserPlace: WindowPlace {
         }
     }
 
-    func toggleSide() { all.sideHidden = all.sideHidden == true ? nil : true }
-    func togglePin(_ id: String) { if tabs[id]?.isKept == true { tabs.unpin(id) } else { tabs.pin(id) } }
+    func toggleSide() {
+        picked = []   // out of sight, they would close with the tab in front
+        all.sideHidden = all.sideHidden == true ? nil : true
+    }
 }
 
 extension BrowserTab {
