@@ -102,6 +102,7 @@ extension BrowserPlace {
         guard !lock || all.canDoWithout(id) else { return NSSound.beep() }   // the others were locked meanwhile
         unlocked.insert(id)
         all.change(id) { $0.locks = lock ? true : nil }
+        if lock { all.change(id) { $0.times = nil } }   // a locked one is on this Mac only
         if lock { shut([id]) }
         Task { await OtherMacs.of(app).write() }   // it leaves the list there at once
     }

@@ -195,6 +195,12 @@ extension PlaceSidebar {
         menu.add(String(localized: "Icon"), submenu: icons)
         menu.add(String(localized: "Logins of Its Own")) { place.changeLogins(of: id) }.state =
             space.ownLogins == true ? .on : .off
+        if OtherMacs.of(place.app).folder != nil, space.locks != true {
+            let same = menu.add(String(localized: "Same on My Other Macs")) { place.changeSame(of: id) }
+            same.state = space.times == nil ? .off : .on
+            same.toolTip = String(
+                localized: "Its pinned tabs and folders. Other tabs stay on the Mac they’re open on.")
+        }
         place.addLock(to: menu, of: space)
         guard place.all.kept.spaces.count > 1 else { return menu }
         menu.add(String(localized: "Sites That Open Here"), submenu: sitesMenu(of: id))

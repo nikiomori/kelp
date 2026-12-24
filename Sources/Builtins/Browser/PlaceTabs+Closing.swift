@@ -5,7 +5,15 @@ import Foundation
 extension PlaceTabs {
     /// A folder that was closed, with its tabs and where it stood.
     struct ClosedFolder: Codable, Equatable {
-        let folder: Group, at: Int, pages: [Page], splits: [Split], left: Date
+        let folder: Group, at: Int
+        var pages: [Page]
+        let splits: [Split], left: Date
+
+        func without(_ page: String) -> Self {
+            var rest = self
+            rest.pages.removeAll { $0.id == page }
+            return rest
+        }
     }
 
     /// Closes a tab. From the one in front it goes back to the tab that opened it, else to the next one of its kind,

@@ -12,6 +12,8 @@ struct PlaceSpaces: Codable, Equatable {
         var ownLogins: Bool?
         /// Whether it opens only for the Mac's owner (SpaceLock.swift).
         var locks: Bool?
+        /// Set on one that is the same on the user's other Macs (SpaceSync.swift).
+        var times: SpaceTimes?
     }
     var spaces: [Space], current: String
     /// How wide the side is, and whether it's hidden. nil: as it comes.

@@ -117,7 +117,11 @@ private struct OtherMacsRow: View {
             return String(localized: "In \(place). No other Mac is there yet: choose this folder on it too.")
         }
         let names = macs.macs.map(\.name).formatted(.list(type: .and))
-        return String(localized: "In \(place), with \(names). Their tabs are in the menu of closed tabs and in ⌘T.")
+        return String(
+            localized: """
+                In \(place), with \(names). Their tabs are in the menu of closed tabs and in ⌘T. Right-click a space to \
+                keep its pinned tabs the same on each.
+                """)
     }
 
     private func choose() async {

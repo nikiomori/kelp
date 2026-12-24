@@ -76,7 +76,9 @@ final class PlaceSidebar: NSView {
                 return [
                     space.id, shut ? String(localized: "\(space.name), locked") : space.name,
                     shut ? "lock" : space.icon, space.id == place?.all.current ? "1" : "",
-                    "\(space.locks == true) \(space.ownLogins == true)"   // ticked in its menu, which is made anew
+                    // What its menu shows, which is made anew then.
+                    "\([space.locks == true, space.ownLogins == true, space.times == nil])"
+                        + (OtherMacs.of(app).folder?.path ?? "")
                 ]
             } ?? []
         } changed: { [weak self] in

@@ -99,8 +99,10 @@ final class BrowserPlace: WindowPlace {
     static func change(_ app: AppModel, _ change: (inout PlaceSpaces) -> Void) {
         if let place = current(app), place.restored { return change(&place.all) }
         guard app.uiState.loaded else { return NSSound.beep() }   // the tabs kept aren't known yet
-        var all = kept(app) ?? PlaceSpaces()
+        let old = kept(app) ?? PlaceSpaces()
+        var all = old
         change(&all)
+        all.note(since: old)
         app.uiState[key] = Logger.kelp("browser").attempt("keeping the browser's tabs") { try JSONValue.from(all) }
     }
 
@@ -119,6 +121,7 @@ final class BrowserPlace: WindowPlace {
             whole.current = whole.space(old.current) == nil || isShut(old.current) ? whole.alwaysOpen : old.current
         }
         Self.fill(&whole)
+        whole.note(since: old)
         let here = Set(whole.pages.map(\.id))
         for id in old.pages.map(\.id).filter({ !here.contains($0) }) + whole.signedOut(since: old) { drop(id) }
         if whole != all {

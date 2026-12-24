@@ -16,7 +16,8 @@ struct MacTabs: Codable, Equatable, Identifiable {
     /// projects.
     init(id: String, name: String, at: Date = .now, of all: PlaceSpaces) {
         (self.id, self.name, self.at) = (id, name, at)
-        spaces = all.kept.spaces.filter { $0.locks != true }.map(Self.bare).filter { !$0.tabs.pages.isEmpty }
+        spaces = all.kept.spaces.filter { $0.locks != true }.map(Self.bare)
+            .filter { !$0.tabs.pages.isEmpty || $0.times != nil }
     }
 
     /// The list in a file, which could be anyone's: only what can stand in the browser is taken from it.
@@ -54,12 +55,13 @@ struct MacTabs: Codable, Equatable, Identifiable {
                     pinnedAt: page.pinnedAt, project: feed))
         }
         made.tabs.order = space.tabs.order?.filter { made.tabs[$0] != nil || made.tabs.group($0) != nil }
+        made.times = space.times?.checked
         return made
     }
     /// As many as Kelp takes of another browser's bookmarks.
     private static let most = BrowserImport.most
     /// An address with a password in it stays on its Mac.
-    private static func isWeb(_ address: String) -> Bool {
+    static func isWeb(_ address: String) -> Bool {
         guard address.count < 8000, let url = URLComponents(string: address) else { return false }
         return ["http", "https"].contains(url.scheme?.lowercased()) && url.user == nil && url.password == nil
     }
@@ -68,9 +70,11 @@ struct MacTabs: Codable, Equatable, Identifiable {
 extension PlaceSpaces.Space {
     /// The space with ids of its own, to stand beside the one it's a copy of.
     func copied() throws -> Self {
+        var own = self
+        own.times = nil
         let ids = [id] + tabs.pages.map(\.id) + tabs.groups.map(\.id)
         let new = Dictionary(ids.map { ($0, UUID().uuidString) }) { first, _ in first }
-        let text = String(decoding: try JSONEncoder().encode(self), as: UTF8.self)
+        let text = String(decoding: try JSONEncoder().encode(own), as: UTF8.self)
             .replacing(/"([0-9A-Fa-f-]{36})"/) { "\"\(new[String($0.1)] ?? String($0.1))\"" }
         return try JSONDecoder().decode(Self.self, from: Data(text.utf8))
     }
@@ -207,8 +211,19 @@ final class OtherMacs {
             }
         }
         guard let found, folder == self.folder else { return }
+        defer { takeNews() }
         macs = Array(
             found.filter { -$0.at.timeIntervalSinceNow < Self.longest }.sorted { $0.at > $1.at }.prefix(Self.mostMacs))
+    }
+
+    /// The spaces that are the same on several Macs get what is new there.
+    private func takeNews() {
+        let theirs = macs.flatMap(\.spaces).filter { $0.times != nil }
+        guard !theirs.isEmpty, let now = BrowserPlace.kept(app) else { return }
+        let place = BrowserPlace.current(app), here = place?.restored == true ? place?.all ?? now : now
+        var all = here
+        all.take(theirs, open: Set(place?.live.keys.map { $0 } ?? []))
+        if all != here { BrowserPlace.change(app) { $0 = all } }
     }
 
     /// Takes this Mac's list out of a folder. The others' stay.
@@ -248,7 +263,7 @@ final class OtherMacs {
             there.autoenablesItems = false
             let ago = mac.at.formatted(.relative(presentation: .named))
             there.add(String(localized: "Updated \(ago)")) {}.isEnabled = false
-            for space in mac.spaces {
+            for space in mac.spaces where !space.tabs.pages.isEmpty {
                 there.addItem(.sectionHeader(title: space.name))
                 for page in space.tabs.pages.prefix(30) {
                     let item = there.add(page.called) { place.opens(page.address) }
@@ -258,6 +273,13 @@ final class OtherMacs {
             }
             if !mac.spaces.isEmpty { there.addItem(.separator()) }
             for space in mac.spaces {
+                let here = place.all.space(space.id)
+                if space.times != nil {
+                    guard here?.times == nil else { continue }   // it is the same already
+                    if here?.locks != true {
+                        there.add(String(localized: "Keep “\(space.name)” the Same Here")) { place.keepSame(space) }
+                    }
+                }
                 there.add(String(localized: "Copy the Space “\(space.name)” Here")) { place.copy(space) }
             }
             menu.add(String(localized: "Tabs on \(mac.name)"), submenu: there)
