@@ -76,8 +76,13 @@ final class Routines: Sendable {
         var told = false
         Log.store.attempt("running routines") {
             for routine in try store.db.read({ try Routine.filter(Column("enabled") == true).fetchAll($0) }) {
-                guard let last = routine.times(after: routine.checked, through: now).last else { continue }
-                try store.update(Routine.self, routine.id) { $0.checked = now }
+                guard let last = routine.times(after: routine.checked, through: now).last,
+                    try !waitsForOverview(routine, now: now)
+                else { continue }
+                try store.update(Routine.self, routine.id) {
+                    $0.checked = now
+                    if $0.once != nil { $0.enabled = false }
+                }
                 told = true
                 if now.timeIntervalSince(last) > Routine.lateAfter && !routine.onWake {
                     try store.save(
@@ -98,6 +103,7 @@ final class Routines: Sendable {
             }
             try putAwayDone(now: now)
             try closeQuiet(now: now)
+            try forgetOnce(now: now)
         }
         if told { changed() }
     }
@@ -112,6 +118,12 @@ final class Routines: Sendable {
         guard (0..<1440).contains(new.time), (1...7).contains(new.weekday) else {
             throw RPCError.invalidParams("no such time")
         }
+        if let once = new.once {
+            guard new.chore == .overview else {
+                throw RPCError.invalidParams("Only what Agents Overview comes back to is due once.")
+            }
+            guard once > Date() || !new.enabled else { throw RPCError.invalidParams("That time has passed.") }
+        }
     }
 
     /// Adds or changes a routine. A new routine, one just switched on and one with a new schedule count their due times
@@ -121,7 +133,7 @@ final class Routines: Sendable {
         new.onlyIf = new.onlyIf.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap {
             $0.isEmpty ? nil : $0
         }
-        if new.chore != nil, let home = try home(preferring: new.repoId) { new.repoId = home.id }
+        if new.chore == .artifactSync, let home = try home(preferring: new.repoId) { new.repoId = home.id }
         try check(new)
         return try queue.sync {
             var routine = new
@@ -129,7 +141,7 @@ final class Routines: Sendable {
             if let old {
                 let rescheduled =
                     (old.every, old.time, old.weekday) != (routine.every, routine.time, routine.weekday)
-                    || !old.enabled && routine.enabled
+                    || old.once != routine.once || !old.enabled && routine.enabled
                 routine.checked = rescheduled ? Date() : old.checked
                 routine.worktreeId = old.worktreeId
                 routine.createdAt = old.createdAt
@@ -158,6 +170,7 @@ final class Routines: Sendable {
                 throw RPCError.invalidParams("no routine \(id)")
             }
             guard try open(id) == nil else { throw RPCError.invalidParams("\(routine.name) is running now.") }
+            if routine.chore == .overview { try mayTellOverview() }
             let run = try begin(routine, due: Date(), now: Date(), workspaces: workspaces)
             changed()
             return run
@@ -174,6 +187,7 @@ final class Routines: Sendable {
     @discardableResult
     private func begin(_ routine: Routine, due: Date, now: Date, workspaces: Workspaces) throws -> Routine.Run {
         let run = Routine.Run(routineId: routine.id, due: due, started: now)
+        if routine.chore == .overview { return try tellOverview(run, of: routine) }
         guard let command = routine.onlyIf else { return try start(run, of: routine, workspaces: workspaces) }
         // A routine's group is in the project's folder, and is made only once an agent goes in it.
         guard let folder = try store.repo(routine.repoId)?.path else {
@@ -283,7 +297,7 @@ final class Routines: Sendable {
         var updated = run
         // The live session is read while it runs, because its status is saved to the store a moment later.
         let session = try run.sessionId.flatMap { id in try sessions.existing(id)?.snapshot ?? store.session(id) }
-        switch session?.status {
+        switch session.map({ awaitsOverview(run, $0) ? .idle : $0.status }) {
         // The prompt is stuck behind a dialog nobody answers. If the run were left running, every later run would be
         // skipped, and nothing would say so.
         case .idle? where Date().timeIntervalSince(run.started) > Self.neverStartedAfter:
@@ -314,15 +328,23 @@ final class Routines: Sendable {
     /// summary its row shows, when it said nothing of the run.
     private func result(_ session: Session) -> (Routine.Run.Outcome, String) {
         let live = sessions.existing(session.id)
+        // Overview's transcript holds its earlier answers, and gets this one a moment after the Stop that carried it.
+        if session.role == .overview, live?.runVerdict == nil, !session.summary.isEmpty {
+            return (.done, session.summary)
+        }
         let text = live.flatMap(sessions.agentUsage.conversations.lastReply(of:))
         switch live?.runVerdict ?? text.flatMap(RunVerdict.init) {
         case .quiet(let words): return (.quiet, words)
         case .failed(let why): return (.failed, why)
         case nil: break
         }
-        let line = text?.split(whereSeparator: \.isNewline).first.map {
-            $0.replacingOccurrences(of: "`", with: "").trimmingCharacters(in: .whitespaces)
-        }
-        return (.done, String((line ?? session.summary).prefix(200)))
+        return (.done, text.map(Self.firstLine) ?? String(session.summary.prefix(200)))
+    }
+
+    /// The first line of a reply, without its Markdown.
+    static func firstLine(_ reply: String) -> String {
+        let line = reply.split(whereSeparator: \.isNewline).first ?? ""
+        let plain = line.replacingOccurrences(of: "`", with: "").replacingOccurrences(of: "**", with: "")
+        return String(plain.trimmingCharacters(in: .whitespaces).prefix(200))
     }
 }

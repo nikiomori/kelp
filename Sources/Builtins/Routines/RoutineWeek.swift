@@ -62,23 +62,4 @@ struct RoutineWeek {
         return Cell(
             ran: fits.filter(isRun), quiet: quiet, ahead: fits.filter { !isRun($0) }, more: shown.count - fits.count)
     }
-
-    /// "Weekdays at 9:00", "Every hour at :15", "Mondays at 10:00".
-    static func schedule(_ routine: Routine, calendar: Calendar = .current) -> String {
-        let at = time(routine.time)
-        switch routine.every {
-        case .hourly: return String(localized: "Every hour at :\(String(format: "%02d", routine.time % 60))")
-        case .daily: return String(localized: "Every day at \(at)")
-        case .weekdays: return String(localized: "Weekdays at \(at)")
-        case .weekly:
-            // English writes the day in the plural; a language that doesn't has its own form in the catalog.
-            let day = calendar.weekdaySymbols[(routine.weekday - 1) % 7]
-            return String(localized: "\(day)s at \(at)")
-        }
-    }
-
-    /// 540 → "9:00", in the person's clock (13:30 or 1:30 PM).
-    static func time(_ minutes: Int) -> String {
-        RepeatFields.date(minutes).formatted(date: .omitted, time: .shortened)
-    }
 }

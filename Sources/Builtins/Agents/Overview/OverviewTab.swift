@@ -29,10 +29,11 @@ final class OverviewTab: TabContent {
         } changed: { [weak self] _ in
             self?.update()
         }
-        // It opens by itself once, as the news comes, so it can be closed while it still asks. This is apart
+        // It opens by itself once, as the news comes, so it can be closed while it still asks. What it says by itself
+        // as planned is news on the page instead (`OverviewModel.told`). This is apart
         // from what shows the pane, which wouldn't see a change made in its own turn.
         track(owner: self) { [app] in
-            app.workbench.overviewChat?.wantsYou == true
+            app.workbench.overviewChat.map { Self.opens($0, app) } == true
         } changed: { [weak self] news in
             guard let self, news, split.window != nil else { return }
             app.workbench.chatBeside = app.workbench.overviewChat?.id
@@ -49,6 +50,11 @@ final class OverviewTab: TabContent {
         app.settings[SettingKeys.overviewTalk] == "everywhere"
     }
 
+    /// Whether the chat opens by itself: it asks, failed or has answered the user.
+    static func opens(_ chat: Session, _ app: AppModel) -> Bool {
+        chat.wantsYou && (chat.shownStatus != .done || chat.planned(app) == nil)
+    }
+
     /// Whether the page has its field: it steps aside for the prompt of the chat open beside it.
     static func showsField(_ app: AppModel) -> Bool {
         talksHere(app) && app.workbench.chatBeside.flatMap(app.session) == nil
@@ -56,7 +62,7 @@ final class OverviewTab: TabContent {
 
     /// Without the field, coming here is the way to a chat that a phone started.
     func focus() {
-        if let chat = app.workbench.overviewChat, chat.wantsYou || !Self.talksHere(app) {
+        if let chat = app.workbench.overviewChat, Self.opens(chat, app) || !Self.talksHere(app) {
             app.workbench.chatBeside = chat.id
         }
         update()

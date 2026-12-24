@@ -69,11 +69,12 @@ final class NowAnswers {
 }
 
 /// Now: what needs the user, answered on its row, then what finished and what is at work. A click on a row opens its
-/// chat, and a group with nothing in it isn't there.
+/// chat, and a group with nothing in it isn't there. Last is what Agents Overview comes back to by itself.
 struct OverviewNow: View {
     static let column: CGFloat = 720   // the page's one column: a question and its answers read as one
     static let fold = 5   // the finished chats shown before the rest fold, so Working stays in sight
     let groups: NowGroups
+    var later: [Routine] = []
     let app: AppModel
     /// What each chat at work has cost so far, once that is read.
     var costs: OverviewCosts?
@@ -118,10 +119,14 @@ struct OverviewNow: View {
                     rows(groups.working) { WorkingRow(card: $0, app: app, dollars: costs?.dollars(of: $0.id) ?? 0) }
                 }
             }
+            if !later.isEmpty {
+                group(String(localized: "Later"), later.count) { rows(later) { LaterRow(routine: $0, app: app) } }
+            }
         }
         .onChange(of: groups.needs.map { $0.id + NowAnswers.question($0) }) { answers.moved = Date() }
         .animation(
-            Motion.reduced ? nil : .easeOut(duration: Motion.appear), value: groups.sessions.map(\.id))
+            Motion.reduced ? nil : .easeOut(duration: Motion.appear), value: groups.sessions.map(\.id) + later.map(\.id)
+        )
     }
 
     private func group(

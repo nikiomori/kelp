@@ -78,6 +78,8 @@ struct AskCard: View {
 /// asking.
 struct RoutineAsked: View {
     let ask: RoutineAsk
+    /// Whether it says the name, who runs it and when, which Agents Overview's row says itself.
+    var named = true
 
     /// Said over the command, on every card.
     static func runs(_ ask: RoutineAsk) -> String {
@@ -88,8 +90,10 @@ struct RoutineAsked: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
-            Text("\(Text(verbatim: ask.name)) \(Text(verbatim: "· " + ask.who).foregroundStyle(.secondary))")
-                .font(.ui(TextSize.body))
+            if named {
+                Text("\(Text(verbatim: ask.name)) \(Text(verbatim: "· " + ask.who).foregroundStyle(.secondary))")
+                    .font(.ui(TextSize.body))
+            }
             block(ask.prompt, .ui(TextSize.body))
             if let command = ask.command {
                 VStack(alignment: .leading, spacing: Metrics.gapTight) {

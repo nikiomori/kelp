@@ -69,7 +69,10 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   `worktree.archive`, only of a merged branch with nothing uncommitted and nobody at work. A chat's pull
   request can be followed to its merge (`session.follow`, `PRFollows`): kelpd reads it every 30 s, hands the chat each
   failed check's log and any conflict with the base, three times at most, and asks the user once it's green. What
-  reviewers write never goes to the chat by itself. Overview's Today and 7 Days say what got done and what it
+  reviewers write never goes to the chat by itself. What Overview is to come back to is a routine of
+  its own (`Routine.Chore.overview`, `Routines+Overview.swift`), planned with `kelp routine add` in a turn of the user's
+  and asked about when it repeats. At its time the one chat is told it as it is told a report, so it only reads and
+  tells; the run follows that turn, and a time waits while the chat is busy or can't be talked to. Overview's Today and 7 Days say what got done and what it
   cost (`usage.tasks`, `OverviewCosts`). A piece of work is a branch with every chat that worked on it, or a chat on the
   main branch; it is done once its pull request is merged, or its work committed where there is none. Its cost comes
   from the agents' logs, call by call at the API's price: dollars where the API is paid (`PaidBy`: a provider's key, or

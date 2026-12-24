@@ -80,12 +80,15 @@ extension SessionHook: Handled {
         let last = path.flatMap(GoalStatus.last(inFile:))
         let asked = ls.takeGoalAsked().map { GoalStatus(met: false, condition: $0, id: "") }   // its first check isn't written yet
         let failure = limit == nil ? notification.flatMap(Hooks.failure) : nil
+        let isRun = reply != nil && sessions.store.isOpenRun(id)
         guard
             let (verdict, stoppedAt) = ls.stop(
                 backgroundTasks ?? [], crons: sessionCrons ?? [], goal: asked ?? last,
                 serving: ls.serving(backgroundTasks ?? []), failure: failure,
                 passes: notification.map(Hooks.passes) ?? false, asks: reply.map(TurnEnd.asks) ?? false,
-                run: reply.flatMap(RunVerdict.init).flatMap { sessions.store.isOpenRun(id) ? $0 : nil }, at: at)
+                run: isRun ? reply.flatMap(RunVerdict.init) : nil,
+                // What Agents Overview says by itself is told as it stands, on the phone too.
+                says: isRun && ls.snapshot.role == .overview ? reply.map(Routines.firstLine) : nil, at: at)
         else {
             return Done()
         }

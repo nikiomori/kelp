@@ -235,7 +235,9 @@ let usage = """
                                            workspace of its own; one missed while the Mac slept runs once when it
                                            wakes (--skip-missed: doesn't); --only-if: starts only when the command
                                            prints something, and gets what it printed;
-                                           an agent's asks the user on its row first
+                                           an agent's asks the user on its row first.
+                                           From Agents Overview's chat, what it comes back to itself, about every
+                                           project or --repo's; --once "2027-01-04 9:00": a single time
       routine list | run <id> | rm <id>    routines and their runs of the last two weeks; run now; delete
       client create <name> [--repo <id|name>]…   let a program in the background (a bot, a launchd job) start agents
                                            in these projects (default: this one); prints its token once, which its

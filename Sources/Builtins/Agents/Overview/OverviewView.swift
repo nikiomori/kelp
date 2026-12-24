@@ -46,7 +46,8 @@ struct OverviewView: View {
     }
 
     var body: some View {
-        let cards = model.cards, now = NowGroups(cards, needing: Session.needingYou(app), beside: beside)
+        let cards = model.cards, told = model.told(beside: beside).map { [$0] } ?? []
+        let now = NowGroups(cards + told, needing: Session.needingYou(app), beside: beside)
         let costs = model.costs, talks = field != nil && OverviewTab.showsField(app)
         VStack(spacing: 0) {
             bar(facts(now, costs))
@@ -128,7 +129,7 @@ struct OverviewView: View {
 
     private func isEmpty(_ now: NowGroups, _ costs: OverviewCosts?) -> Bool {
         switch page {
-        case .now: now.isEmpty && !OverviewDone.shows(costs, since: model.today)
+        case .now: now.isEmpty && model.later.isEmpty && !OverviewDone.shows(costs, since: model.today)
         case .today: costs?.projects(since: model.today).isEmpty ?? true
         case .week: costs?.groups.isEmpty ?? true
         }
@@ -173,7 +174,7 @@ struct OverviewView: View {
         if let costs, OverviewDone.shows(costs, since: model.today) {
             OverviewDone(costs: costs, since: model.today) { page = .today }
         }
-        OverviewNow(groups: groups, app: app, costs: costs, project: model.project(of:))
+        OverviewNow(groups: groups, later: model.later, app: app, costs: costs, project: model.project(of:))
     }
 }
 
