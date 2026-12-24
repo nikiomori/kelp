@@ -97,6 +97,16 @@ private var tomorrow: Date { Date().addingTimeInterval(86400) }
     await #expect(throws: RPCError.self) { try await plans.add(plans.asked(once: tomorrow)).value }
 }
 
+/// Claude Code has schedules of its own, one of them in the cloud: Overview's chat starts without them, so whatever it
+/// plans is asked about and shown under Later.
+@Test(arguments: ["CronCreate", "RemoteTrigger", "ScheduleWakeup"])
+func overviewHasNoScheduleButKelps(tool: String) throws {
+    let claude = AgentManifest(id: Session.claudeAgent, name: "Claude Code", command: "claude")
+    let flag = "--disallowedTools="
+    let denied = try #require(OverviewChat.flags(claude).first { $0.hasPrefix(flag) }).dropFirst(flag.count)
+    #expect(denied.split(separator: ",").contains(Substring(tool)))
+}
+
 /// Only the user's own message plans: in a turn a report began, and in the turn of something planned, nothing is.
 @Test func aPlannedTurnOnlyReadsAndTells() async throws {
     let plans = try await Plans(), w = plans.w

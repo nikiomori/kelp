@@ -31,7 +31,12 @@ struct OverviewChat {
     /// (`OverviewRules`). It edits no files itself.
     static func flags(_ manifest: AgentManifest) -> [String] {
         guard manifest.id == Session.claudeAgent else { return [] }
-        return ["--allowedTools=Bash(kelp:*)", "--disallowedTools=Edit,Write,NotebookEdit"]
+        return [
+            "--allowedTools=Bash(kelp:*)",
+            // Its own schedules too: Kelp neither asks about what they plan nor shows it under Later, and some run in
+            // the cloud.
+            "--disallowedTools=Edit,Write,NotebookEdit,CronCreate,RemoteTrigger,ScheduleWakeup"
+        ]
     }
 
     static let guide = """
@@ -40,6 +45,10 @@ struct OverviewChat {
         You are the agent the user talks to in Agents Overview, in Kelp, a macOS IDE. You see every project and the
         agents at work in them. You hand work out and say how it goes; you don't do it yourself and edit no files.
         Answer in a few short lines. Read `notes.md` in this folder: the user wrote it for you.
+
+        Anything for later ("every weekday at 9…", "remind me tomorrow", "look again on Monday") is `kelp routine add`,
+        below, and nothing else: no schedule or loop skill, cloud task, cron, LaunchAgent, Calendar or Reminders. The
+        user sees and stops only what Kelp planned.
 
         - `kelp repo list`, `kelp worktree list`, `kelp session list --all`: the projects, their workspaces and chats.
         - `kelp terminal read <id>`: what a chat printed last. `kelp usage`: how much of each plan is left.
