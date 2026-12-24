@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Markdown
+import TestSupport
 import Testing
 
 @testable import EditorKit
@@ -12,7 +13,7 @@ struct PageEditingTests {
     private static var windows: [NSWindow] = []
 
     /// An editor on its page; `‸` in the text is the caret.
-    private func page(_ marked: String, width: CGFloat = 900, height: CGFloat = 600) -> CodeEditor {
+    func page(_ marked: String, width: CGFloat = 900, height: CGFloat = 600) -> CodeEditor {
         _ = NSApplication.shared
         let at = (marked as NSString).range(of: "‸")
         let editor = CodeEditor(
@@ -40,7 +41,7 @@ struct PageEditingTests {
         "»": #selector(NSResponder.moveWordRight(_:)), "«": #selector(NSResponder.moveWordLeft(_:))
     ]
 
-    private func press(_ keys: String, in editor: CodeEditor) {
+    func press(_ keys: String, in editor: CodeEditor) {
         for key in keys {
             if let command = Self.commands[key] {
                 editor.textView.doCommand(by: command)
@@ -101,5 +102,197 @@ struct PageEditingTests {
             press(row.keys, in: editor)
             #expect(marked(editor) == row.end, "\(row.start) + \(row.keys)")
         }
+    }
+}
+
+/// The mouse, the clipboard and the page around the keys.
+extension PageEditingTests {
+    private func board(_ text: String) -> NSPasteboard {
+        let board = NSPasteboard(name: NSPasteboard.Name("kelp.test.page.\(UUID().uuidString)"))
+        board.clearContents()
+        board.setString(text, forType: .string)
+        return board
+    }
+
+    private func select(_ words: String, in editor: CodeEditor) {
+        editor.textView.setSelectedRange((editor.text as NSString).range(of: words))
+    }
+
+    private func click(_ editor: CodeEditor, at point: NSPoint, _ flags: NSEvent.ModifierFlags = []) throws -> Bool {
+        let tv = editor.textView
+        let event = try #require(
+            NSEvent.mouseEvent(
+                with: .leftMouseDown, location: tv.convert(point, to: nil), modifierFlags: flags, timestamp: 0,
+                windowNumber: tv.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        return tv.clickOnPage(event)
+    }
+
+    /// Pasted text goes where the caret is as the page reads: items into a list, plain words into words, and an address
+    /// over words makes them a link.
+    @Test func pastingWritesOnThePage() {
+        let rows: [(start: String, selected: String, pasted: String, end: String)] = [
+            ("See the canvas now", "the canvas", "https://a.b/c", "See [the canvas](https://a.b/c) now"),
+            ("See the canvas now", "the canvas", "a board", "See a board now"),
+            ("One‸", "", " two", "One two"), ("‸", "", "# Plan\n\n- One\n", "# Plan\n\n- One"),
+            ("- One‸", "", "\n- Two", "- One\n- Two"), ("- One‸\n- Four", "", "- Two\n- Three\n", "- One\n- Two\n- Three\n- Four"),
+            ("- ‸", "", "- One\n- Two", "- One\n- Two"), ("- One‸", "", " and\nmore", "- One and\n  more"),
+            ("Words‸\n\nEnd", "", "- One\n- Two", "Words\n\n- One\n- Two\n\nEnd"),
+            ("Some **words‸**", "", "# Plan\nMore", "Some **words**\n\n# Plan\nMore"),
+            ("> said‸", "", "- One\n- Two", "> said\n>\n> - One\n> - Two"),
+            ("```\nlet a‸\n```", "", "\n- b", "```\nlet a\n- b\n```")
+        ]
+        for row in rows {
+            let editor = page(row.start)
+            if !row.selected.isEmpty { select(row.selected, in: editor) }
+            editor.textView.pasteboard = board(row.pasted)
+            editor.textView.paste(nil)
+            #expect(editor.text == row.end, "\(row.start) + \(row.pasted)")
+        }
+    }
+
+    @Test func copyingTakesTheMarkdown() {
+        let rows: [(text: String, from: String, to: String, copied: String)] = [
+            ("on **March 14** we", "14", "we", "**14** we"), ("# Plan\n\nWords", "Plan", "Words", "# Plan\n\nWords"),
+            ("- one\n- two", "one", "two", "- one\n- two"), ("a [link](https://a.b) c", "link", "link", "[link](https://a.b)")
+        ]
+        for row in rows {
+            let editor = page(row.text), text = row.text as NSString
+            editor.textView.pasteboard = board("")
+            editor.textView.setSelectedRange(NSUnionRange(text.range(of: row.from), text.range(of: row.to)))
+            editor.textView.copy(nil)
+            #expect(editor.textView.pasteboard.string(forType: .string) == row.copied, "\(row.text)")
+            #expect(editor.text == row.text)
+        }
+    }
+
+    /// A click on a box ticks it and leaves the caret where it was.
+    @Test func aClickTicksABox() throws {
+        let editor = page("- [ ] One\n- [x] Two\n\nWords‸"), tv = editor.textView
+        let rows = tv.page.map.rows, caret = tv.selectedRange()
+        for (row, text) in [
+            (rows[0], "- [x] One\n- [x] Two\n\nWords"), (rows[1], "- [x] One\n- [ ] Two\n\nWords")
+        ] {
+            let box = tv.boxFrame(row)
+            #expect(try click(editor, at: NSPoint(x: box.midX, y: box.midY)))
+            #expect(editor.text == text)
+            #expect(tv.selectedRange() == caret)
+        }
+        #expect(try !click(editor, at: NSPoint(x: tv.bounds.midX, y: tv.caretRect(at: caret.location).midY)))
+    }
+
+    /// ⌘-click opens a link; the caret in one shows its card, which changes the address or takes the link off.
+    @Test func aLinkHasItsCard() throws {
+        let editor = page("See [the canvas](https://a.b/c) now"), tv = editor.textView
+        var opened: [String] = []
+        editor.onLink = { opened.append($0) }
+        let word = tv.caretRect(at: 8)
+        #expect(try click(editor, at: NSPoint(x: word.minX + 2, y: word.midY), .command))
+        #expect(opened == ["https://a.b/c"])
+        #expect(tv.linkCard?.isHidden != false)
+        tv.setSelectedRange(NSRange(location: 4, length: 0))
+        press("→→", in: editor)
+        let card = try #require(tv.linkCard)
+        #expect(!card.isHidden && card.address == "https://a.b/c")
+        #expect(card.frame.minY >= tv.lineRect(at: 6).maxY)
+        let field = card.field
+        #expect(field.stringValue == "a.b/c")
+        field.stringValue = "d.e"
+        _ = card.control(field, textView: tv, doCommandBy: #selector(NSResponder.insertNewline(_:)))
+        #expect(editor.text == "See [the canvas](https://d.e) now")
+        #expect(card.isHidden)
+        press("→", in: editor)
+        #expect(!card.isHidden)
+        field.stringValue = ""
+        _ = card.control(field, textView: tv, doCommandBy: #selector(NSResponder.insertNewline(_:)))
+        #expect(editor.text == "See the canvas now")
+        #expect(card.isHidden)
+    }
+
+    /// Styles from the buttons and the menu: on the words selected, and on what's typed next.
+    @Test func stylesGoOnTheWords() {
+        let editor = page("on March 14 we")
+        select("March 14", in: editor)
+        editor.toggle(.bold)
+        #expect(editor.text == "on **March 14** we")
+        editor.toggle(.italic)
+        #expect(editor.text == "on **_March 14_** we")
+        editor.toggle(.bold)
+        #expect(editor.text == "on _March 14_ we")
+        let typing = page("a ‸")
+        typing.toggle(.bold)
+        press("b", in: typing)
+        typing.toggle(.bold)
+        press(" c", in: typing)
+        #expect(typing.text == "a **b** c")
+    }
+
+    /// ⌘Z takes the page's changes back, and the page shows the text as it is again.
+    @Test func undoTakesTheChangeBack() {
+        let editor = page("- one‸"), before = editor.text
+        editor.textView.breakUndoCoalescing()
+        press("\n", in: editor)
+        #expect(editor.text == "- one\n- ")
+        editor.textView.undoManager?.undo()
+        #expect(editor.text == before)
+        #expect(editor.textView.page.map == PageMap(before))
+    }
+
+    /// The page turns to its Markdown and back with the caret at the same word and the text as it was.
+    @Test func turningThePageKeepsTheCaret() {
+        let editor = page("# Plan\n\nThe **old‸** words\n"), at = editor.selectedRange
+        editor.showsPage = false
+        #expect(editor.selectedRange == at)
+        #expect(editor.textView.textStorage?.attribute(.font, at: 0, effectiveRange: nil) as? NSFont == CodeEditor.font)
+        editor.showsPage = true
+        #expect(editor.selectedRange == at)
+        #expect(editor.text == "# Plan\n\nThe **old** words\n")
+    }
+
+    /// Only what changed is styled again: after any typing the page looks as one opened with that text.
+    @Test func aPageTypedOnLooksLikeAFreshOne() {
+        for (start, keys) in [
+            ("‸", "# Plan\nWords **bold** and `code`\n- one\n\ttwo\n\n\n> said\n\nEnd"),
+            ("One\n\n‸Two\n\nThree", "⌫⌫\n"), ("- one\n- two‸\n- three", "\n\n"),
+            ("```\nlet a‸\n```\n\nAfter", "\nlet b"), ("A *b‸* c\n\n- [ ] d", "⌫⌫e\n"),
+            ("| A | B |\n|---|---|\n| 1 | 2 |\n\nAfter‸", "\nMore")
+        ] {
+            let typed = page(start)
+            press(keys, in: typed)
+            let fresh = page(typed.text)
+            #expect(typed.textView.page.map == fresh.textView.page.map, "\(start)")
+            let (one, two) = (typed.textView.textStorage, fresh.textView.textStorage)
+            #expect(one?.isEqual(to: two ?? NSTextStorage()) == true, "\(start) + \(keys)")
+            #expect(typed.textView.frame.height == fresh.textView.frame.height, "\(start) + \(keys)")
+        }
+    }
+
+    /// Text changed under the page (an agent's edit) shows as it reads now.
+    @Test func aChangeFromOutsideShows() {
+        let editor = page("# Plan\n\nOld words‸\n")
+        editor.setText("# Plan\n\n- Old words\n- New ones\n")
+        #expect(editor.textView.page.map == PageMap(editor.text))
+        #expect(editor.textView.textStorage?.isEqual(to: page(editor.text).textView.textStorage ?? NSTextStorage()) == true)
+    }
+
+    /// Tables and pictures show as Markdown until something draws them; then a click opens one, and leaving closes it.
+    @Test func aTableIsDrawnAndOpens() async throws {
+        let table = "| A | B |\n|---|---|\n| 1 | 2 |", editor = page("Before‸\n\n\(table)\n\nAfter"), tv = editor.textView
+        let row = tv.page.map.rows[1]
+        #expect(!tv.page.isDrawn(row))
+        editor.drawObjects = { objects in
+            Dictionary(
+                uniqueKeysWithValues: objects.map {
+                    ($0, PagePicture(image: NSImage(size: NSSize(width: 200, height: 90)), size: NSSize(width: 200, height: 90), links: []))
+                })
+        }
+        #expect(try await waitFor(3) { tv.page.isDrawn(row) && tv.lineRect(at: row.text.location).height >= 90 })
+        #expect(try click(editor, at: NSPoint(x: tv.textContainerOrigin.x + 20, y: tv.lineRect(at: row.text.location).midY)))
+        #expect(tv.page.isOpen(tv.page.map.rows[1]))
+        #expect(tv.selectedRange().location == row.text.location)
+        press("x", in: editor)
+        #expect(editor.text.contains("x| A | B |"))
+        press("⌫", in: editor)
+        tv.setSelectedRange(NSRange(location: 0, length: 0))
+        #expect(!tv.page.isOpen(tv.page.map.rows[1]))
     }
 }

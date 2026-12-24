@@ -7,7 +7,7 @@ import Markdown
 @MainActor
 final class LinkCard: NSView, NSTextFieldDelegate {
     private static let width: CGFloat = 344, inset: CGFloat = 14, height: CGFloat = 38
-    private let field = NSTextField()
+    let field = NSTextField()
     private let open = TextButton(String(localized: "Open")), remove = TextButton(String(localized: "Remove"))
     private weak var text: EditorTextView?
     private(set) var span: PageMap.Span?
