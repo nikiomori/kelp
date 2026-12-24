@@ -19,7 +19,7 @@ final class BrowserPlace: WindowPlace {
         get { all.tabs }
         set { all.tabs = newValue }
     }
-    private var restored = false
+    private(set) var restored = false
     /// The spaces that lock and were opened (SpaceLock.swift), and whether the Mac asks for its owner now.
     var unlocked: Set<String> = []
     @ObservationIgnored var unlocking = false
@@ -81,9 +81,9 @@ final class BrowserPlace: WindowPlace {
             Logger.kelp("browser").attempt("reading the earlier tabs") { try value.decode(PlaceTabs.self) }
         }
         var all = kept.flatMap { $0.spaces.isEmpty ? nil : $0 } ?? PlaceSpaces(earlier ?? PlaceTabs())
+        if all.space(all.current)?.locks == true { all.current = all.alwaysOpen }
         all.tabs.pages += tabs.pages   // opened before the state came
         for index in all.spaces.indices { all.spaces[index].tabs.tidy() }
-        if all.space(all.current)?.locks == true { all.current = all.alwaysOpen }
         Self.fill(&all)
         restored = true
         self.all = all

@@ -199,7 +199,11 @@ extension PlaceSidebar {
         guard place.all.kept.spaces.count > 1 else { return menu }
         menu.add(String(localized: "Sites That Open Here"), submenu: sitesMenu(of: id))
         menu.addItem(.separator())
-        menu.add(String(localized: "Delete Space…")) { place.askToDelete(space: id) }
+        let delete = menu.add(String(localized: "Delete Space…")) { place.askToDelete(space: id) }
+        if !place.all.canDoWithout(id) {
+            delete.isEnabled = false
+            delete.toolTip = String(localized: "Another space has to stay open.")
+        }
         return menu
     }
 
@@ -262,6 +266,6 @@ extension PlaceSidebar {
     }
     /// Quiet unless the user gave it a colour: the sites' icons are what is told apart by colour in the list.
     static func tint(_ group: PlaceTabs.Group) -> NSColor {
-        group.tint.map { colors[$0 % colors.count].color } ?? .secondaryLabelColor
+        group.tint.map { colors[Int($0.magnitude % UInt(colors.count))].color } ?? .secondaryLabelColor
     }
 }

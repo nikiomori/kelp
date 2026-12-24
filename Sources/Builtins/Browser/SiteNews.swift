@@ -148,6 +148,7 @@ extension BrowserTab {
         switch said["do"] as? String {
         case "state": answer(allowed ? "granted" : SiteList.noNews.has(site, app) ? "denied" : "default", nil)
         case "ask": Task { answer(allowed ? "granted" : await askNews(site), nil) }
+        case "tell" where home?.isShut(self) == true: answer("close", nil)
         case "tell" where allowed:
             asked.news.updateValue(answer, forKey: id)?("close", nil)
             Notifications.notifyUser(app, id, SiteNews.content(said, host: Self.shown(site))) { [weak self] in

@@ -21,6 +21,11 @@ import Testing
     all.tabs.set(beside: "session:secret2", on: a)
     all.tabs.makeLive("secret3", from: .init())
     all.tabs.close(all.tabs.open("https://secret4.example/"))
+    all.tabs.makeLive("Secret8", from: .init(feed: .init(url: "https://me:secret7@news.example/rss")))
+    let news = "https://news.example/rss"
+    let paper = all.tabs.makeLive("News", from: .init(feed: .init(url: news, gone: ["https://secret9.example/"])))
+    all.tabs.fill(
+        paper, with: Feed(title: "News", items: [.init(address: "https://news.example/1", title: "One")]), open: [])
     all.add("Bank")
     all.tabs.open("https://secret5.example/")
     all.change(all.current) { $0.locks = true }
@@ -31,14 +36,21 @@ import Testing
     let list = MacTabs(id: UUID().uuidString, name: "Studio", of: all)
     #expect(list.spaces.map(\.id) == [home])
     let tabs = try #require(list.spaces.first).tabs
-    #expect(tabs.pages.map(\.address) == ["https://a.example/page"] && tabs.groups.map(\.id) == [folder])
-    #expect(tabs.pages[0].group == folder)
+    #expect(Set(tabs.pages.map(\.address)) == ["https://a.example/page", "https://news.example/1"])
+    #expect(Set(tabs.groups.map(\.id)) == [folder, paper])
+    #expect(tabs.pages.first { $0.id == a }?.group == folder)
     let written = try String(decoding: JSONEncoder().encode(list), as: UTF8.self)
-    #expect(!written.contains("secret"), "\(written)")
+    #expect(!written.lowercased().contains("secret"), "\(written)")
+
+    // A copy keeps the articles in their folder, and a tab that is old on the other Mac isn't closed as unused here.
+    var here = PlaceSpaces(try #require(list.spaces.first).copied().tabs)
+    here.tabs.tidy()
+    #expect(here.tabs.pages.first { $0.title == "One" }?.group == here.tabs.groups.first { $0.name == "News" }?.id)
+    #expect(tabs.pages.allSatisfy { $0.came == nil && $0.seen == nil })
 }
 
 /// A file there can be anyone's: an address that isn't a web page's, or an id that isn't one, brings nothing in.
-@Test func aStrangersListBringsOnlyPages() throws {
+@MainActor @Test func aStrangersListBringsOnlyPages() throws {
     let id = UUID().uuidString
     func file(_ page: String, _ address: String, pinnedAt: String? = nil, id own: String = id) throws -> Data {
         var tabs = PlaceTabs()
@@ -59,6 +71,25 @@ import Testing
         #expect(try MacTabs(bad, named: id)?.spaces.flatMap(\.tabs.pages).isEmpty == true)
     }
     #expect(try MacTabs(file(page, "https://a.example/"), named: UUID().uuidString) == nil)
+
+    // Numbers no Kelp writes, twice the same ids, and more than anyone has.
+    var tabs = PlaceTabs()
+    tabs.groups = [
+        .init(
+            id: UUID().uuidString, name: "News", tint: .min,
+            live: .init(feed: .init(url: "https://b.example/", most: -1)))
+    ]
+    tabs.pages = Array(repeating: .init(id: page, address: "https://a.example/"), count: 5000)
+    var all = PlaceSpaces(tabs), list = MacTabs(id: id, name: "Studio", of: PlaceSpaces())
+    all.spaces = Array(repeating: all.spaces[0], count: 100)
+    list.spaces = all.spaces
+    let read = try #require(try MacTabs(JSONEncoder().encode(list), named: id))
+    #expect(read.spaces.count == 30 && read.spaces[0].tabs.pages.count == 2000)
+    var made = PlaceSpaces(try read.spaces[0].copied().tabs)
+    made.tabs.tidy()
+    let folder = try #require(made.tabs.groups.first)
+    #expect(folder.live?.feed?.most == nil)
+    _ = PlaceSidebar.tint(folder)
     #expect(try MacTabs(file(page, "https://a.example/", id: "../x"), named: "../x") == nil)
     #expect(throws: (any Error).self) { try MacTabs(Data("{}".utf8), named: id) }
 }
@@ -73,7 +104,6 @@ import Testing
     #expect(copy.tabs.pages.map(\.address) == was.tabs.pages.map(\.address))
     #expect(copy.tabs.pages.map(\.pinned) == was.tabs.pages.map(\.pinned))
     #expect(copy.tabs.pages.first { $0.address == "https://a.example/" }?.group == copy.tabs.groups[0].id)
-    #expect(copy.tabs[copy.tabs.front]?.address == was.tabs[was.tabs.front]?.address)
     func ids(_ space: PlaceSpaces.Space) -> Set<String> {
         Set([space.id] + space.tabs.pages.map(\.id) + space.tabs.groups.map(\.id))
     }
@@ -114,6 +144,23 @@ extension OneAtATime {
                 return mine.pages.contains { $0.address == "https://later.example/" }
             })
 
+        // Nothing there is written again for a tab that is only looked at, and a space that locks is out at once.
+        let file = try #require(
+            try FileManager.default.contentsOfDirectory(
+                at: folder.appending(path: "Kelp Tabs"), includingPropertiesForKeys: nil
+            ).first { $0.lastPathComponent.hasPrefix(theirs.id) })
+        let before = try Data(contentsOf: file)
+        there.place.tabs.front = there.place.tabs.pages.last?.id
+        await theirs.write()
+        #expect(try Data(contentsOf: file) == before)
+        let work = there.place.all.current
+        there.place.all.add("Open")
+        there.place.setLock(of: work, to: true)
+        #expect(try await waitFor { try !String(contentsOf: file, encoding: .utf8).contains("tide.example") })
+        there.place.setLock(of: work, to: false)
+        there.place.all.remove(there.place.all.current)
+        #expect(try await waitFor { try String(contentsOf: file, encoding: .utf8).contains("tide.example") })
+
         let menu = here.place.side.closedMenu()
         let mac = try #require(menu.items.first { $0.title.hasPrefix("Tabs on ") }?.submenu)
         #expect(mac.items.contains { $0.title.contains("later.example") && $0.toolTip == "https://later.example/" })
@@ -128,8 +175,20 @@ extension OneAtATime {
         await mine.read()
         #expect(mine.macs.isEmpty)
 
-        // The choice is kept, and a folder that went away is said, not made anew.
-        #expect(here.app.uiState[OtherMacs.key] != nil)
+        // The choice is kept. A Mac set up from this one's copy gets an id of its own, and keeps it.
+        let kept = try #require(here.app.uiState[OtherMacs.key]), folderKept = try #require(kept["folder"])
+        #expect(kept["id"]?.string == mine.id)
+        here.app.uiState[OtherMacs.key] = .object([
+            "id": .string(mine.id), "folder": folderKept, "mac": .string("another")
+        ])
+        let moved = OtherMacs(here.app), again = OtherMacs(here.app)
+        moved.start()
+        again.start()
+        #expect(moved.id != mine.id && here.app.uiState[OtherMacs.key]?["id"]?.string == moved.id)
+        #expect(again.id == moved.id)
+
+        // A folder that went away is said, not made anew.
+        here.place.tabs.open("https://new.example/", inFront: false)
         try FileManager.default.removeItem(at: folder)
         await mine.write()
         #expect(mine.problem != nil && !FileManager.default.fileExists(atPath: folder.path))

@@ -18,6 +18,8 @@ final class Downloads {
         let file: URL
         /// From a private tab: the list forgets it when the private space closes.
         fileprivate(set) var isPrivate = false
+        /// The space of its tab: while that is shut, the list leaves it out.
+        fileprivate(set) var space: String?
         fileprivate(set) var state = State.coming
         fileprivate(set) var part = 0.0
         fileprivate(set) var size: Int64 = 0
@@ -29,8 +31,10 @@ final class Downloads {
     }
     /// Newest first, since Kelp started.
     private(set) var items: [Item] = []
-    var glance: Glance {
-        items.isEmpty ? .none : items.contains { $0.state == .coming } ? .coming : .done
+    func shown(_ shut: Set<String>) -> [Item] { items.filter { $0.space.map(shut.contains) != true } }
+    func glance(_ shut: Set<String> = []) -> Glance {
+        let items = shown(shut)
+        return items.isEmpty ? .none : items.contains { $0.state == .coming } ? .coming : .done
     }
 
     /// The tab hears how it ends, so it stays until then, closed or not. One the user stops is over at once,
@@ -46,6 +50,8 @@ final class Downloads {
             }
         }
         items.first?.isPrivate = tab.isPrivate
+        let space = tab.home.flatMap { home in home.space(of: tab).map { home.all.spaces[$0].id } }
+        items.first.map { place($0, in: space) }
     }
     func began(_ id: ObjectIdentifier, _ progress: Progress, to file: URL, stop: @escaping () -> Void) {
         let item = Item(id, to: file, stop: stop)
@@ -57,6 +63,8 @@ final class Downloads {
         }
         items.insert(item, at: 0)
     }
+
+    func place(_ item: Item, in space: String?) { item.space = space }
 
     func ended(_ download: WKDownload, _ error: String? = nil) {
         ended(ObjectIdentifier(download), size: download.progress.completedUnitCount, error)
@@ -80,20 +88,21 @@ final class Downloads {
 }
 
 struct DownloadsView: View {
-    let downloads: Downloads
+    let downloads: Downloads, place: BrowserPlace
 
     var body: some View {
+        let items = downloads.shown(place.shut)
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("Downloads").font(.ui(TextSize.row, weight: .medium))
                 Spacer()
                 Button("Clear") { downloads.clear() }.buttonStyle(.link)
-                    .disabled(!downloads.items.contains { $0.state != .coming })
+                    .disabled(!items.contains { $0.state != .coming })
             }
             .padding(Metrics.inset)
             Divider()
             ScrollView {
-                VStack(spacing: 0) { ForEach(downloads.items) { DownloadRow(downloads: downloads, item: $0) } }
+                VStack(spacing: 0) { ForEach(items) { DownloadRow(downloads: downloads, item: $0) } }
                     .padding(Metrics.rowPlateInset)
             }
             .frame(maxHeight: Metrics.popoverWidth)
@@ -143,7 +152,7 @@ private struct DownloadRow: View {
 
 extension PlaceSidebar {
     func showDownloads(from button: NSView) {
-        Popover.make(Popover.host(DownloadsView(downloads: .of(place.app))))
+        Popover.make(Popover.host(DownloadsView(downloads: .of(place.app), place: place)))
             .show(relativeTo: .zero, of: button, preferredEdge: .minY)
     }
 }

@@ -21,8 +21,14 @@ struct PasswordsTab: View {
     let own: UUID?
     var body: some View {
         let store = own ?? PasswordBook.store(of: workspace, app)
-        PasswordsPage(app: app, store: store).id(store)   // another profile's browser starts afresh
-            .keptFromAgents()
+        if let own, BrowserPlace.isShut(own.uuidString, app) {
+            EmptyState(String(localized: "This Space Is Locked"), symbol: "lock") {
+                Text("Open it in the browser to see its passwords.")
+            }
+        } else {
+            PasswordsPage(app: app, store: store).id(store)   // another profile's browser starts afresh
+                .keptFromAgents()
+        }
     }
 }
 

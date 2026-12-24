@@ -75,7 +75,8 @@ final class PlaceSidebar: NSView {
                 let shut = place?.isShut(space.id) == true
                 return [
                     space.id, shut ? String(localized: "\(space.name), locked") : space.name,
-                    shut ? "lock" : space.icon, space.id == place?.all.current ? "1" : ""
+                    shut ? "lock" : space.icon, space.id == place?.all.current ? "1" : "",
+                    "\(space.locks == true) \(space.ownLogins == true)"   // ticked in its menu, which is made anew
                 ]
             } ?? []
         } changed: { [weak self] in
@@ -96,8 +97,8 @@ final class PlaceSidebar: NSView {
         }
         followExtensions()
         registerForDraggedTypes([.URL])
-        track(owner: self) {
-            Downloads.of(app).glance
+        track(owner: self) { [weak place] in
+            Downloads.of(app).glance(place?.shut ?? [])
         } changed: { [weak self] in
             self?.spaces.show(downloads: $0)
         }

@@ -24,27 +24,40 @@ struct MacTabs: Codable, Equatable, Identifiable {
         var list = try JSONDecoder().decode(MacTabs.self, from: data)
         guard list.id == file, UUID(uuidString: file) != nil else { return nil }
         list.name = String(list.name.prefix(80))
-        list.spaces = list.spaces.filter { UUID(uuidString: $0.id) != nil }.map(Self.bare)
+        list.spaces = list.spaces.filter { UUID(uuidString: $0.id) != nil }.prefix(30).map(Self.bare)
         self = list
     }
 
     private static func bare(_ space: PlaceSpaces.Space) -> PlaceSpaces.Space {
-        var space = space, tabs = space.tabs
-        tabs.groups.removeAll { UUID(uuidString: $0.id) == nil || $0.live != nil && $0.live?.feed == nil }
-        let groups = Set(tabs.groups.map(\.id))
-        tabs.pages.removeAll { page in
-            UUID(uuidString: page.id) == nil || !isWeb(page.address) || page.pinnedAt.map(isWeb) == false
-                || page.group.map(groups.contains) == false
+        var made = PlaceSpaces.Space(id: space.id, name: String(space.name.prefix(80)), icon: space.icon)
+        made.ownLogins = space.ownLogins
+        // Each is made anew with what may go along, so what a tab gets later stays here until it's added.
+        for group in space.tabs.groups.prefix(most) where UUID(uuidString: group.id) != nil {
+            var copy = PlaceTabs.Group(id: group.id, name: String(group.name.prefix(80)), folded: group.folded)
+            copy.tint = group.tint
+            if let live = group.live {
+                guard let feed = live.feed, isWeb(feed.url) else { continue }
+                let count = feed.most.flatMap { Feed.Source.choices.contains($0) ? $0 : nil }
+                copy.live = .init(feed: .init(url: feed.url, most: count))
+            }
+            made.tabs.groups.append(copy)
         }
-        for index in tabs.pages.indices {
-            tabs.pages[index].title = String(tabs.pages[index].title.prefix(200))
-            (tabs.pages[index].beside, tabs.pages[index].opener, tabs.pages[index].seen) = (nil, nil, nil)
+        for page in space.tabs.pages.prefix(most) where UUID(uuidString: page.id) != nil && isWeb(page.address) {
+            let feed = made.tabs.group(page.group)?.live?.feed?.url
+            guard page.group == nil || made.tabs.group(page.group) != nil, page.pinnedAt.map(isWeb) != false,
+                page.project == feed
+            else { continue }
+            made.tabs.pages.append(
+                .init(
+                    id: page.id, address: page.address, title: String(page.title.prefix(200)),
+                    name: page.name.map { String($0.prefix(200)) }, tile: page.tile, group: page.group,
+                    pinnedAt: page.pinnedAt, project: feed))
         }
-        (tabs.closed, tabs.closedFolders, tabs.splits) = ([], nil, nil)
-        if tabs[tabs.front] == nil { tabs.front = nil }
-        (space.tabs, space.isPrivate, space.locks) = (tabs, nil, nil)
-        return space
+        made.tabs.order = space.tabs.order?.filter { made.tabs[$0] != nil || made.tabs.group($0) != nil }
+        return made
     }
+    /// As many as Kelp takes of another browser's bookmarks.
+    private static let most = BrowserImport.most
     /// An address with a password in it stays on its Mac.
     private static func isWeb(_ address: String) -> Bool {
         guard address.count < 8000, let url = URLComponents(string: address) else { return false }
@@ -55,10 +68,10 @@ struct MacTabs: Codable, Equatable, Identifiable {
 extension PlaceSpaces.Space {
     /// The space with ids of its own, to stand beside the one it's a copy of.
     func copied() throws -> Self {
-        var text = String(decoding: try JSONEncoder().encode(self), as: UTF8.self)
-        for id in [id] + tabs.pages.map(\.id) + tabs.groups.map(\.id) {
-            text = text.replacingOccurrences(of: id, with: UUID().uuidString)
-        }
+        let ids = [id] + tabs.pages.map(\.id) + tabs.groups.map(\.id)
+        let new = Dictionary(ids.map { ($0, UUID().uuidString) }) { first, _ in first }
+        let text = String(decoding: try JSONEncoder().encode(self), as: UTF8.self)
+            .replacing(/"([0-9A-Fa-f-]{36})"/) { "\"\(new[String($0.1)] ?? String($0.1))\"" }
         return try JSONDecoder().decode(Self.self, from: Data(text.utf8))
     }
 }
@@ -71,23 +84,27 @@ final class OtherMacs {
     private struct Kept: Codable { var id: String, folder: String?, mac: String? }
     /// Which Mac this is. One set up from another's copy has its state, and needs an id of its own.
     nonisolated static var hardware: String {
-        var id = UUID().uuid, wait = timespec(tv_sec: 1, tv_nsec: 0)
+        var id = UUID_NULL, wait = timespec(tv_sec: 1, tv_nsec: 0)
         _ = withUnsafeMutableBytes(of: &id) { $0.baseAddress.map { gethostuuid($0, &wait) } }
         return UUID(uuid: id).uuidString
     }
-    /// A Mac not heard of for so long isn't shown, and a file larger than any list is left alone.
-    nonisolated static let longest: TimeInterval = 60 * 24 * 3600, largest = 5_000_000
+    /// A Mac not heard of for so long isn't shown, nor more than a few, and a file larger than any list is left alone.
+    nonisolated static let longest: TimeInterval = 60 * 24 * 3600, largest = 5_000_000, mostMacs = 5
 
     @ObservationIgnored private let app: AppModel
-    @ObservationIgnored private var id = UUID().uuidString
+    @ObservationIgnored private(set) var id = UUID().uuidString
     private(set) var folder: URL?
     /// Those that have a list there, the one used last first.
     private(set) var macs: [MacTabs] = []
     /// Why the folder can't be written or read.
     private(set) var problem: String?
     @ObservationIgnored let soon = Debounce()
+    @ObservationIgnored private var waits = false
+    @ObservationIgnored private var writing: Task<Void, Never>?
+    /// What this Mac's file has.
+    @ObservationIgnored private var written: [PlaceSpaces.Space]?
 
-    private init(_ app: AppModel) {
+    init(_ app: AppModel) {
         self.app = app
         track(owner: self) {
             app.uiState.loaded
@@ -102,45 +119,64 @@ final class OtherMacs {
         }
     }
 
-    private func start() {
+    func start() {
         guard folder == nil else { return }   // chosen before the state came
         let kept = app.uiState[Self.key].flatMap { value in
             Logger.kelp("browser").attempt("reading where the Macs' tabs are") { try value.decode(Kept.self) }
         }
-        if let kept, kept.mac == Self.hardware { id = kept.id }
         folder = kept?.folder.map { URL(fileURLWithPath: $0, isDirectory: true) }
+        if let kept, kept.mac == Self.hardware { id = kept.id } else if folder != nil { keep() }
         changed()
         Task { await read() }
     }
 
+    private func keep() {
+        app.uiState[Self.key] = Logger.kelp("browser").attempt("keeping where the Macs' tabs are") {
+            try JSONValue.from(Kept(id: id, folder: folder?.path, mac: Self.hardware))
+        }
+    }
+
     /// Keeps this Mac's list in a folder from now on, or with none takes it away.
     func use(_ url: URL?) async {
+        (waits, written) = (false, nil)
         soon.cancel()
+        await writing?.value
         if let old = folder, !(await take(from: old)) {
             Banner.show(
                 String(localized: "Couldn’t remove the list of this Mac’s tabs from “\(old.lastPathComponent)”."),
                 style: .error)
         }
         (folder, macs, problem) = (url, [], nil)
-        app.uiState[Self.key] = Logger.kelp("browser").attempt("keeping where the Macs' tabs are") {
-            try JSONValue.from(Kept(id: id, folder: url?.path, mac: Self.hardware))
-        }
+        keep()
         await write()
         await read()
     }
 
-    /// The tabs changed: they are written once they've been still for a while.
+    /// The tabs changed: they are written in a while, with what else changes until then.
     func changed() {
-        if folder != nil { soon.after(5) { [weak self] in Task { await self?.write() } } }
+        guard folder != nil, !waits else { return }
+        waits = true
+        soon.after(15) { [weak self] in Task { await self?.write() } }
     }
 
     nonisolated private static func lists(in folder: URL) -> URL { folder.appending(path: "Kelp Tabs") }
 
+    /// One at a time, each with the tabs as they are when its turn comes: an older list never lands over a newer one.
     func write() async {
+        waits = false
+        let task = Task { [before = writing] in
+            await before?.value
+            await writeNow()
+        }
+        writing = task
+        await task.value
+    }
+    private func writeNow() async {
         guard let folder, let all = BrowserPlace.kept(app) else { return }
         let name = SCDynamicStoreCopyComputerName(nil, nil) as String? ?? "Mac"
         let list = MacTabs(id: id, name: name, of: all), id = id
-        await run(folder) {
+        guard list.spaces != written else { return }
+        let done: Void? = await run(folder) {
             let lists = Self.lists(in: folder)
             if !FileManager.default.fileExists(atPath: lists.path) {
                 // Not the folder itself: a disk that isn't there stays that way.
@@ -148,6 +184,7 @@ final class OtherMacs {
             }
             try JSONEncoder().encode(list).write(to: lists.appending(path: id + ".json"), options: .atomic)
         }
+        written = done == nil ? nil : list.spaces
         if folder != self.folder { await take(from: folder) }   // turned off as it was written
     }
 
@@ -170,7 +207,8 @@ final class OtherMacs {
             }
         }
         guard let found, folder == self.folder else { return }
-        macs = found.filter { -$0.at.timeIntervalSinceNow < Self.longest }.sorted { $0.at > $1.at }
+        macs = Array(
+            found.filter { -$0.at.timeIntervalSinceNow < Self.longest }.sorted { $0.at > $1.at }.prefix(Self.mostMacs))
     }
 
     /// Takes this Mac's list out of a folder. The others' stay.
@@ -205,7 +243,7 @@ final class OtherMacs {
 
     /// Each Mac with its tabs, and its spaces to copy.
     func add(to menu: NSMenu, _ place: BrowserPlace) {
-        for mac in macs.prefix(5) {
+        for mac in macs {
             let there = NSMenu()
             there.autoenablesItems = false
             let ago = mac.at.formatted(.relative(presentation: .named))

@@ -597,20 +597,20 @@ func aPagesNameLeavesOutItsSites(title: String, site: String?, name: String?) {
 
 @MainActor @Test func aDownloadIsFollowedToItsEnd() async throws {
     let downloads = Downloads(), one = NSObject(), two = NSObject(), progress = Progress(totalUnitCount: 100)
-    #expect(downloads.glance == .none)
+    #expect(downloads.glance() == .none)
     var stopped = false
     downloads.began(ObjectIdentifier(one), progress, to: URL(fileURLWithPath: "/x/a.zip")) { stopped = true }
     downloads.began(ObjectIdentifier(two), Progress(), to: URL(fileURLWithPath: "/x/b.zip")) {}
-    #expect(downloads.items.map(\.file.lastPathComponent) == ["b.zip", "a.zip"] && downloads.glance == .coming)
+    #expect(downloads.items.map(\.file.lastPathComponent) == ["b.zip", "a.zip"] && downloads.glance() == .coming)
     progress.completedUnitCount = 40
     #expect(try await waitFor { downloads.items[1].part == 0.4 })
     downloads.ended(ObjectIdentifier(two), size: 9)
     downloads.stop(downloads.items[1])
     #expect(stopped && downloads.items[1].state == .failed("Stopped") && downloads.items[0].state == .done)
     downloads.ended(ObjectIdentifier(one), size: 0, "cancelled")   // what WebKit says after a stop changes nothing
-    #expect(downloads.items[1].state == .failed("Stopped") && downloads.glance == .done)
+    #expect(downloads.items[1].state == .failed("Stopped") && downloads.glance() == .done)
     downloads.clear()
-    #expect(downloads.glance == .none)
+    #expect(downloads.glance() == .none)
 }
 
 @Test(arguments: SearchEngine.allCases)

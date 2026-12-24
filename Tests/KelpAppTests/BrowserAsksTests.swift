@@ -191,6 +191,18 @@ extension OneAtATime {
             try await go("mail")
             #expect(!notifier.opens.keys.contains { $0.hasSuffix("m2") })
 
+            // Its space shut, it tells nothing, and what it told goes.
+            let home = rig.place.all.current
+            rig.place.all.add("Open")
+            _ = try await tab.web.evaluateJavaScript("new Notification('Cy', { tag: 'm3' }); 0")
+            #expect(try await waitFor { notifier.opens.keys.contains { $0.hasSuffix("m3") } })
+            rig.place.setLock(of: home, to: true)
+            #expect(!notifier.opens.keys.contains { $0.hasSuffix("m3") })
+            _ = try await tab.web.evaluateJavaScript(
+                "said = ''; new Notification('Di', { tag: 'm4' }).onclose = () => { said = 'closed' }; 0")
+            #expect(try await waitFor { try await rig.read("said") == "closed" })
+            #expect(!notifier.opens.keys.contains { $0.hasSuffix("m4") })
+
             let menu = NSMenu()
             tab.addNews(to: menu)
             menu.performActionForItem(at: 0)

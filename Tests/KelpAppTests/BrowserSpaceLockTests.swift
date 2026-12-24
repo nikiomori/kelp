@@ -38,6 +38,16 @@ import WebKit
     #expect(all.space(work) == nil)
 }
 
+/// A second without sound, as a WAV file.
+private let silence: String = {
+    func bytes(_ number: UInt32, _ count: Int) -> [UInt8] { (0..<count).map { UInt8(number >> (8 * $0) & 255) } }
+    let head: [[UInt8]] = [
+        Array("RIFF".utf8), bytes(36 + 8000, 4), Array("WAVEfmt ".utf8), bytes(16, 4), bytes(1, 2), bytes(1, 2),
+        bytes(8000, 4), bytes(8000, 4), bytes(1, 2), bytes(8, 2), Array("data".utf8), bytes(8000, 4)
+    ]
+    return Data(head.flatMap { $0 } + [UInt8](repeating: 128, count: 8000)).base64EncodedString()
+}()
+
 extension OneAtATime {
     @MainActor @Suite(.serialized) struct BrowserSpaceLock {
         /// Home shows and Work locks, each with a page. `yes` is what the Mac's owner answers.
@@ -127,6 +137,68 @@ extension OneAtATime {
             #expect(place.isShut(rig.work) && place.all.current == rig.home)
         }
 
+        /// Shut, its pages stay loaded, but no agent has one, nothing of theirs is on screen over another space, and
+        /// none plays or tells anything.
+        @Test(.timeLimit(minutes: 1)) func itsPagesAreOutOfReach() async throws {
+            let rig = try Rig(), place = rig.place, app = rig.ask.app
+            defer { rig.end() }
+            rig.yes = true
+            place.unlock(rig.work)
+            #expect(try await waitFor { place.all.current == rig.work })
+            let page = try #require(place.live[rig.page]), url = try #require(URL(string: "https://bank.example/"))
+            page.web.loadHTMLString(
+                "<title>Radio</title><audio loop src='data:audio/wav;base64,\(silence)'></audio>", baseURL: url)
+            #expect(try await waitFor(40) { page.page.title == "Radio" && !page.web.isLoading })
+            func plays() async throws -> Bool {
+                try await page.web.callAsyncJavaScript(
+                    """
+                    const radio = document.querySelector('audio');
+                    radio.play().catch(() => {});
+                    const before = radio.currentTime;
+                    await new Promise(done => setTimeout(done, 300));
+                    return radio.currentTime != before;
+                    """, contentWorld: .page) as? Bool == true
+            }
+            #expect(try await waitFor { try await plays() })
+            page.giving.grant = PageGrant(session: "c1", address: url, sites: ["bank.example"])
+            let downloads = Downloads.of(app)
+            downloads.began(ObjectIdentifier(rig), Progress(), to: URL(fileURLWithPath: "/tmp/statement.pdf")) {}
+            downloads.place(downloads.items[0], in: rig.work)
+            #expect(downloads.shown(place.shut).count == 1)
+            #expect(!BrowserPlace.isShut(rig.work, app))
+
+            place.all.current = rig.home
+            place.showCommand()
+            #expect(place.command != nil)
+            place.shut([rig.work])
+            #expect(place.command == nil && page.giving.grant == nil && place.live[rig.page] === page)
+            #expect(downloads.shown(place.shut).isEmpty && downloads.glance(place.shut) == .none)
+            #expect(place.isShut(page) && BrowserPlace.isShut(rig.work, app))   // its Passwords tab asks this
+            #expect(try await waitFor { try await !plays() })
+            #expect(try await !plays())   // nor when its script asks again
+
+            place.unlock(rig.work)
+            #expect(try await waitFor { place.all.current == rig.work })
+            #expect(try await waitFor { try await plays() })
+        }
+
+        /// The menus say how it is: the one of a space whose lock was taken off, and of the last one always open.
+        @Test(.timeLimit(minutes: 1)) func theMenusFollowTheLock() async throws {
+            let rig = try Rig(), place = rig.place
+            defer { rig.end() }
+            func item(_ title: String, _ space: Int) -> NSMenuItem? {
+                place.side.spaces.buttons[space].menu?.items.first { $0.title == title }
+            }
+            #expect(try await waitFor { item("Delete Space…", 0)?.isEnabled == false })
+            rig.yes = true
+            place.unlock(rig.work)
+            #expect(try await waitFor { item("Lock This Space", 1)?.state == .on })
+            place.changeLock(of: rig.work)
+            #expect(try await waitFor { item("Lock This Space", 1)?.state == .off })
+            #expect(item("Lock Now", 1) == nil && item("Lock This Space", 0)?.isEnabled == true)
+            #expect(item("Delete Space…", 0)?.isEnabled == true)
+        }
+
         /// Kelp starts with it shut, though it showed last, and asks nothing before the user goes there.
         @Test(.timeLimit(minutes: 1)) func kelpStartsWithItShut() async throws {
             let rig = try Rig(), place = rig.place
@@ -137,6 +209,11 @@ extension OneAtATime {
             let next = BrowserPlace(rig.ask.app)
             next.restore()
             #expect(next.all.current == rig.home && next.isShut(rig.work) && rig.asked.count == 1)
+
+            // A tab opened before the kept ones were read is with those the user sees.
+            let early = BrowserPlace(rig.ask.app), tab = early.tabs.open("https://early.example/")
+            early.restore()
+            #expect(early.all.space(of: tab) == 0)
         }
 
         /// Visits there aren't written down, looked at over a page or not; those elsewhere are.
