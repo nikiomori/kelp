@@ -191,7 +191,7 @@ extension StripCard {
             name.font = .ui(TextSize.caption)
             name.lineBreakMode = .byTruncatingTail
             name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            let waited = NSTextField(labelWithString: shortAgo(s.statusAt ?? s.createdAt))
+            let waited = NSTextField(labelWithString: shortAgo(s.since))
             waited.font = .uiDigits(TextSize.caption)
             waited.textColor = .secondaryLabelColor
             let row = NSStackView(views: [mark, name, NSView(), waited])

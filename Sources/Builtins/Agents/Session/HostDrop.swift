@@ -33,6 +33,23 @@ enum HostDrop {
         return TerminalPaste.paths(paths.map { there[$0] ?? remotes.containing($0)?.remotePath ?? $0 })
     }
 
+    /// Text too long for a chat's field, in a file of its own that goes with the message. nil for any other paste, and
+    /// when it can't be written: it goes in as text then.
+    static func savedText(_ pb: NSPasteboard) -> String? {
+        guard pb.fileURLs.isEmpty, let text = pb.string(forType: .string), text.utf8.count > 32 << 10 else {
+            return nil
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "pasted-\(UUID().uuidString.prefix(8)).txt")
+        do {
+            try Data(text.utf8).write(to: url)
+            return url.path
+        } catch {
+            log.error("a long paste not saved: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }
+
     /// The pasteboard's image as a PNG in this Mac's temporary folder, named as it will be on the host. It stays there,
     /// as an image pasted into a terminal on this Mac does.
     static func savedImage(_ pb: NSPasteboard) -> String? {

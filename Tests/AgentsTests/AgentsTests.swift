@@ -110,6 +110,10 @@ func hooklessCodex() throws -> AgentManifest {
     #expect(
         v["hooks"]?["PermissionRequest"]?.array?.first?["hooks"]?.array?.first?["command"]?.string
             == "kelp hook waiting")
+    // The terminal doesn't wait for the words it shows to reach Kelp; it does for a permission's answer.
+    let words = v["hooks"]?["MessageDisplay"]?.array?.first?["hooks"]?.array?.first
+    #expect(words?["command"]?.string == "kelp hook saying" && words?["async"]?.bool == true)
+    #expect(v["hooks"]?["PermissionRequest"]?.array?.first?["hooks"]?.array?.first?["async"] == nil)
 }
 
 /// Qwen Code's system settings (an admin's policy) stay in force with Kelp's file in their place, their hooks too.

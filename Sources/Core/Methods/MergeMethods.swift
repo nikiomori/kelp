@@ -18,6 +18,19 @@ public struct GitHubPRMerge: RPCMethod {
     }
 }
 
+/// Runs a pull request's failed checks again (GitHub Actions), those that failed only. `pr` defaults to the workspace's
+/// linked PR. Agents Overview's agent may ask for this too, on its row (`OverviewAsk.rerun`).
+public struct GitHubPRRerun: RPCMethod {
+    public static let name = "github.pr-rerun"
+    public typealias Result = Done
+    public static var timeout: TimeInterval? { GitHubPRMerge.timeout }
+    public var worktreeId: String, pr: Int?
+    public init(worktreeId: String, pr: Int? = nil) {
+        self.worktreeId = worktreeId
+        self.pr = pr
+    }
+}
+
 /// What Agents Overview's row asks before it merges a pull request for the user (`GitHubPRMerge`). It starts with
 /// "Allow", so Kelp offers its two answers wherever it shows (`Session.asksPermission`); the cards and the phone word
 /// it as a merge.
@@ -34,9 +47,14 @@ public struct MergeAsk: Equatable, Sendable {
 
     public static func question(_ view: GitHub.PRView, project: String, method: String) -> String {
         let pr = view.pr, all = pr.checks.passed + pr.checks.failed + pr.checks.pending
-        let title = pr.title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        let checks = all == 0 ? "no checks" : "\(pr.checks.passed) of \(all) checks passed"
-        return "\(start)\(project) #\(pr.number) \(title) → \(view.baseRefName) (\(method), \(checks))?"
+        return question(
+            project: project, what: "#\(pr.number) \(OverviewAsk.line(pr.title)) → \(view.baseRefName)",
+            method: method, passed: pr.checks.passed, checks: all)
+    }
+
+    static func question(project: String, what: String, method: String, passed: Int, checks: Int) -> String {
+        let said = checks == 0 ? "no checks" : "\(passed) of \(checks) checks passed"
+        return "\(start)\(project) \(what) (\(method), \(said))?"
     }
 
     /// What the answer names (`SessionChoose.run`), so it answers this question alone.

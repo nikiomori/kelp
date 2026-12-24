@@ -60,7 +60,7 @@ extension SessionSubagentSteps: Handled {
             let written = Artifacts.fileStat(file.path)?.mtime
         else { return nil }
         let touched = Date(timeIntervalSince1970: TimeInterval(written.tv_sec) + TimeInterval(written.tv_nsec) / 1e9)
-        return Last(step: step, touched: touched)
+        return Last(step: step, touched: touched, task: SubagentTranscript.task(file))
     }
 }
 

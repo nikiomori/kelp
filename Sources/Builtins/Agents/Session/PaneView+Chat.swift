@@ -68,7 +68,7 @@ extension PaneView {
             chat = nil
         }
         ghostty?.isHidden = on
-        mergeCard?.isHidden = on   // the chat asks it itself
+        overviewCard?.isHidden = on   // the chat asks it itself
         onChatShown?(on)
     }
 

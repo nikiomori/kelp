@@ -72,12 +72,12 @@ struct AskRow: View {
     private var kind: StripCardKind { StripCardKind.of(session) }
 
     var body: some View {
-        let merge = MergeAsk(session.summary)
+        let ask = OverviewAsk(session.summary)
         NowRow(session: session, app: app) {
             NowTitle(
                 name: session.role == .overview ? String(localized: "Agents Overview") : session.displayTitle,
                 weight: .semibold, ink: session.shownStatus == .error ? .textRed : .textOrange,
-                place: merge?.project ?? project
+                place: ask?.project ?? project
             ) {
                 Text(shortAgo(session.since)).fixedSize()
             }
@@ -85,7 +85,7 @@ struct AskRow: View {
                 kind == .permission
                 ? StripModel.permission(session.summary)
                 : (session.summary.isEmpty ? session.statusWords : session.summary, nil)
-            let detail = merge?.what ?? asked   // a merge names its project beside the title
+            let detail = ask?.what ?? asked   // its project is beside the title
             Text(verbatim: says).font(.ui(TextSize.body)).fixedSize(horizontal: false, vertical: true)
             if let detail {
                 Text(verbatim: detail).font(.uiMono(TextSize.row)).fixedSize(horizontal: false, vertical: true)
@@ -134,6 +134,107 @@ struct AskRow: View {
     }
 }
 
+/// A chat that a plan limit stopped, with the ways to go on that its own strip offers (`LimitStrip`). The chat it is
+/// handed to starts without taking the page's place.
+/// Limit: a paused chat can't be told to go on later, because its agent isn't running to be told.
+struct LimitRow: View {
+    let session: Session, app: AppModel, project: String?
+    /// Whether an answer has been given and the row hasn't moved yet.
+    let sent: Bool
+    let act: (@escaping @MainActor () async -> Bool) -> Void
+
+    var body: some View {
+        let name = app.catalog.name(session.agent)
+        NowRow(session: session, app: app) {
+            NowTitle(name: session.displayTitle, weight: .semibold, ink: .textOrange, place: project) {
+                Text(shortAgo(session.since)).fixedSize()
+            }
+            Text(verbatim: LimitStop.sentence(name, session)).font(.ui(TextSize.body))
+                .fixedSize(horizontal: false, vertical: true)
+            answers.hidden().accessibilityHidden(true)   // the room of those over the row
+        }
+        .overlay(alignment: .bottomTrailing) {   // over the row, as `AskRow`'s are
+            answers.padding(.horizontal, Metrics.inset).padding(.bottom, Metrics.gapWide).disabled(sent)
+        }
+    }
+
+    private var answers: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Metrics.gapWide) { buttons }
+            VStack(alignment: .trailing, spacing: Metrics.gap) { buttons }
+        }
+        .padding(.top, Metrics.gap)
+    }
+
+    @ViewBuilder private var buttons: some View {
+        let session = session, app = app, passed = session.limitHit?.resetAt.map { $0 <= Date() } ?? false
+        if let later = LimitStop.laterTitle(session), passed || session.status != .paused {
+            Button(later) { act { await LimitStop.continueLater(session, app) } }.fixedSize()
+        }
+        if let taker = LimitStop.pick(LimitStop.takers(for: session, app)) {
+            Button(LimitStop.handOffTitle(taker)) {
+                act {
+                    let method = SessionHandoff(
+                        id: session.id, agent: taker.id, full: false, prompt: SessionHandoff.goOn, draft: false)
+                    guard let next = await app.call(method) else { return false }
+                    app.upsert(next)
+                    return true
+                }
+            }
+            .buttonStyle(.borderedProminent).fixedSize()
+        }
+    }
+}
+
+/// A chat whose followed pull request waits for the user (`PRFollow`): green, it asks once whether to merge it. Not Now
+/// and Stop Following end the following, and the pull request stays open.
+struct FollowRow: View {
+    let session: Session, follow: PRFollow, app: AppModel, project: String?
+    /// Whether an answer has been given and the row hasn't moved yet.
+    let sent: Bool
+    let act: (@escaping @MainActor () async -> Bool) -> Void
+
+    var body: some View {
+        NowRow(session: session, app: app) {
+            NowTitle(name: session.displayTitle, weight: .semibold, ink: .textOrange, place: project) {
+                Text(shortAgo(follow.since)).fixedSize()
+            }
+            Text(verbatim: session.followWords ?? "").font(.ui(TextSize.body))
+                .fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: "#\(follow.number) \(follow.title) → \(follow.base)").font(.uiMono(TextSize.row))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, Metrics.gapWide).padding(.vertical, Metrics.gap)
+                .frame(maxWidth: .infinity, alignment: .leading).groupCard()
+                .padding(.top, Metrics.gapTight)
+            answers.hidden().accessibilityHidden(true)   // the room of those over the row
+        }
+        .overlay(alignment: .bottomTrailing) {   // over the row, as `AskRow`'s are
+            answers.padding(.horizontal, Metrics.inset).padding(.bottom, Metrics.gapWide).disabled(sent)
+        }
+    }
+
+    private var answers: some View {
+        HStack(spacing: Metrics.gapWide) {
+            let id = session.id, app = app
+            Button(follow.state == .ready ? String(localized: "Not Now") : String(localized: "Stop Following")) {
+                act { await app.call(SessionFollow(id: id, on: false)) != nil }
+            }
+            if follow.state == .ready, let workspace = session.worktreeId {
+                let merge = GitHubPRMerge(worktreeId: workspace, pr: follow.number, method: "squash", head: follow.head)
+                Button(String(localized: "Merge")) {
+                    act {
+                        guard await app.call(merge) != nil else { return false }
+                        return await app.call(SessionFollow(id: id, on: false)) != nil
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+        .fixedSize()
+        .padding(.top, Metrics.gap)
+    }
+}
+
 /// A chat that finished today: bold until it is looked at, what it changed or its pull request, and its last words.
 struct FinishedRow: View {
     let card: OverviewCard, app: AppModel
@@ -167,11 +268,39 @@ struct FinishedRow: View {
                 Text(verbatim: says).font(.ui(TextSize.row)).foregroundStyle(.secondary).lineLimit(2)
                     .multilineTextAlignment(.leading)
             }
+            if follows { follow.hidden().accessibilityHidden(true) }   // the room of the one over the row
+        }
+        .overlay(alignment: .bottomTrailing) {   // over the row, as `AskRow`'s are
+            if follows { follow.padding(.horizontal, Metrics.inset).padding(.bottom, Metrics.gapWide) }
         }
     }
 
-    private var says: String {
-        s.limitHit.map { String(localized: "Limit · \($0.resets ?? "")") } ?? s.summary
+    private var follow: some View {
+        Button(String(localized: "Follow to Merge")) {
+            Task { await app.call(SessionFollow(id: s.id)) }
+        }
+        .fixedSize().padding(.top, Metrics.gap)
+        .help(String(localized: "Kelp gives this chat each failed check, and asks you once it can be merged."))
+    }
+
+    /// Whether the row offers to see its pull request through: open on GitHub, no draft, and no other chat's already.
+    private var follows: Bool { Self.follows(card, app.sessions) }
+    static func follows(_ card: OverviewCard, _ chats: [Session]) -> Bool {
+        guard let pr = card.pr, pr.state == "OPEN", !pr.isDraft, pr.url.contains("/pull/"), card.session.isAgent
+        else { return false }
+        return !chats.contains { $0.follow?.url == pr.url && $0.status != .exited }
+    }
+
+    private var says: String { Self.says(card) }
+    /// The chat's last words, and how many checks of its pull request failed.
+    static func says(_ card: OverviewCard) -> String {
+        let s = card.session
+        if let hit = s.limitHit { return String(localized: "Limit · \(hit.resets ?? "")") }
+        guard let pr = card.pr, pr.state == "OPEN", pr.checks.failed > 0 else { return s.summary }
+        let all = pr.checks.passed + pr.checks.failed + pr.checks.pending
+        let failed = String(localized: "\(pr.checks.failed) of \(all) checks failed.")
+        guard let last = s.summary.last else { return failed }
+        return s.summary + (last.isPunctuation ? " " : ". ") + failed
     }
 
     /// "webshop · emails": a branch that is the project's main one says nothing.
@@ -181,24 +310,43 @@ struct FinishedRow: View {
 }
 
 /// A chat at work, in one quiet line: the step of its plan, or what it runs now, and what it has cost so far when the
-/// API is paid for it.
+/// API is paid for it. One set to go on at its limit's reset says when, one whose pull request kelpd sees
+/// through says how that goes, and a right-click ends either.
 struct WorkingRow: View {
     let card: OverviewCard, app: AppModel
     var dollars = 0.0
     private var s: Session { card.session }
+    private var continues: String? {
+        LimitStop.continues(s).map { String(localized: "Continues at \(LimitStop.clock($0))") }
+    }
 
     var body: some View {
         NowRow(session: s, app: app) {
-            NowTitle(name: s.displayTitle, ink: .secondary, place: card.project) {
+            NowTitle(
+                name: s.displayTitle, ink: .secondary,
+                place: s.follow == nil ? card.project : FinishedRow.place(card.project, card.branch)
+            ) {
                 HStack(spacing: Metrics.gapWide) {
                     HStack(spacing: Metrics.gapTight) {
-                        let does = s.planWords ?? s.running ?? s.stepWords ?? ""
+                        let does = continues ?? s.followLine ?? s.planWords ?? s.running ?? s.stepWords ?? ""
                         Text(verbatim: does)
                         if dollars > 0 {
                             Text(verbatim: (does.isEmpty ? "" : "· ") + OverviewSpent.money(dollars)).fixedSize()
                         }
                     }
                     Text(shortAgo(s.since)).fixedSize()
+                }
+            }
+        }
+        .contextMenu {
+            if s.followed {
+                Button(String(localized: "Stop Following")) {
+                    Task { await app.call(SessionFollow(id: s.id, on: false)) }
+                }
+            }
+            if s.continueAt != nil {
+                Button(String(localized: "Cancel")) {
+                    Task { await app.call(SessionContinueAt(id: s.id, at: nil)) }
                 }
             }
         }

@@ -8,10 +8,16 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
     private static let mostLines: CGFloat = 6
     private let text = Text(usingTextLayoutManager: false)   // TextKit 1: on macOS 26 a default one leaves `usedRect` empty
     private let scroll = NSScrollView()
-    private let hint = NSTextField(labelWithString: "")
+    private let hint = NSTextField(labelWithString: ""), after = NSTextField(labelWithString: "")
+    private lazy var afterStart = after.leadingAnchor.constraint(equalTo: leadingAnchor)
     private lazy var height = scroll.heightAnchor.constraint(equalToConstant: Self.firstHeight)
     private static let firstHeight: CGFloat = 20   // before the text is first measured
     package var onReturn: ((String) -> Void)?
+    /// ⌘↩, when it means something of its own.
+    package var onReturnNow: (() -> Void)? {
+        get { text.onReturnNow }
+        set { text.onReturnNow = newValue }
+    }
     /// What's typed, as it changes.
     package var onChange: ((String) -> Void)?
     /// Called when the field comes on screen: only then can it take the keyboard.
@@ -36,6 +42,15 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
     package var caret: Int { NSMaxRange(text.selectedRange()) }
     /// Puts `words` in the place of `range`, as if typed there, so ⌘Z takes them back.
     package func replace(_ range: NSRange, with words: String) { text.insertText(words, replacementRange: range) }
+    /// Grey words after the one line typed: what can follow it.
+    package var tail: String {
+        get { after.stringValue }
+        set {
+            after.stringValue = newValue
+            guard !newValue.isEmpty, let font = text.font else { return }
+            afterStart.constant = (text.string as NSString).size(withAttributes: [.font: font]).width
+        }
+    }
     /// The words shown while the field is empty.
     package var placeholder: String {
         get { hint.stringValue }
@@ -68,16 +83,23 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         hint.stringValue = placeholder
-        hint.font = font
-        hint.textColor = .secondaryLabelColor   // the page's grey ink, as its names
-        hint.lineBreakMode = .byTruncatingTail
+        for label in [hint, after] {
+            label.font = font
+            label.textColor = .secondaryLabelColor   // the page's grey ink, as its names
+            label.lineBreakMode = .byTruncatingTail
+            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        }
         pin(scroll)
-        hint.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(hint)
+        for label in [hint, after] {
+            label.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(label)
+        }
         NSLayoutConstraint.activate([
             height, hint.leadingAnchor.constraint(equalTo: leadingAnchor),
             hint.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
-            hint.topAnchor.constraint(equalTo: topAnchor)
+            hint.topAnchor.constraint(equalTo: topAnchor), afterStart,
+            after.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
+            after.topAnchor.constraint(equalTo: topAnchor)
         ])
     }
     required init?(coder: NSCoder) { fatalError("not from a nib") }
@@ -130,6 +152,15 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         var shiftHeld = false
         var onFocus: ((Bool) -> Void)?
         var onPaste: ((NSPasteboard) -> Bool)?
+        var onReturnNow: (() -> Void)?
+        override func performKeyEquivalent(with event: NSEvent) -> Bool {
+            let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            guard event.type == .keyDown, mods == .command, [36, 76].contains(event.keyCode), let onReturnNow,
+                window?.firstResponder === self
+            else { return super.performKeyEquivalent(with: event) }
+            onReturnNow()
+            return true
+        }
         override func paste(_ sender: Any?) {
             if onPaste?(.general) != true { super.paste(sender) }
         }

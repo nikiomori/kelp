@@ -6,14 +6,15 @@ import DesignKit
 
 extension SidebarCell {
     /// The colour a chat's name says its state in: orange while it asks, red when it failed, blue when it has answered
-    /// and its work still runs, grey while it is paused, and the ink otherwise. Working is the shimmer (`paint`), and
-    /// news without a mark on the logo is a step heavier.
+    /// and its work still runs, grey while it is paused or waits for its limit's reset to go on, and the ink otherwise.
+    /// Work is the light (`paint`), and news without a mark on the logo is a step heavier.
     func nameColor(_ session: Session) -> NSColor {
         switch session.shownStatus {
         case .waiting: SidebarInk.asks
         case .error: SidebarInk.failed
         case .working where session.answeredAtWork: SidebarInk.answered
         case .paused where !session.showsInterrupted: ink(.dim)
+        case .done where session.limitHit != nil && session.continueAt != nil: ink(.dim)
         default: ink(.full)
         }
     }
@@ -83,13 +84,17 @@ extension SidebarCell {
         return !node.holds && !selected
     }
 
+    /// Whether the name is in blue (its chat has answered, and its work still runs), with a glint for the work.
+    var glints: Bool { nameInk == SidebarInk.answered }
+
     /// Sets the name's colour, and the light that crosses it while its chat works (fainter while the chat has said
-    /// nothing for minutes). On the row you're on, a grey name is in full ink, as the line under it is.
+    /// nothing for minutes) or, answered, still has work running. On the row you're on, a grey name is in full ink, as
+    /// the line under it is.
     func paint(_ color: NSColor, shimmer: Bool = false, quiet: Bool = false) {
         nameInk = color
         shimmering = shimmer
         showRaised()
-        title.shimmer(shimmer, quiet: quiet)
+        title.shimmer(shimmer || glints, quiet: quiet, glint: glints)
         showUnderline()
     }
 

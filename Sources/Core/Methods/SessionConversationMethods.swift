@@ -58,6 +58,9 @@ public struct SessionConversation: InternalMethod {
         public var steps: [Step]?, files: [SessionTurn.Turn.File]?
         /// The artifact pages a `did` turn used, each once, in the order it reached them.
         public var pages: [Page]?
+        /// The agent's turn is what a slash command printed, not words of its own: as it stands, or as Markdown.
+        public var printed: Printed?
+        public enum Printed: String, Codable, Sendable, CaseIterable { case plain, markdown }
         public init(
             id: String, role: Role, text: String, at: Date? = nil, steps: [Step]? = nil,
             files: [SessionTurn.Turn.File]? = nil, pages: [Page]? = nil
@@ -108,8 +111,23 @@ public struct SessionConversation: InternalMethod {
 public struct ConversationEvent: RPCEvent, Equatable {
     public static let name = "event.conversation"
     public var session: String, version: String
-    public init(session: String, version: String) {
+    /// The agent's last message as far as it has shown it, which the file may not hold yet.
+    public var saying: String?
+    /// The command the agent itself runs now, not one of its subagents'.
+    public var running: Running?
+    public struct Running: Codable, Sendable, Equatable {
+        public var since: Date
+        /// The last lines it printed so far, when its agent writes them down as they come.
+        public var lines: [String]?
+        public init(since: Date, lines: [String]? = nil) {
+            self.since = since
+            self.lines = lines
+        }
+    }
+    public init(session: String, version: String, saying: String? = nil, running: Running? = nil) {
         self.session = session
         self.version = version
+        self.saying = saying
+        self.running = running
     }
 }

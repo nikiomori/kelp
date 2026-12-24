@@ -224,3 +224,62 @@ func whatAChatRunsWithIsRead(then: [String: String], model: String, effort: Stri
     #expect(StepResult.read(step, picture: 0, inTail: file)?.picture == png)
     #expect(ConversationTurns.last(inTail: file).map(\.text) == ["Why?", "Because."])   // the phone shows words
 }
+
+private func command(_ name: String, _ args: String = "") -> String {
+    "<command-name>/\(name)</command-name>\n<command-message>\(name)</command-message>\n<command-args>\(args)</command-args>"
+}
+private func local(_ text: String, _ second: Int) -> [String: Any] {
+    ["type": "system", "subtype": "local_command", "timestamp": at(second), "content": text]
+}
+private func printed(_ text: String) -> String { "<local-command-stdout>\(text)</local-command-stdout>" }
+
+/// A slash command that prints is a prompt with its answer. One that only chose the model, opened a screen or cleared
+/// the chat leaves nothing.
+@Test(
+    arguments: [
+        ([command("recap"), printed("\u{1B}[1mAll\u{1B}[22m done")], ["/recap", "All done"]),
+        ([command("goal", "ship it"), printed("Goal set: ship it")], ["/goal ship it", "Goal set: ship it"]),
+        ([command("model"), printed("Set model to Opus")], []),
+        ([command("effort", "high"), printed("Set effort")], []),
+        ([command("resume"), printed("Resume cancelled")], []), ([command("clear")], []),
+        ([command("clear"), printed("")], []), ([command("color", "red")], []),
+        (["<command-message>init</command-message>\n<command-name>/init</command-name>"], ["/init"])
+    ] as [([String], [String])])
+func whatACommandPrintsIsItsAnswer(lines: [String], shown: [String]) throws {
+    for asSystem in [true, false] {
+        let entries = lines.enumerated().map { asSystem ? local($1, $0) : said("user", $1, $0) }
+        let chat = ConversationTurns.chat(inTail: try data(entries), cut: false)
+        #expect(chat.turns.map(\.text) == shown && chat.known)
+        #expect(chat.turns.map(\.printed) == Array([nil, .plain].prefix(shown.count)))
+        #expect(ConversationTurns.last(inTail: try data(entries)).allSatisfy { $0.role == .user })   // not on the phone
+    }
+}
+
+/// The agent's next words are its own, not more of what the command printed; and /context shows its table.
+@Test func contextShowsItsTable() throws {
+    let page = """
+        ## Context Usage
+
+        **Model:** claude-haiku-5-5
+        **Tokens:** 51.6k / 400k (13%)
+
+        ### Estimated usage by category
+
+        | Category | Tokens |
+        |---|---|
+        | Skills | 9.4k |
+
+        ### MCP Tools
+
+        | Tool | Tokens |
+        """
+    let chat = ConversationTurns.chat(
+        inTail: try data([
+            said("user", "Hi", 1), said("assistant", [["type": "text", "text": "Hello."]], 2),
+            local(command("context"), 3), local(printed("⛁ ⛁"), 4), said("user", page, 5, ["isMeta": true]),
+            said("assistant", [["type": "text", "text": "More."]], 6)
+        ]), cut: false)
+    let table = "**51.6k of 400k tokens used**\n\n| Category | Tokens |\n|---|---|\n| Skills | 9.4k |"
+    #expect(chat.turns.map(\.text) == ["Hi", "Hello.", "/context", table, "More."])
+    #expect(chat.turns.map(\.printed) == [nil, nil, nil, .markdown, nil])
+}

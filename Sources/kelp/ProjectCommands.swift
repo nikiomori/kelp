@@ -42,7 +42,7 @@ extension Main {
             if sub == "remove" {
                 show(try await client.call(WorktreeRemove(id: id, force: force, dropCommits: drop)))
             } else {
-                show(try await client.call(WorktreeArchive(id: id)))
+                show(try await client.call(WorktreeArchive(id: id), timeout: GitHubPRMerge.timeout))
             }
         default: misuse(cmd, sub)
         }

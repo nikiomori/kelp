@@ -18,15 +18,19 @@ import Testing
     quiet.quietSince = now.addingTimeInterval(-34 * 60)
     var limited = chat(.done)
     limited.limitHit = LimitHit(kind: "5-hour", resets: "3pm")
+    var stopped = limited   // nobody has said how it goes on: the capsule counts it
+    (stopped.id, stopped.status) = ("stopped", .paused)
+    limited.limitHit?.settled = true
     var done = chat(.done)
     done.unread = true
     let asking = chat(.waiting), shell = Session(cwd: "/", command: "zsh", agent: "shell", status: .working)
     let counts = SummaryCounts(
-        chats: [short, long, quiet, limited, done, asking, shell], done: [done, limited, asking])
+        chats: [short, long, quiet, limited, stopped, done, asking, shell], done: [done, limited, stopped, asking])
 
     #expect(counts[.working].map(\.id) == [long.id, short.id])   // the longest at work first: a click starts there
     #expect(counts[.quiet].map(\.id) == [quiet.id])
     #expect(counts[.limit].map(\.id) == [limited.id])
+    #expect(stopped.wantsYou && !limited.wantsYou)
     #expect(counts[.done].map(\.id) == [done.id])
     let working = counts.words(.working, now: now)
     #expect(working[0].hasPrefix("2 working · ") && working[1] == "2 working" && working[2] == "2")

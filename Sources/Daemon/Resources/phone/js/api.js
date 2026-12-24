@@ -20,7 +20,8 @@ export function agentFrom(raw) {
   const questions = !permission && Array.isArray(raw.ask?.questions) && raw.ask.questions.length && raw.ask.questions.every(isQuestion)
     ? raw.ask.questions : null;
   const ask = raw.ask && typeof raw.ask.text === 'string'
-    ? { kind: permission ? 'permission' : 'question', text: raw.ask.text, id: raw.ask.id, choices, notes, questions, session }
+    ? { kind: permission ? 'permission' : 'question', text: raw.ask.text, id: raw.ask.id, choices, notes, questions, session,
+        later: permission && raw.ask.later === true }
     : null;
   const next = Array.isArray(raw.next) ? raw.next.filter(text => typeof text === 'string') : [];
   return { ...raw, status: STATUSES.includes(raw.status) ? raw.status : 'idle', ask, next };

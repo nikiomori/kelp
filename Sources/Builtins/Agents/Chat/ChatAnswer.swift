@@ -12,6 +12,13 @@ struct ChatAnswer: Equatable {
     var after: Date?
     /// It is the chat's last, so its actions always show.
     var last = false
+    /// How long it took is said over it (`ChatFoldView`).
+    var untimed = false
+    func timed(_ on: Bool) -> ChatAnswer {
+        var answer = self
+        answer.untimed = !on
+        return answer
+    }
 
     /// The answers by the id of the turn each ends with. What the agent still works on hasn't ended.
     static func all(_ turns: [SessionConversation.Turn], working: Bool) -> [String: ChatAnswer] {
@@ -27,6 +34,7 @@ struct ChatAnswer: Equatable {
             case .user:
                 close()
                 prompt = turn.at
+            case .agent where turn.printed != nil: close()   // a command's, not the agent's
             case .agent:
                 if let ended = turn.ended { open = (turn.id, .init(ended: ended, began: prompt, after: before)) }
             case .did: open = nil   // it went on after those words
@@ -42,7 +50,7 @@ struct ChatAnswer: Equatable {
 
     var words: String {
         let time = ended.formatted(date: .omitted, time: .shortened)
-        guard let began, ended > began else { return time }
+        guard !untimed, let began, ended > began else { return time }
         return time + " · " + Self.took(ended.timeIntervalSince(began))
     }
     static func took(_ seconds: Double) -> String {
