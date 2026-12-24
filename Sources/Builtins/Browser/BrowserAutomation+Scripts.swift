@@ -58,8 +58,12 @@ extension BrowserTab {
     static var probeJS: String { observeJS + probeBody }
     private static let probeBody = #"""
         return {doc: W.__kelpDoc, url: location.href, n: W.__kelpN, idle: performance.now() - W.__kelpLast,
-          ready: document.readyState};
+          ready: document.readyState, later: W.__kelpLater !== false};
         """#
+
+    /// Marks a moment by the page's own clock, which `probe()` then waits for: what the page put off for less than that
+    /// has happened by then, however slow a busy Mac makes both.
+    static let laterJS = "window.__kelpLater = false; setTimeout(() => { window.__kelpLater = true }, 300)"
 
     /// `textShown(el)` says whether the text in `el` is there for a person: laid out, not hidden and not transparent. A
     /// toast drawn in advance at opacity 0 says "Saved" only to a script. An element with `display: contents` has no
