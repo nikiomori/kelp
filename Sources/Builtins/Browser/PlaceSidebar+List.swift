@@ -47,6 +47,7 @@ extension PlaceSidebar {
         tab.show(
             agent: by.flatMap { _ in app.catalog.icon(kind, size: Metrics.iconSlot) },
             named: by.map { _ in String(localized: "\(app.catalog.name(kind)) has this page") }, hold: by?.hold)
+        if by == nil, place.lookIn.page(page.id) != nil { tab.toolTip = nil }   // the card says it
     }
 
     func show(_ folder: PlaceTabs.Group, on name: GroupName) {
@@ -65,7 +66,15 @@ extension PlaceSidebar {
 
     private func made(_ id: String) -> PlaceTab {
         let tab = PlaceTab()
-        tab.onPress = { [weak self] in self?.press(id, $0) }
+        tab.onPress = { [weak self] in
+            self?.place.lookIn.card.close()
+            self?.press(id, $0)
+        }
+        tab.onHover = { [weak self, weak tab] in
+            guard let tab else { return }
+            tab.needsLayout = true
+            self?.place.lookIn.point(at: id, $0, tab)
+        }
         tab.onClick = { [weak self] in self?.place.choose(id) }
         tab.onClose = { [weak self] in self?.place.finish(id) }
         tab.onSound = { [weak self] in self?.place.live[id]?.toggleSound() }

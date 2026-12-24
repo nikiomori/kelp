@@ -38,6 +38,7 @@ final class BrowserPlace: WindowPlace {
     @ObservationIgnored var small: [SmallWindow] = []
     @ObservationIgnored private(set) lazy var side = PlaceSidebar(self)
     @ObservationIgnored private(set) lazy var beside = PlaceBeside(self)
+    @ObservationIgnored private(set) lazy var lookIn = PlaceLookIn(self)
     @ObservationIgnored private(set) lazy var folders = LiveFolders(self)
     @ObservationIgnored private(set) lazy var feeds = FeedFolders(self)
     @ObservationIgnored var suggestions: AddressSuggestions?

@@ -220,10 +220,11 @@ import Testing
 }
 
 /// State is `@Observable` and AppKit follows it with `track`: a notification of the app's own ("go read X again")
-/// reaches whoever remembered to listen, and nothing says who didn't. AppKit's own (a window resized) aren't these.
+/// reaches whoever remembered to listen, and nothing says who didn't. The system's own (a window resized, the screen
+/// locked) aren't these.
 @Test func theAppSendsNoNotificationsOfItsOwn() throws {
     let below = ["Sources/DesignKit", "Sources/EditorKit", "Sources/WorkbenchKit", "Sources/Core"]
-    let names = try matches(#"Notification\.Name\("#, in: appDirs + below)
+    let names = try matches(#"Notification\.Name\((?!"com\.apple\.)"#, in: appDirs + below)
     #expect(names == [])
 }
 

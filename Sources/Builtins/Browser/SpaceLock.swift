@@ -1,5 +1,5 @@
-// A space that opens only for the Mac's owner. Shut, it is never the one that shows, so its tabs are in no list, page or
-// command; what goes over every space (search, extensions) leaves it out, and its pages are never in the history.
+// A space that opens only for the Mac's owner. Shut, it is never the one that shows, so its tabs are in no list, page
+// or command; what goes over every space (search, extensions) leaves it out, and its pages are never in the history.
 // Limit: it hides the tabs in Kelp. They are kept on this Mac as those of every other space, not encrypted.
 import AppKit
 import Core
@@ -62,9 +62,11 @@ extension BrowserPlace {
                 let sure = await confirm(
                     String(localized: "Lock “\(space.name)”?"),
                     detail: String(
-                        localized:
-                            "Kelp asks for Touch ID or your password before it shows this space, and locks it again when your Mac locks or sleeps. Its tabs stay out of search. Pages you visit there from now on stay out of history. The tabs are hidden, not encrypted."
-                    ),
+                        localized: """
+                            Kelp asks for Touch ID or your password before it shows this space, and locks it \
+                            again when your Mac locks or sleeps. Its tabs stay out of search. Pages you visit \
+                            there from now on stay out of history. The tabs are hidden, not encrypted.
+                            """),
                     action: String(localized: "Lock"))
                 guard sure else { return }
             }
