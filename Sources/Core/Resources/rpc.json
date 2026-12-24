@@ -2090,6 +2090,14 @@
       "ConversationEvent" : {
         "description" : "A watched chat's conversation changed: `version` is new each time its file is.",
         "properties" : {
+          "running" : {
+            "$ref" : "#/components/schemas/ConversationEvent.Running",
+            "description" : "The command the agent itself runs now, not one of its subagents'."
+          },
+          "saying" : {
+            "description" : "The agent's last message as far as it has shown it, which the file may not hold yet.",
+            "type" : "string"
+          },
           "session" : {
             "type" : "string"
           },
@@ -2100,6 +2108,25 @@
         "required" : [
           "session",
           "version"
+        ],
+        "type" : "object"
+      },
+      "ConversationEvent.Running" : {
+        "properties" : {
+          "lines" : {
+            "description" : "The last lines it printed so far, when its agent writes them down as they come.",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "since" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          }
+        },
+        "required" : [
+          "since"
         ],
         "type" : "object"
       },
@@ -6587,6 +6614,10 @@
             },
             "type" : "array"
           },
+          "printed" : {
+            "$ref" : "#/components/schemas/SessionConversation.Turn.Printed",
+            "description" : "The agent's turn is what a slash command printed, not words of its own: as it stands, or as Markdown."
+          },
           "role" : {
             "$ref" : "#/components/schemas/SessionConversation.Role"
           },
@@ -6612,6 +6643,13 @@
           "text"
         ],
         "type" : "object"
+      },
+      "SessionConversation.Turn.Printed" : {
+        "enum" : [
+          "plain",
+          "markdown"
+        ],
+        "type" : "string"
       },
       "SessionForkPoints.Point" : {
         "description" : "A finished turn: the prompt that started it, and when it was sent.",
@@ -6704,9 +6742,39 @@
         ],
         "type" : "object"
       },
+      "SessionHook.Words" : {
+        "properties" : {
+          "index" : {
+            "type" : "integer"
+          },
+          "message" : {
+            "description" : "The message, and which of its pieces this is, from 0.",
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "index",
+          "message",
+          "text"
+        ],
+        "type" : "object"
+      },
       "SessionOffers.Command" : {
         "properties" : {
           "about" : {
+            "type" : "string"
+          },
+          "aliases" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "hint" : {
+            "description" : "What can follow it (\"[name]\"), and the other names it goes by.",
             "type" : "string"
           },
           "name" : {
@@ -6982,6 +7050,10 @@
         "properties" : {
           "step" : {
             "$ref" : "#/components/schemas/SubagentStep"
+          },
+          "task" : {
+            "description" : "What it was started for, in its agent's words.",
+            "type" : "string"
           },
           "touched" : {
             "description" : "When the subagent's transcript last changed. A long quiet means a long command, or a subagent that hangs.",
@@ -17523,6 +17595,14 @@
           "required" : false,
           "schema" : {
             "type" : "string"
+          }
+        },
+        {
+          "description" : "The words a message has just been shown to go on with (Claude Code's MessageDisplay).",
+          "name" : "words",
+          "required" : false,
+          "schema" : {
+            "$ref" : "#/components/schemas/SessionHook.Words"
           }
         }
       ],

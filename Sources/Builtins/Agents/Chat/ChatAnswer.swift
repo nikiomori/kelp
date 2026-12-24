@@ -27,6 +27,7 @@ struct ChatAnswer: Equatable {
             case .user:
                 close()
                 prompt = turn.at
+            case .agent where turn.printed != nil: close()   // a command's, not the agent's
             case .agent:
                 if let ended = turn.ended { open = (turn.id, .init(ended: ended, began: prompt, after: before)) }
             case .did: open = nil   // it went on after those words

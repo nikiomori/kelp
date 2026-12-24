@@ -327,10 +327,11 @@ final class AgentSummary: NSView {
         update()
     }
 
-    private func peekWords(_ kind: SummaryKind) -> (name: String, verb: String)? {
+    private func peekWords(_ kind: SummaryKind) -> SummarySegment.Peek? {
         guard let peeking, peeking.kind == kind, let session = app.session(peeking.id) else { return nil }
         let verb = kind == .done ? String(localized: "done") : String(localized: "at its limit")
-        return (app.catalog.displayName(session), verb)
+        return .init(
+            name: app.catalog.displayName(session), verb: verb, profile: app.arrangement.otherProfile(of: session))
     }
 
     /// The capsule's menu: go to the agent that needs you, and pick what the second line on the rows says.
