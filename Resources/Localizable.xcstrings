@@ -176678,74 +176678,6 @@
         }
       }
     },
-    "Choose the same folder on each, in iCloud Drive for example. Whoever can open it can read your tabs’ addresses. Private tabs and locked spaces stay out.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Выберите на каждом одну и ту же папку, например в iCloud Drive. Кто может её открыть, увидит адреса ваших вкладок. Приватные вкладки и заблокированные пространства туда не попадают."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wähle auf jedem denselben Ordner, zum Beispiel in iCloud Drive. Wer ihn öffnen kann, kann die Adressen deiner Tabs lesen. Private Tabs und gesperrte Bereiche bleiben außen vor."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Elige la misma carpeta en cada uno, por ejemplo en iCloud Drive. Quien pueda abrirla podrá leer las direcciones de tus pestañas. Las pestañas privadas y los espacios bloqueados no se incluyen."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "それぞれのMacで同じフォルダ（iCloud Driveなど）を選びます。フォルダを開ける人はタブのアドレスを読めます。プライベートタブとロックしたスペースは含まれません。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在每台 Mac 上选择同一个文件夹，例如 iCloud 云盘中的文件夹。能打开它的人可以读取您标签页的地址。私密标签页和锁定的空间不会包含在内。"
-          }
-        }
-      }
-    },
-    "In %@. No other Mac is there yet: choose this folder on it too.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "В папке %@. Других Mac там пока нет: выберите эту папку и на них."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In %@. Dort ist noch kein anderer Mac: Wähle diesen Ordner auch auf ihm."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "En %@. Aún no hay ningún otro Mac: elige también esta carpeta en él."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@にあります。ほかのMacはまだありません。そのMacでもこのフォルダを選んでください。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "位于 %@。还没有其他 Mac：请在那台 Mac 上也选择此文件夹。"
-          }
-        }
-      }
-    },
     "Choose Folder…": {
       "localizations": {
         "ru": {
@@ -177150,6 +177082,312 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kelp 未在此页面找到文章"
+          }
+        }
+      }
+    },
+    "Copy the Code": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать код"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code kopieren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar el código"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コードをコピー"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拷贝配对码"
+          }
+        }
+      }
+    },
+    "Enter Code…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ввести код…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code eingeben …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introducir código…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コードを入力…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入配对码…"
+          }
+        }
+      }
+    },
+    "Code of your other Mac": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Код другого Mac"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code deines anderen Mac"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Código de tu otro Mac"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "もう一方のMacのコード"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另一台 Mac 的配对码"
+          }
+        }
+      }
+    },
+    "It’s in Settings › Browser on your other Mac: press Copy the Code there.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Он в Настройках › Браузер на другом Mac: нажмите там «Скопировать код»."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er steht auf deinem anderen Mac unter Einstellungen › Browser: Klicke dort auf „Code kopieren“."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Está en Ajustes › Navegador en tu otro Mac: pulsa allí Copiar el código."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "もう一方のMacの「設定」›「ブラウザ」にあります。「コードをコピー」を押してください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在另一台 Mac 的“设置”›“浏览器”中：点按“拷贝配对码”。"
+          }
+        }
+      }
+    },
+    "That code doesn’t open the tabs there. Copy it once more.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этот код не открывает вкладки в папке. Скопируйте его ещё раз."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Code öffnet die Tabs dort nicht. Kopiere ihn noch einmal."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ese código no abre las pestañas de la carpeta. Cópialo otra vez."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このコードではタブを開けません。もう一度コピーしてください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此配对码无法打开那里的标签页。请重新拷贝。"
+          }
+        }
+      }
+    },
+    "Copied: %@. Enter it in this setting on your other Mac.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировано: %@. Введите его в этой настройке на другом Mac."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiert: %@. Gib ihn auf deinem anderen Mac in dieser Einstellung ein."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiado: %@. Introdúcelo en este ajuste en tu otro Mac."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コピーしました：%@。もう一方のMacのこの設定で入力してください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已拷贝：%@。请在另一台 Mac 的此设置中输入。"
+          }
+        }
+      }
+    },
+    "Choose the same folder on each, in iCloud Drive for example. The lists there are encrypted: only Macs with your code can read them. Private tabs and locked spaces stay out.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите на каждом одну и ту же папку, например в iCloud Drive. Списки в ней зашифрованы: прочесть их могут только Mac с вашим кодом. Приватные вкладки и заблокированные пространства туда не попадают."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle auf jedem denselben Ordner, zum Beispiel in iCloud Drive. Die Listen dort sind verschlüsselt: Nur Macs mit deinem Code können sie lesen. Private Tabs und gesperrte Bereiche bleiben außen vor."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige la misma carpeta en cada uno, por ejemplo en iCloud Drive. Las listas se guardan cifradas: solo los Mac con tu código pueden leerlas. Las pestañas privadas y los espacios bloqueados no se incluyen."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "それぞれのMacで同じフォルダ（iCloud Driveなど）を選びます。リストは暗号化され、コードを入力したMacだけが読めます。プライベートタブとロックしたスペースは含まれません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在每台 Mac 上选择同一个文件夹，例如 iCloud 云盘中的文件夹。其中的列表已加密：只有输入了您配对码的 Mac 才能读取。私密标签页和锁定的空间不会包含在内。"
+          }
+        }
+      }
+    },
+    "In %@. The tabs there are locked. Press Copy the Code in this setting on your other Mac, then enter it here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В папке %@. Вкладки там зашифрованы. Нажмите «Скопировать код» в этой настройке на другом Mac и введите его здесь."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In %@. Die Tabs dort sind gesperrt. Klicke auf deinem anderen Mac in dieser Einstellung auf „Code kopieren“ und gib ihn hier ein."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En %@. Las pestañas están cifradas. Pulsa Copiar el código en este ajuste en tu otro Mac y escríbelo aquí."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@にあります。タブはロックされています。もう一方のMacのこの設定で「コードをコピー」を押し、ここに入力してください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位于 %@。那里的标签页已锁定。请在另一台 Mac 的此设置中点按“拷贝配对码”，然后在此输入。"
+          }
+        }
+      }
+    },
+    "In %@. No other Mac is there yet: choose this folder on it too, and enter the code from here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В папке %@. Других Mac там пока нет: выберите эту папку и на них и введите код отсюда."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In %@. Dort ist noch kein anderer Mac: Wähle diesen Ordner auch auf ihm und gib den Code von hier ein."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En %@. Aún no hay ningún otro Mac: elige también esta carpeta en él e introduce el código de aquí."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@にあります。ほかのMacはまだありません。そのMacでもこのフォルダを選び、ここのコードを入力してください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位于 %@。还没有其他 Mac：请在那台 Mac 上也选择此文件夹，并输入这里的配对码。"
           }
         }
       }

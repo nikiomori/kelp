@@ -1,5 +1,6 @@
 // The tabs of the user's other Macs. Each Mac keeps a list of its own in a folder the user chose (one in iCloud Drive,
 // say) and reads the others' lists there. None writes in another's, so no Mac can close or lose a tab of another.
+// They are locked with a key that only the user's Macs have (TabsKey.swift).
 import AppKit
 import Core
 import DesignKit
@@ -102,6 +103,9 @@ final class OtherMacs {
     private(set) var macs: [MacTabs] = []
     /// Why the folder can't be written or read.
     private(set) var problem: String?
+    /// What opens the lists, once this Mac has it, and whether those there need another.
+    private(set) var key: TabsKey?
+    private(set) var needsCode = false
     @ObservationIgnored let soon = Debounce()
     @ObservationIgnored private var waits = false
     @ObservationIgnored private var writing: Task<Void, Never>?
@@ -150,7 +154,12 @@ final class OtherMacs {
                 String(localized: "Couldn’t remove the list of this Mac’s tabs from “\(old.lastPathComponent)”."),
                 style: .error)
         }
-        (folder, macs, problem) = (url, [], nil)
+        // Off on every Mac and on again, there is a new code: what a lost Mac has opens nothing then.
+        if url == nil {
+            await Task.detached { [id] in TabsKey.forget(id) }.value
+            key = nil
+        }
+        (folder, macs, problem, needsCode) = (url, [], nil, false)
         keep()
         await write()
         await read()
@@ -164,6 +173,21 @@ final class OtherMacs {
     }
 
     nonisolated private static func lists(in folder: URL) -> URL { folder.appending(path: "Kelp Tabs") }
+    nonisolated private static func file(_ id: String, in folder: URL) -> URL {
+        lists(in: folder).appending(path: id + ".tabs")
+    }
+    /// The other Macs' lists, but those written too long ago and what is too large to be one.
+    nonisolated private static func files(in folder: URL, but id: String) throws -> [URL] {
+        let lists = lists(in: folder), keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey]
+        guard FileManager.default.fileExists(atPath: lists.path) else { return [] }
+        return try FileManager.default.contentsOfDirectory(at: lists, includingPropertiesForKeys: Array(keys)).filter {
+            let name = $0.deletingPathExtension().lastPathComponent
+            guard $0.pathExtension == "tabs", name != id, UUID(uuidString: name) != nil else { return false }
+            let about = try $0.resourceValues(forKeys: keys)
+            return about.fileSize ?? 0 <= largest
+                && -(about.contentModificationDate ?? .now).timeIntervalSinceNow < longest
+        }
+    }
 
     /// One at a time, each with the tabs as they are when its turn comes: an older list never lands over a newer one.
     func write() async {
@@ -180,40 +204,76 @@ final class OtherMacs {
         let name = SCDynamicStoreCopyComputerName(nil, nil) as String? ?? "Mac"
         let list = MacTabs(id: id, name: name, of: all), id = id
         guard list.spaces != written else { return }
-        let done: Void? = await run(folder) {
+        let done: TabsKey?? = await run(folder) {
             let lists = Self.lists(in: folder)
+            var key = try TabsKey.kept(id)
+            if key == nil {
+                // Others are there already, with a key that this Mac has to be given.
+                guard try Self.files(in: folder, but: id).isEmpty else { return nil }
+                let made = TabsKey()
+                try made.keep(id)
+                key = made
+            }
+            guard let key else { return nil }
             if !FileManager.default.fileExists(atPath: lists.path) {
                 // Not the folder itself: a disk that isn't there stays that way.
                 try FileManager.default.createDirectory(at: lists, withIntermediateDirectories: false)
             }
-            try JSONEncoder().encode(list).write(to: lists.appending(path: id + ".json"), options: .atomic)
+            try key.lock(JSONEncoder().encode(list), of: id).write(to: Self.file(id, in: folder), options: .atomic)
+            return key
         }
-        written = done == nil ? nil : list.spaces
-        if folder != self.folder { await take(from: folder) }   // turned off as it was written
+        guard case .some(.some(let key)) = done else { return written = nil }
+        written = list.spaces
+        if folder == self.folder { self.key = key } else { await take(from: folder) }   // turned off as it was written
+    }
+
+    /// A list as it lies there, and the id of its Mac.
+    nonisolated private static func sealed(_ file: URL) throws -> (mac: String, Data) {
+        (file.deletingPathExtension().lastPathComponent, try Data(contentsOf: file))
     }
 
     func read() async {
         guard let folder else { return }
         let id = id
         let found = await run(folder) {
-            let lists = Self.lists(in: folder)
-            guard FileManager.default.fileExists(atPath: lists.path) else { return [MacTabs]() }
-            let files = try FileManager.default.contentsOfDirectory(
-                at: lists, includingPropertiesForKeys: [.fileSizeKey])
-            return files.compactMap { file in
-                let name = file.deletingPathExtension().lastPathComponent
-                guard file.pathExtension == "json", name != id else { return nil }
-                return Logger.kelp("browser").attempt("reading another Mac's tabs") {
-                    let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-                    guard size <= Self.largest else { return nil }
-                    return try MacTabs(Data(contentsOf: file), named: name)
-                } ?? nil
+            let key = try TabsKey.kept(id)
+            var lists: [MacTabs] = [], locked = false
+            for file in try Self.files(in: folder, but: id) {
+                Logger.kelp("browser").attempt("reading another Mac's tabs") {
+                    let (mac, sealed) = try Self.sealed(file)
+                    guard let list = key?.open(sealed, of: mac) else { return locked = true }
+                    if let list = try MacTabs(list, named: mac) { lists.append(list) }
+                }
             }
+            return (key, lists, locked)
         }
-        guard let found, folder == self.folder else { return }
+        guard let (key, lists, locked) = found, folder == self.folder else { return }
         defer { takeNews() }
+        self.key = key
+        // One whose key was made anew is left out; with none that opens, it's this Mac that lacks the key.
+        needsCode = locked && lists.isEmpty
         macs = Array(
-            found.filter { -$0.at.timeIntervalSinceNow < Self.longest }.sorted { $0.at > $1.at }.prefix(Self.mostMacs))
+            lists.filter { -$0.at.timeIntervalSinceNow < Self.longest }.sorted { $0.at > $1.at }.prefix(Self.mostMacs))
+    }
+
+    /// Takes the code of another Mac, unless it opens none of the lists there.
+    func enter(_ code: String) async -> Bool {
+        guard let folder, let key = TabsKey(code: code) else { return false }
+        let id = id
+        let opens = await run(folder) {
+            let fits = try Self.files(in: folder, but: id).contains {
+                let (mac, sealed) = try Self.sealed($0)
+                return key.open(sealed, of: mac) != nil
+            }
+            if fits { try key.keep(id) }
+            return fits
+        }
+        guard opens == true else { return false }
+        await writing?.value
+        written = nil   // locked anew
+        await write()
+        await read()
+        return true
     }
 
     /// The spaces that are the same on several Macs get what is new there.
@@ -229,7 +289,7 @@ final class OtherMacs {
     /// Takes this Mac's list out of a folder. The others' stay.
     @discardableResult
     private func take(from folder: URL) async -> Bool {
-        let file = Self.lists(in: folder).appending(path: id + ".json")
+        let file = Self.file(id, in: folder)
         let done: Void? = await run(folder) {
             if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
         }

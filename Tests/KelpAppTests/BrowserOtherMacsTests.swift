@@ -94,6 +94,27 @@ import Testing
     #expect(throws: (any Error).self) { try MacTabs(Data("{}".utf8), named: id) }
 }
 
+/// The code is the key: what one Mac locks opens with it on another, only whole, and only as that Mac's list.
+@Test func aCodeOpensWhatItsKeyLocked() throws {
+    let key = TabsKey(), mac = UUID().uuidString, list = Data("the list".utf8)
+    #expect(key.code.count == 32 && key.code.split(separator: "-").map(\.count) == [4, 4, 4, 4, 4, 4, 2])
+    for _ in 0..<200 {
+        let one = TabsKey()
+        #expect(TabsKey(code: one.code) == one)
+        #expect(TabsKey(code: one.code.replacing("0", with: "o").replacing("1", with: "l")) == one)
+    }
+    let locked = try key.lock(list, of: mac)
+    #expect(try #require(TabsKey(code: key.code)).open(locked, of: mac) == list)
+    #expect(try key.lock(list, of: mac) != locked)
+    #expect(TabsKey().open(locked, of: mac) == nil && key.open(locked, of: UUID().uuidString) == nil)
+    var changed = locked
+    changed[changed.count - 1] ^= 1
+    for bad in [changed, Data(), Data("{}".utf8), list] { #expect(key.open(bad, of: mac) == nil) }
+    for bad in ["", "ABCD", String(repeating: "U", count: 26), String(repeating: "Z", count: 26)] {
+        #expect(TabsKey(code: bad) == nil, "\(bad)")
+    }
+}
+
 /// A copy stands beside what it was copied from: the same tabs in the same folders, with ids of its own.
 @Test func aCopiedSpaceIsOneOfItsOwn() throws {
     var all = PlaceSpaces()
@@ -129,6 +150,15 @@ extension OneAtATime {
         await theirs.use(folder)
         #expect(theirs.macs.isEmpty && theirs.problem == nil)
         await mine.use(folder)
+        // Another Mac needs the code, however it was typed, and until then leaves nothing there.
+        #expect(try mine.needsCode && mine.macs.isEmpty && mine.problem == nil && mine.key == nil && files() == 1)
+        let code = try #require(theirs.key).code
+        for wrong in ["", "7K2M", code + "0", TabsKey().code] { #expect(await !mine.enter(wrong), "\(wrong)") }
+        #expect(try mine.needsCode && files() == 1)
+        #expect(await mine.enter(" " + code.lowercased().replacingOccurrences(of: "-", with: " ")))
+        #expect(!mine.needsCode && mine.key == theirs.key)
+        await theirs.read()
+        #expect(theirs.macs.map(\.id) == [mine.id] && !theirs.needsCode)
         #expect(mine.pages.map(\.address).contains("https://tide.example/table"))
         #expect(
             here.place.commandRows("tide.example table").contains {   // no page of another run's has these words
@@ -150,16 +180,21 @@ extension OneAtATime {
                 at: folder.appending(path: "Kelp Tabs"), includingPropertiesForKeys: nil
             ).first { $0.lastPathComponent.hasPrefix(theirs.id) })
         let before = try Data(contentsOf: file)
+        for words in ["tide", "https", "Home", "spaces"] { #expect(before.range(of: Data(words.utf8)) == nil) }
+        func list() throws -> String {
+            let sealed = try Data(contentsOf: file), key = try #require(theirs.key)
+            return String(decoding: try #require(key.open(sealed, of: theirs.id)), as: UTF8.self)
+        }
         there.place.tabs.front = there.place.tabs.pages.last?.id
         await theirs.write()
         #expect(try Data(contentsOf: file) == before)
         let work = there.place.all.current
         there.place.all.add("Open")
         there.place.setLock(of: work, to: true)
-        #expect(try await waitFor { try !String(contentsOf: file, encoding: .utf8).contains("tide.example") })
+        #expect(try await waitFor { try !list().contains("tide.example") })
         there.place.setLock(of: work, to: false)
         there.place.all.remove(there.place.all.current)
-        #expect(try await waitFor { try String(contentsOf: file, encoding: .utf8).contains("tide.example") })
+        #expect(try await waitFor { try list().contains("tide.example") })
 
         let menu = here.place.side.closedMenu()
         let mac = try #require(menu.items.first { $0.title.hasPrefix("Tabs on ") }?.submenu)
@@ -172,8 +207,20 @@ extension OneAtATime {
         #expect(try files() == 2)
         await theirs.use(nil)
         #expect(try files() == 1 && theirs.folder == nil)
+        #expect(try TabsKey.kept(theirs.id) == nil)   // what a Mac that left kept opens nothing
         await mine.read()
-        #expect(mine.macs.isEmpty)
+        #expect(mine.macs.isEmpty && !mine.needsCode)
+
+        // Two that began at the same moment, before either saw the other, each made a key: a code from one joins them.
+        try TabsKey().keep(theirs.id)
+        await theirs.use(folder)
+        await mine.read()
+        #expect(theirs.needsCode && mine.needsCode && theirs.key != nil)
+        #expect(await theirs.enter(try #require(mine.key).code))
+        await mine.read()
+        #expect(!mine.needsCode && mine.macs.map(\.id) == [theirs.id])
+        await theirs.use(nil)
+        await mine.read()
 
         // The choice is kept. A Mac set up from this one's copy gets an id of its own, and keeps it.
         let kept = try #require(here.app.uiState[OtherMacs.key]), folderKept = try #require(kept["folder"])

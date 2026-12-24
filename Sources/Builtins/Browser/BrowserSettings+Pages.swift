@@ -92,29 +92,54 @@ struct BrowsingSettings: View {
 /// Where this Mac and the user's others keep the lists of their tabs, for one another.
 private struct OtherMacsRow: View {
     let macs: OtherMacs
+    /// Also shown, to be typed on a Mac that doesn't share the clipboard.
+    @State private var copied: String?
     var body: some View {
         LabeledContent {
-            if macs.folder != nil { Button("Turn Off") { Task { await macs.use(nil) } } }
-            Button("Choose Folder…") { Task { await choose() } }
+            if macs.folder == nil {
+                Button("Choose Folder…") { Task { await choose() } }
+            } else {
+                if macs.needsCode { Button("Enter Code…") { Task { await enter() } } }
+                if let key = macs.key {
+                    Button("Copy the Code") {
+                        copied = key.code
+                        let onClipboard = PasswordBook.copySecret(key.code, for: .seconds(300))
+                        Task { if case .success = await onClipboard.result { copied = nil } }
+                    }
+                }
+                Button("Turn Off") { Task { await macs.use(nil) } }
+            }
         } label: {
             Text("Tabs of your other Macs")
             Text(verbatim: about).font(.ui(TextSize.caption))
                 .foregroundStyle(macs.problem == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.textRed))
         }
+        .onChange(of: macs.key) { copied = nil }
     }
 
     private var about: String {
         if let problem = macs.problem { return problem }
+        if let copied { return String(localized: "Copied: \(copied). Enter it in this setting on your other Mac.") }
         guard let folder = macs.folder else {
             return String(
                 localized: """
-                    Choose the same folder on each, in iCloud Drive for example. Whoever can open it can read your \
-                    tabs’ addresses. Private tabs and locked spaces stay out.
+                    Choose the same folder on each, in iCloud Drive for example. The lists there are encrypted: only \
+                    Macs with your code can read them. Private tabs and locked spaces stay out.
                     """)
         }
         let place = (folder.path as NSString).abbreviatingWithTildeInPath
+        if macs.needsCode {
+            return String(
+                localized: """
+                    In \(place). The tabs there are locked. Press Copy the Code in this setting on your other Mac, \
+                    then enter it here.
+                    """)
+        }
         guard !macs.macs.isEmpty else {
-            return String(localized: "In \(place). No other Mac is there yet: choose this folder on it too.")
+            return String(
+                localized: """
+                    In \(place). No other Mac is there yet: choose this folder on it too, and enter the code from here.
+                    """)
         }
         let names = macs.macs.map(\.name).formatted(.list(type: .and))
         return String(
@@ -124,11 +149,23 @@ private struct OtherMacsRow: View {
                 """)
     }
 
+    /// Asks until the code opens the lists there, or the user leaves it.
+    private func enter() async {
+        var typed = "",
+            about = String(localized: "It’s in Settings › Browser on your other Mac: press Copy the Code there.")
+        while let code = await prompt(
+            String(localized: "Code of your other Mac"), about, initial: typed, action: String(localized: "Unlock"))
+        {
+            if await macs.enter(code) { return }
+            (typed, about) = (code, String(localized: "That code doesn’t open the tabs there. Copy it once more."))
+        }
+    }
+
     private func choose() async {
         let drive = FileManager.default.homeDirectoryForCurrentUser
             .appending(path: "Library/Mobile Documents/com~apple~CloudDocs")
         let url = await chooseFolder(
-            prompt: String(localized: "Choose"), from: macs.folder ?? drive, canCreate: true, on: NSApp.keyWindow)
+            prompt: String(localized: "Choose"), from: drive, canCreate: true, on: NSApp.keyWindow)
         if let url { await macs.use(url) }
     }
 }

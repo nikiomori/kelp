@@ -433,6 +433,7 @@ extension OneAtATime {
         #expect(item("Same on My Other Macs", there.place.side.menu(ofSpace: home)) == nil)   // no folder yet
         await theirs.use(folder)
         await mine.use(folder)
+        #expect(await mine.enter(try #require(theirs.key).code))
         func press(_ item: NSMenuItem?) throws {
             let item = try #require(item)
             #expect(NSApp.sendAction(try #require(item.action), to: item.target, from: item))
