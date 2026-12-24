@@ -328,6 +328,10 @@ final class Routines: Sendable {
     /// summary its row shows, when it said nothing of the run.
     private func result(_ session: Session) -> (Routine.Run.Outcome, String) {
         let live = sessions.existing(session.id)
+        // Overview's transcript holds its earlier answers, and gets this one a moment after the Stop that carried it.
+        if session.role == .overview, live?.runVerdict == nil, !session.summary.isEmpty {
+            return (.done, session.summary)
+        }
         let text = live.flatMap(sessions.agentUsage.conversations.lastReply(of:))
         switch live?.runVerdict ?? text.flatMap(RunVerdict.init) {
         case .quiet(let words): return (.quiet, words)

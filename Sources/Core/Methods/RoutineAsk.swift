@@ -34,11 +34,11 @@ public struct RoutineAsk: Equatable, Sendable {
             case .weekdays: "weekdays at \(at)"
             case .weekly: "\(english.weekdaySymbols[routine.weekday - 1])s at \(at)"
             }
-        let who = [agent, routine.model].compactMap { $0 }.joined(separator: " ")
-        let only = routine.onlyIf.map { ", only if “\($0)” prints something" } ?? ""
         let about = place.map { ", in \(oneLine($0))" } ?? ""
+        let who = [agent, routine.model].compactMap { $0 }.joined(separator: " ") + ", \(when)\(about)"
+        let only = routine.onlyIf.map { ", only if “\($0)” prints something" } ?? ""
         return
-            "Allow a routine, \(oneLine(routine.name)): “\(oneLine(routine.prompt))” (\(who), \(when)\(about))\(only)?"
+            "Allow a routine, \(oneLine(routine.name)): “\(oneLine(routine.prompt))” (\(who))\(only)?"
     }
 
     /// Whether a command can be asked about: one line, shown as it is, without the quotes that mark where it ends, so

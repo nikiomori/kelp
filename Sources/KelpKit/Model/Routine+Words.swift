@@ -28,8 +28,8 @@ extension Routine {
 }
 
 extension Session {
-    /// The run of what Agents Overview comes back to by itself (`Routine.Chore.overview`) that this chat, Overview's, is
-    /// at now or ended its last turn with; nil once it has answered the user since.
+    /// The run of something planned (`Routine.Chore.overview`) that this chat, Overview's, is at now or ended its last
+    /// turn with; nil once it has answered the user since.
     @MainActor package func planned(_ app: AppModel) -> (routine: Routine, run: Routine.Run)? {
         guard role == .overview, let event = app.latest(RoutinesEvent.self) else { return nil }
         let run = event.runs.first { run in

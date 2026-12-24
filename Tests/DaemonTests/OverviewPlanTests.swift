@@ -127,6 +127,11 @@ func overviewTellsWhatWasPlanned(
     defer { w.d.stop() }
     let chat = try #require(plans.chat)
     try plans.sessions.setUnread(chat.id, false)
+    // Its transcript still ends with what it said the day before: this turn's words come to it later.
+    let before = w.root.appendingPathComponent("before.jsonl")
+    try #"{"type":"assistant","message":{"content":[{"type":"text","text":"[quiet] yesterday"}]}}"#.write(
+        to: before, atomically: true, encoding: .utf8)
+    plans.sessions.existing(chat.id)?.transcriptPath = before.path
     let routine = try plans.due(plans.asked(once: aMinuteAgo))
     plans.tick()
     #expect(try plans.kept(routine.id)?.enabled == false)
@@ -202,9 +207,10 @@ func overviewTellsWhatWasPlanned(
     let plans = try await Plans(talked: false), w = plans.w
     defer { w.d.stop() }
     let other = try await w.c.call(RepoAdd(path: try makeRepo()))
-    let all = try plans.due(plans.asked(once: tomorrow)),
-        own = try plans.due(plans.asked(repo: w.repo.id, once: tomorrow))
-    #expect(all.repoId == w.repo.id)
+    var all = try plans.due(plans.asked(once: tomorrow))
+    all.repoId = w.repo.id   // it may be kept in either
+    try w.d.store.save(all)
+    let own = try plans.due(plans.asked(repo: w.repo.id, once: tomorrow))
     _ = try await w.c.call(RepoRemove(id: w.repo.id))
     #expect(try plans.kept(all.id)?.repoId == other.id && plans.kept(own.id) == nil)
 }
