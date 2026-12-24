@@ -1,5 +1,6 @@
 import DesignKit
 import Foundation
+import KelpKit
 
 /// The pages the user visited in Kelp's browser tabs (an agent's pages aren't kept), newest first, for the address
 /// bar's completion. Kept per Mac, in UserDefaults. Limit: the last 2000 addresses, matched from their start.
@@ -152,12 +153,21 @@ enum BrowserHistory {
         return read
     }
 
-    @MainActor static func askToClear() async {
+    @MainActor static func askToClear(_ app: AppModel) async {
         let sure = await confirm(
             String(localized: "Clear the browser’s history?"),
-            detail: String(localized: "Open tabs, passwords and logins stay."),
+            detail: String(localized: "Closed tabs are forgotten too. Open tabs, passwords and logins stay."),
             action: String(localized: "Clear"), destructive: true)
-        if sure { clear() }
+        if sure { clear(in: app) }
+    }
+    /// With the tabs and folders that were closed in every space: they are pages gone to as well.
+    @MainActor static func clear(in app: AppModel) {
+        clear()
+        BrowserPlace.change(app) { all in
+            for index in all.spaces.indices {
+                (all.spaces[index].tabs.closed, all.spaces[index].tabs.closedFolders) = ([], nil)
+            }
+        }
     }
     @MainActor static func clear() {
         for key in [key, titlesKey, timesKey] { UserDefaults.standard.removeObject(forKey: key) }

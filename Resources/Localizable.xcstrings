@@ -167226,40 +167226,6 @@
         }
       }
     },
-    "Open tabs, passwords and logins stay.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Открытые вкладки, пароли и входы останутся."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Offene Tabs, Passwörter und Anmeldungen bleiben."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Las pestañas abiertas, contraseñas y sesiones se quedan."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "開いているタブ、パスワード、ログインは残ります。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "打开的标签页、密码和登录状态会保留。"
-          }
-        }
-      }
-    },
     "1 needs you": {
       "localizations": {
         "ru": {
@@ -177524,6 +177490,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "位于 %@。那里的标签页使用另一个配对码锁定。请在此输入该配对码，或在另一台 Mac 上输入这台 Mac 的配对码。"
+          }
+        }
+      }
+    },
+    "Closed tabs are forgotten too. Open tabs, passwords and logins stay.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрытые вкладки тоже забудутся. Открытые вкладки, пароли и входы останутся."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geschlossene Tabs werden auch vergessen. Offene Tabs, Passwörter und Anmeldungen bleiben."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las pestañas cerradas también se olvidan. Las pestañas abiertas, contraseñas y sesiones se quedan."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閉じたタブも消去されます。開いているタブ、パスワード、ログインは残ります。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关闭的标签页也会被清除。打开的标签页、密码和登录状态会保留。"
           }
         }
       }

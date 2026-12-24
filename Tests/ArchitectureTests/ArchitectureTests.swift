@@ -654,7 +654,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         ),
         "Builtins/Browser/ExtensionUpdates.swift": (2, "what a store sent of an extension, gone once it's read"),
         "Builtins/Browser/OtherMacs.swift": (
-            8, "the Macs' lists of tabs, in a folder the user picked: the daemon has no part in it"
+            10, "the Macs' lists of tabs, in a folder the user picked: the daemon has no part in it"
         ),
         "Builtins/Browser/PlaceDownloads.swift": (1, "the part that came of a download the user stopped, removed"),
         "Builtins/Browser/PlaceNotes.swift": (3, "the notes beside pages, in Kelp's own folder"),

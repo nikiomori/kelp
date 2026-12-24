@@ -110,6 +110,8 @@ final class OtherMacs {
     private(set) var needsCode = false
     @ObservationIgnored let soon = Debounce()
     @ObservationIgnored private var waits = false
+    @ObservationIgnored private var watcher: FileWatcher?
+    @ObservationIgnored private let news = Debounce()
     @ObservationIgnored private var last: Task<Void, Never>?
     /// What this Mac's file has.
     @ObservationIgnored private var written: [PlaceSpaces.Space]?
@@ -124,7 +126,7 @@ final class OtherMacs {
         NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            // Limit: read as Kelp comes forward, not as another Mac writes.
+            // Also as another Mac writes (`watch`), but a disk elsewhere may not tell of it.
             MainActor.assumeIsolated { _ = Task { await self?.read() } }   // AppKit calls it on the main queue
         }
     }
@@ -169,6 +171,8 @@ final class OtherMacs {
     func use(_ url: URL?) async {
         let old = folder
         soon.cancel()
+        news.cancel()
+        watcher = nil
         (waits, folder, macs, needsCode) = (false, url, [], false)
         (unwritten, unread) = (nil, nil)
         keep()
@@ -274,6 +278,7 @@ final class OtherMacs {
             return (key, lists, locked)
         }
         guard let (key, lists, locked) = found, folder == self.folder else { return }
+        if watcher == nil { watch(folder) }
         defer { takeNews() }
         self.key = key
         // One whose key was made anew is left out; with none that opens, it's this Mac that lacks the key.
@@ -281,6 +286,18 @@ final class OtherMacs {
         if key == nil, !locked { changed() }   // the Mac that had one left: this one begins
         macs = Array(
             lists.filter { -$0.at.timeIntervalSinceNow < Self.longest }.sorted { $0.at > $1.at }.prefix(Self.mostMacs))
+    }
+
+    /// Reads the lists as another Mac's come.
+    private func watch(_ folder: URL) {
+        let lists = Self.lists(in: folder).path, id = id
+        guard FileManager.default.fileExists(atPath: lists) else { return }
+        watcher = FileWatcher(root: lists) { [weak self] paths in
+            guard paths.contains(where: { !$0.contains(id) }) else { return }   // its own
+            MainActor.assumeIsolated {   // FileWatcher delivers on the main thread
+                self?.news.after(1) { Task { await self?.read() } }
+            }
+        }
     }
 
     /// Takes the code of another Mac, unless it opens none of the lists there.

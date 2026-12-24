@@ -165,7 +165,10 @@ extension OneAtATime {
                 if case .visited("https://tide.example/table", _) = $0 { true } else { false }
             })
 
-        // What changes there is written once it's still, and read here as Kelp comes forward.
+        // What changes there is written once it's still, and comes here by itself, or as Kelp comes forward.
+        there.place.tabs.open("https://soon.example/", inFront: false)
+        theirs.soon.flush()
+        #expect(try await waitFor(20) { mine.pages.contains { $0.address == "https://soon.example/" } })
         there.place.tabs.open("https://later.example/", inFront: false)
         theirs.soon.flush()
         #expect(

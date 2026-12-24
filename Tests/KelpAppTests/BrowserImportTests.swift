@@ -172,6 +172,32 @@ private func anExportedFileIsRead(html: String, folders: [BrowserImport.Folder])
 }
 
 extension OneAtATime {
+    /// Cleared, the history leaves no page that was closed either, in any space. What is open stays.
+    @Test func clearingTheHistoryForgetsWhatWasClosed() async throws {
+        let rig = try AskRig(), place = rig.place, kept = (BrowserHistory.urls, BrowserHistory.titles)
+        defer {
+            UserDefaults.standard.set(kept.0, forKey: BrowserHistory.key)
+            UserDefaults.standard.set(kept.1, forKey: BrowserHistory.titlesKey)
+            rig.window.orderOut(nil)
+        }
+        let stays = place.tabs.open("https://stays.example/", inFront: false)
+        place.tabs.pin(stays)
+        place.tabs.close(place.tabs.open("https://gone.example/", inFront: false))
+        let folder = place.tabs.makeGroup("Trip", with: [place.tabs.open("https://trip.example/", inFront: false)])
+        place.tabs.close(folder: folder)
+        place.all.add("Work")
+        place.tabs.close(place.tabs.open("https://work.example/", inFront: false))
+        BrowserHistory.visited(try #require(URL(string: "https://gone.example/")), title: "Gone")
+
+        BrowserHistory.clear(in: rig.app)
+        #expect(BrowserHistory.urls.isEmpty)
+        #expect(place.all.spaces.allSatisfy { $0.tabs.closed.isEmpty && ($0.tabs.closedFolders ?? []).isEmpty })
+        #expect(place.all.spaces[0].tabs[stays]?.pinned == true)
+        #expect(!place.commandRows("gone.example").contains { "\($0)".contains("https://gone.example/") })
+        let left = try String(decoding: JSONEncoder().encode(place.all), as: UTF8.self)
+        for words in ["gone.example", "trip.example", "work.example"] { #expect(!left.contains(words), "\(words)") }
+    }
+
     /// A browser's own history file, read while that browser holds it open, joins the pages gone to here.
     @Test(.timeLimit(minutes: 1)) func anotherBrowsersHistoryComesAfterYours() async throws {
         let rig = try await AppRig(), app = rig.app

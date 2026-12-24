@@ -155,7 +155,7 @@ extension PlaceSidebar {
         OtherMacs.of(place.app).add(to: menu, place)
         menu.add(String(localized: "Show All History…")) { place.showCommand(history: true) }
         menu.add(String(localized: "Clear History…")) {
-            Task { await BrowserHistory.askToClear() }
+            Task { await BrowserHistory.askToClear(place.app) }
         }
         menu.addItem(.separator())
         let after = NSMenu(), now = place.all.unusedHours ?? PlaceSpaces.usualHours
