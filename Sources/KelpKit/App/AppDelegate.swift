@@ -9,6 +9,7 @@ import WorkbenchKit
 /// Runs the app with these built-in extensions. The app's target lists them, so KelpKit names none. Never returns.
 @MainActor
 package func runApp(builtins: [Builtin]) -> Never {
+    if ServiceHost.isAsked { ServiceHost.run() }   // launchd runs this same program, for kelpd alone
     // Holding a key repeats it (j in vim, ← in an agent's prompt) instead of opening the accent picker, as in Terminal.
     UserDefaults.standard.register(defaults: ["ApplePressAndHoldEnabled": false])
     // Kelp has its own tabs, so AppKit's window tabbing ("Show Tab Bar", "Merge All Windows") is turned off.
