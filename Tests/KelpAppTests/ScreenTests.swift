@@ -55,7 +55,7 @@ import WorkbenchKit
     m.worktrees = worktrees
     m.sessions = sessions
     let vc = SidebarController(app: m)
-    let window = NSWindow(
+    let window = PointerWindow(
         contentRect: NSRect(x: 0, y: 0, width: 280, height: 600), styleMask: [.titled], backing: .buffered, defer: true)   // never shown
     window.contentViewController = vc
     vc.view.frame = NSRect(x: 0, y: 0, width: 280, height: 600)
