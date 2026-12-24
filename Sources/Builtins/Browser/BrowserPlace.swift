@@ -87,6 +87,7 @@ final class BrowserPlace: WindowPlace {
         Self.fill(&all)
         restored = true
         self.all = all
+        _ = OtherMacs.of(app)
     }
 
     /// The tabs as kept, and a change to them from outside the browser (Settings), which may not have been opened yet.
@@ -133,6 +134,7 @@ final class BrowserPlace: WindowPlace {
         app.uiState[Self.key] = Logger.kelp("browser").attempt("keeping the browser's tabs") {
             try JSONValue.from(all.kept)
         }
+        OtherMacs.of(app).changed()
     }
 
     /// Shows the tab in front, whose page loads now if it hasn't.

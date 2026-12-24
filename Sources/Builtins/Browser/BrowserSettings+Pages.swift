@@ -44,6 +44,7 @@ struct BrowsingSettings: View {
                 note(String(localized: "Nothing changes in the other browser."))
             }
             .task { others = await Task.detached { BrowserImport.sources() }.value }
+            OtherMacsRow(macs: .of(app))
             LabeledContent {
                 Button("Choose…") { Task { await chooseDownloads() } }
                 if !app.settings[SettingKeys.downloads].isEmpty {
@@ -85,6 +86,46 @@ struct BrowsingSettings: View {
         if let url = await chooseFolder(prompt: String(localized: "Choose"), on: NSApp.keyWindow) {
             app.settings.set(SettingKeys.downloads, url.path)
         }
+    }
+}
+
+/// Where this Mac and the user's others keep the lists of their tabs, for one another.
+private struct OtherMacsRow: View {
+    let macs: OtherMacs
+    var body: some View {
+        LabeledContent {
+            if macs.folder != nil { Button("Turn Off") { Task { await macs.use(nil) } } }
+            Button("Choose Folder…") { Task { await choose() } }
+        } label: {
+            Text("Tabs of your other Macs")
+            Text(verbatim: about).font(.ui(TextSize.caption))
+                .foregroundStyle(macs.problem == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.textRed))
+        }
+    }
+
+    private var about: String {
+        if let problem = macs.problem { return problem }
+        guard let folder = macs.folder else {
+            return String(
+                localized: """
+                    Choose the same folder on each, in iCloud Drive for example. Whoever can open it can read your \
+                    tabs’ addresses. Private tabs and locked spaces stay out.
+                    """)
+        }
+        let place = (folder.path as NSString).abbreviatingWithTildeInPath
+        guard !macs.macs.isEmpty else {
+            return String(localized: "In \(place). No other Mac is there yet: choose this folder on it too.")
+        }
+        let names = macs.macs.map(\.name).formatted(.list(type: .and))
+        return String(localized: "In \(place), with \(names). Their tabs are in the menu of closed tabs and in ⌘T.")
+    }
+
+    private func choose() async {
+        let drive = FileManager.default.homeDirectoryForCurrentUser
+            .appending(path: "Library/Mobile Documents/com~apple~CloudDocs")
+        let url = await chooseFolder(
+            prompt: String(localized: "Choose"), from: macs.folder ?? drive, canCreate: true, on: NSApp.keyWindow)
+        if let url { await macs.use(url) }
     }
 }
 

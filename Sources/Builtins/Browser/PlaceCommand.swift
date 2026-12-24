@@ -135,7 +135,10 @@ private struct CommandView: View {
 
 extension BrowserPlace {
     func commandRows(_ typed: String, _ suggested: [String] = []) -> [AddressSuggestions.Row] {
-        let visited = BrowserHistory.urls, titles = BrowserHistory.titles
+        // After what was visited here, the tabs of the user's other Macs.
+        let there = typed.isEmpty || all.isPrivate ? [] : OtherMacs.of(app).pages
+        let visited = BrowserHistory.urls + there.map(\.address)
+        let titles = BrowserHistory.titles.merging(there.map { ($0.address, $0.title) }) { here, _ in here }
         let open = (openPages + (all.isPrivate ? tabs.pages : [])).filter { $0.id != tabs.front }
         guard !typed.isEmpty else {
             return AddressSuggestions.last(visited, tabs: open, titles: titles, but: tabs[tabs.front ?? ""]?.address)
