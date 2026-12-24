@@ -5,7 +5,7 @@ import Foundation
 /// Limit: a file holds every branch of a conversation gone back in (/rewind), and all of them are read.
 enum QwenChat {
     static func messages(_ data: Data) -> Data {
-        var out: [[String: Any]] = [], model: String?
+        var out: [[String: Any]] = [], model: String?, used: Int?, window: Int?
         for line in JSONL.lines(data) {
             guard let entry = JSONL.object(line), entry["isSidechain"] as? Bool != true,
                 let at = (entry["timestamp"] as? String).flatMap(JSONL.date)
@@ -16,6 +16,8 @@ enum QwenChat {
                 out.append(ChatLines.message(["role": "user", "content": parts.compactMap(block)], at: at))
             case "assistant":
                 model = entry["model"] as? String ?? model
+                window = entry["contextWindowSize"] as? Int ?? window
+                used = (entry["usageMetadata"] as? [String: Any])?["totalTokenCount"] as? Int ?? used
                 out.append(ChatLines.message(["role": "assistant", "content": parts.compactMap(block)], at: at))
             case "tool_result":
                 let result = entry["toolCallResult"] as? [String: Any]
@@ -27,7 +29,7 @@ enum QwenChat {
             default: break
             }
         }
-        return ChatLines.data(out + ChatLines.setup(model: model, effort: nil))
+        return ChatLines.data(out + ChatLines.setup(model: model, effort: nil, used: used, window: window))
     }
 
     private static func block(_ part: [String: Any]) -> [String: Any]? {

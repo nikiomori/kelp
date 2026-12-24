@@ -7,6 +7,7 @@ public enum CopilotChat {
 
     static func messages(_ data: Data) -> Data {
         var out: [[String: Any]] = [], assets: [String: [String: Any]] = [:], model: String?, effort: String?
+        var used: Int?, window: Int?
         for line in JSONL.lines(data) {
             // Most lines are its hooks', and long: they are told by their bytes.
             guard line.range(of: hook) == nil, let entry = JSONL.object(line), entry["agentId"] == nil,
@@ -23,6 +24,13 @@ public enum CopilotChat {
             case "assistant.message":
                 model = event["model"] as? String ?? model
                 out.append(ChatLines.message(["role": "assistant", "content": said(event)], at: at))
+            case "session.usage_record":
+                let usage = event["usage"] as? [String: Any]
+                // Its other calls (a title, a summary) are not the conversation.
+                guard usage?["interactionType"] as? String == "conversation-agent",
+                    let sent = usage?["inputTokens"] as? Int, let most = usage?["maxPromptTokens"] as? Int
+                else { continue }
+                (used, window) = (sent + (usage?["outputTokens"] as? Int ?? 0), most)
             case "session.model_change": effort = event["reasoningEffort"] as? String ?? effort
             case "session.binary_asset":
                 if let id = event["assetId"] as? String { assets[id] = event }
@@ -33,7 +41,7 @@ public enum CopilotChat {
             default: break
             }
         }
-        return ChatLines.data(out + ChatLines.setup(model: model, effort: effort))
+        return ChatLines.data(out + ChatLines.setup(model: model, effort: effort, used: used, window: window))
     }
 
     /// The folder a chat was started in, from its first line.

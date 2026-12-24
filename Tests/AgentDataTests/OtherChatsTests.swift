@@ -229,6 +229,10 @@ private func calls(_ id: String, _ name: String, _ sent: Any) -> [String: Any] {
     ["toolCallId": id, "name": name, "arguments": sent]
 }
 
+private func counted(_ what: String, _ sent: Int) -> [String: Any] {
+    ["interactionType": what, "inputTokens": sent, "outputTokens": 100, "maxPromptTokens": 922_000]
+}
+
 @Test func aCopilotChatHasItsSteps() throws {
     let patch = "*** Begin Patch\n*** Update File: /p/a.swift\n@@\n-two\n+2\n*** End Patch\n"
     let changed =
@@ -271,7 +275,9 @@ private func calls(_ id: String, _ name: String, _ sent: Any) -> [String: Any] {
         ),
         ("tool.execution_complete", ["toolCallId": "d", "success": false, "error": ["message": "No such folder"]]),
         ("assistant.message", ["model": "gpt-6-luna", "content": "A helper's words", "parentToolCallId": "a"]),
-        ("assistant.message", ["model": "gpt-6-luna", "content": "Fixed."])
+        ("assistant.message", ["model": "gpt-6-luna", "content": "Fixed."]),
+        ("session.usage_record", ["usage": counted("conversation-agent", 900)]),
+        ("session.usage_record", ["usage": counted("title", 5)])
     ])
     let chat = try readChat(url)
     #expect(chat.turns.map(\.role) == [.user, .did, .agent] && chat.turns.map(\.text)[2] == "Fixed.")
@@ -281,6 +287,7 @@ private func calls(_ id: String, _ name: String, _ sent: Any) -> [String: Any] {
     #expect(run.steps?.map(\.failed) == [true, nil, nil, true] && run.steps?[2].pictures == 1)
     #expect(run.files == [.init(path: "/p/a.swift", added: 1, removed: 1)])
     #expect(chat.setup?.model == "gpt-6-luna" && chat.setup?.effort == "medium")
+    #expect(chat.setup?.context == .init(used: 1000, window: 922_000))
     #expect(StepResult.read("a", picture: nil, in: url) == .init(text: "no rule"))
     #expect(StepResult.read("b", picture: nil, in: url)?.lines == [" one", "-two", "+2"])
     #expect(StepResult.read("c", picture: 0, in: url)?.picture == chatPNG)
@@ -392,7 +399,12 @@ func aFailedDroidTurnSaysWhy(end: String, said: [String]) throws {
                 call("c", "read_file", ["file_path": "/p/x"])
             ], ["model": "qwen4-coder"]),
         ended("a", failed, status: "error"), ended("b", ["fileDiff": patch]), ended("c", nil, output: "let x"),
-        line("assistant", [["text": "Fixed."]], ["model": "qwen4-coder"])
+        line(
+            "assistant", [["text": "Fixed."]],
+            [
+                "model": "qwen4-coder", "contextWindowSize": 262_144,
+                "usageMetadata": ["promptTokenCount": 900, "totalTokenCount": 1000]
+            ])
     ]).write(to: url)
     let chat = try readChat(url)
     #expect(chat.turns.map(\.role) == [.user, .did, .agent] && chat.turns[0].steps?.first?.pictures == 1)
@@ -400,6 +412,7 @@ func aFailedDroidTurnSaysWhy(end: String, said: [String]) throws {
     #expect(run.thought?.text == "Look first." && run.steps?.map(\.tool) == ["Bash", "Edit", "Read"])
     #expect(run.steps?.map(\.failed) == [true, nil, nil])
     #expect(run.files == [.init(path: "/p/a.swift", added: 2, removed: 1)] && chat.setup?.model == "qwen4-coder")
+    #expect(chat.setup?.context == .init(used: 1000, window: 262_144))
     #expect(StepResult.read("a", picture: nil, in: url)?.text == "no rule")
     #expect(StepResult.read("b", picture: nil, in: url)?.lines == [" one", "-two", "+2", "+three"])
     #expect(StepResult.read("c", picture: nil, in: url)?.text == "let x")

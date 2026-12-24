@@ -34,6 +34,10 @@ struct ChatSetupReader {
             if let model = (entry["modelId"] ?? entry["model"]) as? String { setup.model = model }
         case "thinking_level_change":
             setup.effort = entry["thinkingLevel"] as? String
+        case "context":   // of the agents `ChatLines` rewrites
+            if let used = entry["used"] as? Int, let window = entry["window"] as? Int, window > 0 {
+                setup.context = .init(used: used, window: window)
+            }
         case "user", "system":
             let said = (entry["message"] as? [String: Any])?["content"] as? String ?? entry["content"] as? String
             if let said, said.hasPrefix("<local-command-stdout>Set ") { readSet(said) }
