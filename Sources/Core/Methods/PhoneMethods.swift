@@ -181,9 +181,10 @@ public struct PhoneUnshare: InternalMethod {
 }
 
 extension Session {
-    /// Whether Kelp reads the turns of this agent's conversations: Claude Code, Codex, pi, oh-my-pi,
-    /// Grok and Antigravity.
+    /// Whether Kelp reads the turns of this agent's conversations.
     public static func readsTurns(of agent: String?) -> Bool {
-        [claudeAgent, codexAgent, "omp", "pi", "grok", "antigravity", "copilot", "opencode"].contains(agent)
+        [
+            claudeAgent, codexAgent, "omp", "pi", "grok", "antigravity", "copilot", "opencode", "kilo", "droid", "qwen"
+        ].contains(agent)
     }
 }

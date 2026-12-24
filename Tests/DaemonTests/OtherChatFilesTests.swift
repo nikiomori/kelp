@@ -113,3 +113,20 @@ import Testing
     #expect(one.fragment == "ses_1" && one.path == db.path && ChatFile.version(of: one) != ChatFile.version(of: two))
     #expect(Conversations.openCodeChat(of: session, shown: "$(id)", in: db) == nil)
 }
+
+/// Droid and Qwen Code name their chat's file with each hook. Before the first, it is the newest of the chat's folder.
+@Test(arguments: [("droid", ""), ("qwen", "chats/")])
+func theNewestChatOfItsFolderIsFound(agent: String, inside: String) throws {
+    let root = tmp()
+    for (id, cwd, age) in [("mine", "/no such/p", 20.0), ("old", "/no such/p", 900), ("other", "/no such/q", 1)] {
+        let file = root.appendingPathComponent("\(cwd.suffix(1))/\(inside)\(id).jsonl")
+        try Paths.ensure(file.deletingLastPathComponent())
+        try Data((#"{"type":"user","cwd":"\#(cwd)"}"# + "\n").utf8).write(to: file)
+        try FileManager.default.setAttributes([.modificationDate: Date() - age], ofItemAtPath: file.path)
+    }
+    var session = Session(cwd: "/no such/p", command: agent, agent: agent, argv: [agent])
+    session.createdAt = Date() - 60
+    #expect(Conversations.newestChat(of: session, root: root)?.lastPathComponent == "mine.jsonl")
+    session.createdAt = Date()
+    #expect(Conversations.newestChat(of: session, root: root) == nil)
+}

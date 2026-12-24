@@ -2,9 +2,9 @@ import Core
 import Foundation
 import SQLite3
 
-/// OpenCode's conversations, all in one database: a row per message in `session_message`, whose blocks are in it or,
-/// in newer versions, in `session_part`. A chat is named by the database's URL with its id after a "#".
-/// Limit: OpenCode 1 keeps its chats in other tables, which only OpenCode 2 copies here.
+/// OpenCode's and Kilo's conversations, all of an agent's in one database: a row per message in `session_message`,
+/// whose blocks are in it or, in newer versions, in `session_part`. OpenCode 1 and Kilo have them in `message` and
+/// `part` (`asNow`). A chat is named by the database's URL with its id after a "#".
 public enum OpenCodeChat {
     public static func url(_ id: String, in db: URL) -> URL? {
         id.wholeMatch(of: /ses_[0-9A-Za-z]+/) == nil ? nil : URL(string: db.absoluteString + "#" + id)
@@ -15,13 +15,19 @@ public enum OpenCodeChat {
         AgentDatabases.copied(db) { copy in
             var found: String?
             let folder = Paths.real(cwd) ?? cwd
-            let sql = """
-                SELECT id, directory FROM session_v2 WHERE parent_id IS NULL AND time_updated >= ?
+            func sql(_ table: String) -> String {
+                """
+                SELECT id, directory FROM \(table) WHERE parent_id IS NULL AND time_updated >= ?
                 ORDER BY time_updated DESC
                 """
-            AgentDatabases.query(copy, sql, Int64(since.timeIntervalSince1970 * 1000)) { st in
+            }
+            let from = Int64(since.timeIntervalSince1970 * 1000)
+            let row = { (st: OpaquePointer) in
                 let started = AgentDatabases.text(st, 1)
                 if found == nil, (Paths.real(started) ?? started) == folder { found = AgentDatabases.text(st, 0) }
+            }
+            if !AgentDatabases.query(copy, sql("session_v2"), from, row: row) {
+                AgentDatabases.query(copy, sql("session"), from, row: row)
             }
             return found.flatMap { url($0, in: db) }
         } ?? nil
@@ -32,16 +38,17 @@ public enum OpenCodeChat {
     static func read(_ url: URL, count: Int, slim: Bool) -> (data: Data, whole: Bool)? {
         guard let id = url.fragment, Self.url(id, in: url) != nil else { return nil }
         return AgentDatabases.copied(url) { db in
-            var messages: [[[String: Any]]] = [], size = 0, whole = true, model: [String: Any]?
+            var messages: [[[String: Any]]] = [], size = 0, whole = true, model: [String: Any]?, old = false
             let row = { (st: OpaquePointer) in
                 guard size < count else { return whole = false }
                 let raw = [AgentDatabases.blob(st, 1), AgentDatabases.blob(st, 2)]
                 let kept = slim ? raw.map(ChatTail.withoutPictures) : raw, data = kept[0], parts = kept[1]
                 size += data.count + parts.count
-                guard let message = JSONL.object(data) else { return }
-                model = model ?? message["model"] as? [String: Any]
+                guard var message = JSONL.object(data) else { return }
                 let own = message["content"] as? [[String: Any]] ?? []
-                let blocks = own.isEmpty ? JSONL.object(parts)?["parts"] as? [[String: Any]] ?? [] : own
+                var blocks = own.isEmpty ? JSONL.object(parts)?["parts"] as? [[String: Any]] ?? [] : own
+                if old { (message, blocks) = asNow(message, blocks) }
+                model = model ?? message["model"] as? [String: Any]
                 messages.append(
                     AgentDatabases.text(st, 0) == "user" ? [prompt(message)] : answer(message, blocks))
             }
@@ -53,11 +60,68 @@ public enum OpenCodeChat {
             if !AgentDatabases.query(db, "SELECT type, data, \(parts) \(rows) ORDER BY seq DESC", row: row) {
                 AgentDatabases.query(db, "SELECT type, data, '' \(rows) ORDER BY seq DESC", row: row)
             }
+            if messages.isEmpty, whole {
+                old = true
+                AgentDatabases.query(
+                    db,
+                    """
+                    SELECT json_extract(data, '$.role'), data,
+                     (SELECT json_object('parts', json_group_array(json(data))) FROM
+                     (SELECT data FROM part WHERE message_id = m.id ORDER BY id))
+                    FROM message m WHERE session_id = '\(id)' ORDER BY time_created DESC, id DESC
+                    """, row: row)
+            }
             let effort = model?["variant"] as? String
             let setup = ChatLines.setup(
                 model: model?["id"] as? String, effort: effort == "default" ? nil : effort)
             return (ChatLines.data(messages.reversed().flatMap { $0 } + setup), whole)
         }
+    }
+
+    /// A message of OpenCode 1's or Kilo's and its parts, as OpenCode 2 has them.
+    private static func asNow(
+        _ message: [String: Any], _ parts: [[String: Any]]
+    ) -> (message: [String: Any], blocks: [[String: Any]]) {
+        func time(_ of: Any?) -> [String: Any] {
+            let time = of as? [String: Any] ?? [:]
+            return ["created": time["start"], "completed": time["end"]].compactMapValues { $0 }
+        }
+        var message = message
+        let chosen = message["model"] as? [String: Any]
+        if let id = chosen?["modelID"] ?? message["modelID"] {
+            message["model"] = ["id": id, "variant": chosen?["variant"] ?? message["variant"]].compactMapValues { $0 }
+        }
+        if let error = message["error"] as? [String: Any] {
+            // MessageAbortedError: the person stopped it.
+            let name = (error["name"] as? String ?? "").replacing("Aborted", with: "abort")
+            let words = (error["data"] as? [String: Any])?["message"] ?? name
+            message["error"] = ["type": name, "message": words]
+        }
+        // What the program added to a prompt for the model is marked.
+        let said = parts.filter { $0["synthetic"] as? Bool != true && $0["ignored"] as? Bool != true }
+        if message["role"] as? String == "user" {
+            message["text"] = JSONL.texts(said).joined(separator: "\n\n")
+            message["files"] = said.filter { $0["type"] as? String == "file" }.map {
+                ["mime": $0["mime"], "data": $0["url"]].compactMapValues { $0 }
+            }
+            return (message, [])
+        }
+        let blocks = said.map { part -> [String: Any] in
+            guard part["type"] as? String == "tool", var state = part["state"] as? [String: Any] else {
+                return part.merging(["time": time(part["time"])]) { $1 }
+            }
+            var content = (state["output"] as? String).map { [ChatLines.text($0)] } ?? []
+            for file in state["attachments"] as? [[String: Any]] ?? [] {
+                content.append(["type": "file", "mime": file["mime"] ?? "", "uri": file["url"] ?? ""])
+            }
+            state["content"] = content
+            state["error"] = (state["error"] as? String).map { ["message": $0] }
+            return [
+                "type": "tool", "id": part["callID"] ?? "", "name": part["tool"] ?? "", "state": state,
+                "time": time(state["time"])
+            ]
+        }
+        return (message, blocks)
     }
 
     private static func date(_ of: Any?, _ key: String) -> Date? {

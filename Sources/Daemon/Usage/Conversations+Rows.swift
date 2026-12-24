@@ -4,19 +4,45 @@ import Foundation
 
 extension Conversations {
     /// The file the chat view and the phone read `session`'s conversation from: `conversationFile`, and the ones only
-    /// `ChatLines` can read (Grok's updates, Copilot's events, Antigravity's and OpenCode's databases).
+    /// `ChatLines` can read (Grok's updates, Copilot's events, Droid's and Qwen Code's lines, and the databases of
+    /// Antigravity, OpenCode and Kilo).
     func chatFile(of session: Session, live: LiveSession?) -> URL? {
         switch session.agent {
         case "grok": Self.grokFile(of: session, root: UsageFormat.grok.defaultRoot)
         case "antigravity":
             Self.antigravityFile(of: session, open: live.map { _ in Self.openDatabases(pid: session.pid) })
         case "copilot": Self.copilotFile(of: session, held: live.map { _ in Self.heldChats(pid: session.pid) })
-        case "opencode":
-            AgentDatabases.files("opencode", changedSince: .distantPast).first.flatMap {
-                Self.openCodeChat(of: session, shown: live?.transcriptPath, in: $0)
+        case "opencode", "kilo":
+            // Kilo has a database for each release channel, and the one it uses is written to.
+            AgentDatabases.files(session.agent ?? "", changedSince: .distantPast).max {
+                Self.written($0) < Self.written($1)
             }
+            .flatMap { Self.openCodeChat(of: session, shown: live?.transcriptPath, in: $0) }
+        case "droid", "qwen":
+            live?.transcriptPath.map { URL(fileURLWithPath: $0) }
+                ?? Self.newestChat(of: session, root: Self.chatRoot(session.agent))
         default: conversationFile(of: session, live: live)
         }
+    }
+
+    private static func written(_ url: URL) -> Date {
+        [url.path, url.path + "-wal"].compactMap(FileManager.default.modified).max() ?? .distantPast
+    }
+
+    private static func chatRoot(_ agent: String?) -> URL? {
+        agent == "qwen"
+            ? UsageFormat.qwen.defaultRoot : AgentHome.dir("droid")?.appendingPathComponent("sessions")
+    }
+
+    /// The newest Droid or Qwen Code wrote in the session's folder since it started, for one whose hooks haven't named
+    /// its file. They keep a folder for each project, and Qwen Code its chats in one inside.
+    static func newestChat(of session: Session, root: URL?) -> URL? {
+        guard let root else { return nil }
+        let fm = FileManager.default, cwd = Paths.real(session.cwd) ?? session.cwd
+        return fm.items(in: root).flatMap { fm.items(in: $0) + fm.items(in: $0.appendingPathComponent("chats")) }
+            .filter { $0.pathExtension == "jsonl" && written($0) >= session.createdAt }
+            .sorted { written($0) > written($1) }
+            .first { DroidChat.folder($0).map { Paths.real($0) ?? $0 } == cwd }
     }
 
     /// The one with the id Grok was started with, else the newest written in its folder since it started.
