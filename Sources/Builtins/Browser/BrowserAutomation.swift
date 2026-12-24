@@ -304,8 +304,8 @@ extension BrowserTab {
     }
 
     /// The state of the page at one moment: which document it is, how many changes it has had, how long since the last
-    /// change (ms), whether it's still parsing, and whether the moment `laterJS` marks has passed. `probe()` returns nil
-    /// while the page can't say, between two documents.
+    /// change (ms), whether it's still parsing, and whether the moment `laterJS` marks has passed. `probe()` returns
+    /// nil while the page can't say, between two documents.
     struct Probe: Equatable {
         var doc: Double, url: String, changes: Int, idle: Double, loading: Bool, later = true
     }
