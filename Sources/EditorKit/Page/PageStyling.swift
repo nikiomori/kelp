@@ -25,7 +25,11 @@ extension EditorTextView {
         storage.endEditing()
         styleLastLine()
         editor?.placePictures()
-        relayOut(part)
+        // From the row above: a line break that's hidden, or shown as a space, gets a line of its own when the layout
+        // starts at it.
+        let above = page.map.rows[max(0, page.map.row(at: part.location) - 1)].text.location
+        let from = min(above, part.location)
+        relayOut(NSRange(location: from, length: NSMaxRange(part) - from))
     }
 
     private func style(_ index: Int, in storage: NSTextStorage) {

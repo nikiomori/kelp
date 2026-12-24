@@ -320,6 +320,24 @@ extension PageEditingTests {
         #expect(editor.text.hasPrefix(" A | B |"))
     }
 
+    /// What's typed stands where the same page has it when it's opened: no line jumps under the caret.
+    @Test(arguments: [
+        ("One\n\n‸", "xy"), ("One‸", "\nx\ny"), ("One\n\n‸\n\nTwo", "x"), ("- a\n\n‸", "x"),
+        ("- a‸\n\n# T\n\nb", "\nx\n\ny"),
+        ("a\n\n> b\n>\n> c‸\n\nd", "\nx\n\ny"), ("a\n\n```\nb‸\n```\n\nc", "\nx"), ("a\nb‸\n\nc", "\nx⌫⌫")
+    ])
+    func linesStandWhereTheyShould(start: String, keys: String) {
+        func places(_ editor: CodeEditor) -> [CGFloat] {
+            editor.textView.page.map.rows.filter { $0.text.length > 0 }
+                .map { editor.textView.lineRect(at: $0.text.location).minY }
+        }
+        let editor = page(start)
+        for key in keys {
+            press(String(key), in: editor)
+            #expect(places(editor) == places(page(editor.text)), "after \(key) in \(editor.text.debugDescription)")
+        }
+    }
+
     /// A selection stays as the page turns, and a search that finds an address shows the card it's on.
     @Test func whatIsSelectedStays() {
         let editor = page("A [word](https://a.b/c) more")
