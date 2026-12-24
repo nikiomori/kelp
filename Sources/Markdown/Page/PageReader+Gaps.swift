@@ -1,0 +1,172 @@
+import Foundation
+import SwiftMarkdown
+
+/// The lines no block of the tree has: blank ones, and what cmark takes out (a link's definition).
+extension PageReader {
+    /// Gives every line to a row. The blank line two blocks need between them isn't shown, and is the next row's; of
+    /// more than one, every other is an empty paragraph to type on, as Return makes them.
+    mutating func fillGaps() {
+        let known = map.rows.sorted { $0.range.location < $1.range.location }
+        map.rows = []
+        var line = 0
+        for row in known {
+            let first = source.line(at: row.range.location)
+            guard first >= line else { continue }   // two blocks on one line: the first has it
+            gap(line..<first, before: row)
+            line = max(first + 1, source.line(at: max(row.range.location, NSMaxRange(row.range) - 1)) + 1)
+        }
+        gap(line..<source.count, before: nil)
+        if map.rows.isEmpty { map.rows = [.init(range: NSRange(), text: NSRange(), kind: .text)] }
+    }
+
+    private mutating func gap(_ lines: Range<Int>, before next: PageMap.Row?) {
+        var line = lines.lowerBound, waiting: Int?   // where the hidden blank lines start, for the row after them
+        func start(_ own: Int) -> Int { waiting ?? own }
+        while line < lines.upperBound {
+            guard source.isBlank(line) else {
+                let from = source.begin(line)
+                append(.source, from: start(from), text: NSRange(location: from, length: source.end(line) - from), line)
+                waiting = nil
+                line += 1
+                continue
+            }
+            let run = line..<((line..<lines.upperBound).first { !source.isBlank($0) } ?? lines.upperBound)
+            let atStart = run.lowerBound == 0, atEnd = run.upperBound == source.count
+            for (index, blank) in run.enumerated() {
+                let isLast = index == run.count - 1
+                let isShown = index % 2 == (atStart ? 0 : 1) && (!isLast || atEnd)
+                let from = source.begin(blank), end = source.end(blank)
+                guard isShown else {
+                    hide(from, source.next(blank))
+                    waiting = start(from)
+                    continue
+                }
+                hide(from, end)
+                append(.text, from: start(from), text: NSRange(location: end, length: 0), blank)
+                waiting = nil
+            }
+            line = run.upperBound
+        }
+        if var next {
+            let from = start(next.range.location)
+            next.range = NSRange(location: from, length: NSMaxRange(next.range) - from)
+            map.rows.append(next)
+        } else if let waiting, let last = map.rows.indices.last {   // at the end: the last row's
+            map.rows[last].range.length = source.length - map.rows[last].range.location
+            // Its line break goes with them: nothing follows it to be kept apart.
+            hide(NSMaxRange(map.rows[last].text), max(waiting, NSMaxRange(map.rows[last].text)))
+        }
+    }
+
+    private mutating func append(_ kind: PageMap.Kind, from: Int, text: NSRange, _ line: Int) {
+        let quote = source.text(line).prefix { $0 == ">" || $0 == " " }.filter { $0 == ">" }.count
+        map.rows.append(
+            .init(
+                range: NSRange(location: from, length: source.next(line) - from), text: text, kind: kind,
+                quote: kind == .text ? quote : 0))
+    }
+}
+
+/// A text's lines, and the places cmark gives (a line and a UTF-8 column) in it.
+struct SourceLines {
+    let string: String
+    private let units: NSString
+    /// Where each line starts in UTF-16, and where its words end (before \n or \r\n).
+    private var starts = [0], ends: [Int] = []
+    /// Whether a character is outside ASCII: then a column isn't an offset.
+    private let isWide: Bool
+
+    init(_ text: String) {
+        var text = text
+        text.makeContiguousUTF8()
+        string = text
+        units = text as NSString
+        var at = 0, previous: UInt8 = 0
+        for byte in text.utf8 {
+            if byte & 0xC0 != 0x80 { at += byte >= 0xF0 ? 2 : 1 }
+            if byte == 10 {
+                ends.append(at - (previous == 13 ? 2 : 1))
+                starts.append(at)
+            }
+            previous = byte
+        }
+        ends.append(at)
+        isWide = at != text.utf8.count
+    }
+
+    var count: Int { starts.count }
+    var length: Int { units.length }
+    /// Where a line starts, where its words end, and where the next one starts.
+    func begin(_ line: Int) -> Int { starts[line] }
+    func end(_ line: Int) -> Int { ends[line] }
+    func next(_ line: Int) -> Int { line + 1 < starts.count ? starts[line + 1] : length }
+    func string(_ range: NSRange) -> String { units.substring(with: range) }
+    func text(_ line: Int) -> String { string(NSRange(location: starts[line], length: ends[line] - starts[line])) }
+    func line(at offset: Int) -> Int { starts.firstIndex(past: { $0 > offset }) - 1 }
+    /// Nothing but spaces and quote marks.
+    func isBlank(_ line: Int) -> Bool {
+        (starts[line]..<ends[line]).allSatisfy { [9, 32, 62].contains(units.character(at: $0)) }
+    }
+
+    /// How many spaces a line starts with, its quote marks aside.
+    func indent(_ line: Int) -> Int {
+        guard line < count else { return 0 }
+        return (starts[line]..<ends[line]).prefix { [32, 62].contains(units.character(at: $0)) }.count
+    }
+
+    /// Where a paragraph's line starts after its `quote` quote marks and its spaces (`indent` of them at most).
+    func start(_ line: Int, past quote: Int, indent: Int = .max) -> Int {
+        var at = starts[line], left = quote
+        func skip(_ most: Int) {
+            var skipped = 0
+            while at < ends[line], skipped < most, [9, 32].contains(units.character(at: at)) {
+                at += 1
+                skipped += 1
+            }
+        }
+        while left > 0 {
+            let before = at
+            skip(3)
+            guard at < ends[line], units.character(at: at) == 62 else {
+                at = before
+                break
+            }
+            at += 1
+            left -= 1
+            if left > 0 || indent != .max { skip(1) }
+        }
+        skip(indent)
+        return at
+    }
+
+    func offset(_ place: SourceLocation) -> Int {
+        let line = min(place.line - 1, starts.count - 1), column = place.column - 1
+        guard isWide else { return min(starts[line] + column, length) }
+        var bytes = 0, at = starts[line]
+        for scalar in text(line).unicodeScalars {
+            guard bytes < column else { break }
+            bytes += UTF8.width(scalar)
+            at += UTF16.width(scalar)
+        }
+        return at
+    }
+
+    /// The text with every character before `line` a space, its line breaks kept.
+    func blanked(before line: Int) -> String {
+        let cut = starts[line]
+        return (0..<cut).map { units.character(at: $0) == 10 ? "\n" : " " }.joined() + units.substring(from: cut)
+    }
+}
+
+extension NSRange {
+    /// `ranges` top to bottom, those that touch or overlap as one.
+    static func joined(_ ranges: [NSRange]) -> [NSRange] {
+        ranges.sorted { $0.location < $1.location }.reduce(into: []) { out, range in
+            if let last = out.last, range.location <= NSMaxRange(last) {
+                out[out.count - 1] = NSUnionRange(last, range)
+            } else {
+                out.append(range)
+            }
+        }
+    }
+}
