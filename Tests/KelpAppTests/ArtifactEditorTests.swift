@@ -150,6 +150,7 @@ extension OneAtATime {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered,
             defer: false)
+        tab.startInPreview = true   // as Kelp's help, which is read in the preview
         window.contentViewController = tab
         #expect(try await waitFor(10) { MarkdownTab.loaded.object(forKey: tab) != nil && !tab.web.isLoading })
         MarkdownTab.loaded.removeObject(forKey: tab)   // loaded, it would be drawn again in place, not whole
@@ -167,6 +168,7 @@ extension OneAtATime {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered,
             defer: false)
+        tab.startInPreview = true   // as Kelp's help, which is read in the preview
         window.contentViewController = tab
         #expect(try await waitFor(10) { MarkdownTab.loaded.object(forKey: tab) != nil })
         window.makeFirstResponder(tab.web)

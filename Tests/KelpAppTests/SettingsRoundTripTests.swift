@@ -58,10 +58,10 @@ extension OneAtATime {
             _ = tab.view
             return tab.currentMode
         }
-        #expect(opened() == "preview")   // nothing set: the default
-        for mode in ["split", "edit"] {
+        #expect(opened() == "preview")   // nothing set: on its page
+        for (mode, shown) in [("edit", "edit"), ("split", "preview")] {   // Split went: the page is the result already
             s.apply(s.values.merging(["markdown.defaultMode": .string(mode)]) { $1 })
-            #expect(opened() == mode)
+            #expect(opened() == shown)
         }
     }
 

@@ -22,9 +22,9 @@ extension OneAtATime {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 700, height: 400), styleMask: [.titled], backing: .buffered,
             defer: true)
+        tab.startInPreview = true   // as Kelp's help, which is read and not written on its page
         window.contentView = tab.view
         PreviewWindow.kept.append(window)
-        tab.modeSegment = 2
         func page(_ js: String) async -> Any? {
             try? await tab.web.evaluateJavaScript(js, contentWorld: MarkdownTab.world)
         }
@@ -37,7 +37,7 @@ extension OneAtATime {
         #expect(await page("window.kept ?? 0") as? Int == 1)   // the same page
     }
 
-    /// A Markdown tab in Preview, in a window kept off screen, once its page is drawn.
+    /// A Markdown tab that opens in its preview, as Kelp's help does, in a window kept off screen, once its page is drawn.
     private func preview(_ text: String, _ name: String, width: CGFloat = 700) async throws -> MarkdownTab {
         _ = NSApplication.shared
         let url = URL(fileURLWithPath: "/tmp/\(name).md")
@@ -45,9 +45,9 @@ extension OneAtATime {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: width, height: 400), styleMask: [.titled], backing: .buffered,
             defer: true)
+        tab.startInPreview = true
         window.contentView = tab.view
         PreviewWindow.kept.append(window)
-        tab.modeSegment = 2
         let drawn = try await waitFor(10) {
             await run("window.kelpToLine && document.querySelector('article') ? 1 : 0", in: tab) as? Int == 1
                 && !tab.web.isLoading

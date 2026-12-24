@@ -51,6 +51,7 @@ public final class CodeEditor: NSObject {
     public var signatureProvider: ((Int, Int) async -> (label: String, active: NSRange?)?)?
     /// Hover and signature cards, gray text, the next edit offered (CodeEditor+Hover, +Suggestion, +NextEdit).
     var hover = HoverState(), suggestion = SuggestionState(), nextEdit = NextEditState()
+    var pageUse = PageUse()
     /// The selection each Expand Selection grew from, for Shrink.
     var selectionSteps: [NSRange] = []
     /// The selection those steps led to.
@@ -192,10 +193,12 @@ public final class CodeEditor: NSObject {
         ] { tv[keyPath: off] = false }
         tv.inlinePredictionType = .no
         if #available(macOS 15.0, *) { tv.writingToolsBehavior = .none }   // code, not prose
-        tv.textContainerInset = NSSize(width: 4, height: 6)
+        tv.textContainerInset = Self.inset
         tv.isVerticallyResizable = true
         tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
-        tv.textContainer?.replaceLayoutManager(EditorLayoutManager())   // for the last, empty line's height
+        let layout = EditorLayoutManager()
+        layout.page = tv.page
+        tv.textContainer?.replaceLayoutManager(layout)   // for the last, empty line's height
         tv.layoutManager?.allowsNonContiguousLayout = true
         tv.textStorage?.delegate = self
         tv.layoutManager?.delegate = tv   // for folds
@@ -224,6 +227,7 @@ public final class CodeEditor: NSObject {
         textView.textStorage?.setAttributedString(
             NSAttributedString(string: contents, attributes: textView.typingAttributes))
         loading = false
+        if showsPage { textView.newPage() }
         marked = []
         undo.removeAllActions()
         gutter?.fit(lines: lineCount)
@@ -271,6 +275,7 @@ public final class CodeEditor: NSObject {
         let (old, fresh) = Self.changed(textView.string as NSString, text as NSString)
         textView.replace([old], with: [(text as NSString).substring(with: fresh)])
         textView.setSelectedRange(selection)
+        if showsPage, selection.length == 0 { textView.settleCaret() }
     }
 
     /// Moves the cursor to a line; `column` is 1-based, within the line.
@@ -282,17 +287,6 @@ public final class CodeEditor: NSObject {
         }
         textView.setSelectedRange(NSRange(location: location, length: 0))
         textView.scrollRangeToVisible(NSRange(location: location, length: 0))
-    }
-
-    /// Scrolls `line` (1-based) to the top of what's on screen; the cursor stays.
-    public func scroll(toLine line: Int) {
-        let string = textView.string as NSString
-        guard let lm = textView.layoutManager, string.length > 0,
-            let start = lineIndex.start(ofLine: max(0, line - 1), in: string), start < string.length
-        else { return }
-        let top = lm.lineFragmentRect(forGlyphAt: lm.glyphIndexForCharacter(at: start), effectiveRange: nil).minY
-        scroll.contentView.scroll(to: NSPoint(x: scroll.contentView.bounds.minX, y: top))
-        scroll.reflectScrolledClipView(scroll.contentView)
     }
 
     public func focus() { textView.window?.makeFirstResponder(textView) }
@@ -324,7 +318,7 @@ public final class CodeEditor: NSObject {
     /// Colors what's on screen and a screen around it, unless that's colored already, because a query runs on the
     /// main thread and every step of a scroll or of a panel sliding in comes through here.
     func colorVisible() {
-        guard let highlighter, textView.layoutManager != nil, textView.textContainer != nil else { return }
+        guard !showsPage, let highlighter, textView.layoutManager != nil, textView.textContainer != nil else { return }
         recolorChanged(highlighter)
         let screen = textView.visibleRect
         let shown = textView.characters(in: screen)
@@ -343,11 +337,16 @@ extension CodeEditor: NSTextViewDelegate, NSTextStorageDelegate {
         guard !loading else { return }
         onChange?(textView.string)
         findBar?.textChanged()
+        if showsPage { return }
         refreshCompletions()
         suggestionTextChanged()
     }
 
     public func textViewDidChangeSelection(_ notification: Notification) {
+        if showsPage {
+            onSelection?()
+            return
+        }
         if hover.signatureCard?.isShown == true { askSignature() }
         if completion.completing != nil { refreshCompletions() }
         suggestionSelectionChanged()
@@ -360,7 +359,7 @@ extension CodeEditor: NSTextViewDelegate, NSTextStorageDelegate {
 
     /// Called before an edit, while the old text is there, so the tree and line count hear what's replaced by what.
     func willReplace(_ ranges: [NSRange], with texts: [String]) {
-        if !loading { nextEditWillReplace(ranges, with: texts) }
+        if !loading, !showsPage { nextEditWillReplace(ranges, with: texts) }
         let string = textView.string as NSString
         var pieces: [EditPiece] = []
         // Goes from the bottom, so each edit's offsets still hold for the next.
@@ -384,6 +383,7 @@ extension CodeEditor: NSTextViewDelegate, NSTextStorageDelegate {
         MainActor.assumeIsolated {   // edits from the text view and from load both arrive on the main thread
             lineIndex.invalidate(from: editedRange.location)
             (textView.textContainer as? WrappingContainer)?.edited()
+            if showsPage { textView.page.read(textView.string, edited: editedRange, delta) }
             if !described && !loading { lineCount = LineIndex.breaks(in: textView.string as NSString) + 1 }
             if !described { lastEdit = nil }
             editedFrom = min(editedFrom ?? editedRange.location, editedRange.location)

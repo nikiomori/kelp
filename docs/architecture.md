@@ -196,6 +196,18 @@ card) is a SwiftUI view, hosted in an `NSHostingView`, and reads the same `@Obse
 parts are the SwiftUI ones beside their AppKit twins (`Segments`, `PointerStyle`, `LoadingLine`, the text shades). A new
 view goes where its neighbours are: in a list or a pane, AppKit; a self-contained page or card, SwiftUI.
 
+## Markdown files
+A Markdown file opens on the page it reads as, and is written there. It's the same text view and the same text as in
+Markdown, so undo, find, autosave and an agent's edits don't know the difference: `CodeEditor.showsPage` only changes the look.
+- `Markdown/Page` works on plain text. `PageMap` reads it into rows (a paragraph, an item, a line of code), styles and the
+  marks to hide; `PageWriter` turns a key, a paste or a style into the few characters that change, so Kelp never tidies
+  the rest of a file.
+- `EditorKit/Page` gives hidden marks no glyphs, lays the rows out and draws what isn't words (bullets, boxes, quotes).
+- Tables, pictures, diagrams, formulas and HTML are pictures taken of one web page off screen (`Builtins/Files/PageDrawer`),
+  in the look of the preview; a click shows their Markdown.
+
+Agents' pages, Kelp's help and files over 120,000 characters keep the preview (`MarkdownTab.canWriteOnPage`).
+
 ## Source Control
 The Git built-in is a VS Code-style Source Control panel (`Sources/Builtins/Git/SourceControl.swift`): branch menu, commit box
 (Commit / Commit & Push / Amend), Merge / Staged / Changes sections with stage, unstage and discard, and a history graph

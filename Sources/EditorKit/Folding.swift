@@ -95,7 +95,13 @@ extension EditorTextView: NSLayoutManagerDelegate {
         properties: UnsafePointer<NSLayoutManager.GlyphProperty>, characterIndexes: UnsafePointer<Int>,
         font: NSFont, forGlyphRange range: NSRange
     ) -> Int {
-        guard range.length > 0, !folds.isEmpty else { return 0 }
+        guard range.length > 0, !folds.isEmpty || page.isOn else { return 0 }
+        if page.isOn {
+            guard let shown = page.properties(properties, characterIndexes, range.length) else { return 0 }
+            lm.setGlyphs(
+                glyphs, properties: shown, characterIndexes: characterIndexes, font: font, forGlyphRange: range)
+            return range.length
+        }
         let chars = NSRange(
             location: characterIndexes[0], length: characterIndexes[range.length - 1] - characterIndexes[0] + 1)
         guard folds.intersects(chars) else { return 0 }
@@ -111,6 +117,7 @@ extension EditorTextView: NSLayoutManagerDelegate {
         lineFragmentUsedRect used: UnsafeMutablePointer<NSRect>, baselineOffset: UnsafeMutablePointer<CGFloat>,
         in container: NSTextContainer, forGlyphRange range: NSRange
     ) -> Bool {
+        if page.isOn { return layPageLine(lm, rect, used, baselineOffset, range) }
         rect.pointee.size.height += CodeEditor.lineExtra
         used.pointee.size.height += CodeEditor.lineExtra
         baselineOffset.pointee += CodeEditor.lineExtra / 2
@@ -222,10 +229,25 @@ extension CodeEditor {
 /// The empty line after a final newline is as tall as the lines above it. The typesetter sets that line without asking
 /// the delegate, which gives every other line its height.
 final class EditorLayoutManager: NSLayoutManager {
+    /// The page the text shows as, when it does.
+    var page: PageLayout?
+
     override func setExtraLineFragmentRect(
         _ fragmentRect: NSRect, usedRect: NSRect, textContainer container: NSTextContainer
     ) {
         var fragmentRect = fragmentRect, usedRect = usedRect
+        if let page, page.isOn {
+            // A page ends with its last words. The line after them shows when it's a paragraph of its own.
+            guard let line = page.lastLine else {
+                return super.setExtraLineFragmentRect(.zero, usedRect: .zero, textContainer: container)
+            }
+            let top = fragmentRect.minY > 0 ? line.before : 0
+            fragmentRect.size.height = top + line.height
+            usedRect = NSRect(
+                x: line.indent, y: fragmentRect.minY + top + ((line.height - line.caret) / 2).rounded(), width: 0,
+                height: line.caret)
+            return super.setExtraLineFragmentRect(fragmentRect, usedRect: usedRect, textContainer: container)
+        }
         if !fragmentRect.isEmpty {
             fragmentRect.size.height += CodeEditor.lineExtra
             usedRect.size.height += CodeEditor.lineExtra

@@ -53,7 +53,7 @@ enum Brackets {
 extension CodeEditor {
     /// Marks the bracket just before the cursor (else just after) and its partner, when there's one cursor.
     func markBrackets() {
-        guard let lm = textView.layoutManager else { return }
+        guard !showsPage, let lm = textView.layoutManager else { return }
         let string = textView.string as NSString
         // Only the marks are removed, because over the whole text this walks every color in it (160 ms per cursor
         // move in a 5 MB file).

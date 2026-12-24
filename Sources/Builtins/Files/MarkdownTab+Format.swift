@@ -8,14 +8,18 @@ import WebKit
 
 /// The editor's Markdown buttons: bold, lists, a table, a heading, a link.
 extension MarkdownTab {
+    /// Puts a style on the words selected: on the page as they read, in the Markdown by its marks.
+    private func toggle(_ style: PageMap.Style, _ format: (String, NSRange) -> (text: String, selection: NSRange)) {
+        if editor.showsPage { editor.toggle(style) } else { edit(format) }
+    }
     private func edit(_ format: (String, NSRange) -> (text: String, selection: NSRange)) {
         let result = format(editor.text, editor.selectedRange)
         editor.apply(text: result.text, selection: result.selection)
         editor.focus()
     }
-    @objc func bold() { edit(MarkdownFormat.toggleBold) }
-    @objc func italic() { edit(MarkdownFormat.toggleItalic) }
-    @objc func code() { edit(MarkdownFormat.toggleCode) }
+    @objc func bold() { toggle(.bold, MarkdownFormat.toggleBold) }
+    @objc func italic() { toggle(.italic, MarkdownFormat.toggleItalic) }
+    @objc func code() { toggle(.code, MarkdownFormat.toggleCode) }
     @objc func bullets() { edit(MarkdownFormat.toggleBullet) }
     @objc func numbered() { edit(MarkdownFormat.toggleNumbered) }
     @objc func tasks() { edit(MarkdownFormat.toggleTask) }
@@ -28,6 +32,7 @@ extension MarkdownTab {
         heading(level)
     }
     @objc func link() {
+        if editor.showsPage { return editor.editLink() }
         Task {
             guard let address = await prompt(String(localized: "Insert Link"), "URL", initial: "https://") else {
                 return

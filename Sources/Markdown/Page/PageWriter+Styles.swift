@@ -1,0 +1,164 @@
+import Foundation
+
+/// Bold, links and the like put on a selection, boxes ticked, and where the caret can stand.
+extension PageWriter {
+    /// Puts `style` on the selection's words, or takes it off when all of them have it. With no selection, what's typed
+    /// next has it or not (`typing` is what it would have now).
+    public func toggle(_ style: PageMap.Style, _ selection: NSRange, typing: [PageMap.Style]? = nil) -> Edit? {
+        let index = map.row(at: selection.location)
+        guard selection.length > 0 else {
+            guard map.rows[index].kind.isWords else { return nil }
+            let now = typing ?? styles(at: selection.location)
+            let next = now.contains(style) ? now.filter { $0 != style } : now + [style]
+            return Edit(NSRange(location: selection.location, length: 0), "", caret: selection.location, typing: next)
+        }
+        let parts = parts(selection)
+        let isOn = !parts.allSatisfy { part in
+            var runs = part.runs
+            let first = runs.cut(at: part.range.location), last = max(first, runs.cut(at: NSMaxRange(part.range)))
+            return runs.runs[first..<last].allSatisfy { run in
+                run.words.allSatisfy(\.isWhitespace) || runs.has(style, in: run)
+            }
+        }
+        return set(style, isOn, parts)
+    }
+
+    /// Makes the selection a link to `address`; with nil, words again.
+    public func link(_ selection: NSRange, to address: String?) -> Edit? {
+        set(.link(address ?? ""), address != nil, parts(selection))
+    }
+
+    /// The link `location` is in, or at the edge of.
+    public func link(at location: Int) -> PageMap.Span? {
+        map.spans.last { span in
+            guard case .link = span.style else { return false }
+            return span.range.location <= location && location <= NSMaxRange(span.range)
+        }
+    }
+
+    /// The styles of what's typed at `location`.
+    public func styles(at location: Int) -> [PageMap.Style] {
+        let index = map.row(at: location)
+        guard map.rows[index].kind.isWords else { return [] }
+        let runs = runs(paragraph(index))
+        return runs.styles(at: location).map { runs.marks[$0].style }
+    }
+
+    /// The box at `location` (its `[`) ticked, or not.
+    public func tick(at location: Int, _ isDone: Bool, caret: Int) -> Edit {
+        Edit(NSRange(location: location + 1, length: 1), isDone ? "x" : " ", caret: caret)
+    }
+
+    private struct Part {
+        /// The paragraph's words in the text, and the part of them that's selected (counted in the words).
+        var words: NSRange, runs: PageRuns, range: NSRange
+    }
+
+    /// The selection, paragraph by paragraph, without the spaces at its ends.
+    private func parts(_ selection: NSRange) -> [Part] {
+        var parts: [Part] = [], index = map.row(at: selection.location)
+        while index < map.rows.count, map.rows[index].range.location < NSMaxRange(selection) {
+            let rows = paragraph(index), whole = words(rows)
+            index = rows.upperBound + 1
+            guard map.rows[rows.lowerBound].kind.isWords else { continue }
+            let runs = runs(rows), all = runs.runs.map(\.words).joined() as NSString
+            var from = runs.offset(of: max(selection.location, whole.location))
+            var to = runs.offset(of: min(NSMaxRange(selection), NSMaxRange(whole)))
+            while from < to, [9, 10, 32].contains(all.character(at: from)) { from += 1 }
+            while to > from, [9, 10, 32].contains(all.character(at: to - 1)) { to -= 1 }
+            if to > from {
+                parts.append(Part(words: whole, runs: runs, range: NSRange(location: from, length: to - from)))
+            }
+        }
+        return parts
+    }
+
+    private func set(_ style: PageMap.Style, _ isOn: Bool, _ parts: [Part]) -> Edit? {
+        guard let first = parts.first, let last = parts.last else { return nil }
+        var made = "", at = first.words.location, from = 0, to = 0
+        for (index, part) in parts.enumerated() {
+            var runs = part.runs
+            runs.set(style, isOn, in: part.range)
+            made += string(at, part.words.location)
+            // A code style can add or drop backslashes, so the end is counted from the end.
+            let left = part.runs.length - NSMaxRange(part.range), end = runs.length - left
+            if index == 0 { from = made.utf16.count + runs.written(caret: part.range.location).caret }
+            let written = runs.written(caret: end)
+            to = made.utf16.count + written.caret
+            made += written.text
+            at = NSMaxRange(part.words)
+        }
+        let start = first.words.location
+        var edit = Edit(NSRange(location: start, length: NSMaxRange(last.words) - start), made, caret: start + from)
+        edit.selection.length = max(0, to - from)
+        return edit
+    }
+
+    // MARK: The caret
+
+    /// Where a caret put at `location` stands: never among hidden marks. At a mark it stands before it, right after the
+    /// character shown there, so what's typed goes on like that character. `from` is where it was, to go past a mark.
+    public func settled(_ location: Int, from: Int? = nil) -> Int {
+        let index = map.row(at: location), row = map.rows[index]
+        guard row.kind.isWords || row.kind.isCode || row.kind == .rule else { return location }
+        if location < row.text.location {
+            // In the marks before a paragraph: back to the one above when that's the way it goes, else to its words.
+            guard let from, from > location, from <= NSMaxRange(row.range), from >= row.text.location, index > 0 else {
+                return row.text.location
+            }
+            return end(of: index - 1)
+        }
+        let end = NSMaxRange(row.text)
+        if row.kind == .rule {
+            let isLeaving = from == row.text.location && location > row.text.location && index + 1 < map.rows.count
+            return isLeaving ? map.rows[index + 1].text.location : row.text.location
+        }
+        if location > end {
+            guard let from, from == end, index + 1 < map.rows.count else { return end }
+            return map.rows[index + 1].text.location
+        }
+        guard let mark = map.hidden(around: location), mark.location < location, mark.location >= row.text.location
+        else {
+            return location
+        }
+        guard from == mark.location else { return mark.location }
+        let next = NSMaxRange(mark)
+        // Code's end is a place of its own: → leaves the code, for what's typed next to be words.
+        if map.spans.contains(where: { $0.style == .code && NSMaxRange($0.inner) == mark.location }) { return next }
+        guard next < end else { return index + 1 < map.rows.count ? map.rows[index + 1].text.location : mark.location }
+        return NSMaxRange(text.rangeOfComposedCharacterSequence(at: next))
+    }
+
+    private func end(of index: Int) -> Int {
+        let row = map.rows[index], end = NSMaxRange(row.text)
+        if row.kind == .rule { return row.text.location }
+        guard row.kind.isWords, let mark = map.hidden(around: end), mark.location < end else { return end }
+        return max(mark.location, row.text.location)
+    }
+
+    // MARK: Copying
+
+    /// The Markdown of a selection, every style it cuts through closed.
+    public func markdown(_ range: NSRange) -> String {
+        let first = map.row(at: range.location), last = map.row(at: NSMaxRange(range))
+        guard map.rows[first].kind.isWords, map.rows[last].kind.isWords else {
+            return text.substring(with: range)
+        }
+        let above = paragraph(first), below = paragraph(last)
+        var runs = runs(above)
+        let from = runs.offset(of: range.location)
+        if above == below {
+            let to = runs.offset(of: NSMaxRange(range))
+            runs.remove(NSRange(location: to, length: runs.length - to))
+            runs.remove(NSRange(location: 0, length: from))
+            return runs.written().text
+        }
+        var end = self.runs(below)
+        let to = end.offset(of: NSMaxRange(range))
+        end.remove(NSRange(location: to, length: end.length - to))
+        runs.remove(NSRange(location: 0, length: from))
+        let start = words(above).location
+        return (from == 0 ? string(lineStart(start), start) : "") + runs.written().text
+            + string(NSMaxRange(words(above)), words(below).location) + end.written().text
+    }
+}

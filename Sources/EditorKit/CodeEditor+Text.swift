@@ -71,6 +71,17 @@ extension CodeEditor {
         )
     }
 
+    /// Scrolls `line` (1-based) to the top of what's on screen; the cursor stays.
+    public func scroll(toLine line: Int) {
+        let string = textView.string as NSString
+        guard let lm = textView.layoutManager, string.length > 0,
+            let start = lineIndex.start(ofLine: max(0, line - 1), in: string), start < string.length
+        else { return }
+        let top = lm.lineFragmentRect(forGlyphAt: lm.glyphIndexForCharacter(at: start), effectiveRange: nil).minY
+        scroll.contentView.scroll(to: NSPoint(x: scroll.contentView.bounds.minX, y: top))
+        scroll.reflectScrolledClipView(scroll.contentView)
+    }
+
     public var selectedText: String? {
         let string = textView.string as NSString
         let parts = textView.cursors.filter { $0.length > 0 }.map { string.substring(with: $0) }

@@ -6,9 +6,9 @@ import KelpKit
 import Markdown
 import WebKit
 
-/// The tab for a Markdown file: the editor, a live preview, or both, with a formatting bar for the specs and plans you
-/// write for agents. It also shows an agent's HTML page (a design, a dashboard) as it is, and an agent's slides, cut
-/// into 16:9 slides.
+/// The tab for a Markdown file, written on its page (`MarkdownTab+Page`) or as Markdown, with a formatting bar. What is
+/// read more than written (an agent's page, Kelp's help) shows in a preview, beside the editor or alone: an agent's
+/// HTML page (a design, a dashboard) as it is, and its slides cut into 16:9 slides.
 @MainActor
 final class MarkdownTab: NSViewController, WKScriptMessageHandler {
     private static let dividerHeight: CGFloat = 14   // the line between the bar's groups
@@ -21,8 +21,12 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
     /// The script world where Kelp's scripts for the preview run, and the only world `kelpSync` listens to. The page's
     /// own scripts don't run (`PreviewLinks`).
     static let world = WKContentWorld.world(name: "kelp")
-    private let mode = CapsuleSegments(
-        labels: [String(localized: "Edit"), String(localized: "Split"), String(localized: "Preview")],
+    /// Decided once, as the tab opens (`canWriteOnPage`).
+    private(set) lazy var writesOnPage = canWriteOnPage
+    private lazy var mode = CapsuleSegments(
+        labels: writesOnPage
+            ? [String(localized: "Page"), String(localized: "Markdown")]
+            : [String(localized: "Edit"), String(localized: "Split"), String(localized: "Preview")],
         name: String(localized: "Mode"))
     let split = NSSplitView()
     var renderTask: Task<Void, Never>?
@@ -32,12 +36,7 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
     var dirty = false
     /// Whether the tab opens in Preview, as documents meant to be read (Kelp's help) do.
     var startInPreview = false {
-        didSet {
-            if isViewLoaded {
-                mode.selectedSegment = startInPreview ? 2 : defaultSegment
-                applyMode()
-            }
-        }
+        didSet { if isViewLoaded { selectMode(startInPreview ? 2 : defaultSegment) } }
     }
     private var narrow = false
     var narrowPane: Bool { narrow }
@@ -118,9 +117,10 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
         return bars(bar.view, reviewBar.bar)
     }
 
-    /// 0 edit, 1 split, 2 preview, as the bar's segments.
+    /// 0 edit, 1 split, 2 preview, as the bar's segments. A file written on its page has two: its page is 2, and its
+    /// Markdown 0.
     var modeSegment: Int {
-        get { mode.selectedSegment }
+        get { !writesOnPage ? mode.selectedSegment : mode.selectedSegment == 0 ? 2 : 0 }
         set { selectMode(newValue) }
     }
 
@@ -131,17 +131,8 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
         rerender()
     }
 
-    /// Prints the page as the preview shows it, through the system's print panel (which can also save a PDF).
-    func printPage() {
-        guard let window = view.window else { return }
-        if web.isHidden { selectMode(2) }
-        let op = web.printOperation(with: NSPrintInfo.shared)
-        op.view?.frame = web.bounds
-        op.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
-    }
-
     var currentMode: String {
-        switch mode.selectedSegment {
+        switch modeSegment {
         case 0: "edit"
         case 1: "split"
         default: "preview"
@@ -176,7 +167,8 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
             line.heightAnchor.constraint(equalToConstant: Self.dividerHeight).isActive = true
             return line
         }
-        mode.selectedSegment = startInPreview ? 2 : defaultSegment
+        if writesOnPage { setUpPage() }
+        mode.selectedSegment = segment(startInPreview ? 2 : defaultSegment)
         mode.target = self
         mode.action = #selector(modeChanged)
         mode.controlSize = .small
@@ -256,12 +248,12 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
 
     private let formatting = NSStackView()
     private var formattingBar: Bar?
-    /// Connects the file's status bar. The status bar is told whether the source is on screen, and it gets the Edit /
-    /// Split / Preview control, unless this is an agent's page, which has them in the ⋯ menu of its own bar. Call it
+    /// Connects the file's status bar. The status bar is told whether the source is on screen, and it gets the control
+    /// for the modes, unless this is an agent's page, which has them in the ⋯ menu of its own bar. Call it
     /// after `header`, which decides whether this is an agent's page.
     func attach(_ bar: EditorStatusBar) {
         onEditing = { [weak bar] in bar?.editing = $0 }
-        bar.editing = mode.selectedSegment != 2
+        bar.editing = modeSegment != 2
         if artifactBar == nil { bar.show(modes: mode) }
     }
     private lazy var selectionBar = MarkdownSelectionBar(
@@ -342,10 +334,12 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
         }
     }
 
-    func selectMode(_ segment: Int) {
-        mode.selectedSegment = segment
+    func selectMode(_ mode: Int) {
+        self.mode.selectedSegment = segment(mode)
         applyMode()
     }
+    /// The control's segment for a mode: Split has none beside a page, which is the result already.
+    private func segment(_ mode: Int) -> Int { !writesOnPage ? mode : mode == 0 ? 1 : 0 }
 
     private var positioned = false
     override func viewWillDisappear() {
@@ -363,7 +357,9 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
         let isNarrow = split.bounds.width > 0 && split.bounds.width < 760
         if isNarrow != narrow {
             narrow = isNarrow
-            mode.setToolTip(isNarrow ? String(localized: "Split (needs a wider pane)") : nil, forSegment: 1)
+            if !writesOnPage {
+                mode.setToolTip(isNarrow ? String(localized: "Split (needs a wider pane)") : nil, forSegment: 1)
+            }
             applyMode()
         }
     }
@@ -374,8 +370,13 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
 
     @objc private func modeChanged() { applyMode() }
 
-    /// ⇧⌘V: source → split → preview → source (split is skipped while the pane is too narrow for it).
+    /// ⇧⌘V: the page and its Markdown in turn; in a preview source → split → preview → source (split is skipped while
+    /// the pane is too narrow for it).
     func cycleMode() {
+        if writesOnPage {
+            selectMode(modeSegment == 2 ? 0 : 2)
+            return editor.focus()
+        }
         var segment = (mode.selectedSegment + 1) % 3
         if segment == 1, narrow { segment = 2 }
         mode.selectedSegment = segment
@@ -384,9 +385,10 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
     }
 
     private func applyMode() {
-        let segment = mode.selectedSegment
-        editor.view.isHidden = segment == 2
-        web.isHidden = segment == 0 || (segment == 1 && narrow)
+        let segment = modeSegment, onPage = writesOnPage
+        editor.showsPage = onPage && segment == 2
+        editor.view.isHidden = segment == 2 && !onPage
+        web.isHidden = onPage || segment == 0 || (segment == 1 && narrow)
         formattingBar?.isHidden = segment == 2   // nothing to format in the preview
         onEditing?(segment != 2)
         placeSelectionBar()

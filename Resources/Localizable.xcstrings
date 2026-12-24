@@ -51374,37 +51374,37 @@
         }
       }
     },
-    "Markdown: Source, Split, Preview": {
+    "Markdown: Page or Source": {
       "extractionState": "manual",
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Markdown: исходник, сплит, просмотр"
+            "value": "Markdown: страница или исходник"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Markdown: Quelle, Geteilt, Vorschau"
+            "value": "Markdown: Seite oder Quelle"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Markdown: fuente, dividido, vista previa"
+            "value": "Markdown: página o fuente"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Markdown：ソース、分割、プレビュー"
+            "value": "Markdown：ページまたはソース"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Markdown：源码、分屏、预览"
+            "value": "Markdown：页面或源码"
           }
         }
       }

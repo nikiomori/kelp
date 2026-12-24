@@ -126,7 +126,9 @@ extension Builtins {
             ] + suggestionRows + [
                 s(
                     SettingKeys.markdownMode, "Default Markdown mode", .enum,
-                    options: ["preview", "edit", "split"], look: .segments, group: "Markdown")
+                    options: ["preview", "edit"],
+                    labels: ["preview": String(localized: "Page"), "edit": String(localized: "Markdown")],
+                    look: .segments, group: "Markdown")
             ], order: 70,
             previews: [
                 "": EditorSample.card,

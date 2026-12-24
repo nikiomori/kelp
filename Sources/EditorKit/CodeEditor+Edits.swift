@@ -14,6 +14,9 @@ extension CodeEditor {
         }
     }
 
+    /// The same, unless it shows a page: what works on lines of code has nothing to do there.
+    public static var focusedCode: CodeEditor? { focused.flatMap { $0.showsPage ? nil : $0 } }
+
     /// Replaces each range (top to bottom) as one undoable edit. The cursors stay at their text.
     public func replace(_ edits: [(range: NSRange, text: String)]) {
         textView.replace(edits.map(\.range), with: edits.map(\.text), keep: true)
@@ -156,7 +159,10 @@ extension CodeEditor {
     }
 
     /// ⌘] / ⌘[ move the touched lines a level in or out.
-    public func indent(out: Bool) { Typing.shift(textView, out: out) }
+    public func indent(out: Bool) {
+        guard showsPage else { return Typing.shift(textView, out: out) }
+        textView.doCommand(by: out ? #selector(NSResponder.insertBacktab(_:)) : #selector(NSResponder.insertTab(_:)))
+    }
 
     // MARK: Text
 
