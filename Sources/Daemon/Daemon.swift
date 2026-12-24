@@ -37,6 +37,7 @@ public final class Daemon: Sendable {
     /// Tells who calls from the program on each connection (CallerLookup.swift), which sets the rules `allow` applies.
     let callers: Callers
     let settingsEvents: SettingsEvents   // sends event.settings in order, so the last one is current
+    let follows: PRFollows   // the pull requests seen through to their merge
     let workspaces: Workspaces   // workspaces, the branches they follow, the .kelp.yaml files the user trusts
     var files: FileService { FileService(remotes: remotes) }   // files.*: read, written, moved here or on a remote project's host
     /// git.*, the files lists and review comments: the workspaces' checkouts, here or on a remote project's host.
@@ -85,15 +86,14 @@ public final class Daemon: Sendable {
             root: root, socketPath: root.appendingPathComponent("kelp.sock").path, store: self.store, remotes: remotes,
             settings: settings, agentUsage: agentUsage, clients: clients, watches: watches, offloads: offloads)
         self.callers = Callers(live: sessions.live, clients: clients, store: self.store)
-        self.workspaces = Workspaces(
-            root: root, store: self.store, remotes: remotes, sessions: sessions, clients: clients)
+        workspaces = Workspaces(root: root, store: self.store, remotes: remotes, sessions: sessions, clients: clients)
         self.settingsEvents = SettingsEvents(store: settings, clients: clients) { [sessions] in
             sessions.applyKeepAwake()
             sessions.phone.hear(.settings)
         }
+        follows = PRFollows(forges, sessions, workspaces)
         SourceControl.sweepDiscards(root)   // removes what an earlier daemon kept for an Undo once its minute is up
-        // This folder holds the shared SSH connections of remote projects. Without it, they fail.
-        do { try Paths.ensure(URL(fileURLWithPath: remotes.controlDir)) } catch {
+        do { try Paths.ensure(URL(fileURLWithPath: remotes.controlDir)) } catch {   // the shared SSH connections
             Log.start.error("no folder for ssh connections: \(error)")
         }
         watches.reading.withLock {
@@ -369,11 +369,11 @@ public final class Daemon: Sendable {
     /// record, a revision), so the one read later wins either way.
     func notify(_ event: some RPCEvent, to only: Set<Int>? = nil) { clients.notify(event, to: only) }
 
-    /// Runs one round of the 0.5 s ticker and returns whether the round ran. With no session running there is nothing
-    /// to tick, pause or restart: only the Mac's keep-awake is applied (so it is released once the last session ends,
-    /// unless it is set to "always"), and the rounds slow down until a session starts.
+    /// Runs one round of the 0.5 s ticker and returns whether it ran. With no session running, only followed PRs
+    /// are looked at and the Mac's keep-awake applied (released with the last session, unless "always"), more slowly.
     @discardableResult
     func tick() -> Bool {
+        follows.tick()
         guard !sessions.live.all.isEmpty else {
             sessions.applyKeepAwake()
             pace(busy: false)

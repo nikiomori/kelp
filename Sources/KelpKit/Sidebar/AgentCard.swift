@@ -54,7 +54,7 @@ struct AgentCard: View {
         HStack(spacing: Metrics.gapWide) {
             (Text(agent.statusWords).fontWeight(.semibold).foregroundColor(
                 agent.answeredAtWork ? Color(nsColor: SidebarInk.answered) : Self.stateColor(agent.markStatus))
-                + Text(" · \(shortAgo(agent.statusAt ?? agent.createdAt))")
+                + Text(" · \(shortAgo(agent.since))")
                 + Text(Self.quiet(agent).map { " · \($0)" } ?? ""))
                 .lineLimit(1)
             Spacer(minLength: Metrics.gapWide)

@@ -17,6 +17,8 @@ private final class Heard: Sendable {
         }
     }
     var version: String? { all.withLock { $0.last?.version } }
+    var saying: String? { all.withLock { $0.last?.saying } }
+    var running: ConversationEvent.Running? { all.withLock { $0.last?.running } }
 }
 
 /// Whoever shows a chat hears of each line its agent writes, and reads the conversation with it.
@@ -46,6 +48,44 @@ private final class Heard: Sendable {
     try handle.close()
     #expect(try await waitFor(10) { heard.version != first })
     #expect(try await w.c.call(SessionConversation(id: s.id))?.turns.map(\.text) == ["Hi", "Hello."])
+}
+
+/// The words of a message are pushed as the agent shows them, before its file has them: in order however their hooks
+/// arrive, only the message being shown, and none after the next prompt.
+@Test func aChatHearsWhatItsAgentIsSaying() async throws {
+    let w = try await world(agents: [
+        .init(id: "claude", name: "Claude", command: "/bin/sh", args: ["-c", "exec sleep 30"])
+    ])
+    defer { w.d.stop() }
+    let s = try await w.c.call(SessionCreate(worktreeId: try await firstWorkspace(w).id, agent: "claude"))
+    let heard = Heard()
+    heard.listen(w.c)
+    w.c.notify(WatchStart(.conversation, s.id))
+    func say(_ message: String, _ index: Int, _ text: String) async throws {
+        var hook = SessionHook(id: s.id, event: "saying", hookName: "MessageDisplay")
+        hook.words = .init(message: message, index: index, text: text)
+        _ = try await w.c.call(hook)
+    }
+    try await say("a", 0, "One.\n")
+    #expect(try await waitFor(5) { heard.saying == "One.\n" })
+    try await say("a", 2, "Three.")
+    try await say("a", 1, "Two.\n")
+    #expect(try await waitFor(5) { heard.saying == "One.\nTwo.\nThree." })
+    try await say("b", 0, "Next.")
+    #expect(try await waitFor(5) { heard.saying == "Next." })
+    #expect(w.d.sessions.existing(s.id)?.snapshot.status != .working)   // the words say nothing of the turn
+    _ = try await w.c.call(SessionHook(id: s.id, event: "working", hookName: "UserPromptSubmit"))
+    #expect(try await waitFor(5) { heard.saying == nil })
+}
+
+@Test(arguments: [
+    (#"{"hook_event_name":"MessageDisplay","message_id":"m","index":3,"final":false,"delta":"Hi\n"}"#, true),
+    (#"{"hook_event_name":"MessageDisplay","message_id":"m","index":3,"delta":"Hi\n","agent_id":"sub"}"#, false),
+    (#"{"hook_event_name":"Stop","message_id":"m","index":3,"delta":"Hi\n"}"#, false)
+])
+func onlyTheMainAgentsWordsAreTheChats(payload: String, heard: Bool) throws {
+    let words = SessionHook.Words(hook: try JSONDecoder().decode(JSONValue.self, from: Data(payload.utf8)))
+    #expect(words == (heard ? .init(message: "m", index: 3, text: "Hi\n") : nil))
 }
 
 /// An agent that asks something before it starts has no conversation yet, and whoever shows its chat hears that it asks.
@@ -102,4 +142,78 @@ private final class Heard: Sendable {
     #expect(try await w.c.call(SessionStepResult(id: s.id, step: "p"))?.text == "Read it")
     #expect(try await w.c.call(SessionStepResult(id: s.id, step: "p", picture: 0))?.picture == picture)
     #expect(try await w.c.call(SessionStepResult(id: s.id, step: "gone")) == nil)
+}
+
+/// While the agent's own command runs, what it printed last is pushed as it prints; nothing of a subagent's command, and
+/// nothing once it ended.
+@Test func aRunningCommandIsHeardAsItPrints() async throws {
+    let w = try await world(agents: [
+        .init(id: "claude", name: "Claude", command: "/bin/sh", args: ["-c", "exec sleep 30"])
+    ])
+    defer { w.d.stop() }
+    let temporary = tmp().appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: temporary) }
+    let s = try await w.c.call(SessionCreate(worktreeId: try await firstWorkspace(w).id, agent: "claude"))
+    try #require(w.d.sessions.existing(s.id)).state.withLock {
+        $0.record.env = ["CLAUDE_CODE_TMPDIR": temporary.path]
+    }
+    let transcript = "/nowhere/-p/0F.jsonl"
+    let tasks = CommandOutputFile.folder(transcript: URL(fileURLWithPath: transcript), temporary: temporary.path)
+    #expect(tasks.path == temporary.path + "/claude-\(getuid())/-p/0F/tasks")
+    try FileManager.default.createDirectory(at: tasks, withIntermediateDirectories: true)
+    let heard = Heard()
+    heard.listen(w.c)
+    w.c.notify(WatchStart(.conversation, s.id))
+    _ = try await w.c.call(SessionHook(id: s.id, event: "working", transcript: transcript))
+    func command(_ id: String, _ outcome: AgentCommand.Outcome?, by agent: String? = nil) async throws {
+        var hook = SessionHook(
+            id: s.id, event: "command", hookName: outcome == nil ? "PreToolUse" : "PostToolUse", agentId: agent)
+        hook.command = AgentCommand(id: id, command: "make", outcome: outcome)
+        _ = try await w.c.call(hook)
+    }
+    try await command("theirs", nil, by: "sub")
+    try await command("own", nil)
+    #expect(try await waitFor(5) { heard.running != nil })
+    #expect(heard.running?.lines == nil)
+    let file = tasks.appendingPathComponent("b1.output")
+    try Data("one\ntwo\n".utf8).write(to: file)
+    #expect(try await waitFor(5) { heard.running?.lines == ["one", "two"] })
+    let handle = try FileHandle(forWritingTo: file)
+    try handle.seekToEnd()
+    try handle.write(contentsOf: Data("three\nfour\n".utf8))
+    try handle.close()
+    #expect(try await waitFor(5) { heard.running?.lines == ["two", "three", "four"] })
+    try await command("own", .ok)
+    #expect(try await waitFor(5) { heard.running == nil })
+}
+
+@Test(arguments: [
+    ("", []), ("a\n\n  \nb\nc\nd", ["b", "c", "d"]), ("10 %\r50 %\r90 %", ["90 %"]), ("a\r\nb\r\n", ["a", "b"]),
+    ("\u{1B}[32mok\u{1B}[0m\n", ["ok"]), (String(repeating: "x", count: 300), [String(repeating: "x", count: 200)])
+])
+func aCommandsLastLinesReadAsInATerminal(printed: String, lines: [String]) {
+    #expect(CommandOutputFile.lines(Data(printed.utf8)) == lines)
+}
+
+/// Only a file begun since the command was can be its own, and of two neither is taken.
+@Test func aCommandsOutputIsFoundOnlyWhenItIsTheOnlyOne() throws {
+    let folder = tmp().appendingPathComponent(UUID().uuidString), files = FileManager.default
+    try files.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? files.removeItem(at: folder) }
+    let start = Date(timeIntervalSince1970: 1_000)
+    func add(_ name: String, _ second: Double) throws {
+        let path = folder.appendingPathComponent(name).path
+        #expect(files.createFile(atPath: path, contents: Data()))
+        try files.setAttributes([.creationDate: Date(timeIntervalSince1970: second)], ofItemAtPath: path)
+    }
+    try add("before.output", 900)
+    try add("other.txt", 1_001)
+    try files.createSymbolicLink(
+        at: folder.appendingPathComponent("agent.output"),
+        withDestinationURL: folder.appendingPathComponent("other.txt"))
+    #expect(CommandOutputFile.find(in: folder, since: start) == nil)
+    try add("own.output", 1_001)
+    #expect(CommandOutputFile.find(in: folder, since: start)?.lastPathComponent == "own.output")
+    try add("beside.output", 1_002)
+    #expect(CommandOutputFile.find(in: folder, since: start) == nil)
 }

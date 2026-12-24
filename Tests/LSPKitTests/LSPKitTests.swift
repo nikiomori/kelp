@@ -187,7 +187,9 @@ private func slowServer() throws -> (client: LSPClient, read: () -> Void, sent: 
     let pid = try #require(c.pid)
     #expect(try await waitFor(10) { FileManager.default.fileExists(atPath: set) })   // the trap is set
     c.terminateNow(grace: 0.2)   // SIGTERM is ignored, so only SIGKILL ends it
-    #expect(kill(pid, 0) != 0 || Subprocess.isZombie(pid))   // gone, or ended and waiting for its parent to reap it
+    // Ended and waiting for Foundation to reap it, or gone. In this order: asked the other way round, one reaped between
+    // the two questions still answers the first and is no zombie by the second.
+    #expect(Subprocess.isZombie(pid) || kill(pid, 0) != 0)
 }
 
 @Test func workspaceSymbolsReadEitherShape() {

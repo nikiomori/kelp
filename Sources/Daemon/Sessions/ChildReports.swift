@@ -165,15 +165,20 @@ extension Sessions {
     /// Delivers a report to `parent`. A parent that is paused, or between two kelpds, gets the report when it runs
     /// again: the report is marked as told, so nothing says it twice. A parent that ended has nobody to read it, and
     /// one that was typed into a terminal leaves its shell there, which would run the report as a command.
-    private func tell(_ parent: String, _ text: String) {
+    private func tell(_ parent: String, _ text: String, wakes: Bool = false) {
         let running = existing(parent)
         if running?.report(text) == true || running?.snapshot.isTerminal == true { return }
         Log.session.attempt("keeping a report for \(parent)") {
             guard let record = try store.session(parent), record.status != .exited else { return }
             try store.owe([OwedInput(session: parent, text: text, report: true)])
             // Overview promised to say when it's done, so a pause doesn't keep the news until the user writes.
-            if record.role == .overview, record.status == .paused { _ = try liveSession(parent) }
+            if wakes || record.role == .overview, record.status == .paused { _ = try liveSession(parent) }
         }
+    }
+
+    /// Gives a chat something Kelp has for it, typed once it's at its prompt. A paused chat wakes for it.
+    func hand(_ text: String, to id: String) {
+        reports.make { [weak self] in self?.tell(id, text, wakes: true) }
     }
 
     /// The report's body, or nil when there's nothing to report after all.
@@ -252,7 +257,7 @@ extension Sessions {
     private func endChildren(of ids: Set<String>) {
         Log.session.attempt("ending the children of \(ids.sorted().joined(separator: ", "))") {
             for child in try store.children(of: ids) where child.status != .exited {
-                _ = try SessionKill(id: child.id).handle(self)
+                _ = try SessionKill(id: child.id).end(self)
             }
         }
     }
@@ -276,6 +281,9 @@ extension Sessions {
         for child in try store.sessions()
         where [child.parent, child.startedBy, child.origin].contains(old) || child.origin == typedOld {
             try edit(child.id, pass)
+            // A running child is saved in its own time, and who ends with the new session is looked up in the store:
+            // closed right away, it would leave the child running.
+            try store.update(Session.self, child.id, pass)
         }
         for worktree in try store.worktrees() where worktree.madeBy == old || worktree.madeBy == typedOld {
             // In one write, because a copy saved back would undo a rename or an archive meanwhile, or bring a removed
@@ -284,7 +292,12 @@ extension Sessions {
                 $0.madeBy = $0.madeBy == old ? new : $0.madeBy == typedOld ? typedNew : $0.madeBy
             }
         }
-        if let next = try store.session(old)?.next { try edit(new) { $0.next = next } }
+        if let was = try store.session(old), was.next != nil || was.follow != nil {
+            try edit(new) {
+                if was.next != nil { ($0.next, $0.nextHeld) = (was.next, was.nextHeld) }
+                $0.follow = was.follow
+            }
+        }
         existing(new)?.giveBack(owed + (existing(old)?.takeOwed() ?? []) + (try store.takeOwed(old)))
     }
 }

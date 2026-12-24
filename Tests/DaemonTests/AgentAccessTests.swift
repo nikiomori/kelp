@@ -36,6 +36,7 @@ import Testing
         DatabaseDiff.self, DatabaseList.self, DatabaseQuery.self, DatabaseSchemaRead.self, ExtensionFetch.self,
         GitHunk.self,
         PaneReportAgent.self, PortsStop.self, RoutineSet.self, SessionAttach.self, SessionContinueAt.self,
+        SessionSettleLimit.self,
         SessionCreate.self, SessionDetach.self, SessionHandoff.self, SessionHook.self, SessionKill.self,
         SessionMarkRead.self, SessionMarkUnread.self, SessionPermissionWait.self, SessionRecap.self,
         SessionRename.self, SessionReport.self, SessionResize.self, SessionRestart.self, SessionSend.self,

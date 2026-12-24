@@ -82,8 +82,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    /// Observes Kelp coming forward, when what is on screen counts as looked at. The observer ends with this notifier,
-    /// because a test's app makes its own notifier.
+    /// Observes Kelp coming forward: what's on screen is looked at. Ends with this notifier (each test's app has one).
     private var activated: NSObjectProtocol?
     isolated deinit { activated.map(NotificationCenter.default.removeObserver) }
 
@@ -120,7 +119,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// Posts a limit warning now, or once typing stops.
-    private func alert(_ post: @escaping () -> Void) {
+    func alert(_ post: @escaping () -> Void) {
         guard holds(question: false) else {
             post()
             return
@@ -170,8 +169,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
-        content.subtitle = ss.compactMap { app.projectName(app.worktree($0.worktreeId)?.repoId) }
-            .reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.joined(separator: ", ")
+        content.subtitle = ss.map { app.arrangement.place(of: $0, group: false) }
+            .reduce(into: [String]()) { if !$1.isEmpty, !$0.contains($1) { $0.append($1) } }.joined(separator: ", ")
         content.sound = sound(ss.contains { $0.status == .error } ? .error : .done)   // the failure sound if one failed
         content.userInfo = ["session": ss[0].id, "sessions": ss.map(\.id)]
         let first = ss[0].id
@@ -254,6 +253,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// Called per `event.session` as it arrives, so a status that changes back within a moment still gets a banner.
     func statusChanged(_ session: Session, _ old: Session?) {
         let away = app.arrangement.isParked(session.id) || app.isChore(session)
+        if session.followAsks, session.follow?.state != old?.follow?.state { return followAsks(session) }
         guard Self.banners(session, after: old, away: away) else { return }
         let turn = NotifyRule.turn(session, after: old)
         // What the agent said with this change (a permission request, an error) is shown instead of its last reply.
@@ -364,7 +364,6 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             waitForQuiet()
             return
         }
-        let model = app, wt = model.worktree(s.worktreeId)
         let content = UNMutableNotificationContent()
         let name = app.catalog.displayName(s), plans = app.extensions.all.plans
         content.title =
@@ -375,8 +374,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                 : s.status == .waiting
                     ? String(localized: " needs you")
                     : s.status == .error ? String(localized: " ran into an error") : String(localized: " finished"))
-        content.subtitle = [model.groupName(wt), model.projectName(wt?.repoId)].compactMap { $0 }.joined(
-            separator: " · ")   // as on the agent's Needs You row
+        content.subtitle = app.arrangement.place(of: s)
         content.body =
             s.limitHit.flatMap { plans?.banner($0) }
             ?? (s.summary.isEmpty

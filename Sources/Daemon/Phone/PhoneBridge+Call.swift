@@ -178,6 +178,9 @@ extension PhoneBridge {
                 guard let answer = sent?["answer"]?.string, let question = sent?["question"]?.string,
                     !question.isEmpty
                 else { return no }
+                if let ask = session.follow?.ask, sent?["questionId"]?.string == ask {
+                    return try await merge(session, answer, to: question) ?? no
+                }
                 // One of the question's own answers, by its label, as a click on Kelp's banner picks it.
                 if session.choices?.contains(answer) == true {
                     let chose = SessionChoose(id: id, answer: answer, question: question)
@@ -220,6 +223,20 @@ extension PhoneBridge {
 }
 
 extension PhoneBridge {
+    /// Answers whether a followed pull request goes in: Merge lands the commit the phone showed, and Not Now ends the
+    /// following. nil when that isn't asked (any more).
+    private func merge(_ session: Session, _ answer: String, to question: String) async throws -> Reply? {
+        guard session.followAsks, let follow = session.follow, let workspace = session.worktreeId,
+            follow.state == .ready, question == follow.question, ["allow", "deny"].contains(answer)
+        else { return nil }
+        if answer == "allow" {
+            _ = try await call(
+                GitHubPRMerge(worktreeId: workspace, pr: follow.number, method: "squash", head: follow.head))
+        }
+        _ = try await call(SessionFollow(id: session.id, on: false))
+        return Reply(status: 200, body: .object(["ok": .bool(true)]))
+    }
+
     /// A paired phone as Settings › Phone lists it: connected while it holds an event stream, and when it last called.
     func phone(_ id: String, _ kept: PhoneKept) -> PairedPhone {
         PairedPhone(

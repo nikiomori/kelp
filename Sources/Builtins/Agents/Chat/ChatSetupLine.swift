@@ -8,11 +8,14 @@ import SwiftUI
 /// menus that change them for this chat. For an agent Kelp can't change them for, they are plain words.
 struct ChatSetupLine: View {
     let model: ChatModel, setup: ChatSetup
+    /// When a message typed now is sent.
+    var when: Text?
 
     var body: some View {
         HStack(spacing: Metrics.inset) {
             mode
             Spacer(minLength: 0)
+            when
             context
             engine
         }
@@ -51,19 +54,22 @@ struct ChatSetupLine: View {
     @ViewBuilder private var engine: some View {
         let name = setup.model.map(UsageReportView.model), effort = setup.effort.map(Self.effort)
         if let title = name ?? effort {
-            choice(title, name == nil ? nil : effort, String(localized: "Model and Effort")) {
+            choice(title, name == nil ? nil : effort, String(localized: "Model and Effort"), opens: true) {
                 [(String(localized: "Model"), models($0)), (String(localized: "Effort"), efforts($0))]
             }
         }
     }
 
     @ViewBuilder private func choice(
-        _ title: String, _ second: String?, _ what: String,
+        _ title: String, _ second: String?, _ what: String, opens: Bool = false,
         sections: @escaping (SessionOffers.Offers) -> [ChoiceMenu.Section]
     ) -> some View {
         if model.canTune {
-            ChoiceMenu(title: title, second: second, what: what, sections: { sections(await model.offers()) })
-                .disabled(model.tuning || model.working || model.session?.status == .waiting)
+            ChoiceMenu(
+                title: title, second: second, what: what, sections: { sections(await model.offers()) },
+                wanted: opens ? model.menu?.rawValue : nil, taken: { model.menu = nil }
+            )
+            .disabled(model.tuning || model.working || model.session?.status == .waiting)
         } else {
             ChoiceMenu.words(title, second).accessibilityElement(children: .combine)
                 .accessibilityLabel("\(what): \([title, second].compactMap { $0 }.joined(separator: ", "))")
@@ -147,6 +153,8 @@ struct ChoiceMenu: View {
     typealias Section = (heading: String?, rows: [Row])
     let title: String, second: String?, what: String
     let sections: () async -> [Section]
+    /// The one of its sections to open by itself, asked for by a command or a key.
+    var wanted: Int?, taken: () -> Void = {}
     @State private var anchor = Anchor()
     @State private var asking = false
 
@@ -164,19 +172,28 @@ struct ChoiceMenu: View {
 
     var body: some View {
         Button {
-            guard !asking else { return }
-            asking = true
-            Task {
-                defer { asking = false }
-                open(await sections())
-            }
+            ask { $0 }
         } label: {
             Self.words(title, second)
         }
         .buttonStyle(PointerButtonStyle(flush: true))
         .background(Place(anchor: anchor))
+        .onChange(of: wanted) { _, wanted in
+            guard let wanted else { return }
+            taken()
+            ask { $0.indices.contains(wanted) ? [$0[wanted]] : [] }
+        }
         .accessibilityLabel("\(what): \([title, second].compactMap { $0 }.joined(separator: ", "))")
         .help(what)
+    }
+
+    private func ask(_ shown: @escaping ([Section]) -> [Section]) {
+        guard !asking else { return }
+        asking = true
+        Task {
+            defer { asking = false }
+            open(shown(await sections()))
+        }
     }
 
     static func words(_ title: String, _ second: String?) -> some View {
@@ -187,7 +204,7 @@ struct ChoiceMenu: View {
     }
 
     private func open(_ sections: [Section]) {
-        guard let view = anchor.view, view.window != nil else { return }
+        guard let view = anchor.view, view.window?.isVisible == true else { return }
         let menu = NSMenu()
         for section in sections where !section.rows.isEmpty {
             if let heading = section.heading { menu.addItem(.sectionHeader(title: heading)) }

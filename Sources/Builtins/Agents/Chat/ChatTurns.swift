@@ -27,6 +27,16 @@ struct TurnView: View, Equatable {
                 PromptBand(text: turn.text, pictures: ChatPicture.all(turn.steps), needle: needle, model: model)
                     .id(ChatSpot(turn: turn.id, block: 0))
             case .did: RunOfTools(turn: turn, model: model, page: page)
+            case .agent where turn.printed == .plain:
+                ChatCode(text: turn.text, needle: needle).id(ChatSpot(turn: turn.id, block: 0))
+            case .agent where turn.printed == .markdown:
+                AnswerText(
+                    turn: turn.id, blocks: ChatMarkdown.blocks(turn.text), code: Color(nsColor: code), needle: needle,
+                    model: model
+                )
+                .padding(Metrics.inset)
+                .background(
+                    Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
             case .agent:
                 AnswerText(
                     turn: turn.id, blocks: ChatMarkdown.blocks(turn.text), code: Color(nsColor: code), needle: needle,
@@ -104,21 +114,7 @@ private struct RunOfTools: View {
             if open { steps }
             let pictures = ChatPicture.all(turn.steps)
             if !pictures.isEmpty { ChatPictures(pictures: pictures, model: model) }
-            if let pages = turn.pages, !pages.isEmpty {
-                VStack(spacing: 0) {
-                    ForEach(pages, id: \.item.target) {
-                        ChatPageRow(page: $0, now: $0.item.target == page, model: model)
-                    }
-                }
-            }
-            let files = ChatPages.files(of: turn) { model.fullPath($0) }
-            if !files.isEmpty {
-                VStack(spacing: 0) { ForEach(files, id: \.path) { FileRow(file: $0, turn: turn, model: model) } }
-                    .padding(.horizontal, Metrics.chatGap).padding(.vertical, Metrics.gap)
-                    .background(
-                        Color(nsColor: .fillRest),
-                        in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
-            }
+            ChatMade(turn: turn, model: model, page: page)
         }
     }
 
@@ -129,6 +125,32 @@ private struct RunOfTools: View {
             }
         }
         .padding(.leading, Metrics.inset)
+    }
+}
+
+/// The pages and the files a run of tools made.
+struct ChatMade: View {
+    let turn: ChatModel.Turn, model: ChatModel, page: String?
+    var body: some View {
+        let files = ChatPages.files(of: turn) { model.fullPath($0) }
+        if !files.isEmpty || turn.pages?.isEmpty == false {
+            VStack(alignment: .leading, spacing: Metrics.gap) {
+                if let pages = turn.pages, !pages.isEmpty {
+                    VStack(spacing: 0) {
+                        ForEach(pages, id: \.item.target) {
+                            ChatPageRow(page: $0, now: $0.item.target == page, model: model)
+                        }
+                    }
+                }
+                if !files.isEmpty {
+                    VStack(spacing: 0) { ForEach(files, id: \.path) { FileRow(file: $0, turn: turn, model: model) } }
+                        .padding(.horizontal, Metrics.chatGap).padding(.vertical, Metrics.gap)
+                        .background(
+                            Color(nsColor: .fillRest),
+                            in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
+                }
+            }
+        }
     }
 }
 
@@ -159,13 +181,15 @@ private struct FileRow: View {
 /// Limit: text is selected one block at a time; Copy Answer takes all of it.
 struct AnswerText: View {
     let turn: String, blocks: [ChatMarkdown.Block], code: Color, needle: String, model: ChatModel
+    /// Each block fades in as it comes.
+    var fades = false
     /// The files the words name, looked up after they are shown.
     @State private var files: [String: URL] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                view(block).id(ChatSpot(turn: turn, block: index))
+                view(block).modifier(FadesIn(on: fades)).id(ChatSpot(turn: turn, block: index))
             }
         }
         .textSelection(.enabled)

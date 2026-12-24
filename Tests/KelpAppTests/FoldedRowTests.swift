@@ -159,18 +159,24 @@ extension OneAtATime {
         }
     }
 
-    /// A chat that has answered while its work runs turns a folded project's name blue, unless another one works or
-    /// asks.
+    /// A chat that has answered while its work runs turns a folded project's name blue, with a glint, unless another
+    /// one works or asks.
     @Test(arguments: [(AgentStatus.idle, "answered", false), (.working, "full", true), (.waiting, "asks", false)])
     func aFoldedProjectIsBlueWhenItsChatHasAnswered(_ other: AgentStatus, ink: String, shimmers: Bool) throws {
+        Motion.pinned = false
+        defer { Motion.pinned = nil }
         var sessions = chats([.working, other])
         sessions[0].answered = true
         sessions[0].unread = true
         try withSidebar(repos: [atlas], worktrees: [home], sessions: sessions) { vc, o in
             vc.toggle(try #require(o.item(atRow: 0) as? SidebarController.Node))
             let cell = try foldedRow(vc, o, width: 280)
+            cell.title.appearance = NSAppearance(named: .darkAqua)
+            cell.update()
             let inks = ["full": cell.ink(.full), "asks": SidebarInk.asks, "answered": SidebarInk.answered]
             #expect(cell.nameInk == inks[ink])
+            let copy = cell.title.glintCopy
+            #expect((copy != nil) == (ink == "answered") && (copy == nil || copy?.font == cell.ink.news))
             #expect((cell.title.layer?.mask != nil) == shimmers)
             #expect((cell.title.font == cell.ink.news) == (ink == "answered"))
         }

@@ -47,6 +47,18 @@ public struct SessionStep: Codable, Sendable, Equatable {
         self = step
     }
 
+    /// The same for a call known by its tool and what it was given, as a conversation's step is.
+    public init?(tool: String, detail: String) {
+        let given = ["command", "file_path", "notebook_path", "url", "pattern", "query"].map {
+            ($0, JSONValue.string(detail))
+        }
+        self.init(
+            hook: .object([
+                "hook_event_name": .string("PreToolUse"), "tool_name": .string(tool),
+                "tool_input": .object(Dictionary(uniqueKeysWithValues: given))
+            ]))
+    }
+
     /// The files a Codex patch changes ("*** Update File: src/a.ts"), as one step.
     private static func patched(_ patch: String) -> SessionStep? {
         var names: [String] = []

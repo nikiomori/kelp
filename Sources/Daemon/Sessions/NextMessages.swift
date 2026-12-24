@@ -15,6 +15,9 @@ extension SessionNext: Handled {
             if let take {
                 let index = next.firstIndex(of: take)
                 if let index { next.remove(at: index) }
+                if let index, let kept = session.nextHeld, index < kept {
+                    session.nextHeld = kept > 1 ? kept - 1 : nil
+                }
                 held.withLock { $0 = index != nil }
             }
             if let add { next.append(add) }
@@ -31,16 +34,23 @@ extension LiveSession.State {
 
     /// Whether the first held message can be typed now, at an empty prompt, with the turn of the last one sent begun.
     func takesNext() -> Bool {
-        record.next?.isEmpty == false && turnEnded && pendingPrompts.isEmpty && lineSentUp == nil
+        (record.next?.count ?? 0) > (record.nextHeld ?? 0) && turnEnded && pendingPrompts.isEmpty && lineSentUp == nil
             && (kept.boxEmpty || !typedYet) && readyForText(submits: true)
     }
 }
 
 extension LiveSession {
-    /// Types the first held message once the turn has ended. Call it inside `state.withLock`.
+    /// Types the first message held for the turn's end once it has ended. Those there when a turn was stopped, or
+    /// failed, are the user's to send from then on. Call it inside `state.withLock`.
     func typeNext(_ state: inout State) {
-        guard !state.letGo, state.takesNext(), let text = state.record.next?.first else { return }
-        state.record.next = state.record.next.flatMap { $0.count > 1 ? Array($0.dropFirst()) : nil }
+        let all = state.record.next ?? [], held = state.record.nextHeld ?? 0
+        if [.idle, .error].contains(state.record.status), all.count > held {
+            state.record.nextHeld = all.count
+            return emit(state.record)
+        }
+        guard !state.letGo, state.takesNext() else { return }
+        let text = all[held], rest = all[..<held] + all[(held + 1)...]
+        state.record.next = rest.isEmpty ? nil : Array(rest)
         state.trail.add("typed the message held for the turn's end")
         type(text, enter: true, paste: false, &state)
         emit(state.record)

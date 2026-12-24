@@ -37,11 +37,30 @@ public struct SessionHook: InternalMethod {
         public var file: String?, service: String?
         public var doing: SessionPage.Doing
     }
+    /// The words a message has just been shown to go on with (Claude Code's MessageDisplay).
+    public var words: Words?
+    public struct Words: Codable, Sendable, Equatable {
+        /// The message, and which of its pieces this is, from 0.
+        public var message: String, index: Int, text: String
+        public init(message: String, index: Int, text: String) {
+            self.message = message
+            self.index = index
+            self.text = text
+        }
+        public init?(hook payload: JSONValue) {
+            guard payload["hook_event_name"]?.string == "MessageDisplay", payload["agent_id"]?.string == nil,
+                let message = payload["message_id"]?.string, let index = payload["index"]?.int,
+                let text = payload["delta"]?.string
+            else { return nil }
+            self.init(message: message, index: index, text: text)
+        }
+    }
     /// When the hook ran, on the clock of this boot. Hooks arrive out of order when the agent doesn't wait for one (a
     /// Notification) or when kelpd was away, and a late hook says nothing about now.
     public var at: TimeInterval?
     enum CodingKeys: String, CodingKey {
-        case id, event, transcript, cwd, trigger, notification, command, goal, at, reply, edited, page, step, plan
+        case id, event, transcript, cwd, trigger, notification, command, goal, at, reply, edited, page, step, plan,
+            words
         case backgroundTasks = "background_tasks", sessionCrons = "session_crons", endedTasks = "ended_tasks"
         case endedExits = "ended_exits"
         case hookName = "hook_event_name", agentId = "agent_id", agentType = "agent_type"

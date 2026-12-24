@@ -62,6 +62,8 @@ enum Interruptions {
 
     /// Has every interrupted agent go on, oldest first, one at a time with `gap` between them, as a new daemon starts
     /// with the setting on. It returns at once; the wakes happen on a thread of their own.
+    /// Limit: whose turn was cut short isn't stored, so Agents Overview's goes on as a report's (`TurnRights`): it
+    /// reads and tells, and acts once the user writes.
     static func resumeAll(_ sessions: Sessions) {
         let all = Log.store.attempt("reading the sessions to continue") { try sessions.store.sessions() } ?? []
         let cut = all.filter { $0.interruptedAt != nil && sessions.isPaused($0) }.sorted { $0.createdAt < $1.createdAt }
@@ -73,7 +75,10 @@ enum Interruptions {
                 let still = Log.store.attempt("reading \(session.id)") { try sessions.store.session(session.id) }
                 guard still??.interruptedAt != nil else { continue }
                 Log.session.attempt("continuing \(session.id) after Kelp went down") {
-                    try sessions.withInput(session.id) { try $0.submit(Session.goOnText, enter: true) }
+                    try sessions.withInput(session.id) {
+                        if session.role == .overview, $0.report(Session.goOnText) { return }
+                        try $0.submit(Session.goOnText, enter: true)
+                    }
                 }
             }
         }

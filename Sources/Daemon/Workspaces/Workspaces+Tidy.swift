@@ -52,13 +52,7 @@ extension Workspaces {
             let squashed =
                 several.isEmpty && !moved.isEmpty
                 && pr.map { $0.headRefName == branch && $0.headRefOid != nil && $0.headRefOid == tip } ?? false
-            let landed =
-                squashed
-                || (!moved.isEmpty
-                    && moved.allSatisfy {
-                        let base = several.isEmpty ? repo.baseBranch : Git.defaultBranch(repo: $0.0, remotes: remotes)
-                        return Git.isIn(repo: $0.0, branch, base: base, remotes: remotes)
-                    })
+            let landed = squashed || !moved.isEmpty && isInBase(branch, moved, of: repo)
             guard let here = try look() else { return }
             if landed, !here.isEmpty {
                 try archive(workspace, repo)
@@ -83,6 +77,16 @@ extension Workspaces {
                     LandedEvent(
                         worktree: id, name: workspace.displayName, base: repo.baseBranch, archived: !here.isEmpty))
             }
+        }
+    }
+
+    /// Whether `branch` is in its base in each of `checkouts`, merged or fast-forwarded there. In a folder of
+    /// repositories each has a base of its own.
+    func isInBase(_ branch: String, _ checkouts: [(repo: String, folder: String)], of repo: Repo) -> Bool {
+        let several = !Git.nestedRepos(repo.path).isEmpty
+        return checkouts.allSatisfy {
+            let base = several ? Git.defaultBranch(repo: $0.repo, remotes: remotes) : repo.baseBranch
+            return Git.isIn(repo: $0.repo, branch, base: base, remotes: remotes)
         }
     }
 

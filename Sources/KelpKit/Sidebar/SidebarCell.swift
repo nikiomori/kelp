@@ -299,8 +299,7 @@ final class SidebarCell: NSTableCellView {
     /// A working name's ink is white on a dark ground and black on a light one, and its light fits the ground too.
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        guard shimmering else { return }
-        showRaised()
+        if shimmering { showRaised() }
         title.refitShimmer()
     }
     /// The shimmer's band and the line under the name follow the name's width.
@@ -401,7 +400,7 @@ final class SidebarCell: NSTableCellView {
             let waited = [.waiting, .error].contains(session.shownStatus) || quiet != nil
             trailing.stringValue =
                 waited
-                ? shortAgo(quiet ?? session.statusAt ?? session.createdAt)
+                ? shortAgo(quiet ?? session.since)
                 : app.arrangement.parked[sid].flatMap { app.arrangement.isParked(sid) ? Parking.until($0) : nil } ?? ""
             // On a narrow sidebar the waited time keeps its room; the rest gives way to the name first.
             trailing.setContentCompressionResistancePriority(waited ? .defaultHigh : .init(240), for: .horizontal)
@@ -450,6 +449,7 @@ final class SidebarCell: NSTableCellView {
         title.isEditable = true
         title.isSelectable = true
         title.drawsBackground = true
+        title.refitShimmer()   // no glint over what is typed
         title.delegate = delegate
         window?.makeFirstResponder(title)
         title.currentEditor()?.selectAll(nil)
