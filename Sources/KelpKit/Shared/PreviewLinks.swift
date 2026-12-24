@@ -90,13 +90,26 @@ package final class PreviewLinks: NSObject, WKNavigationDelegate {
         return components.string
     }
 
-    /// Opens an HTML file Kelp wrote (a page exported to show it at its own width) in the default web browser, as that
-    /// browser's page: never by the file's own handler, so nothing else runs it.
-    package static func openInBrowser(_ file: URL) {
-        guard file.isFileURL, file.pathExtension == "html", let web = URL(string: "https://example.com"),
-            let browser = NSWorkspace.shared.urlForApplication(toOpen: web)
-        else { return refuse(file) }
-        NSWorkspace.shared.open([file], withApplicationAt: browser, configuration: NSWorkspace.OpenConfiguration())
+    /// Opens a web page, or an HTML file Kelp wrote (a page exported to show it at its own width), in the Mac's other
+    /// browser, as that browser's page: never by the file's own handler, so nothing else runs it.
+    package static func openInBrowser(_ url: URL) {
+        guard url.isFileURL ? url.pathExtension == "html" : ["http", "https"].contains(url.scheme?.lowercased()),
+            let browser = otherBrowser
+        else { return refuse(url) }
+        NSWorkspace.shared.open([url], withApplicationAt: browser, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    /// The Mac's web browser, or another one there is while that is Kelp itself.
+    package static var otherBrowser: URL? {
+        guard let web = URL(string: "https://example.com") else { return nil }
+        let all = NSWorkspace.shared.urlsForApplications(toOpen: web)
+        return other(than: NSWorkspace.shared.urlForApplication(toOpen: web), among: all) {
+            Bundle(url: $0)?.bundleIdentifier
+        }
+    }
+    static func other(than usual: URL?, among all: [URL], id: (URL) -> String?) -> URL? {
+        let others = ([usual].compactMap { $0 } + all).filter { id($0)?.hasPrefix("dev.kelp.app") != true }
+        return others.first == usual ? usual : others.first { id($0) == "com.apple.Safari" } ?? others.first
     }
 
     /// The one place Kelp hands a URL to macOS to open in another app (ArchitectureTests enforces that). It opens a web

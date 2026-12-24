@@ -24,9 +24,6 @@ struct BrowserRequests {
         guard let wid = event.worktreeId ?? app.workbench.workspaceId else {
             throw RPCError.invalidParams("No workspace to open a page in.")
         }
-        guard let tabs = app.workbench.loadedTabs(wid) else {
-            throw RPCError.invalidParams("This workspace isn't open in Kelp's window: show it once, then try again.")
-        }
         let action = event.action
         let args = event.args ?? .object([:])
         let session = args["session"]?.string, subagent = args["subagent"]?.string
@@ -35,9 +32,12 @@ struct BrowserRequests {
         let scope = AgentPages.Scope(workspace: wid, owner: owner, subagent: subagent)
         let pages = AgentPages.of(app), last = pages.browsed[scope]
         if let session, !remote, subagent == nil,
-            let answer = try await onGiven(action, args, scope, tabs, session: session)
+            let answer = try await onGiven(action, args, scope, session: session)
         {
             return answer
+        }
+        guard let tabs = app.workbench.loadedTabs(wid) else {
+            throw RPCError.invalidParams("This workspace isn't open in Kelp's window: show it once, then try again.")
         }
         let page = Self.ownPage(tabs, session: owner, last: last)
         guard action == .open else {
@@ -82,7 +82,7 @@ struct BrowserRequests {
     /// on a page of its own last, or opens an address on another site than those given. Opening the address the page
     /// shows doesn't load it again, as what the user typed there would be lost.
     private func onGiven(
-        _ action: BrowserAction, _ args: JSONValue, _ scope: AgentPages.Scope, _ tabs: [TabRef], session: String
+        _ action: BrowserAction, _ args: JSONValue, _ scope: AgentPages.Scope, session: String
     ) async throws -> JSONValue? {
         let pages = AgentPages.of(app), last = pages.browsed[scope]
         let url = args["url"]?.string ?? "", full = URL(string: url.contains("://") ? url : "https://" + url)
@@ -91,15 +91,21 @@ struct BrowserRequests {
             guard action == .open else { return tab == last?.tab }
             return full.map { page.giving.grant?.covers($0) == true } ?? false
         }
-        guard let tab = tabs.first(where: { $0.id == given }) else {
+        // A tab of the browser's own is on no screen.
+        guard let given,
+            given.page.home != nil
+                ? given.page.tabId == given.tab
+                : app.workbench.loadedTabs(scope.workspace)?.contains(where: { $0.id == given.tab }) == true
+        else {
             guard action != .open else { return nil }
             pages.browsed[scope] = nil
             throw BrowserTab.takenBack
         }
-        pages.browsed[scope] = AgentPages.Visit(tab: tab.id, sharedSite: nil, given: true)
-        let shown = (app.workbench.content(tab, in: scope.workspace) as? BrowserTab)?.page.url?.absoluteString ?? ""
+        pages.browsed[scope] = AgentPages.Visit(tab: given.tab, sharedSite: nil, given: true)
+        let shown = given.page.page.url?.absoluteString ?? ""
         let same = full?.query == nil && AgentPageCard.place(shown) == AgentPageCard.place(full?.absoluteString ?? "")
-        return try await browse(tab, in: scope.workspace, same || shown == url ? .info : action, args)
+        return try await browse(
+            given.page, tab: given.tab, in: scope.workspace, same || shown == url ? .info : action, args)
     }
 
     /// The keys of the UI state that keep which tab a chat uses for a site with the user's login (`openWithLogin`).
@@ -148,14 +154,20 @@ struct BrowserRequests {
             throw RPCError.invalidParams("That tab shows no page.")
         }
         if let login { tab.loginSite = login }
+        return try await browse(tab, tab: page.id, in: wid, action, args)
+    }
+
+    private func browse(
+        _ page: BrowserTab, tab: String, in wid: String, _ action: BrowserAction, _ args: JSONValue
+    ) async throws -> JSONValue {
         // Add where the page is, for the marks it shows outside its tab (`AgentPages`).
         var args = args
         if case .object(var fields) = args {
-            fields["tab"] = .string(page.id)
+            fields["tab"] = .string(tab)
             fields["workspace"] = .string(wid)
             args = .object(fields)
         }
-        return try await tab.browse(action, args)
+        return try await page.browse(action, args)
     }
 
     static var noPage: RPCError {

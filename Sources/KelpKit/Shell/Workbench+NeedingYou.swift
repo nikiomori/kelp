@@ -23,6 +23,9 @@ extension Workbench {
 
     /// Where the pane in front shows its tab on screen, under its tabs. Nil while no workspace is on screen.
     var paneInFront: NSRect? {
+        if placeInFront, let pane = place?.pane, let window = pane.window {
+            return window.convertToScreen(pane.convert(pane.bounds, to: nil))
+        }
         guard let id = editor?.layout.focusedGroup?.id, let view = editor?.groupViews[id]?.container,
             let window = view.window
         else { return nil }
@@ -32,9 +35,10 @@ extension Workbench {
     /// Returns the next agent that asked something or finished, after the one in front. When none waits, it is the
     /// agent last prompted (`back`), unless that one is in front, ended, or in a group put away. Nil means nowhere.
     func needingYouTarget() -> (session: Session, back: Bool)? {
-        let current = editor?.layout.focusedGroup?.selectedTab.map(\.uri).flatMap {
+        let tab = editor?.layout.focusedGroup?.selectedTab.map(\.uri).flatMap {
             TabURI.scheme($0) == "session" ? TabURI.body($0) : nil
         }
+        let current = placeInFront ? place?.chat : tab
         let queue = AttentionQueue(app).sessions
         guard queue.isEmpty else { return AttentionQueue.next(in: queue, after: current).map { ($0, false) } }
         guard let last = lastPrompted.flatMap(app.session), last.id != current, last.status != .exited,

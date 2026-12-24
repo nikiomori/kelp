@@ -39,6 +39,8 @@ static id initWindow(id self, SEL cmd, CGRect rect, unsigned long style, unsigne
         self, cmd, rect, style, backing, defer);
     if (window) {
         setAlpha(window, sel_registerName("setAlphaValue:"), alpha(window, sel_registerName("alphaValue")));
+        // Clicks go through to what the user sees under it. A test sends its events to the window itself.
+        ((void (*)(id, SEL, BOOL))objc_msgSend)(window, sel_registerName("setIgnoresMouseEvents:"), YES);
         // No zoom or fade of AppKit's own, which runs past `alphaValue`: NSWindowAnimationBehaviorNone, and no sheet
         // sliding in (AppKit's own switch; NSAutomaticWindowAnimationsEnabled, in isolate.c, is off too).
         ((void (*)(id, SEL, long))objc_msgSend)(window, sel_registerName("setAnimationBehavior:"), 2);

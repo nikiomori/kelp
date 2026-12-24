@@ -1,0 +1,119 @@
+// The sites' own icons, for a page's row, its tab and its tile. Kept in memory and in the Mac's caches folder, so a
+// page that isn't loaded yet has its icon too.
+import AppKit
+import Core
+import DesignKit
+import KelpKit
+import WebKit
+import os
+
+@MainActor @Observable
+final class SiteIcons {
+    static func of(_ app: AppModel) -> SiteIcons { app.part { SiteIcons() } }
+
+    /// Counts the icons that came, so what shows one is drawn again.
+    private var came = 0
+    /// By site. nil: there is no file of it.
+    @ObservationIgnored private var icons: [String: NSImage?] = [:]
+    @ObservationIgnored private var asked: Set<String> = []
+    @ObservationIgnored private let folder: URL
+    /// Loads an icon's bytes. A test gives its own.
+    @ObservationIgnored var fetch: @Sendable (URL) async -> Data? = SiteIcons.download
+
+    init(
+        folder: URL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("dev.kelp.site-icons", isDirectory: true)
+    ) {
+        self.folder = folder
+    }
+
+    /// The icon of the address's site, or nil while none is known. Read under observation.
+    /// Limit: one icon a site, so Google Docs and Sheets share the one that came last.
+    func icon(_ address: String) -> NSImage? {
+        _ = came
+        guard let site = Self.site(address) else { return nil }
+        if let known = icons[site] { return known }
+        let read = FileManager.default.contents(atPath: file(site).path).flatMap(Self.image)
+        icons[site] = .some(read)
+        return read
+    }
+
+    /// Takes the icon the page names, once for each site while Kelp runs.
+    func learn(from tab: BrowserTab) {
+        guard let page = tab.web.url, let site = Self.site(page.absoluteString), asked.insert(site).inserted else {
+            return
+        }
+        Task {
+            let named = await tab.namedIcon()
+            for address in [named, URL(string: "/favicon.ico", relativeTo: page)?.absoluteURL].compactMap({ $0 }) {
+                guard let data = await fetch(address), take(data, for: site) else { continue }
+                return
+            }
+        }
+    }
+
+    @discardableResult func take(_ data: Data, for site: String) -> Bool {
+        guard let image = Self.image(data) else { return false }
+        icons[site] = image
+        came += 1
+        Logger.kelp("browser").attempt("keeping a site's icon") {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try data.write(to: file(site), options: .atomic)
+        }
+        return true
+    }
+
+    private func file(_ site: String) -> URL {
+        folder.appendingPathComponent(site.replacingOccurrences(of: ":", with: "_"))
+    }
+
+    /// The host an icon is kept by, with its port: two dev servers on this Mac are two sites.
+    nonisolated static func site(_ address: String) -> String? {
+        guard let url = URL(string: address), ["http", "https"].contains(url.scheme?.lowercased()),
+            let host = url.host?.lowercased(), !host.isEmpty, !host.contains("/")
+        else { return nil }
+        return host + (url.port.map { ":\($0)" } ?? "")
+    }
+
+    private static func image(_ data: Data) -> NSImage? {
+        guard let image = NSImage(data: data), image.isValid, image.size.width > 0 else { return nil }
+        image.size = NSSize(width: Metrics.appIcon, height: Metrics.appIcon)
+        return image
+    }
+
+    /// Without the user's cookies, and no more than 1 MB of it.
+    nonisolated private static func download(_ url: URL) async -> Data? {
+        guard ["http", "https", "data"].contains(url.scheme?.lowercased()) else { return nil }
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.finishTasksAndInvalidate() }
+        do {
+            let (data, answer) = try await session.data(from: url)
+            let code = (answer as? HTTPURLResponse)?.statusCode ?? 200
+            return (200..<300).contains(code) && data.count <= 1_000_000 ? data : nil
+        } catch {
+            Logger.kelp("browser").debug("no icon came: \(error)")
+            return nil
+        }
+    }
+}
+
+extension BrowserTab {
+    /// The icon the page's head names: the largest up to 64 pt, or one that scales.
+    fileprivate func namedIcon() async -> URL? {
+        await said(
+            """
+            const size = l => l.type === 'image/svg+xml' ? 64 : parseInt(l.sizes && l.sizes[0]) || 16;
+            const all = [...document.querySelectorAll('link[rel~="icon"]')].filter(l => l.href && size(l) <= 64);
+            return all.sort((a, b) => size(b) - size(a))[0]?.href ?? null;
+            """
+        ).flatMap(URL.init)
+    }
+
+    /// The text a script of Kelp's gives, or nil when it gave none or the page went away meanwhile.
+    func said(_ script: String) async -> String? {
+        do { return try await web.callAsyncJavaScript(script, contentWorld: Self.world) as? String } catch {
+            Logger.kelp("browser").debug("a page gave no text: \(error)")
+            return nil
+        }
+    }
+}

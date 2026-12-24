@@ -88,7 +88,7 @@ extension BrowserTab: SleepingTab {
         agent || drive != nil || giving.grant != nil || heard.playing || !downloading.isEmpty || downloadComing
             || recording != nil || designOn
             || web.isLoading || web.cameraCaptureState != .none || web.microphoneCaptureState != .none
-            || logins.holds || holds.opener || holds.posted || failed != nil || page.url == nil
+            || tellsNews || logins.holds || holds.opener || holds.posted || failed != nil || page.url == nil
     }
     var staysAwake: Bool { busy || !holds.typed.isEmpty }
 
@@ -97,13 +97,15 @@ extension BrowserTab: SleepingTab {
     /// Limit: a sign-in's window loses the page that opened it, if that one sleeps before the sign-in is done.
     func sleep() {
         guard !staysAwake else { return busy ? () : sleepUnlessTyped() }
-        app.workbench.sleep(self)
+        letGo()
     }
+
+    private func letGo() { if let home { home.sleep(self) } else { app.workbench.sleep(self) } }
 
     private func sleepUnlessTyped() {
         Task {
             for frame in holds.typed where await holdsText(in: frame) { return }
-            if !busy, !onScreen { app.workbench.sleep(self) }
+            if !busy, !onScreen { letGo() }
         }
     }
 
@@ -121,7 +123,7 @@ extension BrowserTab: SleepingTab {
             page: page, state: web.interactionState, store: web.configuration.websiteDataStore,
             muteChoice: heard.muteChoice, conditions: conditions,
             usedSavedPassword: usedSavedPassword)
-        return { [uri, app] in BrowserTab(uri: uri, app: app, asleep: kept) }
+        return { [uri, app, weak home] in BrowserTab(uri: uri, app: app, asleep: kept, home: home) }
     }
 
     /// Opens the page as it was before it slept: its address, its history and its scroll.
@@ -130,7 +132,7 @@ extension BrowserTab: SleepingTab {
         page = kept.page
         heard.muteChoice = kept.muteChoice
         usedSavedPassword = kept.usedSavedPassword
-        ports.isHidden = true
+        hideUndrawn()
         web.interactionState = kept.state
         if let previewFile { watchPreview(previewFile) }
         address.stringValue = previewFile ?? kept.page.url?.absoluteString ?? ""

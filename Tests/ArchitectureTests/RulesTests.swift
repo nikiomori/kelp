@@ -10,6 +10,8 @@ import Testing
         "Sources/Core/System/FileWatcher.swift: FileWatcher":
             "an FSEventStream, started here and stopped on its own queue",
         "Sources/LSPKit/LSPClient.swift: LSPClient": "Process and Pipe; what changes is under `state`'s lock",
+        "Sources/Daemon/Server/NativeHosts.swift: NativeHostRun":
+            "Process and Pipe, set up before it runs; one thread reads, `writes` writes",
         "Sources/Daemon/Daemon.swift: Running": "the sources, set up and cancelled under `running`'s lock",
         "Sources/Daemon/Sessions/Live/PTY.swift: PTY":
             "its phases under `phase`'s lock, the read source (set on `queue`) too",
@@ -50,6 +52,8 @@ import Testing
         "Sources/DesignKit/LoadingView.swift: held": "a test's knob, set and read on the main thread",
         "Sources/DesignKit/TextSize.swift: truncatingTail": "made once and only read: nothing changes it after",
         "Sources/Builtins/Databases/EnginePresets.swift: text": "made once and only read by the image's drawing block",
+        "Sources/Builtins/Browser/PageTranslation.swift: session":
+            "macOS makes it for the one closure that uses it, and nothing else keeps it",
         "Sources/KelpKit/App/Updates.swift: install":
             "Sparkle's block, called on the main thread where it was handed over"
     ]
@@ -251,8 +255,10 @@ import Testing
     // +3: where the files on a server's page were left, by its ssh name, which is this Mac's own (~/.ssh/config).
     // +1: what a double-click on a title bar does, the system's own setting (`TitleBarWindow`).
     // +2: the Dock icon last chosen, for the launch before the settings arrive and for the Dock while Kelp is closed.
-    #expect(app.count <= 87, "names a workspace, session or project? UIState. A per-Mac preference: raise this")
-    #expect(app.count >= 87, "\(app.count) now: lower this")
+    // +4: how far a site is zoomed, and the visited pages' names beside their addresses.
+    // +1: clearing the pages visited.
+    #expect(app.count <= 92, "names a workspace, session or project? UIState. A per-Mac preference: raise this")
+    #expect(app.count >= 92, "\(app.count) now: lower this")
     #expect(all.count == app.count, "defaults under the app: \(all.filter { !app.contains($0) })")
 }
 

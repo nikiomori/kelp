@@ -29,3 +29,8 @@ extension TabURI {
     /// A remote host's tab.
     static func server(_ host: String) -> String { "host:" + host }
 }
+
+extension Repo {
+    /// Whether the project is on this Mac, not on a host that would have to be reached.
+    package var isOnThisMac: Bool { RemoteHost.of(path) == nil }
+}

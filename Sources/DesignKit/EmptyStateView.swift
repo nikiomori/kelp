@@ -87,16 +87,19 @@ public final class EmptyStateView: NSView {
 
     /// The same block as a web page, for a web view that has nothing to show (a page that didn't load, a notebook that
     /// can't be read): the title and a line under it, centred and lifted as the view is. The text is plain, and it's
-    /// escaped here.
-    public static func html(_ title: String, text: String) -> String {
+    /// escaped here. `link` is a way on under it.
+    public static func html(_ title: String, text: String, link: (title: String, to: String)? = nil) -> String {
         let esc = { (raw: String) in
             raw.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+        }
+        let way = link.map {
+            "<div style='margin-top:\(Int(Metrics.inset))px'><a style='color:-apple-system-blue' href='\($0.to)'>\(esc($0.title))</a></div>"
         }
         return
             "<html><head><meta name='color-scheme' content='light dark'></head><body style='margin:0;font:\(Int(TextSize.of(TextSize.body).rounded()))px -apple-system;"
             + "color:-apple-system-secondary-label;display:flex;height:100vh;align-items:center;justify-content:center;text-align:center'>"
-            + "<div style='margin:0 \(Int(Metrics.inset) + 4)px \(2 * Int(Metrics.emptyLift))px'>"
-            + "<div style='font-weight:600;color:-apple-system-label;margin-bottom:\(Int(Metrics.gap))px'>\(esc(title))</div>\(esc(text))</div></body></html>"
+            + "<div style='max-width:\(Int(Metrics.pageColumn))px;margin:0 \(Int(Metrics.inset) + 4)px \(2 * Int(Metrics.emptyLift))px'>"
+            + "<div style='font-weight:600;color:-apple-system-label;margin-bottom:\(Int(Metrics.gap))px'>\(esc(title))</div>\(esc(text))\(way ?? "")</div></body></html>"
     }
 
     /// Clicks go through where the block has nothing (to the list under a hidden or transparent spot).

@@ -3,17 +3,23 @@ import DesignKit
 import WebKit
 
 /// ⌘F on a web view, for the tabs that show one: the find card floats over `over` the first time Edit › Find reaches
-/// the tab (`perform`), and WebKit finds and selects the match. WebKit says only whether there is a match, so the card
-/// shows no count.
+/// the tab (`perform`), and WebKit finds and selects the match. How many there are it says only to a delegate that
+/// isn't public (Safari's "3 of 12"); on a system without it the card shows no count.
 @MainActor
-package final class WebFind {
+package final class WebFind: NSObject {
     private let web: WKWebView, world: WKContentWorld, over: NSView, onClose: () -> Void
     private var card: FindCard?
 
     /// `onClose` hears the card close (it gives the page the keys back); `world` is where its script runs.
     package init(web: WKWebView, world: WKContentWorld, over: NSView, onClose: @escaping () -> Void) {
         (self.web, self.world, self.over, self.onClose) = (web, world, over, onClose)
+        super.init()
+        if counts { web.perform(Self.setDelegate, with: self) }
     }
+    private static let setDelegate = Selector(("_setFindDelegate:")), find = Selector(("_findString:options:maxCount:"))
+    /// More than this WebKit doesn't count, as in Safari.
+    private static let most = 1000
+    private var counts: Bool { [Self.setDelegate, Self.find].allSatisfy(web.responds) }
 
     package func perform(_ action: NSFindPanelAction?) {
         switch action {
@@ -43,6 +49,13 @@ package final class WebFind {
         guard let card, !card.isHidden else { return shown().begin(nil) }
         let needle = card.field.stringValue
         guard !needle.isEmpty else { return card.show(count: "", canStep: false) }
+        if counts {
+            typealias Find = @convention(c) (AnyObject, Selector, NSString, UInt, UInt) -> Void
+            // _WKFindOptions: any case, wrap around, show the mark, say which match it is; backwards
+            let options: UInt = 1 << 0 | 1 << 4 | 1 << 6 | 1 << 9 | (forward ? 0 : 1 << 3)
+            return unsafeBitCast(web.method(for: Self.find), to: Find.self)(
+                web, Self.find, needle as NSString, options, UInt(Self.most))
+        }
         let options = WKFindConfiguration()
         options.backwards = !forward
         Task {
@@ -51,5 +64,19 @@ package final class WebFind {
             guard card.field.stringValue == needle else { return }   // a newer search answers for itself
             card.show(count: found ? "" : String(localized: "No matches"), canStep: found)
         }
+    }
+
+    // What WebKit answers. One for words typed over since is dropped.
+    @objc(_webView:didFindMatches:forString:withMatchIndex:)
+    private func found(_: WKWebView, matches: UInt, needle: String, index: Int) {
+        guard let card, card.field.stringValue == needle else { return }
+        if matches > UInt(Self.most) {
+            return card.show(count: String(localized: "\(Self.most)+ found"), canStep: true)
+        }
+        (card.total, card.selected) = (Int(matches), index)
+    }
+    @objc(_webView:didFailToFindString:)
+    private func foundNothing(_: WKWebView, needle: String) {
+        if let card, card.field.stringValue == needle { card.total = 0 }
     }
 }

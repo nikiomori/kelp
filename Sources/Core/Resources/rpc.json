@@ -4771,6 +4771,21 @@
         ],
         "type" : "object"
       },
+      "NativeHostEvent" : {
+        "description" : "What a helper said, as JSON text, sent to the window that started it. With no message, the helper has ended. A helper ends with the window's connection too.",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "id"
+        ],
+        "type" : "object"
+      },
       "NextEditChange" : {
         "description" : "An edit made: its lines before and after.",
         "properties" : {
@@ -15178,6 +15193,90 @@
       "x-internal" : true
     },
     {
+      "description" : "Ends a helper, once it has read what it was sent.",
+      "name" : "nativeHost.close",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Starts the helper registered as `name`, for the extension `caller`: `chrome-extension://<id>/`, or a Firefox add-on's id. `id` is the caller's own name for this run, so what the helper says (`NativeHostEvent`) can't come before the window knows whose it is. It throws when no app registered one that lets this extension in.",
+      "name" : "nativeHost.open",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "caller",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "name",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Sends a running helper a message, which is JSON of any kind as text. It throws once the helper has ended.",
+      "name" : "nativeHost.send",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "message",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Returns the file where the user writes what Agents Overview's agent should know (\"reviews go to Codex\"), made if it isn't there.",
       "name" : "overview.notes",
       "paramStructure" : "by-name",
@@ -20223,6 +20322,13 @@
       "name" : "event.machines",
       "params" : {
         "$ref" : "#/components/schemas/MachinesEvent"
+      }
+    },
+    {
+      "description" : "What a helper said, as JSON text, sent to the window that started it. With no message, the helper has ended. A helper ends with the window's connection too.",
+      "name" : "event.nativeHost",
+      "params" : {
+        "$ref" : "#/components/schemas/NativeHostEvent"
       }
     },
     {

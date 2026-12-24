@@ -11,6 +11,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     var allowed = true
     let center: UNUserNotificationCenter? = Bundle.main.bundleIdentifier != nil ? .current() : nil   // needs an app bundle
     let app: AppModel
+    /// What a click on a built-in's notification does, by its id (`Notifications.notifyUser`'s `opens`).
+    var opens: [String: @MainActor () -> Void] = [:]
     /// The banner category for several sessions: Continue tells each session to go on (`notifyUser`'s `goingOn`).
     static let goOnCategory = "continueAll"
     init(app: AppModel) {
@@ -103,7 +105,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             content.body = String(
                 localized: "The Mac was asleep or Kelp wasn’t running. Run Now is on its Routines tab.")
             content.userInfo = ["uri": "routines:\(routine.repoId)"]
-            alert { [self] in deliver("missed-\(run.id)", content) }
+            alert("missed-\(run.id)") { [self] in deliver("missed-\(run.id)", content) }
         }
     }
 
@@ -111,7 +113,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     private var lastKey: Date?
     private var held: [Session] = []   // finished or failed agents, each with its latest status
-    private var heldAlerts: [() -> Void] = []   // limit warnings, posted as they were made
+    private var heldAlerts: [(id: String, post: () -> Void)] = []   // limit warnings, posted as they were made
     private var quietWait: Task<Void, Never>?
 
     private func holds(question: Bool) -> Bool {
@@ -120,14 +122,17 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// Posts a limit warning now, or once typing stops.
-    private func alert(_ post: @escaping () -> Void) {
+    func alert(_ id: String, _ post: @escaping () -> Void) {
         guard holds(question: false) else {
             post()
             return
         }
-        heldAlerts.append(post)
+        heldAlerts.append((id, post))
         waitForQuiet()
     }
+
+    /// One taken back before typing stopped never comes.
+    func dropHeld(_ id: String) { heldAlerts.removeAll { $0.id == id } }
 
     private func waitForQuiet() {
         guard quietWait == nil else { return }
@@ -145,7 +150,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         quietWait = nil
         let alerts = heldAlerts
         heldAlerts = []
-        alerts.forEach { $0() }
+        alerts.forEach { $0.post() }
         // A held agent the user looked at, or one that moved on (answered, working again), needs no banner.
         let ready = held.filter { session in
             app.session(session.id)?.status == session.status
@@ -177,13 +182,6 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         let first = ss[0].id
         deliver("held-\(first)", content, action: (String(localized: "Show"), { app.workbench.focus(session: first) }))
         NSApp.requestUserAttention(.informationalRequest)
-    }
-
-    /// Posts a built-in's notification (`Notifications.notifyUser`) now, or once typing stops.
-    func postAlert(
-        _ id: String, _ content: UNNotificationContent, action: (title: String, run: @MainActor () -> Void)?
-    ) {
-        alert { [self] in deliver(id, content, action: action) }
     }
 
     /// Posts to Notification Center, and as a banner inside Kelp when Kelp is in front with its notifications off.

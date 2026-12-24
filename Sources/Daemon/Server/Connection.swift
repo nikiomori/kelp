@@ -27,6 +27,8 @@ final class Connection: Sendable {
     /// Who that process is (`Callers.caller`). It is looked up once, because its pid and parents stay while it's
     /// connected, and is nil until then.
     let owner = OSAllocatedUnfairLock<Caller?>(initialState: nil)
+    /// The helpers of the Mac's apps it runs for its browser extensions: they end with it.
+    let helpers = NativeHosts()
 
     init(id: Int, fd: Int32) {
         self.id = id

@@ -119,7 +119,8 @@ extension AppDelegate {
                 xy.count == 2
             {
                 point = NSPoint(x: xy[0], y: window.frame.height - xy[1])
-                queued = inSettings   // the Settings list is a table, which waits for its mouse-up
+                // The Settings list is a table, which waits for its mouse-up, and so does a button.
+                queued = inSettings || root.hitTest(root.convert(point, from: nil)) is NSButton
             } else if let field = root.allSubviews(of: NSTextField.self)
                 .first(where: { $0.stringValue == text && $0.window != nil && !$0.isHiddenOrHasHiddenAncestor })
             {

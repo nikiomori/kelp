@@ -17,6 +17,10 @@ extension BrowserTab: WKDownloadDelegate {
         -> (WKNavigationActionPolicy, WKWebpagePreferences)
     {
         if awaitsHostNetwork { return (.cancel, preferences) }
+        if action.request.url?.absoluteString == Self.errorAddress {
+            defer { asked.saysError = false }
+            return (asked.saysError ? .allow : .cancel, preferences)
+        }
         if let url = action.request.url, leavesSharedSite(url, mainFrame: action.targetFrame?.isMainFrame != false) {
             noteLog("[blocked] \(url.absoluteString): another site than the one the user let the agent use")
             return (.cancel, preferences)
@@ -26,6 +30,7 @@ extension BrowserTab: WKDownloadDelegate {
             noteLog("[blocked] \(url.absoluteString): a file on the Mac")
             return (.cancel, preferences)
         }
+        if opensAnyway(action) { return (.cancel, preferences) }
         // For mailto:, tel: or an app's own scheme, WebKit would show its error page over the page the link was on.
         if let url = action.request.url, !Self.inPage.contains(url.scheme?.lowercased() ?? "") {
             if agentAnswers {
@@ -33,8 +38,17 @@ extension BrowserTab: WKDownloadDelegate {
             } else if action.navigationType == .linkActivated {
                 PreviewLinks.openOutside(url)   // a mailto: link opens in Mail; other schemes get a banner
             }
+            sayAgain()
             return (.cancel, preferences)
         }
+        // From an extension's page to the web. The other way only Kelp and the extension go, not a site (`load`).
+        if let url = action.request.url, action.targetFrame?.isMainFrame == true, !Self.isExtensions(url),
+            needsNewPage(for: url)
+        {
+            home?.renew(self, at: url.absoluteString)
+            return (.cancel, preferences)
+        }
+        if home?.takes(action, from: self) == true { return (.cancel, preferences) }
         if action.shouldPerformDownload { downloadDecided = Date() }
         if action.targetFrame?.isMainFrame == true { sendsForm = action.request.httpMethod == "POST" }
         return (action.shouldPerformDownload ? .download : .allow, preferences)
@@ -51,15 +65,25 @@ extension BrowserTab: WKDownloadDelegate {
     }
 
     /// The schemes a page loads itself. Any other scheme is a link out of the page.
-    private static let inPage: Set<String> = ["http", "https", "about", "file", "data", "blob", "javascript"]
+    private static let inPage = extensionSchemes.union([
+        "http", "https", "about", "file", "data", "blob", "javascript"
+    ])
 
     /// The sites the user allowed to download files since Kelp started.
     static var downloadsAllowed: Set<String> = []
 
-    private static func allowDownloads(from host: String) async -> Bool {
+    static func downloadsFolder(_ app: AppModel) -> URL {
+        let chosen = app.settings[SettingKeys.downloads]
+        return chosen.isEmpty
+            ? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+            : URL(fileURLWithPath: chosen, isDirectory: true)
+    }
+
+    private static func allowDownloads(from host: String, to folder: URL) async -> Bool {
         await confirm(
             String(localized: "Allow downloads from \(host)?"),
-            detail: String(localized: "Its files go to your Downloads folder."), action: String(localized: "Allow"),
+            detail: String(localized: "Its files go to the folder “\(folder.lastPathComponent)”."),
+            action: String(localized: "Allow"),
             cancel: String(localized: "Don’t Allow"))
     }
 
@@ -85,13 +109,13 @@ extension BrowserTab: WKDownloadDelegate {
         downloadDecided = nil
         // The user's pages ask once per site, as Safari does, so a page can't fill ~/Downloads unasked.
         if !agentAnswers, let host = response.url?.host ?? web.url?.host, !Self.downloadsAllowed.contains(host) {
-            guard await Self.allowDownloads(from: host) else { return nil }
+            guard await Self.allowDownloads(from: host, to: Self.downloadsFolder(app)) else { return nil }
             Self.downloadsAllowed.insert(host)
         }
         let dir =
             agentAnswers
             ? FileManager.default.temporaryDirectory.appendingPathComponent("kelp-downloads", isDirectory: true)
-            : FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+            : Self.downloadsFolder(app)
         do { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) } catch {
             failed(name, error)
             return nil
@@ -101,7 +125,11 @@ extension BrowserTab: WKDownloadDelegate {
         let coming = Set(downloading.values.map(\.0))
         let to = Self.free(safe, in: dir) { coming.contains($0) || FileManager.default.fileExists(atPath: $0.path) }
         downloading[ObjectIdentifier(download)] = (to, response.url, web.url)
-        if agentAnswers { noteDownload("\(safe) → \(to.path) (started)") }
+        if agentAnswers {
+            noteDownload("\(safe) → \(to.path) (started)")
+        } else {
+            Downloads.of(app).began(download, to: to, in: self)
+        }
         return to
     }
 
@@ -110,10 +138,13 @@ extension BrowserTab: WKDownloadDelegate {
         var props: [String: Any] = [
             kLSQuarantineTypeKey as String: kLSQuarantineTypeWebDownload, kLSQuarantineAgentNameKey as String: "Kelp"
         ]
-        props[kLSQuarantineDataURLKey as String] = source
-        props[kLSQuarantineOriginURLKey as String] = page
+        if !isPrivate {   // macOS keeps a list of these
+            props[kLSQuarantineDataURLKey as String] = source
+            props[kLSQuarantineOriginURLKey as String] = page
+        }
         var values = URLResourceValues(), file = to
         values.quarantineProperties = props
+        Downloads.of(app).ended(download)
         do { try file.setResourceValues(values) } catch {
             failed(to.lastPathComponent, error)
             return
@@ -135,6 +166,7 @@ extension BrowserTab: WKDownloadDelegate {
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         downloadDecided = nil
+        Downloads.of(app).ended(download, error.localizedDescription)
         let name =
             downloading.removeValue(forKey: ObjectIdentifier(download))?.to.lastPathComponent
             ?? String(localized: "a file")

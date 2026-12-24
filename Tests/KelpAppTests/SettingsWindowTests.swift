@@ -235,6 +235,8 @@ func anOptionIsNamedInTheUsersLanguage(locale: String) throws {
         "overview.offer": "the ✕ of the offer on Agents Overview's page",
         "overview.row": "Hide Agents Overview and Keep in Sidebar in its row's right-click menu",
         "workbench.inspector.panelOrder": "the inspector's icons as they were dragged",
+        "browser.downloads": "Settings › Browser's Downloads go to, with Choose and Reset",
+        "browser.translateAlways": "Always Translate in a page's ⋯ menu",
         "browser.agentSites": "Settings › Browser's list of sites, with Remove, and an agent row's Allow",
         "workbench.appLinks": "Settings › General's list of links to other apps, with Remove, and a link's Always",
         "workbench.lightTheme": "Match System's In light mode pop-up, under its card in Settings › Appearance",

@@ -70,12 +70,12 @@ final class GiveRig {
     }
 
     @discardableResult
-    func run(_ action: BrowserAction, as chat: String = "c1", _ args: [String: JSONValue] = [:]) async throws
-        -> JSONValue
-    {
+    func run(
+        _ action: BrowserAction, as chat: String = "c1", in screen: String = "w", _ args: [String: JSONValue] = [:]
+    ) async throws -> JSONValue {
         let all = JSONValue.object(args.merging(["session": .string(chat)]) { $1 })
         return try await BrowserRequests(app: app).run(
-            UIBrowserEvent(UIBrowser(action: action, args: all, worktreeId: "w"), request: "give"))
+            UIBrowserEvent(UIBrowser(action: action, args: all, worktreeId: screen), request: "give"))
     }
 }
 

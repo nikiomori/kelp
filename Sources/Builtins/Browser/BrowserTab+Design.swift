@@ -18,6 +18,7 @@ extension BrowserTab {
         }
         if recording != nil { saveRecording() }
         resting.cancel()
+        takeBackNews()
         leavePark()
         AgentPages.of(app).closed(pageId)
         stopWatchingUser()
@@ -49,7 +50,9 @@ extension BrowserTab {
             note(message)
             return
         }
+        if message.name == LinkLine.handler { return linkLine.show(message.body as? String ?? "") }
         if message.name == PageMeter.handler { return noteReading(message) }
+        if #available(macOS 15.4, *), message.name == Self.storeHandler { return addFromStore() }
         // Any site can post to this handler, so only one message counts for each click the user made while Design Mode
         // is on.
         guard designOn, message.frameInfo.isMainFrame, clicks.take(), let element = message.body as? [String: Any]

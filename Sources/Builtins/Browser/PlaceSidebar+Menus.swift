@@ -1,0 +1,197 @@
+// The right-click menus of the browser's side: a tab's, and a folder's with its name and colour.
+import AppKit
+import Core
+import DesignKit
+import KelpKit
+
+extension PlaceSidebar {
+    func menu(for id: String) -> NSMenu? {
+        guard let page = place.tabs[id] else { return nil }
+        let menu = NSMenu(), place = place, isPrivate = place.all.isPrivate
+        menu.add(page.pinned ? String(localized: "Unpin Tab") : String(localized: "Pin Tab")) { place.togglePin(id) }
+        let groups = NSMenu()
+        groups.add(String(localized: "New Folder…")) { Self.nameGroup { place.tabs.makeGroup($0, with: id) } }
+        for group in place.tabs.groups where group.id != page.group {
+            groups.add(group.name) { place.tabs.put(id, in: group.id) }
+        }
+        menu.add(String(localized: "Move to Folder"), submenu: groups)
+        if page.group != nil, page.project == nil {
+            menu.add(String(localized: "Remove from Folder")) { place.tabs.put(id, in: nil) }
+        }
+        if !isPrivate, place.all.kept.spaces.count > 1 {
+            let spaces = NSMenu()
+            for space in place.all.kept.spaces where space.id != place.all.current {
+                spaces.add(space.name) { place.all.send(id, to: space.id) }
+            }
+            menu.add(String(localized: "Move to Space"), submenu: spaces)
+            if let site = AgentSites.site(of: page.address) {
+                let here = place.all.rule(for: page.address) == place.all.current
+                menu.add(String(localized: "Open \(site) Links from Other Apps Here")) {
+                    place.all.rule(page.address, on: !here)
+                }.state = here ? .on : .off
+            }
+        }
+        if place.tabs.split(id) != nil {
+            menu.add(String(localized: "Close Split View")) { place.tabs.unsplit(id) }
+        } else if let front = place.tabs.front, front != id {
+            menu.add(String(localized: "Open in Split View")) { place.tabs.split(front, with: id) }
+        }
+        menu.add(String(localized: "Copy Address")) {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(page.address, forType: .string)
+        }
+        menu.add(String(localized: "Duplicate Tab")) { place.open(page.address, from: place.live[id]) }
+        if let tab = place.live[id], let sound = tab.sound { menu.add(sound.action) { tab.toggleSound() } }
+        if !isPrivate {
+            menu.addItem(.separator())
+            menu.add(String(localized: "Show Beside Agents")) { place.showBesideAgents(id) }
+        }
+        menu.addItem(.separator())
+        menu.add(String(localized: "Close Tab")) { place.finish(id) }
+        if page.pinned {
+            menu.add(String(localized: "Remove Pinned Tab")) { place.close(id) }
+        } else if page.stays, page.project == nil {
+            menu.add(String(localized: "Remove Tab")) { place.close(id) }
+        }
+        menu.add(String(localized: "Close Other Tabs")) {
+            for other in place.tabs.pages where other.id != id && !other.stays { place.close(other.id) }
+        }
+        return menu
+    }
+
+    func menu(of id: String) -> NSMenu? {
+        guard let group = place.tabs.group(id) else { return nil }
+        let menu = NSMenu(), place = place
+        menu.add(String(localized: "Rename Folder…")) {
+            Self.nameGroup(group.name) { name in place.tabs.change(group: id) { $0.name = name } }
+        }
+        let colors = NSMenu()
+        for (index, color) in Self.colors.enumerated() {
+            let item = colors.add(color.name) { place.tabs.change(group: id) { $0.color = index } }
+            item.state = index == group.color ? .on : .off
+        }
+        menu.add(String(localized: "Color"), submenu: colors)
+        menu.addItem(.separator())
+        menu.add(String(localized: "Remove Folder, Keep Tabs")) { place.tabs.ungroup(id) }
+        menu.add(String(localized: "Close Folder")) {
+            var tabs = place.tabs
+            let inside = tabs.pages.filter { $0.group == id }
+            for page in inside where place.live[page.id] == nil { tabs.close(page.id) }
+            tabs.change(group: id) { $0.live = nil }
+            place.tabs = tabs
+            for page in inside where place.live[page.id] != nil { place.close(page.id) }
+        }
+        return menu
+    }
+
+    /// The plus at the side's foot: a space, or a folder that fills itself.
+    func addMenu() -> NSMenu {
+        let menu = NSMenu(), place = place, live = NSMenu()
+        menu.add(String(localized: "New Private Tab")) { place.newPrivateTab() }
+        menu.add(String(localized: "New Space…")) { Self.ask(String(localized: "New Space")) { place.all.add($0) } }
+        live.autoenablesItems = false
+        live.addItem(.sectionHeader(title: String(localized: "Open Pull Requests")))
+        func add(_ title: String, _ name: String, _ source: PlaceTabs.Live) {
+            live.add(title) { place.tabs.makeLive(name, from: source) }
+                .isEnabled = !place.tabs.groups.contains { $0.live == source }
+        }
+        add(String(localized: "Mine, in All Projects"), String(localized: "My Pull Requests"), .init())
+        for repo in place.app.repos { add(repo.name, repo.name, .init(project: repo.id)) }
+        menu.add(String(localized: "New Live Folder"), submenu: live)
+        menu.addItem(.separator())
+        let others = NSMenu(), app = place.app
+        for source in BrowserImport.sources() {
+            others.add(source.name) { Task { await BrowserImport.bring(source, to: app) } }
+        }
+        if others.numberOfItems > 0 { others.addItem(.separator()) }
+        others.add(String(localized: "Bookmarks File…")) { Task { await BrowserImport.bringFile(to: app) } }
+        menu.add(String(localized: "Import from Another Browser"), submenu: others)
+        return menu
+    }
+
+    /// The tabs closed last, newest first, and when unused ones close by themselves.
+    func closedMenu() -> NSMenu {
+        let menu = NSMenu(), place = place, closed = place.tabs.closed.suffix(15).reversed()
+        menu.addItem(.sectionHeader(title: String(localized: "Closed Tabs")))
+        for page in closed {
+            let item = menu.add(page.title.isEmpty ? BrowserHistory.bare(page.address) : page.title) {
+                place.tabs.reopen(page.id)
+            }
+            let icon = SiteIcons.of(place.app).icon(page.address)?.copy() as? NSImage
+            icon?.size = NSSize(width: Metrics.iconSlot, height: Metrics.iconSlot)
+            item.image = icon ?? .symbol("safari")
+            item.toolTip = page.address
+        }
+        if closed.isEmpty { menu.add(String(localized: "None Yet")) {}.isEnabled = false }
+        menu.addItem(.separator())
+        menu.add(String(localized: "Show All History…")) { place.showCommand(history: true) }
+        menu.add(String(localized: "Clear History…")) {
+            Task { await BrowserHistory.askToClear() }
+        }
+        menu.addItem(.separator())
+        let after = NSMenu(), now = place.all.unusedHours ?? PlaceSpaces.usualHours
+        for (hours, name) in PlaceSpaces.unusedChoices {
+            after.add(name) { place.all.unusedHours = hours }.state = hours == now ? .on : .off
+        }
+        after.addItem(.separator())
+        after.add(String(localized: "Pinned tabs and folders stay")) {}.isEnabled = false
+        after.autoenablesItems = false
+        menu.autoenablesItems = false
+        menu.add(String(localized: "Close Unused Tabs"), submenu: after)
+        return menu
+    }
+
+    func menu(ofSpace id: String) -> NSMenu? {
+        guard let space = place.all.spaces.first(where: { $0.id == id }) else { return nil }
+        let menu = NSMenu(), place = place
+        if space.isPrivate == true {
+            menu.add(String(localized: "Close Private Space")) { place.all.remove(id) }
+            return menu
+        }
+        menu.add(String(localized: "Rename Space…")) {
+            Self.ask(String(localized: "Rename Space"), space.name) { name in place.all.change(id) { $0.name = name } }
+        }
+        let icons = NSMenu()
+        for icon in PlaceSpaces.icons {
+            let item = icons.add(icon.replacingOccurrences(of: ".", with: " ").capitalized) {
+                place.all.change(id) { $0.icon = icon }
+            }
+            item.image = .symbol(icon)
+            item.state = icon == space.icon ? .on : .off
+        }
+        menu.add(String(localized: "Icon"), submenu: icons)
+        guard place.all.kept.spaces.count > 1 else { return menu }
+        menu.addItem(.separator())
+        menu.add(String(localized: "Delete Space…")) {
+            Task {
+                let sure = await confirm(
+                    String(localized: "Delete the space “\(space.name)”?"),
+                    detail: String(localized: "Its tabs, pinned sites and folders go with it."),
+                    action: String(localized: "Delete"), destructive: true)
+                if sure { place.all.remove(id) }
+            }
+        }
+        return menu
+    }
+
+    private static func ask(_ title: String, _ now: String = "", then: @escaping @MainActor (String) -> Void) {
+        Task {
+            let name = await prompt(title, "", initial: now)?.trimmingCharacters(in: .whitespaces) ?? ""
+            if !name.isEmpty { then(name) }
+        }
+    }
+
+    private static func nameGroup(_ now: String = "", then: @escaping @MainActor (String) -> Void) {
+        ask(now.isEmpty ? String(localized: "New Folder") : String(localized: "Rename Folder"), now, then: then)
+    }
+
+    private static var colors: [(name: String, color: NSColor)] {
+        [
+            (String(localized: "Blue"), .systemBlue), (String(localized: "Green"), .systemGreen),
+            (String(localized: "Purple"), .systemPurple), (String(localized: "Orange"), .systemOrange),
+            (String(localized: "Pink"), .systemPink), (String(localized: "Teal"), .systemTeal),
+            (String(localized: "Gray"), .systemGray)
+        ]
+    }
+    static func tint(_ group: PlaceTabs.Group) -> NSColor { colors[group.color % colors.count].color }
+}

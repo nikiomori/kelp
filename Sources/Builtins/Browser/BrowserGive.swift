@@ -177,10 +177,20 @@ extension BrowserTab {
         String(localized: "\(name) gets this page once you’re signed in")
     }
 
+    /// The id of the tab that holds the page, among the projects' tabs or the browser's own.
+    var tabId: String? { home.map { $0.id(of: self) } ?? app.workbench.place(of: self)?.tab }
+
+    /// Where `session` has the page: on its screen. A tab of the browser's own is on none, and goes with the chat's.
+    private func place(for session: String) -> (workspace: String, tab: String)? {
+        guard home != nil else { return app.workbench.place(of: self) }
+        guard let tabId, let screen = app.session(session)?.worktreeId else { return nil }
+        return (screen, tabId)
+    }
+
     /// Makes the page the chat's. While a password Kelp filled in is on it, the chat waits until the user is signed in.
     func hand(to session: String) {
         guard let url = page.url ?? URL(string: start), let site = AgentSites.site(of: url.absoluteString),
-            let place = app.workbench.place(of: self)
+            let place = place(for: session)
         else { return }
         endDrive()   // what it kept was for the chat that had the page before
         AgentPages.of(app).forget(tab: place.tab)
@@ -194,7 +204,7 @@ extension BrowserTab {
 
     /// Lists the page among the chat's.
     func listGiven() {
-        guard let grant = giving.grant, let place = app.workbench.place(of: self) else { return }
+        guard let grant = giving.grant, let place = place(for: grant.session) else { return }
         AgentPages.of(app).drives(
             pageId,
             AgentPages.Page(
@@ -222,7 +232,7 @@ extension BrowserTab {
         giving.grant = nil
         giving.signingIn = false
         giving.waits?.cancel()
-        if let place = app.workbench.place(of: self) { AgentPages.of(app).forget(tab: place.tab) }
+        if let tabId { AgentPages.of(app).forget(tab: tabId) }
         endDrive()
         showAgentBar()
         showConditions()

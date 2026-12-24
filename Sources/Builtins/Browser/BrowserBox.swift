@@ -5,6 +5,10 @@ import AppKit
 final class BrowserBox: NSView {
     var reload: () -> Void = {}
     var find: (NSFindPanelAction?) -> Void = { _ in }
+    /// ⌘+, ⌘− and ⌘0 in the tab size the page (`PageZoom`); elsewhere they size the code and the terminals.
+    var zoom: (Int) -> Void = { _ in }
+    /// Whether a key of an extension's was pressed. ⌘ alone with a letter is Kelp's.
+    var command: (NSEvent) -> Bool = { _ in false }
     /// Called when the tab came on screen or left it.
     var moved: () -> Void = {}
 
@@ -20,9 +24,14 @@ final class BrowserBox: NSView {
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let mods = event.modifierFlags.intersection([.command, .shift, .option, .control])
-        guard mods == .command, let focus = window?.firstResponder as? NSView, focus.isDescendant(of: self) else {
-            return super.performKeyEquivalent(with: event)
+        guard mods.contains(.command), let focus = window?.firstResponder as? NSView, focus.isDescendant(of: self)
+        else { return super.performKeyEquivalent(with: event) }
+        if mods != .command, command(event) { return true }
+        if let way = PageZoom.way(event) {
+            zoom(way)
+            return true
         }
+        guard mods == .command else { return super.performKeyEquivalent(with: event) }
         // ⌘F is matched by key code, because a Russian layout sends another letter. Otherwise the address field's
         // editor would take it.
         if event.keyCode == 3 {

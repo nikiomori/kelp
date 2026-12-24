@@ -9,6 +9,18 @@ final class AddressField: NSTextField {
         set {}
     }
     private(set) var accessory: NSView?
+    /// The whole address, which comes for editing in place of the short one shown.
+    var whole: (() -> String?)?
+
+    override func becomeFirstResponder() -> Bool {
+        if let whole = whole?() { stringValue = whole }
+        return super.becomeFirstResponder()
+    }
+    /// The first click chooses the whole address, as in other browsers.
+    override func mouseDown(with event: NSEvent) {
+        guard whole != nil, currentEditor() == nil else { return super.mouseDown(with: event) }
+        selectText(nil)
+    }
 
     /// Puts `view` at the field's trailing end.
     func hold(_ view: NSView) {

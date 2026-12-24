@@ -6,15 +6,16 @@ import WorkbenchKit
 /// Entry points everything uses to act on the window: open URIs, switch workspaces, focus agents.
 @MainActor
 extension Workbench {
-    /// Every unsaved file in the app: those in the main window's loaded workspaces, and those in Mini windows.
+    /// Every unsaved file in the app: in the main window's loaded workspaces, in Mini windows and beside web pages.
     package var editedFiles: [SavableTab] {
-        (window?.editors.editedFiles ?? []) + miniWindows.compactMap { $0.content as? SavableTab }.filter(\.isEdited)
+        let others = miniWindows.map(\.content) + (place?.held ?? [])
+        return (window?.editors.editedFiles ?? []) + others.compactMap { $0 as? SavableTab }.filter(\.isEdited)
     }
     /// The editor area that has the keyboard, which is the one of the workspace on screen. It is nil while a page is on
     /// screen or a page's own window or a Mini window has the keyboard. Then whatever acts on tabs waits until a
     /// workspace is back, instead of reaching into another window.
     var editor: EditorArea? {
-        keyPageWindow == nil && keyMini == nil && (page == nil || inOwnWindow(workspaceId))
+        keyPageWindow == nil && keyMini == nil && !placeInFront && (page == nil || inOwnWindow(workspaceId))
             ? window?.editors.current : nil
     }
     /// What starts agents and terminals in the workspace on screen. It is nil when no workspace (or a page) is on
@@ -22,7 +23,10 @@ extension Workbench {
     package var starter: SessionStarter? { editor?.starter }
     /// What starts agents and terminals for an action that adds a tab (a command in a terminal, an agent). A page on
     /// screen gives way to the workspace, as for `open`.
-    package var starterForNewTab: SessionStarter? { area(nil)?.starter }
+    package var starterForNewTab: SessionStarter? {
+        leavePlace()
+        return area(nil)?.starter
+    }
     /// Returns `create` set to the size its terminal will have, for a session that `starter` doesn't start (its tab is
     /// opened by hand, hidden, or in another workspace). A first screen drawn for another width leaves zsh's stray "%"
     /// line.
@@ -36,7 +40,9 @@ extension Workbench {
 
     // What a built-in may do to the tabs of the workspace on screen (it never gets the editor area itself).
     /// The built content of the tab with focus there, or the file of the Mini window that has the keys.
-    package var focusedContent: TabContent? { keyMini?.content ?? editor?.focusedContent }
+    package var focusedContent: TabContent? {
+        keyMini?.content ?? (placeInFront ? place?.front : editor?.focusedContent)
+    }
     /// What the tab with focus shows (its URI's body, "host:<name>" → "<name>") when its URI has `scheme`, else nil.
     package func frontTab(scheme: String) -> String? {
         guard let uri = focusedContent?.uri, TabURI.scheme(uri) == scheme else { return nil }
@@ -65,6 +71,7 @@ extension Workbench {
     private func show(workspace id: String, remember: Bool) {
         revealMain()
         let own = inOwnWindow(id)
+        if !own { leavePlace() }
         guard workspaceId != id || page != nil && !own || window?.editors.current?.workspaceId != id else { return }
         let left = workspaceId
         if !own { page = nil }
@@ -133,6 +140,7 @@ extension Workbench {
     ) {
         if TabURI.scheme(uri) == "settings" { return SettingsWindow.show(app, section: TabURI.body(uri)) }
         if raiseOwnWindow(uri) || raiseMini(uri) { return }
+        leavePlace()
         if app.extensions.ownScreen(uri) != nil { return show(page: uri) }
         if let session {
             area(workspace)?.open(uri, split: split, rightOf: session)
@@ -168,6 +176,7 @@ extension Workbench {
     /// one on screen (Restart from the sidebar).
     func replace(session old: String, with new: String, workspace: String?) {
         let oldURI = TabURI.session(old), newURI = TabURI.session(new)
+        place?.replace(oldURI, with: newURI)
         if let workspace, workspace != workspaceId {
             window?.editors.replaceInBackground(oldURI, with: newURI, workspace: workspace)
             return
@@ -186,6 +195,7 @@ extension Workbench {
 
     package func focus(session id: String) {
         guard let session = app.session(id) else { return }
+        if !inOwnWindow(session.worktreeId) { leavePlace() }
         if session.role == .overview { return show(overviewChat: id) }
         // A chore's chat has no group on the list to go to, so it opens where you are, and the list stays as it is.
         if app.isChore(session) {
@@ -198,12 +208,6 @@ extension Workbench {
         // Opening a finished agent counts as reading it. A question stays marked until it's answered (typing clears
         // it).
         if session.readOnSight { Task { await app.call(SessionMarkRead(id: id)) } }
-    }
-
-    /// Whether the user is looking at the agent's tab, so no notification is needed for it.
-    func isViewing(session id: String) -> Bool {
-        if page == TabURI.overview { return activeWindow?.isKeyWindow == true && chatBeside == id }
-        return activeWindow?.isKeyWindow == true && editor?.layout.focusedGroup?.selectedTab?.uri == TabURI.session(id)
     }
 
     /// Workspaces in sidebar order (⌃1–9, ⌃⌘↑ / ↓).
@@ -252,6 +256,7 @@ extension Workbench {
     /// Closes the tab of `uri`: in the workspace on screen, or on screen `workspace` where that screen is, without
     /// bringing it on screen. A screen not loaded since launch is shown first, because its tabs are made only then.
     package func closeTab(uri: String, remember: Bool = true, workspace: String? = nil) {
+        if placeInFront { place?.replace(uri, with: nil) }
         let area = workspace.map { window?.editors.area($0) ?? area($0) } ?? window?.editors.current
         guard let area, let tab = area.layout.tab(uri: uri) else { return }
         area.closeTab(tab.id, remember: remember)
@@ -387,12 +392,5 @@ extension Workbench {
                 self.open(TabURI.file(url.path))
             }
         }
-    }
-}
-
-extension NSPasteboard {
-    /// The files on the pasteboard: copied, or carried by a drag (from Finder or the Files panel).
-    package var fileURLs: [URL] {
-        readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
     }
 }

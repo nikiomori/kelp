@@ -256,6 +256,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Runs the command that a menu item's identifier names (for the menu bar and the sidebar's Add Project menu).
     @objc func runCommand(_ sender: Any?) {
         guard let id = (sender as? NSUserInterfaceItemIdentification)?.identifier?.rawValue else { return }
+        if app.workbench.placeInFront, let place = app.workbench.place, place.name(of: id) != nil {
+            return place.run(id)
+        }
         app.extensions.command(id)?.run([:])
     }
 
@@ -288,6 +291,12 @@ extension AppDelegate: NSMenuItemValidation {
     /// Stop needs something running, and the file commands need a file. The window is asked as `main?`, because there
     /// is none until launch and a test checks the menu bar without one.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if let id = item.identifier?.rawValue, let command = app.extensions.command(id) {
+            if let there = app.workbench.place?.name(of: id) {
+                item.title = app.workbench.placeInFront ? there : loc(command.title)
+            }
+            if let allowed = app.workbench.placeAllows(id) { return allowed }
+        }
         switch item.identifier?.rawValue {
         case "workbench.toggleSidebar":
             item.title =

@@ -19,6 +19,9 @@ package final class Workbench {
     var mainWindow: NSWindow? { window?.window }
     /// Focus Mode puts the side panels away, and also what a tab adds over its content (breadcrumbs).
     package internal(set) var inFocusMode = false
+    /// Whether the window shows its other place (`WindowPlace`), and that place, once made.
+    package internal(set) var inPlace = false
+    @ObservationIgnored var place: WindowPlace?
     /// The empty groups whose time ran out and that are closing (`WorkspaceActions.closeIdle`). Their rows show the
     /// sand running out before they go.
     var timeUp: Set<String> = []
@@ -36,7 +39,10 @@ package final class Workbench {
     /// The window the workspace on screen is in: a group's own window, or else the main window. Sheets hang off it.
     var activeWindow: NSWindow? { window?.editors.ownWindow(workspaceId) ?? window?.window }
     /// Shows an inspector panel by its id ("files", "ci"…).
-    package func showPanel(_ id: String) { window?.showInspector(panel: id) }
+    package func showPanel(_ id: String) {
+        leavePlace()
+        window?.showInspector(panel: id)
+    }
     /// The panel's controller once the inspector has built it. It is nil before the panel is first shown.
     package func builtPanel(_ id: String) -> NSViewController? { window?.inspector.built(id) }
     /// Shows the panel `id` with `path` lit among its rows (`RevealsPath`): a folder an agent named, in Files. The
@@ -88,7 +94,9 @@ package final class Workbench {
     }
     /// The URI of the tab with focus in the workspace on screen, from its layout. The sidebar marks the row of that
     /// tab's agent.
-    package var focusedTab: String? { workspaceId.flatMap { layouts[$0].focusedGroup?.selectedTab?.uri } }
+    package var focusedTab: String? {
+        placeInFront ? nil : workspaceId.flatMap { layouts[$0].focusedGroup?.selectedTab?.uri }
+    }
     /// The id of that tab: two pages can show one address.
     var focusedTabId: String? { workspaceId.flatMap { layouts[$0].focusedGroup?.selectedTab?.id } }
     /// What the web pages' tabs show, by tab id, for their rows in the sidebar. An editor area writes it as it makes a

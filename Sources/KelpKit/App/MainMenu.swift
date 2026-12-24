@@ -294,7 +294,11 @@ extension AppDelegate {
             win, "agents.nextNeedingYou", "agents.overview", "artifacts.overview", "tasks.show", "agents.usage",
             "workbench.scratch", "workspace.switch")
         let back = win.add(String(localized: "Previous Screen"), key: "\t") {
-            app.extensions.run("workspace.switch", ["by": -1])
+            if app.workbench.placeInFront {
+                app.workbench.place?.run("editor.previousTab")
+            } else {
+                app.extensions.run("workspace.switch", ["by": -1])
+            }
         }
         back.keyEquivalentModifierMask = [.control, .shift]
         menuBuilder.add(win, "workspace.next", "workspace.previous", "workspace.back", "workspace.forward")

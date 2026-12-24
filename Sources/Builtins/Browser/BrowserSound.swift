@@ -7,10 +7,11 @@ import WebKit
 
 /// The sites the user always mutes (⋯ › Always Mute This Site), as `AgentSites.site` names them.
 @MainActor
-enum MutedSites {
-    static let key = "browser.mutedSites"
-    static func has(_ site: String, _ app: AppModel) -> Bool { app.uiState.strings(key).contains(site) }
-    static func set(_ site: String, _ on: Bool, _ app: AppModel) {
+struct SiteList {
+    let key: String
+    static let muted = SiteList(key: "browser.mutedSites")
+    func has(_ site: String, _ app: AppModel) -> Bool { app.uiState.strings(key).contains(site) }
+    func set(_ site: String, _ on: Bool, _ app: AppModel) {
         let others = app.uiState.strings(key).filter { $0 != site }
         app.uiState[key] = .array((on ? others + [site] : others).map(JSONValue.string))
     }
@@ -22,7 +23,7 @@ extension BrowserTab {
 
     /// The user's choice on this tab, or else how the page starts: an agent's page and a site the user always mutes
     /// start muted.
-    var muted: Bool { heard.muteChoice ?? (agent || site.map { MutedSites.has($0, app) } ?? false) }
+    var muted: Bool { heard.muteChoice ?? (agent || site.map { SiteList.muted.has($0, app) } ?? false) }
 
     /// The speaker shows while the page on show makes sound, and stays, crossed out, on a tab the user muted. A page
     /// that only started muted shows it once it plays, so agents' silent pages carry no mark.
@@ -36,7 +37,46 @@ extension BrowserTab {
 
     func toggleSiteMute(_ site: String) {
         heard.muteChoice = nil   // the site's rule is the newer word
-        MutedSites.set(site, !MutedSites.has(site, app), app)
+        SiteList.muted.set(site, !SiteList.muted.has(site, app), app)
+    }
+
+    /// Puts the page's video in a window over every other, or back in the page: the largest one that plays.
+    /// Limit: not a player in a frame of another site; its own controls and right-click menu have it.
+    func floatVideo() {
+        web.evaluateJavaScript(
+            """
+            (() => {
+                const size = v => v.clientWidth * v.clientHeight, mode = 'picture-in-picture';
+                const all = [...document.querySelectorAll('video')];
+                const out = all.find(v => v.webkitPresentationMode === mode);
+                if (out) return out.webkitSetPresentationMode('inline');
+                all.filter(v => !v.paused).sort((a, b) => size(b) - size(a))[0]?.webkitSetPresentationMode(mode);
+            })(); 0
+            """)
+    }
+
+    /// As the user goes to the agents, the video they were watching goes on over them, and comes back with the user.
+    /// One without sound, or out of sight on its page, stays.
+    func floatWatched(_ away: Bool) {
+        guard away ? !agent && !muted : heard.floats else { return }
+        web.evaluateJavaScript(
+            """
+            (() => {
+                const mode = 'picture-in-picture', all = [...document.querySelectorAll('video')];
+                const out = all.find(v => v.webkitPresentationMode === mode);
+                if (!\(away)) { out?.webkitSetPresentationMode('inline'); return false; }
+                if (out) return false;   // the user floated one already
+                const size = v => v.clientWidth * v.clientHeight, inSight = v => {
+                    const box = v.getBoundingClientRect();
+                    return box.width >= 200 && box.height >= 110 && box.bottom > 0 && box.top < innerHeight;
+                };
+                const seen = all.filter(v => !v.paused && !v.muted && v.volume > 0 && inSight(v))
+                    .sort((a, b) => size(b) - size(a))[0];
+                seen?.webkitSetPresentationMode(mode);
+                return !!seen;
+            })()
+            """
+        ) { [weak self] floats, _ in self?.heard.floats = floats as? Bool == true }
     }
 
     /// Follows the page's sound, and mutes the web view as `muted` says.
@@ -52,10 +92,13 @@ extension BrowserTab {
 
 extension WKWebView {
     /// Mutes everything the page plays. WebKit has no public call for it: `_setPageMuted:` is what Safari's tabs use.
-    /// On a system without it nothing happens.
+    /// On a system without it nothing happens. The same value says whether the camera and the microphone are paused, so
+    /// that is said again: without it they would come back on.
     func mutePage(_ on: Bool) {
         guard responds(to: Selector(("_setPageMuted:"))) else { return }
-        setValue(on ? 1 : 0, forKey: "pageMuted")   // _WKMediaAudioMuted, or _WKMediaNoneMuted
+        let paused = cameraCaptureState == .muted || microphoneCaptureState == .muted
+        // _WKMediaAudioMuted and _WKMediaCaptureDevicesMuted
+        setValue((on ? 1 : 0) | (paused ? 2 : 0), forKey: "pageMuted")
     }
 }
 

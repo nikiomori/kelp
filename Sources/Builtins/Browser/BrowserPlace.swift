@@ -1,0 +1,381 @@
+// The browser: the window's other place (`WindowPlace`), with tabs of its own that belong to no project.
+import AppKit
+import Core
+import DesignKit
+import KelpKit
+import WebKit
+import WorkbenchKit
+import os
+
+@MainActor @Observable
+final class BrowserPlace: WindowPlace {
+    static let key = "browser.spaces"
+    @ObservationIgnored let app: AppModel
+    @ObservationIgnored private(set) lazy var view: NSView = side
+    @ObservationIgnored let pane: NSView
+    /// Read once the daemon's state is there, and kept there from then on.
+    var all = PlaceSpaces() { didSet { if all != oldValue { changed(from: oldValue) } } }
+    var tabs: PlaceTabs {
+        get { all.tabs }
+        set { all.tabs = newValue }
+    }
+    private var restored = false
+    /// The pages that are loaded, by tab id, and what opens those that sleep.
+    private(set) var live: [String: BrowserTab] = [:]
+    @ObservationIgnored var privateStore: WKWebsiteDataStore?
+    @ObservationIgnored private var asleep: [String: @MainActor () -> TabContent] = [:]
+    @ObservationIgnored private weak var shown: BrowserTab?
+    @ObservationIgnored let pages = PlacePane()
+    @ObservationIgnored private(set) var command: PlaceCommand?
+    /// The link's page being looked at over the one in front.
+    @ObservationIgnored var glance: PlaceGlance?
+    @ObservationIgnored private(set) lazy var side = PlaceSidebar(self)
+    @ObservationIgnored private(set) lazy var beside = PlaceBeside(self)
+    @ObservationIgnored private(set) lazy var folders = LiveFolders(self)
+    @ObservationIgnored var suggestions: AddressSuggestions?
+    @ObservationIgnored var asking: NSPopover?
+
+    private final class Opened { weak var place: BrowserPlace? }
+    /// The browser, once it was opened. The shell's own way to it can't be reached from here.
+    static func current(_ app: AppModel) -> BrowserPlace? { app.part { Opened() }.place }
+
+    init(_ app: AppModel) {
+        self.app = app
+        pane = app.workbench.placeCard()
+        app.part { Opened() }.place = self
+        pane.pin(pages)
+        pages.onPick = { [weak self] tab in self?.id(of: tab).map { self?.tabs.front = $0 } }
+        pages.onShare = { [weak self] share in self?.tabs.front.map { self?.tabs.share($0, share) } }
+        track(owner: self) {
+            app.uiState.loaded
+        } changed: { [weak self] in
+            if $0 { self?.restore() }
+        }
+        track(owner: self, now: false) { [weak self] in
+            self?.live.mapValues { [$0.uri, $0.page.title ?? ""] } ?? [:]
+        } changed: { [weak self] in
+            self?.follow($0)
+        }
+    }
+
+    var front: TabContent? { beside.hasFocus ? beside.panel?.content : frontPage }
+    var frontPage: BrowserTab? { tabs.front.flatMap { live[$0] } }
+    func focus() { (glance?.page ?? frontPage)?.focus() }
+
+    // MARK: tabs
+
+    func restore() {
+        guard !restored else { return }
+        let kept = Self.kept(app)
+        // Limit: reads the tabs an earlier Kelp Dev kept; goes before this ships.
+        let earlier = app.uiState["browser.place"].flatMap { value in
+            Logger.kelp("browser").attempt("reading the earlier tabs") { try value.decode(PlaceTabs.self) }
+        }
+        var all = kept.flatMap { $0.spaces.isEmpty ? nil : $0 } ?? PlaceSpaces(earlier ?? PlaceTabs())
+        all.tabs.pages += tabs.pages   // opened before the state came
+        for index in all.spaces.indices { all.spaces[index].tabs.tidy() }
+        Self.fill(&all)
+        restored = true
+        self.all = all
+    }
+
+    /// The tabs as kept, and a change to them from outside the browser (Settings), which may not have been opened yet.
+    static func kept(_ app: AppModel) -> PlaceSpaces? {
+        app.uiState[key].flatMap { value in
+            Logger.kelp("browser").attempt("reading the browser's tabs") { try value.decode(PlaceSpaces.self) }
+        }
+    }
+    static func change(_ app: AppModel, _ change: (inout PlaceSpaces) -> Void) {
+        if let place = current(app), place.restored { return change(&place.all) }
+        guard app.uiState.loaded else { return NSSound.beep() }   // the tabs kept aren't known yet
+        var all = kept(app) ?? PlaceSpaces()
+        change(&all)
+        app.uiState[key] = Logger.kelp("browser").attempt("keeping the browser's tabs") { try JSONValue.from(all) }
+    }
+
+    /// The space that shows has a tab, and one of its tabs is in front.
+    private static func fill(_ all: inout PlaceSpaces) {
+        if all.isPrivate, all.tabs.pages.isEmpty { all.remove(all.current) }   // its last tab closed
+        if all.tabs.pages.isEmpty { all.tabs.open(PlaceTabs.blank) }
+        if all.tabs[all.tabs.front] == nil { all.tabs.front = all.tabs.pages.first?.id }
+    }
+
+    private func changed(from old: PlaceSpaces) {
+        guard restored else { return }
+        var whole = all
+        Self.fill(&whole)
+        let here = Set(whole.pages.map(\.id))
+        for id in old.pages.map(\.id) where !here.contains(id) {
+            live[id]?.web.loadHTMLString("", baseURL: nil)   // a download may keep the tab, but not what it plays
+            (live[id], asleep[id]) = (nil, nil)
+        }
+        if whole != all {
+            all = whole   // comes back here
+            return
+        }
+        if privateStore != nil, !all.spaces.contains(where: { $0.isPrivate == true }) {
+            privateStore = nil
+            Downloads.of(app).forgetPrivate()
+        }
+        showFront()
+        app.uiState[Self.key] = Logger.kelp("browser").attempt("keeping the browser's tabs") {
+            try JSONValue.from(all.kept)
+        }
+    }
+
+    /// Shows the tab in front, whose page loads now if it hasn't.
+    private func showFront() {
+        guard let page = tabs[tabs.front] else { return }
+        let tab = live[page.id] ?? made(page), split = tabs.split(page.id)
+        let both = split.map { [tabs[$0.left], tabs[$0.right]].compactMap { $0 } } ?? [page]
+        pages.show(both.map { live[$0.id] ?? made($0) }, front: tab, share: split?.share ?? 0.5)
+        for page in pages.pages { page.placeBar.close.isHidden = both.count < 2 }
+        side.needsLayout = true
+        guard tab !== shown else { return }
+        closeSuggestions()
+        closeGlance()
+        shown = tab
+        if view.window != nil { tab.focus() }
+    }
+
+    private func made(_ page: PlaceTabs.Page) -> BrowserTab {
+        let woken = asleep.removeValue(forKey: page.id)?() as? BrowserTab
+        let space = all.space(of: page.id).map { all.spaces[$0].id }
+        let tab = woken ?? BrowserTab(uri: page.address, app: app, workspace: space, home: self)
+        live[page.id] = tab
+        return tab
+    }
+
+    func id(of tab: BrowserTab) -> String? { live.first { $0.value === tab }?.key }
+
+    /// Keeps the tabs' addresses and names as their pages change them.
+    private func follow(_ pages: [String: [String]]) {
+        var all = all
+        for (id, now) in pages where !now[0].isEmpty {
+            guard let space = all.space(of: id),
+                let index = all.spaces[space].tabs.pages.firstIndex(where: { $0.id == id })
+            else { continue }
+            let blank = now[0].hasPrefix(PlaceTabs.blank)
+            all.spaces[space].tabs.pages[index].address = blank ? PlaceTabs.blank : now[0]
+            // A pull request's tab has its title, not all that the site puts around it.
+            let page = all.spaces[space].tabs.pages[index], onPull = page.isOnPull(at: page.address)
+            let title = onPull ? folders.pull(page)?.title ?? page.title : now[1]
+            all.spaces[space].tabs.pages[index].title = String(title.prefix(200))
+        }
+        self.all = all
+    }
+
+    /// Opens an address in the space that shows, or in the one of the page it comes from. One that isn't the user's own
+    /// doing (an extension's) never opens among the private ones.
+    @discardableResult
+    func open(_ address: String, from opener: BrowserTab? = nil, inFront: Bool = true, inPrivate: Bool = true)
+        -> BrowserTab?
+    {
+        let from = opener.flatMap(id(of:)), space = from.flatMap(all.space(of:))
+        let current = inPrivate ? all.current : all.kept.current
+        let here = space ?? all.spaces.firstIndex { $0.id == current } ?? 0
+        let id = all.spaces[here].tabs.open(address, from: from, inFront: inFront)
+        if inFront, !inPrivate { all.current = current }
+        if !inFront, live[id] == nil, let page = all.spaces[here].tabs[id] { _ = made(page) }   // it loads behind
+        return live[id]
+    }
+
+    /// Opens an address in the same tab with a page made anew: an extension's own pages need one of its making, and no
+    /// other page loads in that.
+    func renew(_ tab: BrowserTab, at address: String) {
+        guard let id = id(of: tab), let space = all.space(of: id),
+            let index = all.spaces[space].tabs.pages.firstIndex(where: { $0.id == id })
+        else { return }
+        live[id] = nil
+        all.spaces[space].tabs.pages[index].address = address
+        showFront()
+    }
+
+    /// Makes a tab of the page looked at, as it is, in front or beside the one its link was on.
+    func keep(_ page: BrowserTab, from front: String, beside: Bool) {
+        let id = tabs.open(page.uri, from: front, inFront: false)
+        live[id] = page
+        if beside { tabs.split(front, with: id) }
+        tabs.front = id
+    }
+
+    /// Closes the tabs left unused. One whose page is loaded stays: it plays, or holds something typed.
+    func closeUnused() {
+        if restored { all.closeUnused(kept: Set(live.keys)) }
+    }
+
+    /// ⌘T: the command bar over the page. The tab opens once it's said what goes in it.
+    func newTab() { showCommand() }
+    func showCommand(history: Bool = false) {
+        if command != nil { return closeCommand() }
+        closeSuggestions()
+        let bar = PlaceCommand(self, history: history) { [weak self] in self?.closeCommand() }
+        command = bar
+        side.cover(with: bar)
+    }
+    private func closeCommand() {
+        command?.removeFromSuperview()
+        command = nil
+        focus()
+    }
+    /// Does what was chosen in the command bar: a page or a search opens in a tab of its own.
+    func openNew(_ row: AddressSuggestions.Row) {
+        switch row {
+        case .tab(let page): all.show(page.id)
+        case .visited(let address, _): opens(address)
+        case .search(let words): opens(BrowserHistory.address(for: words))
+        case .suggested(let words): opens(BrowserTab.search(words, with: app.settings[SettingKeys.search]))
+        case .ask(let words): ask(words)
+        }
+    }
+    /// A link another app sent opens in the space its site has a rule for, else in the one that shows.
+    func open(fromApp address: String) {
+        if command != nil { closeCommand() }
+        closeGlance()
+        let ruled = all.rule(for: address).flatMap { id in all.spaces.first { $0.id == id }?.id }
+        all.current = ruled ?? all.kept.current   // never the private one
+        opens(address)
+    }
+    /// Opens an address in a new tab, or in the one in front while it is still empty.
+    private func opens(_ address: String) {
+        if tabs[tabs.front]?.address == PlaceTabs.blank { go(address) } else { open(address) }
+    }
+
+    func close(_ tab: BrowserTab) {
+        if tab === glance?.page { glance(goes: .close) } else { id(of: tab).map(close) }
+    }
+    /// ⌘W and a middle click: a tab closes, and one that stays only lets go of its page.
+    func finish(_ id: String) {
+        guard tabs[id]?.stays == true else { return close(id) }
+        Task {
+            if let tab = live[id], await !tab.close() { return }
+            (live[id], asleep[id]) = (nil, nil)
+            tabs.rest(id)
+        }
+    }
+    func close(_ id: String) {
+        Task {
+            if let tab = live[id], await !tab.close() { return }
+            if let space = all.space(of: id) { all.spaces[space].tabs.close(id) }
+        }
+    }
+
+    /// Lets go of a hidden page; its tab stays, and opens it as it was.
+    func sleep(_ tab: BrowserTab) {
+        guard let id = id(of: tab), view.window == nil || !pages.pages.contains(where: { $0 === tab }) else { return }
+        asleep[id] = tab.waking()
+        if tab === shown { shown = nil }
+        tab.view.removeFromSuperview()
+        live[id] = nil
+    }
+
+    /// Opens a link in a tab of its own: one clicked with ⌘ or the middle button, behind this one (⇧ brings it in
+    /// front). One clicked with ⇧, and one to another site from a tab that stays, shows over the page.
+    func takes(_ action: WKNavigationAction, from tab: BrowserTab) -> Bool {
+        guard let url = action.request.url, ["http", "https"].contains(url.scheme?.lowercased()),
+            action.navigationType == .linkActivated
+        else { return false }
+        let behind = action.modifierFlags.contains(.command) || action.buttonNumber == 4   // WebKit's middle button
+        let shift = action.modifierFlags.contains(.shift)
+        if !behind {
+            let leaves = tabs[id(of: tab)]?.stays == true && Self.leaves(tab.uri, for: url)
+            guard tab !== glance?.page, shift || leaves && action.targetFrame?.isMainFrame == true else { return false }
+            look(at: url.absoluteString)
+            return true
+        }
+        open(url.absoluteString, from: tab, inFront: shift)
+        return true
+    }
+
+    /// Whether `url` is on another site than `address`, whose subdomains are the same site.
+    nonisolated static func leaves(_ address: String, for url: URL) -> Bool {
+        guard let site = AgentSites.site(of: address), let next = AgentSites.site(of: url.absoluteString) else {
+            return true
+        }
+        return !AgentSites.covers(site, next) && !AgentSites.covers(next, site)
+    }
+
+    // MARK: commands
+
+    func name(of command: String) -> String? {
+        if command.hasPrefix("editor.tab.") { return String(localized: "Tab \(command.suffix(1).description)") }
+        if command.hasPrefix("workspace.select.") {
+            guard let number = Int(command.suffix(1)), number <= all.spaces.count else { return nil }
+            return all.spaces[number - 1].name
+        }
+        switch command {
+        case "workspace.next": return String(localized: "Next Space")
+        case "workspace.previous": return String(localized: "Previous Space")
+        case "terminal.new", "browser.new": return String(localized: "New Tab")
+        case "workspace.newGroup": return String(localized: "New Private Tab")
+        case "editor.closeTab": return String(localized: "Close Tab")
+        case "editor.reopenTab": return String(localized: "Reopen Closed Tab")
+        case "editor.nextTab": return String(localized: "Next Tab")
+        case "editor.previousTab": return String(localized: "Previous Tab")
+        case "workspace.switch": return String(localized: "Next Tab")
+        case "editor.goToLine": return String(localized: "Open Location…")
+        case "view.previousPane": return String(localized: "Back")
+        case "view.nextPane": return String(localized: "Forward")
+        case "terminal.quickLook": return String(localized: "History…")
+        case "files.quickOpen": return String(localized: "Print Page…")
+        case "scripts.run": return String(localized: "Reload Page")
+        case "view.biggerText": return String(localized: "Zoom In")
+        case "view.smallerText": return String(localized: "Zoom Out")
+        case "view.defaultTextSize": return String(localized: "Actual Size")
+        case "workbench.toggleSidebar":
+            return all.sideHidden == true ? String(localized: "Show Sidebar") : String(localized: "Hide Sidebar")
+        case "terminal.splitBeside":
+            return tabs[tabs.front]?.pinned == true
+                ? String(localized: "Unpin Tab") : String(localized: "Pin Tab")
+        default: return nil
+        }
+    }
+
+    func run(_ command: String) {
+        if command.hasPrefix("editor.tab.") { return tabs.choose(Int(command.suffix(1)) ?? 1) }
+        if command.hasPrefix("workspace.select."), let number = Int(command.suffix(1)), number <= all.spaces.count {
+            all.current = all.spaces[number - 1].id
+            return
+        }
+        let page = glance?.page ?? frontPage
+        switch command {
+        case "workspace.next": all.step(1)
+        case "workspace.previous": all.step(-1)
+        case "terminal.new", "browser.new": newTab()
+        case "workspace.newGroup": newPrivateTab()
+        case "editor.closeTab":
+            if glance != nil {
+                glance(goes: .close)
+            } else if beside.hasFocus {
+                closeBeside()
+            } else {
+                tabs.front.map(finish)
+            }
+        case "editor.reopenTab": if tabs.closed.isEmpty { NSSound.beep() } else { tabs.reopen() }
+        case "editor.nextTab", "workspace.switch": tabs.step(1)
+        case "editor.previousTab": tabs.step(-1)
+        case "editor.goToLine": frontPage?.focusAddress()
+        case "view.previousPane": page?.web.goBack()
+        case "view.nextPane": page?.web.goForward()
+        case "terminal.quickLook": showCommand(history: true)
+        case "files.quickOpen": page?.printPage()
+        case "scripts.run": page?.reloadPage()
+        case "view.biggerText": page?.zoom(1)
+        case "view.smallerText": page?.zoom(-1)
+        case "view.defaultTextSize": page?.zoom(0)
+        case "workbench.toggleSidebar": toggleSide()
+        case "terminal.splitBeside": tabs.front.map(togglePin)
+        default: break
+        }
+    }
+
+    func toggleSide() { all.sideHidden = all.sideHidden == true ? nil : true }
+    func togglePin(_ id: String) { tabs.pin(id, tabs[id]?.pinned != true) }
+}
+
+extension BrowserTab {
+    func focusAddress() {
+        view.window?.makeFirstResponder(address)
+        address.selectText(nil)
+    }
+}

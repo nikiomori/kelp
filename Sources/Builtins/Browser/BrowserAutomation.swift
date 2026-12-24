@@ -31,7 +31,7 @@ extension BrowserTab {
         }
         // The user's logged-in tab belongs to the agent on the one site the user allowed. Once the tab has gone to
         // another site (the user took it there after the agent left it), it belongs to the user again.
-        if !agent, giving.grant == nil, let site = loginSite ?? AgentSites.site(of: start), let now = web.url,
+        if !agent, giving.grant == nil, let site = loginSite ?? AgentSites.site(of: start), let now = documentURL,
             now.scheme != "about",
             AgentSites.site(of: now.absoluteString).map({ AgentSites.covers(site, $0) }) != true
         {
@@ -276,7 +276,7 @@ extension BrowserTab {
             let change = Self.change(from: before, to: try await quiet(since: acted))
             if !(typing && change == "nothing changed") { answer["change"] = .string(change) }
         }
-        answer.merge(["url": .string(web.url?.absoluteString ?? ""), "title": .string(web.title ?? "")]) { $1 }
+        answer.merge(["url": .string(documentURL?.absoluteString ?? ""), "title": .string(web.title ?? "")]) { $1 }
         if web.isLoading { answer["loading"] = .bool(true) }
         if let drive, !drive.dialogs.isEmpty {
             answer["dialogs"] = .array(drive.dialogs.map(JSONValue.string))

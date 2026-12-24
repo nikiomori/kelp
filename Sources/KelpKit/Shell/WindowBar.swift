@@ -128,7 +128,7 @@ final class WindowBar: NSView {
         nav.spacing = Metrics.iconGap   // two squares, as icon buttons stand side by side in every bar
         // At the bar's end go what runs here (gone while the project offers nothing), the page it serves, the
         // cup, and side by side (with two agents or more).
-        for button in [awake, sideBySide] { tools.addArrangedSubview(button) }
+        for button in [awake, sideBySide, app.workbench.placeButton()] { tools.addArrangedSubview(button) }
         tools.spacing = Metrics.iconGap
         tools.detachesHiddenViews = true
         for part in [context, search, tools] as [NSView] {

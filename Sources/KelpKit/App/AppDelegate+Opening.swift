@@ -4,8 +4,8 @@ import Core
 /// What Finder hands Kelp, and the main window that waits while Kelp, started for a file, shows only its Mini window.
 extension AppDelegate {
     /// Opens what Finder hands Kelp (a double-click, Open With, the Dock icon, `open -a Kelp <path>`): a folder becomes
-    /// a project, and a file opens in a Mini window (`Workbench.openFromFinder`). Whatever opens Kelp this way waits
-    /// until the projects are known.
+    /// a project, and a file opens in a Mini window (`Workbench.openFromFinder`). A web page comes from another app
+    /// when Kelp is the Mac's browser. Whatever opens Kelp this way waits until the projects are known.
     func application(_ sender: NSApplication, open urls: [URL]) {
         if pendingOpens != nil {
             pendingOpens? += urls
@@ -14,6 +14,9 @@ extension AppDelegate {
         for u in urls where u.scheme == "kelp" {
             app.workbench.revealMain()
             KelpLinks(app).handle(u)
+        }
+        for u in urls where ["http", "https"].contains(u.scheme?.lowercased()) {
+            app.workbench.open(fromApp: u.absoluteString)
         }
         app.workbench.openFromFinder(urls.filter(\.isFileURL))
     }

@@ -18,6 +18,17 @@ extension Builtins {
                 CommandSpec(id: "browser.new", title: "New Browser Tab", key: "shift+cmd+b") { args in
                     app.workbench.open(args["url"]?.string ?? "about:blank#\(UUID().uuidString.prefix(6))")
                 },
+                CommandSpec(id: "browser.switch", title: "Browser / Agents", key: "ctrl+`", menu: "View") { _ in
+                    app.workbench.switchPlace()
+                },
+                CommandSpec(id: "browser.newPrivate", title: "New Private Tab") { _ in
+                    if !app.workbench.inPlace { app.workbench.switchPlace() }
+                    BrowserPlace.current(app)?.newPrivateTab()
+                },
+                CommandSpec.front(
+                    id: "browser.ask", title: "Ask an Agent About This Page…", key: "cmd+j",
+                    target: { (app.workbench.focusedContent as? BrowserTab)?.home }
+                ) { $0.ask() },
                 CommandSpec(id: "browser.passwords", title: "Passwords") { _ in app.workbench.open("passwords:") },
                 // What the browser tab in front does from its bar and its ⋯ menu.
                 pageCommand(app, "browser.readings", "How This Page Runs, Test Conditions") { $0.showReadings() },
@@ -28,6 +39,10 @@ extension Builtins {
                 pageCommand(app, "browser.openOutside", "Open in Browser") { $0.openExternal() },
                 pageCommand(app, "browser.reloadFromOrigin", "Reload Ignoring Cache") {
                     $0.reloadPage(fromOrigin: true)
+                },
+                pageCommand(app, "browser.copyAddress", "Copy Page Address", key: "shift+cmd+c") { $0.copyAddress() },
+                pageCommand(app, "browser.translate", "Translate Page", when: { $0.translation.offers }) {
+                    $0.translation.toggle()
                 },
                 pageCommand(app, "browser.copyScreenshot", "Copy Screenshot") { $0.copyScreenshot() },
                 pageCommand(app, "browser.recordVideo", "Record Video", when: { $0.recording == nil }) {
@@ -78,8 +93,14 @@ extension Builtins {
                     guard let request = $0 as? UIBrowserEvent else { return false }
                     BrowserRequests(app: app).browse(request)
                     return true
+                },
+                {
+                    guard let said = $0 as? NativeHostEvent else { return false }
+                    if #available(macOS 15.4, *) { WebExtensions.of(app).heard(said) }
+                    return true
                 }
-            ]
+            ],
+            place: { BrowserPlace(app) }
         )
     }
 }
@@ -87,11 +108,13 @@ extension Builtins {
 extension Builtins {
     /// A command for the page in front (a subagent's, when its tab shows one), enabled while `when` holds there.
     fileprivate static func pageCommand(
-        _ app: AppModel, _ id: String, _ title: String, when: @escaping @MainActor (BrowserTab) -> Bool = { _ in true },
+        _ app: AppModel, _ id: String, _ title: String, key: String? = nil,
+        when: @escaping @MainActor (BrowserTab) -> Bool = { _ in true },
         _ run: @escaping @MainActor (BrowserTab) -> Void
     ) -> CommandSpec {
         .front(
-            id: id, title: title, target: { (app.workbench.focusedContent as? BrowserTab)?.shownPage }, when: when,
+            id: id, title: title, key: key, target: { (app.workbench.focusedContent as? BrowserTab)?.shownPage },
+            when: when,
             run: run)
     }
 }

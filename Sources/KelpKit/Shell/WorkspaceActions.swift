@@ -91,7 +91,7 @@ package struct WorkspaceActions {
     }
 
     /// Whether Remove Clean Worktrees… is offered: not on another machine, where the worktrees aren't looked at.
-    static func cleansWorktrees(_ repo: Repo) -> Bool { RemoteHost.of(repo.path) == nil }
+    static func cleansWorktrees(_ repo: Repo) -> Bool { repo.isOnThisMac }
 
     /// Removes the project's other git worktrees with nothing uncommitted (agents leave them in `.claude/worktrees`),
     /// after one question. Git itself keeps any that changed meanwhile, and Kelp's own workspaces aren't among them.

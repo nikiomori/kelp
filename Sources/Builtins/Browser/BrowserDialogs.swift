@@ -35,23 +35,44 @@ extension BrowserTab: WKUIDelegate {
             webView.load(navigationAction.request)
             return nil
         }
-        if let url = navigationAction.request.url, !["http", "https", "about"].contains(url.scheme?.lowercased()) {
-            PreviewLinks.openOutside(url)   // a mailto: link opens in Mail; other schemes get a banner
+        let byUser = navigationAction.isUsers || (webView as? BrowserWeb)?.menuJustClosed == true
+        // `window.open()` has no address yet: the page gives it one later.
+        if let url = navigationAction.request.url, let scheme = url.scheme?.lowercased(),
+            !["http", "https", "about", "blob"].contains(scheme)
+        {
+            guard byUser else { return nil }
+            if Self.isExtensions(url), let home, navigationAction.sourceFrame.securityOrigin.protocol == scheme {
+                home.open(url.absoluteString, from: self)   // an extension's own page needs a tab of its making
+            } else {
+                PreviewLinks.openOutside(url)   // a mailto: link opens in Mail; other schemes get a banner
+            }
             return nil
         }
+        if let home, let page = webView as? BrowserWeb, let way = page.way, let url = navigationAction.request.url {
+            page.way = nil
+            home.open(url.absoluteString, as: way, from: self)
+            return nil
+        }
+        if home != nil, !byUser {
+            asked.window = navigationAction.request.url.flatMap { $0.host == nil ? nil : $0 }
+            placeBar.blocked.isHidden = asked.window == nil
+            return nil
+        }
+        if let home, home.glance?.page === self { home.glance(goes: .tab) }   // or it would close under the window
         configuration.userContentController = WKUserContentController()   // so the opener tab's handlers stay with it
         // A copy, so a switch changed later in one of the two stays there. It starts the same: the two share a process,
         // and WebKit crashes on one whose pages draw in different ways.
         if let own = configuration.preferences.copy() as? WKPreferences { configuration.preferences = own }
-        let popup = WKWebView(frame: .zero, configuration: configuration)
+        let popup = BrowserWeb(frame: .zero, configuration: configuration)
         let key = "about:blank#opened-\(UUID().uuidString.prefix(6))"
         Self.opened[key] = (popup, conditions)
-        app.workbench.open(key)
+        if let home { home.open(key, from: self) } else { app.workbench.open(key) }
         return popup
     }
 
     /// Closes the tab when the page closes its window (`window.close()`, a sign-in popup that's done).
     func webViewDidClose(_ webView: WKWebView) {
+        if let home { return home.close(self) }
         app.workbench.closeTab(uri: uri, remember: false)
     }
 

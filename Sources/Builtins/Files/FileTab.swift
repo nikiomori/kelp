@@ -36,7 +36,8 @@ final class FileTab: SavableTab {
     /// The number of edits so far, so a save can tell whether the buffer still holds the text it wrote.
     var edits = 0
     var comparing: Task<Void, Never>?
-    var autosave: Bool { app.settings[SettingKeys.autoSave] }
+    var autosave: Bool { app.settings[SettingKeys.autoSave] || isNote }
+    @ObservationIgnored private lazy var isNote = Paths.isNote(path)
     let autosaving = Debounce()
     var lspTask: Task<Void, Never>?
     /// Text typed but not yet sent to the language server (changes are sent a moment after the last key).

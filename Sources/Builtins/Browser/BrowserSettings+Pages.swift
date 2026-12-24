@@ -1,0 +1,194 @@
+// Settings › Browser, the user's own browsing: the Mac's browser, where downloads go, unused tabs, and extensions.
+import AppKit
+import Core
+import DesignKit
+import KelpKit
+import SwiftUI
+
+extension SettingKeys {
+    /// The folder downloads go to; empty is the Mac's own.
+    static let downloads = Setting("browser.downloads", "")
+}
+
+struct BrowsingSettings: View {
+    let app: AppModel
+    @State private var isUsual = MacBrowser.isKelp
+    @State private var hours: Int?
+    @State private var others: [BrowserImport.Source] = []
+
+    var body: some View {
+        TitledSection("Browsing") {
+            LabeledContent {
+                if isUsual {
+                    Text("On").foregroundStyle(.secondary)
+                } else {
+                    Button("Make Default…") { Task { isUsual = await MacBrowser.makeKelp() } }
+                }
+            } label: {
+                Text("Links from other apps open in Kelp")
+                note(String(localized: "As the default browser. Right-click a tab to give its site’s links a space."))
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                isUsual = MacBrowser.isKelp
+            }
+            LabeledContent {
+                Menu("Import…") {
+                    ForEach(others, id: \.self) { source in
+                        Button(source.name) { Task { await BrowserImport.bring(source, to: app) } }
+                    }
+                    if !others.isEmpty { Divider() }
+                    Button("Bookmarks File…") { Task { await BrowserImport.bringFile(to: app) } }
+                }.fixedSize()
+            } label: {
+                Text("Another browser’s bookmarks and history")
+                note(String(localized: "Nothing changes in the other browser."))
+            }
+            .task { others = await Task.detached { BrowserImport.sources() }.value }
+            LabeledContent {
+                Button("Choose…") { Task { await chooseDownloads() } }
+                if !app.settings[SettingKeys.downloads].isEmpty {
+                    Button("Reset") { app.settings.set(SettingKeys.downloads, "") }
+                }
+            } label: {
+                Text("Downloads go to")
+                note((BrowserTab.downloadsFolder(app).path as NSString).abbreviatingWithTildeInPath)
+            }
+            Picker(selection: unused) {
+                ForEach(PlaceSpaces.unusedChoices, id: \.hours) { Text(verbatim: $0.name).tag($0.hours) }
+            } label: {
+                Text("Close unused tabs")
+                note(String(localized: "Pinned tabs and folders stay"))
+            }
+            LabeledContent {
+                Button("Clear History…") { Task { await BrowserHistory.askToClear() } }
+            } label: {
+                Text("History")
+                note(String(localized: "The last pages you went to, for the address bar and ⌘Y."))
+            }
+        }
+    }
+
+    private func note(_ words: String) -> some View {
+        Text(verbatim: words).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+    }
+    /// The same choice the clock's menu has, kept with the browser's tabs.
+    private var unused: Binding<Int> {
+        Binding {
+            hours ?? BrowserPlace.kept(app)?.unusedHours ?? PlaceSpaces.usualHours
+        } set: { chosen in
+            hours = chosen
+            BrowserPlace.change(app) { $0.unusedHours = chosen }
+        }
+    }
+
+    private func chooseDownloads() async {
+        if let url = await chooseFolder(prompt: String(localized: "Choose"), on: NSApp.keyWindow) {
+            app.settings.set(SettingKeys.downloads, url.path)
+        }
+    }
+}
+
+/// Which app the Mac opens web links in.
+@MainActor
+enum MacBrowser {
+    private static let probe = URL(string: "https://example.com")
+    static var isKelp: Bool {
+        guard let probe, let now = NSWorkspace.shared.urlForApplication(toOpen: probe) else { return false }
+        return Bundle(url: now)?.bundleIdentifier == Bundle.main.bundleIdentifier
+    }
+    /// Asks macOS, which asks the user in a window of its own.
+    static func makeKelp() async -> Bool {
+        do {
+            for scheme in ["http", "https"] where !isKelp {
+                try await NSWorkspace.shared.setDefaultApplication(
+                    at: Bundle.main.bundleURL, toOpenURLsWithScheme: scheme)
+            }
+        } catch let error as CocoaError where error.code == .userCancelled {
+        } catch {
+            Banner.show(
+                String(localized: "macOS kept your browser: \(error.localizedDescription)"), style: .error)
+        }
+        return isKelp
+    }
+}
+
+/// The extensions of the browser, each with a switch, and the ways to add one.
+struct ExtensionSettings: View {
+    let app: AppModel
+    @State private var installed: [(name: String, url: URL)] = []
+
+    var body: some View {
+        TitledSection("Browser extensions") {
+            if #available(macOS 15.4, *) {
+                rows(WebExtensions.of(app))
+            } else {
+                Text("Extensions need macOS 15.4 or later.").foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @available(macOS 15.4, *)
+    @ViewBuilder
+    private func rows(_ all: WebExtensions) -> some View {
+        Text("Safari’s extensions run here, and many of Chrome’s and Firefox’s.").foregroundStyle(.secondary)
+        ForEach(all.added) { one in
+            LabeledContent {
+                Button("Remove…") { Task { await all.remove(one) } }
+                Toggle(
+                    "",
+                    isOn: Binding {
+                        one.on
+                    } set: {
+                        all.turn(one.id, on: $0)
+                    }
+                ).toggleStyle(.switch)
+                    .labelsHidden().accessibilityLabel(one.name)
+            } label: {
+                Text(verbatim: one.name)
+                if let version = all.running[one.id]?.webExtension.version {
+                    Text(verbatim: version).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+                }
+                if let problem = all.problems[one.id] {
+                    Text(verbatim: problem).font(.ui(TextSize.caption)).foregroundStyle(.red)
+                }
+            }
+        }
+        if all.added.contains(where: { $0.source != nil }) {
+            LabeledContent {
+                Button("Update Now") { Task { await all.update(asked: true) } }.disabled(all.updating)
+            } label: {
+                Text("New versions")
+                Text("Kelp looks for them in the stores once a day.")
+                    .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+            }
+        }
+        let more = installed.filter { found in !all.added.contains { $0.path == found.url.path } }
+        ForEach(more, id: \.url) { found in
+            LabeledContent {
+                Button("Add…") { Task { await all.add(found.url) } }
+            } label: {
+                Text(verbatim: found.name)
+                Text("From an app on this Mac").font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+            }
+        }
+        LabeledContent {
+            ForEach(ExtensionStores.all, id: \.name) { store in
+                Button(store.name) { ExtensionStores.open(store.address, app) }
+            }
+        } label: {
+            Text("Add from a store")
+            Text("Open an extension’s page there and press Add to Kelp.")
+                .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+        }
+        LabeledContent {
+            Button("Choose…") { Task { await all.choose() } }
+        } label: {
+            Text("Add from a file")
+            Text("A folder, or a .zip, .xpi or .crx file.").font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+        }
+        .task {
+            all.recall()
+            installed = await WebExtensionFiles.installed()
+        }
+    }
+}

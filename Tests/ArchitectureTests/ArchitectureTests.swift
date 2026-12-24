@@ -121,7 +121,14 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +1: a tab's control in its wide or narrow form, in a tab strip and in Agents Overview's pane (`TabControl.fit`).
     // +8: the comments that wait in a chat's field, which the diff (Git) and the chat (Agents) share (`ReviewComments`),
     // and a group's only chat, whose name stands for it.
-    #expect(declared == 595, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +11: the window's other place, which a built-in brings (`WindowPlace`, the browser): going there and back, its
+    // card and its title bar, a chat started without leaving it, and a sound's icon and action on its tabs.
+    // +5: the sidebar's list with its sideways swipe, which goes between the browser's spaces too.
+    // +1: the Mac's other browser, which a page opens in when Kelp is the Mac's own (`PreviewLinks.otherBrowser`).
+    // +1: whether a project is on this Mac, for what mustn't reach a host by itself (`Repo.isOnThisMac`).
+    // +1: what a tab's address shows, which the browser puts beside a page.
+    // +1: taking a notification back, as a web page does with its own (`Notifications.takeBack`).
+    #expect(declared == 615, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -570,8 +577,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     #expect(
         reads.map { $0.split(separator: ":")[0] } == ["Sources/Daemon/Sessions/SessionLanes.swift"],
         "params read without the caller check: \(reads)")
-    // ui.publish, scripts.trust, state.set, session.annotate, ui.browser.reply, settings.declare
-    #expect(try matches(#"Fence\(\s*onlyFromKelp:"#, in: ["Sources/Daemon"]).count == 6)
+    // ui.publish, scripts.trust, state.set, session.annotate, ui.browser.reply, settings.declare, nativeHost.*
+    #expect(try matches(#"Fence\(\s*onlyFromKelp:"#, in: ["Sources/Daemon"]).count == 9)
 }
 
 /// Who may call a method is its `fence` (`Fence`, whose gates are labels the compiler checks); what else a protocol
@@ -631,6 +638,21 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Browser/BrowserTab+Navigation.swift": (1, "a local page, shown: it reloads as its folder changes"),
         "Builtins/Browser/BrowserDownloads.swift": (
             2, "a download's folder (~/Downloads, or Kelp's temporary one) and a name not taken there"
+        ),
+        "Builtins/Browser/AskAgent.swift": (2, "a long page's text for a chat to read, in the temporary folder"),
+        "Builtins/Browser/BrowserImport.swift": (
+            8, "another browser's own files, or the bookmarks file the user picked, read to bring them here"
+        ),
+        "Builtins/Browser/BrowserTab+Menu.swift": (1, "a page as a PDF, where the user said"),
+        "Builtins/Browser/ExtensionShim.swift": (11, "Kelp's copy of a browser extension, given what WebKit lacks"),
+        "Builtins/Browser/ExtensionRemoval.swift": (
+            2, "an extension with nothing in it, in the temporary folder, to clear what a removed one kept"
+        ),
+        "Builtins/Browser/ExtensionUpdates.swift": (2, "what a store sent of an extension, gone once it's read"),
+        "Builtins/Browser/PlaceNotes.swift": (3, "the notes beside pages, in Kelp's own folder"),
+        "Builtins/Browser/SiteIcons.swift": (3, "the sites' icons, kept in this Mac's caches"),
+        "Builtins/Browser/WebExtensionFiles.swift": (
+            11, "browser extensions: those in the Mac's apps, and files the user picked, copied into Kelp's home"
         ),
         "Builtins/Browser/PasswordImport.swift": (
             2,

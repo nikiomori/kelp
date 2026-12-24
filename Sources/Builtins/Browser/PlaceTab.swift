@@ -1,0 +1,267 @@
+// The rows of the browser's side: a tab, as a line or a pinned site's tile, and a folder's name.
+import AppKit
+import DesignKit
+import KelpKit
+
+/// One tab. It is a control, so a drag on it moves the tab and not the window.
+@MainActor
+final class PlaceTab: PointerControl {
+    /// A tab comes forward as the mouse goes down, as in other browsers.
+    var onPress: (() -> Void)?
+    var onClose: () -> Void = {}, onSound: () -> Void = {}
+    var onDrag: (NSEvent, _ ended: Bool) -> Void = { _, _ in }
+    var items: () -> NSMenu? = { nil }
+    private let icon = NSImageView(), title = LitLabel(labelWithString: "")
+    /// The logo of the agent that has its page.
+    let agent = NSImageView()
+    private let close = IconButton(
+        .symbol("xmark", size: Metrics.iconTiny), tip: String(localized: "Close Tab (⌘W)"), target: nil, action: nil)
+    private let speaker = IconButton(nil, tip: "", target: nil, action: nil)
+    private let spinner = NSProgressIndicator()
+    private var pinned = false, closes = true, isNew = false, pressedAt: NSPoint?, dragging = false
+
+    init() {
+        super.init(frame: .zero)
+        layer?.cornerRadius = Metrics.radiusMD
+        for image in [icon, agent] { image.imageScaling = .scaleProportionallyDown }
+        title.lineBreakMode = .byTruncatingTail
+        close.onClick = { [weak self] in self?.onClose() }
+        speaker.onClick = { [weak self] in self?.onSound() }
+        speaker.isHidden = true
+        spinner.style = .spinning
+        spinner.controlSize = .small
+        spinner.isDisplayedWhenStopped = false
+        for part in [icon, agent, spinner, title, speaker, close] as [NSView] { addSubview(part) }
+        onHover = { [weak self] _ in self?.needsLayout = true }
+        setAccessibilityRole(.radioButton)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// The row that opens a tab.
+    func showNew() {
+        isNew = true
+        icon.image = .symbol("plus")
+        title.stringValue = String(localized: "New Tab")
+        title.font = .ui(TextSize.row)
+        toolTip = String(localized: "New Tab (⌘T)")
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(title.stringValue)
+    }
+
+    /// `live` is its page while that's loaded, `mark` how the pull request it stands for is doing.
+    func show(
+        _ page: PlaceTabs.Page, selected: Bool, icon image: NSImage, live: BrowserTab?, mark: LiveFolders.Mark?
+    ) {
+        let name = page.title.isEmpty ? SiteIcons.site(page.address) ?? String(localized: "New Tab") : page.title
+        let sound = live?.sound, loading = live?.loading == true
+        pinned = page.pinned
+        closes = !page.stays || !page.pinned && live != nil
+        icon.image = image
+        icon.contentTintColor = mark?.color
+        icon.isHidden = loading
+        if loading { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
+        title.stringValue = name
+        title.font = .ui(TextSize.row)
+        title.ink = selected ? .labelColor : .secondaryLabelColor
+        title.isHidden = pinned
+        restFill = selected ? .fillSelected : pinned ? .fillHover : nil
+        speaker.isHidden = sound == nil || pinned
+        speaker.image = sound?.icon
+        speaker.toolTip = sound?.action
+        let address = page.address == PlaceTabs.blank ? nil : page.address
+        toolTip = [name, mark?.words, address].compactMap { $0 }.joined(separator: "\n")
+        setAccessibilityLabel([name, mark?.words].compactMap { $0 }.joined(separator: ", "))
+        setAccessibilityValue(selected ? 1 : 0)
+        needsLayout = true
+    }
+
+    /// Who has the tab's page, by their logo: the name has the light of a working chat's while they act there, and is
+    /// orange while they ask.
+    func show(agent logo: NSImage?, named who: String?, hold: PageHold?) {
+        agent.image = logo
+        agent.isHidden = logo == nil
+        title.working = hold == .acting
+        if hold == .asks { title.ink = .textOrange }
+        if hold == .asks, pinned { restFill = .fillTint(.needsYou) }
+        guard let who else { return }
+        toolTip = [who, toolTip].compactMap { $0 }.joined(separator: "\n")
+        setAccessibilityLabel([accessibilityLabel(), who].compactMap { $0 }.joined(separator: ", "))
+    }
+
+    override func layout() {
+        super.layout()
+        let slot = Metrics.iconSlot, inset = Metrics.gapWide, middle = (bounds.height - slot) / 2
+        icon.frame = NSRect(x: pinned ? (bounds.width - slot) / 2 : inset, y: middle, width: slot, height: slot)
+        spinner.frame = icon.frame
+        close.isHidden = !closes || isNew || !hovering
+        var end = bounds.width - Metrics.gap
+        for button in [close, speaker] where !button.isHidden {
+            button.frame = NSRect(x: end - slot, y: middle, width: slot, height: slot)
+            end -= slot + Metrics.iconGap
+        }
+        if pinned {
+            let small = Metrics.iconSmall
+            agent.frame = NSRect(
+                x: icon.frame.maxX - small / 2, y: icon.frame.maxY - small / 2, width: small, height: small)
+        } else if !agent.isHidden {
+            agent.frame = NSRect(x: end - slot, y: middle, width: slot, height: slot)
+            end -= slot + Metrics.iconGap
+        }
+        let start = inset + slot + Metrics.gapWide, high = title.intrinsicContentSize.height
+        title.frame = NSRect(
+            x: start, y: (bounds.height - high) / 2, width: max(end - start - Metrics.gapTight, 0), height: high)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let onPress else { return super.mouseDown(with: event) }
+        pressedAt = event.locationInWindow
+        onPress()
+    }
+    override func mouseDragged(with event: NSEvent) {
+        guard let from = pressedAt else { return super.mouseDragged(with: event) }
+        let now = event.locationInWindow
+        if !dragging, hypot(now.x - from.x, now.y - from.y) < Metrics.gapTight { return }
+        dragging = true
+        onDrag(event, false)
+    }
+    override func mouseUp(with event: NSEvent) {
+        guard pressedAt != nil else { return super.mouseUp(with: event) }
+        if dragging { onDrag(event, true) }
+        (dragging, pressedAt) = (false, nil)
+    }
+    override func otherMouseUp(with event: NSEvent) {
+        if event.buttonNumber == 2, !isNew { onClose() } else { super.otherMouseUp(with: event) }
+    }
+    override func menu(for event: NSEvent) -> NSMenu? { items() }
+}
+
+/// The spaces as icons in a row, the one that shows lit, and a plus for one more.
+@MainActor
+final class PlaceSpaceRow: NSView {
+    var onPick: (String) -> Void = { _ in }
+    /// The plus's menu.
+    var adds: () -> NSMenu? = { nil }
+    var items: (String) -> NSMenu? = { _ in nil }
+    /// The menu of the tabs that closed.
+    var closed: () -> NSMenu? = { nil }
+    private(set) var buttons: [IconButton] = []
+    private let clock = IconButton(
+        .symbol("clock.arrow.circlepath"), tip: String(localized: "Closed Tabs"), target: nil, action: nil)
+
+    var downloads: (NSView) -> Void = { _ in }
+    private let arrow = IconButton(
+        .symbol("arrow.down.circle"), tip: String(localized: "Downloads"), target: nil, action: nil)
+
+    var extensions: (NSView) -> NSMenu? = { _ in nil }
+    let puzzle = IconButton(
+        .symbol("puzzlepiece.extension"), tip: String(localized: "Extensions"), target: nil, action: nil)
+
+    override func layout() {
+        super.layout()
+        let side = Metrics.iconButton
+        var end = bounds.width
+        for button in [clock, puzzle, arrow] where !button.isHidden {
+            end -= side
+            button.frame = NSRect(x: end, y: 0, width: side, height: side)
+            end -= Metrics.gapTight
+        }
+    }
+
+    /// The extensions' button is there while one runs, lit while one has something to say.
+    func show(extensions on: Bool, news: Bool) {
+        puzzle.isHidden = !on
+        puzzle.image = .symbol(news ? "puzzlepiece.extension.fill" : "puzzlepiece.extension")
+        puzzle.onClick = { [weak self] in
+            guard let self else { return }
+            extensions(puzzle)?.popUp(
+                positioning: nil, at: NSPoint(x: 0, y: puzzle.bounds.maxY + Metrics.gap), in: puzzle)
+        }
+        if puzzle.superview == nil { addSubview(puzzle) }
+        needsLayout = true
+    }
+
+    /// The downloads' button is there once there are some, lit while one comes.
+    func show(downloads glance: Downloads.Glance) {
+        arrow.isHidden = glance == .none
+        arrow.image = .symbol(glance == .coming ? "arrow.down.circle.dotted" : "arrow.down.circle")
+        arrow.contentTintColor = glance == .coming ? .themeAccent : nil
+        arrow.onClick = { [weak self] in
+            if let self { downloads(arrow) }
+        }
+        if arrow.superview == nil { addSubview(arrow) }
+        needsLayout = true
+    }
+
+    /// Each space as its id, name, symbol, and "1" when it shows.
+    func show(_ spaces: [[String]]) {
+        buttons.forEach { $0.removeFromSuperview() }
+        clock.onClick = { [weak self] in
+            guard let self else { return }
+            closed()?.popUp(positioning: nil, at: NSPoint(x: 0, y: clock.bounds.maxY + Metrics.gap), in: clock)
+        }
+        addSubview(clock)
+        buttons = spaces.map { space in
+            let button = IconButton(.symbol(space[2]), tip: space[1], target: nil, action: nil)
+            button.isOn = space[3] == "1"
+            button.onClick = { [weak self] in self?.onPick(space[0]) }
+            button.menu = items(space[0])
+            return button
+        }
+        let plus = IconButton(
+            .symbol("plus"), tip: String(localized: "New Space or Live Folder"), target: nil, action: nil)
+        plus.onClick = { [weak self, weak plus] in
+            guard let self, let plus else { return }
+            adds()?.popUp(positioning: nil, at: NSPoint(x: 0, y: plus.bounds.maxY + Metrics.gap), in: plus)
+        }
+        buttons.append(plus)
+        for (index, button) in buttons.enumerated() {
+            let side = Metrics.iconButton
+            button.frame = NSRect(x: CGFloat(index) * (side + Metrics.gapTight), y: 0, width: side, height: side)
+            addSubview(button)
+        }
+    }
+}
+
+/// A folder's name over its tabs. A click folds it; folded, it says how many tabs it holds, and a live one with nothing
+/// in it why.
+@MainActor
+final class GroupName: PointerControl {
+    var items: () -> NSMenu? = { nil }
+    private let icon = NSImageView(), label = NSTextField(labelWithString: "")
+    private let count = NSTextField(labelWithString: "")
+
+    init() {
+        super.init(frame: .zero)
+        layer?.cornerRadius = Metrics.radiusMD
+        label.lineBreakMode = .byTruncatingTail
+        for part in [icon, label, count] as [NSView] { addSubview(part) }
+        setAccessibilityRole(.disclosureTriangle)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func show(_ group: PlaceTabs.Group, count tabs: Int, tint: NSColor, note: LiveFolders.Note?) {
+        let kind = group.live == nil ? "" : ".badge.gearshape"
+        icon.image = .symbol((group.folded ? "folder.fill" : "folder") + kind)
+        icon.contentTintColor = tint
+        label.stringValue = group.name
+        label.font = .ui(TextSize.row, weight: .medium)
+        count.stringValue = note?.words ?? (group.folded ? "\(tabs)" : "")
+        count.font = .ui(TextSize.row)
+        count.textColor = .secondaryLabelColor
+        toolTip =
+            note?.why
+            ?? (group.folded ? String(localized: "Show the folder’s tabs") : String(localized: "Fold the folder"))
+        setAccessibilityLabel([group.name, note?.words].compactMap { $0 }.joined(separator: ", "))
+        needsLayout = true
+    }
+    override func layout() {
+        super.layout()
+        let slot = Metrics.iconSlot, inset = Metrics.gapWide, high = label.intrinsicContentSize.height
+        let number = ceil(count.fittingSize.width), start = inset + slot + Metrics.gapWide
+        icon.frame = NSRect(x: inset, y: (bounds.height - slot) / 2, width: slot, height: slot)
+        let y = (bounds.height - high) / 2, end = bounds.width - inset - number
+        count.frame = NSRect(x: end, y: y, width: number, height: high)
+        label.frame = NSRect(x: start, y: y, width: max(end - start - Metrics.gapTight, 0), height: high)
+    }
+    override func menu(for event: NSEvent) -> NSMenu? { items() }
+}

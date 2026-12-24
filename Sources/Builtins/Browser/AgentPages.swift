@@ -134,11 +134,15 @@ final class AgentPages {
     }
 
     /// The page in tab `tab`, or one that `fits`, which the user gave to `session` in `workspace`.
-    func given(to session: String, in workspace: String, _ fits: (String, BrowserTab) -> Bool) -> String? {
-        pages.first { id, page in
-            page.workspace == workspace
-                && handle(id).map { $0.giving.grant?.session == session && fits(page.tab, $0) } == true
-        }?.value.tab
+    func given(to session: String, in workspace: String, _ fits: (String, BrowserTab) -> Bool) -> (
+        tab: String, page: BrowserTab
+    )? {
+        for (id, page) in pages where page.workspace == workspace {
+            if let held = handle(id), held.giving.grant?.session == session, fits(page.tab, held) {
+                return (page.tab, held)
+            }
+        }
+        return nil
     }
 
     /// Takes the tab away from every chat that was let into it, also for after a restart.
@@ -151,9 +155,13 @@ final class AgentPages {
 
     func handle(_ id: String) -> BrowserTab? { handles[id]?.page }
 
-    /// Brings up the workspace that holds the page, with the page in front.
+    /// Brings up the workspace that holds the page, or the browser for a tab of its own, with the page in front.
     func show(_ id: String) {
         guard let page = pages[id] else { return }
+        if let place = handle(id)?.home {
+            if !app.workbench.inPlace { app.workbench.switchPlace() }
+            return place.all.show(page.tab)
+        }
         app.workbench.show(workspace: page.workspace)
         app.workbench.selectTab(page.tab, in: page.workspace)
         handle(id)?.bringForward()

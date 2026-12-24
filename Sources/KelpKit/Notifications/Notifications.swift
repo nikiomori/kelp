@@ -11,9 +11,16 @@ package enum Notifications {
     /// when macOS notifications are turned off. `id` identifies it, so a notification
     /// added again under the same id may show silently. `goingOn` lists the sessions the notification is about; its
     /// Continue button (on the macOS banner or on Kelp's own banner) tells each of them to go on.
+    /// `opens` runs when the user clicks it, once Kelp is in front.
     package static func notifyUser(
-        _ app: AppModel, _ id: String, _ content: UNNotificationContent, goingOn ids: [String] = []
+        _ app: AppModel, _ id: String, _ content: UNNotificationContent, goingOn ids: [String] = [],
+        opens: (@MainActor () -> Void)? = nil
     ) {
+        if let opens {
+            app.notifier?.opens[id] = opens
+            app.notifier?.postAlert(id, content, action: (String(localized: "Show"), opens))
+            return
+        }
         guard let first = ids.first, let told = content.mutableCopy() as? UNMutableNotificationContent else {
             return app.notifier?.postAlert(id, content, action: nil) ?? ()
         }
@@ -21,6 +28,13 @@ package enum Notifications {
         told.userInfo["session"] = first
         told.userInfo["sessions"] = ids
         app.notifier?.postAlert(id, told, action: (String(localized: "Continue"), { goOn(app, ids) }))
+    }
+
+    /// Takes a notification away from Notification Center, and what a click on it would do.
+    package static func takeBack(_ app: AppModel, _ id: String) {
+        app.notifier?.opens[id] = nil
+        app.notifier?.dropHeld(id)
+        app.notifier?.center?.removeDeliveredNotifications(withIdentifiers: [id])
     }
 
     /// Handles Continue on a `goingOn` notification. It sends "continue" to each session in `ids` that is still done
@@ -46,5 +60,14 @@ package enum Notifications {
             let ok = await app.call(DatabaseAllowAll(session: id, on: true, run: run)) ?? false
             if !ok { app.workbench.focus(session: id) }
         }
+    }
+}
+
+extension Notifier {
+    /// Posts a built-in's notification (`Notifications.notifyUser`) now, or once typing stops.
+    func postAlert(
+        _ id: String, _ content: UNNotificationContent, action: (title: String, run: @MainActor () -> Void)?
+    ) {
+        alert(id) { [self] in deliver(id, content, action: action) }
     }
 }

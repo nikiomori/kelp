@@ -168,7 +168,7 @@ extension MainWindowController {
     /// it slides in at the edge, and with it in its column. Its toggle stays, at the window's edge where the lights
     /// stood; the toggle and the workspace's name move with the column (`toggleFloor`), never while it slides in.
     func followLights() {
-        let away = hides(left)
+        let away = hides(left) && shownPlace == nil
         let floor = away ? lightsStart : lightsEnd + 12
         if toggleFloor?.constant != floor {
             NSAnimationContext.runAnimationGroup { ctx in   // with the column, as `slide` moves it
@@ -188,7 +188,7 @@ extension MainWindowController {
     /// carries sit as far in, so they sit in its corner as they sit in a window's. AppKit lays the buttons out again
     /// now and then (a resize, the window becoming key), and each time they move in again (`watchLights`).
     func placeLights() {
-        let shift = hides(left) ? left.floater.inset : 0
+        let shift = hides(left) && shownPlace == nil ? left.floater.inset : 0
         for button in lights {
             let id = ObjectIdentifier(button), now = button.frame.origin
             let home = lightPlaces[id].flatMap { $0.at == now ? $0.home : nil } ?? now

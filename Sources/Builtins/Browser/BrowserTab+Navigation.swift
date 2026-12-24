@@ -33,20 +33,30 @@ extension BrowserTab {
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         logins.closeList()
+        if home != nil {
+            linkLine.show("")
+            translation.left()
+        }
         drive?.nameDocument += 1
         drive?.names.removeAll()
         if strayed != nil { giving.strays += 1 }
-        if webView.url?.absoluteString != "about:blank" {   // the error page (about:blank) keeps the failure
+        asked.unsaid = nil
+        if navigation == nil || navigation !== asked.errorPage {   // Kelp's own page about a failure keeps it
             loadError = nil
             failed = nil
+            takeBackNews()
+            (asked.refused, asked.window) = ([], nil)
+            placeBar.blocked.isHidden = true
             serving.key = nil
             readNext()
             holds = PageHolds(posted: sendsForm)
         }
-        ports.isHidden = true
+        if !ports.isHidden || !meter.cover.plate.isHidden { hideUndrawn(answered: true) }
         slowDown()   // another site's document comes in a process of its own
         showPage()
-        if drive != nil, let pageURL = webView.url?.absoluteString, pageURL != "about:blank" {
+        if drive != nil, let pageURL = webView.url?.absoluteString, pageURL != "about:blank",
+            pageURL != Self.errorAddress
+        {
             noteLog("[page] \(pageURL)")
         }
     }
@@ -61,10 +71,15 @@ extension BrowserTab {
         return Self.downloads(navigationResponse) ? .download : .allow
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        showDrawn()
         showPage()
         logins.arrived()
         key.read()
-        if !agent, let url = webView.url { BrowserHistory.visited(url) }
+        if !agent, !isPrivate, let url = webView.url {
+            BrowserHistory.visited(url, title: webView.title)
+            SiteIcons.of(app).learn(from: self)
+        }
+        if home != nil { Task { await translation.arrived() } }
         if designOn { webView.evaluateJavaScript(Self.designJS(accent: .themeAccent)) }
         if drive != nil { webView.evaluateJavaScript(Self.watchJS) }   // a load begun before watch(): watch it from now
     }
@@ -76,13 +91,26 @@ extension BrowserTab {
     /// something loads again.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         guard signInCover == nil else { return }   // Kelp ended it
+        let now = Date()
+        asked.crashes = asked.crashes.filter { now.timeIntervalSince($0) < 60 } + [now]
+        guard asked.crashes.count < 3 else { return stopCrashing() }
         if drive != nil { noteLog("[page] the page’s process ended; loaded again") }
+        hideUndrawn()
         if let reopening {
             web.interactionState = reopening
             self.reopening = nil
         } else {
             reloadPage()
         }
+    }
+    /// Loading it once more would go on so for as long as the tab is open, at the Mac's cost.
+    private func stopCrashing() {
+        failed = web.url ?? URL(string: uri)
+        loadError = String(localized: "This Page Keeps Crashing")
+        say(
+            EmptyStateView.html(
+                String(localized: "This Page Keeps Crashing"),
+                text: String(localized: "It quit three times within a minute. Reload (⌘R) tries again.")))
     }
     func showError(_ error: Error) {
         let ns = error as NSError
@@ -91,6 +119,7 @@ extension BrowserTab {
         if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled
             || ns.domain == "WebKitErrorDomain" && ns.code == 102
         {
+            uncoverIfNothingCame()
             return
         }
         failed = ns.userInfo[NSURLErrorFailingURLErrorKey] as? URL ?? failed
@@ -98,6 +127,10 @@ extension BrowserTab {
         loadError =
             ns.localizedDescription
             + ((ns.userInfo[NSURLErrorFailingURLStringErrorKey] as? String).map { " (\($0))" } ?? "")
+        if !agent, let host = failed?.host, let words = Self.untrusted(ns, host: host) {
+            let link = (String(localized: "Open Anyway"), Self.anyway + ":")
+            return say(EmptyStateView.html(words.title, text: words.text, link: link))
+        }
         let said = ns.localizedDescription, stop = said.hasSuffix(".") ? " " : ". "
         let local = failed.map(Self.isLocal) == true
         let text =
@@ -107,12 +140,28 @@ extension BrowserTab {
                 + (local
                     ? String(localized: "Is the dev server running? The page opens once it starts here; ⌘R tries now.")
                     : String(localized: "Reload (⌘R) tries again."))
-        web.loadHTMLString(EmptyStateView.html(String(localized: "Can’t Open This Page"), text: text), baseURL: nil)
+        say(EmptyStateView.html(String(localized: "Can’t Open This Page"), text: text))
+    }
+    /// Kelp's own page in place of one that failed. It has an address no site shares: a page at about:blank belongs to
+    /// the one that opened its window, which could write in it and press what it offers.
+    static let errorAddress = "kelp-error:page"
+    /// The document's address, for what an agent hears: Kelp's own page is no site.
+    var documentURL: URL? { web.url?.absoluteString == Self.errorAddress ? URL(string: "about:blank") : web.url }
+    /// A load that was refused also ends the one under way: another site's click into this window would leave it empty.
+    func sayAgain() {
+        guard let html = asked.unsaid else { return }
+        Task { [weak self] in self?.say(html) }   // after WebKit has heard the refusal
+    }
+    private func say(_ html: String) {
+        asked.saysError = true
+        asked.unsaid = html
+        asked.errorPage = web.loadHTMLString(html, baseURL: URL(string: Self.errorAddress))
     }
 
     /// Completes the address as it's typed from the pages visited (`BrowserHistory`), with the completed part selected,
     /// as Safari does.
     func controlTextDidChange(_ notification: Notification) {
+        home?.suggest(under: self)
         guard let editor = address.currentEditor() as? NSTextView, !deleting else { return }
         let typed = address.stringValue, end = (typed as NSString).length
         guard editor.selectedRange == NSRange(location: end, length: 0), let rest = BrowserHistory.completion(typed)
@@ -122,6 +171,7 @@ extension BrowserTab {
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        if home?.suggestionsTake(selector) == true { return true }
         deleting = [
             #selector(NSText.delete(_:)), #selector(NSTextView.deleteBackward(_:)),
             #selector(NSTextView.deleteForward(_:)), #selector(NSTextView.deleteWordBackward(_:))
@@ -140,21 +190,78 @@ extension BrowserTab {
             ports.isHidden = false
             return
         }
-        let text =
-            typed.contains("://")
-            ? typed
-            : (typed.hasPrefix("localhost") || typed.first?.isNumber == true
-                ? "http://" + typed
-                : typed.contains(".") && !typed.contains(" ")
-                    ? "https://" + typed
-                    : "https://duckduckgo.com/?q="
-                        + (typed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? typed))
-        guard let url = URL(string: text) else {
+        guard
+            let url = URL(
+                string: BrowserHistory.isAddress(typed)
+                    ? Self.scheme(typed) : Self.search(typed, with: app.settings[SettingKeys.search]))
+        else {
             NSSound.beep()
             return
         }
+        if needsNewPage(for: url) { return home?.renew(self, at: url.absoluteString) ?? () }
+        if raw == start, web.url == nil { hideUndrawn() }   // opened by a link: the start page never was there
         web.load(URLRequest(url: url))
         address.stringValue = url.absoluteString
+    }
+
+    /// An address with its scheme: a server on this Mac or a bare number's is plain http.
+    nonisolated static func scheme(_ typed: String) -> String {
+        if typed.contains("://") { return typed }
+        return (typed.hasPrefix("localhost") || typed.first?.isNumber == true ? "http://" : "https://") + typed
+    }
+    nonisolated static func search(_ words: String, with engine: SearchEngine = .duckduckgo) -> String {
+        query(words, at: engine.address)
+    }
+    nonisolated static func query(_ words: String, at address: String) -> String {
+        let allowed = CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&+=#"))
+        return address + (words.addingPercentEncoding(withAllowedCharacters: allowed) ?? words)
+    }
+
+    /// Shows the page's address and title in the bar and the tab. The bar keeps what the user is typing in it.
+    func showPage() {
+        let blank = ["about:blank", Self.errorAddress].contains(web.url?.absoluteString)
+        guard let url = blank ? failed ?? web.url : web.url else { return }
+        page = (url, blank ? nil : web.title)
+        zoomAsKept()
+        if address.currentEditor() == nil, previewFile == nil { showAddress(url) }
+        showDriven()
+    }
+
+    /// In the browser it is the site and the page's name until it is clicked. Beside an agent it is the whole address.
+    func showAddress(_ url: URL) {
+        if home == nil {
+            address.stringValue = url.absoluteString
+        } else {
+            address.attributedStringValue = PlaceBar.words(url.absoluteString, title: page.title)
+            address.whole = { [weak self] in
+                self?.page.url.map { $0.absoluteString.hasPrefix(PlaceTabs.blank) ? "" : $0.absoluteString }
+            }
+        }
+    }
+
+    /// Left without Return, the field shows the page's address again. Return's own action comes after this call.
+    func controlTextDidEndEditing(_ notification: Notification) {
+        guard home != nil else { return }
+        Task { [weak self] in self?.showPage() }
+    }
+
+    func copyAddress() {
+        guard let url = page.url, !url.absoluteString.hasPrefix(PlaceTabs.blank) else { return NSSound.beep() }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(url.absoluteString, forType: .string)
+        Banner.show(String(localized: "Address copied"))
+    }
+
+    /// Reloads the page, or on the error page tries the failed address again (a dev server may have started since).
+    func reloadPage(fromOrigin: Bool = false) {
+        guard signInCover == nil else { return }
+        if let failed {
+            web.load(URLRequest(url: failed))
+        } else if fromOrigin {
+            web.reloadFromOrigin()
+        } else {
+            web.reload()
+        }
     }
 
     /// What Safari adds to WebKit's user agent. Without it sites take the page for an unknown browser and serve it
@@ -168,5 +275,21 @@ extension BrowserTab {
     /// is on, else the one every profile shares.
     static func store(_ profile: Profile) -> WKWebsiteDataStore {
         profile.ownBrowser ? WKWebsiteDataStore(forIdentifier: profile.browserStore) : .default()
+    }
+}
+
+extension BrowserTab {
+    /// Whether the local address that failed is served now, because its dev server started in this screen.
+    var failedServed: Bool {
+        guard let failed, let port = failed.port, Self.isLocal(failed), let wid = serving.key else { return false }
+        // A remote project's port is served here once forwarded (`here`).
+        return app.latest(PortsEvent.self, wid)?.ports.contains { ($0.host == nil ? $0.port : $0.here) == port } == true
+    }
+
+    static func isLocal(_ url: URL) -> Bool { BrowserWords.isLoopback(host: url.host) }
+
+    /// In the browser the address is at its side (`PlaceSidebar`), so the page has no bar.
+    func focus() {
+        if web.url == nil { view.window?.makeFirstResponder(address) } else { view.window?.makeFirstResponder(web) }
     }
 }

@@ -61,6 +61,44 @@ func aPagesSpeaker(agent: Bool, plays: Bool, choice: Bool?, shows: TabSound?) {
     #expect(tabs.allSatisfy { !$0.muted })
 }
 
+/// Going to the agents floats the video being watched, and coming back puts it in its page again; what is silent,
+/// small, scrolled away or an agent's stays, and so does one the user floated.
+@MainActor
+@Test(
+    .timeLimit(minutes: 1),
+    arguments: [
+        ("", "about:blank", "picture-in-picture", "inline"),
+        ("v.muted = true", "about:blank", "inline", "inline"), ("v.stopped = true", "about:blank", "inline", "inline"),
+        ("v.width = 120", "about:blank", "inline", "inline"),
+        ("v.style.marginTop = '4000px'", "about:blank", "inline", "inline"),
+        ("", TabURI.agentPage("about:blank"), "inline", "inline"),
+        ("v.webkitSetPresentationMode('picture-in-picture')", "about:blank", "picture-in-picture", "picture-in-picture")
+    ])
+func theWatchedVideoComesAlong(first: String, uri: String, away: String, back: String) async throws {
+    _ = testHome
+    let tab = BrowserTab(uri: uri, app: AppModel())
+    tab.web.frame = NSRect(x: 0, y: 0, width: 800, height: 600)
+    // A player that only says what it was told: a real one would put a window on the screen.
+    tab.web.loadHTMLString(
+        """
+        <title>Tides</title><video id=v width=640 height=360></video><script>
+        let mode = 'inline';
+        Object.defineProperty(v, 'paused', { get: () => v.stopped === true });
+        Object.defineProperty(v, 'webkitPresentationMode', { get: () => mode });
+        v.webkitSetPresentationMode = to => { mode = to; };
+        \(first)
+        </script>
+        """, baseURL: URL(string: "https://a.example"))
+    #expect(try await waitFor(40) { tab.page.title == "Tides" && !tab.web.isLoading })
+    func mode() async throws -> String? { try await tab.web.evaluateJavaScript("mode") as? String }
+    tab.floatWatched(true)
+    #expect(try await mode() == away)
+    _ = try await waitFor { tab.heard.floats == (away != back) }
+    tab.floatWatched(false)
+    #expect(try await mode() == back)
+    #expect(try await waitFor { !tab.heard.floats })
+}
+
 extension OneAtATime {
     /// A click on a tab's speaker mutes the tab and doesn't choose it. The speaker takes its own room in the tab.
     @Test func aTabsSpeakerIsAButtonOfItsOwn() throws {

@@ -309,6 +309,15 @@ final class PaneView: NSView {
         }
     }
 
+    /// The projects come back from behind the browser, which may have shown the same chat at another width: the
+    /// program draws for this one again.
+    /// Limit: a window resized while both show it leaves the program at the width of whichever was laid out last.
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        guard let grid = ghostty?.gridSize, grid.cols > 0, grid.rows > 0 else { return }
+        app.notify { [sessionId] in SessionResize(id: sessionId, cols: grid.cols, rows: grid.rows) }
+    }
+
     private(set) var offScreen: Task<Void, Never>?
 
     /// How long a terminal out of sight keeps its surface. Each surface takes about 50 MB of GPU memory, so a few
