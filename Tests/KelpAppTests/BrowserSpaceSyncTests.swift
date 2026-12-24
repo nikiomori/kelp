@@ -130,14 +130,18 @@ private func twoMacs() throws -> (Mac, Mac, [String: String]) {
         first.tabs.pin(ids.last ?? "")
     }
     first.add("Work")
+    let home = first.spaces[0].id, work = first.spaces[1].id
+    first.tabs.open("https://front.example/")   // one in front would stay
+    first.send(ids[2], to: work)
     var one = Mac(first), two = Mac(first)
-    let work = first.spaces[1].id
+    one.changeAll(2) { $0.send(ids[2], to: home) }
     one.changeAll(2) { $0.send(ids[0], to: work) }
     one.changeAll(2) { $0.send(ids[1], to: work) }
     two.change(3) { $0.name(ids[1], "Mine") }
     try two.read(one)
     try one.read(two)
     #expect(two.all.space(of: ids[0]) == 1 && one.all.space(of: ids[0]) == 1)
+    #expect(two.all.space(of: ids[2]) == 0 && one.all.space(of: ids[2]) == 0)
     #expect(two.all.space(of: ids[1]) == 0 && one.all.space(of: ids[1]) == 1)
 }
 
@@ -163,25 +167,53 @@ private func twoMacs() throws -> (Mac, Mac, [String: String]) {
 /// A tab that went on from its page stays where it is, whatever another Mac changes, and so does an article in front.
 @Test func whatIsBeingReadStays() throws {
     var (one, two, ids) = try twoMacs()
-    let a = try #require(ids["a"]), b = try #require(ids["b"]), news = UUID().uuidString
+    let a = try #require(ids["a"]), b = try #require(ids["b"]), c = try #require(ids["c"]), news = UUID().uuidString
+    two.change(2) { $0.front = c }
     two.change(2) { tabs in tabs.index(a).map { tabs.pages[$0].address = "https://a.example/thread/42" } }
     one.change(3) { $0.name(a, "Mail") }
-    one.change(3) { tabs in tabs.index(b).map { tabs.pages[$0].pinnedAt = "https://b.example/B" } }
+    for id in [b, c] {
+        one.change(3) { tabs in tabs.index(id).map { tabs.pages[$0].pinnedAt = "https://b.example/B" } }
+    }
     one.change(3) {
         $0.groups.append(.init(id: news, name: "News", live: .init(feed: .init(url: "https://n.example/"))))
     }
     try two.read(one)
     #expect(two.tabs[a]?.address == "https://a.example/thread/42" && two.tabs[a]?.name == "Mail")
     #expect(two.tabs[b]?.address == "https://b.example/B")   // that one stood at its page
+    #expect(two.tabs[c]?.address == "https://c.example/c" && two.tabs[c]?.pinnedAt == "https://b.example/B")
 
-    let article = PlaceTabs.Page(
-        id: "news", address: "https://n.example/1", group: news, pinnedAt: "https://n.example/1",
-        project: "https://n.example/")
-    two.change(4) { $0.pages.append(article) }
-    two.change(4) { $0.front = article.id }
+    let articles = ["1", "2"].map { name in
+        let address = "https://n.example/\(name)"
+        return PlaceTabs.Page(
+            id: name, address: address, group: news, pinnedAt: address, project: "https://n.example/")
+    }
+    two.change(4) { $0.pages += articles }
+    two.change(4) { $0.front = "1" }
     one.change(5) { $0.close(folder: news) }
     try two.read(one)
-    #expect(two.tabs.front == article.id && two.tabs[article.id]?.loose == true && two.tabs.group(news) == nil)
+    #expect(two.tabs.front == "1" && two.tabs["1"]?.loose == true && two.tabs.group(news) == nil)
+    #expect(two.tabs["2"] == nil && two.tabs.closedFolders?.first?.pages.map(\.id) == ["2"])
+}
+
+/// However much another Mac closed, all of it is in Closed Tabs, and a folder it took from around its tabs isn't.
+@Test func muchClosedElsewhereIsAllThere() throws {
+    var (one, two, ids) = try twoMacs()
+    var folders: [String] = []
+    one.change(2) { tabs in
+        for name in 1...12 {
+            folders.append(tabs.makeGroup("\(name)", with: [tabs.open("https://\(name).example/", inFront: false)]))
+        }
+        for name in 1...60 { tabs.pin(tabs.open("https://\(name).example/p", inFront: false)) }
+    }
+    try two.read(one)
+    one.change(3) { tabs in
+        for folder in folders { tabs.close(folder: folder) }
+        tabs.close(tabs.pages.filter { $0.address.hasSuffix("/p") }.map(\.id))
+        tabs.ungroup(ids["Trip"] ?? "")
+    }
+    try two.read(one)
+    #expect(two.names == ["a", "b", "c"] && two.tabs.closed.count == 60)
+    #expect(two.tabs.closedFolders?.map(\.folder.id).sorted() == folders.sorted())
 }
 
 /// A tab pinned at a file is this Mac's: the others keep the page it was pinned at, until it is closed here.
@@ -350,8 +382,18 @@ extension OneAtATime {
         await mine.read()
         #expect(here.place.tabs[table.id] == nil && here.place.tabs.closed.contains { $0.id == table.id })
 
-        // One that sleeps here is open too.
+        // Nor is a name both gave at the same moment, of which the same one stays on each.
         let mail = try #require(here.place.tabs.pages.first { $0.address == "https://mail.example/" }).id
+        there.place.tabs.name(mail, "A")
+        await theirs.write()
+        await mine.read()
+        BrowserPlace.change(there.app, taken: true) { $0.change(home) { $0.tabs.name(mail, "B") } }
+        await theirs.write()
+        await mine.read()
+        #expect(here.place.tabs[mail]?.name == "B")
+        #expect(here.place.all.space(home)?.times == there.place.all.space(home)?.times)
+
+        // One that sleeps here is open too.
         here.place.asleep[mail] = { [app = here.app] in BrowserTab(uri: "https://mail.example/", app: app) }
         there.place.tabs.close(mail)
         await theirs.write()
