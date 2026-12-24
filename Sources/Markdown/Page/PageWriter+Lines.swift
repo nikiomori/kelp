@@ -25,10 +25,12 @@ extension PageWriter {
             return Edit(NSRange(location: start, length: 0), above, caret: whole.location + above.utf16.count)
         }
         let runs = runs(rows), (left, right) = runs.split(at: runs.offset(of: caret))
-        let after = right.written().text, tail = tail(rows)
+        // What the paragraph has after its words stays with the first of them.
+        let tail = tail(rows), closing = text.substring(with: tail), isFirst = left.length > 0
+        let after = right.written().text + (isFirst ? "" : closing)
         let indent = map.rows[rows.lowerBound].marker == nil ? lead : Self.indent(lead)
         let middle = next.map { "\n" + $0 } ?? "\n" + Self.blank(indent) + "\n" + indent
-        let before = left.written().text + text.substring(with: tail) + middle
+        let before = left.written().text + (isFirst ? closing : "") + middle
         let end = after.isEmpty && next == nil && isFollowed(NSMaxRange(tail)) ? "\n" + Self.blank(indent) : ""
         return Edit(NSUnionRange(whole, tail), before + after + end, caret: whole.location + before.utf16.count)
     }
@@ -36,10 +38,11 @@ extension PageWriter {
     /// The space between two words, also when it's the end of a line.
     private static var gap: Regex<Substring> { /[ \t]*(?:\r?\n[ \t>]*)?/ }
 
-    /// ⇧Return: a line break inside the paragraph.
+    /// ⇧Return: a line break inside the paragraph. One with a comment stays the one line the comment is about.
     public func lineBreak(at caret: Int) -> Edit? {
         let index = map.row(at: caret), row = map.rows[index]
-        guard row.kind == .text, row.text.length > 0, caret > row.text.location else { return newline(at: caret) }
+        guard row.kind == .text, row.text.length > 0, caret > row.text.location, tail(paragraph(index)).length == 0
+        else { return newline(at: caret) }
         let rows = paragraph(index), made = "\\\n" + Self.indent(lead(rows.lowerBound))
         let isInCode = styles(at: caret).contains(.code)   // there a `\` would be only a character
         guard isInCode || map.hidden(around: caret) != nil else {
@@ -99,6 +102,8 @@ extension PageWriter {
         var inside = string(whole.location, NSMaxRange(whole))
         // The paragraph's own lines come out of the quote with it.
         if row.marker == nil, !isHeading { inside = inside.replacing(/\n[ >]+/, with: "\n") }
+        // A comment stays with the words it's about.
+        if !isHeading, whole.length > 0 { inside += text.substring(with: tail) }
         let below = isFollowed(NSMaxRange(tail)) ? "\n" + Self.blank(kept) : ""
         let caret = start + (above + kept).utf16.count
         // The quote's blank line above it is no quote's now.

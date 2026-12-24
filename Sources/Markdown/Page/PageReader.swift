@@ -106,9 +106,13 @@ struct PageReader {
             for line in lines { add(.source, line...line, from: source.start(line, past: place.quote), place) }
             return
         }
-        guard !drawn(paragraph, words) else { return add(object: .page, lines, place) }
+        let comment = comment(closing: paragraph, lines.upperBound)
+        let own = comment.map { source.string(NSRange(location: start, length: max(0, $0 - start))) }
+        guard !drawn(paragraph.children.dropLast(comment == nil ? 0 : 1), own ?? words) else {
+            return add(object: .page, lines, place)
+        }
         var first = lines.lowerBound, from = start
-        let own = map.rows.count
+        let before = map.rows.count
         for line in lines {
             let end = source.end(line)
             if line < lines.upperBound, let cut = hardBreak(line) {   // the row ends here, and the paragraph goes on
@@ -124,9 +128,24 @@ struct PageReader {
             hide(end, source.next(line) - 1)   // the \r of \r\n
             hide(source.next(line), next)
         }
-        add(.text, first...lines.upperBound, from: from, place)
-        for index in map.rows.indices.dropFirst(own + 1) { map.rows[index].continues = true }
-        inlines(paragraph, in: whole, quote: place.quote)
+        add(.text, first...lines.upperBound, from: from, to: comment, place)
+        if let comment { hide(max(from, comment), source.end(lines.upperBound)) }
+        for index in map.rows.indices.dropFirst(before + 1) { map.rows[index].continues = true }
+        let end = comment ?? NSMaxRange(whole)
+        inlines(paragraph, in: NSRange(location: start, length: max(0, end - start)), quote: place.quote)
+    }
+
+    /// Where the comment a paragraph ends with starts, with the space before it: a note to a program about the line
+    /// (a task's id), which isn't shown. Nil for a paragraph without one.
+    private func comment(closing paragraph: Paragraph, _ line: Int) -> Int? {
+        guard let html = Array(paragraph.children).last as? InlineHTML, html.rawHTML.hasPrefix("<!--") else {
+            return nil
+        }
+        let words = source.text(line) as NSString, at = words.range(of: "<!--", options: .backwards).location
+        guard at != NSNotFound else { return nil }   // it's over several lines
+        // One space is the comment's: any other was typed after the words.
+        let hasSpace = at > 0 && [9, 32].contains(words.character(at: at - 1))
+        return source.begin(line) + at - (hasSpace ? 1 : 0)
     }
 
     private static func isDefinition(_ line: Substring) -> Bool {
@@ -134,11 +153,11 @@ struct PageReader {
     }
 
     /// Whether the reading page draws the paragraph: it has a picture, a formula or HTML in it.
-    private func drawn(_ paragraph: Paragraph, _ words: String) -> Bool {
+    private func drawn(_ parts: some Sequence<Markup>, _ words: String) -> Bool {
         func has(_ markup: Markup) -> Bool {
             markup is Image || markup is InlineHTML || markup.children.contains(where: has)
         }
-        if has(paragraph) { return true }
+        if parts.contains(where: has) { return true }
         var math = MarkdownMath()
         return words.contains("$") && math.takeOut(words) != words
     }

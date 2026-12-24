@@ -6,6 +6,10 @@ import Markdown
 /// bar don't change. It's used on the main thread only, where the layout manager asks for glyphs.
 final class PageLayout: @unchecked Sendable {
     var isOn = false
+    /// Whether the page is a field on a page of the app's (`CodeEditor.init(field:)`).
+    var isField = false
+    /// How high the field's words are (`fitField`): the text view would leave out the room around the last line.
+    var fieldHeight: CGFloat = 0
     private(set) var map = PageMap("")
     /// The same with every table closed, and the open one's cells.
     private var closed = PageMap("")
@@ -163,14 +167,14 @@ final class PageLayout: @unchecked Sendable {
         guard index < map.rows.count else { return (0, 0) }
         let row = map.rows[index], isFirst = line.location <= row.text.location
         let isLast = NSMaxRange(line) >= NSMaxRange(row.text), pads = PageLook.padding(row, isOpen: isOpen(row))
-        let over = PageLook.space(index > 0 ? map.rows[index - 1] : nil, row) + pads.over
+        let over = look.space(index > 0 ? map.rows[index - 1] : nil, row) + pads.over
         return (isFirst ? over : 0, isLast ? pads.under : 0)
     }
 
     /// The room over the open table.
     func space(over grid: PageGrid) -> CGFloat {
         let index = map.row(at: grid.table.range.location)
-        return index > 0 ? PageLook.space(map.rows[index - 1], map.rows[index]) : 0
+        return index > 0 ? look.space(map.rows[index - 1], map.rows[index]) : 0
     }
 
     // MARK: Glyphs

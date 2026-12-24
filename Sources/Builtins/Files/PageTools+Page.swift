@@ -3,55 +3,44 @@ import Core
 import DesignKit
 import EditorKit
 import KelpKit
-import Markdown
 import UniformTypeIdentifiers
 
-/// A Markdown file written on the page it reads as: the editor shows the page itself (`CodeEditor.showsPage`), and the
-/// preview stays for agents' pages and Kelp's help, which are read.
-extension MarkdownTab {
-    /// Whether the file is written on its page: Page and Markdown, not Edit, Split and Preview.
-    /// Limit: a file longer than `CodeEditor.pageLimit` when it opens keeps the three, as a page that long is slow to
-    /// type on.
-    var canWriteOnPage: Bool {
-        page == .markdown && !ArtifactBar.isPage(url.path) && !startInPreview && editor.isMarkdown
-            && editor.text.utf16.count <= CodeEditor.pageLimit
-    }
-
-    /// Gives the editor's page what the app draws and opens for it.
+/// What the app does for a page that's written on.
+extension PageTools {
+    /// Gives the editor's page what the app draws, opens and keeps for it.
     func setUpPage() {
-        let folder = url.deletingLastPathComponent(), drawer = PageDrawer(folder: folder)
         editor.drawObjects = { [weak self] objects in
             guard let self else { return [:] }
-            let dark = view.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            return await drawer.draw(objects, definitions: editor.definitions, dark: dark)
+            let dark = editor.view.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            return await drawer.draw(objects, for: editor, dark: dark)
         }
         editor.onLink = { [weak self] in self?.openLink($0) }
         editor.savePicture = { [weak self] in await self?.savePicture($0) }
     }
 
-    /// Saves a picture beside the file, and says how the page writes it. One that's under the file's folder already
+    /// Saves a picture with the text, and says how the page writes it. One that's under the file's folder already
     /// stays where it is.
     private func savePicture(_ image: PageImage) async -> (address: String, name: String)? {
-        let failed = String(localized: "Couldn’t copy the picture."),
-            folder = url.deletingLastPathComponent().path + "/"
-        var name: String?
+        let folder = url.deletingLastPathComponent().path + "/"
+        var path: String?
         switch image {
-        case .file(let file) where file.path.hasPrefix(folder): name = String(file.path.dropFirst(folder.count))
-        case .file(let file): name = await copyBeside(file, failed: failed)
+        case .file(let file) where file.path.hasPrefix(folder): path = String(file.path.dropFirst(folder.count))
+        case .file(let file): path = await keep(file)
         case .choose:
             let panel = NSOpenPanel()
             panel.allowedContentTypes = [.image]
             guard await runSheet(panel) == .OK, let picked = panel.url else { return nil }
             return await savePicture(.file(picked))
         case .data(let png):
-            let file = FileManager.default.temporaryDirectory.appendingPathComponent(await freePictureName())
+            let name = if let pictureName { pictureName + ".png" } else { await freePictureName() }
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent(name)
             do { try png.write(to: file) } catch {
                 Banner.show(error.localizedDescription, style: .error)
                 return nil
             }
-            name = await copyBeside(file, failed: failed)
+            path = await keep(file)
         }
-        return name.map(Self.written)
+        return path.map(Self.written)
     }
 
     /// The file's own name with the first number no picture beside it has: launch-plan-1.png.

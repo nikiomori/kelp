@@ -23,7 +23,8 @@ public final class CodeEditor: NSObject {
     private var editedFrom: Int?
     /// The top line the sticky scopes were found for (`refreshSticky`).
     var stickyTop: Int?
-    public var view: NSView { scroll }
+    var field: PageFieldView?
+    public var view: NSView { field ?? scroll }
     public var onChange: ((String) -> Void)?
     /// The app's items for the editor's context menu, after Cut, Copy and Paste.
     public var contextMenu: ((NSMenu) -> Void)? {
@@ -159,10 +160,7 @@ public final class CodeEditor: NSObject {
             self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
         NotificationCenter.default.addObserver(
             self, selector: #selector(scrolled), name: NSView.frameDidChangeNotification, object: textView)
-        (scroll as? EditorScrollView)?.onWindow = { [weak self] in
-            guard let self, lookPending else { return }
-            refreshAppearance()
-        }
+        (scroll as? EditorScrollView)?.onWindow = { [weak self] in self?.dressIfPending() }
         highlighter?.parsed = { [weak self] in
             self?.colored = nil
             self?.colorVisible()

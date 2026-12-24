@@ -69,18 +69,23 @@ extension CodeEditor {
         let old = page.pictures.shown, isSame = old.count == rows.count
         var missing: [PageObject] = [], heights: [(at: Int, height: CGFloat)] = []
         page.pictures.shown = rows.enumerated().map { index, row in
-            let object = PageObject(source: row.source(in: text), width: (column - PageLook.indent(row)).rounded())
+            let object = PageObject(
+                source: row.source(in: text), width: (column - textView.page.look.indent(row)).rounded())
             let made = page.pictures.made[object]
             if made == nil || page.pictures.isStale { missing.append(object) }
             let picture = made ?? (isSame ? old[index].picture : nil)
             if page.isDrawn(row) {
-                heights.append((row.text.location, max(PageLook.line, picture.map(fitted)?.height ?? 0)))
+                heights.append(
+                    (row.text.location, max(textView.page.look.sizes.line, picture.map(fitted)?.height ?? 0)))
             }
             return (row.text.location, picture)
         }
         let moved = !zip(heights, page.heights).allSatisfy { $0 == $1 } || heights.count != page.heights.count
         page.heights = heights
-        if moved { heights.forEach { textView.relayOut(NSRange(location: $0.at, length: 1)) } }
+        if moved {
+            heights.forEach { textView.relayOut(NSRange(location: $0.at, length: 1)) }
+            textView.fitField()
+        }
         if missing.isEmpty { reveal() } else { ask(for: missing) }
     }
 
@@ -145,15 +150,18 @@ extension CodeEditor {
         var size = picture.map(fitted) ?? .zero
         // One with nothing to see (a comment, a tag alone) still can be clicked.
         if size.height < 1 { size = NSSize(width: PageLook.column, height: line.height) }
-        return NSRect(origin: NSPoint(x: origin.x + PageLook.indent(row), y: line.minY), size: size)
+        return NSRect(origin: NSPoint(x: origin.x + textView.page.look.indent(row), y: line.minY), size: size)
     }
 }
 
-/// What the app gives a page (`CodeEditor.drawObjects`, `onLink`, `savePicture`).
+/// What the app gives a page (`CodeEditor.drawObjects`, `onLink`, `savePicture`, `takeFiles`, `steps`, `placeholder`).
 struct PageUse {
     var draw: (([PageObject]) async -> [PageObject: PagePicture])?
     var open: ((String) -> Void)?
     var save: ((PageImage) async -> (address: String, name: String)?)?
+    var files: (([URL]) -> Void)?, steps: PageSteps?, placeholder: String?
+    /// ▶ beside a step (`PageSteps`), once there was one to show it by.
+    var run: PageRun?
     /// Until the page has shown once with what it draws.
     var waits = true
 }

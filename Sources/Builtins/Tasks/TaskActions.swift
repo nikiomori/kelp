@@ -148,7 +148,7 @@ enum TaskActions {
         Task {
             _ = await app.call(
                 TaskAttach(
-                    path: row.page.path, task: TaskRef(row.task), files: paths, grow: String(localized: "Plan"),
+                    path: row.page.path, task: TaskRef(row.task), files: paths, grow: "",
                     goalLabel: String(localized: "Done when")))
         }
     }

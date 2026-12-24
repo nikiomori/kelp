@@ -14,6 +14,22 @@ extension CodeEditor {
     /// in.
     public func editLink() { textView.linkOnPage() }
 
+    /// How the page's words look, for what the app draws among them.
+    public struct PageText: Sendable {
+        public let size: Double, line: Double, color: NSColor, background: NSColor
+    }
+    public var pageText: PageText {
+        let look = textView.page.look
+        var color = look.text
+        // The label colour is see-through: over the page it's this.
+        view.effectiveAppearance.performAsCurrentDrawingAppearance {
+            if let own = look.text.usingColorSpace(.sRGB), let page = look.background.usingColorSpace(.sRGB) {
+                color = page.blended(withFraction: own.alphaComponent, of: own.withAlphaComponent(1)) ?? own
+            }
+        }
+        return PageText(size: look.sizes.text, line: look.sizes.line, color: color, background: look.background)
+    }
+
     /// The colour of a page's links, for what the app draws on it.
     public static var pageLink: NSColor {
         var color = NSColor.linkColor
@@ -30,7 +46,11 @@ extension CodeEditor {
     public func goTo(heading name: String) -> Bool {
         guard let at = textView.page.map.heading(named: name, in: text) else { return false }
         textView.setSelectedRange(NSRange(location: at, length: 0))
-        let top = max(0, textView.lineRect(at: at).minY - PageLook.line)
+        if isField {
+            textView.scrollRangeToVisible(textView.selectedRange())
+            return true
+        }
+        let top = max(0, textView.lineRect(at: at).minY - textView.page.look.sizes.line)
         scroll.contentView.scroll(
             to: NSPoint(x: 0, y: min(top, max(0, textView.frame.height - scroll.contentSize.height))))
         scroll.reflectScrolledClipView(scroll.contentView)

@@ -52,7 +52,8 @@ final class PageHandle: PointerControl {
         let x = isNarrow ? (column - Self.narrow) / 2 : column - Self.gap - Self.side
         // Beside the first line of what's drawn whole too.
         frame = NSRect(
-            origin: NSPoint(x: x, y: line.minY + (min(line.height, PageLook.line) - Self.side) / 2), size: size)
+            origin: NSPoint(x: x, y: line.minY + (min(line.height, text.page.look.sizes.line) - Self.side) / 2),
+            size: size)
         row = first
         if superview !== text { text.addSubview(self) }
         if isHidden { fadeIn() }
@@ -152,7 +153,7 @@ final class PageDrag {
         card.setFrameOrigin(NSPoint(x: point.x + Self.beside.width, y: point.y + Self.beside.height))
         guard let near = text.nearest(landings, to: point.y) else { return }
         // To the side, an item goes in or out of the lists there.
-        let wanted = (depth ?? 0) + Int(((point.x - start.x) / PageLook.indent).rounded())
+        let wanted = (depth ?? 0) + Int(((point.x - start.x) / text.page.look.sizes.indent).rounded())
         let depth = depth.map { _ in min(max(wanted, near.depths.lowerBound), near.depths.upperBound) }
         text.landing?.place = (near.row, depth)
     }
@@ -196,9 +197,9 @@ extension EditorTextView {
                 let tc = textContainer
             {
                 let glyphs = lm.glyphRange(forCharacterRange: row.text, actualCharacterRange: nil)
-                widest = left + max(PageLook.indent(row), lm.boundingRect(forGlyphRange: glyphs, in: tc).maxX)
+                widest = left + max(page.look.indent(row), lm.boundingRect(forGlyphRange: glyphs, in: tc).maxX)
             } else if let drawn = editor?.object(
-                at: NSPoint(x: left + PageLook.indent(row) + 1, y: extent(row).top + 1))
+                at: NSPoint(x: left + page.look.indent(row) + 1, y: extent(row).top + 1))
             {
                 widest = drawn.frame.maxX
             }
@@ -253,7 +254,9 @@ extension EditorTextView {
         }
         guard let place = landing.place else { return }
         // From under an item's mark, as far as the text goes.
-        let left = textContainerOrigin.x + (place.depth.map { CGFloat($0) * PageLook.indent - 22 } ?? 0)
+        let left =
+            textContainerOrigin.x
+            + (place.depth.map { CGFloat($0) * page.look.sizes.indent - page.look.sizes.box } ?? 0)
         let right = textContainerOrigin.x + page.column
         NSColor.themeAccent.setFill()
         let line = NSRect(x: left, y: (landingY(place.row) - 1).rounded(), width: right - left, height: 2)

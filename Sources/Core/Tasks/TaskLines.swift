@@ -174,29 +174,11 @@ public enum TaskLines {
     /// the person wrote them. nil when the line is missing or empty.
     public static func goal(_ text: String) -> String? {
         for raw in text.components(separatedBy: "\n") {
-            guard let m = raw.firstMatch(of: TaskLines.goalLine.regex),
-                goalLabels.contains(String(m.output.1))
-            else { continue }
+            guard isGoal(raw), let m = raw.firstMatch(of: TaskLines.goalLine.regex) else { continue }
             return m.output.2.isEmpty ? nil : String(m.output.2)
         }
         return nil
     }
-    /// The words under a page's title, before its first heading or task line: the notes a task's or a group's page
-    /// starts with, without its **Done when:** line, its group mark or Kelp's hidden comments. nil when there are none.
-    public static func notes(_ text: String) -> String? {
-        var lines: [Substring] = []
-        for raw in text.split(separator: "\n", omittingEmptySubsequences: false).drop(while: { !$0.hasPrefix("# ") })
-            .dropFirst()
-        {
-            if raw.firstMatch(of: TaskLines.sectionStart.regex) != nil || line(String(raw)) != nil { break }
-            let goal = raw.firstMatch(of: TaskLines.goalLine.regex).map { goalLabels.contains(String($0.output.1)) }
-            if goal == true || raw.trimmingCharacters(in: .whitespaces).hasPrefix("<!--") { continue }
-            lines.append(raw)
-        }
-        let words = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-        return words.isEmpty ? nil : words
-    }
-
     /// "Done when" in each language Kelp speaks, as a grown page's line names it.
     public static let goalLabels: Set<String> = [
         "Done when", "Готово, когда", "Fertig, wenn", "Listo cuando", "完了条件", "完成标准"
@@ -309,7 +291,7 @@ public enum TaskLines {
 
     /// The lines that belong to the task at `at`: the steps, bullets and notes set in deeper right under it. Blank
     /// lines among them belong too, those after the last don't.
-    private static func belonging(to at: Int, in lines: [String]) -> Range<Int> {
+    static func belonging(to at: Int, in lines: [String]) -> Range<Int> {
         let own = indent(lines[at])
         var end = at + 1
         for i in end..<lines.count where !lines[i].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -346,8 +328,9 @@ public enum TaskLines {
     }
 
     /// `text` with `task` added as the last line under the heading `section` (a `##` heading), or under the first
-    /// `##` heading when `section` is nil, and the lines `steps` that belong to it (`take`) after it. A heading that
-    /// isn't there is added at the end. Returns the new text and the line the task went to (1-based).
+    /// `##` heading when `section` is nil (a group's tasks have their own), and the lines `steps` that belong to it
+    /// (`take`) after it. A heading that isn't there is added at the end. Returns the new text and the line the task
+    /// went to (1-based).
     public static func add(
         _ task: TaskLine, steps: [String] = [], under section: String?, to text: String, newSection: String
     ) -> (text: String, line: Int) {
@@ -355,7 +338,7 @@ public enum TaskLines {
         let isHeading = { (s: String) in s.firstMatch(of: TaskLines.sectionStart.regex) != nil }
         let name = { (s: String) in s.firstMatch(of: TaskLines.sectionName.regex).map { String($0.output.1) } }
         var start = section.flatMap { wanted in lines.firstIndex { isHeading($0) && name($0) == wanted } }
-        if section == nil { start = lines.firstIndex(where: isHeading) }
+        if section == nil { start = isGroup(text) ? tasksHeading(lines) : lines.firstIndex(where: isHeading) }
         guard let start else {
             while lines.last?.trimmingCharacters(in: .whitespaces).isEmpty == true { lines.removeLast() }
             lines += ["", "## " + (section ?? newSection), written(task)] + steps + [""]

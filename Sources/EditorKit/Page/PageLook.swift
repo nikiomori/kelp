@@ -1,25 +1,52 @@
 import AppKit
+import DesignKit
 import Markdown
 
-/// How a page's rows look: the reading page's sizes and colours (`MarkdownHTML.readingCSS`), so a document reads the
-/// same where it's written and where it's only read.
+/// The sizes a page is set in.
+struct PageSizes: Equatable {
+    var text: CGFloat, line: CGFloat
+    var code: CGFloat, codeLine: CGFloat, codeGround: CGFloat   // the last: how high the ground of code in a line is
+    /// The six levels of headings, and the room over one and under it.
+    var headings: [CGFloat], weight: NSFont.Weight, over: CGFloat, under: CGFloat
+    var gap: CGFloat, rule: CGFloat   // between two paragraphs, and around a rule
+    /// One list in, and how far before an item's words its box and its bullet start.
+    var indent: CGFloat, box: CGFloat, bullet: CGFloat
+    var cell: CGFloat   // over and under a table's words
+
+    /// A file's page: as the reading page is (`MarkdownHTML.readingCSS`), so a document reads the same where it's
+    /// written and where it's only read.
+    static let reading = PageSizes(
+        text: 16, line: 28, code: 13.6, codeLine: 20, codeGround: 22, headings: [24, 19.2, 16.8, 16, 14, 13.6],
+        weight: .bold, over: 28, under: 7, gap: 14, rule: 24, indent: 32, box: 22, bullet: 17, cell: 9)
+    /// A field on a page of the app's: its text is the app's (`TextSize`).
+    @MainActor static var field: PageSizes {
+        let scale = TextSize.scale, text = TextSize.body * scale, heading = TextSize.heading * scale
+        return PageSizes(
+            text: text, line: (20 * scale).rounded(), code: 11 * scale, codeLine: (16 * scale).rounded(),
+            codeGround: (18 * scale).rounded(), headings: [17 * scale, heading, heading, text, text, text],
+            weight: .semibold, over: 10, under: 10, gap: 10, rule: 12, indent: 20, box: 20, bullet: 13, cell: 7)
+    }
+}
+
+/// How a page's rows look: their sizes and colours.
 struct PageLook: Equatable {
     static let column: CGFloat = 720   // the widest the text runs
-    static let size: CGFloat = 16, line: CGFloat = 28
-    static let codeSize: CGFloat = 13.6, codeLine: CGFloat = 20
-    static let indent: CGFloat = 32   // one list in
     static let quote: CGFloat = 20   // one quote in: its bar and the room after it
     static let quoteBar: CGFloat = 4
     static let codePadding: CGFloat = 16
-    static let gap: CGFloat = 14   // between two paragraphs
     static let ruleHeight: CGFloat = 1
 
+    let sizes: PageSizes
     var background = NSColor.textBackgroundColor, text = NSColor.textColor
     var muted = NSColor.secondaryLabelColor, border = NSColor.separatorColor, subtle = NSColor.clear
     var code = NSColor.clear, dot = NSColor.clear, link = NSColor.linkColor   // linkColor follows the appearance itself
 
-    init() {}
-    init(background: NSColor, text: NSColor) {
+    init(sizes: PageSizes = .reading) {
+        self.sizes = sizes
+        space = (" " as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: sizes.text)]).width
+    }
+    init(background: NSColor, text: NSColor, sizes: PageSizes = .reading) {
+        self.init(sizes: sizes)
         let dark = (background.usingColorSpace(.deviceRGB)?.brightnessComponent ?? 1) < 0.5
         self.background = background
         self.text = text
@@ -32,44 +59,43 @@ struct PageLook: Equatable {
     }
 
     /// A space of the text.
-    let space = (" " as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: PageLook.size)]).width
+    let space: CGFloat
 
     // MARK: Rows
 
-    static func font(_ kind: PageMap.Kind) -> NSFont {
+    func font(_ kind: PageMap.Kind) -> NSFont {
         switch kind {
-        case .heading(let level):
-            .systemFont(ofSize: size * ([1: 1.5, 2: 1.2, 3: 1.05, 4: 1, 5: 0.875][level] ?? 0.85), weight: .bold)
-        case .code, .object, .source: .monospacedSystemFont(ofSize: codeSize, weight: .regular)
-        case .text, .rule: .systemFont(ofSize: size)
+        case .heading(let level): .systemFont(ofSize: sizes.headings[min(level, 6) - 1], weight: sizes.weight)
+        case .code, .object, .source: .monospacedSystemFont(ofSize: sizes.code, weight: .regular)
+        case .text, .rule: .systemFont(ofSize: sizes.text)
         }
     }
 
     /// The words of a table: its numbers stand one under another.
-    static func cell(isHead: Bool) -> NSFont {
-        .monospacedDigitSystemFont(ofSize: size, weight: isHead ? .semibold : .regular)
+    func cell(isHead: Bool) -> NSFont {
+        .monospacedDigitSystemFont(ofSize: sizes.text, weight: isHead ? .semibold : .regular)
     }
 
     /// How high the caret is among words of a font.
     static func caret(_ font: NSFont) -> CGFloat { (font.ascender - font.descender).rounded(.up) }
 
     /// How far a row's words are from the column's left side.
-    static func indent(_ row: PageMap.Row) -> CGFloat {
-        CGFloat(row.depth) * indent + CGFloat(row.quote) * quote + (row.isBoxed ? codePadding : 0)
+    func indent(_ row: PageMap.Row) -> CGFloat {
+        CGFloat(row.depth) * sizes.indent + CGFloat(row.quote) * Self.quote + (row.isBoxed ? Self.codePadding : 0)
     }
 
     /// The room between a row and the one above it, as the reading page's margins collapse.
-    static func space(_ above: PageMap.Row?, _ row: PageMap.Row) -> CGFloat {
+    func space(_ above: PageMap.Row?, _ row: PageMap.Row) -> CGFloat {
         guard let above, !row.continues else { return 0 }
         switch (above.kind, row.kind) {
         case (.code(_, last: false), .code(first: false, _)), (.source, .source): return 0
-        case (_, .heading): return line
-        case (.rule, _), (_, .rule): return 24
-        case (.heading(1), _): return gap
-        case (.heading, _): return gap / 2
+        case (_, .heading): return sizes.over
+        case (.rule, _), (_, .rule): return sizes.rule
+        case (.heading(1), _): return sizes.gap
+        case (.heading, _): return sizes.under
         case (.text, .text) where above.depth > 0 && row.depth > 0:
             return row.isApart ? 8 : 4
-        default: return gap
+        default: return sizes.gap
         }
     }
 
@@ -81,10 +107,10 @@ struct PageLook: Equatable {
 
     /// The look of a row's characters. `isOpen`: a drawn row whose Markdown shows.
     func attributes(_ row: PageMap.Row, isOpen: Bool = false) -> [NSAttributedString.Key: Any] {
-        let font = Self.font(row.kind), style = NSMutableParagraphStyle()
+        let font = font(row.kind), style = NSMutableParagraphStyle()
         let isMono = row.isBoxed || isOpen || row.kind == .source
-        let height = row.kind == .rule ? Self.ruleHeight : isMono ? Self.codeLine : Self.line
-        let indent = Self.indent(row) + (isOpen ? Self.codePadding : 0)
+        let height = row.kind == .rule ? Self.ruleHeight : isMono ? sizes.codeLine : sizes.line
+        let indent = indent(row) + (isOpen ? Self.codePadding : 0)
         style.minimumLineHeight = height
         style.maximumLineHeight = height
         style.firstLineHeadIndent = indent

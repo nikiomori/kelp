@@ -6,13 +6,15 @@ import KelpKit
 /// A task's or a group's page in a tab of its own ("task:"), as ⤢ opens it from beside the table: the same page
 /// (`TaskPeek`), following the projects' tasks while it shows.
 @MainActor
-final class TaskPageTab: KelpKit.TabContent {
-    let uri: String
+final class TaskPageTab: PeekTab {
+    /// The address names the task by its id once its line has one.
+    var uri: String { peek.target.map(Self.uri) ?? given }
+    private let given: String
     let view: NSView
-    private let peek: TaskPeek
+    let peek: TaskPeek
 
     init(uri: String, app: AppModel) {
-        self.uri = uri
+        given = uri
         let model = TasksModel(app: app)
         peek = TaskPeek(model: model, expands: false)
         view = peek
@@ -34,6 +36,7 @@ final class TaskPageTab: KelpKit.TabContent {
     }
     func focus() { view.window?.makeFirstResponder(peek) }
     func close() async -> Bool {
+        guard await closeWords() else { return false }
         peek.model.stop()
         return true
     }
@@ -57,4 +60,19 @@ final class TaskPageTab: KelpKit.TabContent {
         default: return nil
         }
     }
+}
+
+/// A tab with a task's page in it, whose words save themselves a moment after the last key. ⌘S saves them at once, and
+/// quitting before they're in their file asks, as for any file.
+@MainActor
+protocol PeekTab: SavableTab {
+    var peek: TaskPeek { get }
+}
+
+extension PeekTab {
+    var isEdited: Bool { peek.words.field?.isEdited ?? false }
+    var reopenURI: String? { uri }
+    @discardableResult func save() async -> Bool { await peek.words.field?.save() ?? true }
+    func discard() { peek.words.field?.discard() }
+    func closeWords() async -> Bool { await peek.words.field?.close() ?? true }
 }

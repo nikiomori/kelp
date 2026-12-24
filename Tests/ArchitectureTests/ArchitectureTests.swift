@@ -124,7 +124,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +6: a subagent at work, on its agent's card and in the chat (`SubagentWork`), and a step in words.
     // +1: whether a plan limit stopped a chat and nobody has said how it goes on (`Session.stoppedAtLimit`).
     // +3: what a chat says of its followed pull request, on its row and card, and since when (`Session.since`).
-    #expect(declared == 607, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +8: the words of a page as a field on another built-in's page (`PageField`), which Files makes and Tasks shows.
+    #expect(declared == 615, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -651,7 +652,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             1, "the passwords exported to a file the user picked in a save panel: the daemon never sees one"
         ),
         "Builtins/Files/Preview.swift": (1, "an image's bytes, shown"),
-        "Builtins/Files/MarkdownTab+Page.swift": (
+        "Builtins/Files/PageTools+Page.swift": (
             1, "a pasted picture saved in the temporary folder, for the daemon to copy beside the file"
         ),
         "Builtins/Git/DiffViewController+Pictures.swift": (1, "a changed image's bytes, from the path kelpd gave"),

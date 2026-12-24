@@ -6,7 +6,7 @@ import Markdown
 /// It's used on the main thread only, as the layout manager is.
 final class PageGrid {
     /// The room beside a cell's words, and over and under them: a row is as high as in the table drawn whole.
-    static let side: CGFloat = 13, over: CGFloat = 9, line: CGFloat = 1
+    static let side: CGFloat = 13, line: CGFloat = 1
     /// The room kept under the table for the strip that adds a row.
     static let under: CGFloat = 12
     /// The narrowest a column gets for its own words, and one with no words yet.
@@ -24,12 +24,16 @@ final class PageGrid {
     /// How wide the gap after each cell's words came to: what its line has left.
     private var filled: [Int: CGFloat] = [:]
 
-    init(_ table: PageTable, left: CGFloat, widths: [CGFloat]) {
+    /// How high a line of words is, and the room over and under them.
+    let high: CGFloat, over: CGFloat
+
+    init(_ table: PageTable, left: CGFloat, widths: [CGFloat], sizes: PageSizes) {
         self.table = table
+        (high, over) = (sizes.line, sizes.cell)
         edges = widths.reduce(into: [left]) { $0.append($0[$0.count - 1] + $1) }
         cells = table.places.compactMap { place in table[place].map { ($0.words, place) } }
         ends = Set(table.ends)
-        heights = Array(repeating: PageLook.line + 2 * Self.over + Self.line, count: table.rows.count)
+        heights = Array(repeating: high + 2 * over + Self.line, count: table.rows.count)
     }
 
     /// The columns' widths. `steps`: what they'd take with every cell on one line, with the long ones wrapped, and with
@@ -103,17 +107,17 @@ final class PageGrid {
         }
         let isFirst = characters.location <= cell.words.location, isLast = NSMaxRange(characters) > end
         if isFirst {
-            if place.column == 0 { row = (rect.minY + (place.row == 0 ? space : 0), PageLook.line) }
-            used.origin.y += row.top + Self.over - rect.minY
-            rect.origin.y = row.top + Self.over
+            if place.column == 0 { row = (rect.minY + (place.row == 0 ? space : 0), high) }
+            used.origin.y += row.top + over - rect.minY
+            rect.origin.y = row.top + over
         }
-        row.height = max(row.height, rect.minY + PageLook.line - row.top - Self.over)
+        row.height = max(row.height, rect.minY + high - row.top - over)
         let shift = shift(place.column, words: used.width - (isLast ? filled[end] ?? 0 : 0), line: rect.width)
         rect.origin.x += shift
         used.origin.x += shift
-        rect.size.height = PageLook.line
+        rect.size.height = high
         if place.column == table.rows[place.row].count - 1, isLast || end == NSMaxRange(characters) {
-            heights[place.row] = row.height + 2 * Self.over + Self.line
+            heights[place.row] = row.height + 2 * over + Self.line
             let isWhole = place.row == table.rows.count - 1
             rect.size.height = row.top + heights[place.row] + (isWhole ? Self.under : 0) - rect.minY
         }
@@ -170,7 +174,7 @@ extension EditorLayoutManager {
         let line = lineFragmentRect(
             forGlyphAt: glyphIndexForCharacter(at: first.words.location), effectiveRange: nil,
             withoutAdditionalLayout: isAsked)
-        return line.isEmpty ? nil : line.minY - PageGrid.over
+        return line.isEmpty ? nil : line.minY - grid.over
     }
 
     /// The glyph under a point of the table, and how much of it is before the point; nil outside of the table.
@@ -183,7 +187,7 @@ extension EditorLayoutManager {
         let first = glyphIndexForCharacter(at: cell.words.location)
         let last = glyphIndexForCharacter(at: NSMaxRange(cell.words))
         var line = NSRange(), rect = lineFragmentRect(forGlyphAt: first, effectiveRange: &line)
-        while NSMaxRange(line) <= last, point.y >= rect.minY + PageLook.line {
+        while NSMaxRange(line) <= last, point.y >= rect.minY + grid.high {
             rect = lineFragmentRect(forGlyphAt: NSMaxRange(line), effectiveRange: &line)
         }
         var found = (glyph: max(first, line.location), part: CGFloat(0))
@@ -249,10 +253,10 @@ extension EditorLayoutManager {
                     NSRect(x: frame.minX + line, y: frame.minY, width: frame.width - line, height: frame.height - line)
                 ]
             }
-            return lines(of: NSIntersectionRange(range, words))
+            return lines(of: NSIntersectionRange(range, words), high: grid.high)
         }
     }
-    private func lines(of words: NSRange) -> [NSRect] {
+    private func lines(of words: NSRange, high: CGFloat) -> [NSRect] {
         let glyphs = glyphRange(forCharacterRange: words, actualCharacterRange: nil)
         var lines: [NSRect] = [], at = glyphs.location
         while at < NSMaxRange(glyphs) {
@@ -260,7 +264,7 @@ extension EditorLayoutManager {
             let whole = lineFragmentRect(forGlyphAt: at, effectiveRange: &line)
             let part = NSRange(location: at, length: min(NSMaxRange(line), NSMaxRange(glyphs)) - at)
             let rect = boundingRect(forGlyphRange: part, in: textContainers[0])
-            lines.append(NSRect(x: rect.minX, y: whole.minY, width: rect.width, height: PageLook.line))
+            lines.append(NSRect(x: rect.minX, y: whole.minY, width: rect.width, height: high))
             at = NSMaxRange(part)
         }
         return lines

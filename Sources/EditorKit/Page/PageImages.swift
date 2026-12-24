@@ -26,6 +26,12 @@ extension EditorTextView {
         }
     }
 
+    /// The files on a pasteboard, for an app that keeps those that aren't pictures (`CodeEditor.takeFiles`).
+    func files(on board: NSPasteboard) -> [URL] {
+        guard editor?.takeFiles != nil else { return [] }
+        return board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+    }
+
     /// The pictures on a pasteboard: files, or a picture with no words beside it. A browser puts its address there too.
     func pictures(on board: NSPasteboard) -> [PageImage] {
         guard isEditable, editor?.savePicture != nil else { return [] }
@@ -50,20 +56,24 @@ extension EditorTextView {
     }
 
     public override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        takesDrop(sender) ? .copy : super.draggingEntered(sender)
+        takesDrop(sender) || takesFiles(sender) ? .copy : super.draggingEntered(sender)
     }
     public override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        takesDrop(sender) ? .copy : super.draggingUpdated(sender)
+        takesDrop(sender) || takesFiles(sender) ? .copy : super.draggingUpdated(sender)
     }
     public override func draggingExited(_ sender: (any NSDraggingInfo)?) {
         landing = nil
         super.draggingExited(sender)
     }
     public override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        takesDrop(sender) || super.prepareForDragOperation(sender)
+        takesDrop(sender) || takesFiles(sender) || super.prepareForDragOperation(sender)
     }
     public override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        guard takesDrop(sender) else { return super.performDragOperation(sender) }
+        guard takesDrop(sender) else {
+            guard takesFiles(sender) else { return super.performDragOperation(sender) }
+            editor?.takeFiles?(files(on: sender.draggingPasteboard))
+            return true
+        }
         let place = landing?.place?.row
         landing = nil
         addPictures(pictures(on: sender.draggingPasteboard), before: place)
@@ -72,6 +82,11 @@ extension EditorTextView {
     }
     public override func concludeDragOperation(_ sender: (any NSDraggingInfo)?) {
         if !page.isOn { super.concludeDragOperation(sender) }
+    }
+
+    /// Whether a drag carries other files the app keeps with the page.
+    private func takesFiles(_ sender: any NSDraggingInfo) -> Bool {
+        page.isOn && !files(on: sender.draggingPasteboard).isEmpty
     }
 
     /// Whether a drag carries pictures for the page; then a line shows where they'd land.

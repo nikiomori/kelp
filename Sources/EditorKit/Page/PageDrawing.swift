@@ -9,7 +9,8 @@ extension EditorTextView {
 
     /// Under the words.
     func drawPage(in rect: NSRect) {
-        drawDots(in: rect)
+        if !page.isField { drawDots(in: rect) }
+        drawPlaceholder()
         let rows = shownRows(in: rect)
         drawGrid()
         drawCode(rows)
@@ -41,7 +42,7 @@ extension EditorTextView {
     }
 
     private func shownRows(in rect: NSRect) -> [PageMap.Row] {
-        Array(page.map.rows[page.rows(in: characters(in: rect.insetBy(dx: 0, dy: -PageLook.line)))])
+        Array(page.map.rows[page.rows(in: characters(in: rect.insetBy(dx: 0, dy: -page.look.sizes.line)))])
     }
 
     /// The line the character at `location` is on, without the room over and under its paragraph.
@@ -59,8 +60,8 @@ extension EditorTextView {
                 at: min(max(location, cell.words.location), NSMaxRange(cell.words)))
         {
             return NSRect(
-                x: origin.x + caret.minX, y: origin.y + caret.midY - PageLook.line / 2, width: caret.width,
-                height: PageLook.line)
+                x: origin.x + caret.minX, y: origin.y + caret.midY - page.look.sizes.line / 2, width: caret.width,
+                height: page.look.sizes.line)
         }
         let glyph = lm.glyphIndexForCharacter(at: min(location, length - 1))
         var glyphs = NSRange()
@@ -81,7 +82,7 @@ extension EditorTextView {
     }
 
     /// The left side of a row's words.
-    private func left(_ row: PageMap.Row) -> CGFloat { textContainerOrigin.x + PageLook.indent(row) }
+    private func left(_ row: PageMap.Row) -> CGFloat { textContainerOrigin.x + page.look.indent(row) }
     private var right: CGFloat { textContainerOrigin.x + page.column }
 
     // MARK: Lists
@@ -89,17 +90,21 @@ extension EditorTextView {
     func boxFrame(_ row: PageMap.Row) -> NSRect {
         let line = lineRect(at: row.text.location)
         return NSRect(
-            x: left(row) - 22, y: (line.midY - Self.box / 2).rounded(), width: Self.box, height: Self.box)
+            x: left(row) - page.look.sizes.box, y: (line.midY - Self.box / 2).rounded(), width: Self.box,
+            height: Self.box)
     }
 
     private func drawMarker(_ row: PageMap.Row) {
         guard let marker = row.marker else { return }
         let line = lineRect(at: row.text.location), color = row.quote > 0 ? page.look.muted : page.look.text
         switch marker {
-        case .box(let isDone, _): drawBox(boxFrame(row), isDone, isPointed: page.pointedBox == row.text.location)
+        case .box(let isDone, _):
+            let ink = page.look.text.withAlphaComponent(step(row) == .proposed ? Metrics.unavailable : 1)
+            drawBox(boxFrame(row), isDone, isPointed: page.pointedBox == row.text.location, ink: ink)
         case .bullet:
             let frame = NSRect(
-                x: left(row) - 17, y: line.midY - Self.bullet / 2 + 0.5, width: Self.bullet, height: Self.bullet)
+                x: left(row) - page.look.sizes.bullet, y: line.midY - Self.bullet / 2 + 0.5, width: Self.bullet,
+                height: Self.bullet)
             color.set()
             switch row.depth {
             case ...1: NSBezierPath(ovalIn: frame).fill()
@@ -107,18 +112,18 @@ extension EditorTextView {
             default: frame.fill()
             }
         case .number(let number):
-            let font = NSFont.monospacedDigitSystemFont(ofSize: PageLook.size, weight: .regular)
+            let font = NSFont.monospacedDigitSystemFont(ofSize: page.look.sizes.text, weight: .regular)
             let words = NSAttributedString(string: "\(number).", attributes: [.font: font, .foregroundColor: color])
             let size = words.size()
             words.draw(at: NSPoint(x: left(row) - page.look.space - 2 - size.width, y: line.midY - size.height / 2))
         }
     }
 
-    private func drawBox(_ frame: NSRect, _ isDone: Bool, isPointed: Bool) {
+    private func drawBox(_ frame: NSRect, _ isDone: Bool, isPointed: Bool, ink: NSColor) {
         let path = NSBezierPath(
             roundedRect: isDone ? frame : frame.insetBy(dx: 0.65, dy: 0.65), xRadius: 3.5, yRadius: 3.5)
         guard isDone else {
-            page.look.text.withAlphaComponent(isPointed ? Self.pointedBorder : Self.border).setStroke()
+            ink.withAlphaComponent(ink.alphaComponent * (isPointed ? Self.pointedBorder : Self.border)).setStroke()
             path.lineWidth = 1.3
             return path.stroke()
         }
@@ -161,7 +166,9 @@ extension EditorTextView {
                 if let above, above.quote > level, row.isOneQuote(with: above, in: text) {
                     from = extent(above).bottom
                 }
-                let x = textContainerOrigin.x + CGFloat(row.depth) * PageLook.indent + CGFloat(level) * PageLook.quote
+                let x =
+                    textContainerOrigin.x + CGFloat(row.depth) * page.look.sizes.indent + CGFloat(level)
+                    * PageLook.quote
                 NSRect(x: x, y: from, width: PageLook.quoteBar, height: bottom - from).fill()
             }
         }
@@ -201,7 +208,7 @@ extension EditorTextView {
             lm.enumerateEnclosingRects(
                 forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: tc
             ) { line, _ in
-                let height: CGFloat = 22
+                let height = self.page.look.sizes.codeGround
                 let ground = NSRect(
                     x: line.minX + origin.x, y: line.midY - height / 2 + origin.y, width: line.width, height: height)
                 NSBezierPath(roundedRect: ground, xRadius: Metrics.radiusSM, yRadius: Metrics.radiusSM).fill()

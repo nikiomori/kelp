@@ -57,4 +57,12 @@ extension FileTab {
             buttons: [close, files])
         return container
     }
+
+    /// Returns the view the tab shows instead of the file when it couldn't be opened.
+    static func message(_ text: String, buttons: [NSButton] = []) -> NSView {
+        let container = NSView(), empty = EmptyStateView()
+        empty.place(in: container)
+        empty.showError(text, text: nil, buttons: buttons)
+        return container
+    }
 }

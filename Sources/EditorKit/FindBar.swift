@@ -282,6 +282,8 @@ extension CodeEditor {
     }
 
     func openFind(with text: String?) {
+        // Limit: a field has no find bar: its words are a part of a page.
+        guard !isField else { return NSSound.beep() }
         let bar =
             findBar
             ?? {

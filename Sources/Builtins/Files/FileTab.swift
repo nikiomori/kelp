@@ -15,14 +15,16 @@ final class FileTab: SavableTab {
     let path: String, url: URL
     let app: AppModel
     let view: NSView
-    private(set) var editor: CodeEditor?
+    var editor: CodeEditor?
+    /// Set in a field on another built-in's page (`FileField`): the parts of the file around the words the editor has.
+    var part: TaskText?
     /// The bar shown over the text while the file holds merge conflicts.
     var conflicts: ConflictBar?
     private(set) var markdown: MarkdownTab?
     /// A CSV file's table (`CSVGrid`), shown instead of its text.
     var csv: CSVGrid?
     /// A page an agent made is named by its title, not "doc.md", and its icon shows what kind of page it is.
-    private var pageTitle: String?
+    var pageTitle: String?
     private var pageKind: Artifacts.Kind?
     private var notebook: NotebookTab?
     var changeBars: ChangeBars?
@@ -36,7 +38,7 @@ final class FileTab: SavableTab {
     /// The number of edits so far, so a save can tell whether the buffer still holds the text it wrote.
     var edits = 0
     var comparing: Task<Void, Never>?
-    var autosave: Bool { app.settings[SettingKeys.autoSave] }
+    var autosave: Bool { isField || app.settings[SettingKeys.autoSave] }
     let autosaving = Debounce()
     var lspTask: Task<Void, Never>?
     /// Text typed but not yet sent to the language server (changes are sent a moment after the last key).
@@ -45,7 +47,7 @@ final class FileTab: SavableTab {
     /// server has it. A new daemon knows nothing of the file, so the file is given to the server again.
     var lspOpenedOn: Int?
     /// The file's version as the daemon pushes it while the tab is open (a `.file` watch, `Watched`).
-    private let version: Watched
+    let version: Watched
     /// The folder of the file's project, or the file's own folder when no project holds it. It is updated as the
     /// workspaces change.
     var root: String
@@ -57,6 +59,10 @@ final class FileTab: SavableTab {
     /// A preview of a file here, built again when the file is written over.
     private var following: FollowedPreview?
     private var pendingLine: Int?
+    /// True in a field, which saves by itself.
+    let isField: Bool
+    /// Why a field's file couldn't be read.
+    var failure: String?
     /// Set when the file shows inside another page, to read only (`FileView`): it has no bar of folders, no banner
     /// about it and no language server, and the keys stay with the page.
     let inPage: Bool
@@ -97,9 +103,11 @@ final class FileTab: SavableTab {
     }
     var toolTip: String? { gone ? goneNote(path) : path }
 
-    init(uri: String, app: AppModel, inPage: Bool = false) {
+    /// `field`: the editor to show the file's words in, and the view it's in (`FileField`).
+    init(uri: String, app: AppModel, inPage: Bool = false, field: (editor: CodeEditor, view: NSView)? = nil) {
         self.app = app
-        self.inPage = inPage
+        self.inPage = inPage || field != nil
+        isField = field != nil
         version = Watched(.file, in: app)
         let (filePath, line) = TabURI.filePath(uri)
         path = filePath
@@ -109,6 +117,11 @@ final class FileTab: SavableTab {
             FileHome.project(of: filePath, in: app.worktrees)?.worktree.path ?? url.deletingLastPathComponent().path
         let host = RemoteHost.containing(filePath)?.remote.host
         remote = host != nil
+        if let field {
+            view = field.view
+            loading = Task { [weak self] in await self?.read(into: field.editor) }
+            return
+        }
         if !remote, Preview.canPreview(url) {
             let followed = FollowedPreview(url: url, app: app)
             following = followed
@@ -273,14 +286,7 @@ final class FileTab: SavableTab {
         } changed: { [weak self] _ in
             self?.followProject()
         }
-        // Follow the file's version on disk, here or on its host (where the daemon checks the file's digest at times).
-        let filePath = path
-        version.key = filePath
-        track(owner: self) { [app] in
-            app.latest(FileEvent.self, filePath)
-        } changed: { [weak self] _ in
-            self?.diskChanged()
-        }
+        followDisk()
         guard !remote, !inPage else { return }   // a remote file gets no language server here
         bar.onTrust = { [weak self] in self?.trustProject() }
         track(owner: self) { [weak self] in
@@ -310,10 +316,10 @@ final class FileTab: SavableTab {
         // written here. The write is sent now, because nothing may hold the tab once it is gone (a save on its way
         // would hold it, so none is running). Either way the backup keeps the text (see the deinit in `UnsavedBackup`)
         // until a workspace that holds the file takes it back.
-        if autosave, !discarded, let editor, MergeConflict.unsettled(in: editor.text) == 0,
-            FileSync.save(buffer: editor.text, saved: lastSaved, disk: disk) == .write
+        if autosave, !discarded, let text, MergeConflict.unsettled(in: text) == 0,
+            FileSync.save(buffer: text, saved: lastSaved, disk: disk) == .write
         {
-            let write = FilesWrite(path: path, text: editor.text, base: known?.stamp)
+            let write = FilesWrite(path: path, text: text, base: known?.stamp)
             Task { [app] in await app.call(write) }
         }
         if lspOpenedOn != nil { LSPManager.of(app).close(root: root, path: path) }
@@ -376,14 +382,6 @@ final class FileTab: SavableTab {
         WorkspaceActions.addLocate(
             to: menu, path: path,
             copies: [(String(localized: "Web Link"), { @MainActor in copyWebLink(app, path) })])
-    }
-
-    /// Returns the view the tab shows instead of the file when it couldn't be opened.
-    private static func message(_ text: String, buttons: [NSButton] = []) -> NSView {
-        let container = NSView(), empty = EmptyStateView()
-        empty.place(in: container)
-        empty.showError(text, text: nil, buttons: buttons)
-        return container
     }
 
     /// The status bar's clicks run the editor's commands, and its wrap button names that command's key as it stands.

@@ -98,15 +98,22 @@ extension PageWriter {
         let above = paragraph(first), below = paragraph(second)
         var runs = runs(above), other = self.runs(below)
         let offset = runs.length
-        if map.rows[first].kind.isHeading { other.join() }
+        if isOneLine(above) { other.join() }
         runs.append(other)
         return merged(above, below, runs, caret: offset)
     }
 
-    /// The paragraphs from `above` to `below` as one with the words `runs`, a heading's closing marks kept.
+    /// A heading is one line, and so is what a comment is about.
+    private func isOneLine(_ rows: ClosedRange<Int>) -> Bool {
+        map.rows[rows.lowerBound].kind.isHeading || tail(rows).length > 0
+    }
+
+    /// The paragraphs from `above` to `below` as one with the words `runs`. What the first one has after its words is
+    /// kept, or else the last one's comment.
     private func merged(_ above: ClosedRange<Int>, _ below: ClosedRange<Int>, _ runs: PageRuns, caret: Int) -> Edit {
         var made = edit(NSUnionRange(words(above), NSUnionRange(words(below), tail(below))), runs, caret: caret)
-        made.text += text.substring(with: tail(above))
+        let closing = text.substring(with: tail(above)), isText = map.rows[below.upperBound].kind == .text
+        made.text += closing.isEmpty && isText ? text.substring(with: tail(below)) : closing
         return made
     }
 
@@ -147,12 +154,16 @@ extension PageWriter {
         let offset = runs.offset(of: from)
         if above == below {
             runs.remove(NSRange(location: offset, length: runs.offset(of: to) - offset))
+            // A comment with no words before it would be a block of its own; after a box it's still the item's.
+            if runs.length == 0, map.rows[first].kind == .text, map.rows[above.lowerBound].marker?.isBox != true {
+                return edit(NSUnionRange(words(above), tail(above)), runs, caret: offset)
+            }
             return edit(words(above), runs, caret: offset)
         }
         var other = self.runs(below)
         runs.remove(NSRange(location: offset, length: runs.length - offset))
         other.remove(NSRange(location: 0, length: other.offset(of: to)))
-        if map.rows[first].kind.isHeading { other.join() }
+        if isOneLine(above) { other.join() }
         runs.append(other)
         return merged(above, below, runs, caret: offset)
     }
@@ -218,6 +229,10 @@ extension PageWriter {
         let close = lineEnd(min(end + 1, text.length))
         return string(end, close).contains(/\n[\s>]*(?:`{3}|~{3}|---)/) ? close : lineEnd(end)
     }
+}
+
+extension PageMap.Marker {
+    var isBox: Bool { if case .box = self { true } else { false } }
 }
 
 extension PageMap.Kind {

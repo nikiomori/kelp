@@ -17,7 +17,8 @@ final class PageDrawer: NSObject, WKNavigationDelegate {
     private static let width: CGFloat = 2400
     private static let world = WKContentWorld.world(name: "kelp")
 
-    private let folder: URL
+    /// The text's folder: a web page made for another can't read this one's pictures.
+    var folder: URL { didSet { if folder != oldValue { web = nil } } }
     private var loading: CheckedContinuation<Void, Never>?
     /// The drawing being made: the next one waits for it, as there is one web page.
     private var running: Task<[PageObject: PagePicture], Never>?
@@ -27,14 +28,16 @@ final class PageDrawer: NSObject, WKNavigationDelegate {
 
     init(folder: URL) { self.folder = folder }
 
-    func draw(_ objects: [PageObject], definitions: String, dark: Bool) async -> [PageObject: PagePicture] {
+    /// Draws `objects` of the page `editor` shows, in the size and the colours its words have.
+    func draw(_ objects: [PageObject], for editor: CodeEditor, dark: Bool) async -> [PageObject: PagePicture] {
+        let definitions = editor.definitions, text = editor.pageText
         let before = running
         before?.cancel()
         idle?.cancel()
         let task = Task { [weak self] () -> [PageObject: PagePicture] in
             _ = await before?.value
             guard !Task.isCancelled, let self else { return [:] }
-            return await make(objects, definitions, dark)
+            return await make(objects, definitions, text, dark)
         }
         running = task
         let made = await task.value
@@ -65,14 +68,17 @@ final class PageDrawer: NSObject, WKNavigationDelegate {
         }
     }
 
-    private func make(_ objects: [PageObject], _ definitions: String, _ dark: Bool) async -> [PageObject: PagePicture] {
-        let colors = CodeEditor.page, folder = folder
-        let page = (background: colors.background.hexString, text: colors.text.hexString)
+    private func make(
+        _ objects: [PageObject], _ definitions: String, _ text: CodeEditor.PageText, _ dark: Bool
+    ) async -> [PageObject: PagePicture] {
+        let folder = folder
+        let page = (background: text.background.hexString, text: text.color.hexString)
         let look: MarkdownHTML.ObjectLook = (dark, page, CodeEditor.pageLink.hexString)
         let sources = objects.map { (source: $0.source, width: Double($0.width)) }
         // Off the main thread: a diagram brings mermaid's 5.5 MB script.
         let (html, scripts) = await Task.detached {
-            MarkdownHTML.objects(sources, definitions: definitions, baseURL: folder, look: look)
+            MarkdownHTML.objects(
+                sources, definitions: definitions, baseURL: folder, look: look, text: (text.size, text.line))
         }.value
         guard !Task.isCancelled else { return [:] }
         let web = await webView()

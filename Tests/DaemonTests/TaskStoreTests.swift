@@ -233,6 +233,26 @@ func anAgentRefusedATaskChangeIsToldWhatToDoInstead(change: String) throws {
     }
 }
 
+/// A page grown with no heading has none, and is listed with the person's words alone.
+@Test func aTasksPageOfWordsIsListed() throws {
+    let p = try project()
+    defer { try? FileManager.default.removeItem(at: p.root) }
+    let made = try TaskAdd(repoId: p.repo.id, text: "Search chats").handle(p.store)
+    let grown = try #require(
+        try TaskChange(path: made.path, task: TaskRef(made.task), grow: "", goalLabel: "Done when").handle(p.store))
+    let link = try #require(grown.page)
+    let page = URL(fileURLWithPath: made.path).deletingLastPathComponent().appendingPathComponent(link)
+        .standardizedFileURL
+    #expect(try String(contentsOf: page, encoding: .utf8) == "# Search chats\n\n**Done when:** \n\n")
+    let shown = { try TaskList(repoId: p.repo.id).handle(p.store).first { $0.slug != TaskStore.listSlug } }
+    #expect(try shown()?.path == page.path)
+    try "# Search chats\n\nFrom the call\n".write(to: page, atomically: true, encoding: .utf8)
+    #expect(try shown()?.notes == "From the call")
+    // A page no task links to is somebody's document, not a task's.
+    _ = try Artifacts.create(.doc, title: "Report", root: p.repo.path, session: nil)
+    #expect(try TaskList(repoId: p.repo.id).handle(p.store).count == 2)
+}
+
 /// A line moves to another heading or page with its id and chats; only the person moves one.
 @Test func aTaskMovesWithItsChats() throws {
     let p = try project()

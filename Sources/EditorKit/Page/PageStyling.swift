@@ -33,6 +33,7 @@ extension EditorTextView {
         let from = min(above, part.location)
         relayOut(NSRange(location: from, length: NSMaxRange(part) - from))
         if page.map.table != nil { fitGrid() } else { fitContainer() }
+        fitField()
     }
 
     private func style(_ index: Int, in storage: NSTextStorage) {
@@ -40,14 +41,18 @@ extension EditorTextView {
         if let table = map.table, page.hasCells(row) { return style(table, row, in: storage) }
         storage.setAttributes(page.look.attributes(row, isOpen: page.isOpen(row)), range: row.range)
         if row.kind.isWords { styleSpans(in: row.text, storage) }
+        if step(row) == .proposed {
+            storage.addAttribute(
+                .foregroundColor, value: page.look.text.withAlphaComponent(Metrics.unavailable), range: row.text)
+        }
     }
 
     private func style(_ table: PageTable, _ row: PageMap.Row, in storage: NSTextStorage) {
         storage.setAttributes(page.look.attributes(PageMap("").rows[0]), range: row.range)
-        storage.addAttribute(.font, value: PageLook.cell(isHead: false), range: row.range)
+        storage.addAttribute(.font, value: page.look.cell(isHead: false), range: row.range)
         if row.quote > 0 { storage.addAttribute(.foregroundColor, value: page.look.muted, range: row.range) }
         for cell in table.rows[0] {
-            storage.addAttribute(.font, value: PageLook.cell(isHead: true), range: cell.inside)
+            storage.addAttribute(.font, value: page.look.cell(isHead: true), range: cell.inside)
         }
         styleSpans(in: table.range, storage)
     }
@@ -76,34 +81,40 @@ extension EditorTextView {
     /// what's typed there.
     private func styleLastLine() {
         guard let row = page.map.rows.last else { return }
-        let above = page.map.rows.dropLast().last
+        let above = page.map.rows.dropLast().last, look = page.look
         let isEmpty = row.text.length == 0 && row.text.location == page.length
         page.lastLine =
             isEmpty
             ? (
-                PageLook.indent(row), PageLook.space(above, row), row.isBoxed ? PageLook.codeLine : PageLook.line,
-                PageLook.caret(PageLook.font(row.kind))
+                look.indent(row), look.space(above, row), row.isBoxed ? look.sizes.codeLine : look.sizes.line,
+                PageLook.caret(look.font(row.kind))
             ) : nil
         if isEmpty { typingAttributes = page.look.attributes(row) }
+        // With no text there's nothing to lay out again, and its one line was made before the page knew its height.
+        if page.length == 0, let textContainer { layoutManager?.textContainerChangedGeometry(textContainer) }
     }
 
     /// The column in the middle of the pane, as wide as the reading page's, and the page as high as the pane at least.
     func fitPage() {
-        guard page.isOn, let clip = enclosingScrollView?.contentView else { return }
+        guard page.isOn else { return }
+        guard !page.isField else { return fitWidth(NSSize(width: PageFieldView.side, height: 0)) }
+        guard let clip = enclosingScrollView?.contentView else { return }
         let isNarrow = bounds.width <= Self.narrowPage
         let side = max(Self.pageSide, ((bounds.width - PageLook.column) / 2).rounded())
-        let inset = NSSize(width: side, height: isNarrow ? 30 : 76)
-        if textContainerInset != inset {
-            textContainerInset = inset
-            needsDisplay = true
-        }
-        let width = bounds.width - 2 * side
-        if width > 0 { page.column = width }
-        fitContainer()
+        fitWidth(NSSize(width: side, height: isNarrow ? 30 : 76))
         if minSize.height != clip.bounds.height {
             minSize = NSSize(width: 0, height: clip.bounds.height)
             sizeToFit()
         }
+    }
+    private func fitWidth(_ inset: NSSize) {
+        if textContainerInset != inset {
+            textContainerInset = inset
+            needsDisplay = true
+        }
+        let width = bounds.width - 2 * inset.width
+        if width > 0 { page.column = width }
+        fitContainer()
     }
     /// The container is as wide as the column. Nothing is drawn past it, so for a wider table that's open it's as wide
     /// as that, and the lines around it stay in the column (`WrappingContainer`).
@@ -117,17 +128,18 @@ extension EditorTextView {
     /// The reading page has a little less room over the text than under it; an inset is the same at both ends.
     public override var textContainerOrigin: NSPoint {
         let origin = super.textContainerOrigin
-        guard page.isOn else { return origin }
+        guard page.isOn, !page.isField else { return origin }
         return NSPoint(x: origin.x, y: textContainerInset.height - (bounds.width <= Self.narrowPage ? 2 : 4))
     }
 
     public override func setFrameSize(_ size: NSSize) {
         let before = frame.width
-        super.setFrameSize(size)
+        super.setFrameSize(page.isField ? NSSize(width: size.width, height: page.fieldHeight) : size)
         guard page.isOn, frame.width != before else { return }
         fitPage()
         if page.map.table != nil { fitGrid() }
         editor?.placePictures()
+        fitField()
     }
 
     /// The rows as the text is after an edit, before the app hears of it.
@@ -151,6 +163,7 @@ extension EditorTextView {
     /// What shows under the pointer goes, until it moves: a block's handle, a table's strips.
     func hidePointed() {
         handle?.hide()
+        editor?.pageUse.run?.hide()
         pointStrips(at: nil)
     }
 
@@ -228,7 +241,11 @@ extension CodeEditor {
 
     /// The page's colours and rows (`refreshAppearance`).
     func dressPage(_ colors: Colors) {
-        let look = PageLook(background: colors.background, text: colors.text), page = textView.page
+        let page = textView.page
+        let look =
+            isField
+            ? PageLook(background: fieldGround, text: colors.text, sizes: .field)
+            : PageLook(background: colors.background, text: colors.text)
         if look != page.look {
             page.look = look
             page.styled = nil
@@ -251,7 +268,9 @@ extension EditorTextView {
     }
 
     func restore(_ place: (location: Int, y: CGFloat)) {
-        guard let scroll = enclosingScrollView, let lm = layoutManager, let tc = textContainer else { return }
+        guard !page.isField, let scroll = enclosingScrollView, let lm = layoutManager, let tc = textContainer else {
+            return
+        }
         lm.ensureLayout(for: tc)
         sizeToFit()
         scroll.tile()
