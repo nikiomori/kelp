@@ -242,6 +242,8 @@ private func printed(_ text: String) -> String { "<local-command-stdout>\(text)<
         ([command("model"), printed("Set model to Opus")], []),
         ([command("effort", "high"), printed("Set effort")], []),
         ([command("resume"), printed("Resume cancelled")], []), ([command("clear")], []),
+        ([command("rename", "Retries"), printed("Renamed")], ["/rename Retries", "Renamed"]),
+        ([command("rename", "Retries (fork)"), printed("Renamed")], []),   // Kelp's own, as it copied the chat
         ([command("clear"), printed("")], []), ([command("color", "red")], []),
         (["<command-message>init</command-message>\n<command-name>/init</command-name>"], ["/init"])
     ] as [([String], [String])])

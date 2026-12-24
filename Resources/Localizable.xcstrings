@@ -26506,6 +26506,40 @@
         }
       }
     },
+    "Starts a new chat from here. This one stays as it is.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Startet von hier einen neuen Chat. Dieser bleibt, wie er ist."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicia un chat nuevo desde aquí. Este se queda como está."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ここから新しいチャットを開始します。このチャットはそのまま残ります。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отсюда начнётся новый чат. Этот останется как есть."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从这里开始新对话，当前对话保持不变。"
+          }
+        }
+      }
+    },
     "Starting…": {
       "localizations": {
         "ru": {
@@ -47357,6 +47391,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "技能"
+          }
+        }
+      }
+    },
+    "Starting a new chat…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuer Chat wird gestartet …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciando un chat nuevo…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しいチャットを開始中…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Начинаю новый чат…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在开始新对话…"
           }
         }
       }
@@ -150469,6 +150537,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld 个 PR"
+          }
+        }
+      }
+    },
+    "A new chat can’t start from this message any more.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Von dieser Nachricht aus kann kein neuer Chat mehr gestartet werden."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya no se puede iniciar un chat nuevo desde este mensaje."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このメッセージからはもう新しいチャットを開始できません。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "От этого сообщения новый чат уже не начать."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已无法从这条消息开始新对话。"
           }
         }
       }

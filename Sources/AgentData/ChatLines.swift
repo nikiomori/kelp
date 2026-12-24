@@ -11,8 +11,9 @@ public enum ChatLines {
         if url.fragment != nil { return OpenCodeChat.read(url, count: count, slim: slim) }
         if url.pathExtension == "db" { return AntigravityChat.read(url, count: count) }
         guard var tail = Data(tail: count, of: url) else { return nil }
-        let whole = tail.count < count
+        var whole = tail.count < count
         if !whole { tail = tail.firstIndex(of: 10).map { tail[($0 + 1)...] } ?? Data() }
+        if whole, UsageFormat.codex.reads(url) { (tail, whole) = CodexCopy.read(url, own: tail, count: count) }
         if slim { tail = ChatTail.withoutPictures(tail) }
         if url.lastPathComponent == CopilotChat.file { return (CopilotChat.messages(tail), whole) }
         if DroidChat.reads(url) {

@@ -30,6 +30,9 @@ struct ChatFoot: View {
         }
         .padding(.horizontal, Metrics.chatInset).padding(.bottom, Metrics.chatInset)
         .task(id: model.session?.status) { await model.readComments() }
+        .onChange(of: model.editing) { before, now in
+            if let draft = now?.draft ?? before?.former { field.put(draft, in: model) }
+        }
         .onAppear { model.app.reviewComments.fields[model.id] = model.session?.worktreeId }
         .onDisappear { model.app.reviewComments.fields[model.id] = nil }
     }
@@ -45,6 +48,7 @@ struct ChatFoot: View {
                     ScrollView { card }
                 }
             }
+            if model.editing != nil { ChatEditNote(model: model) }
             if !model.comments.isEmpty || !model.draft.files.isEmpty {
                 HStack(spacing: Metrics.gapWide) {
                     if !model.comments.isEmpty { ChatComments(model: model) }
@@ -94,7 +98,9 @@ struct ChatFoot: View {
     }
 
     /// What is typed waits for the turn's end, unless ⌘↩ sends it.
-    private var waits: Bool { model.holdsMessages && model.asks == nil && !model.draft.isEmpty }
+    private var waits: Bool {
+        model.holdsMessages && model.asks == nil && !model.draft.isEmpty && model.editing == nil
+    }
     private var when: Text {
         Text(
             "↩ after this turn  ⌘↩ now", comment: "Under a message typed while the agent works: when each key sends it"
@@ -187,6 +193,12 @@ struct ChatField: NSViewRepresentable {
             prompt.value = [text, prompt.value].filter { !$0.isEmpty }.joined(separator: "\n")
             prompt.focus()
         }
+        /// Puts `draft` in the place of what is typed.
+        func put(_ draft: ChatDraft, in model: ChatModel) {
+            prompt?.value = draft.text
+            model.draft = draft
+            prompt?.focus()
+        }
         func send() { if let prompt { prompt.onReturn?(prompt.value) } }
         fileprivate var now = false   // ⌘↩, while it sends
         /// Puts a row of the list in the place of the word it completes, and sends one that needs no more words.
@@ -226,9 +238,9 @@ struct ChatField: NSViewRepresentable {
             guard !draft.isEmpty || !model.comments.isEmpty else {
                 return model.sheet == nil ? model.pick(model.chosen) : model.nextQuestion()
             }
-            if draft.files.isEmpty, model.catches(draft.text) { return }
-            let now = handle.now, words = model.misspelt != nil,
-                here = draft.files.isEmpty && model.answersHere(draft.text)
+            let asksHere = draft.files.isEmpty && model.editing == nil
+            if asksHere, model.catches(draft.text) { return }
+            let now = handle.now, words = model.misspelt != nil, here = asksHere && model.answersHere(draft.text)
             prompt?.value = ""
             model.draft = ChatDraft()
             guard !here else { return }
@@ -252,6 +264,9 @@ struct ChatField: NSViewRepresentable {
             guard let prompt else { return false }
             if picker.isOpen, Self.steer(picker, command, handle) { return true }
             switch command {
+            case #selector(NSResponder.cancelOperation(_:)) where model.editing != nil:
+                model.editing = nil
+                return true
             case #selector(NSResponder.cancelOperation(_:)) where model.working || model.asks != nil:
                 Task { await model.stop() }
                 return true

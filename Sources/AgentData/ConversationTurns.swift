@@ -150,7 +150,8 @@ public enum ConversationTurns {
                 if text.hasPrefix("<command-message>") {
                     add(line, role: .user, at: at)
                 } else if let (name, rest) = ClaudeCommands.parse(line), !ClaudeCommands.choices.contains(name),
-                    name != "clear", !rest.isEmpty || !ClaudeCommands.opensScreen(name)
+                    name != "clear", !rest.isEmpty || !ClaudeCommands.opensScreen(name),
+                    name != "rename" || !rest.hasSuffix(ForkPoints.mark)   // Kelp's own, as it made the copy
                 {
                     command = line
                 }

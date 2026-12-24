@@ -92,9 +92,15 @@ public struct SessionFork: RPCMethod {
     public var id: String, cols: Int?, rows: Int?
     /// The turn the copy ends with, answer included (`SessionForkPoints.Point.id`). nil copies the whole conversation.
     public var after: String?
-    public init(id: String, after: String? = nil) {
+    /// Copies none of the conversation: a new chat with this one's settings, for its first message asked another way.
+    public var fromStart: Bool?
+    /// Sent to the new chat once it is ready.
+    public var prompt: String?
+    public init(id: String, after: String? = nil, fromStart: Bool? = nil, prompt: String? = nil) {
         self.id = id
         self.after = after
+        self.fromStart = fromStart
+        self.prompt = prompt
     }
 }
 

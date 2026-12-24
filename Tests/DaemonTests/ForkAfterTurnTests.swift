@@ -122,3 +122,33 @@ private let copy = "11111111-2222-4333-8444-555555555555"
     #expect(fork.argv.suffix(2) == ["resume", copy])
     for session in [chat, fork] { _ = try await c.call(SessionKill(id: session.id)) }
 }
+
+/// A chat's first message asked another way starts a chat with its settings and none of its conversation, however the
+/// chat's own command names that.
+@Test(arguments: [
+    (["--effort", "high", "--session-id", "x"], ["--effort", "high"]),
+    (["--effort", "high", "--resume", "x", "--fork-session"], ["--effort", "high"]),
+    (["--continue", "--effort", "high"], ["--effort", "high"])
+])
+func aClaudeCommandNamesNoConversationAfresh(argv: [String], fresh: [String]) throws {
+    let claude = try #require(AgentManifest.presets.first { $0.id == "claude" })
+    #expect(claude.afresh(argv) == fresh)
+}
+
+@Test func aForkFromTheStartIsANewChatThatIsAskedThePrompt() async throws {
+    let dir = tmp(), typed = dir.appendingPathComponent("typed")
+    let claude = try standIn("claude", "cat > '\(typed.path)'", in: dir)
+    let (d, c, _) = try daemon(agents: [claude])
+    defer { d.stop() }
+    let chat = try await c.call(SessionCreate(cwd: tmp().path, agent: "claude", title: "Uploads"))
+    let fork = try await c.call(SessionFork(id: chat.id, fromStart: true, prompt: "Look, don't change"))
+    let ids = [chat, fork].map { $0.argv.last }
+    #expect(fork.argv.dropLast() == chat.argv.dropLast() && ids[0] != ids[1], "its own conversation")
+    #expect(fork.title != "Uploads (fork)")
+    #expect(
+        try await waitFor(30) {
+            FileManager.default.contents(atPath: typed.path).map { String(decoding: $0, as: UTF8.self) }?
+                .contains("Look, don't change") == true
+        })
+    for session in [chat, fork] { _ = try await c.call(SessionKill(id: session.id)) }
+}
