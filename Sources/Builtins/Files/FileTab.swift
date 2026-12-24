@@ -216,7 +216,6 @@ final class FileTab: SavableTab {
         known = (file.stamp, text)
         let bar = EditorStatusBar(url: url, language: codeEditor.languageId)
         wire(bar, to: codeEditor)
-        bar.show(cursor: codeEditor.cursor)
         bar.show(readOnly: !editable)
         statusBar = bar
         let crumbs = inPage ? NSView() : Breadcrumbs(app: app, path: inside, root: root, editor: codeEditor)
@@ -264,6 +263,7 @@ final class FileTab: SavableTab {
             bar?.show(cursor: codeEditor?.cursor)
             bar?.show(problem: codeEditor?.problemAtCursor?.message)
         }
+        bar.show(cursor: codeEditor.cursor)   // now, as opening on its page moved the caret past a heading's mark
         codeEditor.onChange = { [weak self] t in self?.edited(t) }
         if let kept = backup.text {   // the unsaved text a crash left behind
             if kept == text {

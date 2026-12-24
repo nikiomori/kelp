@@ -207,7 +207,9 @@ extension CodeEditor {
         scroll.hasHorizontalScroller = !on
         tc.containerSize = NSSize(
             width: on ? tv.bounds.width : CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
-        if on, field == nil { tv.frame.size.width = scroll.contentSize.width }
+        if on, field == nil {   // beside the line numbers, which lie over the clip view's left side
+            tv.frame.size.width = scroll.contentSize.width - scroll.contentView.contentInsets.left
+        }
         fitWrapColumn()
         guard let wrapping = tc as? WrappingContainer else { return }
         let hanging = on && !showsPage ? Self.current.wrappingIndent : .none,

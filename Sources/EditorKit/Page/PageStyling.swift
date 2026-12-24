@@ -219,13 +219,15 @@ extension CodeEditor {
             marked = []
             page.read(tv.string)
         } else {
-            tv.textContainerInset = Self.inset
-            tv.minSize = .zero
             tv.linkCard?.close()
             tv.hidePointed()
             tv.slash.close()
         }
         page.isOn = on
+        if !on {   // after it's off: a new inset can tile the scroll view, which fits a page that's on (`fitPage`)
+            tv.textContainerInset = Self.inset
+            tv.minSize = .zero
+        }
         page.styled = nil
         styled = nil
         colored = nil
