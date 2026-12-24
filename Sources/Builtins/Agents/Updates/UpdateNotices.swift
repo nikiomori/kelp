@@ -107,9 +107,10 @@ final class UpdateNotices {
     }
 
     /// Runs the agent's update command and reads its version again, because a command that ended well may have updated
-    /// another copy (npm's, beside one from an installer).
+    /// another copy (npm's, beside one from an installer). The command runs with the PATH that finds the agent, so not
+    /// in a login shell, which puts Homebrew's folder first: with two npms, it updated the copy that nobody runs.
     static func update(_ row: UpdateOffer.Row, _ app: AppModel) async -> Bool {
-        guard await app.quiet(ProcessRun(argv: ["/bin/zsh", "-lc", row.command], timeLimit: 900))?.code == 0,
+        guard await app.quiet(ProcessRun(argv: ["/bin/zsh", "-c", row.command], timeLimit: 900))?.code == 0,
             let printed = await app.quiet(
                 ProcessRun(argv: ["/usr/bin/env", row.program, "--version"], timeLimit: 10)),
             let version = AgentManifest.semver(printed.stdout + printed.stderr)
