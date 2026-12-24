@@ -70,6 +70,23 @@ extension OneAtATime {
         #expect(tv.textContainer?.widthTracksTextView == wraps)
     }
 
+    /// A row that starts with marks (bold words, a link) stands where one without them does, with its bullet, number or
+    /// box beside it.
+    @Test func aRowCanStartWithHiddenMarks() throws {
+        func tops(_ words: String) throws -> [CGFloat] {
+            let starts = ["", "", "- ", "- ", "  - ", "1. ", "- [ ] ", "> ", "## "]
+            let text = "# Plan\n\n" + starts.map { $0 + words + " and more\n" }.joined(separator: "\n") + "\nEnd\n"
+            let view = open(text, URL(fileURLWithPath: "/tmp/rows.md")).editor.textView
+            view.layoutManager?.ensureLayout(for: try #require(view.textContainer))
+            return view.page.map.rows.map { view.lineRect(at: $0.text.location).minY }
+        }
+        let plain = try tops("Words")
+        #expect(Set(plain).count == plain.count)
+        for words in ["**Words**", "[Words](https://a.b)", "***Words***", "**[Words](https://a.b)**", "`Words`"] {
+            #expect(try tops(words) == plain, "\(words)")
+        }
+    }
+
     /// Kelp's help, an agent's page and a file too long to write on this way keep the preview.
     @Test func whatIsReadKeepsThePreview() {
         let agents = URL(fileURLWithPath: "/tmp/kelp-page/.kelp/artifacts/plan/doc.md")
