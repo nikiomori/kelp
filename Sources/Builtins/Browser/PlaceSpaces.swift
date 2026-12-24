@@ -10,6 +10,8 @@ struct PlaceSpaces: Codable, Equatable {
         var isPrivate: Bool?
         /// Whether its pages have logins of their own (SpaceLogins.swift).
         var ownLogins: Bool?
+        /// Whether it opens only for the Mac's owner (SpaceLock.swift).
+        var locks: Bool?
     }
     var spaces: [Space], current: String
     /// How wide the side is, and whether it's hidden. nil: as it comes.
@@ -96,17 +98,18 @@ struct PlaceSpaces: Codable, Equatable {
         if let index = spaces.firstIndex(where: { $0.id == id }) { change(&spaces[index]) }
     }
 
-    /// Takes a space away with its tabs. The last one stays.
+    /// Takes a space away with its tabs. The last one that is always open stays.
     mutating func remove(_ id: String) {
-        guard spaces.count > 1, let index = spaces.firstIndex(where: { $0.id == id }) else { return }
+        guard canDoWithout(id), let index = spaces.firstIndex(where: { $0.id == id }) else { return }
         spaces.remove(at: index)
         rules = rules?.filter { $0.value != id }
-        if current == id { current = spaces[max(index - 1, 0)].id }
+        if current == id { current = spaces[..<index].last { $0.locks != true }?.id ?? alwaysOpen }
     }
 
-    /// Shows the next space or the one before, and stops at the ends.
-    mutating func step(_ by: Int) {
-        let next = index + by
+    /// Shows the next space or the one before, past those that are shut, and stops at the ends.
+    mutating func step(_ by: Int, past shut: Set<String> = []) {
+        var next = index + by
+        while spaces.indices.contains(next), shut.contains(spaces[next].id) { next += by }
         if spaces.indices.contains(next) { current = spaces[next].id }
     }
 

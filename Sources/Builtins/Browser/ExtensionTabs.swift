@@ -3,14 +3,15 @@ import AppKit
 import KelpKit
 import WebKit
 
-/// The browser as an extension sees it: one window, with the tabs whose pages are loaded. It never sees a private one.
+/// The browser as an extension sees it: one window, with the tabs whose pages are loaded. It never sees a private one,
+/// nor one of a space that is shut.
 @available(macOS 15.4, *)
 @MainActor
 final class ExtensionWindow: NSObject, WKWebExtensionWindow {
     private unowned let all: WebExtensions
     init(_ all: WebExtensions) { self.all = all }
     var pages: [BrowserTab] {
-        all.place.map { place in place.all.pages.compactMap { place.live[$0.id] }.filter { !$0.isPrivate } } ?? []
+        all.place.map { place in place.openPages.compactMap { place.live[$0.id] } } ?? []
     }
     func tabs(for _: WKWebExtensionContext) -> [any WKWebExtensionTab] { pages }
     func activeTab(for _: WKWebExtensionContext) -> (any WKWebExtensionTab)? {

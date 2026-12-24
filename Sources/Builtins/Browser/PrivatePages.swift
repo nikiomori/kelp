@@ -12,7 +12,7 @@ extension PlaceSpaces {
     var kept: PlaceSpaces {
         var kept = self
         kept.spaces.removeAll { $0.isPrivate == true }
-        if !kept.spaces.contains(where: { $0.id == current }), let last = kept.spaces.last { kept.current = last.id }
+        if !kept.spaces.contains(where: { $0.id == current }), !kept.spaces.isEmpty { kept.current = kept.alwaysOpen }
         return kept
     }
 

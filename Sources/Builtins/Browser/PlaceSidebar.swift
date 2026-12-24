@@ -67,9 +67,17 @@ final class PlaceSidebar: NSView {
         heading.leadingInset = Metrics.gapWide
         landing.fill = .fillRest
         for part in [landing, line, heading, firstTile, newTab] as [NSView] { list.addSubview(part) }
-        scroll.swiped = { [weak self] in self?.place.all.step($0) }
+        scroll.swiped = { [weak self] way in
+            if let place = self?.place { place.all.step(way, past: place.shut) }
+        }
         track(owner: self) { [weak place] in
-            place?.all.spaces.map { [$0.id, $0.name, $0.icon, $0.id == place?.all.current ? "1" : ""] } ?? []
+            place?.all.spaces.map { space in
+                let shut = place?.isShut(space.id) == true
+                return [
+                    space.id, shut ? String(localized: "\(space.name), locked") : space.name,
+                    shut ? "lock" : space.icon, space.id == place?.all.current ? "1" : ""
+                ]
+            } ?? []
         } changed: { [weak self] in
             self?.spaces.show($0)
         }

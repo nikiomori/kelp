@@ -92,7 +92,9 @@ final class WebExtensions: NSObject {
             self?.follow()
         }
         track(owner: self) { [weak place] in
-            Values(place?.tabs.front, place?.live.mapValues { [$0.uri, $0.page.title ?? "", "\($0.loading)"] })
+            Values(
+                place?.tabs.front, place?.shut, place?.live.mapValues { [$0.uri, $0.page.title ?? "", "\($0.loading)"] }
+            )
         } changed: { [weak self] _ in
             self?.tellTabs()
         }
@@ -245,7 +247,7 @@ final class WebExtensions: NSObject {
 
     private func tellTabs() {
         guard let place else { return }
-        let open = place.live.values.filter { !$0.isPrivate },
+        let open = window.pages,
             shown = place.frontPage.flatMap { $0.isPrivate ? nil : $0 }
         let now = Dictionary(open.map { (ObjectIdentifier($0), $0) }, uniquingKeysWith: { one, _ in one })
         for (id, tab) in told.tabs where now[id] == nil { controller.didCloseTab(tab, windowIsClosing: false) }

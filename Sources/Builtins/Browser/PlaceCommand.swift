@@ -136,7 +136,7 @@ private struct CommandView: View {
 extension BrowserPlace {
     func commandRows(_ typed: String, _ suggested: [String] = []) -> [AddressSuggestions.Row] {
         let visited = BrowserHistory.urls, titles = BrowserHistory.titles
-        let open = (all.isPrivate ? all : all.kept).pages.filter { $0.id != tabs.front }
+        let open = (openPages + (all.isPrivate ? tabs.pages : [])).filter { $0.id != tabs.front }
         guard !typed.isEmpty else {
             return AddressSuggestions.last(visited, tabs: open, titles: titles, but: tabs[tabs.front ?? ""]?.address)
         }

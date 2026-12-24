@@ -94,8 +94,7 @@ extension BrowserPlace {
     func open(fromApp address: String) {
         if command != nil { closeCommand() }
         closeGlance()
-        let ruled = all.rule(for: address).flatMap { id in all.spaces.first { $0.id == id }?.id }
-        all.current = ruled ?? all.kept.current   // never the private one
+        all.current = all.kept.current   // never the private one
         opens(address)
     }
 
@@ -125,18 +124,26 @@ extension BrowserPlace {
 
     /// Makes a tab of the window's page in front, as it is while some space has the logins it has.
     func keep(_ window: SmallWindow) {
+        all.current = adopt(window, in: [all.kept.current, window.space])
+        comeForward()
+    }
+    /// Makes a tab of it in the first of `spaces` that has the logins it has, or else opens its address in the first.
+    @discardableResult
+    func adopt(_ window: SmallWindow, in spaces: [String]) -> String {
         let page = window.page, store = page.web.configuration.websiteDataStore.identifier
         page.view.removeFromSuperview()
         (page.placeBar.isAlone, page.placeBar.room) = (false, 0)
         letGo(of: window)
-        let own = store?.uuidString == window.space ? store : nil, here = all.kept.current
-        let fits = [here, window.space].first { all.space($0) != nil && all.logins(of: $0) == own }
-        all.current = fits ?? here
-        let id = tabs.open(page.uri, inFront: false)
+        let own = store?.uuidString == window.space ? store : nil
+        let fits = spaces.first { all.space($0) != nil && all.logins(of: $0) == own }, there = fits ?? spaces[0]
+        var id = ""
+        all.change(there) { id = $0.tabs.open(page.uri, inFront: false) }
         if fits == nil { page.web.loadHTMLString("", baseURL: nil) } else { live[id] = page }
-        tabs.front = id
-        tabs.closeBlank()
-        comeForward()
+        all.change(there) {
+            $0.tabs.front = id
+            $0.tabs.closeBlank()
+        }
+        return there
     }
     private func letGo(of window: SmallWindow) {
         small.removeAll { $0 === window }

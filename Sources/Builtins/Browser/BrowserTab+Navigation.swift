@@ -76,7 +76,7 @@ extension BrowserTab {
         showPage()
         logins.arrived()
         key.read()
-        if !agent, !isPrivate, let url = webView.url {
+        if !agent, !isPrivate, home?.remembers(self) != false, let url = webView.url {
             BrowserHistory.visited(url, title: webView.title)
             SiteIcons.of(app).learn(from: self)
         }

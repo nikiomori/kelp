@@ -20,6 +20,9 @@ final class BrowserPlace: WindowPlace {
         set { all.tabs = newValue }
     }
     private var restored = false
+    /// The spaces that lock and were opened (SpaceLock.swift), and whether the Mac asks for its owner now.
+    var unlocked: Set<String> = []
+    @ObservationIgnored var unlocking = false
     /// The pages that are loaded, by tab id, and what opens those that sleep.
     var live: [String: BrowserTab] = [:]
     /// The tabs picked in the list to act on together, by id (of those shown together, the first's). None, or several.
@@ -55,6 +58,7 @@ final class BrowserPlace: WindowPlace {
         } changed: { [weak self] in
             if $0 { self?.restore() }
         }
+        followMac()
         track(owner: self, now: false) { [weak self] in
             self?.live.mapValues { [$0.uri, $0.page.title ?? ""] } ?? [:]
         } changed: { [weak self] in
@@ -78,6 +82,7 @@ final class BrowserPlace: WindowPlace {
         var all = kept.flatMap { $0.spaces.isEmpty ? nil : $0 } ?? PlaceSpaces(earlier ?? PlaceTabs())
         all.tabs.pages += tabs.pages   // opened before the state came
         for index in all.spaces.indices { all.spaces[index].tabs.tidy() }
+        if all.space(all.current)?.locks == true { all.current = all.alwaysOpen }
         Self.fill(&all)
         restored = true
         self.all = all
@@ -107,6 +112,10 @@ final class BrowserPlace: WindowPlace {
     private func changed(from old: PlaceSpaces) {
         guard restored else { return }
         var whole = all
+        if isShut(whole.current) {   // it asks, and until then the one that showed stays
+            unlock(whole.current)
+            whole.current = whole.space(old.current) == nil || isShut(old.current) ? whole.alwaysOpen : old.current
+        }
         Self.fill(&whole)
         let here = Set(whole.pages.map(\.id))
         for id in old.pages.map(\.id).filter({ !here.contains($0) }) + whole.signedOut(since: old) { drop(id) }
@@ -336,8 +345,8 @@ final class BrowserPlace: WindowPlace {
         let page = pageAtHand
         if smallWithKeys != nil, !Self.ofPage.contains(command) { comeForward() }   // it's about the tabs
         switch command {
-        case "workspace.next": all.step(1)
-        case "workspace.previous": all.step(-1)
+        case "workspace.next": all.step(1, past: shut)
+        case "workspace.previous": all.step(-1, past: shut)
         case "terminal.new", "browser.new": newTab()
         case "workspace.newGroup": newPrivateTab()
         case "editor.closeTab":

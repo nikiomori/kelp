@@ -176,6 +176,10 @@ extension PlaceSidebar {
             menu.add(String(localized: "Close Private Space")) { place.all.remove(id) }
             return menu
         }
+        if place.isShut(id) {
+            menu.add(String(localized: "Unlock…")) { place.unlock(id) }
+            return menu
+        }
         menu.add(String(localized: "Rename Space…")) {
             Self.ask(String(localized: "Rename Space"), space.name) { name in place.all.change(id) { $0.name = name } }
         }
@@ -190,6 +194,7 @@ extension PlaceSidebar {
         menu.add(String(localized: "Icon"), submenu: icons)
         menu.add(String(localized: "Logins of Its Own")) { place.changeLogins(of: id) }.state =
             space.ownLogins == true ? .on : .off
+        place.addLock(to: menu, of: space)
         guard place.all.kept.spaces.count > 1 else { return menu }
         menu.add(String(localized: "Sites That Open Here"), submenu: sitesMenu(of: id))
         menu.addItem(.separator())
