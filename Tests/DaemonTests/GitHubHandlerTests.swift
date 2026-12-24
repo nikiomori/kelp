@@ -585,10 +585,14 @@ func whichChecksRunAgain(checks: [(String, String, Int?)], again: [String]?, why
     chat = try await r.c.call(SessionRestart(id: old))
     #expect(follow(chat.id)?.tries == 1)
     await r.d.follows.look(old)
+    // The first look may find the chat still starting, and the next is only due 30 s on: each comes a minute later.
+    var clock = Date()
     #expect(
         try await waitFor(15) {
-            r.d.follows.tick(now: Date() + 60)
-            return follow(chat.id)?.tries == 2
+            if follow(chat.id)?.tries == 2 { return true }
+            clock += 60
+            r.d.follows.tick(now: clock)
+            return false
         })
     // A paused chat wakes for what it's given.
     try await turn(chat.id)
