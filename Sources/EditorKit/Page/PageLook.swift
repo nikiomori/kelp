@@ -1,8 +1,8 @@
 import AppKit
 import Markdown
 
-/// How a page's rows look: the reading page's sizes and colours (`MarkdownHTML.readingCSS`), so a document reads the same
-/// where it's written and where it's only read.
+/// How a page's rows look: the reading page's sizes and colours (`MarkdownHTML.readingCSS`), so a document reads the
+/// same where it's written and where it's only read.
 struct PageLook: Equatable {
     static let column: CGFloat = 720   // the widest the text runs
     static let size: CGFloat = 16, line: CGFloat = 28

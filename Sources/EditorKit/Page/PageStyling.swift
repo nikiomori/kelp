@@ -51,8 +51,8 @@ extension EditorTextView {
         }
     }
 
-    /// The empty paragraph a text can end with: what the layout manager needs to know of its line, and the look of what's
-    /// typed there.
+    /// The empty paragraph a text can end with: what the layout manager needs to know of its line, and the look of
+    /// what's typed there.
     private func styleLastLine() {
         guard let row = page.map.rows.last else { return }
         let above = page.map.rows.dropLast().last

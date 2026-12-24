@@ -19,6 +19,8 @@ import Testing
         "Sources/EditorKit/SyntaxHighlighter.swift: Text": "an immutable copy of the text, or read under `queue.sync`",
         "Sources/EditorKit/Folding.swift: Folds": "the main thread only: the layout manager asks for glyphs there",
         "Sources/EditorKit/SuggestionGhost.swift: GhostRoom": "the main thread only: the layout manager lays out there",
+        "Sources/EditorKit/Page/PageLayout.swift: PageLayout":
+            "the main thread only: the layout manager lays out there",
         "Sources/Core/System/HeldRegex.swift: HeldRegex":
             "a regex only matched once made: the program it compiles on first use is stored atomically",
         "Sources/Builtins/Files/FileNode.swift: FileNode":

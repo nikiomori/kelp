@@ -4,6 +4,7 @@ import EditorKit
 import KelpKit
 import Markdown
 import WebKit
+import os
 
 /// Draws what a Markdown page shows whole (tables, pictures, diagrams, formulas, HTML) the way the reading page draws
 /// it. All of it is laid out in one web page off screen, and the editor gets a picture of each.
@@ -22,7 +23,7 @@ final class PageDrawer: NSObject, WKNavigationDelegate {
     private var running: Task<[PageObject: PagePicture], Never>?
     private var web: WKWebView?
     /// Lets the web page go, with its process, once nothing was drawn for a while.
-    private var idle: Task<Void, Never>?
+    private var idle: Task<Void, any Error>?
 
     init(folder: URL) { self.folder = folder }
 
@@ -39,20 +40,29 @@ final class PageDrawer: NSObject, WKNavigationDelegate {
         let made = await task.value
         if running == task {
             idle = Task { [weak self] in
-                try? await Task.sleep(for: Self.keeps)
-                if !Task.isCancelled { self?.web = nil }
+                try await Task.sleep(for: Self.keeps)
+                self?.web = nil
             }
         }
         return made
     }
 
-    private func webView() -> WKWebView {
+    private func webView() async -> WKWebView {
         if let web { return web }
         // Off screen: nothing else sizes it.
         let made = WKWebView(frame: NSRect(x: 0, y: 0, width: Self.width, height: 800))
         made.navigationDelegate = self
         web = made
+        // The first page a web view loads can't read the pictures beside the file; those after it can.
+        await load("", in: made)
         return made
+    }
+
+    private func load(_ html: String, in web: WKWebView) async {
+        await withCheckedContinuation { done in
+            loading = done
+            web.loadHTMLString(html, baseURL: folder)
+        }
     }
 
     private func make(_ objects: [PageObject], _ definitions: String, _ dark: Bool) async -> [PageObject: PagePicture] {
@@ -65,7 +75,7 @@ final class PageDrawer: NSObject, WKNavigationDelegate {
             MarkdownHTML.objects(sources, definitions: definitions, baseURL: folder, look: look)
         }.value
         guard !Task.isCancelled else { return [:] }
-        let web = webView()
+        let web = await webView()
         web.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let content = web.configuration.userContentController
         content.removeAllUserScripts()
@@ -73,20 +83,21 @@ final class PageDrawer: NSObject, WKNavigationDelegate {
             content.addUserScript(
                 WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Self.world))
         }
-        await withCheckedContinuation { done in
-            loading = done
-            web.loadHTMLString(html, baseURL: folder)
-        }
+        await load(html, in: web)
         do {
             let found = try await web.callAsyncJavaScript(
                 MarkdownHTML.objectBoxes, arguments: ["wait": Self.wait], contentWorld: Self.world)
-            return await pictures(of: objects, found as? [[String: Any]] ?? [], in: web)
-        } catch { return [:] }   // the page went away: each row takes a line, and a click shows its Markdown
+            return try await pictures(of: objects, found as? [[String: Any]] ?? [], in: web)
+        } catch {
+            // The web page went away: each row takes a line, and a click shows its Markdown.
+            Logger.kelp("markdown").error("drawing \(objects.count) of a page's objects: \(error)")
+            return [:]
+        }
     }
 
     private func pictures(
         of objects: [PageObject], _ found: [[String: Any]], in web: WKWebView
-    ) async -> [PageObject: PagePicture] {
+    ) async throws -> [PageObject: PagePicture] {
         let boxes = found.map { Self.rect($0["box"]) ?? .zero }
         web.frame.size.height = max(1, boxes.map(\.maxY).max() ?? 1)
         var made: [PageObject: PagePicture] = [:]
@@ -95,7 +106,7 @@ final class PageDrawer: NSObject, WKNavigationDelegate {
             guard box.width >= 1, box.height >= 1 else { continue }
             let shot = WKSnapshotConfiguration()
             shot.rect = box.integral
-            guard let image = try? await web.takeSnapshot(configuration: shot) else { continue }
+            let image = try await web.takeSnapshot(configuration: shot)
             let links = (found["links"] as? [[String: Any]] ?? []).compactMap { link in
                 Self.rect(link["box"]).flatMap { box in (link["address"] as? String).map { (rect: box, address: $0) } }
             }

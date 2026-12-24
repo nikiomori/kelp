@@ -88,8 +88,8 @@ final class PageLayout: @unchecked Sendable {
         var ranges = map.hidden, gaps = map.joins.map { (at: $0, width: look.space) }
         for row in map.rows {
             if row.text.length == 0 {
-                // A line with nothing on it is made by its line break. When that's hidden (the last line of the text, or
-                // of a block of code), a gap of no width makes it.
+                // A line with nothing on it is made by its line break. When that's hidden (the last line of the text,
+                // or of a block of code), a gap of no width makes it.
                 let isLast = row.text.location == length, at = row.text.location - (isLast ? 1 : 0)
                 let isMade = isLast ? length == 0 || endsWithBreak : !map.isHidden(at)
                 if !isMade { gaps.append((at, 0)) }

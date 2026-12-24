@@ -2,8 +2,8 @@ import AppKit
 import DesignKit
 import Markdown
 
-/// The card under a link the caret is in: its address to change, Open and Remove. The link's words are typed on the page
-/// itself.
+/// The card under a link the caret is in: its address to change, Open and Remove. The link's words are typed on the
+/// page itself.
 @MainActor
 final class LinkCard: NSView, NSTextFieldDelegate {
     private static let width: CGFloat = 344, inset: CGFloat = 14, height: CGFloat = 38
@@ -119,7 +119,8 @@ final class LinkCard: NSView, NSTextFieldDelegate {
         address.hasPrefix("https://") ? String(address.dropFirst("https://".count)) : address
     }
 
-    /// The address typed, with the `https://` it goes without: not for a file beside this one, a heading or another scheme.
+    /// The address typed, with the `https://` it goes without: not for a file beside this one, a heading or another
+    /// scheme.
     private func whole(_ typed: String) -> String {
         guard let folder = text?.editor?.url.deletingLastPathComponent() else { return typed }
         let first = typed.prefix { $0 != "/" }

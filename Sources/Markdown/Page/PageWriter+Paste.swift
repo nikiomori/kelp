@@ -1,9 +1,9 @@
 import Foundation
 
 extension PageWriter {
-    /// `pasted` put in at `caret`. Its first line goes on with the words there, and the lines after it get what the row's
-    /// line starts with, so they stay in its quote or its item. Whole blocks (a list, a heading) take the place of an
-    /// empty row, and at a row's end they start under it.
+    /// `pasted` put in at `caret`. Its first line goes on with the words there, and the lines after it get what the
+    /// row's line starts with, so they stay in its quote or its item. Whole blocks (a list, a heading) take the place
+    /// of an empty row, and at a row's end they start under it.
     public func paste(_ pasted: String, at caret: Int) -> Edit? {
         let index = map.row(at: caret), row = map.rows[index]
         guard !pasted.isEmpty, row.kind.isWords || row.kind.isCode else { return nil }
@@ -35,8 +35,8 @@ extension PageWriter {
             words, NSRange(location: start, length: caret - start), first: first, next: block, block: block, below)
     }
 
-    /// The lines of a paste: `first` before the first and `next` before the others, until one is a list's item: that and
-    /// what follows start as a `block` does there.
+    /// The lines of a paste: `first` before the first and `next` before the others, until one is a list's item: that
+    /// and what follows start as a `block` does there.
     private func lines(
         _ words: String, _ range: NSRange, first: String, next: String, block: String, _ below: String = ""
     ) -> Edit {

@@ -408,6 +408,13 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Files/Disk/DiskCleaning.swift": (
             1, "a clean shows for a second however quick it was, and the footer says what it freed for three"
         ),
+        "Builtins/Files/PageDrawer.swift": (
+            1, "the web page that draws tables and pictures goes after a minute without use"
+        ),
+        "EditorKit/Page/PagePictures.swift": (
+            2,
+            "a page waits a moment for its pictures to show in one piece, and draws them once keys and resizing pause"
+        ),
         "Builtins/Browser/PasswordBook.swift": (1, "a copied password leaves the clipboard after a minute"),
         "Builtins/Browser/PageLogins.swift": (
             1, "a frame a password was sent in is gone: nothing of its site came in its place for a moment"

@@ -7,8 +7,8 @@ import Markdown
 import WebKit
 
 /// The tab for a Markdown file, written on its page (`MarkdownTab+Page`) or as Markdown, with a formatting bar. What is
-/// read more than written (an agent's page, Kelp's help) shows in a preview, beside the editor or alone: an agent's HTML
-/// page (a design, a dashboard) as it is, and its slides cut into 16:9 slides.
+/// read more than written (an agent's page, Kelp's help) shows in a preview, beside the editor or alone: an agent's
+/// HTML page (a design, a dashboard) as it is, and its slides cut into 16:9 slides.
 @MainActor
 final class MarkdownTab: NSViewController, WKScriptMessageHandler {
     private static let dividerHeight: CGFloat = 14   // the line between the bar's groups
@@ -370,8 +370,8 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
 
     @objc private func modeChanged() { applyMode() }
 
-    /// ⇧⌘V: the page and its Markdown in turn; in a preview source → split → preview → source (split is skipped while the
-    /// pane is too narrow for it).
+    /// ⇧⌘V: the page and its Markdown in turn; in a preview source → split → preview → source (split is skipped while
+    /// the pane is too narrow for it).
     func cycleMode() {
         if writesOnPage {
             selectMode(modeSegment == 2 ? 0 : 2)

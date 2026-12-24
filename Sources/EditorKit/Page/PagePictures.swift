@@ -1,8 +1,8 @@
 import AppKit
 import Markdown
 
-/// What a page draws whole instead of its Markdown (a table, a picture, a diagram, a formula, HTML), as the app is asked
-/// for it.
+/// What a page draws whole instead of its Markdown (a table, a picture, a diagram, a formula, HTML), as the app is
+/// asked for it.
 public struct PageObject: Hashable, Sendable {
     public let source: String
     /// The room it has across.
@@ -30,7 +30,7 @@ struct PagePictures {
     var shown: [(at: Int, picture: PagePicture?)] = []
     /// The colours changed: every picture is to be made again.
     var isStale = false
-    var task: Task<Void, Never>?
+    var task: Task<Void, any Error>?
 }
 
 extension CodeEditor {
@@ -85,7 +85,7 @@ extension CodeEditor {
         if isFirst, pageUse.waits { hideUntilDrawn() }
         page.pictures.task = Task { [weak self] in
             // Not at each step of a pane being resized, or each key in a table.
-            if !isFirst { do { try await Task.sleep(for: .milliseconds(120)) } catch { return } }
+            if !isFirst { try await Task.sleep(for: .milliseconds(120)) }
             let made = await draw(missing)
             guard !Task.isCancelled, let self else { return }
             if page.pictures.isStale { page.pictures.made = [:] }
@@ -103,7 +103,7 @@ extension CodeEditor {
         pageUse.waits = false
         textView.alphaValue = 0
         Task { [weak self] in
-            do { try await Task.sleep(for: .milliseconds(600)) } catch {}   // shown all the same when it's cancelled
+            try await Task.sleep(for: .milliseconds(600))
             self?.reveal()
         }
     }

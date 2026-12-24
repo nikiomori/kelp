@@ -5,9 +5,9 @@ extension MarkdownHTML {
     public typealias ObjectLook = (dark: Bool, page: (background: String, text: String)?, link: String)
 
     /// A page of the things an editor's page draws whole (`PageMap.Object`), one under another, each in a box of its
-    /// own (`section`, `width` wide) and as wide as it wants to be: the editor takes a picture of each.
-    /// `definitions` are the document's link definitions, which any of them can use, and `link` the colour links have on
-    /// the page around them.
+    /// own (`section`, `width` wide) and as wide as it wants to be: the editor takes a picture of each. `definitions`
+    /// are the document's link definitions, which any of them can use, and `link` the colour links have on the page
+    /// around them.
     public static func objects(
         _ objects: [(source: String, width: Double)], definitions: String, baseURL: URL?, look: ObjectLook
     ) -> (html: String, scripts: [String]) {
@@ -46,7 +46,8 @@ extension MarkdownHTML {
         return [...document.querySelectorAll('section')].map(s => {
           const all = [...s.querySelectorAll('*')].map(e => e.getBoundingClientRect()).filter(r => r.width && r.height);
           const own = s.getBoundingClientRect();
-          const right = Math.max(own.left, ...all.map(r => r.right)), bottom = Math.max(own.top, ...all.map(r => r.bottom));
+          const right = Math.max(own.left, ...all.map(r => r.right));
+          const bottom = Math.max(own.top, ...all.map(r => r.bottom));
           const links = [...s.querySelectorAll('a[href]')].flatMap(a => [...a.getClientRects()].map(r =>
             ({ address: a.getAttribute('href'), box: [r.left - own.left, r.top - own.top, r.width, r.height] })));
           return { box: [own.left, own.top, right - own.left, bottom - own.top], links };
@@ -85,7 +86,8 @@ extension PageMap {
         return nil
     }
 
-    /// The links' definitions, for what's drawn apart from the rest of the text. Not its footnotes: they'd be drawn too.
+    /// The links' definitions, for what's drawn apart from the rest of the text. Not its footnotes: they'd be drawn
+    /// too.
     public func definitions(in text: String) -> String {
         rows.filter { $0.kind == .source }.map { (text as NSString).substring(with: $0.text) }
             .filter { !$0.hasPrefix("[^") }.joined(separator: "\n")

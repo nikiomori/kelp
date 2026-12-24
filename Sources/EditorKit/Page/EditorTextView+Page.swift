@@ -76,8 +76,8 @@ extension EditorTextView {
         #selector(insertBacktab(_:)), #selector(deleteBackward(_:)), #selector(deleteForward(_:))
     ]
 
-    /// What's drawn whole is changed as Markdown: with the caret put there by the page (a file that starts with a table),
-    /// the first key opens it.
+    /// What's drawn whole is changed as Markdown: with the caret put there by the page (a file that starts with a
+    /// table), the first key opens it.
     private func openAtCaret() {
         let row = page.map.rows[page.map.row(at: selectedRange().location)]
         if case .object = row.kind, page.isDrawn(row), !page.isOpen(row) { open(row) }
@@ -125,8 +125,8 @@ extension EditorTextView {
         }
     }
 
-    /// ← and →, a character at a time as the page reads. The text view would start over from the line's end, as it knows
-    /// no place for a caret at a hidden mark.
+    /// ← and →, a character at a time as the page reads. The text view would start over from the line's end, as it
+    /// knows no place for a caret at a hidden mark.
     /// Limit: in a line that mixes writing directions the caret moves as the word it's in does.
     private func step(_ selector: Selector) -> Bool {
         guard let step = Self.steps[selector] else { return false }

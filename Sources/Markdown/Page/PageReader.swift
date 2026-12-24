@@ -100,7 +100,8 @@ struct PageReader {
         let start = offset(paragraph)
         let whole = NSRange(location: start, length: max(0, source.end(lines.upperBound) - start))
         let words = source.string(whole)
-        // Footnotes, and links' definitions among them, are lines of their own: the Markdown reader takes them for words.
+        // Footnotes, and links' definitions among them, are lines of their own: the Markdown reader takes them for
+        // words.
         if words.first == "[", words.split(separator: "\n").allSatisfy(Self.isDefinition) {
             for line in lines { add(.source, line...line, from: source.start(line, past: place.quote), place) }
             return
