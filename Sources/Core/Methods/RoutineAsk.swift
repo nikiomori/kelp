@@ -12,7 +12,17 @@ public struct RoutineAsk: Equatable, Sendable {
     /// Whether it runs every hour.
     public var hourly: Bool { who.contains(", every hour at ") }
 
-    public static func question(_ routine: Routine, agent: String) -> String {
+    /// "Claude Code" and "Weekdays at 9:00", out of `who`.
+    public var agent: String { parts.dropLast().joined(separator: ", ") }
+    public var when: String { parts.last.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? "" }
+    private var parts: [String] {
+        String(who[..<(who.range(of: ", in ")?.lowerBound ?? who.endIndex)]).components(separatedBy: ", ")
+    }
+    /// What it is about, when Agents Overview is to come back to it: "all projects" or a project's name.
+    public var place: String? { who.range(of: ", in ").map { String(who[$0.upperBound...]) } }
+
+    /// `place` is what Agents Overview's own is about.
+    public static func question(_ routine: Routine, agent: String, place: String? = nil) -> String {
         func oneLine(_ text: String) -> String { text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
         let minute = String(format: "%02d", routine.time % 60), at = "\(routine.time / 60):\(minute)"
         var english = Calendar(identifier: .gregorian)
@@ -26,7 +36,9 @@ public struct RoutineAsk: Equatable, Sendable {
             }
         let who = [agent, routine.model].compactMap { $0 }.joined(separator: " ")
         let only = routine.onlyIf.map { ", only if “\($0)” prints something" } ?? ""
-        return "Allow a routine, \(oneLine(routine.name)): “\(oneLine(routine.prompt))” (\(who), \(when))\(only)?"
+        let about = place.map { ", in \(oneLine($0))" } ?? ""
+        return
+            "Allow a routine, \(oneLine(routine.name)): “\(oneLine(routine.prompt))” (\(who), \(when)\(about))\(only)?"
     }
 
     /// Whether a command can be asked about: one line, shown as it is, without the quotes that mark where it ends, so

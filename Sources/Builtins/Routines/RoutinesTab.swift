@@ -187,7 +187,7 @@ struct WeekGrid: View {
             .toggleStyle(.switch).controlSize(.small).labelsHidden()
             VStack(alignment: .leading, spacing: Metrics.lineGap) {
                 Text(routine.name).font(.ui(TextSize.row)).lineLimit(1)
-                Text(RoutineWeek.schedule(routine)).font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(1)
+                Text(routine.schedule()).font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(1)
             }
         }
         .padding(.horizontal, Metrics.inset)

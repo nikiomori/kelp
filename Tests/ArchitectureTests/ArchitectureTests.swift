@@ -125,7 +125,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +1: whether a plan limit stopped a chat and nobody has said how it goes on (`Session.stoppedAtLimit`).
     // +3: what a chat says of its followed pull request, on its row and card, and since when (`Session.since`).
     // +8: the words of a page as a field on another built-in's page (`PageField`), which Files makes and Tasks shows.
-    #expect(declared == 615, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +3: when a routine runs, in words, and what Agents Overview tells by itself, which its page and Routines share.
+    #expect(declared == 618, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's

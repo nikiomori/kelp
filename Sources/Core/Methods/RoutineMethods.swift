@@ -31,18 +31,27 @@ public struct Routine: Codable, Sendable, Equatable, Identifiable {
     /// A command Kelp runs at each due time, in the project's folder. The agent starts only when it prints something,
     /// and gets what it printed. nil always starts the agent.
     public var onlyIf: String?
+    /// The one time it is due, for what Agents Overview comes back to once (`Chore.overview`): `every`, `time` and
+    /// `weekday` then say nothing, and it is off once that time has come.
+    public var once: Date?
+    /// Whether what Agents Overview comes back to is about every project, so `repoId` only says where it is kept.
+    public var allProjects: Bool?
 
     /// What Kelp itself keeps on a schedule.
     public enum Chore: String, Codable, Sendable, CaseIterable {
         /// Saves the pages on claude.ai whole on this Mac every night (Artifacts Overview's Sync…).
         case artifactSync
+        /// Agents Overview comes back to something by itself: its one chat is told `prompt` at each time, as it is told
+        /// another agent's report, so in that turn it only reads and tells. It is planned by asking Overview for it.
+        case overview
     }
 
     public init(
         id: String = "", name: String, repoId: String, agent: String, model: String? = nil, prompt: String,
         every: Every = .weekdays,
         time: Int = 9 * 60, weekday: Int = 2, enabled: Bool = true, onWake: Bool = true, worktreeId: String? = nil,
-        checked: Date = Date(), createdAt: Date = Date(), chore: Chore? = nil, onlyIf: String? = nil
+        checked: Date = Date(), createdAt: Date = Date(), chore: Chore? = nil, onlyIf: String? = nil,
+        once: Date? = nil, allProjects: Bool? = nil
     ) {
         self.id = id
         self.name = name
@@ -60,6 +69,8 @@ public struct Routine: Codable, Sendable, Equatable, Identifiable {
         self.createdAt = createdAt
         self.chore = chore
         self.onlyIf = onlyIf
+        self.once = once
+        self.allProjects = allProjects
     }
 
     /// The nightly artifact sync, kept in `repoId` (the project on screen when it was asked for): Claude Code at 3:00,
@@ -124,6 +135,7 @@ public struct Routine: Codable, Sendable, Equatable, Identifiable {
     /// Returns the first time the routine is due after `date`. The same function plans the runs and draws the week
     /// ahead.
     public func next(after date: Date, calendar: Calendar = .current) -> Date? {
+        if let once { return once > date ? once : nil }
         let at = DateComponents(
             hour: every == .hourly ? nil : time / 60, minute: time % 60, weekday: every == .weekly ? weekday : nil)
         var cursor = date

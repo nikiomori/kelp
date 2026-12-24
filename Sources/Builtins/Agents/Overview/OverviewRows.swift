@@ -61,6 +61,13 @@ private struct NowTitle<End: View>: View {
     }
 }
 
+extension Session {
+    /// Its title on Now's rows, where Overview's chat goes by the page's name.
+    fileprivate var nameOnNow: String {
+        role == .overview ? String(localized: "Agents Overview") : displayTitle
+    }
+}
+
 /// A chat that asks or failed: the whole question, and its answers at the row's end. A question only the terminal can
 /// answer, and a failure, have none: a click on the row opens the chat.
 struct AskRow: View {
@@ -72,12 +79,14 @@ struct AskRow: View {
     private var kind: StripCardKind { StripCardKind.of(session) }
 
     var body: some View {
-        let ask = OverviewAsk(session.summary)
+        let ask = OverviewAsk(session.summary), routine = RoutineAsk(session.summary)
+        // What Overview wants to come back to: its place stands beside the name and its times in the question.
+        let plan = session.role == .overview ? routine : nil
         NowRow(session: session, app: app) {
             NowTitle(
-                name: session.role == .overview ? String(localized: "Agents Overview") : session.displayTitle,
+                name: session.nameOnNow,
                 weight: .semibold, ink: session.shownStatus == .error ? .textRed : .textOrange,
-                place: ask?.project ?? project
+                place: ask?.project ?? plan?.place ?? project
             ) {
                 Text(shortAgo(session.since)).fixedSize()
             }
@@ -86,9 +95,10 @@ struct AskRow: View {
                 ? StripModel.permission(session.summary)
                 : (session.summary.isEmpty ? session.statusWords : session.summary, nil)
             let detail = ask?.what ?? asked   // its project is beside the title
-            Text(verbatim: says).font(.ui(TextSize.body)).fixedSize(horizontal: false, vertical: true)
-            if let routine = RoutineAsk(session.summary) {
-                RoutineAsked(ask: routine).padding(.top, Metrics.gapTight)
+            Text(verbatim: plan.map(Self.asks) ?? says).font(.ui(TextSize.body))
+                .fixedSize(horizontal: false, vertical: true)
+            if let routine {
+                RoutineAsked(ask: routine, named: plan == nil).padding(.top, Metrics.gapTight)
             } else if let detail {
                 Text(verbatim: detail).font(.uiMono(TextSize.row)).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, Metrics.gapWide).padding(.vertical, Metrics.gap)
@@ -101,6 +111,11 @@ struct AskRow: View {
         .overlay(alignment: .bottomTrailing) {
             answers.padding(.horizontal, Metrics.inset).padding(.bottom, Metrics.gapWide).disabled(sent)
         }
+    }
+
+    /// "Allow this routine? Weekdays at 9:00, on your Claude Code plan."
+    static func asks(_ plan: RoutineAsk) -> String {
+        String(localized: "Allow this routine? \(plan.when), on your \(plan.agent) plan.")
     }
 
     @ViewBuilder private var answers: some View {
@@ -245,7 +260,7 @@ struct FinishedRow: View {
     var body: some View {
         NowRow(session: s, app: app) {
             NowTitle(
-                name: s.displayTitle, weight: s.isNews ? .news : .regular, ink: .primary,
+                name: s.nameOnNow, weight: s.isNews ? .news : .regular, ink: .primary,
                 place: Self.place(card.project, card.branch)
             ) {
                 HStack(alignment: .firstTextBaseline, spacing: Metrics.gapTight) {

@@ -35,7 +35,7 @@ private func berlin() throws -> (Calendar, (String) throws -> Date) {
     off.enabled = false
     #expect(week.marks(off, runs: [], day: week.days[4]).isEmpty)
     #expect(
-        RoutineWeek.schedule(Routine(name: "h", repoId: "p", agent: "a", prompt: "x", every: .hourly, time: 15))
+        Routine(name: "h", repoId: "p", agent: "a", prompt: "x", every: .hourly, time: 15).schedule()
             == "Every hour at :15")
 }
 
@@ -58,7 +58,7 @@ private func berlin() throws -> (Calendar, (String) throws -> Date) {
     weekly.every = .weekly
     weekly.weekday = 2
     weekly.time = 10 * 60
-    #expect(RoutineWeek.schedule(weekly, calendar: cal).hasPrefix("Mondays at "))
+    #expect(weekly.schedule(calendar: cal).hasPrefix("Mondays at "))
 }
 
 /// A day's cell: quiet runs are one mark, the others stand beside it with the next time due, and a run that failed is

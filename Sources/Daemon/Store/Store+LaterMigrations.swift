@@ -44,5 +44,11 @@ extension Store {
         migrator.registerMigration("routine.onlyIf") {
             try $0.alter(table: "routine") { $0.add(column: "onlyIf", .text) }
         }
+        migrator.registerMigration("routine.once") { db in   // what Agents Overview comes back to (`Chore.overview`)
+            try db.alter(table: "routine") { t in
+                t.add(column: "once", .datetime)
+                t.add(column: "allProjects", .boolean)
+            }
+        }
     }
 }
