@@ -101,16 +101,15 @@ private struct OtherMacsRow: View {
             } else {
                 if macs.needsCode {
                     Button("Enter Code…") { Task { await enter() } }
-                    if macs.key == nil { Button("New Code…") { Task { await startAnew() } } }
+                    Menu("More") {
+                        if macs.key == nil { Button("New Code…") { Task { await startAnew() } } }
+                        copy
+                        turnOff
+                    }.fixedSize()
+                } else {
+                    copy
+                    turnOff
                 }
-                if let key = macs.key {
-                    Button("Copy the Code") {
-                        copied = key.code
-                        let onClipboard = PasswordBook.copySecret(key.code, for: .seconds(300))
-                        Task { if case .success = await onClipboard.result { copied = nil } }
-                    }
-                }
-                Button("Turn Off") { Task { await macs.use(nil) } }
             }
         } label: {
             Text("Tabs of your other Macs")
@@ -119,6 +118,17 @@ private struct OtherMacsRow: View {
         }
         .onChange(of: macs.key) { copied = nil }
     }
+
+    @ViewBuilder private var copy: some View {
+        if let key = macs.key {
+            Button("Copy the Code") {
+                copied = key.code
+                let onClipboard = PasswordBook.copySecret(key.code, for: .seconds(300))
+                Task { if case .success = await onClipboard.result { copied = nil } }
+            }
+        }
+    }
+    private var turnOff: some View { Button("Turn Off") { Task { await macs.use(nil) } } }
 
     private var about: String {
         if let problem = macs.problem { return problem }
