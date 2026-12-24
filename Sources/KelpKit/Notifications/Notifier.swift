@@ -76,9 +76,9 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             MainActor.assumeIsolated { self?.lookedAt() }   // queue: .main
         }
         track(owner: self) { [app] in
-            app.latest(RoutinesEvent.self)?.runs.filter { $0.outcome == .missed }.map(\.id) ?? []
+            app.latest(RoutinesEvent.self)?.tellable.map(\.id) ?? []
         } changed: { [weak self] _ in
-            self?.missedRuns()
+            self?.tellRuns()
         }
     }
 
@@ -86,25 +86,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     private var activated: NSObjectProtocol?
     isolated deinit { activated.map(NotificationCenter.default.removeObserver) }
 
-    /// Posts a banner for each routine run that didn't happen because the Mac slept or Kelp was off (routines skip such
-    /// runs). The banner opens the project's routines. Missed runs already listed when Kelp opened aren't news.
-    private var missedTold: Set<String>?
-    private func missedRuns() {
-        guard let event = app.latest(RoutinesEvent.self) else { return }
-        let missed = event.runs.filter { $0.outcome == .missed }
-        defer { missedTold = (missedTold ?? []).union(missed.map(\.id)) }
-        guard let told = missedTold else { return }
-        for run in missed where !told.contains(run.id) {
-            guard let routine = event.routines.first(where: { $0.id == run.routineId }) else { continue }
-            let content = UNMutableNotificationContent()
-            content.title = String(
-                localized: "\(routine.name) didn’t run at \(run.due.formatted(date: .omitted, time: .shortened))")
-            content.body = String(
-                localized: "The Mac was asleep or Kelp wasn’t running. Run Now is on its Routines tab.")
-            content.userInfo = ["uri": "routines:\(routine.repoId)"]
-            alert { [self] in deliver("missed-\(run.id)", content) }
-        }
-    }
+    /// The runs a banner was posted for, or that were there when Kelp opened (`tellRuns`).
+    var runsTold: Set<String>?
 
     // MARK: Held while you type (TypingHold)
 

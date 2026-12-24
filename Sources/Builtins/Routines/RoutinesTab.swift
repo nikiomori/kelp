@@ -166,15 +166,16 @@ struct WeekGrid: View {
 
     /// Run Now, or Stop while a run is open: the button says which, as its symbol does.
     private func runButton(_ routine: Routine) -> some View {
-        let open = runs.contains { $0.routineId == routine.id && $0.isOpen }
+        let run = runs.first { $0.routineId == routine.id && $0.isOpen }, open = run != nil
         let verb = open ? String(localized: "Stop") : String(localized: "Run Now")
         return Button {
-            run(routine)
+            self.run(routine)
         } label: {
             Image(systemName: open ? "stop.fill" : "play.fill")
         }
         .buttonStyle(IconButtonStyle(verb))
         .frame(width: Metrics.iconButton + Metrics.inset)
+        .disabled(open && run?.sessionId == nil)   // its command runs, a minute at most: no agent to stop yet
     }
 
     private func name(_ routine: Routine) -> some View {

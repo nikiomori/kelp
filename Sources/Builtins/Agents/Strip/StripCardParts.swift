@@ -114,7 +114,10 @@ extension StripCard {
         case .permission:
             let (title, detail) = StripModel.permission(session.summary)
             let kept = forSession.map { [note(String(localized: "This Session allows \($0) until this chat ends."))] }
-            return [heading(title, red: false)] + (detail.map { [code($0)] } ?? []) + (kept ?? [])
+            let command = RoutineAsk(session.summary).flatMap { ask in
+                ask.command.map { [note(RoutineAsked.runs(ask)), code($0)] }
+            }
+            return [heading(title, red: false)] + (detail.map { [code($0)] } ?? []) + (command ?? []) + (kept ?? [])
         case .choices(let labels):
             return [heading(session.summary, red: false), answers(labels)]
         case .reply, .look:

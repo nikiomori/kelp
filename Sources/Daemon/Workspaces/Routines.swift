@@ -18,6 +18,8 @@ final class Routines: Sendable {
     /// How many of a routine's latest runs keep their tabs. Older runs close when a new one starts.
     static let keepRuns = 5
     let queue = DispatchQueue(label: "kelp.routines")
+    /// The open runs whose routine's command runs now, so they have no agent yet.
+    private let checking = OSAllocatedUnfairLock<Set<String>>(initialState: [])
     private let clock = OSAllocatedUnfairLock<DispatchSourceTimer?>(initialState: nil)
 
     init(store: Store, sessions: Sessions, clients: Clients, root: URL, remotes: Remotes) {
@@ -116,6 +118,9 @@ final class Routines: Sendable {
     /// from now. A chore is kept in a project on this Mac (`home`), and stays a chore whatever a client leaves out.
     func set(_ new: Routine) throws -> Routine {
         var new = new
+        new.onlyIf = new.onlyIf.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap {
+            $0.isEmpty ? nil : $0
+        }
         if new.chore != nil, let home = try home(preferring: new.repoId) { new.repoId = home.id }
         try check(new)
         return try queue.sync {
@@ -165,20 +170,70 @@ final class Routines: Sendable {
         try store.db.read { try Routine.Run.filter(Column("routineId") == routine && Self.isOpen).fetchOne($0) }
     }
 
-    /// Starts the routine's agent with its prompt in the routine's workspace, titled like "Morning triage · Oct 29".
+    /// Begins a run: starts the agent, or first the routine's command, which says whether to (`Routine.onlyIf`).
     @discardableResult
     private func begin(_ routine: Routine, due: Date, now: Date, workspaces: Workspaces) throws -> Routine.Run {
+        let run = Routine.Run(routineId: routine.id, due: due, started: now)
+        guard let command = routine.onlyIf else { return try start(run, of: routine, workspaces: workspaces) }
+        // A routine's group is in the project's folder, and is made only once an agent goes in it.
+        guard let folder = try store.repo(routine.repoId)?.path else {
+            throw RPCError.invalidParams("no project \(routine.repoId)")
+        }
+        try store.save(run)
+        checking.withLock { _ = $0.insert(run.id) }
+        // On a thread of its own, because it takes up to a minute and the queue has the other routines to run.
+        Thread.detachNewThread { [weak self, weak workspaces, remotes] in
+            let found = RunCheck.run(command, in: folder, remotes: remotes)
+            self?.queue.async {
+                guard let self, let workspaces else { return }
+                Log.store.attempt("going on with \(routine.name)") {
+                    try self.checked(run.id, found, workspaces: workspaces)
+                }
+                self.changed()
+            }
+        }
+        return run
+    }
+
+    /// Goes on with a run once its routine's command has ended, unless the routine was deleted meanwhile.
+    private func checked(_ id: String, _ found: RunCheck, workspaces: Workspaces) throws {
+        checking.withLock { _ = $0.remove(id) }
+        guard var run = try store.db.read({ try Routine.Run.fetchOne($0, key: id) }),
+            let routine = try store.db.read({ try Routine.fetchOne($0, key: run.routineId) })
+        else { return }
+        switch found {
+        case .printed(let words):
+            do {
+                try start(run, of: routine, printed: words, workspaces: workspaces)
+                return
+            } catch { (run.outcome, run.summary) = (.failed, Self.why(error)) }
+        case .nothing: (run.outcome, run.summary) = (.quiet, String(localized: "The command printed nothing"))
+        case .failed(let why): (run.outcome, run.summary) = (.failed, why)
+        }
+        run.ended = Date()
+        try store.save(run)
+    }
+
+    /// Starts the routine's agent with its prompt in the routine's workspace, titled like "Morning triage · Oct 29".
+    /// `printed` is what the routine's command printed.
+    @discardableResult
+    private func start(
+        _ run: Routine.Run, of routine: Routine, printed: String? = nil, workspaces: Workspaces
+    ) throws -> Routine.Run {
         let worktree = try workspace(routine, workspaces: workspaces)
         // A remote project's agent starts over ssh in a tab nobody watches, where a host that wants a password would
         // hold the agent at the prompt. So the host is connected first without a password (a key login), or else the
         // run says why it didn't start.
         if let remote = workspaces.remotes.of(worktree.path), remote.connection == nil { try remote.connect() }
+        let notes = [printed.map(RunCheck.note), routine.chore == nil ? RunVerdict.note : nil].compactMap { $0 }
         let session = try SessionCreate(
             worktreeId: worktree.id, agent: routine.agent, model: routine.model,
-            prompt: routine.chore == nil ? routine.prompt + "\n\n" + RunVerdict.note : routine.prompt,
-            title: "\(routine.name) · \(due.formatted(.dateTime.month(.abbreviated).day()))"
+            prompt: ([routine.prompt] + notes).joined(separator: "\n\n"),
+            title: "\(routine.name) · \(run.due.formatted(.dateTime.month(.abbreviated).day()))"
         ).handle(sessions)
-        let run = try store.save(Routine.Run(routineId: routine.id, sessionId: session.id, due: due, started: now))
+        var run = run
+        run.sessionId = session.id
+        try store.save(run)
         closeOld(routine.id)
         return run
     }
@@ -223,6 +278,8 @@ final class Routines: Sendable {
 
     /// Updates the run to match its session's current status. Returns true when that changed the run.
     private func follow(_ run: Routine.Run) throws -> Bool {
+        // Its routine's command still runs. One that isn't known here was cut short with the kelpd that ran it.
+        if run.sessionId == nil, checking.withLock({ $0.contains(run.id) }) { return false }
         var updated = run
         // The live session is read while it runs, because its status is saved to the store a moment later.
         let session = try run.sessionId.flatMap { id in try sessions.existing(id)?.snapshot ?? store.session(id) }
@@ -268,97 +325,4 @@ final class Routines: Sendable {
         }
         return (.done, String((line ?? session.summary).prefix(200)))
     }
-}
-
-extension RoutineList: Handled {
-    static let agents = AgentAccess.reads
-    func handle(_ routines: Routines) throws -> RoutinesEvent { try routines.list() }
-}
-
-/// A routine starts agents later with nobody at the keys, so the user decides. When an agent adds a routine in the
-/// project it works in, the agent's row asks the user (Allow / Deny), the way adding a machine does, with the whole
-/// routine in the question. Changing or deleting a routine stays the user's job.
-extension RoutineSet: AsyncHandled {
-    // An agent may add a routine the user asked for, as a new one in the agent's project, and it is added only once
-    // the user allows it on the agent's row. Changing, running and deleting routines stay the user's.
-    static let agents = AgentAccess.acts
-    static let theUsers =
-        "A routine is the user's to change or delete: in Kelp's window (Routines), or `kelp routine` in a terminal of theirs."
-    /// The longest name and prompt an agent's routine may have, which is what the card beside Allow shows whole
-    /// (`StripModel.permission`).
-    /// Limit: a prompt in wide letters (Chinese, Japanese) near this length is cut off on the card, and the user reads
-    /// it whole on the row.
-    static let asked = (name: 40, prompt: 200)
-
-    var fence: Fence {
-        Fence(notForAgents: routine.id.isEmpty ? nil : Self.theUsers, makesInProject: routine.repoId)
-    }
-
-    func handle(_ routines: Routines, conn: Int) async throws -> Routine {
-        let sessions = routines.sessions
-        if case .some(let session) = routines.store.agent(origin: Sessions.asker) {
-            guard let session, let ls = sessions.existing(session) else {
-                throw RPCError.refused("A routine is the user's to add: tell them `kelp routine add` makes one.")
-            }
-            try routines.check(routine)   // the user isn't asked about a routine that can't be saved
-            // A chore shows in no list, and the user sees every routine an agent adds.
-            guard routine.chore == nil else { throw RPCError.refused("Only Kelp keeps chores.") }
-            guard routine.name.count <= Self.asked.name, routine.prompt.count <= Self.asked.prompt else {
-                throw RPCError.invalidParams(
-                    "The user reads all of an agent's routine before allowing it: a name of up to \(Self.asked.name) "
-                        + "characters, a prompt of up to \(Self.asked.prompt). Put longer instructions in a file of "
-                        + "the project and name it in the prompt.")
-            }
-            let who = try sessions.setup.manifest(routine.agent, command: nil).name
-            let question = Self.question(routine, agent: who)
-            let answer = await sessions.permissions.waitForKelp(
-                ls, question: question, within: Self.answerWithin,
-                asker: routines.clients.connection(conn)?.peerPID)
-            guard answer == "allow" else {
-                throw RPCError.refused(
-                    answer == "deny"
-                        ? "The user didn't allow the routine \(routine.name): don't add it again unless they ask."
-                        : "Nobody answered: \(routine.name) wasn't added. Ask again when the user is back.")
-            }
-        }
-        return try await sessions.offloads.run { [self] in try routines.set(routine) }
-    }
-
-    /// Returns the question the agent's row asks, with all of the routine in it, for example
-    /// "Allow a routine, Morning triage: “Label the new issues.” (Claude Code, weekdays at 9:00)?".
-    static func question(_ routine: Routine, agent: String) -> String {
-        func oneLine(_ text: String) -> String { text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
-        let minute = String(format: "%02d", routine.time % 60), at = "\(routine.time / 60):\(minute)"
-        var english = Calendar(identifier: .gregorian)
-        english.locale = Locale(identifier: "en_US")
-        let when =
-            switch routine.every {
-            case .hourly: "every hour at :\(minute)"
-            case .daily: "every day at \(at)"
-            case .weekdays: "weekdays at \(at)"
-            case .weekly: "\(english.weekdaySymbols[routine.weekday - 1])s at \(at)"
-            }
-        let who = [agent, routine.model].compactMap { $0 }.joined(separator: " ")
-        return "Allow a routine, \(oneLine(routine.name)): “\(oneLine(routine.prompt))” (\(who), \(when))?"
-    }
-}
-
-extension RoutineDelete: Handled {
-    var fence: Fence { Fence(notForAgents: RoutineSet.theUsers) }
-    func handle(_ routines: Routines) throws -> Done {
-        try routines.delete(id)
-        return Done()
-    }
-}
-
-extension RoutineRun: Handled {
-    func handle(_ workspaces: Workspaces) throws -> Routine.Run {
-        try workspaces.routines.runNow(id, workspaces: workspaces)
-    }
-}
-
-extension Methods {
-    static let routineMethods: [any Answered.Type] = [
-        RoutineList.self, RoutineSet.self, RoutineDelete.self, RoutineRun.self
-    ]
 }

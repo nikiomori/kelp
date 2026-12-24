@@ -87,7 +87,9 @@ struct AskRow: View {
                 : (session.summary.isEmpty ? session.statusWords : session.summary, nil)
             let detail = ask?.what ?? asked   // its project is beside the title
             Text(verbatim: says).font(.ui(TextSize.body)).fixedSize(horizontal: false, vertical: true)
-            if let detail {
+            if let routine = RoutineAsk(session.summary) {
+                RoutineAsked(ask: routine).padding(.top, Metrics.gapTight)
+            } else if let detail {
                 Text(verbatim: detail).font(.uiMono(TextSize.row)).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, Metrics.gapWide).padding(.vertical, Metrics.gap)
                     .frame(maxWidth: .infinity, alignment: .leading).groupCard()

@@ -3,19 +3,21 @@ import Foundation
 
 // run.detect lists what a workspace offers to run, read where its files are, and run.start starts one of those.
 
+extension Remotes {
+    /// The program that runs `script` in sh in a project's folder, where its files are: on this Mac, or on a remote
+    /// project's host through the host's shell over the shared connection, so the host's PATH applies.
+    func sh(_ script: String, in folder: String) -> (argv: [String], cwd: String) {
+        guard let remote = of(folder) else { return (["/bin/sh", "-c", script], folder) }
+        return ([ssh] + remote.sshArgs(tty: false) + [remote.command(["sh", "-c", script])], NSHomeDirectory())
+    }
+}
+
 extension Workspaces {
     /// Returns what the workspace's files offer to run, read where the files are. For a remote project that means on
     /// its host, through the host's shell over the shared connection, so the host's PATH applies (with nvm or pyenv).
     func runOptions(_ worktree: Worktree) throws -> [RunOption] {
-        let out: Data
-        if let remote = remotes.of(worktree.path) {
-            out = try Subprocess.output(
-                [remotes.ssh] + remote.sshArgs(tty: false) + [remote.command(["sh", "-c", Runnables.script])],
-                cwd: NSHomeDirectory())
-        } else {
-            out = try Subprocess.output(
-                ["/bin/sh", "-c", Runnables.script], cwd: worktree.path, env: ["PATH": Sessions.childPath])
-        }
+        let (argv, cwd) = remotes.sh(Runnables.script, in: worktree.path)
+        let out = try Subprocess.output(argv, cwd: cwd, env: ["PATH": Sessions.childPath])
         return Runnables.options(Runnables.parse(String(decoding: out, as: UTF8.self)))
     }
 }
