@@ -176508,40 +176508,6 @@
         }
       }
     },
-    "Kelp asks for Touch ID or your password before it shows this space, and locks it again when your Mac locks or sleeps. Its tabs stay out of search. Pages you visit there from now on stay out of history. The tabs are hidden, not encrypted.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kelp попросит Touch ID или пароль, прежде чем показать это пространство, и снова заблокирует его, когда Mac заблокируется или уснёт. Его вкладок не будет в поиске, а страницы, которые вы там откроете, больше не попадут в историю. Вкладки скрыты, но не зашифрованы."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kelp fragt nach Touch ID oder deinem Passwort, bevor dieser Bereich angezeigt wird, und sperrt ihn wieder, wenn dein Mac gesperrt wird oder schläft. Seine Tabs erscheinen nicht in der Suche. Seiten, die du dort ab jetzt besuchst, kommen nicht in den Verlauf. Die Tabs sind ausgeblendet, nicht verschlüsselt."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kelp pide Touch ID o tu contraseña antes de mostrar este espacio y lo vuelve a bloquear cuando el Mac se bloquea o entra en reposo. Sus pestañas no aparecen en la búsqueda. Las páginas que visites ahí a partir de ahora no se guardan en el historial. Las pestañas quedan ocultas, no cifradas."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このスペースを表示する前にTouch IDまたはパスワードを求め、Macがロックまたはスリープすると再びロックします。タブは検索に表示されません。今後ここで開いたページは履歴に残りません。タブは非表示になるだけで、暗号化はされません。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kelp 会在显示此空间前要求触控 ID 或密码，并在 Mac 锁定或进入睡眠时重新锁定。其中的标签页不会出现在搜索中。此后在其中访问的页面不会记入历史记录。标签页只是隐藏，并未加密。"
-          }
-        }
-      }
-    },
     "Tabs of your other Macs": {
       "localizations": {
         "ru": {
@@ -176878,6 +176844,108 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法从“%@”中移除此 Mac 的标签页列表。"
+          }
+        }
+      }
+    },
+    "Kelp asks for Touch ID or your password before it shows this space, and locks it again when your Mac locks or sleeps. Its tabs stay out of search. Pages you visit there from now on stay out of history. Locked, its pages make no sound and send no notifications. The tabs are hidden, not encrypted.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp попросит Touch ID или пароль, прежде чем показать это пространство, и снова заблокирует его, когда Mac заблокируется или уснёт. Его вкладок не будет в поиске, а страницы, которые вы там откроете, больше не попадут в историю. Пока оно заблокировано, его страницы не издают звуков и не присылают уведомлений. Вкладки скрыты, но не зашифрованы."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp fragt nach Touch ID oder deinem Passwort, bevor dieser Bereich angezeigt wird, und sperrt ihn wieder, wenn dein Mac gesperrt wird oder schläft. Seine Tabs erscheinen nicht in der Suche. Seiten, die du dort ab jetzt besuchst, kommen nicht in den Verlauf. Solange er gesperrt ist, geben seine Seiten keinen Ton aus und senden keine Mitteilungen. Die Tabs sind ausgeblendet, nicht verschlüsselt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp pide Touch ID o tu contraseña antes de mostrar este espacio y lo vuelve a bloquear cuando el Mac se bloquea o entra en reposo. Sus pestañas no aparecen en la búsqueda. Las páginas que visites ahí a partir de ahora no se guardan en el historial. Mientras está bloqueado, sus páginas no suenan ni envían notificaciones. Las pestañas quedan ocultas, no cifradas."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このスペースを表示する前にTouch IDまたはパスワードを求め、Macがロックまたはスリープすると再びロックします。タブは検索に表示されません。今後ここで開いたページは履歴に残りません。ロック中はページの音が止まり、通知も届きません。タブは非表示になるだけで、暗号化はされません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp 会在显示此空间前要求触控 ID 或密码，并在 Mac 锁定或进入睡眠时重新锁定。其中的标签页不会出现在搜索中。此后在其中访问的页面不会记入历史记录。锁定期间，其中的页面不会发出声音，也不会发送通知。标签页只是隐藏，并未加密。"
+          }
+        }
+      }
+    },
+    "This Space Is Locked": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это пространство заблокировано"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Bereich ist gesperrt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este espacio está bloqueado"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このスペースはロックされています"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此空间已锁定"
+          }
+        }
+      }
+    },
+    "Open it in the browser to see its passwords.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откройте его в браузере, чтобы увидеть пароли."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne ihn im Browser, um seine Passwörter zu sehen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ábrelo en el navegador para ver sus contraseñas."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワードを見るにはブラウザで開いてください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在浏览器中打开它即可查看其密码。"
           }
         }
       }

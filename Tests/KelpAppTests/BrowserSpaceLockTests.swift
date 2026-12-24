@@ -206,14 +206,11 @@ extension OneAtATime {
             rig.yes = true
             place.unlock(rig.work)
             #expect(try await waitFor { place.all.current == rig.work })
-            let next = BrowserPlace(rig.ask.app)
+            // A tab opened before the kept ones were read is with those the user sees.
+            let next = BrowserPlace(rig.ask.app), early = next.tabs.open("https://early.example/")
             next.restore()
             #expect(next.all.current == rig.home && next.isShut(rig.work) && rig.asked.count == 1)
-
-            // A tab opened before the kept ones were read is with those the user sees.
-            let early = BrowserPlace(rig.ask.app), tab = early.tabs.open("https://early.example/")
-            early.restore()
-            #expect(early.all.space(of: tab) == 0)
+            #expect(next.all.space(of: early) == 0)
         }
 
         /// Visits there aren't written down, looked at over a page or not; those elsewhere are.

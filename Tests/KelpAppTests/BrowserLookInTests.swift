@@ -58,16 +58,8 @@ extension OneAtATime {
         row.onPress?([])   // a press shows the page itself
         #expect(!place.lookIn.card.isShown && place.tabs.front == id)
         place.tabs.front = other
-        place.sleep(page)
-        #expect(place.lookIn.page(id) == nil)
-        place.side.update()
-        #expect(row.toolTip?.contains("Week") == true)
 
         // It goes when its space is shut, also while another one shows.
-        place.tabs.front = id
-        #expect(try await waitFor { place.live[id]?.web.isLoading == false && place.live[id]?.web.url != nil })
-        place.pages.layoutSubtreeIfNeeded()
-        place.tabs.front = other
         place.side.update()
         try #require(place.side.tabs[id]).onHover?(true)
         #expect(try await waitFor { place.lookIn.card.isShown })
@@ -76,5 +68,12 @@ extension OneAtATime {
         #expect(place.lookIn.card.isShown)
         place.setLock(of: home, to: true)
         #expect(!place.lookIn.card.isShown)
+        place.setLock(of: home, to: false)
+        place.all.current = home
+
+        place.sleep(page)
+        #expect(place.lookIn.page(id) == nil)
+        place.side.update()
+        #expect(place.side.tabs[id]?.toolTip?.contains("Week") == true)
     }
 }
