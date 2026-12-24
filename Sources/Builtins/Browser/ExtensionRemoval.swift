@@ -26,11 +26,11 @@ extension WebExtensions {
 
     func forget(_ one: AddedExtension) async {
         turn(one.id, on: false)
-        // Its own pages go with it, as in Chrome: open, they would hold what they keep.
+        // Its own pages go with it, as in Chrome: open, they would hold what they keep, and asleep, wake to nothing.
         let host = one.id.lowercased()
-        for tab in place?.live.values.filter({ BrowserTab.isExtensions($0.web.url) && $0.web.url?.host == host }) ?? []
-        {
-            place?.close(tab)
+        for page in place?.all.spaces.flatMap(\.tabs.pages) ?? [] {
+            let url = place?.live[page.id]?.web.url ?? URL(string: page.address)
+            if BrowserTab.isExtensions(url), url?.host?.lowercased() == host { place?.close(page.id) }
         }
         stop(one.id)
         let files = FileManager.default, folder = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)

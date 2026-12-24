@@ -178,17 +178,23 @@ extension OneAtATime {
             all.turn(id, on: false)
             #expect(try await waitFor { all.running.isEmpty })
         }
+        // One of its pages sleeps, in a space that isn't shown.
+        let asleep = PlaceTabs.Page(id: "asleep", address: options)
+        rig.place.all.spaces.append(
+            PlaceSpaces.Space(id: "other", name: "Other", icon: "star", tabs: PlaceTabs(pages: [asleep])))
         let one = try #require(all.added.first)
         await all.forget(one)
         #expect(all.running.isEmpty)
         #expect(rig.place.live.values.allSatisfy { !BrowserTab.isExtensions($0.web.url) })
+        let left = rig.place.all.spaces.flatMap(\.tabs.pages).map(\.address)
+        #expect(left.allSatisfy { !BrowserTab.isExtensions(URL(string: $0)) }, "\(left)")
         all.turn(id, on: true)
         #expect(try await waitFor { all.running[id] != nil })
         #expect(try await kept() == 0)
         let again = try #require(rig.place.open(options))
         #expect(try await waitFor { again.page.title == "Its options" })
-        let left = try await again.web.callAsyncJavaScript(
+        let still = try await again.web.callAsyncJavaScript(
             "return (await indexedDB.databases()).length + ' ' + localStorage.length", contentWorld: .page)
-        #expect(left as? String == "0 0", "\(left ?? "nothing")")
+        #expect(still as? String == "0 0", "\(still ?? "nothing")")
     }
 }
