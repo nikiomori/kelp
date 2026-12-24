@@ -16,13 +16,16 @@ final class OverviewTab: TabContent {
     private let app: AppModel
     private let split = OverviewSplit()
     let field: OverviewField
+    let place = OverviewPlace()
+    private let page: OverviewPageHost
     private(set) var pane: OverviewPane?
 
     init(uri: String, app: AppModel) {
         self.uri = uri
         self.app = app
         field = OverviewField()
-        split.addArrangedSubview(OverviewView.hosted(app, field: field))
+        page = OverviewPageHost(OverviewView(app: app, place: place, field: field), place: place)
+        split.addArrangedSubview(page)
         field.onSend = { [weak self] in self?.send($0) }
         track(owner: self) { [app] in
             Values(app.workbench.overviewChat, app.workbench.chatBeside, app.settings[SettingKeys.overviewTalk])
@@ -42,6 +45,14 @@ final class OverviewTab: TabContent {
             app.catalog.name(app.settings[SettingKeys.overviewAgent])
         } changed: { [weak self] in
             self?.field.agent = $0
+        }
+        // A step into Today takes the keyboard from the field, which isn't there, so Esc is heard; the step back gives
+        // it back.
+        track(owner: self) { [place] in
+            place.fromNow
+        } changed: { [weak self] inside in
+            guard let self, page.window != nil else { return }
+            if inside { page.window?.makeFirstResponder(page) } else if place.page == .now { focusField() }
         }
     }
 
@@ -66,8 +77,9 @@ final class OverviewTab: TabContent {
             app.workbench.chatBeside = chat.id
         }
         update()
-        if let pane { pane.focus() } else if Self.showsField(app) { field.focus() }
+        if let pane { pane.focus() } else { focusField() }
     }
+    private func focusField() { if Self.showsField(app) { field.focus() } }
 
     /// The pane is there while the chat is the one asked for (`Workbench.chatBeside`).
     private func update() {
@@ -91,7 +103,7 @@ final class OverviewTab: TabContent {
     private func closePane() {
         app.workbench.chatBeside = nil
         update()
-        if Self.showsField(app) { field.focus() }
+        focusField()
     }
 
     /// Sends what's typed. It stays in the field until the chat has it, so a refusal loses nothing. While the chat asks

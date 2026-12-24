@@ -98,6 +98,37 @@ extension OneAtATime {
         #expect(!OverviewOffer.shows(app))
     }
 
+    /// Today opened from the line on Now is a step in: Esc steps back, and the field has the keyboard again. Picked with
+    /// the switch it is a page of its own, which Esc leaves alone.
+    @Test func escGoesBackFromTheDaysListToNow() async throws {
+        let talk = Talk()
+        talk.wb.open(overview)
+        let tab = try #require(talk.tab), window = try #require(talk.main.window)
+        func escape() throws {
+            window.sendEvent(
+                try #require(
+                    NSEvent.keyEvent(
+                        with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                        windowNumber: window.windowNumber,
+                        context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false,
+                        keyCode: 53)))
+        }
+        func typesInField() -> Bool {
+            (window.firstResponder as? NSView)?.isDescendant(of: tab.field) == true
+        }
+        #expect(!tab.place.back())
+        tab.place.openToday()
+        #expect(try await waitFor(3) { window.firstResponder is OverviewPageHost })
+        try escape()
+        #expect(tab.place.page == .now && !tab.place.fromNow)
+        #expect(try await waitFor(3) { typesInField() })
+        tab.place.show(.today)
+        #expect(try await waitFor(3) { !typesInField() })
+        window.makeFirstResponder(tab.view.subviews.first)
+        try escape()
+        #expect(tab.place.page == .today)
+    }
+
     /// Who takes the words, and the arrow, stay at the box's right edge while they are sent and once they're refused.
     @Test func theLineKeepsItsWidthWhileSending() async throws {
         let talk = Talk()

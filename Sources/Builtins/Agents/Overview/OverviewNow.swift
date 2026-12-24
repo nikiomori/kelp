@@ -108,10 +108,11 @@ struct OverviewNow: View {
             }
             if !groups.finished.isEmpty {
                 let most = max(Self.fold, groups.finished.count { $0.session.isNews })
-                let shown = unfolded ? groups.finished : Array(groups.finished.prefix(most))
+                let count = groups.finished.count,
+                    shown = unfolded ? groups.finished : Array(groups.finished.prefix(most))
                 group(String(localized: "Finished"), groups.finished.count) {
                     rows(shown) { FinishedRow(card: $0, app: app) }
-                    if shown.count < groups.finished.count { more(groups.finished.count - shown.count) }
+                    if count > most { more(count - shown.count) }
                 }
             }
             if !groups.working.isEmpty {
@@ -163,14 +164,9 @@ struct OverviewNow: View {
     private func more(_ count: Int) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Divider().padding(.leading, NowRow<EmptyView>.indent)
-            Button {
-                unfolded = true
-            } label: {
-                Text("\(count) more").font(.ui(TextSize.caption)).foregroundStyle(.secondary)
-                    .padding(.leading, NowRow<EmptyView>.indent).padding(.vertical, Metrics.gapWide)
-                    .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+            FoldLine(rest: count, indent: NowRow<EmptyView>.indent, height: TextSize.of(Metrics.rowSection)) {
+                unfolded.toggle()
             }
-            .buttonStyle(PointerButtonStyle(flush: true))
         }
     }
 }

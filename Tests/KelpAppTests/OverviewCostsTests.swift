@@ -144,6 +144,22 @@ private func costs(
     #expect(OverviewWeek.facts(made) == "2 done · $6.00 this week")
 }
 
+/// What got done last is first, so the few that stay unfolded are the latest.
+@MainActor @Test func theLatestDoneTaskIsFirst() {
+    var known = OverviewCosts.Known()
+    known.merged["shop"] = [9, 15, 11].map {
+        pull($0, "b\($0)", state: "MERGED", merged: midnight.addingTimeInterval(Double($0) * 3600).formatted(.iso8601))
+    }
+    let made = costs([9, 15, 11].map { part("c\($0)", branch: "b\($0)", on: ["2026-12-22": 1]) }, known)
+    #expect(made.projects(since: midnight).first?.done.map(\.pr?.number) == [15, 11, 9])
+}
+
+/// A list folds only when that hides more than the line it folds behind.
+@Test(arguments: [(0, 0), (5, 5), (6, 6), (7, 5), (40, 5)])
+@MainActor func aFoldedListShowsItsFirstRows(count: Int, shown: Int) {
+    #expect(FoldLine.shown(count, most: 5) == shown)
+}
+
 /// A plan that won't last says so in orange, with how long before its reset.
 @MainActor
 @Test(arguments: [
