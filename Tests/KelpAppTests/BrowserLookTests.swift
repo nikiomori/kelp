@@ -35,10 +35,13 @@ import WebKit
         server.server.cancel()
         rig.window.orderOut(nil)
     }
-    /// How many notices stand over the page.
+    /// How many notices about its parts there are, in whichever window has them: another test's may be first.
     var notices: Int {
         func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
-        return rig.window.contentView.map(all)?.count { "\(type(of: $0))" == "BannerCard" } ?? 0
+        return NSApp.windows.compactMap(\.contentView).flatMap(all).count { card in
+            "\(type(of: card))" == "BannerCard"
+                && all(card).contains { ($0 as? NSTextField)?.stringValue.contains(/^(Hidden|Click what)/) == true }
+        }
     }
     func shows(_ id: String) async throws -> Bool {
         try await rig.tab.web.evaluateJavaScript("document.getElementById('\(id)').offsetHeight > 0") as? Bool == true

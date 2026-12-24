@@ -111,12 +111,16 @@ import WorkbenchKit
 
 }
 
-/// Back goes to the page a click left; opening the page it shows, or reload, loads it again.
-@MainActor @Test(.timeLimit(minutes: 1)) func browserGoesBack() async throws {
+/// Back goes to the page a click left; opening the page it shows, or reload, loads it again. The click's answer has the
+/// new page also when the link's own script opens it a moment later.
+@MainActor
+@Test(
+    .timeLimit(minutes: 1), arguments: ["", "event.preventDefault(); setTimeout(() => location = this.href, 250)"])
+func browserGoesBack(clicked: String) async throws {
     let dir = tmp().appendingPathComponent("kelp-back-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: dir) }
-    try Data(#"<a href="two.html">Two</a>"#.utf8).write(to: dir.appendingPathComponent("one.html"))
+    try Data("<a href='two.html' onclick='\(clicked)'>Two</a>".utf8).write(to: dir.appendingPathComponent("one.html"))
     try Data("<p>two</p>".utf8).write(to: dir.appendingPathComponent("two.html"))
     let tab = BrowserTab(uri: TabURI.agentPage("about:blank"), app: AppModel())
     await #expect(throws: RPCError.self) { try await tab.browse(.back, .object([:])) }

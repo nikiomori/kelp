@@ -268,12 +268,22 @@ extension BrowserTab {
         try await Task.sleep(for: Self.navigationStarts)
         let end = Date().addingTimeInterval(within)
         // A download the action started is waited for too, so its answer says where the file is.
-        while web.isLoading || !downloading.isEmpty || downloadComing, Date() < end {
-            try await Task.sleep(for: .milliseconds(100))
+        func loaded() async throws {
+            while web.isLoading || !downloading.isEmpty || downloadComing, Date() < end {
+                try await Task.sleep(for: .milliseconds(100))
+            }
         }
+        try await loaded()
         var answer = extra
         if let before {
-            let change = Self.change(from: before, to: try await quiet(since: acted))
+            var change = Self.change(from: before, to: try await quiet(since: acted))
+            // A site's own script, or a busy Mac, opens the next page a moment after this one was quiet.
+            let still = change == "nothing changed" && !typing
+            if still { try await Task.sleep(for: Self.navigationStarts * 2) }
+            if still || web.isLoading || change != "new page" && documentURL?.absoluteString != before.url {
+                try await loaded()
+                change = Self.change(from: before, to: try await quiet(since: acted))
+            }
             if !(typing && change == "nothing changed") { answer["change"] = .string(change) }
         }
         answer.merge(["url": .string(documentURL?.absoluteString ?? ""), "title": .string(web.title ?? "")]) { $1 }
