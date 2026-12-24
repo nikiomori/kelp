@@ -49,6 +49,9 @@ extension Builtins {
                 pageCommand(app, "browser.translate", "Translate Page", when: { $0.translation.offers }) {
                     $0.translation.toggle()
                 },
+                pageCommand(app, "browser.read", "Reading View", key: "opt+cmd+r", when: { $0.home != nil }) {
+                    $0.reader.toggle()
+                },
                 pageCommand(app, "browser.copyScreenshot", "Copy Screenshot") { $0.copyScreenshot() },
                 pageCommand(app, "browser.recordVideo", "Record Video", when: { $0.recording == nil }) {
                     $0.recordFromMenu(gif: false)

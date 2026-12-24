@@ -266,6 +266,7 @@ extension BrowserTab {
     }
 
     func pickParts() {
+        reader.close()
         web.window?.makeFirstResponder(web)   // Esc is the page's to hear
         web.evaluateJavaScript(SiteLooks.picker(accent: .themeAccent), in: nil, in: Self.world)
         SiteLooks.of(app).tell(String(localized: "Click what you don’t want to see. Press Esc when you’re done."))

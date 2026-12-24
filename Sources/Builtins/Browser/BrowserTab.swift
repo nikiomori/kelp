@@ -60,8 +60,8 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     private(set) var loading = false
     /// Where the link under the pointer goes.
     @ObservationIgnored private(set) lazy var linkLine = LinkLine()
-    /// The page in the user's own language (PageTranslation.swift).
-    let translation = PageTranslation()
+    /// The page in the user's own language, and its article alone.
+    let translation = PageTranslation(), reader = PageReader()
     /// The page as it was, while Open Again gives it a new process.
     @ObservationIgnored var reopening: Any?
     @ObservationIgnored private(set) lazy var growth = PageLine(
@@ -223,7 +223,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         let bar =
             home == nil
             ? Bar.content([back, forward, reload, hostChip, address], tools, stretching: address)
-            : placeBar.bar([back, forward, reload], address, [recordButton, translation.button, more])
+            : placeBar.bar([back, forward, reload], address, [recordButton, reader.button, translation.button, more])
         let body = NSView(), stage = PageStage(for: web, in: body)
         body.pin(ports)
         progress.fill = .themeAccent

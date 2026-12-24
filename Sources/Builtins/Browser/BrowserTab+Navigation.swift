@@ -36,6 +36,7 @@ extension BrowserTab {
         if home != nil {
             linkLine.show("")
             translation.left()
+            reader.left()
             wearLook()
         }
         drive?.nameDocument += 1
@@ -80,7 +81,10 @@ extension BrowserTab {
             BrowserHistory.visited(url, title: webView.title)
             SiteIcons.of(app).learn(from: self)
         }
-        if home != nil { Task { await translation.arrived() } }
+        if home != nil {
+            Task { await translation.arrived() }
+            Task { await reader.arrived() }
+        }
         if designOn { webView.evaluateJavaScript(Self.designJS(accent: .themeAccent)) }
         if drive != nil { webView.evaluateJavaScript(Self.watchJS) }   // a load begun before watch(): watch it from now
     }
@@ -223,6 +227,7 @@ extension BrowserTab {
         let blank = ["about:blank", Self.errorAddress].contains(web.url?.absoluteString)
         guard let url = blank ? failed ?? web.url : web.url else { return }
         page = (url, blank ? nil : web.title)
+        reader.moved()
         zoomAsKept()
         if address.currentEditor() == nil, previewFile == nil { showAddress(url) }
         showDriven()

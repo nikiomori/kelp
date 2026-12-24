@@ -110,6 +110,7 @@ extension BrowserTab {
             part.add(String(localized: "Copy Address")) { [weak self] in self?.copyAddress() }
             part.add(String(localized: "Save Page"), submenu: saveMenu())
             part.add(String(localized: "Print Page…")) { [weak self] in self?.printPage() }
+            if reader.offers || reader.on { part.add(reader.name) { [weak self] in self?.reader.toggle() } }
             if translation.offers {
                 part.add(translation.name) { [weak self] in self?.translation.toggle() }
             }

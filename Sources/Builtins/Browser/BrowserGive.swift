@@ -196,6 +196,7 @@ extension BrowserTab {
         AgentPages.of(app).forget(tab: place.tab)
         if loginSite != nil { hostChip.isHidden = true }
         loginSite = nil
+        reader.close()   // the agent works on the page itself
         giving.grant = PageGrant(session: session, address: url, sites: [site])
         AgentPages.of(app).browsed[AgentPages.Scope(workspace: place.workspace, owner: session, subagent: nil)] =
             AgentPages.Visit(tab: place.tab, sharedSite: nil, given: true)

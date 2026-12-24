@@ -51,7 +51,10 @@ extension BrowserTab {
     /// The user's words, then the page: its address, what is selected on it, and its text. A long page goes in a file,
     /// for an agent on this Mac.
     func handover(_ words: String, readsFiles: Bool) async -> String {
-        let script = "return JSON.stringify([String(getSelection()), document.body ? document.body.innerText : ''])"
+        let script = """
+            const shown = globalThis.kelpRead?.box ?? document.body;   // the article, in the reading view
+            return JSON.stringify([String(getSelection()), shown ? shown.innerText : ''])
+            """
         var parts = ["", ""]
         do {
             let said = try await web.callAsyncJavaScript(script, contentWorld: Self.world) as? String ?? ""

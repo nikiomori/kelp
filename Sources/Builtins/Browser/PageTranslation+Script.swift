@@ -93,14 +93,16 @@ extension PageTranslation {
         });
         addEventListener('scroll', later, { capture: true, passive: true });
         addEventListener('resize', later);
+        const page = () => globalThis.kelpRead?.box ?? document.body;   // the article, in the reading view
         globalThis.kelpWords = {
+            get into() { return on ? into : null; },
             start(language) {
                 if (on) return;
                 if (into !== language) known.clear();
                 (into = language, on = true);
-                roots.add(document.body);
+                roots.add(page());
                 tell();
-                watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+                watch.observe(page(), { childList: true, subtree: true, characterData: true });
             },
             put(id, parts) {
                 const unit = sent.get(id);
