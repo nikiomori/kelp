@@ -57,7 +57,8 @@ func anOpenCodeChatHasItsSteps(parts: Bool) throws {
             (
                 "assistant",
                 [
-                    "model": ["id": "gpt-6", "variant": "high"], "time": ["created": start],
+                    "model": ["id": "gpt-6", "variant": "high"],
+                    "time": ["created": start, "completed": start + 25_000],
                     "content": [
                         ["type": "reasoning", "text": "Look first.", "time": ["completed": start + 2000]],
                         ran(
@@ -90,6 +91,7 @@ func anOpenCodeChatHasItsSteps(parts: Bool) throws {
     let url = try #require(OpenCodeChat.url("ses_1", in: db)), chat = try readChat(url)
     #expect(chat.turns.map(\.role) == [.user, .did, .agent] && chat.turns.map(\.text)[2] == "Fixed.")
     #expect(chat.turns[0].text == "Fix it" && chat.turns[0].steps?.first?.pictures == 1)
+    #expect(chat.turns[2].at == Date(timeIntervalSince1970: Double(start) / 1000 + 25))   // when it was all said
     let run = chat.turns[1]
     #expect(run.thought?.text == "Look first." && run.steps?.map(\.tool) == ["Bash", "Edit", "Read", "Read", "Grep"])
     #expect(run.steps?.map(\.failed) == [true, nil, nil, true, nil] && run.steps?[2].pictures == 1)
@@ -119,4 +121,81 @@ func aFailedOpenCodeTurnSaysWhy(type: String, said: [String]) throws {
     }
     #expect(newest("/no such/p", 0) == "ses_1" && newest("/no such/p", 6) == nil && newest("/no such", 0) == nil)
     #expect(OpenCodeChat.url("ses_1' OR 1=1", in: db) == nil && OpenCodeChat.url("a", in: db) == nil)
+}
+
+/// OpenCode 1 and Kilo keep a message's parts in a table of their own. Kilo has an empty `session_message` too.
+@Test(arguments: [false, true])
+func anOlderOpenCodeChatHasItsSteps(both: Bool) throws {
+    let patch = "Index: a\n@@ -1,1 +1,1 @@\n-two\n+2\n",
+        picture = "data:image/png;base64," + chatPNG.base64EncodedString()
+    func tool(_ id: String, _ name: String, _ state: [String: Any]) -> [String: Any] {
+        let time = ["start": 1_797_947_321_000, "end": 1_797_947_322_000]
+        return ["type": "tool", "callID": id, "tool": name, "state": state.merging(["time": time]) { $1 }]
+    }
+    let parts: [(message: String, data: [String: Any])] = [
+        ("m1", ["type": "text", "text": "Fix it"]), ("m1", ["type": "text", "text": "Added", "synthetic": true]),
+        ("m1", ["type": "file", "mime": "image/png", "url": picture]), ("m2", ["type": "step-start"]),
+        ("m2", ["type": "reasoning", "text": "Look first.", "time": ["start": 1, "end": 2]]),
+        (
+            "m2",
+            tool(
+                "a", "bash",
+                ["status": "completed", "input": ["command": "make"], "output": "no rule", "metadata": ["exit": 2]])
+        ),
+        (
+            "m2",
+            tool(
+                "b", "edit",
+                [
+                    "status": "completed", "input": ["filePath": "/p/a.swift"], "output": "Done",
+                    "metadata": ["filediff": ["patch": patch]]
+                ])
+        ), ("m2", tool("c", "read", ["status": "error", "input": ["filePath": "/p/x"], "error": "No such file"])),
+        ("m2", ["type": "text", "text": "Fixed.", "time": ["start": 1_797_947_323_000, "end": 1_797_947_348_000]])
+    ]
+    var sql = """
+        CREATE TABLE session (id TEXT, parent_id TEXT, directory TEXT, time_updated INTEGER);
+        CREATE TABLE message (id TEXT, session_id TEXT, time_created INTEGER, data TEXT);
+        CREATE TABLE part (id TEXT, message_id TEXT, data TEXT);
+        INSERT INTO session VALUES ('ses_1', NULL, '/no such/p', 5000), ('ses_3', 'ses_1', '/no such/p', 9000);
+        INSERT INTO message VALUES
+          ('m1', 'ses_1', 1, '{"role":"user","model":{"modelID":"glm-5","variant":"high"},"time":{"created":1}}'),
+          ('m2', 'ses_1', 2, '{"role":"assistant","modelID":"glm-5","time":{"created":2}}'),
+          ('m3', 'ses_1', 3, '{"role":"user","model":{"modelID":"glm-5","variant":"high"},"time":{"created":3}}'),
+          ('m4', 'ses_3', 4, '{"role":"user","time":{"created":4}}');
+
+        """
+    if both { sql += "CREATE TABLE session_message (id TEXT, session_id TEXT, type TEXT, seq INTEGER, data TEXT);\n" }
+    for (index, part) in parts.enumerated() {
+        let data = String(decoding: ChatLines.data([part.data]), as: UTF8.self)
+        sql += "INSERT INTO part VALUES ('p\(index)', '\(part.message)', '\(data)');\n"
+    }
+    let db = try chatDatabase("kilo/kilo.db", sql)
+    #expect(OpenCodeChat.newest(cwd: "/no such/p", since: .distantPast, in: db)?.fragment == "ses_1")
+    let url = try #require(OpenCodeChat.url("ses_1", in: db)), chat = try readChat(url)
+    #expect(chat.turns.map(\.role) == [.user, .did, .agent] && chat.turns.map(\.text)[0] == "Fix it")
+    #expect(chat.turns[0].steps?.first?.pictures == 1 && chat.turns[2].text == "Fixed.")
+    #expect(chat.turns[2].at == Date(timeIntervalSince1970: 1_797_947_348))   // when it was all said
+    let run = chat.turns[1]
+    #expect(run.thought?.text == "Look first." && run.steps?.map(\.tool) == ["Bash", "Edit", "Read"])
+    #expect(run.steps?.map(\.failed) == [true, nil, true])
+    #expect(run.files == [.init(path: "/p/a.swift", added: 1, removed: 1)])
+    #expect(chat.setup?.model == "glm-5" && chat.setup?.effort == "high")
+    #expect(StepResult.read("b", picture: nil, in: url)?.lines == ["-two", "+2"])
+    #expect(StepResult.read("c", picture: nil, in: url)?.text == "No such file")
+}
+
+/// A turn an older one failed says why, and one the person stopped doesn't.
+@Test(arguments: [("APIError", ["Go", "No balance"]), ("MessageAbortedError", ["Go"])])
+func aFailedOlderOpenCodeTurnSaysWhy(name: String, said: [String]) throws {
+    let db = try chatDatabase(
+        "kilo/kilo.db",
+        """
+        CREATE TABLE message (id TEXT, session_id TEXT, time_created INTEGER, data TEXT);
+        CREATE TABLE part (id TEXT, message_id TEXT, data TEXT);
+        INSERT INTO part VALUES ('p', 'm1', '{"type":"text","text":"Go"}');
+        INSERT INTO message VALUES ('m1', 'ses_1', 1, '{"role":"user"}'),
+          ('m2', 'ses_1', 2, '{"role":"assistant","error":{"name":"\(name)","data":{"message":"No balance"}}}');
+        """)
+    #expect(try readChat(#require(OpenCodeChat.url("ses_1", in: db))).turns.map(\.text) == said)
 }

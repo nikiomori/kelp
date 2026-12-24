@@ -215,12 +215,13 @@ public enum Hooks {
         // Kelp's status hooks, for Kelp's sessions only (written by Kelp; changes are overwritten).
         import { spawn } from "node:child_process";
         const children = new Set();
-        \(reporter(skip: "!process.env.KELP_SESSION || state === last"))
+        \(reporter(skip: "!process.env.KELP_SESSION || state === last && chat === lastChat"))
         export const KelpStatus = async () => ({
           event: async ({ event }) => {
             const p = event?.properties ?? {};
             if (p.info?.parentID) children.add(p.info.id);
             if (children.has(p.sessionID ?? p.info?.id)) return;
+            if (p.sessionID && event?.type?.startsWith("session.")) chat = p.sessionID;
             switch (event?.type) {
               case "session.status":
                 if (p.status?.type === "busy") report("working");
@@ -272,7 +273,7 @@ public enum Hooks {
         """
 
     /// The plugins' `report(state)`: it runs `kelp hook state` for each new state, one run after another, unless
-    /// `skip`. OpenCode 2's also names the chat it shows (`chat`).
+    /// `skip`, and names the chat shown (`chat`).
     private static func reporter(skip: String) -> String {
         """
         let last, chat, lastChat, queue = Promise.resolve();
