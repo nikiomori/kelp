@@ -195,8 +195,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             l.count > 120 && longString.firstMatch(in: String(l), range: NSRange(l.startIndex..., in: l)) == nil
         }
     }.count
-    #expect(over120 <= 344, "lines over 120: \(over120)")
-    #expect(over120 >= 344, "fewer now (\(over120)): lower the ceiling")
+    #expect(over120 <= 343, "lines over 120: \(over120)")
+    #expect(over120 >= 343, "fewer now (\(over120)): lower the ceiling")
 }
 
 /// A setting is declared once, its default with it (`SettingKeys`), and read by that declaration: a key spelled out
@@ -223,7 +223,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     let over400 = sources(["Sources"]).filter { f in
         f.text.split(separator: "\n", omittingEmptySubsequences: false).count > 400
     }.count
-    #expect(over400 == 10, "files over 400 lines: \(over400); fewer now: lower the count")
+    #expect(over400 == 9, "files over 400 lines: \(over400); fewer now: lower the count")
 }
 
 /// The daemon starts every program (an extension's command, a formatter, a notebook run, an agent's --version:
