@@ -55,6 +55,7 @@ extension BrowserTab {
             (web as? BrowserWeb)?.spot = PageSpot(message.body)
             return
         }
+        if message.name == SiteLooks.handler { return hide(message.body) }
         if message.name == PageMeter.handler { return noteReading(message) }
         if #available(macOS 15.4, *), message.name == Self.storeHandler { return addFromStore() }
         // Any site can post to this handler, so only one message counts for each click the user made while Design Mode

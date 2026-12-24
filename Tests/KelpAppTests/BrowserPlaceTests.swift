@@ -480,9 +480,9 @@ func whatIsTypedIsAnAddressOrASearch(typed: String, address: String?) {
     main.window?.orderOut(nil)
 }
 
-private final class LinkClick: WKNavigationAction {
+final class LinkClick: WKNavigationAction {
     private let url: URL, keys: NSEvent.ModifierFlags
-    init(_ url: String, _ keys: NSEvent.ModifierFlags) throws {
+    init(_ url: String, _ keys: NSEvent.ModifierFlags = []) throws {
         self.url = try #require(URL(string: url))
         self.keys = keys
         super.init()

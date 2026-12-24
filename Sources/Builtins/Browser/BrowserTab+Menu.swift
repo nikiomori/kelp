@@ -91,6 +91,7 @@ extension BrowserTab {
         if let site, !isPrivate {
             menu.add(String(localized: "Always Mute This Site")) { [weak self] in self?.toggleSiteMute(site) }
                 .state = SiteList.muted.has(site, app) ? .on : .off
+            addLook(to: menu)
             if let home, let url = page.url?.absoluteString {
                 home.addRule(to: menu, for: url)
                 menu.add(String(localized: "Follow Its News in a Folder")) { Task { await home.feeds.add(url) } }

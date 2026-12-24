@@ -124,6 +124,7 @@ extension BrowserTab {
 
     func followCapture() {
         followNews()
+        followLook()
         placeBar.blocked.onClick = { [weak self] in
             guard let self, let address = asked.window?.absoluteString else { return }
             placeBar.blocked.isHidden = true

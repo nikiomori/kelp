@@ -21,6 +21,8 @@ final class AddressSuggestions {
     @ObservationIgnored private let pause = Debounce()
     @ObservationIgnored private var card: NSPopover?
     @ObservationIgnored private weak var place: BrowserPlace?
+    /// The page whose address is typed: the one in front, or one looked at or in a small window.
+    @ObservationIgnored weak var under: BrowserTab?
 
     init(_ place: BrowserPlace) { self.place = place }
     isolated deinit { card?.close() }
@@ -214,7 +216,7 @@ extension BrowserPlace {
 
     /// Goes to an address from the tab in front.
     func go(_ address: String) {
-        guard let tab = frontPage else { return closeSuggestions() }
+        guard let tab = suggestions?.under ?? frontPage else { return closeSuggestions() }
         go(address, in: tab)
     }
 
@@ -226,8 +228,8 @@ extension BrowserPlace {
         let rows = AddressSuggestions.rows(
             typed, tabs: tabs.pages.filter { $0.id != tabs.front }, visited: BrowserHistory.urls,
             titles: BrowserHistory.titles)
-        guard !rows.isEmpty, view.window != nil else { return closeSuggestions() }
-        suggestions = list
+        guard !rows.isEmpty, tab.view.window != nil else { return closeSuggestions() }
+        (suggestions, list.under) = (list, tab)
         list.onSuggested = { [weak self, weak tab] in
             if let tab { self?.suggest(under: tab, again: true) }
         }
@@ -241,6 +243,7 @@ extension BrowserPlace {
     func pick(_ row: AddressSuggestions.Row) {
         switch row {
         case .tab(let page):
+            comeForward(from: suggestions?.under)
             closeSuggestions()
             let left = tabs.front
             view.window?.makeFirstResponder(nil)   // the field shows its page's address again

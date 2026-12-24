@@ -36,6 +36,7 @@ extension BrowserPlace {
     /// Opens what the user followed or typed in a tab of its own, in its site's space if that has one. Behind, a line
     /// says where it went.
     func follow(_ address: String, from tab: BrowserTab? = nil, inFront: Bool = true) {
+        defer { if inFront { tab.map { comeForward(from: $0) } } }
         guard let space = ruled(address, tab) else {
             open(address, from: tab, inFront: inFront)
             return

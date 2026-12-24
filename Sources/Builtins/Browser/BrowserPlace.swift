@@ -31,6 +31,8 @@ final class BrowserPlace: WindowPlace {
     @ObservationIgnored private(set) var command: PlaceCommand?
     /// The link's page being looked at over the one in front.
     @ObservationIgnored var glance: PlaceGlance?
+    /// The windows of links from other apps.
+    @ObservationIgnored var small: [SmallWindow] = []
     @ObservationIgnored private(set) lazy var side = PlaceSidebar(self)
     @ObservationIgnored private(set) lazy var beside = PlaceBeside(self)
     @ObservationIgnored private(set) lazy var folders = LiveFolders(self)
@@ -234,7 +236,7 @@ final class BrowserPlace: WindowPlace {
         command = bar
         side.cover(with: bar)
     }
-    private func closeCommand() {
+    func closeCommand() {
         command?.removeFromSuperview()
         command = nil
         focus()
@@ -250,17 +252,9 @@ final class BrowserPlace: WindowPlace {
         case .ask(let words): ask(words)
         }
     }
-    /// A link another app sent opens in the space its site has a rule for, else in the one that shows.
-    func open(fromApp address: String) {
-        if command != nil { closeCommand() }
-        closeGlance()
-        let ruled = all.rule(for: address).flatMap { id in all.spaces.first { $0.id == id }?.id }
-        all.current = ruled ?? all.kept.current   // never the private one
-        opens(address)
-    }
     /// Opens an address in a new tab, or in the one in front while it is still empty. A site with a space of its own
     /// opens there.
-    private func opens(_ address: String) {
+    func opens(_ address: String) {
         if ruled(address) == nil, tabs[tabs.front]?.address == PlaceTabs.blank { go(address) } else { follow(address) }
     }
 
@@ -281,6 +275,7 @@ final class BrowserPlace: WindowPlace {
         else { return false }
         // A page's script and an agent click too: they don't open tabs, nor take the user to another space.
         guard action.isUsers, !tab.agentAnswers else { return false }
+        let isAlone = small(of: tab) != nil
         let behind = action.modifierFlags.contains(.command) || action.buttonNumber == 4   // WebKit's middle button
         let shift = action.modifierFlags.contains(.shift)
         if !behind {
@@ -291,7 +286,10 @@ final class BrowserPlace: WindowPlace {
                 return true
             }
             let leaves = tabs[id(of: tab)]?.stays == true && Self.leaves(tab.uri, for: url)
-            guard tab !== glance?.page, shift || leaves && action.targetFrame?.isMainFrame == true else { return false }
+            if isAlone, shift { follow(url.absoluteString, from: tab) }
+            guard !isAlone, tab !== glance?.page, shift || leaves && action.targetFrame?.isMainFrame == true else {
+                return isAlone && shift
+            }
             look(at: url.absoluteString)
             return true
         }

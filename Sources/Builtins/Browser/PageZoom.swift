@@ -33,8 +33,11 @@ enum PageZoom {
 }
 
 extension BrowserTab {
+    /// The page's host and port, which its size and look are kept for: `mail` and `docs` of one site have their own.
+    var ownHost: String? { page.url.flatMap { SiteIcons.site($0.absoluteString) } }
+
     func zoom(_ way: Int) {
-        guard let site = page.url.flatMap({ SiteIcons.site($0.absoluteString) }) else { return NSSound.beep() }
+        guard let site = ownHost else { return NSSound.beep() }
         let next = PageZoom.next(web.pageZoom, way)
         if isPrivate { return web.pageZoom = next }
         PageZoom.kept[site] = next == 1 ? nil : next
@@ -44,7 +47,7 @@ extension BrowserTab {
     /// Shows the page as large as its site was last. An agent's page stays as it comes: what it measures would move.
     /// A private one is as it was left until its tab closes.
     func zoomAsKept() {
-        guard !agent, !isPrivate, let site = page.url.flatMap({ SiteIcons.site($0.absoluteString) }) else { return }
+        guard !agent, !isPrivate, let site = ownHost else { return }
         let kept = PageZoom.kept[site] ?? 1
         if web.pageZoom != kept { web.pageZoom = kept }
     }

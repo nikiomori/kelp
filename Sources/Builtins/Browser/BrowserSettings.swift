@@ -20,6 +20,9 @@ extension Builtins {
                     SettingKeys.suggest, "Suggest searches", .boolean,
                     "What you type goes to the search engine as you type it. Never from a private tab."),
                 s(
+                    SettingKeys.smallWindow, "Links from other apps in a small window", .boolean,
+                    "To read and close; ⌘O makes it a tab. A site with a space of its own opens there."),
+                s(
                     SettingKeys.translateInto, "Translate pages into", .enum,
                     "A page in a language you don’t use has a button for it. macOS translates on this Mac.",
                     choices: SettingChoices(

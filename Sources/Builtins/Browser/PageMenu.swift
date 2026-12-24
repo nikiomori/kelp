@@ -122,6 +122,7 @@ extension BrowserTab {
     /// Asks about this page. A right click doesn't bring the other half of two in front.
     private func ask() {
         guard let home else { return }
+        home.small(of: self).map(home.keep)
         if let id = home.id(of: self) { home.tabs.front = id }
         home.ask()
     }

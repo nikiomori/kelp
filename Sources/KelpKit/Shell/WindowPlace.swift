@@ -23,6 +23,8 @@ package protocol WindowPlace: AnyObject {
     func show(_ tab: String)
     /// Opens a web page another app sent.
     func open(fromApp address: String)
+    /// Opens it in a window of its own instead, when the user chose that. Returns whether it did.
+    func openAlone(_ address: String) -> Bool
     /// The chat it shows beside what is in front: the user sees it, so nothing has to say it's news.
     var chat: String? { get }
     /// The shell's tabs it holds: an unsaved file among them is saved before Kelp quits.
@@ -56,7 +58,9 @@ extension Workbench {
     /// Opens a web page another app sent: in the browser, or as a tab while no built-in brings one.
     func open(fromApp address: String) {
         revealMain()
-        if !inPlace, app.extensions.all.place != nil { switchPlace() }
+        place = place ?? app.extensions.all.place?()
+        if place?.openAlone(address) == true { return }
+        if !inPlace, place != nil { switchPlace() }
         if inPlace, let place { place.open(fromApp: address) } else { open(address) }
         window?.window?.makeKeyAndOrderFront(nil)
     }

@@ -79,6 +79,7 @@ extension BrowserPlace {
     }
 
     func close(_ tab: BrowserTab) {
+        if let window = small(of: tab) { return close(window) }
         if tab === glance?.page { glance(goes: .close) } else { id(of: tab).map(close) }
     }
     func close(_ id: String) { close([id]) }

@@ -77,6 +77,7 @@ final class PlaceGlance: NSView {
 extension BrowserPlace {
     /// Opens a link the way its menu said.
     func open(_ address: String, as way: BrowserWeb.Way, from tab: BrowserTab) {
+        if way != .behind { small(of: tab).map(keep) }
         switch way {
         case .behind: follow(address, from: tab, inFront: false)
         case .look: look(at: address)

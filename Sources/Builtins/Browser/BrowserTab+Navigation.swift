@@ -36,6 +36,7 @@ extension BrowserTab {
         if home != nil {
             linkLine.show("")
             translation.left()
+            wearLook()
         }
         drive?.nameDocument += 1
         drive?.names.removeAll()
