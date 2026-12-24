@@ -238,11 +238,12 @@ final class ChatModel {
         case .choices?, .look?: await stop()
         case .reply?, nil: break
         }
+        let last = turns.last?.id   // before it is sent: what it prints can be here before the daemon's answer
         guard await app.call(SessionSend(id: id, text: text, enter: true)) != nil else {
             sent = nil
             return false
         }
-        if command { Task { await followCommand(text) } }
+        if command { Task { await followCommand(text, after: last) } }
         return true
     }
 

@@ -90,14 +90,13 @@ extension ChatModel {
     }
 
     /// Shows the terminal for a slash command only it can show: at once for one known to open a screen, and else when
-    /// nothing came of it, neither a turn nor a line in the chat.
+    /// nothing came of it, neither a turn nor a line in the chat after `last`, the chat's last as the command was sent.
     /// Limit: told by the time gone by, longer for Claude Code, whose own screens are known.
-    func followCommand(_ text: String, wait: Duration? = nil) async {
+    func followCommand(_ text: String, after last: String?, wait: Duration? = nil) async {
         let claude = session?.agent == Session.claudeAgent, command = ClaudeCommands.parse(text)
         if claude, let command, command.rest.isEmpty, ClaudeCommands.opensScreen(command.name) {
             return showTerminal()
         }
-        let last = turns.last?.id
         guard !claude || command?.name != "clear" else { return }   // the page is empty after it, and that is all
         if await passed(wait ?? (claude ? .seconds(5) : .seconds(2))), !working, turns.last?.id == last {
             showTerminal()
