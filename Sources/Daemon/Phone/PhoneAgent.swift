@@ -17,11 +17,17 @@ enum PhoneAgent {
         _ session: Session, name: String, project: String, projectId: String? = nil, workspace: String,
         questionId: UUID? = nil
     ) -> [String: JSONValue] {
-        let waiting = session.status == .waiting
+        let follow = session.followAsks ? session.follow : nil
+        let waiting = session.status == .waiting || follow != nil
         var ask: [String: JSONValue] = ["kind": .string("question"), "text": .string(session.summary)]
-        if let choices = session.choices, !choices.isEmpty {
+        if let follow {
+            ask = asked(follow)
+        } else if let choices = session.choices, !choices.isEmpty {
             // One question with one answer to pick: its answers are buttons, as on Kelp's own banner.
             ask["choices"] = .array(choices.map(JSONValue.string))
+            if let notes = session.choiceNotes { ask["notes"] = .array(notes.map(JSONValue.string)) }
+        } else if let questions = session.questions, !questions.isEmpty {
+            ask["questions"] = .array(questions.map(\.shown))
         } else if let questionId, session.asksPermission {
             ask["kind"] = .string("permission")
             ask["id"] = .string(questionId.uuidString)
@@ -36,7 +42,8 @@ enum PhoneAgent {
             "origin": session.origin.map(JSONValue.string) ?? .null,
             "project": .string(project), "projectId": projectId.map(JSONValue.string) ?? .null,
             "workspace": .string(workspace),
-            "status": .string(session.status.rawValue), "statusAt": iso(session.statusAt),
+            "status": .string((follow == nil ? session.status : .waiting).rawValue),
+            "statusAt": iso(follow?.since ?? session.statusAt),
             "unread": .bool(session.unread), "summary": .string(session.summary),
             // The page offers Allow / Deny only for a permission question whose text is shown whole, as Kelp's own
             // banner does, and a question's answers where it lists them. The user answers any other question with text.
@@ -51,11 +58,42 @@ enum PhoneAgent {
             // under way or still to do.
             "plan": session.plan.map { plan in
                 .array(plan.items.map { .object(["text": .string($0.text), "state": .string($0.state.rawValue)]) })
-            } ?? .null
+            } ?? .null,
+            // What was sent while it works and waits for its turn to end, oldest first.
+            "next": .array((session.next ?? []).map(JSONValue.string))
         ]
+    }
+
+    /// What a followed pull request waits for: the merge, with its two answers, or a word that a message can answer.
+    private static func asked(_ follow: PRFollow) -> [String: JSONValue] {
+        guard follow.state != .ready else {
+            // `later`: the page's Deny says Not Now, because the pull request stays open.
+            return [
+                "kind": "permission", "text": .string(follow.question), "id": .string(follow.ask), "later": .bool(true)
+            ]
+        }
+        let what = follow.what.map { "“\($0)”" } ?? "the conflict with \(follow.base)"
+        let words =
+            switch follow.state {
+            case .review: "a reviewer asked for changes."
+            case .tried: "\(PRFollow.most) tries didn’t fix \(what)."
+            case .unpushed: "the agent stopped and pushed no fix for \(what)."
+            case .watching, .fixing, .ready, .blocked: "the repository’s rules block the merge."
+            }
+        return ["kind": "question", "text": .string("#\(follow.number): \(words)")]
     }
 
     private static func iso(_ date: Date?) -> JSONValue {
         date.map { .string($0.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))) } ?? .null
+    }
+}
+
+extension SessionQuestion {
+    /// The question as the page reads it.
+    fileprivate var shown: JSONValue {
+        .object([
+            "question": .string(question), "several": .bool(several),
+            "options": .array(options.map { .object(["label": .string($0.label), "about": .string($0.about)]) })
+        ])
     }
 }

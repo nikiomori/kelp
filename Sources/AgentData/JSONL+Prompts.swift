@@ -8,6 +8,27 @@ extension JSONL {
     static let openingTag = HeldRegex(/<([\w-]+)(?=[>\s])/)
     static let commandName = HeldRegex(/<command-name>(.*?)<\/command-name>/)
     static let commandArgs = HeldRegex(/<command-args>([\s\S]*?)<\/command-args>/)
+    private static let commandPrint = HeldRegex(
+        /<local-command-std(?:out|err)>([\s\S]*)<\/local-command-std(?:out|err)>\s*/)
+    private static let colors = HeldRegex(/\x{1B}\[[0-9;?]*[ -\/]*[@-~]/)
+
+    /// What a slash command of Claude Code's printed, without its colours. nil when `text` is something else.
+    static func printed(_ text: String) -> String? {
+        text.wholeMatch(of: commandPrint.regex).map {
+            $0.1.replacing(colors.regex, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+    }
+
+    /// The start of what /context tells the agent: how much is used, and by what.
+    static func contextTable(_ text: String) -> String? {
+        let parts = text.components(separatedBy: "\n### ")
+        guard parts.count > 1, let used = parts[0].firstMatch(of: contextUsed.regex),
+            let table = parts[1].range(of: "\n|")
+        else { return nil }
+        return "**\(used.1) of \(used.2) tokens used**\n\n"
+            + parts[1][table.lowerBound...].trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    private static let contextUsed = HeldRegex(/\*\*Tokens:\*\* (\S+) \/ (\S+)/)
 
     /// The first user text block supplies the session title and work-log prompt.
     static func promptText(_ content: Any?) -> String? {

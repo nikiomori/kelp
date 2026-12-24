@@ -19,14 +19,29 @@ public struct PairedPhone: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
+/// What holds Tailscale's setup up, where Kelp knows it: the tailnet has HTTPS off, another site has the page's port,
+/// or Tailscale gave no answer in time.
+public enum TailscaleHold: String, Codable, Sendable, CaseIterable {
+    case httpsOff, portTaken, noAnswer
+}
+
 /// Tailscale's setup steps on this Mac, as Kelp last checked them: installed, signed in, and serving the page (which
-/// needs the tailnet's HTTPS certificates).
+/// needs the tailnet's HTTPS certificates). `hold` is what the first step not done waits for, `approve` the page where
+/// Tailscale turns HTTPS on for this Mac's tailnet, and `phone` says a phone or tablet is in the tailnet too (nil
+/// while Kelp can't tell).
 public struct TailscaleSteps: Codable, Sendable, Equatable {
     public var installed: Bool, signedIn: Bool, serving: Bool
-    public init(installed: Bool = false, signedIn: Bool = false, serving: Bool = false) {
+    public var hold: TailscaleHold?, approve: String?, phone: Bool?
+    public init(
+        installed: Bool = false, signedIn: Bool = false, serving: Bool = false, hold: TailscaleHold? = nil,
+        approve: String? = nil, phone: Bool? = nil
+    ) {
         self.installed = installed
         self.signedIn = signedIn
         self.serving = serving
+        self.hold = hold
+        self.approve = approve
+        self.phone = phone
     }
     /// Where Tailscale is downloaded, and where the tailnet's admin console turns HTTPS certificates on.
     public static let download = "https://tailscale.com/download/mac"
@@ -83,6 +98,12 @@ public struct PhonePairedEvent: RPCEvent, Equatable {
 /// Returns the bridge to phones as it is now.
 public struct PhoneStatus: InternalMethod {
     public static let name = "phone.status"
+    public typealias Result = PhoneState
+    public init() {}
+}
+/// Asks Tailscale again now instead of at the next minute's check, and returns the bridge as that check left it.
+public struct PhoneCheck: InternalMethod {
+    public static let name = "phone.check"
     public typealias Result = PhoneState
     public init() {}
 }

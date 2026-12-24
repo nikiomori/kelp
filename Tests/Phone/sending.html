@@ -1,0 +1,106 @@
+<!doctype html>
+<!-- Serve the repository root with python3 -m http.server and open /Tests/Phone/sending.html. -->
+<meta charset="utf-8">
+<title>Phone: several questions, words that wait for the turn's end</title>
+<link rel="stylesheet" href="../../Sources/Daemon/Resources/phone/app.css">
+<script type="text/plain" id="api">
+export const on = {};
+export const recovering = () => false;
+export const agentFrom = agent => agent;
+export const events = () => ({
+  addEventListener(type, listener) { this[type] = listener; },
+  close() {},
+  set onopen(open) { window.stream = this; queueMicrotask(open); },
+});
+export const list = async () => ({ mac: 'Studio', agents: window.rows });
+export const read = async () => ({});
+export const get = async id => ({ ...window.rows.find(row => row.id === id), turns: [{ role: 'user', text: 'See @/var/x/kelp-0a1b2c3d.jpg here' }] });
+export const answer = (id, answers) => new Promise(resolve => window.answered.push({ id, answers, resolve }));
+export const next = (id, text, now) => new Promise(resolve => window.moved.push({ id, text, now, resolve }));
+export const reply = async (id, text) => { window.replies.push(text); };
+export const replyNodes = text => [text || ''];
+export const icon = async () => null;
+</script>
+<script type="module">
+const phone = '../../Sources/Daemon/Resources/phone/';
+const api = new Blob([document.getElementById('api').textContent], { type: 'text/javascript' });
+const imports = document.createElement('script');
+imports.type = 'importmap';
+imports.textContent = JSON.stringify({ imports: { [phone + 'js/api.js']: URL.createObjectURL(api) } });
+document.head.append(imports);
+
+function check(ok, message) { if (!ok) throw Error(message); }
+const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+async function run() {
+  localStorage.clear();
+  const html = await fetch(phone + 'index.html').then(r => r.text());
+  document.body.replaceWith(new DOMParser().parseFromString(html, 'text/html').body);
+  Object.assign(window, { answered: [], moved: [], replies: [] });
+  const base = { id: 'c', agent: 'claude', agentName: 'Claude Code', title: 'Search', statusAt: '2026-01-01T00:00:00Z' };
+  const questions = [
+    { question: 'Which one?', several: false, options: [{ label: 'Pagefind', about: 'No server' }, { label: 'Algolia', about: '' }] },
+    { question: 'Find what?', several: true, options: [{ label: 'Pages', about: '' }, { label: 'Titles', about: '' }] },
+    { question: 'When?', several: false, options: [{ label: 'Now', about: '' }] },
+  ];
+  const asks = { ...base, status: 'waiting', ask: { kind: 'question', text: 'Which one?', questions } };
+  window.rows = [asks];
+  Object.defineProperty(document, 'hidden', { get: () => false });
+  Object.defineProperty(document, 'visibilityState', { get: () => 'visible' });
+  const $ = id => document.getElementById(id), event = agent => window.stream.agent({ data: JSON.stringify(agent) });
+  history.replaceState(null, '', '#c');
+  await import(phone + 'app.js');
+  await settle();
+  await settle();
+
+  const sheet = $('a-sheet'), inputs = () => [...sheet.querySelectorAll('input')], buttons = () => [...sheet.querySelectorAll('button')];
+  const say = words => { $('text').value = words; $('text').dispatchEvent(new Event('input')); $('send-form').requestSubmit(); };
+  check(!sheet.hidden && inputs().length === 2 && sheet.textContent.includes('No server') && $('a-question').hidden, 'The first question should show with what its options mean');
+  check(buttons().every(button => button.disabled), 'Nothing is picked: neither Back nor Next');
+  inputs()[0].click();
+  inputs()[1].click();
+  check(inputs().filter(input => input.checked).length === 1, 'One answer takes the place of the other');
+  buttons()[1].click();
+  check(inputs()[0].type === 'checkbox', 'The second question takes several');
+  inputs()[0].click();
+  inputs()[1].click();
+  buttons()[0].click();
+  check(inputs()[1].checked, 'Back keeps what was picked');
+  buttons()[1].click();
+  buttons()[1].click();
+  check(!answered.length, 'Nothing goes before the last answer');
+  say('Next week');
+  check(!replies.length && answered.length === 1, 'Your own words answer the question, and the last one sends them all');
+  check(JSON.stringify(answered[0].answers) === JSON.stringify({ 'Which one?': ['Algolia'], 'Find what?': ['Pages', 'Titles'], 'When?': ['Next week'] }), 'Every answer goes by its question');
+  check(buttons().every(button => button.disabled), 'The buttons rest while the answers are on their way');
+  answered[0].resolve({ ok: false });
+  await settle();
+  check(sheet.querySelector('.note') && !buttons()[1].disabled, 'Answers not taken should say so and stay');
+  event({ ...base, status: 'working' });
+  event({ ...asks, statusAt: '2026-01-01T00:01:00Z' });
+  check(inputs().length === 2 && !inputs().some(input => input.checked), 'The same dialog asked again starts afresh');
+
+  // What waits for the turn's end.
+  const works = { ...base, status: 'working', next: ['go on', 'see @/var/x/kelp-0a1b2c3d.jpg'] };
+  event(works);
+  const held = $('a-next'), move = (row, i) => held.children[row].querySelectorAll('button')[i];
+  check(sheet.hidden && held.children.length === 2 && !held.textContent.includes('/var/'), "What waits is listed, a photo's path as a word");
+  check(!$('a-reply').textContent.includes('/var/'), 'A prompt shows its photo as a word too');
+  move(1, 0).click();
+  check(moved[0].text === 'see @/var/x/kelp-0a1b2c3d.jpg' && moved[0].now === true && move(0, 0).disabled, 'Send Now sends the whole words');
+  moved[0].resolve({ ok: true });
+  await settle();
+  $('text').value = 'typed';
+  $('text').dispatchEvent(new Event('input'));
+  event({ ...works, next: ['go on'] });
+  move(0, 1).click();
+  moved[1].resolve({ ok: true });
+  await settle();
+  check(!moved[1].now && $('text').value === 'go on\ntyped', 'Taken back, the words come before what is typed');
+  event({ ...works, next: ['go on'], status: 'waiting', ask: { kind: 'question', text: 'Sure?' } });
+  check(move(0, 0).disabled && !move(0, 1).disabled, 'While it asks, a held message would answer: only Take Back');
+  event({ ...base, status: 'done' });
+  check(held.hidden, 'With nothing held the list goes');
+  localStorage.clear();
+}
+run().then(() => { document.body.textContent = 'PASS'; }, error => { document.body.textContent = 'FAIL: ' + error.message; });
+</script>

@@ -270,11 +270,14 @@ extension OneAtATime {
     var s = Session(worktreeId: "w", cwd: "/tmp", command: "claude", agent: "claude")
     s.parent = "p"
     s.status = .done
-    #expect(Notifier.leftToItsParent(s) && ChildrenBadge.status(s) == .done)
+    #expect(Notifier.leftToItsParent(s) && s.shownStatus == .done)
     s.limitHit = LimitHit(kind: "5-hour", resets: "3:40pm", at: Date())
-    #expect(!Notifier.leftToItsParent(s) && ChildrenBadge.status(s) == .waiting)
+    #expect(!Notifier.leftToItsParent(s) && s.shownStatus == .waiting)
     s.continueAt = Date().addingTimeInterval(60)   // it goes on by itself
-    #expect(ChildrenBadge.status(s) == .done)
+    #expect(s.shownStatus == .done)
+    s.continueAt = nil
+    s.limitHit?.settled = true   // handed on, or put away
+    #expect(s.shownStatus == .done)
     s.parent = nil
     s.limitHit = nil
     #expect(!Notifier.leftToItsParent(s))

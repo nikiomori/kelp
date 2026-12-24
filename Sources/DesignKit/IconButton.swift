@@ -141,6 +141,9 @@ public final class IconButton: PointerButton {
         return spinner
     }()
 
+    /// One click target, with what stands in it: a state's mark on the icon's corner would take the click.
+    override public func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
+
     override public var plateSize: NSSize {
         let size = super.plateSize
         return NSSize(

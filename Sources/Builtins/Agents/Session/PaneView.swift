@@ -33,8 +33,8 @@ final class PaneView: NSView {
     private var limitStrip: NSView?
     /// The card that also sits there, made the first time this agent asks to change a database (`DatabaseAskCard`).
     var askCard: DatabaseAskCard?
-    /// Overview's question about a merge, over its terminal (`MergeAskCard`).
-    private(set) var mergeCard: NSView?
+    /// What Overview asks for, over its terminal (`OverviewAskCard`).
+    private(set) var overviewCard: NSView?
     /// The chat as Kelp draws it, over the terminal while the user looks at it so (`PaneView+Chat.swift`).
     var chat: ChatSurface?
     var lock: LockPill?   // made the first time the program waits for a password (`followPassword`)
@@ -91,8 +91,8 @@ final class PaneView: NSView {
             self?.settle()
         }
         if session.role == .overview {
-            let card = MergeAskCard.over(app, session.id)
-            mergeCard = card
+            let card = OverviewAskCard.over(app, session.id)
+            overviewCard = card
             overlay(card)
         }
         if !embedded, ChatViews(app: app).isChat(session) { showChat(true) }

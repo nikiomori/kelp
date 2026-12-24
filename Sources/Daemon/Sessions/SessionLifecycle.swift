@@ -87,9 +87,9 @@ extension Sessions {
         let run = try setup.launch(argv, cwd: rec.cwd, manifest: manifest, tmux: rec.tmux, env: &env)
         let ls = try LiveSession(
             record: rec,
-            manifest: setup.liveManifest(manifest, cwd: rec.cwd, worktreeId: rec.worktreeId, env: env, argv: argv),
-            argv: run, env: env,
-            historyDir: root.appendingPathComponent("history"), cols: cols, rows: rows,
+            manifest: setup.liveManifest(
+                manifest, cwd: rec.cwd, worktreeId: rec.worktreeId, env: env, argv: argv + run),
+            argv: run, env: env, historyDir: root.appendingPathComponent("history"), cols: cols, rows: rows,
             callbacks: callbacks(for: rec))
         if rec.tmux != nil { ls.attachedToRunning() }
         do { try live.add(ls) } catch {   // its record stays paused
@@ -210,12 +210,14 @@ extension Sessions {
         watches.touched(.init(topic: .commands, key: ls.snapshot.id), tag: "\(ls.commandChanges)")
     }
 
-    /// Name a session (and optionally its fresh branch) from the first prompt; a manual title always wins.
+    /// Name a session (and optionally its fresh branch) from the first prompt. One that has a name keeps it: set by
+    /// hand, the agent's own topic, or the name its conversation had before a pause or a restart ("Continue", the
+    /// first line typed after one, says nothing).
     /// Runs git: call it off the cooperative pool (it's called on GCD).
     func autoTitle(session id: String, prompt: String) {
-        guard let ls = existing(id), !ls.snapshot.titleManual, ls.topic == nil else { return }   // the agent's own topic is better
+        guard let ls = existing(id), ls.snapshot.title.isEmpty, ls.topic == nil else { return }
         let title = Naming.title(prompt)
-        let session = ls.update { if !$0.titleManual { $0.title = title } }
+        let session = ls.update { if $0.title.isEmpty { $0.title = title } }
         publish(ls)
         guard let wid = session.worktreeId else { return }
         do {

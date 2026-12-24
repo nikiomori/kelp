@@ -110,13 +110,19 @@ enum Machines {
     /// Opens a terminal with the machine's shell, in this screen's project folder, which is shared at the same path; or
     /// in its home folder when that folder can't be shared or belongs to a remote project.
     static func runInMachine(_ app: AppModel, _ name: String) {
-        let folder = app.workbench.workspaceId.flatMap(app.worktree)?.path
+        let shell = machineShell(app, name)
+        app.workbench.starterForNewTab?.run(command: shell.line, title: name, cwd: shell.cwd)
+    }
+
+    /// The command that opens the machine's shell from the screen in front, and where on this Mac it runs when that
+    /// isn't the project's folder.
+    static func machineShell(_ app: AppModel, _ name: String) -> (line: String, cwd: String?) {
+        let folder = app.worktree(app.workbench.workspaceId)?.path
         // A remote project's folder is on its host, not here to share. So the terminal opens in the machine's home,
         // run from this Mac, because `kelp` isn't on the host.
         let remote = folder.map { RemoteHost.of($0) != nil } ?? false
         let home = remote || (folder.map { !VMs.mayShare($0) } ?? true)
-        let line = "kelp vm run " + ShellQuote.word(name) + (home ? " --home" : "")
-        app.workbench.starterForNewTab?.run(command: line, title: name, cwd: remote ? NSHomeDirectory() : nil)
+        return ("kelp vm run " + ShellQuote.word(name) + (home ? " --home" : ""), remote ? NSHomeDirectory() : nil)
     }
 
     /// Run Terminals In ▸ This Mac or a machine. From then on, the project's new terminals and Run commands start in

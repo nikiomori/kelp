@@ -121,8 +121,7 @@ private func slowDB(in root: String) throws {
     #expect(try await waitFor { Subprocess.tree(mine).contains { Subprocess.arguments($0) == ["/bin/sleep", "31"] } })
     stop.stop()
     #expect(try await running.value.status != 0)
-    #expect(try await waitFor { FileManager.default.fileExists(atPath: said) })
-    let words = try String(contentsOfFile: said, encoding: .utf8).split(separator: " ", maxSplits: 1)
+    let words = try await waitForLine(in: said).split(separator: " ", maxSplits: 1)
     // the second psql ends the session named as the first one connected
     #expect(words.first?.hasPrefix("kelp/") == true && words.last?.contains("'\(words.first ?? "")'") == true)
 }

@@ -181,6 +181,8 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     public var questions: [SessionQuestion]?
     /// Messages held until the agent's turn ends (`session.next`), in the order they go in.
     public var next: [String]?
+    /// How many of them, from the first, wait for the user to send them: their turn was stopped, or failed.
+    public var nextHeld: Int?
     /// What `session.choose`'s "session" allows for this chat, in words ("npm test commands"), when the agent offers.
     public var allowsForSession: String?
     /// True while the program waits for a password (its terminal reads without echo, as sudo, ssh and `read -s` do):
@@ -206,6 +208,8 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     /// When Kelp types "continue" into the session, if the agent is still where the limit stopped it
     /// (`session.continueAt`).
     public var continueAt: Date?
+    /// Its pull request that kelpd sees through to the merge (`session.follow`). nil when it follows none.
+    public var follow: PRFollow?
     /// When Kelp went down (a crash, the Mac shutting down) while the agent was mid-turn, so Kelp offers to go on with
     /// it. nil for an agent paused any other way, and once it wakes.
     public var interruptedAt: Date?

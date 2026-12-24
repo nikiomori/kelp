@@ -27,17 +27,16 @@ extension OneAtATime {
         let agent = Session(
             id: "a", worktreeId: "w1", cwd: "/", command: "claude", agent: "claude", status: .working, title: "One")
         try withSidebar(repos: [project], worktrees: [workspace("w1", "one")], sessions: [agent]) { vc, o in
-            let window = try #require(o.window)
+            let window = try #require(o.window as? PointerWindow)
             let index = o.row(forItem: try #require(vc.node("a:a")) as SidebarController.Node)
             let row = try #require(o.rowView(atRow: index, makeIfNecessary: true) as? SidebarRowView)
             let cell = try #require(row.subviews.compactMap { $0 as? SidebarCell }.first)
             #expect(!window.isKeyWindow)
             let middle = row.convert(NSPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil)
-            for (over, hovering) in [(true, true), (false, false)] {
-                let pointer = NSEvent.mouseLocation, point = over ? middle : NSPoint(x: middle.x, y: middle.y + 300)
-                window.setFrameOrigin(NSPoint(x: pointer.x - point.x, y: pointer.y - point.y))
+            for (pointer, over) in [(middle, true), (NSPoint(x: middle.x, y: middle.y + 300), false)] {
+                window.pointer = pointer
                 row.recheckPointer()   // as a scroll does
-                #expect(cell.hovering == hovering, "pointer over the row: \(over)")
+                #expect(cell.hovering == over, "pointer over the row: \(over)")
             }
         }
     }

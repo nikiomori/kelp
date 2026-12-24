@@ -67,6 +67,8 @@ private func tailscaleFixture(_ folder: URL) throws -> URL {
       "serve status --json") cat route;;
       "serve --bg --https=8443 "*)
         touch started
+        if [ -f https-off ]; then cat https-off; [ -f waits ] && sleep 30; exit 0; fi
+        if [ -f silent ]; then sleep 30; fi
         while [ -f block ]; do sleep 0.05; done
         if [ -f no-route ]; then exit 0; fi
         dst="$4"
@@ -107,6 +109,89 @@ private func phoneBridge(_ daemon: Daemon, program: URL) -> PhoneBridge {
     let route = folder.appendingPathComponent("route")
     #expect(try String(contentsOf: route, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines) == "{}")
     #expect(try daemon.store.daemonState(PhoneTailscale.ownersKey, as: [String: UInt16].self) == nil)
+}
+
+private let httpsOff = """
+
+    Serve is not enabled on your tailnet.
+    To enable, visit:
+
+             https://login.tailscale.com/f/serve?node=n1TEST
+
+    """
+
+/// What stops the page from being served is told apart, so Settings can say what to do about it. With HTTPS off, a
+/// Tailscale that waits for it and one that just ends both say where to turn it on.
+@Test(
+    arguments: [
+        (["https-off"], TailscaleHold.httpsOff, "https://login.tailscale.com/f/serve?node=n1TEST"),
+        (["https-off", "waits"], .httpsOff, "https://login.tailscale.com/f/serve?node=n1TEST"),
+        (["silent"], .noAnswer, nil),
+        (["taken"], .portTaken, nil),
+        (["no-route"], nil, nil)
+    ] as [([String], TailscaleHold?, String?)])
+func whatHoldsTailscaleUpIsTold(files: [String], hold: TailscaleHold?, approve: String?) throws {
+    let daemon = try Daemon(root: tmp()), folder = tmp(), program = try tailscaleFixture(folder)
+    for file in files { try Data(httpsOff.utf8).write(to: folder.appendingPathComponent(file)) }
+    if files == ["taken"] {
+        try Data(#"{"TCP":{"8443":{"TCPForward":"127.0.0.1:8080"}}}"#.utf8)
+            .write(to: folder.appendingPathComponent("route"))
+    }
+    let tailscale = PhoneTailscale(store: daemon.store, executable: { program.path }, patience: 2)
+    let steps = tailscale.serve(47611).steps
+    #expect(steps == TailscaleSteps(installed: true, signedIn: true, hold: hold, approve: approve))
+}
+
+/// Settings opens the page Tailscale names, so only one on Tailscale's own console is taken.
+@Test(
+    arguments: [
+        (httpsOff, "https://login.tailscale.com/f/serve?node=n1TEST"),
+        ("To enable, visit: http://login.tailscale.com/f/serve", nil),
+        ("See https://login.tailscale.com.example.org/f/serve", nil),
+        ("Available within your tailnet:\nhttps://studio.tail.ts.net:8443/", nil)
+    ] as [(String, String?)])
+func onlyTailscalesOwnPageTurnsHTTPSOn(said: String, page: String?) {
+    #expect(PhoneTailscale.approval(in: said) == page)
+}
+
+@Test(
+    arguments: [
+        (#"{"Peer":{"a":{"OS":"macOS"},"b":{"OS":"iOS"}}}"#, true),
+        (#"{"Peer":{"a":{"OS":"android"}}}"#, true),
+        (#"{"Peer":{"a":{"OS":"linux"},"b":{}}}"#, false),
+        (#"{"Peer":null}"#, false)
+    ])
+func aPhoneInTheTailnetIsSeen(status: String, seen: Bool) {
+    #expect(PhoneTailscale.hasPhone(status: Data(status.utf8)) == seen)
+}
+
+/// Back from turning HTTPS on, Settings asks Tailscale at once instead of at the next minute's check. Phone switched
+/// off answers whoever still waits, and with nothing following Tailscale the answer is the state as it is.
+@Test func aCheckAsksTailscaleAtOnce() async throws {
+    let folder = tmp(), program = try tailscaleFixture(folder), off = folder.appendingPathComponent("https-off")
+    let daemon = try Daemon(root: tmp()), phone = phoneBridge(daemon, program: program)
+    #expect(await phone.check().tailscale == nil)
+    try Data(httpsOff.utf8).write(to: off)
+    let following = Task { await phone.followTailscale(47611) }
+    #expect(try await waitFor { await phone.state().tailscale?.hold == .httpsOff })
+    try FileManager.default.removeItem(at: off)
+    try Data(
+        #"{"BackendState":"Running","Self":{"DNSName":"studio.tail.ts.net."},"Peer":{"a":{"OS":"iOS"}}}"#.utf8
+    ).write(to: folder.appendingPathComponent("status"))
+    let start = ContinuousClock.now, checked = await phone.check()
+    #expect(checked.tailscale == TailscaleSteps(installed: true, signedIn: true, serving: true, phone: true))
+    #expect(ContinuousClock.now - start < .seconds(14), "it waited for the next check")
+
+    let block = folder.appendingPathComponent("block"), started = folder.appendingPathComponent("started")
+    try Data("null".utf8).write(to: folder.appendingPathComponent("route"))
+    try Data().write(to: block)
+    try FileManager.default.removeItem(at: started)
+    let waiting = Task { await phone.check() }
+    #expect(try await waitFor { FileManager.default.fileExists(atPath: started.path) })
+    following.cancel()
+    try FileManager.default.removeItem(at: block)
+    _ = await waiting.value
+    await following.value
 }
 
 /// A slow Tailscale doesn't hold up the daemon's stop, which saves the sessions before it waits for the route to go.
@@ -265,6 +350,7 @@ private func boundPort() throws -> (fd: Int32, port: Int) {
     _ = try await c.call(SettingsSet(key: SettingKeys.phoneAddress.key, value: .string(base + "/")))
     _ = try await c.call(SettingsSet(key: SettingKeys.phoneVia.key, value: .string("address")))
     #expect(try await waitFor { try await c.call(PhoneStatus()).connected })
+    #expect(try await c.call(PhoneCheck()).connected, "without Tailscale there is nothing to ask: the state as it is")
     let state = try await c.call(PhoneStatus())
     #expect(state.via == "address" && state.address == base && state.error == nil, "\(state.error ?? "no error")")
 

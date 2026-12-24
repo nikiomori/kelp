@@ -143,12 +143,17 @@ extension SessionRedraw: Handled {
     }
 }
 
-/// Runs under the session's wake lock, as waking does, so a paused session marked ended here can't be woken halfway
-/// through, and this kill can't land on the old copy while a wake starts a new one.
-extension SessionKill: Handled {
+extension SessionKill: AsyncHandled {
     static let agents = AgentAccess.acts
     var fence: Fence { Fence(actsOn: id) }
-    func handle(_ sessions: Sessions) throws -> Done {
+    func handle(_ sessions: Sessions, conn: Int) async throws -> Done {
+        try await askUser(sessions, conn: conn)
+        return try await sessions.offloads.run { try end(sessions) }
+    }
+
+    /// Runs under the session's wake lock, as waking does, so a paused session marked ended here can't be woken halfway
+    /// through, and this kill can't land on the old copy while a wake starts a new one.
+    func end(_ sessions: Sessions) throws -> Done {
         // A remote agent's tmux session ends with it, and its record then names none, so it reads as ended, not as an
         // agent still running on the host (`connectionLost`). The live record drops it too, before its exit is saved.
         let before = try sessions.store.session(id)
@@ -317,6 +322,16 @@ extension SessionContinueAt: Handled {
     }
 }
 
+extension SessionSettleLimit: Handled {
+    static let agents = AgentAccess.acts
+    var fence: Fence { Fence(actsOn: id) }
+    func handle(_ live: SessionTable) throws -> Done {
+        guard let ls = live[id] else { throw RPCError.notRunning(id) }   // the strip is over a running chat
+        ls.settleLimit()
+        return Done()
+    }
+}
+
 extension SessionLastReply: Handled {
     static let agents = AgentAccess.reads
     func handle(_ sessions: Sessions) throws -> String? {
@@ -332,6 +347,6 @@ extension Methods {
         SessionNext.self, SessionAnswer.self,
         AgentSetSecret.self, AgentSave.self, SessionBusy.self, SessionCommands.self, SessionWhy.self, SessionTrail.self,
         SessionRead.self, SessionFind.self, SessionContext.self, SessionMarkRead.self, SessionMarkUnread.self,
-        SessionContinueAt.self, SessionLastReply.self, SessionHold.self, SessionUnhold.self
+        SessionContinueAt.self, SessionSettleLimit.self, SessionLastReply.self, SessionHold.self, SessionUnhold.self
     ]
 }

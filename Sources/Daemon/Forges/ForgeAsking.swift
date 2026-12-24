@@ -2,8 +2,9 @@ import Core
 import Foundation
 import Integrations
 
-/// What `github.pr-merge` is answered with: the forges, and the sessions whose rows ask the user on an agent's behalf.
-struct MergeAsking: Sendable {
+/// What `github.pr-merge` and `github.pr-rerun` are answered with: the forges, and the sessions whose rows ask the user
+/// on an agent's behalf.
+struct ForgeAsking: Sendable {
     let forges: Forges, asks: AgentAsks
     init(_ forges: Forges, _ asks: AgentAsks) { (self.forges, self.asks) = (forges, asks) }
 
@@ -37,7 +38,7 @@ struct MergeAsking: Sendable {
 
 extension GitHubPRMerge: AsyncHandled {
     static var onRemote: RemoteForge? { .refused }
-    func handle(_ asking: MergeAsking, conn: Int) async throws -> Done {
+    func handle(_ asking: ForgeAsking, conn: Int) async throws -> Done {
         let forges = asking.forges
         guard let workspace = try forges.store.worktree(worktreeId) else { throw RPCError.noWorkspace(worktreeId) }
         guard let number = pr ?? workspace.prNumber else {
@@ -72,5 +73,51 @@ extension GitHubPRMerge: AsyncHandled {
         await forges.moveJira(workspace, toName: "done", category: "done")
         forges.notify(ChangedEvent.worktree)
         return Done()
+    }
+}
+
+extension GitHubPRRerun: AsyncHandled {
+    static var onRemote: RemoteForge? { .refused }
+    func handle(_ asking: ForgeAsking, conn: Int) async throws -> Done {
+        let forges = asking.forges, workspace = try forges.store.worktree(named: worktreeId)
+        guard let number = pr ?? workspace.prNumber else {
+            throw RPCError.invalidParams(
+                "This workspace has no pull request: name one, `kelp github pr-rerun <number>`.")
+        }
+        let (title, failed) = try await forges.offloads.run {
+            guard forges.forge(workspace.path) == .github else {
+                throw RPCError.refused("Kelp runs only GitHub's checks again: run the others where they're hosted.")
+            }
+            let pr = try GitHub.pullRequestView(cwd: workspace.path, number: number).pr
+            return (pr.title, try Self.failed(GitHub.checks(cwd: workspace.path, pr: number), of: number))
+        }
+        if let overview = try asking.asks.overview() {
+            let project = try forges.store.repo(workspace.repoId)?.name ?? ""
+            let names = failed.map(\.name).joined(separator: ", ")
+            try await asking.asks.allow(
+                .rerun(project: project, what: "#\(number) \(title) · \(names)"), from: overview,
+                to: "run the failed checks of #\(number) again", conn: conn)
+        }
+        try await forges.offloads.run {
+            for run in Set(failed.compactMap(\.runId)).sorted() {
+                try CIRuns.rerunFailed(cwd: workspace.path, run: run)
+            }
+        }
+        return Done()
+    }
+
+    /// The failed checks GitHub can run again, or why there are none: a run starts again only once all of it is over,
+    /// and a check another service reported isn't GitHub's to run.
+    static func failed(_ checks: [GitHub.Check], of number: Int) throws -> [GitHub.Check] {
+        let failed = checks.filter { ["fail", "cancel"].contains($0.bucket) }
+        guard !failed.isEmpty else { throw RPCError.refused("#\(number) has no failed checks: tell the user.") }
+        let own = failed.filter { $0.runId != nil }, runs = Set(own.map(\.runId))
+        guard !own.isEmpty else {
+            throw RPCError.refused("The failed checks of #\(number) don't run on GitHub Actions: tell the user.")
+        }
+        guard !checks.contains(where: { $0.bucket == "pending" && runs.contains($0.runId) }) else {
+            throw RPCError.refused("The checks of #\(number) are still running: they can run again once they're done.")
+        }
+        return own
     }
 }

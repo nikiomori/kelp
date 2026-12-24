@@ -25,7 +25,7 @@ public enum WatchTopic: String, Codable, Sendable, CaseIterable {
     /// What an agent's working subagents did last (`SubagentsEvent`), read every few seconds while someone looks. Key:
     /// session id.
     case subagents
-    /// The file a Claude Code or Codex chat is kept in (`ConversationEvent`), looked at twice a second while Kelp draws
+    /// The file a chat is kept in (`ConversationEvent`), looked at several times a second while Kelp draws
     /// the chat. Key: session id.
     case conversation
     /// The file an agent's tools changed last (`EditsEvent`), pushed as each edit ends. Key: session id.

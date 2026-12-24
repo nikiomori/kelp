@@ -15,11 +15,9 @@ import os
     let wt = try await workspace(w, "locked-turns")
     let s: Session = try await w.c.call(
         "session.create", .obj(["worktreeId": .string(wt.id), "agent": "claude-like"]), as: Session.self)
-    try #require(w.d.sessions.existing(s.id)).noteTurn(.working)
-    #expect(try await waitFor(5) { !(try await w.c.call(SessionTurns(id: s.id))).isEmpty })
+    try await beginTurn(w, try #require(w.d.sessions.existing(s.id)))
     let refs = { try Git.run(["for-each-ref", "refs/kelp/turns/"], cwd: w.repo.path, remotes: .none) }
-    // The turn is listed before its snapshot's ref is written (git, off the turn's queue): waited for, not assumed
-    #expect(try await waitFor(10) { try !refs().isEmpty })
+    #expect(try !refs().isEmpty)
     try Git.run(["worktree", "lock", wt.path], cwd: w.repo.path, remotes: .none)
     await expectRefusal(says: "is locked") { try await w.c.call(WorktreeRemove(id: wt.id)) }
     #expect(try !refs().isEmpty)

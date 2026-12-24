@@ -65,14 +65,15 @@ extension SessionSetup {
     )
         -> AgentManifest
     {
-        wiredHooks(trustAnswered(manifest, cwd: cwd, worktreeId: worktreeId, env: env), env: env, argv: argv, cwd: cwd)
+        wiredHooks(trustAnswered(manifest, cwd: cwd, worktreeId: worktreeId, env: env), env: env, argv: argv)
     }
 
     /// Keeps the hooks only when this launch really wired them: not for a remote session (Kelp's files are on this
     /// Mac), nor when the user set the variable themselves, the file couldn't be written, or a custom command line left
-    /// the flag out. Those sessions have their screen read instead. `cwd` is where the session starts now. It is nil
-    /// for a session taken over running, whose Codex may have started under a kelpd that gave it no hooks.
-    func wiredHooks(_ manifest: AgentManifest, env: [String: String], argv: [String], cwd: String? = nil)
+    /// the flag out. Those sessions have their screen read instead. `argv` is the session's command line and, at a
+    /// start, the one that runs (`launch`), as Codex's hooks are only there: asking Codex again here could get another
+    /// answer than the launch did. A session taken over running may have started under a kelpd that gave it none.
+    func wiredHooks(_ manifest: AgentManifest, env: [String: String], argv: [String])
         -> AgentManifest
     {
         let dir = hooksDir(manifest)
@@ -83,7 +84,7 @@ extension SessionSetup {
                 env[key] == dir.path || env[OpenCode2.cliConfig]?.contains(Hooks.tuiPlugin(in: dir).path) == true
             case .settingsFile(let key, _)?: env[key] == dir.appendingPathExtension("json").path
             case .herdr?: env["HERDR_PANE_ID"] != nil
-            case .codexConfig?: cwd.map { codexHooksOn(manifest, argv: argv, cwd: $0) } ?? false
+            case .codexConfig?: Set(CodexHooks.args).isSubset(of: argv)
             case nil: false
             }
         var out = manifest

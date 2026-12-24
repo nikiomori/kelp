@@ -376,7 +376,8 @@ func inlineMathClosesWhereGitHubDoes(source: String, html: String) {
 }
 
 /// Looking for footnote definitions costs a page a small part of its render: a regex parsed again on every line made it
-/// nearly as much (1.3 times less). It is 6 times less here and 4 on a CI runner, which is slower at it than at cmark.
+/// nearly as much (1.3 times less). It is 6 times less here, and from 2.7 to 4 on a CI runner, which is slower at
+/// it than at cmark.
 @Test func footnotesAreLookedForWithoutParsingThePatternEachLine() {
     let page = String(repeating: "Some words of a paragraph, as a spec has them.\n\n", count: 1_000)
     var writer = HTMLWriter()
@@ -384,7 +385,7 @@ func inlineMathClosesWhereGitHubDoes(source: String, html: String) {
     // The best of three, after a first run: one slow run on a busy machine isn't the cost.
     func best(_ work: () -> Void) -> Duration { (0..<4).map { _ in clock.measure(work) }.dropFirst().min()! }
     let notes = best { _ = writer.takeNotes(page) }, render = best { _ = r(page) }
-    #expect(notes * 3 < render, "\(notes) against \(render)")
+    #expect(notes * 2 < render, "\(notes) against \(render)")
 }
 
 @Test func footnotes() {

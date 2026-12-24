@@ -79,8 +79,12 @@ private func signedIn(_ d: Daemon, _ token: String) async throws -> RPCClient {
     try kelpd.run()
     defer { if kelpd.isRunning { kill(kelpd.processIdentifier, SIGKILL) } }   // only the one this test started
     let socket = home.appendingPathComponent("kelp.sock").path
-    #expect(try await waitFor(10) { FileManager.default.fileExists(atPath: socket) })
-    let c = try RPCClient(socket: socket)
+    var answering: RPCClient?   // its file is there a moment before it listens
+    _ = try await waitFor(10) {
+        answering = try? RPCClient(socket: socket)
+        return answering != nil
+    }
+    let c = try #require(answering)
     defer { c.close() }
     let shown = try await c.call(
         SessionCreate(cwd: home.path, command: "/bin/sh -c 'echo \"token=[$\(ClientAuth.variable)]\"; cat'"))

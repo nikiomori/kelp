@@ -128,7 +128,10 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +1: whether a project is on this Mac, for what mustn't reach a host by itself (`Repo.isOnThisMac`).
     // +1: what a tab's address shows, which the browser puts beside a page.
     // +1: taking a notification back, as a web page does with its own (`Notifications.takeBack`).
-    #expect(declared == 615, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +6: a subagent at work, on its agent's card and in the chat (`SubagentWork`), and a step in words.
+    // +1: whether a plan limit stopped a chat and nobody has said how it goes on (`Session.stoppedAtLimit`).
+    // +3: what a chat says of its followed pull request, on its row and card, and since when (`Session.since`).
+    #expect(declared == 627, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -196,8 +199,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             l.count > 120 && longString.firstMatch(in: String(l), range: NSRange(l.startIndex..., in: l)) == nil
         }
     }.count
-    #expect(over120 <= 346, "lines over 120: \(over120)")
-    #expect(over120 >= 346, "fewer now (\(over120)): lower the ceiling")
+    #expect(over120 <= 345, "lines over 120: \(over120)")
+    #expect(over120 >= 345, "fewer now (\(over120)): lower the ceiling")
 }
 
 /// A setting is declared once, its default with it (`SettingKeys`), and read by that declaration: a key spelled out
@@ -462,8 +465,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         #"^(?:private |fileprivate |public )?(?:let|var) \w+|^\s+(?:private |public )?static let \w+ = (?!Logger\()[A-Z]\w*(?:<[^\n]*>)?\("#,
         in: ["Sources/Daemon"])
     // 15: who calls (`Callers`) is the connections' and the fence's, not a session's.
-    #expect(stored <= 15, "Daemon's stored properties: \(stored)")
-    #expect(stored >= 15, "fewer now: lower the ceiling")
+    // 16: pull requests seen through to their merge (`PRFollows`) need the forges, the sessions and the recipes.
+    #expect(stored <= 16, "Daemon's stored properties: \(stored)")
+    #expect(stored >= 16, "fewer now: lower the ceiling")
     // Nor does it go into `Sessions` instead, the service the most comes near: what isn't a session's goes in a type of
     // its own (`ChildReports`, `SessionSetup`, `SessionProcesses`, `Turns`, `KeepAwake`…), which `Sessions` holds as one.
     let sessions = try #require(
@@ -630,7 +634,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         ),
         "Builtins/Agents/Session/PathPreview.swift": (3, "a path a terminal printed is a file, before it's a link"),
         "Builtins/Agents/Session/HostDrop.swift": (
-            2, "a file from this Mac dropped or pasted for a host's session, and a pasted image, copied there"
+            3, "a file from this Mac dropped or pasted for a host's session, and a pasted image or long text, saved"
         ),
         "Builtins/Agents/Chat/ChatPictures.swift": (
             2, "a picture from a chat, in the temporary folder, for Quick Look to show"

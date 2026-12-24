@@ -57,7 +57,7 @@ final class OverviewModel {
         app.sessions.filter { session in
             session.isChat && session.isAgent && session.parent == nil && session.role != .overview
                 && ([.working, .waiting, .error].contains(session.status)
-                    || (session.statusAt ?? session.createdAt) >= start
+                    || (session.since) >= start
                     || history[session.id]?.contains { $0.at >= start } == true)
         }
     }
@@ -254,9 +254,4 @@ final class OverviewModel {
         for repo in watchedPRs.subtracting(repos) { app.unwatch(.prs, repo, forgetting: false) }
         watchedPRs = repos
     }
-}
-
-extension Session {
-    /// Since when its status is what it is.
-    var since: Date { statusAt ?? createdAt }
 }

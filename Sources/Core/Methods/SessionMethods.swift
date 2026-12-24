@@ -227,6 +227,15 @@ public struct SessionContinueAt: InternalMethod {
     }
 }
 
+/// Says the user put away the word of the plan limit that stopped a session (`LimitHit.settled`), so it no longer asks
+/// for them.
+public struct SessionSettleLimit: InternalMethod {
+    public static let name = "session.settleLimit"
+    public typealias Result = Done
+    public var id: String
+    public init(id: String) { self.id = id }
+}
+
 /// Sets the session's unread mark.
 public struct SessionMarkUnread: RPCMethod {
     public static let name = "session.markUnread"

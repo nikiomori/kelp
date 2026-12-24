@@ -125,22 +125,22 @@ extension BrowserTab {
         }
     }
 
-    func removeSiteData(_ host: String) {
+    /// Returns the work, which takes as long as WebKit needs to list what every site keeps.
+    @discardableResult
+    func removeSiteData(_ host: String) -> Task<Void, Never> {
         let store = web.configuration.websiteDataStore, types = WKWebsiteDataStore.allWebsiteDataTypes()
-        store.fetchDataRecords(ofTypes: types) { [weak self] records in
+        return Task { [weak self] in
+            let mine = await store.dataRecords(ofTypes: types).filter { Self.covers($0.displayName, host) }
             guard self != nil else { return }
-            let mine = records.filter { Self.covers($0.displayName, host) }
             let domains = mine.map(\.displayName) + [host]
-            let gone: @Sendable (String) -> Bool = { origin in
-                URL(string: origin)?.host.map { host in domains.contains { Self.covers($0, host) } } == true
-            }
-            Task { await Self.signIns(in: store) { try await $0.signedOut(of: gone) } }
-            store.removeData(ofTypes: types, for: mine) { [weak self] in   // WebKit calls back on the main thread
-                MainActor.assumeIsolated {
-                    Banner.show(String(localized: "Cleared \(host)’s cookies and data"))
-                    self?.web.reload()
+            await Self.signIns(in: store) {
+                try await $0.signedOut { origin in
+                    URL(string: origin)?.host.map { host in domains.contains { Self.covers($0, host) } } == true
                 }
             }
+            await store.removeData(ofTypes: types, for: mine)
+            Banner.show(String(localized: "Cleared \(host)’s cookies and data"))
+            self?.web.reload()
         }
     }
 }

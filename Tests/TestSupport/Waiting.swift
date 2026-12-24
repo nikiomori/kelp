@@ -44,6 +44,19 @@ public func waitFor(
     return false
 }
 
+/// What a program wrote to `path`, once its line is whole: a shell's `>` makes the file first and fills it a moment later.
+public func waitForLine(
+    in path: String, _ timeout: Double = 8, isolation: isolated (any Actor)? = #isolation,
+    sourceLocation: SourceLocation = #_sourceLocation
+) async throws -> String {
+    var text = ""
+    _ = try await waitFor(timeout, sourceLocation: sourceLocation) {
+        text = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+        return text.hasSuffix("\n")
+    }
+    return text
+}
+
 /// Runs `body`, which blocks (a socket's read, a semaphore), on a thread of its own. Blocking in the test itself holds a
 /// thread of the pool that every task runs on, one to a core: on CI's three, three such tests at once left none for the
 /// answers they waited for, and the whole run stood still until a time limit ran out.

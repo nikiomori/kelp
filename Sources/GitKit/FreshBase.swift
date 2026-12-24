@@ -35,6 +35,14 @@ extension Git {
         return [refs[0] + "...HEAD"]
     }
 
+    /// The commit where HEAD left `base` or its remote branch, whichever it left last; HEAD when there is none (no such
+    /// branch, no history in common).
+    public static func leftBase(_ base: String, cwd: String, remotes: Remotes) throws -> String {
+        let refs = try baseRefs(base, cwd: cwd, remotes: remotes)
+        let left = try line(["merge-base", "HEAD"] + refs, cwd: cwd, ok: [0, 1, 128], remotes: remotes)
+        return left.isEmpty ? "HEAD" : left
+    }
+
     /// The remote branch that the local branch `base` follows, and how the two differ ("behind 3", "ahead 1, behind 3",
     /// "" when even). nil when it follows none, one that was deleted, or another local branch.
     private static func remoteBranch(_ base: String, cwd: String, remotes: Remotes) throws -> (

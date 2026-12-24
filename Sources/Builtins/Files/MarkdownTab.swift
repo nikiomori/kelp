@@ -278,10 +278,13 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
     /// A formatting button's tooltip, with its command's key as it stands.
     private func keyed(_ title: String, _ id: String) -> String { app.extensions.hint(title, id) }
 
+    /// Whether a mouse button is held. A test sets its own: the real one is held whenever someone at the Mac clicks.
+    var mouseDown: () -> Bool = { NSEvent.pressedMouseButtons != 0 }
+
     /// Shows the selection bar over the selection once it's made (not while the mouse is still dragging), and hides it
     /// when there's no selection.
     private func placeSelectionBar() {
-        guard NSEvent.pressedMouseButtons == 0, page != .html, page != .canvas, !editor.view.isHidden,
+        guard !mouseDown(), page != .html, page != .canvas, !editor.view.isHidden,
             let selection = editor.selectionRect
         else {
             if !selectionBar.isHidden { selectionBar.crossfade() }   // it fades away as it came

@@ -3,6 +3,10 @@ import Core
 import KelpKit
 import WorkbenchKit
 
+/// What the agents offered, by the folder and the login they were asked in.
+@MainActor
+final class ChatOffers { var byPlace: [[String]: SessionOffers.Offers] = [:] }
+
 /// One chat as Kelp draws it: its conversation, read from the file its agent keeps, and what the user does about it.
 /// The agent goes on in its own terminal, so everything sent goes there as if it were typed.
 @MainActor
@@ -44,6 +48,12 @@ final class ChatModel {
     @ObservationIgnored private var keeping: Task<Void, Never>?
     /// The agent's model, effort or mode is being changed on its screen.
     private(set) var tuning = false
+    /// The menu under the field that is to open: /model or /effort was typed, or its keys pressed.
+    var menu: Choice?
+    enum Choice: Int { case model, effort }
+    /// A command that doesn't exist, just typed: the next ↩ sends it as words.
+    var misspelt: Misspelt?
+    struct Misspelt: Equatable { var text: String, name: String, meant: String }
     @ObservationIgnored private var asked: Task<SessionOffers.Offers?, Never>?
 
     init(id: String, app: AppModel) {
@@ -72,6 +82,31 @@ final class ChatModel {
     /// pointer. Back at its end, the page follows new words again.
     var holds = false
 
+    /// The finished turns whose work is open (`ChatFold`).
+    var unfolded: Set<String> = []
+    /// Opens the work `turn` is a part of, for find to go there.
+    func unfold(_ turn: String) {
+        for case .fold(let fold) in ChatItem.all(turns, answers)
+        where fold.work.contains(where: { $0.id == turn }) {
+            unfolded.insert(fold.id)
+        }
+    }
+
+    /// The answers that are over. Words an error cut short are none, so the work before them stays open.
+    var answers: [String: ChatAnswer] { ChatAnswer.all(turns, working: working || stopped != nil) }
+
+    /// Why the turn stopped, when an error ended it. A plan limit is said by the pane's strip.
+    var stopped: String? {
+        guard let session, session.status == .error, session.limitHit == nil, sent == nil else { return nil }
+        return session.summary.isEmpty ? String(localized: "An error ended the turn.") : session.summary
+    }
+    /// The turns without the agent's own words for the error, which would say it twice.
+    func turns(without error: String) -> [Turn] {
+        guard var last = turns.last, last.role == .agent, last.text.hasSuffix(error) else { return turns }
+        last.text = last.text.dropLast(error.count).trimmingCharacters(in: .whitespacesAndNewlines)
+        return turns.dropLast() + (last.text.isEmpty ? [] : [last])
+    }
+
     /// What ⌘F found (`ChatFind`).
     var found = ChatFound()
 
@@ -98,11 +133,45 @@ final class ChatModel {
     /// left nothing newer to read, and asks no more.
     var asksFirst: Bool { conversation?.asksFirst == true && session?.status != .exited }
 
+    /// The agent's words as it shows them, until its file has them. A message cut to fit keeps its end, and one that
+    /// was stopped has more in the file, so its last words are looked for.
+    var saying: String? {
+        let text = app.latest(ConversationEvent.self, id)?.saying?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let text, !text.isEmpty else { return nil }
+        let end = text.suffix(200)
+        return turns.reversed().prefix { $0.role != .user }.contains { $0.role == .agent && $0.text.contains(end) }
+            ? nil : text
+    }
+
+    /// The command the agent runs now, and what it prints.
+    var running: ConversationEvent.Running? { working ? app.latest(ConversationEvent.self, id)?.running : nil }
+
     // MARK: Reading
 
+    @ObservationIgnored private var changed = false
+    @ObservationIgnored private var reading: Task<Void, Never>?
+
+    /// Reads the conversation again. One read goes at a time and is let finish, and a change during it brings one more:
+    /// a file that grows faster than it is read would else never show.
+    func refresh() async {
+        changed = true
+        let task =
+            reading
+            ?? Task {
+                while changed {
+                    changed = false
+                    await load()
+                }
+                reading = nil
+            }
+        reading = task
+        await task.value
+    }
+
     func load() async {
+        let limit = limit
         let (value, error) = await app.tryCall(SessionConversation(id: id, limit: limit))
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, limit == self.limit else { return }   // more was asked for since
         failed = error
         // Nothing to read now (its host is away): what is shown stays.
         if let read = value ?? nil { show(read) }
@@ -129,18 +198,21 @@ final class ChatModel {
 
     /// Sends `text` to the agent and returns whether it took it. While the agent asks something, the words are an
     /// answer of the user's own: they say no to a permission, or close the question, and the words come next.
-    func send(_ text: String) async -> Bool {
+    /// `words` sends a command that doesn't exist as words, which a space before it makes Claude Code take it for.
+    /// `now` doesn't wait for the turn's end.
+    func send(_ text: String, words: Bool = false, now: Bool = false) async -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !comments.isEmpty else { return false }
-        let command = text.hasPrefix("/") && !text.contains("\n")
+        let command = !words && ClaudeCommands.parse(text) != nil && !text.contains("\n")
         if sheet != nil, !command {
             sheet?.say(text)
             nextQuestion()
             return true
         }
         if !comments.isEmpty, !command { return await sendWithComments(text) }
-        if holdsMessages, !command { return await app.call(SessionNext(id: id, add: text)) != nil }
-        return await deliver(text, command: command)
+        let typed = words ? " " + text : text
+        if holdsMessages, !command, !now { return await app.call(SessionNext(id: id, add: typed)) != nil }
+        return await deliver(typed, command: command)
     }
 
     /// Whether what is sent now waits for the turn's end: the agent works, and hasn't answered yet.
@@ -166,21 +238,14 @@ final class ChatModel {
         case .choices?, .look?: await stop()
         case .reply?, nil: break
         }
+        let last = turns.last?.id   // before it is sent: what it prints can be here before the daemon's answer
         guard await app.call(SessionSend(id: id, text: text, enter: true)) != nil else {
             sent = nil
             return false
         }
-        if command { Task { await followCommand() } }
+        if command { Task { await followCommand(text, after: last) } }
         return true
     }
-
-    /// A slash command that starts no turn opens a screen of the agent's own (/model, /resume), which only its terminal
-    /// shows.
-    /// Limit: told by the agent not working two seconds on, so one that only prints a line shows the terminal too.
-    private func followCommand() async {
-        if await passed(Self.commandWait), !working { showTerminal() }
-    }
-    static let commandWait = Duration.seconds(2)
 
     /// Esc, as typed in the terminal: it stops the turn, or closes the question on screen.
     func stop() async { _ = await app.call(SessionWrite(id: id, base64: Data([0x1B]).base64EncodedString())) }
@@ -194,10 +259,21 @@ final class ChatModel {
             && AgentCatalog.host(app.worktree(session.worktreeId)) == nil
     }
 
-    /// What the agent offers, asked once for as long as the chat is shown; again when it had no answer.
+    var place: [String] { [session?.cwd ?? "", session?.profile ?? ""] }
+
+    /// What the agent offers. Asking takes a second or two, as a Claude Code is started for it, so what one said in
+    /// this folder is shown at once, and it is asked again once for as long as the chat is shown.
     func offers() async -> SessionOffers.Offers {
-        let task = asked ?? Task { [app, id] in await app.call(SessionOffers(id: id)) }
+        let kept = app.part { ChatOffers() }, place = place
+        let task =
+            asked
+            ?? Task { [app, id] in
+                let offers = await app.quiet(SessionOffers(id: id))
+                if let offers, !offers.commands.isEmpty { kept.byPlace[place] = offers }
+                return offers
+            }
         asked = task
+        if let known = kept.byPlace[place] { return known }
         guard let offers = await task.value, !offers.commands.isEmpty else {
             asked = nil
             return .init()
@@ -222,29 +298,6 @@ final class ChatModel {
         }
     }
 
-    private static func skill(_ about: String) -> String {
-        let skill = String(localized: "Skill")
-        return about.isEmpty ? skill : skill + " · " + about
-    }
-
-    /// The slash commands and skills of the agent, as the list over the field shows them.
-    func commands() async -> [ChatPick.Row] {
-        if canTune {
-            return await offers().commands.map {
-                .init(title: "/" + $0.name, note: $0.skill ? Self.skill($0.about) : $0.about, insert: "/\($0.name) ")
-            }
-        }
-        guard session?.agent == Session.codexAgent, let workspace = session?.worktreeId else { return [] }
-        let own = [
-            ("compact", String(localized: "Shorten the conversation to free room")),
-            ("init", String(localized: "Write an AGENTS.md for this project"))
-        ].map { ChatPick.Row(title: "/" + $0.0, note: $0.1, insert: "/\($0.0) ") }
-        let addons = await app.quiet(AddonsList(worktreeId: workspace, session: id))?.items ?? []
-        let skills = addons.filter { $0.kind == .skill && !$0.off && $0.agents.contains(Session.codexAgent) }
-        return own
-            + skills.map { .init(title: "$" + $0.name, note: Self.skill($0.about ?? ""), insert: "$\($0.name) ") }
-    }
-
     // MARK: Answering
 
     func arm(_ question: String?) async {
@@ -254,7 +307,7 @@ final class ChatModel {
         if await passed(StripCard.armAfter) { armed = question }
     }
     /// Waits, and says whether the wait was let run out.
-    private func passed(_ wait: Duration) async -> Bool {
+    func passed(_ wait: Duration) async -> Bool {
         do { try await Task.sleep(for: wait) } catch { return false }
         return true
     }

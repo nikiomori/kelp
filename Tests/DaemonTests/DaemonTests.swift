@@ -91,6 +91,14 @@ func saved(_ w: World, _ id: String) async {
     guard let ls = w.d.sessions.existing(id) else { return }
     await withCheckedContinuation { c in ls.inOrder { c.resume() } }
 }
+/// The agent begins a turn, which is listed with its snapshot kept once the turn's own work has run. That is git runs on
+/// a queue of low priority, so on a busy Mac they take seconds: awaited, not given a time.
+@discardableResult
+func beginTurn(_ w: World, _ live: LiveSession) async throws -> SessionTurns.Mark {
+    live.noteTurn(.working)
+    await live.turnWorkDone()
+    return try #require(try await w.c.call(SessionTurns(id: live.snapshot.id)).first)
+}
 /// `daemon(agents:)` with one project (`makeRepo`) added.
 func world(agents: [AgentManifest] = []) async throws -> World {
     let (d, c, root) = try daemon(agents: agents)
@@ -100,6 +108,17 @@ func world(agents: [AgentManifest] = []) async throws -> World {
 /// The project's first workspace: its own folder.
 func firstWorkspace(_ w: World) async throws -> Worktree {
     try #require(try await w.c.call("worktree.list", as: [Worktree].self).first { $0.repoId == w.repo.id })
+}
+
+/// The change the user is asked about in `worktree`, once it's listed: the agent's row shows the question a moment
+/// before (`Databases.answered`).
+func askedRun(_ w: World, _ worktree: String) async throws -> DatabaseRun {
+    var run: DatabaseRun?
+    _ = try await waitFor {
+        run = try await w.c.call(DatabaseActivity(worktreeId: worktree)).runs.first { $0.state == .asks }
+        return run != nil
+    }
+    return try #require(run)
 }
 
 /// Sessions left alone this long pause (0: never).

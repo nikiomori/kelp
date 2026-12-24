@@ -5,17 +5,26 @@ import { decode, encode, importKey, seal, stamp, unseal } from './seal.js';
 
 const STATUSES = ['working', 'waiting', 'done', 'error', 'idle', 'hibernated', 'exited'];
 
+const isQuestion = one => typeof one?.question === 'string' && Array.isArray(one.options) && one.options.length > 0
+  && one.options.every(option => typeof option?.label === 'string');
+
 /** An Agent as the page uses it: an unknown status is idle, an unknown kind of ask is a question (answered by text).
     A question may list `choices`, the labels of its answers, one of which `choose` takes; a permission may say what
-    This Session would allow (`session`). */
+    This Session would allow (`session`). A dialog of several questions lists them (`questions`: {question, several,
+    options: [{label, about}]}), and `answer` takes them all. `next` is what waits for the agent's turn to end. */
 export function agentFrom(raw) {
   const choices = Array.isArray(raw.ask?.choices) && raw.ask.choices.every(c => typeof c === 'string') ? raw.ask.choices : null;
   const permission = raw.ask?.kind === 'permission' && typeof raw.ask.id === 'string' && !!raw.ask.id;
   const session = permission && typeof raw.ask.session === 'string' ? raw.ask.session : null;
+  const notes = choices && Array.isArray(raw.ask.notes) ? raw.ask.notes : null;
+  const questions = !permission && Array.isArray(raw.ask?.questions) && raw.ask.questions.length && raw.ask.questions.every(isQuestion)
+    ? raw.ask.questions : null;
   const ask = raw.ask && typeof raw.ask.text === 'string'
-    ? { kind: permission ? 'permission' : 'question', text: raw.ask.text, id: raw.ask.id, choices, session }
+    ? { kind: permission ? 'permission' : 'question', text: raw.ask.text, id: raw.ask.id, choices, notes, questions, session,
+        later: permission && raw.ask.later === true }
     : null;
-  return { ...raw, status: STATUSES.includes(raw.status) ? raw.status : 'idle', ask };
+  const next = Array.isArray(raw.next) ? raw.next.filter(text => typeof text === 'string') : [];
+  return { ...raw, status: STATUSES.includes(raw.status) ? raw.status : 'idle', ask, next };
 }
 
 /** `GET agents/<id>` may carry `turns`, the conversation's last ones in order: {role: "user", text, at?} what you
@@ -159,17 +168,45 @@ export const list = signal => api('GET', 'agents', undefined, signal);
 // `seen`: the conversation the page shows (`conversation`), so an unchanged one comes back as `same` alone.
 export const get = (agent, signal, seen) => api('GET', `agents/${id(agent)}`, seen ? { seen } : undefined, signal);
 export const choose = (agent, answer, question, questionId) => api('POST', `agents/${id(agent)}/choose`, { answer, question, questionId });
+/** The answers to a dialog of several questions: by each question's words, the labels picked or your own words. */
+export const answer = (agent, answers) => api('POST', `agents/${id(agent)}/answer`, { answers });
+/** Takes back a message that waits for the turn's end, or with `now` sends it at once. {ok: false}: it waits no more. */
+export const next = (agent, text, now) => api('POST', `agents/${id(agent)}/next`, { text, now });
 export const reply = (agent, text) => api('POST', `agents/${id(agent)}/reply`, { text });
 export const read = agent => api('POST', `agents/${id(agent)}/read`);
-/** A photo's bytes (a JPEG) for the agent, in parts one after another: a call is at most 128 KB, sealed and in base64. */
+/** A photo's bytes (a JPEG) for the agent, in parts one after another: a call is at most 128 KB, sealed and in base64.
+    Resolves with the words that name it in a message; with nothing where an older Mac typed them into the agent. */
 export const photoPart = 48 << 10;
 export async function photo(agent, bytes) {
   const upload = encode(crypto.getRandomValues(new Uint8Array(9))), parts = Math.ceil(bytes.length / photoPart);
+  let answer;
   for (let part = 0; part < parts; part++) {
     const data = encode(bytes.subarray(part * photoPart, (part + 1) * photoPart));
-    await api('POST', `agents/${id(agent)}/photo`, { upload, part, parts, data });
+    answer = await api('POST', `agents/${id(agent)}/photo`, { upload, part, parts, data, keep: true });
   }
+  return answer?.name ?? '';
 }
+/** What the agent changed since its branch left its base: {count, added, removed, files: [{path, added, removed,
+    hunks: [{name, lines}]}]}, each line with its mark (+, - or a space) before it; a file has `binary` or `large` in
+    place of its hunks. With `count` the totals alone. An older Mac answers 404. */
+export const changes = (agent, count, signal) => api('GET', `agents/${id(agent)}/changes`, count ? { count } : undefined, signal);
+/** The pull request of the agent's branch, or undefined: {number, title, state, passed, failed, pending, into?, head?,
+    held?}. `head`, the commit to merge, is there where it can be merged from here; `held` says why GitHub won't yet. */
+export const pull = async agent => (await api('GET', `agents/${id(agent)}/pull`))?.pull;
+/** Merges it by `method` (squash, merge or rebase), only while `head` is still its latest commit. */
+export const merge = (agent, { number, head }, method) => api('POST', `agents/${id(agent)}/merge`, { pr: number, head, method });
+// A chat's menu and its terminal. Only where `GET agents` says `manages: true`, as with the push about a finish.
+export const rename = (agent, title) => api('POST', `agents/${id(agent)}/rename`, { title });
+export const unread = agent => api('POST', `agents/${id(agent)}/unread`);
+export const close = agent => api('POST', `agents/${id(agent)}/close`);
+/** What its terminal shows: {text, seen}, or {same: true} while it is still what `seen` named. */
+export const screen = (agent, seen) => api('GET', `agents/${id(agent)}/screen`, seen ? { seen } : undefined);
+/** Types a key into its terminal: esc, tab, up, down or enter. */
+export const key = (agent, key) => api('POST', `agents/${id(agent)}/key`, { key });
+/** The terminal's text for a screen a third as wide, where its lines wrap: a rule is cut short, and a box loses its right
+    side, which would each wrap into lines of their own. */
+export const screenText = text => text.split('\n')
+  .map(line => line.replace(/\s+[│┃║]$/, '').replace(/([─━═▔▁])\1{29,}/g, rule => rule.slice(0, 30))).join('\n').trimEnd();
 /** Stops what a working agent does, as Esc in its terminal: it stays, and waits. Only where `GET agents` says `stops: true`. */
 export const stop = agent => api('POST', `agents/${id(agent)}/stop`);
 /** `GET agents` may also carry `projects` [{id, name, icon, color?}], every project of the Mac, the ones with no agent too,
@@ -194,6 +231,7 @@ export const runTask = (project, task, agent) =>
 export const panel = (project, panel, signal) => api('GET', `projects/${id(project)}/panel`, { panel }, signal);
 export const runInPanel = (project, panel, { at, runs }, item) => api('POST', `projects/${id(project)}/panelrun`, { panel, at, runs, item });
 export const pushKey = () => api('GET', 'push/key');
+// `subscription` is the browser's, with what this phone wants to hear of: `asks` (one asks or fails), `finishes`.
 export const subscribe = subscription => api('POST', 'push/subscribe', subscription);
 export const unsubscribe = endpoint => api('DELETE', 'push/subscribe', { endpoint });
 

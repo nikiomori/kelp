@@ -17,7 +17,12 @@ class WordsLabel: NSTextField {
         if let whole { size.width = width(of: whole) }
         return size
     }
-    override var font: NSFont? { didSet { fitWords(animated: false) } }
+    override var font: NSFont? {
+        didSet {
+            fitWords(animated: false)
+            refitShimmer()
+        }
+    }
 
     /// How wide the field is with `text` in it, in `font` (the field's own by default).
     func width(of text: String, in font: NSFont? = nil) -> CGFloat {

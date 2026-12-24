@@ -58,11 +58,12 @@ extension TypedAgents {
             env.merge(setup.codexEnvironment(worktreeId: chat.worktreeId)) { theirs, _ in theirs }
         }
         let theirs = Subprocess.environment(pid, keys: Set(env.keys))   // what the terminal has wins
+        let hooks = setup.codexHooksOn(manifest, argv: chat.argv, cwd: chat.cwd) ? CodexHooks.args : []
         let live = setup.liveManifest(
-            manifest, cwd: chat.cwd, worktreeId: chat.worktreeId, env: env.merging(theirs) { $1 }, argv: chat.argv)
+            manifest, cwd: chat.cwd, worktreeId: chat.worktreeId, env: env.merging(theirs) { $1 },
+            argv: chat.argv + hooks)
         guard ls.turn(into: live, { [chat] in $0.isTerminal ? chat : nil }) else { return nil }
         watch(ls)
-        let hooks = setup.codexHooksOn(manifest, argv: chat.argv, cwd: chat.cwd) ? CodexHooks.args : []
         // Pi is handed the project's copies of Kelp's skills, as in `SessionSetup.launchArgv`; the record keeps Kelp's.
         let skills = manifest.pluginDirFlag == "--skill" ? setup.withProjectCopies(kelps, cwd: chat.cwd) : kelps
         return .init(args: hooks + skills + line.run, env: env.filter { theirs[$0.key] == nil })

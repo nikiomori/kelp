@@ -12,6 +12,9 @@ public struct LimitHit: Codable, Sendable, Equatable {
     /// When the limit stopped the turn. `resets` is read relative to this time, so "3pm" still means that day's 3pm
     /// after it has passed.
     public var at: Date
+    /// True once the user has dealt with it: handed the work to another agent, or put the strip about it away. nil
+    /// before.
+    public var settled: Bool?
     public init(kind: String, resets: String?, at: Date = Date()) {
         self.kind = kind
         self.resets = resets

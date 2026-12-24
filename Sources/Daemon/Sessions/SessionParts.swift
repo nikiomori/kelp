@@ -32,6 +32,22 @@ struct AgentAsks: Sendable {
     let store: Store, live: SessionTable, permissions: PermissionWaits, clients: Clients
     func existing(_ id: String) -> LiveSession? { live[id] }
 
+    /// Agents Overview's chat when the call is its own: what is the user's it has to ask for. nil for any other caller,
+    /// which the rules hold to its own sessions and workspaces.
+    func overview() throws -> LiveSession? {
+        guard case .some(let id?) = store.agent(origin: Sessions.asker), try store.session(id)?.role == .overview
+        else { return nil }
+        guard let chat = live[id] else { throw RPCError.refused("Agents Overview's chat has ended.") }
+        return chat
+    }
+
+    /// Asks on Agents Overview's row for something of the user's (`OverviewAsk`), and throws unless they allowed it.
+    func allow(_ ask: OverviewAsk, from overview: LiveSession, to what: String, conn: Int) async throws {
+        try await allow(
+            overview, ask.question, run: ask.run, to: what, within: GitHubPRMerge.answerWithin,
+            asker: clients.connection(conn)?.peerPID)
+    }
+
     /// Asks on the agent's row whether it may do `what`, and throws unless the user allowed it. After a Deny, or no
     /// answer, it isn't asked again until the agent's turn ends.
     func allow(

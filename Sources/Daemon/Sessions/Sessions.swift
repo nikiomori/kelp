@@ -139,6 +139,7 @@ final class Sessions: Sendable, WorkspaceSessions {
     struct Launch {
         var model: String?, effort: String?
         var prompt: String?, title: String?
+        var titleIsAuto = false   // the title is the conversation's, not one set by hand: the agent's own replaces it
         var draft = false   // type the prompt, don't send it
         var profile: String?
         var openURLs = false   // the first local URL it prints opens in the workspace's browser (event.devserver)
@@ -183,7 +184,8 @@ final class Sessions: Sendable, WorkspaceSessions {
         var argv = launch.argv ?? manifest.argv(model: launch.model, effort: launch.effort)
         var rec = Session(
             worktreeId: worktreeId, cwd: cwd, command: argv.joined(separator: " "), agent: manifest.id,
-            title: launch.title ?? "", titleManual: launch.title != nil, argv: argv)
+            title: launch.title ?? "", titleManual: launch.title != nil && !launch.titleIsAuto,
+            argv: argv)
         // A remote project's sessions run on its host (see `launchArgv`). Kelp's hooks and skills are files on this Mac,
         // so they stay out: status comes from what the agent reports, and from the screen.
         let remote = remotes.of(cwd), local = remote == nil, launch = setup.profiled(launch, &rec, local: local)
@@ -215,7 +217,8 @@ final class Sessions: Sendable, WorkspaceSessions {
         var env = setup.launchEnv(manifest, rec)
         let run = try setup.launch(argv, cwd: cwd, manifest: manifest, tmux: rec.tmux, env: &env)
         let ls = try LiveSession(
-            record: rec, manifest: setup.liveManifest(manifest, cwd: cwd, worktreeId: worktreeId, env: env, argv: argv),
+            record: rec,
+            manifest: setup.liveManifest(manifest, cwd: cwd, worktreeId: worktreeId, env: env, argv: argv + run),
             argv: run, env: env, historyDir: root.appendingPathComponent("history"), cols: launch.cols,
             rows: launch.rows,
             callbacks: callbacks(   // a dev server's URL (e.g. Jupyter Lab's) opens in the workspace's browser

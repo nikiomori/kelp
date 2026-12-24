@@ -57,6 +57,7 @@ private func free(_ w: World, _ worktree: String) async throws {
         worktreeId: wt.id, database: "shop", sql: "UPDATE orders SET status = 'cancelled' WHERE status = 'pending'")
     let asked = Task { try await w.d.workspaces.databases.query(update, origin: agent.id) }
     #expect(try await waitFor { try w.d.store.session(agent.id)?.summary.hasPrefix("Allow changing 2 rows") == true })
+    _ = try await askedRun(w, wt.id)
     let trial = try #require(try await latest(w, wt.id).result)
     #expect(trial.change?.kind == .update && trial.change?.table == "orders" && trial.change?.key == ["id"])
     #expect(trial.rows == [["1", "cancelled", nil], ["2", "cancelled", "gift"]])

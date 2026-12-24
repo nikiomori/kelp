@@ -123,6 +123,42 @@ private func submitted(_ screen: String) -> String {
         })
 }
 
+/// A conversation opened again (paused and woken, restarted, or resumed from History) keeps its name when the user types
+/// its next line ("Continue"), and takes the one its agent then says, also when that mentions the agent or the folder.
+@Test(arguments: ["wake", "restart", "history"])
+func aConversationOpenedAgainKeepsItsName(how: String) async throws {
+    let name = "Claude chats sync", script = #"echo up; read -r _; printf '\033]0;✳ Claude CI/CD time\007'; sleep 30"#
+    var claude = AgentManifest(
+        id: "claude", name: "Claude Code", command: "/bin/bash", args: ["-c", script, "x"], resumeArgs: ["--continue"],
+        transcript: .claude)
+    claude.resumeIdFlag = "--resume"
+    let w = try daemon(agents: [claude])
+    defer { w.d.stop() }
+    let old = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "claude"))
+    w.d.sessions.autoTitle(session: old.id, prompt: name)
+    func title(_ id: String) async throws -> String? {
+        try await w.c.call(SessionList()).first { $0.id == id }?.title
+    }
+    #expect(try await waitFor { try await title(old.id) == name })
+    let id: String
+    switch how {
+    case "wake":
+        w.d.sessions.pauseOne(old.id)
+        _ = try await w.c.call("session.attach", .obj(["id": .string(old.id)]))
+        id = old.id
+    case "restart": id = try await w.c.call(SessionRestart(id: old.id)).id
+    default:
+        let info = AgentSessionInfo(
+            agent: .claude, id: UUID().uuidString.lowercased(), cwd: w.root.path, title: name, started: Date(),
+            updated: Date(), messageCount: 2, path: w.root)
+        id = try await w.c.call(HistoryResume(session: info)).id
+    }
+    w.d.sessions.autoTitle(session: id, prompt: "Okay, let's continue")   // the first line typed
+    #expect(w.d.sessions.existing(id)?.snapshot.title == name)
+    _ = try await w.c.call(SessionWrite(id: id, text: "\n"))
+    #expect(try await waitFor(10) { try await title(id) == "Claude CI/CD time" })
+}
+
 /// The hidden usage probe never answers a question its copy of the agent asks (trust this folder? use the project's new
 /// MCP servers?): it presses nothing and gives up, where /usage and Enter would have picked the default, "Yes".
 @Test func theUsageProbePressesNothingOnAQuestion() throws {
@@ -156,13 +192,13 @@ private func submitted(_ screen: String) -> String {
     _ = try await w.c.call(
         "session.create",
         .obj(["cwd": .string(w.root.path), "command": .string("/bin/bash -c " + ShellQuote.word(script))]))
-    #expect(try await waitFor(10) { FileManager.default.fileExists(atPath: pidFile) })
+    let written = try await waitForLine(in: pidFile, 10)
     #expect(
         try await waitFor(10) {
             (try await w.c.call("session.read", .obj(["id": .string(a.id)]))).string?.contains("up") == true
         })
     let job = try #require(
-        pid_t((try String(contentsOfFile: pidFile, encoding: .utf8)).trimmingCharacters(in: .whitespacesAndNewlines)))
+        pid_t(written.trimmingCharacters(in: .whitespacesAndNewlines)))
     defer {
         kill(job, SIGKILL)
         kill(a.pid, SIGKILL)

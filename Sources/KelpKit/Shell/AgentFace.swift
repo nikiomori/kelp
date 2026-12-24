@@ -7,6 +7,8 @@ import DesignKit
 @MainActor
 package final class AgentFace: NSView {
     package static let side: CGFloat = 14
+    /// The clear ring around the mark.
+    static let ring: CGFloat = 1.5
     /// The mark for the state. The caller sets it as on any StatusMark (`follow` included), then calls `cut()`.
     package let mark = StatusMark(.corner)
     /// The logo itself, for a tab that shows a symbol (a file, a terminal) in its tint.
@@ -39,7 +41,8 @@ package final class AgentFace: NSView {
             return
         }
         guard logo.layer?.mask == nil else { return }
-        let hole = CGPath(ellipseIn: mark.frame.insetBy(dx: -1.5, dy: -1.5), transform: nil), path = CGMutablePath()
+        let hole = CGPath(ellipseIn: mark.frame.insetBy(dx: -Self.ring, dy: -Self.ring), transform: nil),
+            path = CGMutablePath()
         path.addRect(logo.bounds)
         path.addPath(hole)
         let mask = CAShapeLayer()

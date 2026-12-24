@@ -249,7 +249,7 @@ private func summary(_ w: World, _ id: String) throws -> String { try w.d.store.
             origin: agent.id)
     }
     #expect(try await waitFor { try summary(w, agent.id).hasPrefix("Allow ALTER TABLE") })
-    let run = try #require(try await w.c.call(DatabaseActivity(worktreeId: wt.id)).runs.first)
+    let run = try await askedRun(w, wt.id)
     let kept = try await w.c.call(DatabaseResultRead(worktreeId: wt.id, id: run.id))
     #expect(kept?.risk == ChangeRisk(kind: .dropColumn, table: "orders", column: "status", values: 3))
     #expect(run.changed == nil)   // a DDL's 0 isn't a count of rows that would change

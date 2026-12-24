@@ -58,7 +58,7 @@ struct CardView: View {
                             ).lineLimit(1)
                         Text(agent.statusWords).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
                         Spacer(minLength: Metrics.gapWide)
-                        Text(shortAgo(agent.statusAt ?? agent.createdAt)).font(
+                        Text(shortAgo(agent.since)).font(
                             .ui(TextSize.caption).monospacedDigit()
                         )
                         .foregroundStyle(.secondary)

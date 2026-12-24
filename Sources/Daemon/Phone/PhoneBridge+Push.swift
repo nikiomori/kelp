@@ -17,10 +17,10 @@ extension PhoneBridge {
         }
     }
 
-    /// Sends a push to every phone that takes pushes. `ExtensionEvents` (PhonePush) decides when to send one and what
-    /// its words may say.
-    func push(title: String, body: String, agent: String) {
-        let to = devices.compactMapValues(\.push)
+    /// Sends a push to every phone that takes this news: an agent `finished`, or it asks or failed.
+    /// `ExtensionEvents` (PhonePush) decides when to send one and what its words may say.
+    func push(title: String, body: String, agent: String, finished: Bool) {
+        let to = devices.compactMapValues(\.push).filter { $0.value.takes(finished: finished) }
         guard way != nil, !to.isEmpty, let key = vapid() else { return }
         let waiting = shown.values.filter { $0["status"]?.string == AgentStatus.waiting.rawValue }.count
         let payload: [String: JSONValue] = [

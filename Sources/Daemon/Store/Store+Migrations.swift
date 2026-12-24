@@ -386,6 +386,12 @@ extension Store {
                 t.add(column: "questions", .text)
             }
         }
+        migrator.registerMigration("session.nextHeld") { db in   // `Session.nextHeld`
+            try db.alter(table: "session") { t in t.add(column: "nextHeld", .integer) }
+        }
+        migrator.registerMigration("session.follow") { db in   // the pull request seen through to its merge
+            try db.alter(table: "session") { t in t.add(column: "follow", .text) }
+        }
         return migrator
     }
 }

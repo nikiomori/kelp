@@ -14,6 +14,14 @@ extension LiveSession {
         }
     }
 
+    /// The user put the strip about the limit away, and the session no longer asks for them.
+    func settleLimit() {
+        state.withLock { state in
+            state.record.limitHit?.settled = true
+            emit(state.record)
+        }
+    }
+
     func continueAt(_ at: Date?) {
         state.withLock { state in
             guard at == nil || state.record.limitHit != nil else { return }
@@ -31,7 +39,7 @@ extension LiveSession {
         else { return }
         state.record.continueAt = nil
         state.trail.add("typed continue")
-        type("continue", enter: true, paste: false, &state)
+        type("continue", enter: true, paste: false, from: .goOn, &state)
         emit(state.record)
     }
 
