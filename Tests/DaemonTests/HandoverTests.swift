@@ -260,6 +260,26 @@ private let turnEnd = String(decoding: (try? JSONEncoder().encode(TurnEnd())) ??
     #expect(try await c2.call(SessionList()).first { $0.id == s.id }?.unread == false)
 }
 
+/// A stop that comes the moment kelpd's socket is there still ends it in order, not in the middle of its start.
+@Test func aStopWhileItStartsEndsKelpdInOrder() async throws {
+    let kelp = try #require(ProcessInfo.processInfo.environment["KELP_TRAMPOLINE"])
+    let root = tmp(), socket = root.appendingPathComponent("kelp.sock").path
+    nonisolated(unsafe) let p = Process()   // the thread's until it ends
+    p.executableURL = URL(fileURLWithPath: kelp).deletingLastPathComponent().appendingPathComponent("kelpd")
+    p.environment = ProcessInfo.processInfo.environment.merging(["KELP_HOME": root.path]) { $1 }
+    p.standardOutput = FileHandle.nullDevice
+    p.standardError = FileHandle.nullDevice
+    defer { if p.isRunning { kill(p.processIdentifier, SIGKILL) } }
+    try await onOwnThread {   // waitFor's pauses are longer than what's left of the start
+        try p.run()
+        let end = Date().addingTimeInterval(8 * testSlowness)
+        while access(socket, F_OK) != 0, Date() < end { sched_yield() }
+        kill(p.processIdentifier, SIGTERM)
+    }
+    #expect(try await waitFor { !p.isRunning })
+    #expect(p.terminationReason == .exit && p.terminationStatus == 0)
+}
+
 /// kelpd itself: `daemon.upgrade` runs the binary at its path again in the same process, and the session's program never
 /// stops.
 @Test func kelpdUpgradesInPlace() async throws {
