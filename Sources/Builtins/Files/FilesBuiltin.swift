@@ -92,7 +92,7 @@ extension Builtins {
                     guard let repoId = diskShown(app) else { return NSSound.beep() }
                     disk.measure(repoId, app: app, again: true)
                 },
-                // The formatting bar's commands, with GitHub's keys. They are enabled only in a Markdown file's editor.
+                // Markdown's commands, with GitHub's keys. They are enabled only in a Markdown file's editor.
                 cmd("markdown.bold", "Bold", "cmd+b") { markdown(app)?.bold() },
                 cmd("markdown.italic", "Italic", "cmd+i") { markdown(app)?.italic() },
                 cmd("markdown.code", "Code") { markdown(app)?.code() },
@@ -196,9 +196,9 @@ extension Builtins {
                 cmd("editor.cursorsAtLineEnds", "Add Cursors to Line Ends", "shift+opt+i") {
                     CodeEditor.focusedCode?.cursorsAtLineEnds()
                 },
-                cmd("editor.moveLinesUp", "Move Line Up", "opt+up") { CodeEditor.focusedCode?.moveLines(down: false) },
+                cmd("editor.moveLinesUp", "Move Line Up", "opt+up") { CodeEditor.focused?.moveLines(down: false) },
                 cmd("editor.moveLinesDown", "Move Line Down", "opt+down") {
-                    CodeEditor.focusedCode?.moveLines(down: true)
+                    CodeEditor.focused?.moveLines(down: true)
                 },
                 cmd("editor.copyLinesUp", "Copy Line Up", "shift+opt+up") {
                     CodeEditor.focusedCode?.copyLines(down: false)

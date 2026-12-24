@@ -42,6 +42,7 @@ extension EditorTextView {
     }
 
     func commandOnPage(_ selector: Selector) {
+        if slash.handle(selector) { return }
         let caret = selectedRange()
         guard isEditable else { return move(selector) }
         if Self.changes.contains(selector) { openAtCaret() }
@@ -78,7 +79,7 @@ extension EditorTextView {
 
     /// What's drawn whole is changed as Markdown: with the caret put there by the page (a file that starts with a
     /// table), the first key opens it.
-    private func openAtCaret() {
+    func openAtCaret() {
         let row = page.map.rows[page.map.row(at: selectedRange().location)]
         if case .object = row.kind, page.isDrawn(row), !page.isOpen(row) { open(row) }
     }
@@ -213,6 +214,7 @@ extension EditorTextView {
         page.typing = nil
         page.anchor = nil
         guard !stillSelecting else { return }
+        slash.refresh()
         let caret = selectedRange(), row = page.map.rows[page.map.row(at: caret.location)]
         let isInside = NSMaxRange(caret) <= NSMaxRange(row.text) && caret.location >= row.text.location
         guard case .object = row.kind, isInside else {
@@ -251,6 +253,11 @@ extension EditorTextView {
     }
 
     func pasteOnPage() -> Bool {
+        let images = pictures(on: pasteboard)
+        guard images.isEmpty else {
+            addPictures(images)
+            return true
+        }
         guard isEditable, let words = pasteboard.string(forType: .string) else { return false }
         let range = selectedRange()
         if range.length > 0, let address = Self.address(words), make(writer.link(range, to: address)) { return true }

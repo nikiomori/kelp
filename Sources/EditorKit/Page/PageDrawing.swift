@@ -22,6 +22,7 @@ extension EditorTextView {
             if row.kind == .rule { drawRule(row) }
         }
         drawPictures(in: rect)
+        drawLanding()
     }
 
     private func drawPictures(in rect: NSRect) {
@@ -62,7 +63,7 @@ extension EditorTextView {
     }
 
     /// A row's words from top to bottom.
-    private func extent(_ row: PageMap.Row) -> (top: CGFloat, bottom: CGFloat) {
+    func extent(_ row: PageMap.Row) -> (top: CGFloat, bottom: CGFloat) {
         let first = lineRect(at: row.text.location)
         guard row.text.length > 0, !page.isDrawn(row) else { return (first.minY, first.maxY) }
         return (first.minY, max(first.maxY, lineRect(at: NSMaxRange(row.text) - 1).maxY))
@@ -146,20 +147,13 @@ extension EditorTextView {
             let above = index > 0 ? rows[index - 1] : nil
             for level in 0..<row.quote {
                 var from = top
-                if let above, above.quote > level, Self.isOneQuote(above, row, in: text) {
+                if let above, above.quote > level, row.isOneQuote(with: above, in: text) {
                     from = extent(above).bottom
                 }
                 let x = textContainerOrigin.x + CGFloat(row.depth) * PageLook.indent + CGFloat(level) * PageLook.quote
                 NSRect(x: x, y: from, width: PageLook.quoteBar, height: bottom - from).fill()
             }
         }
-    }
-
-    /// Whether two rows are in the same quote: every line between them has its mark.
-    private static func isOneQuote(_ above: PageMap.Row, _ row: PageMap.Row, in text: NSString) -> Bool {
-        let from = NSMaxRange(above.text), between = NSRange(location: from, length: max(0, row.text.location - from))
-        return text.substring(with: between).split(separator: "\n", omittingEmptySubsequences: false).dropFirst()
-            .allSatisfy { $0.contains(">") }
     }
 
     private func drawCode(_ rows: [PageMap.Row]) {

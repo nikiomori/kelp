@@ -203,6 +203,10 @@ Markdown, so undo, find, autosave and an agent's edits don't know the difference
   marks to hide; `PageWriter` turns a key, a paste or a style into the few characters that change, so Kelp never tidies
   the rest of a file.
 - `EditorKit/Page` gives hidden marks no glyphs, lays the rows out and draws what isn't words (bullets, boxes, quotes).
+- A block is a paragraph, an item with what's inside it, or a heading with its section. The "/" list (`PageSlash`), the
+  handle in the margin (`PageHandle`), its menu (`PageBlockMenu`), "Text ▾" over a selection and ⌥↑ ⌥↓ all go through
+  `PageWriter`: turn, move, duplicate, delete, insert.
+- A pasted, dropped or chosen picture is written beside the file (`MarkdownTab.savePicture`) and linked by a relative path.
 - Tables, pictures, diagrams, formulas and HTML are pictures taken of one web page off screen (`Builtins/Files/PageDrawer`),
   in the look of the preview; a click shows their Markdown.
 

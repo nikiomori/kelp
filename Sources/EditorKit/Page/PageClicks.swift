@@ -68,8 +68,14 @@ extension EditorTextView {
             page.pointedBox = box
             needsDisplay = true
         }
-        guard let event, let at else { return false }
-        if box != nil {
+        guard let event, let at else {
+            handle?.hide()
+            return false
+        }
+        let handle = handle ?? PageHandle(self)
+        self.handle = handle
+        handle.point(at: at)
+        if box != nil || !handle.isHidden && handle.frame.contains(at) {
             NSCursor.arrow.set()
         } else if event.modifierFlags.contains(.command), address(at: at) != nil {
             NSCursor.pointingHand.set()
