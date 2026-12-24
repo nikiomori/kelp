@@ -11,7 +11,13 @@ struct PageReader {
     /// The marker of the list item being read, until its first row takes it.
     private var marker: PageMap.Marker?
 
-    init(_ text: String) { source = SourceLines(text) }
+    /// Whether the page draws what isn't words (`PageMap.Object.page`).
+    let draws: Bool
+
+    init(_ text: String, draws: Bool = true) {
+        source = SourceLines(text)
+        self.draws = draws
+    }
 
     /// Where a block is: how many lists and quotes it's inside.
     struct Place { var depth = 0, quote = 0 }
@@ -32,7 +38,7 @@ struct PageReader {
         guard let lines = lines(of: block) else { return }
         switch block {
         case let quote as BlockQuote:
-            guard !alert(lines.lowerBound) else { return add(object: .page, lines, place) }
+            guard !draws || !alert(lines.lowerBound) else { return add(object: .page, lines, place) }
             let inside = Place(depth: place.depth, quote: place.quote + 1)
             // `>` alone is a character being typed, until something follows it.
             guard quote.childCount > 0 || source.text(lines.lowerBound).contains("> ") else {
@@ -52,6 +58,7 @@ struct PageReader {
         case let code as CodeBlock: read(code, lines, place)
         case is ThematicBreak: add(.rule, lines, from: offset(block), place)
         case is Table: add(object: .table, lines, place)
+        case _ where !draws: add(.source, lines, from: source.begin(lines.lowerBound), place)
         default: add(object: .page, lines, place)
         }
     }
@@ -154,6 +161,7 @@ struct PageReader {
 
     /// Whether the reading page draws the paragraph: it has a picture, a formula or HTML in it.
     private func drawn(_ parts: some Sequence<Markup>, _ words: String) -> Bool {
+        guard draws else { return false }
         func has(_ markup: Markup) -> Bool {
             markup is Image || markup is InlineHTML || markup.children.contains(where: has)
         }
@@ -174,7 +182,7 @@ struct PageReader {
         let first = source.text(lines.lowerBound), start = offset(code)
         let fence = source.string(NSRange(location: start, length: max(0, source.end(lines.lowerBound) - start)))
         let isFenced = fence.hasPrefix("```") || fence.hasPrefix("~~~")
-        if isFenced, ["mermaid", "math"].contains(code.language?.lowercased()) {
+        if draws, isFenced, ["mermaid", "math"].contains(code.language?.lowercased()) {
             return add(object: .page, lines, place)
         }
         guard isFenced else {
@@ -184,7 +192,9 @@ struct PageReader {
         let closing = lines.count > 1 && source.isFence(lines.upperBound)
         let inside = lines.lowerBound + 1...max(lines.lowerBound + 1, lines.upperBound - (closing ? 1 : 0))
         // A block with no line inside has nothing to type on: it shows as it's written.
-        guard lines.count > (closing ? 2 : 1) else { return add(.source, lines, from: start, place) }
+        guard lines.count > (closing ? 2 : 1) else {
+            return add(draws ? .source : .code(first: true, last: true), lines, from: start, place)
+        }
         hide(start, source.next(lines.lowerBound))
         if closing { hide(source.end(inside.upperBound), source.end(lines.upperBound)) }
         add(

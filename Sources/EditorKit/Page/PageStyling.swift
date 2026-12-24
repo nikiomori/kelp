@@ -6,9 +6,9 @@ import Markdown
 extension EditorTextView {
     /// Styles the rows that read differently since they were last styled; all of them at first and in a new look.
     func stylePage() {
-        guard page.isOn, let storage = textStorage else { return }
+        guard page.isOn || page.isWritten, let storage = textStorage else { return }
         // An input method's letters keep their own look until they're done; the cells after them still move.
-        guard !hasMarkedText() else { return fitGrid() }
+        guard !hasMarkedText() else { return page.isOn ? fitGrid() : () }
         let all = NSRange(location: 0, length: storage.length)
         var part = all
         if let styled = page.styled {
@@ -22,6 +22,7 @@ extension EditorTextView {
         page.styled = page.map
         page.styledLength = storage.length
         page.edited = nil
+        if page.isWritten { return styleWritten(part, in: storage) }
         storage.beginEditing()
         for index in page.rows(in: part) { style(index, in: storage) }
         storage.endEditing()
@@ -96,17 +97,18 @@ extension EditorTextView {
 
     /// The column in the middle of the pane, as wide as the reading page's, and the page as high as the pane at least.
     func fitPage() {
-        guard page.isOn else { return }
+        guard page.isOn else { return page.isWritten ? fitWritten() : () }
         guard !page.isField else { return fitWidth(NSSize(width: PageFieldView.side, height: 0)) }
         guard let clip = enclosingScrollView?.contentView else { return }
         let isNarrow = bounds.width <= Self.narrowPage
-        let side = max(Self.pageSide, ((bounds.width - PageLook.column) / 2).rounded())
-        fitWidth(NSSize(width: side, height: isNarrow ? 30 : 76))
+        fitWidth(NSSize(width: pageMargin, height: isNarrow ? 30 : 76))
         if minSize.height != clip.bounds.height {
             minSize = NSSize(width: 0, height: clip.bounds.height)
             sizeToFit()
         }
     }
+    /// The room beside the column.
+    var pageMargin: CGFloat { max(Self.pageSide, ((bounds.width - PageLook.column) / 2).rounded()) }
     private func fitWidth(_ inset: NSSize) {
         if textContainerInset != inset {
             textContainerInset = inset
@@ -123,10 +125,12 @@ extension EditorTextView {
         guard let tc = textContainer, tc.size.width != width else { return }
         tc.size = NSSize(width: width, height: .greatestFiniteMagnitude)
     }
-    private static let narrowPage: CGFloat = 760, pageSide: CGFloat = 16
+    private static let narrowPage: CGFloat = 760
+    static let pageSide: CGFloat = 16
 
     /// The reading page has a little less room over the text than under it; an inset is the same at both ends.
     public override var textContainerOrigin: NSPoint {
+        if page.isWritten { return NSPoint(x: textContainerInset.width, y: PageLook.writtenInset.over) }
         let origin = super.textContainerOrigin
         guard page.isOn, !page.isField else { return origin }
         return NSPoint(x: origin.x, y: textContainerInset.height - (bounds.width <= Self.narrowPage ? 2 : 4))
@@ -135,8 +139,9 @@ extension EditorTextView {
     public override func setFrameSize(_ size: NSSize) {
         let before = frame.width
         super.setFrameSize(page.isField ? NSSize(width: size.width, height: page.fieldHeight) : size)
-        guard page.isOn, frame.width != before else { return }
+        guard page.isOn || page.isWritten, frame.width != before else { return }
         fitPage()
+        guard page.isOn else { return }
         if page.map.table != nil { fitGrid() }
         editor?.placePictures()
         fitField()
@@ -148,6 +153,8 @@ extension EditorTextView {
             stylePage()
             hidePointed()
             slash.refresh()
+        } else {
+            stylePage()
         }
         super.didChangeText()
     }
@@ -199,45 +206,57 @@ extension CodeEditor {
     /// Characters a page has at most: it's read again at each key, which takes 45 ms for that many.
     public static let pageLimit = 120_000
 
-    /// Whether the Markdown shows as a page to write on, with its marks hidden, or as it's written.
-    public var showsPage: Bool {
-        get { textView.page.isOn }
-        set { if newValue != showsPage { turnPage(newValue) } }
+    /// What the text shows as.
+    public enum Face: Sendable {
+        case code
+        /// Markdown as a page to write on, with its marks hidden.
+        case page
+        /// Markdown as it's written, in the page's look, with its marks grey.
+        case written
     }
+    public var face: Face {
+        get { textView.page.isOn ? .page : textView.page.isWritten ? .written : .code }
+        set { if newValue != face { turn(to: newValue) } }
+    }
+    public var showsPage: Bool { face == .page }
 
-    private func turnPage(_ on: Bool) {
+    private func turn(to face: Face) {
         let tv = textView, page = tv.page, kept = tv.heldPlace()
         dropSuggestion()
         dropNextEdit()
         closeCompletions()
-        if on {
-            unfoldAll()
+        unfoldAll()
+        if face != .code {
             let all = NSRange(location: 0, length: tv.length)
             for mark in [NSAttributedString.Key.foregroundColor, .backgroundColor] {
                 tv.layoutManager?.removeTemporaryAttribute(mark, forCharacterRange: all)
             }
             marked = []
-            page.read(tv.string)
-        } else {
+        }
+        if page.isOn {
             tv.linkCard?.close()
             tv.hidePointed()
             tv.slash.close()
+            reveal()   // it may still be waiting for its pictures
         }
-        page.isOn = on
-        if !on {   // after it's off: a new inset can tile the scroll view, which fits a page that's on (`fitPage`)
+        page.isWritten = face == .written   // the reader asks
+        if face != .code { page.read(tv.string) }
+        page.isOn = face == .page
+        if face == .code {
+            // After it's off: a new inset can tile the scroll view, which fits a page that's on (`fitPage`).
             tv.textContainerInset = Self.inset
             tv.minSize = .zero
         }
         page.styled = nil
         styled = nil
         colored = nil
-        tv.textContainer?.lineFragmentPadding = on ? 0 : Self.linePadding
-        scroll.rulersVisible = !on
-        (scroll as? EditorScrollView)?.marks.isHidden = on
+        tv.textContainer?.lineFragmentPadding = face == .code ? Self.linePadding : 0
+        scroll.rulersVisible = face == .code
+        (scroll as? EditorScrollView)?.marks.isHidden = face != .code
         refreshAppearance()
         refreshSticky()
         tv.relayOut(NSRange(location: 0, length: tv.length))
-        if on { tv.settleCaret() }
+        if face == .page { tv.settleCaret() }
         tv.restore(kept)
     }
 
@@ -262,14 +281,15 @@ extension CodeEditor {
 
 extension EditorTextView {
     /// What stays in its place on screen when the page turns: the caret when it's on screen, else the first line.
-    func heldPlace() -> (location: Int, y: CGFloat) {
+    func heldPlace() -> (location: Int, y: CGFloat, isTop: Bool) {
         let shown = visibleRect, caret = caretRect(at: selectedRange().location)
-        if shown.intersects(caret) { return (selectedRange().location, caret.minY - shown.minY) }
+        let isTop = shown.minY <= 0
+        if shown.intersects(caret) { return (selectedRange().location, caret.minY - shown.minY, isTop) }
         let first = characters(in: shown).location
-        return (first, caretRect(at: first).minY - shown.minY)
+        return (first, caretRect(at: first).minY - shown.minY, isTop)
     }
 
-    func restore(_ place: (location: Int, y: CGFloat)) {
+    func restore(_ place: (location: Int, y: CGFloat, isTop: Bool)) {
         guard !page.isField, let scroll = enclosingScrollView, let lm = layoutManager, let tc = textContainer else {
             return
         }
@@ -278,9 +298,11 @@ extension EditorTextView {
         scroll.tile()
         let clip = scroll.contentView, left = -clip.contentInsets.left   // beside the line numbers, not under them
         var y: CGFloat = 0
-        if place.y != 0 || place.location != 0 {
+        let caret = caretRect(at: min(place.location, length))
+        // At its top it stays there, with the margin over it, when that shows the caret.
+        if !place.isTop || caret.maxY > clip.bounds.height {
             let most = max(0, frame.height - clip.bounds.height)
-            y = min(max(0, caretRect(at: min(place.location, length)).minY - place.y), most)
+            y = min(max(0, caret.minY - place.y), most)
         }
         clip.scroll(to: NSPoint(x: left, y: y))
         scroll.reflectScrolledClipView(clip)

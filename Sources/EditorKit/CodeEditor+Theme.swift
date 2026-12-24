@@ -129,7 +129,7 @@ extension CodeEditor {
     public func refreshAppearance() {
         let look = ownColors, font = Self.font, tv = textView
         lookPending = false
-        if !showsPage { dressCode(look, font) }
+        if face == .code { dressCode(look, font) }
         tv.backgroundColor = look.background
         tv.insertionPointColor = look.text
         tv.selectedTextAttributes = [.backgroundColor: look.selection]
@@ -154,8 +154,8 @@ extension CodeEditor {
         gutter?.needsDisplay = true
         highlighter?.colors = Self.captureColors(look)
         highlighter?.bracketColors = bracketColors ? [look.number, look.keyword, look.type] : []
-        wrap(wrapsHere ?? Self.current.wrapLines || alwaysWraps || showsPage)
-        if showsPage { dressPage(look) }
+        wrap(wrapsHere ?? Self.current.wrapLines || alwaysWraps || face != .code)
+        if face != .code { dressPage(look) }
         colored = nil
         colorVisible()
         if stickyTop != nil { refreshSticky(restyled: true) }   // rows shown were made in the old look
@@ -188,7 +188,9 @@ extension CodeEditor {
     /// view needs telling.
     func fitWrapColumn() {
         let tv = textView
-        guard let tc = tv.textContainer, !tc.widthTracksTextView, !tv.isHorizontallyResizable, let wrapColumn else {
+        guard face == .code, let tc = tv.textContainer, !tc.widthTracksTextView, !tv.isHorizontallyResizable,
+            let wrapColumn
+        else {
             return
         }
         let space = (" " as NSString).size(withAttributes: [.font: Self.font]).width
@@ -201,7 +203,7 @@ extension CodeEditor {
     private func wrap(_ on: Bool) {
         let tv = textView
         guard let tc = tv.textContainer else { return }
-        tc.widthTracksTextView = on && (wrapColumn == nil || showsPage)
+        tc.widthTracksTextView = on && (wrapColumn == nil || showsPage) && face != .written
         tv.isHorizontallyResizable = !on
         tv.autoresizingMask = [.width]
         scroll.hasHorizontalScroller = !on
@@ -212,7 +214,7 @@ extension CodeEditor {
         }
         fitWrapColumn()
         guard let wrapping = tc as? WrappingContainer else { return }
-        let hanging = on && !showsPage ? Self.current.wrappingIndent : .none,
+        let hanging = on && face == .code ? Self.current.wrappingIndent : .none,
             space = (" " as NSString).size(withAttributes: [.font: Self.font]).width
         guard wrapping.hanging != hanging || wrapping.space != space else { return }
         wrapping.hanging = hanging

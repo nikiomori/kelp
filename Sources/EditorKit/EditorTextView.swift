@@ -355,10 +355,13 @@ public final class EditorTextView: NSTextView {
             drawPage(in: rect)
             return drawFindMarks(in: rect)
         }
+        if page.isWritten { drawWritten(in: rect) }
         drawLineTints(in: rect)
-        if marksCursor { drawLineHighlight(in: rect) }
-        drawRulers(in: rect)
-        drawIndentGuides(in: rect)
+        if !page.isWritten {
+            if marksCursor { drawLineHighlight(in: rect) }
+            drawRulers(in: rect)
+            drawIndentGuides(in: rect)
+        }
         drawFindMarks(in: rect)
     }
 
@@ -368,13 +371,7 @@ public final class EditorTextView: NSTextView {
         drawCapsules(in: dirtyRect)
         drawProblems(in: dirtyRect)
         drawWhitespace(in: dirtyRect)
-        guard !extraCarets.isEmpty, layoutManager != nil, textContainer != nil else { return }
-        // Only the carets in what's drawn are drawn, because ⇧⌘L on a common word in a big file makes thousands.
-        let shown = characters(in: dirtyRect.insetBy(dx: 0, dy: -20))
-        insertionPointColor.setFill()
-        for caret in extraCarets where caret >= shown.location && caret <= NSMaxRange(shown) {
-            caretRect(at: caret).intersection(dirtyRect).fill()
-        }
+        drawExtraCarets(in: dirtyRect)
     }
 
     /// Where a caret at `location` stands in the view: one point wide and a line high.

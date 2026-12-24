@@ -22,7 +22,12 @@ final class EditorLayoutManager: NSLayoutManager {
                 height: line.caret)
             return super.setExtraLineFragmentRect(fragmentRect, usedRect: usedRect, textContainer: container)
         }
-        if !fragmentRect.isEmpty {
+        if let page, page.isWritten, !fragmentRect.isEmpty {
+            let line = page.look.sizes.line, caret = PageLook.caret(page.look.font(.text))
+            fragmentRect.size.height = line
+            usedRect.origin.y = fragmentRect.minY + ((line - caret) / 2).rounded()
+            usedRect.size.height = caret
+        } else if !fragmentRect.isEmpty {
             fragmentRect.size.height += CodeEditor.lineExtra
             usedRect.size.height += CodeEditor.lineExtra
         }
