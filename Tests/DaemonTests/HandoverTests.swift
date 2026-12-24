@@ -264,18 +264,23 @@ private let turnEnd = String(decoding: (try? JSONEncoder().encode(TurnEnd())) ??
 @Test func aStopWhileItStartsEndsKelpdInOrder() async throws {
     let kelp = try #require(ProcessInfo.processInfo.environment["KELP_TRAMPOLINE"])
     let root = tmp(), socket = root.appendingPathComponent("kelp.sock").path
-    nonisolated(unsafe) let p = Process()   // the thread's until it ends
+    nonisolated(unsafe) let p = Process()   // only its pid is read in the handler
     p.executableURL = URL(fileURLWithPath: kelp).deletingLastPathComponent().appendingPathComponent("kelpd")
     p.environment = ProcessInfo.processInfo.environment.merging(["KELP_HOME": root.path]) { $1 }
     p.standardOutput = FileHandle.nullDevice
     p.standardError = FileHandle.nullDevice
     defer { if p.isRunning { kill(p.processIdentifier, SIGKILL) } }
-    try await onOwnThread {   // waitFor's pauses are longer than what's left of the start
-        try p.run()
-        let end = Date().addingTimeInterval(8 * testSlowness)
-        while access(socket, F_OK) != 0, Date() < end { sched_yield() }
+    // Told by the folder: waitFor's pauses are longer than what's left of the start.
+    let folder = open(root.path, O_EVTONLY)
+    let made = DispatchSource.makeFileSystemObjectSource(fileDescriptor: folder, eventMask: .write)
+    made.setCancelHandler { close(folder) }
+    made.setEventHandler {
+        guard access(socket, F_OK) == 0 else { return }
         kill(p.processIdentifier, SIGTERM)
+        made.cancel()
     }
+    made.resume()
+    try p.run()
     #expect(try await waitFor { !p.isRunning })
     #expect(p.terminationReason == .exit && p.terminationStatus == 0)
 }
