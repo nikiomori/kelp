@@ -102,7 +102,7 @@ extension CodeEditor {
     private func hideUntilDrawn() {
         pageUse.waits = false
         textView.alphaValue = 0
-        Task { [weak self] in
+        _ = Task { [weak self] in
             try await Task.sleep(for: .milliseconds(600))
             self?.reveal()
         }
