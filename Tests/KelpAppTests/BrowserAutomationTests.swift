@@ -796,6 +796,9 @@ extension OneAtATime {
     window.contentView = tab.view
     tab.web.loadHTMLString("<body style='background: red'>", baseURL: nil)
     _ = try await tab.browse(.info, .object([:]))
+    // The agent's card over the page comes a moment later and makes the page shorter: one picture more.
+    #expect(try await waitFor { tab.agentSlotHeight.constant > 0 })
+    tab.view.layoutSubtreeIfNeeded()
     let dir = tmp().appendingPathComponent("kelp-rec-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: dir) }
