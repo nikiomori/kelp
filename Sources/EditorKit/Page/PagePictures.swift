@@ -80,12 +80,13 @@ extension CodeEditor {
             }
             return (row.text.location, picture)
         }
-        let moved = !zip(heights, page.heights).allSatisfy { $0 == $1 } || heights.count != page.heights.count
-        page.heights = heights
-        if moved {
-            heights.forEach { textView.relayOut(NSRange(location: $0.at, length: 1)) }
-            textView.fitField()
+        let before = page.heights, hasSame = heights.count == before.count
+        let changed = heights.enumerated().filter { index, row in
+            hasSame ? before[index].height != row.height : !before.contains { $0 == row }
         }
+        page.heights = heights
+        if !changed.isEmpty { textView.relayOut(changed.map { NSRange(location: $0.element.at, length: 1) }) }
+        if !changed.isEmpty || !hasSame { textView.fitField() }
         if missing.isEmpty { reveal() } else { ask(for: missing) }
     }
 
