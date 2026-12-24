@@ -295,4 +295,26 @@ extension PageEditingTests {
         tv.setSelectedRange(NSRange(location: 0, length: 0))
         #expect(!tv.page.isOpen(tv.page.map.rows[1]))
     }
+
+    /// A page that starts with a table shows it drawn, with the caret there; the first key typed opens it.
+    @Test func aPageThatStartsWithATableShowsIt() {
+        let editor = page("| A | B |\n|---|---|\n| 1 | 2 |\n\nAfter"), page = editor.textView.page
+        editor.drawObjects = { _ in [:] }
+        #expect(page.isDrawn(page.map.rows[0]) && !page.isOpen(page.map.rows[0]))
+        press("⌦", in: editor)
+        #expect(page.isOpen(page.map.rows[0]))
+        #expect(editor.text.hasPrefix(" A | B |"))
+    }
+
+    /// A selection stays as the page turns, and a search that finds an address shows the card it's on.
+    @Test func whatIsSelectedStays() {
+        let editor = page("A [word](https://a.b/c) more")
+        select("more", in: editor)
+        editor.showsPage = false
+        editor.showsPage = true
+        #expect(editor.selectedRange == (editor.text as NSString).range(of: "more"))
+        #expect(editor.textView.linkCard?.isHidden != false)
+        select("a.b", in: editor)
+        #expect(editor.textView.linkCard?.isHidden == false)
+    }
 }

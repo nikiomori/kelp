@@ -131,13 +131,16 @@ final class LinkCard: NSView, NSTextFieldDelegate {
 }
 
 extension EditorTextView {
-    /// Shows the card when the caret goes into a link by a key or a click, and keeps it while the link is typed in.
+    /// Shows the card when the caret goes into a link by a key or a click, and keeps it while the link is typed in. A
+    /// search that found words of an address shows it too: they're on the card only.
     func showLinkCard() {
-        guard page.isOn, selectedRange().length == 0, let span = writer.link(at: selectedRange().location) else {
+        let selected = selectedRange()
+        let isFound = selected.length > 0 && (selected.location..<NSMaxRange(selected)).allSatisfy(page.map.isHidden)
+        guard page.isOn, selected.length == 0 || isFound, let span = writer.link(at: selected.location) else {
             linkCard?.close()
             return
         }
-        guard page.settles || linkCard?.isHidden == false, window?.firstResponder === self else { return }
+        guard isFound || (page.settles || linkCard?.isHidden == false) && window?.firstResponder === self else { return }
         let card = linkCard ?? LinkCard(self)
         linkCard = card
         card.show(span, under: lineRect(at: selectedRange().location).at(caretRect(at: selectedRange().location).minX))

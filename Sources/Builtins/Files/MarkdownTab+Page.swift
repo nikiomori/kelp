@@ -8,9 +8,10 @@ import Markdown
 /// preview stays for agents' pages and Kelp's help, which are read.
 extension MarkdownTab {
     /// Whether the file is written on its page: Page and Markdown, not Edit, Split and Preview.
-    /// Limit: a file longer than `CodeEditor.pageLimit` keeps the three, as a page that long is slow to type on.
-    var writesOnPage: Bool {
-        page == .markdown && artifactBar == nil && !startInPreview && editor.isMarkdown
+    /// Limit: a file longer than `CodeEditor.pageLimit` when it opens keeps the three, as a page that long is slow to
+    /// type on.
+    var canWriteOnPage: Bool {
+        page == .markdown && !ArtifactBar.isPage(url.path) && !startInPreview && editor.isMarkdown
             && editor.text.utf16.count <= CodeEditor.pageLimit
     }
 

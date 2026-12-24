@@ -21,6 +21,8 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
     /// The script world where Kelp's scripts for the preview run, and the only world `kelpSync` listens to. The page's
     /// own scripts don't run (`PreviewLinks`).
     static let world = WKContentWorld.world(name: "kelp")
+    /// Decided once, as the tab opens (`canWriteOnPage`).
+    private(set) lazy var writesOnPage = canWriteOnPage
     private lazy var mode = CapsuleSegments(
         labels: writesOnPage
             ? [String(localized: "Page"), String(localized: "Markdown")]

@@ -24,6 +24,7 @@ extension EditorTextView {
     /// Text typed on the page. False: the text view puts it in itself.
     func typeOnPage(_ words: String) -> Bool {
         guard isEditable, !hasMarkedText(), !words.isEmpty else { return false }
+        openAtCaret()
         guard selectedRange().length > 0 else {
             return make(writer.type(words, at: selectedRange().location, typing: page.typing))
         }
@@ -43,6 +44,7 @@ extension EditorTextView {
     func commandOnPage(_ selector: Selector) {
         let caret = selectedRange()
         guard isEditable else { return move(selector) }
+        if Self.changes.contains(selector) { openAtCaret() }
         switch selector {
         case #selector(insertNewline(_:)), #selector(insertLineBreak(_:)),
             #selector(insertNewlineIgnoringFieldEditor(_:)):
@@ -67,6 +69,18 @@ extension EditorTextView {
             deleteSelection()
         default: move(selector)
         }
+    }
+
+    private static let changes: Set<Selector> = [
+        #selector(insertNewline(_:)), #selector(insertLineBreak(_:)), #selector(insertTab(_:)),
+        #selector(insertBacktab(_:)), #selector(deleteBackward(_:)), #selector(deleteForward(_:))
+    ]
+
+    /// What's drawn whole is changed as Markdown: with the caret put there by the page (a file that starts with a table),
+    /// the first key opens it.
+    private func openAtCaret() {
+        let row = page.map.rows[page.map.row(at: selectedRange().location)]
+        if case .object = row.kind, page.isDrawn(row), !page.isOpen(row) { open(row) }
     }
 
     /// ⌥⌫, ⌘⌫ and the like, by the selection each deletes.
@@ -183,11 +197,12 @@ extension EditorTextView {
         return [NSValue(range: range)]
     }
 
-    /// Puts a caret that's among hidden marks where it can stand.
+    /// Puts a caret or a selection that ends among hidden marks where it can stand.
     func settleCaret() {
         page.settles = true
-        setSelectedRange(NSRange(location: selectedRange().location, length: 0))
+        let places = settled([NSValue(range: selectedRange())])
         page.settles = false
+        setSelectedRanges(places, affinity: .downstream, stillSelecting: false)
     }
 
     /// The caret moved: styles chosen for the next word are forgotten, a drawn row opens for a caret moved into it, and
