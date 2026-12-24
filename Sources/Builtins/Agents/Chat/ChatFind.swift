@@ -54,6 +54,7 @@ extension ChatModel {
             await loadEarlier()
             if limit == before || failed != nil { break }
         }
+        if let spot = found.spot { unfold(spot.turn) }
         found.steps += 1
     }
 }

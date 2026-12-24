@@ -71,20 +71,35 @@ struct ChatFoot: View {
         if let setup = model.conversation?.setup, setup != ChatSetup() {
             let settings = ChatSetupLine(model: model, setup: setup)
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: Metrics.inset) {
-                    attach
-                    settings
-                    button
-                }
+                if waits { line(ChatSetupLine(model: model, setup: setup, when: when)) }
+                line(settings)
                 settings.stacked(attach, button)
             }
         } else {
             HStack(spacing: Metrics.inset) {
                 attach
                 Spacer(minLength: 0)
+                if waits { when }
                 button
             }
         }
+    }
+
+    private func line(_ settings: ChatSetupLine) -> some View {
+        HStack(spacing: Metrics.inset) {
+            attach
+            settings
+            button
+        }
+    }
+
+    /// What is typed waits for the turn's end, unless ⌘↩ sends it.
+    private var waits: Bool { model.holdsMessages && model.asks == nil && !model.draft.isEmpty }
+    private var when: Text {
+        Text(
+            "↩ after this turn  ⌘↩ now", comment: "Under a message typed while the agent works: when each key sends it"
+        )
+        .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
     }
 
     private var attach: some View {
@@ -173,6 +188,7 @@ struct ChatField: NSViewRepresentable {
             prompt.focus()
         }
         func send() { if let prompt { prompt.onReturn?(prompt.value) } }
+        fileprivate var now = false   // ⌘↩, while it sends
         /// Puts a row of the list in the place of the word it completes, and sends one that needs no more words.
         func take(_ row: ChatPick.Row, run: Bool = true) {
             guard let prompt, let list, let pick = list.pick else { return }
@@ -205,23 +221,31 @@ struct ChatField: NSViewRepresentable {
             prompt.tail = model.hint(after: text)
             picker.typed(text, caret: prompt.caret)
         }
-        prompt.onReturn = { [weak prompt, model] _ in
+        prompt.onReturn = { [weak prompt, model, handle] _ in
             let draft = model.draft
             guard !draft.isEmpty || !model.comments.isEmpty else {
                 return model.sheet == nil ? model.pick(model.chosen) : model.nextQuestion()
             }
             if draft.files.isEmpty, model.catches(draft.text) { return }
-            let words = model.misspelt != nil, here = draft.files.isEmpty && model.answersHere(draft.text)
+            let now = handle.now, words = model.misspelt != nil,
+                here = draft.files.isEmpty && model.answersHere(draft.text)
             prompt?.value = ""
             model.draft = ChatDraft()
             guard !here else { return }
             Task {
                 // Not taken: the banner says why, and the words are back to send again.
-                if await !model.send(draft.message(to: model.session?.agent), words: words), model.draft.isEmpty {
+                if await !model.send(draft.message(to: model.session?.agent), words: words, now: now),
+                    model.draft.isEmpty
+                {
                     prompt?.value = draft.text
                     model.draft = draft
                 }
             }
+        }
+        prompt.onReturnNow = { [handle] in
+            handle.now = true
+            handle.send()
+            handle.now = false
         }
         let coordinator = context.coordinator
         prompt.onCommand = { [weak prompt, model, picker, handle] command in

@@ -181,6 +181,8 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     public var questions: [SessionQuestion]?
     /// Messages held until the agent's turn ends (`session.next`), in the order they go in.
     public var next: [String]?
+    /// How many of them, from the first, wait for the user to send them: their turn was stopped, or failed.
+    public var nextHeld: Int?
     /// What `session.choose`'s "session" allows for this chat, in words ("npm test commands"), when the agent offers.
     public var allowsForSession: String?
     /// True while the program waits for a password (its terminal reads without echo, as sudo, ssh and `read -s` do):

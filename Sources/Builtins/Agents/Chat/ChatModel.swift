@@ -82,6 +82,31 @@ final class ChatModel {
     /// pointer. Back at its end, the page follows new words again.
     var holds = false
 
+    /// The finished turns whose work is open (`ChatFold`).
+    var unfolded: Set<String> = []
+    /// Opens the work `turn` is a part of, for find to go there.
+    func unfold(_ turn: String) {
+        for case .fold(let fold) in ChatItem.all(turns, answers)
+        where fold.work.contains(where: { $0.id == turn }) {
+            unfolded.insert(fold.id)
+        }
+    }
+
+    /// The answers that are over. Words an error cut short are none, so the work before them stays open.
+    var answers: [String: ChatAnswer] { ChatAnswer.all(turns, working: working || stopped != nil) }
+
+    /// Why the turn stopped, when an error ended it. A plan limit is said by the pane's strip.
+    var stopped: String? {
+        guard let session, session.status == .error, session.limitHit == nil, sent == nil else { return nil }
+        return session.summary.isEmpty ? String(localized: "An error ended the turn.") : session.summary
+    }
+    /// The turns without the agent's own words for the error, which would say it twice.
+    func turns(without error: String) -> [Turn] {
+        guard var last = turns.last, last.role == .agent, last.text.hasSuffix(error) else { return turns }
+        last.text = last.text.dropLast(error.count).trimmingCharacters(in: .whitespacesAndNewlines)
+        return turns.dropLast() + (last.text.isEmpty ? [] : [last])
+    }
+
     /// What ⌘F found (`ChatFind`).
     var found = ChatFound()
 
@@ -174,7 +199,8 @@ final class ChatModel {
     /// Sends `text` to the agent and returns whether it took it. While the agent asks something, the words are an
     /// answer of the user's own: they say no to a permission, or close the question, and the words come next.
     /// `words` sends a command that doesn't exist as words, which a space before it makes Claude Code take it for.
-    func send(_ text: String, words: Bool = false) async -> Bool {
+    /// `now` doesn't wait for the turn's end.
+    func send(_ text: String, words: Bool = false, now: Bool = false) async -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !comments.isEmpty else { return false }
         let command = !words && ClaudeCommands.parse(text) != nil && !text.contains("\n")
@@ -185,7 +211,7 @@ final class ChatModel {
         }
         if !comments.isEmpty, !command { return await sendWithComments(text) }
         let typed = words ? " " + text : text
-        if holdsMessages, !command { return await app.call(SessionNext(id: id, add: typed)) != nil }
+        if holdsMessages, !command, !now { return await app.call(SessionNext(id: id, add: typed)) != nil }
         return await deliver(typed, command: command)
     }
 

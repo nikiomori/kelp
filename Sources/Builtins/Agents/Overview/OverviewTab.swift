@@ -246,13 +246,16 @@ final class OverviewField: NSView, NSTextFieldDelegate {
         input.cell?.isScrollable = true
         input.cell?.wraps = false
         input.delegate = self
-        input.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        // The words have the room that's left. Without this a field that can't be edited, as while it sends, is as wide
+        // as its text.
+        input.setContentHuggingPriority(.defaultLow - 1, for: .horizontal)
         input.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         who.font = .ui(TextSize.caption)
         who.textColor = .secondaryLabelColor
         let send = IconButton(.symbol("arrow.up"), tip: String(localized: "Send")) { [weak self] in self?.submit() }
         let row = NSStackView(views: [prompt, input, who, send])
         row.spacing = Metrics.gapWide
+        row.distribution = .fill
         pin(row)
         setContentHuggingPriority(.required, for: .vertical)
     }

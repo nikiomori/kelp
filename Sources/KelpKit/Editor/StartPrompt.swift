@@ -13,6 +13,11 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
     private lazy var height = scroll.heightAnchor.constraint(equalToConstant: Self.firstHeight)
     private static let firstHeight: CGFloat = 20   // before the text is first measured
     package var onReturn: ((String) -> Void)?
+    /// ⌘↩, when it means something of its own.
+    package var onReturnNow: (() -> Void)? {
+        get { text.onReturnNow }
+        set { text.onReturnNow = newValue }
+    }
     /// What's typed, as it changes.
     package var onChange: ((String) -> Void)?
     /// Called when the field comes on screen: only then can it take the keyboard.
@@ -147,6 +152,15 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         var shiftHeld = false
         var onFocus: ((Bool) -> Void)?
         var onPaste: ((NSPasteboard) -> Bool)?
+        var onReturnNow: (() -> Void)?
+        override func performKeyEquivalent(with event: NSEvent) -> Bool {
+            let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            guard event.type == .keyDown, mods == .command, [36, 76].contains(event.keyCode), let onReturnNow,
+                window?.firstResponder === self
+            else { return super.performKeyEquivalent(with: event) }
+            onReturnNow()
+            return true
+        }
         override func paste(_ sender: Any?) {
             if onPaste?(.general) != true { super.paste(sender) }
         }

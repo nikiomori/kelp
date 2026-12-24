@@ -386,6 +386,9 @@ extension Store {
                 t.add(column: "questions", .text)
             }
         }
+        migrator.registerMigration("session.nextHeld") { db in   // `Session.nextHeld`
+            try db.alter(table: "session") { t in t.add(column: "nextHeld", .integer) }
+        }
         return migrator
     }
 }
