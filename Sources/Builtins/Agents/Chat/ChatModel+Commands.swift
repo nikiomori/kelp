@@ -5,8 +5,7 @@ import KelpKit
 extension ChatModel {
     /// Whether the menu of model and effort can open now.
     var canChoose: Bool {
-        let setup = conversation?.setup
-        return canTune && !tuning && !working && session?.status != .waiting && (setup?.model ?? setup?.effort) != nil
+        canTune && !tuning && !working && session?.status != .waiting && (setup?.model ?? setup?.effort) != nil
     }
 
     /// What the agent offers, if it said so already.
@@ -19,16 +18,16 @@ extension ChatModel {
             let choice: Choice = name == "model" ? .model : name == "effort" ? .effort : nil
         else { return false }
         let models = offered?.models ?? [], value = rest.lowercased()
-        let now = models.first { $0.name == conversation?.setup?.model.map(UsageReportView.model) } ?? models.first
+        let now = setup?.runs(in: models) ?? models.first
         switch choice {
         case .model:
             if let model = models.first(where: { [$0.id, $0.name.lowercased()].contains(value) }) {
-                tune(.init(id: id, model: model.id))
+                tune(.init(id: id, model: model.id), model.name)
                 return true
             }
         case .effort:
             if now?.efforts.contains(value) == true {
-                tune(.init(id: id, effort: value))
+                tune(.init(id: id, effort: value), ChatSetupLine.effort(value))
                 return true
             }
         }
@@ -73,7 +72,7 @@ extension ChatModel {
 
     /// The slash commands and skills of the agent, as the list over the field shows them.
     func commands() async -> [ChatPick.Row] {
-        if canTune {
+        if isClaude, canTune {
             let all = await offers().commands
             let screens = ClaudeCommands.screens.filter { name in !all.contains { $0.name == name } }
             return (all + screens.map { .init(name: $0, about: "") }).map(row)

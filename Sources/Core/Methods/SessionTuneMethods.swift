@@ -5,7 +5,8 @@ import Foundation
 
 /// What an agent's chat runs with now, as far as its file and its screen say.
 public struct ChatSetup: Codable, Sendable, Equatable {
-    /// How much the agent does without asking, as Claude Code names its modes.
+    /// How much the agent does without asking, as Claude Code names its modes. Another agent's mode that does the same
+    /// goes by the same case, and the app says it in that agent's own words.
     public enum Mode: String, Codable, Sendable, CaseIterable {
         case manual, acceptEdits, plan, auto, bypassPermissions, dontAsk
     }
@@ -70,12 +71,13 @@ public struct SessionOffers: InternalMethod {
     public init(id: String) { self.id = id }
 }
 
-/// Changes one of a resting chat's model, effort or permission mode, for that chat only, on the agent's own screen. It
-/// returns false when that screen didn't do as expected; it is closed then, with nothing changed.
+/// Changes one of a resting chat's model, effort or permission mode, for that chat only: Claude Code's on its own
+/// screen, another agent's by opening the same conversation again with it. It returns false when that screen didn't do
+/// as expected, or the agent didn't come up; the chat then goes on as it was.
 public struct SessionTune: InternalMethod {
     public static let name = "session.tune"
     public typealias Result = Bool
-    public static var timeout: TimeInterval? { 30 }
+    public static var timeout: TimeInterval? { 60 }
     public var id: String, model: String?, effort: String?, mode: ChatSetup.Mode?
     public init(id: String, model: String? = nil, effort: String? = nil, mode: ChatSetup.Mode? = nil) {
         self.id = id

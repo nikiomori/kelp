@@ -3,10 +3,6 @@ import Core
 import KelpKit
 import WorkbenchKit
 
-/// What the agents offered, by the folder and the login they were asked in.
-@MainActor
-final class ChatOffers { var byPlace: [[String]: SessionOffers.Offers] = [:] }
-
 /// One chat as Kelp draws it: its conversation, read from the file its agent keeps, and what the user does about it.
 /// The agent goes on in its own terminal, so everything sent goes there as if it were typed.
 @MainActor
@@ -46,15 +42,20 @@ final class ChatModel {
         }
     }
     @ObservationIgnored private var keeping: Task<Void, Never>?
-    /// The agent's model, effort or mode is being changed on its screen.
-    private(set) var tuning = false
+    /// The agent's model, effort or mode is being changed, on its screen or by opening the chat again.
+    var tuning: Bool { changing != nil }
+    var changing: Changing?
+    /// `name` is the choice as its menu says it.
+    struct Changing { var to: SessionTune, name: String }
+    /// The chat was opened again: what the pane attached to is gone.
+    @ObservationIgnored var reopened: () -> Void = {}
     /// The menu under the field that is to open: /model or /effort was typed, or its keys pressed.
     var menu: Choice?
     enum Choice: Int { case model, effort }
     /// A command that doesn't exist, just typed: the next ↩ sends it as words.
     var misspelt: Misspelt?
     struct Misspelt: Equatable { var text: String, name: String, meant: String }
-    @ObservationIgnored private var asked: Task<SessionOffers.Offers?, Never>?
+    @ObservationIgnored var asked: Task<SessionOffers.Offers?, Never>?
 
     init(id: String, app: AppModel) {
         self.id = id
@@ -249,54 +250,6 @@ final class ChatModel {
 
     /// Esc, as typed in the terminal: it stops the turn, or closes the question on screen.
     func stop() async { _ = await app.call(SessionWrite(id: id, base64: Data([0x1B]).base64EncodedString())) }
-
-    // MARK: What it runs with
-
-    /// Whether the agent's model, effort and mode can be changed from here: a Claude Code on this Mac.
-    var canTune: Bool {
-        guard let session, session.status != .exited else { return false }
-        return session.agent == Session.claudeAgent && session.tmux == nil
-            && AgentCatalog.host(app.worktree(session.worktreeId)) == nil
-    }
-
-    var place: [String] { [session?.cwd ?? "", session?.profile ?? ""] }
-
-    /// What the agent offers. Asking takes a second or two, as a Claude Code is started for it, so what one said in
-    /// this folder is shown at once, and it is asked again once for as long as the chat is shown.
-    func offers() async -> SessionOffers.Offers {
-        let kept = app.part { ChatOffers() }, place = place
-        let task =
-            asked
-            ?? Task { [app, id] in
-                let offers = await app.quiet(SessionOffers(id: id))
-                if let offers, !offers.commands.isEmpty { kept.byPlace[place] = offers }
-                return offers
-            }
-        asked = task
-        if let known = kept.byPlace[place] { return known }
-        guard let offers = await task.value, !offers.commands.isEmpty else {
-            asked = nil
-            return .init()
-        }
-        return offers
-    }
-
-    /// Changes one of them for this chat. The line shows what the chat's file and screen then say.
-    func tune(_ change: SessionTune) {
-        guard !tuning else { return }
-        tuning = true
-        Task {
-            defer { tuning = false }
-            if await app.call(change) == false {
-                let agent = app.catalog.name(session?.agent)
-                Banner.show(
-                    String(
-                        localized: "\(agent) didn’t take the change. Make it in the terminal, with /model or /effort."),
-                    style: .error)
-            }
-            await load()
-        }
-    }
 
     // MARK: Answering
 

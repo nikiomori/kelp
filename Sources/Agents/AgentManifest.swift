@@ -317,6 +317,7 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
     /// True when `argv` already names the conversation to continue.
     public func resumes(_ argv: [String]) -> Bool {
         resumeIdFlag.map(argv.contains) == true || (!resumeArgs.isEmpty && argv.contains(where: resumeArgs.contains))
+            || AgentTuning(agent: id)?.conversation(in: argv) != nil
     }
 
     /// Returns `argv` changed to continue its conversation: by the pinned id when there is one, or else by the agent's

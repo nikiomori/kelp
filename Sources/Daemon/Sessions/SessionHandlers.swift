@@ -275,7 +275,7 @@ extension SessionCommands: Handled {
 extension SessionWhy: Handled {
     static let agents = AgentAccess.reads
     static var quick: Bool { true }
-    func handle(_ sessions: Sessions) throws -> String? { sessions.existing(id)?.statusWhy }
+    func handle(_ table: SessionTable) throws -> String? { table[id]?.statusWhy }
 }
 extension SessionTrail: Handled {
     static let agents = AgentAccess.reads

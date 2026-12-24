@@ -57,6 +57,10 @@ struct ChatFoot: View {
                     .font(.ui(TextSize.body)).foregroundStyle(.secondary)
                     .padding(.horizontal, model.asks == nil ? Metrics.gapWide : Metrics.inset)
             }
+            if let changing = model.changing, model.tuned != nil {
+                Text("Reopening this chat with \(changing.name)…")
+                    .font(.ui(TextSize.body)).foregroundStyle(.secondary).padding(.horizontal, Metrics.gapWide)
+            }
             ChatField(model: model, handle: field, picker: picker, placeholder: placeholder)
                 .padding(.horizontal, model.asks == nil ? Metrics.gapWide : Metrics.inset)
             foot.padding(.leading, Metrics.gapTight)
@@ -68,7 +72,7 @@ struct ChatFoot: View {
 
     /// The + and Send, with the chat's settings between them, on two lines in a pane too narrow for one.
     @ViewBuilder private var foot: some View {
-        if let setup = model.conversation?.setup, setup != ChatSetup() {
+        if let setup = model.setup, setup != ChatSetup() {
             let settings = ChatSetupLine(model: model, setup: setup)
             ViewThatFits(in: .horizontal) {
                 if waits { line(ChatSetupLine(model: model, setup: setup, when: when)) }

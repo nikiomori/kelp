@@ -129,4 +129,8 @@ func theNewestChatOfItsFolderIsFound(agent: String, inside: String) throws {
     #expect(Conversations.newestChat(of: session, root: root)?.lastPathComponent == "mine.jsonl")
     session.createdAt = Date()
     #expect(Conversations.newestChat(of: session, root: root) == nil)
+    // Qwen Code opened again in one (`AgentTuning`) is in that one, however long ago it was written.
+    session.argv = [agent, "--resume", "old"]
+    #expect(
+        Conversations.newestChat(of: session, root: root)?.lastPathComponent == (agent == "qwen" ? "old.jsonl" : nil))
 }

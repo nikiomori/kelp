@@ -1,4 +1,5 @@
 import AgentData
+import Agents
 import Core
 import Foundation
 
@@ -97,7 +98,13 @@ extension SessionConversation: Handled {
                 chat?.setup = setup
             }
         }
-        guard chat?.turns.isEmpty != false, live?.asksSomething == true else { return chat }
+        var starting = chat?.turns.isEmpty != false   // nothing was said since it started
+        if let tuning = AgentTuning(agent: session.agent), let live, let last = chat?.turns.last?.at {
+            starting = live.state.withLock(\.started) > last
+            let setup = tuning.setup(chat?.setup, argv: session.argv, startedSince: starting)
+            chat?.setup = setup
+        }
+        guard starting, live?.asksSomething == true else { return chat }
         return .init(turns: [], more: false, known: chat?.known ?? false, asksFirst: true, setup: chat?.setup)
     }
 }
