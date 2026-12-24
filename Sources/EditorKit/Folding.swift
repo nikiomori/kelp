@@ -95,7 +95,13 @@ extension EditorTextView: NSLayoutManagerDelegate {
         properties: UnsafePointer<NSLayoutManager.GlyphProperty>, characterIndexes: UnsafePointer<Int>,
         font: NSFont, forGlyphRange range: NSRange
     ) -> Int {
-        guard range.length > 0, !folds.isEmpty else { return 0 }
+        guard range.length > 0, !folds.isEmpty || page.isOn else { return 0 }
+        if page.isOn {
+            guard let shown = page.properties(properties, characterIndexes, range.length) else { return 0 }
+            lm.setGlyphs(
+                glyphs, properties: shown, characterIndexes: characterIndexes, font: font, forGlyphRange: range)
+            return range.length
+        }
         let chars = NSRange(
             location: characterIndexes[0], length: characterIndexes[range.length - 1] - characterIndexes[0] + 1)
         guard folds.intersects(chars) else { return 0 }
@@ -111,9 +117,14 @@ extension EditorTextView: NSLayoutManagerDelegate {
         lineFragmentUsedRect used: UnsafeMutablePointer<NSRect>, baselineOffset: UnsafeMutablePointer<CGFloat>,
         in container: NSTextContainer, forGlyphRange range: NSRange
     ) -> Bool {
-        rect.pointee.size.height += CodeEditor.lineExtra
-        used.pointee.size.height += CodeEditor.lineExtra
-        baselineOffset.pointee += CodeEditor.lineExtra / 2
+        if page.isOn { return layPageLine(lm, rect, used, baselineOffset, range) }
+        if page.isWritten {
+            centre(lm, lm.characterRange(forGlyphRange: range, actualGlyphRange: nil), used, baselineOffset)
+        } else {
+            rect.pointee.size.height += CodeEditor.lineExtra
+            used.pointee.size.height += CodeEditor.lineExtra
+            baselineOffset.pointee += CodeEditor.lineExtra / 2
+        }
         if let char = ghostRoom.char,
             NSLocationInRange(char, lm.characterRange(forGlyphRange: range, actualGlyphRange: nil))
         {
@@ -134,10 +145,14 @@ extension EditorTextView: NSLayoutManagerDelegate {
         }
     }
 
-    func relayOut(_ range: NSRange) {
-        guard let lm = layoutManager, NSMaxRange(range) <= length else { return }
-        lm.invalidateGlyphs(forCharacterRange: range, changeInLength: 0, actualCharacterRange: nil)
-        lm.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil)
+    func relayOut(_ ranges: NSRange...) { relayOut(ranges) }
+    /// All of them before the view hears of it: `needsDisplay` lays the text out again up to what shows.
+    func relayOut(_ ranges: [NSRange]) {
+        guard let lm = layoutManager else { return }
+        for range in ranges where NSMaxRange(range) <= length {
+            lm.invalidateGlyphs(forCharacterRange: range, changeInLength: 0, actualCharacterRange: nil)
+            lm.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil)
+        }
         needsDisplay = true
         enclosingScrollView?.verticalRulerView?.needsDisplay = true
     }
@@ -145,7 +160,7 @@ extension EditorTextView: NSLayoutManagerDelegate {
     /// Where a fold's ⋯ capsule is drawn: after its line's text.
     func capsule(for fold: NSRange) -> NSRect {
         let caret = caretRect(at: fold.location)
-        let width = ((font ?? .systemFont(ofSize: 13)).maximumAdvancement.width) * 2.4
+        let width = page.isWritten ? 0 : textFont.maximumAdvancement.width * 2.4
         return NSRect(x: caret.minX + 4, y: caret.minY + 2, width: max(width, 18), height: max(caret.height - 4, 8))
     }
 
@@ -162,7 +177,7 @@ extension EditorTextView: NSLayoutManagerDelegate {
 
     func drawCapsules(in dirty: NSRect) {
         guard !folds.isEmpty else { return }
-        let color = textColor ?? .labelColor
+        let color = insertionPointColor ?? .labelColor   // the text's
         for fold in folds.hidden {
             let box = capsule(for: fold)
             guard box.intersects(dirty) else { continue }
@@ -170,7 +185,7 @@ extension EditorTextView: NSLayoutManagerDelegate {
             NSBezierPath(roundedRect: box, xRadius: box.height / 2, yRadius: box.height / 2).fill()
             let dots = NSAttributedString(
                 string: "⋯",
-                attributes: [.font: font ?? .systemFont(ofSize: 13), .foregroundColor: color.withAlphaComponent(0.7)])
+                attributes: [.font: textFont, .foregroundColor: color.withAlphaComponent(0.7)])
             let size = dots.size()
             dots.draw(at: NSPoint(x: box.midX - size.width / 2, y: box.midY - size.height / 2))
         }
@@ -216,21 +231,6 @@ extension CodeEditor {
             return textView.setFolded(folded, false)
         }
         if let region = foldRegion(line, in: string) { textView.setFolded(region, true) }
-    }
-}
-
-/// The empty line after a final newline is as tall as the lines above it. The typesetter sets that line without asking
-/// the delegate, which gives every other line its height.
-final class EditorLayoutManager: NSLayoutManager {
-    override func setExtraLineFragmentRect(
-        _ fragmentRect: NSRect, usedRect: NSRect, textContainer container: NSTextContainer
-    ) {
-        var fragmentRect = fragmentRect, usedRect = usedRect
-        if !fragmentRect.isEmpty {
-            fragmentRect.size.height += CodeEditor.lineExtra
-            usedRect.size.height += CodeEditor.lineExtra
-        }
-        super.setExtraLineFragmentRect(fragmentRect, usedRect: usedRect, textContainer: container)
     }
 }
 

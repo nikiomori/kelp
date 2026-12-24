@@ -22,9 +22,9 @@ extension OneAtATime {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 700, height: 400), styleMask: [.titled], backing: .buffered,
             defer: true)
+        tab.startInPreview = true   // as Kelp's help, which is read and not written on its page
         window.contentView = tab.view
         PreviewWindow.kept.append(window)
-        tab.modeSegment = 2
         func page(_ js: String) async -> Any? {
             try? await tab.web.evaluateJavaScript(js, contentWorld: MarkdownTab.world)
         }
@@ -37,23 +37,60 @@ extension OneAtATime {
         #expect(await page("window.kept ?? 0") as? Int == 1)   // the same page
     }
 
-    /// A Markdown tab in Preview, in a window kept off screen, once its page is drawn.
-    private func preview(_ text: String, _ name: String) async throws -> MarkdownTab {
+    /// A Markdown tab that opens in its preview, as Kelp's help does, in a window kept off screen, once its page is drawn.
+    private func preview(_ text: String, _ name: String, width: CGFloat = 700) async throws -> MarkdownTab {
         _ = NSApplication.shared
         let url = URL(fileURLWithPath: "/tmp/\(name).md")
         let tab = MarkdownTab(editor: CodeEditor(text: text, url: url), url: url, app: AppModel())
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 700, height: 400), styleMask: [.titled], backing: .buffered,
+            contentRect: NSRect(x: 0, y: 0, width: width, height: 400), styleMask: [.titled], backing: .buffered,
             defer: true)
+        tab.startInPreview = true
         window.contentView = tab.view
         PreviewWindow.kept.append(window)
-        tab.modeSegment = 2
         let drawn = try await waitFor(10) {
             await run("window.kelpToLine && document.querySelector('article') ? 1 : 0", in: tab) as? Int == 1
                 && !tab.web.isLoading
         }
         #expect(drawn)
         return tab
+    }
+
+    /// A table has lines between its rows and nothing else drawn, its words start where the text does, and one wider
+    /// than the column runs over the right margin instead of being cut at the column, but never past the pane or under
+    /// the marks' column.
+    @Test(arguments: [0, 300]) func aWideTableRunsPastTheColumn(marks: Int) async throws {
+        let cells = (1...14).map { "a wider cell \($0)" }.joined(separator: " | ")
+        let rule = Array(repeating: "---", count: 14).joined(separator: " | ")
+        let text =
+            "Words.\n\n| A | B |\n| --- | --: |\n| 1 | 2 |\n| 3 | 4 |\n\nx\n\n| \(cells) |\n| \(rule) |\n| \(cells) |\n"
+        let tab = try await preview(text, "tables-\(marks)", width: 1200)
+        _ = await run(
+            "if (\(marks)) { document.body.style.cssText = '--column:\(marks)px;padding-right:\(marks)px' } true",
+            in: tab)
+        let seen = await run(
+            """
+            (() => {
+              const at = e => e.getBoundingClientRect(), look = e => getComputedStyle(e);
+              const [small, wide] = document.querySelectorAll('table'), words = document.querySelector('p');
+              const cell = small.querySelector('tbody td');
+              return {
+                past: at(wide).right - at(words).right, room: innerWidth - \(marks) - at(wide).right,
+                small: at(small).right < at(words).right, flush: at(cell).left - at(words).left,
+                inset: look(cell).paddingLeft, side: look(cell).borderLeftWidth, line: look(cell).borderBottomWidth,
+                end: look(small.querySelector('tbody tr:last-child td')).borderBottomWidth,
+                head: look(small.querySelector('th')).textAlign, right: look(small.querySelectorAll('th')[1]).textAlign,
+                stripe: look(small.querySelector('tbody tr:nth-child(2)')).backgroundColor
+              };
+            })()
+            """, in: tab)
+        let page = try #require(seen as? [String: Any])
+        #expect((page["past"] as? Double ?? 0) > 20, "\(page)")
+        #expect((page["room"] as? Double ?? -1) >= 15.5, "\(page)")
+        #expect(page["small"] as? Bool == true)
+        #expect(page["flush"] as? Double == 0)
+        let look = ["inset", "side", "line", "end", "head", "right", "stripe"].map { page[$0] as? String }
+        #expect(look == ["0px", "0px", "1px", "0px", "left", "right", "rgba(0, 0, 0, 0)"])
     }
 
     private func run(_ js: String, in tab: MarkdownTab) async -> Any? {

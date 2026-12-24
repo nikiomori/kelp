@@ -30,9 +30,17 @@ extension Builtins {
               they'd change.
             - The user reads all of it before allowing: the name takes up to 40 characters, the prompt up to 200. A
               longer task goes in a file of the project (`docs/triage.md`) that the prompt names.
+            - `--only-if "gh issue list --search 'no:label'"` spares runs with nothing to do: Kelp runs the command in
+              the project's folder at each time, and starts the agent only when it prints something, which the agent
+              gets with its prompt. Use it whenever a command can tell. It must print nothing when there is nothing to
+              do, end within a minute, need no answer, and only look: the user allows it once, then it runs unasked.
+              Try it yourself first. One line of up to 200 characters, or a script of the project.
             - The prompt is all the run's agent knows: it starts with nothing of this chat. Say what to look at,
               what to do and what to leave behind (a comment, a branch, a summary: a run's first line shows in the
               Routines tab).
+            - Kelp tells the run's agent how to end: a run with nothing new is quiet (no banner, its chat closes, the
+              week counts it), and one that couldn't do its work is marked failed. When the user wants to hear of every
+              run, write that in the prompt ("always report").
             - Nobody sits at a run: where its agent asks a permission, it waits until the user sees it. Ask for work
               the agent may do unasked, or tell the user what it will ask for.
             - `kelp routine list` prints the routines and their runs of the last two weeks, as JSON.

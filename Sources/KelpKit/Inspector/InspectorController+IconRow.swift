@@ -29,21 +29,34 @@ extension InspectorController {
         ])
     }
 
+    /// How far past half the glyph's width a badge starts: at 1 pt the branch's right node touched the number.
+    private static let badgeStart = Metrics.segmentPoint / 2 + 3
+
+    /// The room between a column's icons and the window's edge: enough for the widest count, "99+", beside its glyph at
+    /// this text size. It doesn't follow the count, so the icons don't move when it passes 99.
+    static var columnEdge: CGFloat {
+        let widest = CountCapsule(.icon)
+        widest.text = CountCapsule.text(.max)
+        return max(Card.gap, badgeStart + widest.fittingSize.width + Metrics.iconGap - Metrics.segment.width / 2)
+    }
+
     /// Pins a count badge past the top-right corner of the icon's glyph, clear of its strokes. Placed over the strokes,
     /// the badge hid a node of the branch symbol.
     func pin(_ countBadge: CountBadge, on button: NSButton) {
         countBadge.translatesAutoresizingMaskIntoConstraints = false
         button.addSubview(countBadge)
         let half = Metrics.segmentPoint / 2
-        // The badge starts 3 pt past half the glyph's width, because at 1 pt the branch's right node touched the
-        // number. A wider badge ("19") moves left rather than onto the next icon, and ends 3 pt before that icon's
-        // glyph.
-        let start = countBadge.leadingAnchor.constraint(equalTo: button.centerXAnchor, constant: half + 3)
+        // In a row a badge too wide for its place moves left rather than onto the next icon, and ends 3 pt before that
+        // icon's glyph.
+        let start = countBadge.leadingAnchor.constraint(equalTo: button.centerXAnchor, constant: Self.badgeStart)
         start.priority = .defaultLow - 1   // gives way before the digits are cut off or the stack of icons stretches
         let nextGlyph = Metrics.iconGap + (Metrics.segment.width - Metrics.segmentPoint) / 2
+        let beforeNext = countBadge.trailingAnchor.constraint(
+            lessThanOrEqualTo: button.trailingAnchor, constant: nextGlyph - 3)
+        beforeNext.isActive = selector.orientation == .horizontal
+        countBadge.beforeNext = beforeNext
         NSLayoutConstraint.activate([
             start,
-            countBadge.trailingAnchor.constraint(lessThanOrEqualTo: button.trailingAnchor, constant: nextGlyph - 3),
             countBadge.centerYAnchor.constraint(equalTo: button.centerYAnchor, constant: Metrics.iconGap - half - 1)
         ])
     }

@@ -78,9 +78,9 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             MainActor.assumeIsolated { self?.lookedAt() }   // queue: .main
         }
         track(owner: self) { [app] in
-            app.latest(RoutinesEvent.self)?.runs.filter { $0.outcome == .missed }.map(\.id) ?? []
+            app.latest(RoutinesEvent.self)?.tellable.map(\.id) ?? []
         } changed: { [weak self] _ in
-            self?.missedRuns()
+            self?.tellRuns()
         }
     }
 
@@ -88,25 +88,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     private var activated: NSObjectProtocol?
     isolated deinit { activated.map(NotificationCenter.default.removeObserver) }
 
-    /// Posts a banner for each routine run that didn't happen because the Mac slept or Kelp was off (routines skip such
-    /// runs). The banner opens the project's routines. Missed runs already listed when Kelp opened aren't news.
-    private var missedTold: Set<String>?
-    private func missedRuns() {
-        guard let event = app.latest(RoutinesEvent.self) else { return }
-        let missed = event.runs.filter { $0.outcome == .missed }
-        defer { missedTold = (missedTold ?? []).union(missed.map(\.id)) }
-        guard let told = missedTold else { return }
-        for run in missed where !told.contains(run.id) {
-            guard let routine = event.routines.first(where: { $0.id == run.routineId }) else { continue }
-            let content = UNMutableNotificationContent()
-            content.title = String(
-                localized: "\(routine.name) didn’t run at \(run.due.formatted(date: .omitted, time: .shortened))")
-            content.body = String(
-                localized: "The Mac was asleep or Kelp wasn’t running. Run Now is on its Routines tab.")
-            content.userInfo = ["uri": "routines:\(routine.repoId)"]
-            alert("missed-\(run.id)") { [self] in deliver("missed-\(run.id)", content) }
-        }
-    }
+    /// The runs a banner was posted for, or that were there when Kelp opened (`tellRuns`).
+    var runsTold: Set<String>?
 
     // MARK: Held while you type (TypingHold)
 
@@ -259,16 +242,23 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             tell(session, turn: turn)
             return
         }
+        // What Overview says by itself is the news as it stands (kelpd put it in the summary), however short its turn.
+        if session.status == .done, session.planned(app) != nil {
+            tell(session, turn: nil)
+            return
+        }
         Task { await summarizeThenNotify(session, turn: turn) }
     }
 
     /// Whether a change of status gets a banner: a chat that asks, failed (unless Kelp goes on by itself) or finished,
     /// unless its done is guessed from the screen (the row says so; a banner would claim it) or it is `away`: one that
-    /// stays out of the way until it asks, parked or a run of Kelp's own chores (`AppModel.isChore`).
+    /// stays out of the way until it asks, parked or a run of Kelp's own chores (`AppModel.isChore`). Nor does one that
+    /// is read as it finishes: a routine's run with nothing new.
     static func banners(_ session: Session, after old: Session?, away: Bool) -> Bool {
         guard old?.status != session.status, session.isChat, !leftToItsParent(session) else { return false }
         if session.status == .error { return session.continueAt == nil || session.limitHit != nil }
-        return session.status == .waiting || (session.status == .done && session.guessed != true && !away)
+        return session.status == .waiting
+            || (session.status == .done && session.unread && session.guessed != true && !away)
     }
 
     /// Whether a finished subagent is left to its parent, which reads the result and goes on; the parent is the one
@@ -373,6 +363,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                     ? String(localized: " needs you")
                     : s.status == .error ? String(localized: " ran into an error") : String(localized: " finished"))
         content.subtitle = app.arrangement.place(of: s)
+        // What Overview says by itself goes by the name it was planned under.
+        if s.status == .done, s.limitHit == nil, let planned = s.planned(app) { content.title = planned.routine.name }
         content.body =
             s.limitHit.flatMap { plans?.banner($0) }
             ?? (s.summary.isEmpty

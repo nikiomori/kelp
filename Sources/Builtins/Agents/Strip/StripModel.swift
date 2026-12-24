@@ -214,18 +214,20 @@ extension StripModel {
     /// Splits a permission's question the way the card shows it: the kind of thing it allows, above the thing itself in
     /// full. "Allow npm test?" becomes "Allow this command?" above `npm test`, and "Allow editing App.swift?" becomes
     /// "Allow editing?" above the path. A bare tool ("Allow github: create_issue?") stays as it is. For a routine an
-    /// agent asks for, the detail is all of it, as the daemon wrote it.
+    /// agent asks for, the detail is all of it but its command, which every card shows under it (`RoutineAsk`).
     static func permission(_ summary: String) -> (title: String, detail: String?) {
         if let ask = OverviewAsk(summary) {
             return ([ask.title, ask.note].compactMap { $0 }.joined(separator: " "), ask.detail)
+        }
+        if let ask = RoutineAsk(summary) {   // its command stands on its own under this
+            return (String(localized: "Allow this routine?"), "\(ask.name): “\(ask.prompt)” (\(ask.who))")
         }
         guard summary.hasPrefix("Allow "), summary.hasSuffix("?") else { return (summary, nil) }
         let what = String(summary.dropFirst(6).dropLast())
         let kinds = [
             ("editing", String(localized: "Allow editing?")), ("writing", String(localized: "Allow writing?")),
             ("reading", String(localized: "Allow reading?")), ("fetching", String(localized: "Allow fetching?")),
-            ("searching the web for", String(localized: "Allow a web search?")),
-            ("a routine,", String(localized: "Allow this routine?"))
+            ("searching the web for", String(localized: "Allow a web search?"))
         ]
         for (verb, title) in kinds where what.hasPrefix(verb + " ") {
             return (title, what.dropFirst(verb.count + 1).trimmingCharacters(in: CharacterSet(charactersIn: "“”")))

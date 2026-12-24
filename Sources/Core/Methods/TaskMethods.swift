@@ -31,8 +31,7 @@ public struct TaskPage: Codable, Equatable, Sendable {
     public var group: Bool?
     /// The files kept with the page (`TaskAttach`), in its folder's `files`, by name.
     public var files: [String]?
-    /// The person's words under the title, before the first heading (`TaskLines.notes`): what the task or the group is
-    /// about.
+    /// The person's words on the page, without its tasks (`TaskLines.notes`): what the task or the group is about.
     public var notes: String?
     /// The chat that made the page (its artifact's session), as a group says who made it.
     public var chat: String?
@@ -132,7 +131,8 @@ public struct TaskAdd: RPCMethod {
 /// cancels a task line: an agent's program may tick the steps under one (an indented line), and cancel what it
 /// proposed.
 /// `grow` makes the line a page of its own (the person's alone): a page titled with the line's words, a **Done when:**
-/// line in `goalLabel`'s words, a heading named `grow` for its plan, and the line becomes a link to it.
+/// line in `goalLabel`'s words, a heading named `grow` for its plan (none when it's empty), and the line becomes a link
+/// to it.
 /// `move` takes the line, with its id and chats and the steps and notes under it, to the page of that file (the same
 /// one too), as the last line under the heading `under` (its first heading when nil); the person's alone. A page with
 /// no heading gets one named `names.inbox` (English when nil).

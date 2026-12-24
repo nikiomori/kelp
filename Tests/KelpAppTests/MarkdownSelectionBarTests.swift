@@ -6,7 +6,7 @@ import Testing
 @testable import EditorKit
 @testable import KelpKit
 
-/// The Markdown editor's formatting: a bar floats over a selection, the strip's buttons hide in the preview.
+/// The Markdown editor's formatting: a bar floats over a selection, the strip's buttons hide on the page.
 extension OneAtATime {
     @Test func aBarFloatsOverASelectionAndGoesWithIt() throws {
         _ = NSApplication.shared
@@ -14,7 +14,7 @@ extension OneAtATime {
         let editor = CodeEditor(text: "# Plan\n\nWrite the spec.\n", url: url)
         let tab = MarkdownTab(editor: editor, url: url, app: AppModel())
         var held = true
-        tab.mouseDown = { held }
+        tab.tools.mouseDown = { held }
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 700, height: 400), styleMask: [.titled], backing: .buffered,
             defer: true)
@@ -26,15 +26,19 @@ extension OneAtATime {
         editor.textView.setSelectedRange(NSRange(location: 14, length: 2))
         #expect(bar.isHidden)   // still dragging
         held = false
-        editor.textView.setSelectedRange(NSRange(location: 14, length: 4))   // "spec"
+        editor.textView.setSelectedRange(NSRange(location: 14, length: 4))   // "the "
         #expect(!bar.isHidden)
         let word = try #require(editor.selectionRect)
         #expect(bar.frame.minY >= tab.view.convert(word, from: editor.view).maxY)   // above it (the view isn't flipped)
         editor.textView.setSelectedRange(NSRange(location: 14, length: 0))
         #expect(bar.isHidden)
         editor.textView.setSelectedRange(NSRange(location: 14, length: 4))
-        tab.cycleMode()   // edit → preview (split is skipped in a pane this narrow)
-        #expect(tab.currentMode == "preview")
-        #expect(bar.isHidden)
+        tab.cycleMode()   // its Markdown → its page, where the bar stands over the same word
+        #expect(tab.currentMode == "preview" && editor.showsPage)
+        #expect(!bar.isHidden)
+        let shown = try #require(editor.selectionRect)
+        #expect(bar.frame.minY >= tab.view.convert(shown, from: editor.view).maxY)
+        tab.tools.bold()
+        #expect(editor.text == "# Plan\n\nWrite **the** spec.\n")
     }
 }

@@ -166,15 +166,16 @@ struct WeekGrid: View {
 
     /// Run Now, or Stop while a run is open: the button says which, as its symbol does.
     private func runButton(_ routine: Routine) -> some View {
-        let open = runs.contains { $0.routineId == routine.id && $0.isOpen }
+        let run = runs.first { $0.routineId == routine.id && $0.isOpen }, open = run != nil
         let verb = open ? String(localized: "Stop") : String(localized: "Run Now")
         return Button {
-            run(routine)
+            self.run(routine)
         } label: {
             Image(systemName: open ? "stop.fill" : "play.fill")
         }
         .buttonStyle(IconButtonStyle(verb))
         .frame(width: Metrics.iconButton + Metrics.inset)
+        .disabled(open && run?.sessionId == nil)   // its command runs, a minute at most: no agent to stop yet
     }
 
     private func name(_ routine: Routine) -> some View {
@@ -186,7 +187,7 @@ struct WeekGrid: View {
             .toggleStyle(.switch).controlSize(.small).labelsHidden()
             VStack(alignment: .leading, spacing: Metrics.lineGap) {
                 Text(routine.name).font(.ui(TextSize.row)).lineLimit(1)
-                Text(RoutineWeek.schedule(routine)).font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(1)
+                Text(routine.schedule()).font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(1)
             }
         }
         .padding(.horizontal, Metrics.inset)
@@ -206,22 +207,46 @@ struct WeekGrid: View {
     }
 
     private func cell(_ routine: Routine, _ day: Date) -> some View {
-        let marks = week.marks(routine, runs: runs, day: day)
-        return HStack(spacing: 2) {
-            ForEach(marks.prefix(marks.count > 3 ? 2 : 3)) { mark in
-                RunMark(mark: mark, picked: mark.run != nil && mark.run?.id == picked).onTapGesture {
-                    chosen = routine.id
-                    picked = mark.run?.id
+        let cell = RoutineWeek.cell(week.marks(routine, runs: runs, day: day))
+        return Group {
+            if cell.quiet.isEmpty || cell.ran.isEmpty {
+                marks(cell, of: routine)
+            } else {
+                // Where the times don't fit (a 12-hour clock), the next one gives way: the routine's page says it too.
+                ViewThatFits(in: .horizontal) {
+                    marks(cell, of: routine)
+                    marks(RoutineWeek.Cell(ran: cell.ran, quiet: cell.quiet, more: cell.more), of: routine)
                 }
-                // Here a click picks the mark; on the run's card it is only a sign, so the trait isn't RunMark's own.
-                .accessibilityAddTraits(.isButton)
-            }
-            if marks.count > 3 {
-                Text("+\(marks.count - 2)").font(.ui(TextSize.caption).monospacedDigit()).foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity, minHeight: TextSize.of(Metrics.rowTwoLine))
         .background(week.isToday(day) ? Color(nsColor: .fillRest) : .clear)
+    }
+
+    private func marks(_ cell: RoutineWeek.Cell, of routine: Routine) -> some View {
+        HStack(spacing: 2) {
+            ForEach(cell.ran) { pick($0, of: routine) }
+            if let last = cell.quiet.last {
+                QuietMark(count: cell.quiet.count, picked: cell.quiet.contains { $0.run?.id == picked })
+                    .help(last.run?.summary ?? "").onTapGesture { choose(last, of: routine) }
+            }
+            ForEach(cell.ahead) { pick($0, of: routine) }
+            if cell.more > 0 {
+                Text("+\(cell.more)").font(.ui(TextSize.caption).monospacedDigit()).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func pick(_ mark: RoutineWeek.Mark, of routine: Routine) -> some View {
+        RunMark(mark: mark, picked: mark.run != nil && mark.run?.id == picked)
+            .onTapGesture { choose(mark, of: routine) }
+            // Here a click picks the mark; on the run's card it is only a sign, so the trait isn't RunMark's own.
+            .accessibilityAddTraits(.isButton)
+    }
+
+    private func choose(_ mark: RoutineWeek.Mark, of routine: Routine) {
+        chosen = routine.id
+        picked = mark.run?.id
     }
 
     private func run(_ routine: Routine) {
@@ -235,8 +260,31 @@ struct WeekGrid: View {
     }
 }
 
-/// One run, or a time a run is due: ✓ done, ● asked, ! failed, the working ring running, dashed missed. Ahead, it is a ring
-/// (the next one in the text colour, the later ones grey). The time sits under it.
+/// A day's runs that found nothing new, as one dot over their count ("11 quiet"). A click picks the latest.
+struct QuietMark: View {
+    let count: Int, picked: Bool
+
+    var body: some View {
+        VStack(spacing: Metrics.lineGap) {
+            QuietDot().frame(height: Metrics.iconSlot)
+            Text("\(count) quiet").font(.ui(TextSize.caption).monospacedDigit()).foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .padding(Metrics.lineGap)
+        .background(
+            picked ? Color(nsColor: .fillSelected) : .clear, in: RoundedRectangle(cornerRadius: Metrics.radiusXS)
+        )
+        .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
+    }
+}
+
+/// A quiet run's sign.
+struct QuietDot: View {
+    var body: some View { Circle().fill(.secondary).frame(width: Metrics.dot, height: Metrics.dot) }
+}
+
+/// One run, or a time a run is due: ✓ done, ● asked, ! failed, the working ring running, a dot quiet, dashed
+/// missed. Ahead, it is a ring (the next one in the text colour, the later ones grey). The time sits under it.
 struct RunMark: View {
     let mark: RoutineWeek.Mark, picked: Bool
 
@@ -265,6 +313,7 @@ struct RunMark: View {
         case .run(.done): word = String(localized: "Done")
         case .run(.asked): word = String(localized: "Asked")
         case .run(.failed): word = String(localized: "Failed")
+        case .run(.quiet): word = String(localized: "Nothing new")
         case .run(.missed): word = String(localized: "Missed")
         case .next: word = String(localized: "Next")
         case .planned: word = String(localized: "Planned")
@@ -278,6 +327,7 @@ struct RunMark: View {
         case .run(.done): Image(systemName: "checkmark.circle.fill").foregroundStyle(.secondary)
         case .run(.asked): Image(systemName: "questionmark.circle.fill").foregroundStyle(Color.textOrange)
         case .run(.failed): Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Color(nsColor: .systemRed))
+        case .run(.quiet): QuietDot()
         case .run(.missed): Image(systemName: "circle.dashed").foregroundStyle(.secondary)
         case .next: Image(systemName: "circle").foregroundStyle(.primary)
         case .planned: Image(systemName: "circle").foregroundStyle(.secondary)

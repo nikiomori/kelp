@@ -5608,6 +5608,10 @@
           "agent" : {
             "type" : "string"
           },
+          "allProjects" : {
+            "description" : "Whether what Agents Overview comes back to is about every project, so `repoId` only says where it is kept.",
+            "type" : "boolean"
+          },
           "checked" : {
             "description" : "Due times up to this date are handled: run, missed, or from before the routine was on.",
             "format" : "seconds-since-2001",
@@ -5640,6 +5644,15 @@
           "onWake" : {
             "description" : "What happens to a run missed while the Mac slept or Kelp wasn't running. True runs it once when Kelp is back, and false skips it.",
             "type" : "boolean"
+          },
+          "once" : {
+            "description" : "The one time it is due, for what Agents Overview comes back to once (`Chore.overview`): `every`, `time` and `weekday` then say nothing, and it is off once that time has come.",
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "onlyIf" : {
+            "description" : "A command Kelp runs at each due time, in the project's folder. The agent starts only when it prints something, and gets what it printed. nil always starts the agent.",
+            "type" : "string"
           },
           "prompt" : {
             "type" : "string"
@@ -5679,7 +5692,8 @@
       "Routine.Chore" : {
         "description" : "What Kelp itself keeps on a schedule.",
         "enum" : [
-          "artifactSync"
+          "artifactSync",
+          "overview"
         ],
         "type" : "string"
       },
@@ -5714,6 +5728,7 @@
             "type" : "string"
           },
           "sessionId" : {
+            "description" : "nil when no agent started: the run was missed, couldn't start, or its routine's command (`onlyIf`) is still running or found nothing to do.",
             "type" : "string"
           },
           "started" : {
@@ -5741,6 +5756,7 @@
           "asked",
           "done",
           "failed",
+          "quiet",
           "missed"
         ],
         "type" : "string"
@@ -7872,7 +7888,7 @@
             "type" : "number"
           },
           "notes" : {
-            "description" : "The person's words under the title, before the first heading (`TaskLines.notes`): what the task or the group is about.",
+            "description" : "The person's words on the page, without its tasks (`TaskLines.notes`): what the task or the group is about.",
             "type" : "string"
           },
           "path" : {
@@ -19147,7 +19163,7 @@
       }
     },
     {
-      "description" : "Changes the task `task` names on the page `path`: its `state`, taking an agent's proposal (`accept`), adding a `chat` started for it, or removing the line (`remove`; refused while chats are linked; the steps and notes under it stay on the page, moved out to its place). Only the person closes or cancels a task line: an agent's program may tick the steps under one (an indented line), and cancel what it proposed. `grow` makes the line a page of its own (the person's alone): a page titled with the line's words, a **Done when:** line in `goalLabel`'s words, a heading named `grow` for its plan, and the line becomes a link to it. `move` takes the line, with its id and chats and the steps and notes under it, to the page of that file (the same one too), as the last line under the heading `under` (its first heading when nil); the person's alone. A page with no heading gets one named `names.inbox` (English when nil). Returns the line as written, or nil once removed.",
+      "description" : "Changes the task `task` names on the page `path`: its `state`, taking an agent's proposal (`accept`), adding a `chat` started for it, or removing the line (`remove`; refused while chats are linked; the steps and notes under it stay on the page, moved out to its place). Only the person closes or cancels a task line: an agent's program may tick the steps under one (an indented line), and cancel what it proposed. `grow` makes the line a page of its own (the person's alone): a page titled with the line's words, a **Done when:** line in `goalLabel`'s words, a heading named `grow` for its plan (none when it's empty), and the line becomes a link to it. `move` takes the line, with its id and chats and the steps and notes under it, to the page of that file (the same one too), as the last line under the heading `under` (its first heading when nil); the person's alone. A page with no heading gets one named `names.inbox` (English when nil). Returns the line as written, or nil once removed.",
       "name" : "task.change",
       "paramStructure" : "by-name",
       "params" : [

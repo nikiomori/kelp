@@ -257,7 +257,7 @@ extension RecipeRender: Handled {
 }
 
 /// Reads the versions of the agents on this Mac side by side, each through `offload`, and the latest version from npm
-/// where they publish there.
+/// where they publish there, else from the page their manifest names.
 extension AgentsVersions: AsyncHandled {
     static let agents = AgentAccess.reads
     func handle(_ sessions: Sessions) async throws -> [Item] {
@@ -265,18 +265,7 @@ extension AgentsVersions: AsyncHandled {
         return await withTaskGroup(of: Item?.self) { group in
             for manifest in manifests {
                 group.addTask {
-                    try? await sessions.offloads.run { () -> Item? in
-                        let path = Sessions.childPath   // the login shell's PATH: the first read waits for the shell
-                        guard let exe = LoginPath.find(manifest.command) else { return nil }
-                        let version = Subprocess.printed([exe, "--version"], path: path, timeout: 4).flatMap(
-                            Self.semver)
-                        let npm = LoginPath.find("npm")
-                        let latest = manifest.npm.flatMap { pkg in
-                            npm.flatMap { Subprocess.printed([$0, "view", pkg, "version"], path: path, timeout: 8) }
-                        }
-                        .flatMap(Self.semver)
-                        return Item(id: manifest.id, version: version, latest: latest)
-                    }
+                    try? await sessions.offloads.run { Self.read(manifest) }
                 }
             }
             var out: [Item] = []
@@ -285,8 +274,25 @@ extension AgentsVersions: AsyncHandled {
         }
     }
 
-    /// "claude 2.1.3 (Claude Code)" → "2.1.3".
-    static func semver(_ output: String) -> String? { output.firstMatch(of: /\d+\.\d+\.\d+/).map { String($0.output) } }
+    /// One agent's versions, nil when it isn't on this Mac.
+    static func read(_ manifest: AgentManifest) -> Item? {
+        let path = Sessions.childPath   // the login shell's PATH: the first read waits for the shell
+        guard let exe = LoginPath.find(manifest.command) else { return nil }
+        let latest: String? =
+            if let package = manifest.npm {
+                LoginPath.find("npm").flatMap {
+                    Subprocess.printed([$0, "view", package, "version"], path: path, timeout: 8)
+                }
+            } else {
+                manifest.newestAt.flatMap {
+                    Subprocess.printed(["/usr/bin/curl", "-fsSL", $0], path: path, timeout: 8)
+                }
+            }
+        return Item(
+            id: manifest.id,
+            version: Subprocess.printed([exe, "--version"], path: path, timeout: 4).flatMap(AgentManifest.semver),
+            latest: latest.flatMap(AgentManifest.semver))
+    }
 }
 
 extension Methods {

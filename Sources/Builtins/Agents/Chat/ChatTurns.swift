@@ -231,13 +231,34 @@ struct AnswerText: View {
         .lineSpacing(Metrics.readingGap).fixedSize(horizontal: false, vertical: true)
     }
 
+    /// Its columns are as wide as their words; a table wider than the chat scrolls.
     private func table(_ rows: [[AttributedString]]) -> some View {
-        Grid(alignment: .topLeading, horizontalSpacing: Metrics.pageInset, verticalSpacing: Metrics.gap) {
+        ViewThatFits(in: .horizontal) {
+            grid(rows)
+            ScrollView(.horizontal, showsIndicators: false) { grid(rows) }
+        }
+        .padding(.vertical, Metrics.gap)
+    }
+
+    private func grid(_ rows: [[AttributedString]]) -> some View {
+        Grid(alignment: .topLeading, horizontalSpacing: Metrics.pageInset, verticalSpacing: Metrics.gapWide) {
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                 GridRow {
-                    ForEach(Array(row.enumerated()), id: \.offset) { _, cell in words(cell, bold: index == 0) }
+                    ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
+                        // A date or a name broken in two is hard to read; a sentence takes more lines.
+                        let short = cell.characters.count <= 24
+                        words(cell, bold: index == 0)
+                            .frame(
+                                idealWidth: short ? nil : Metrics.popoverWidth, maxWidth: short ? nil : .infinity,
+                                alignment: .leading
+                            )
+                            .fixedSize(horizontal: short, vertical: true)
+                    }
                 }
-                if index == 0 { Divider() }
+                if index < rows.count - 1 {   // the one under the head is stronger
+                    Divider().overlay(index == 0 ? Color(nsColor: .tertiaryLabelColor) : .clear)
+                        .gridCellUnsizedAxes(.horizontal)
+                }
             }
         }
     }

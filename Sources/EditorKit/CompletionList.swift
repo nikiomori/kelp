@@ -5,7 +5,12 @@ import DesignKit
 /// documentation beside it. The text view sends it ↑ ↓ ↩ ⇥ and Esc while it's open.
 @MainActor
 final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
-    private static let width: CGFloat = 380, docWidth: CGFloat = 280, mostRows = 9, mostDocLines = 12
+    /// What the list is of: code to put in, in the code's font, or the blocks a page can have, as a menu's items.
+    enum Look { case code, blocks }
+    private static let docWidth: CGFloat = 280, mostDocLines = 12
+    private let look: Look
+    private var width: CGFloat { look == .code ? 380 : 262 }
+    private var mostRows: Int { look == .code ? 9 : 12 }
     private let panel = NSPanel(
         contentRect: .zero, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: true)
     private let table = NSTableView()
@@ -26,7 +31,8 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
     var onAccept: ((CodeEditor.Completion) -> Void)?
     var isOpen: Bool { panel.isVisible }
 
-    override init() {
+    init(_ look: Look = .code) {
+        self.look = look
         super.init()
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -38,7 +44,9 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
         table.target = self
         table.action = #selector(clicked)
         scroll.autohidesScrollers = true
-        let card = FloatingCard(scroll, radius: Metrics.radiusMD)
+        let padded = NSView(), gap = Metrics.lineGap
+        padded.pin(scroll, inset: NSEdgeInsets(top: gap, left: 0, bottom: gap, right: 0))
+        let card = FloatingCard(padded, radius: Metrics.radiusMD)
         doc.font = .ui(TextSize.caption)
         doc.textColor = .secondaryLabelColor
         // Long docs are cut at their end rather than growing the panel down the screen.
@@ -49,7 +57,7 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
         row.alignment = .top
         row.spacing = Metrics.gap
         panel.contentView = row
-        card.widthAnchor.constraint(equalToConstant: Self.width).isActive = true
+        card.widthAnchor.constraint(equalToConstant: width).isActive = true
         listHeight = card.heightAnchor.constraint(equalToConstant: 0)
         listHeight?.isActive = true
         docCard.widthAnchor.constraint(equalToConstant: Self.docWidth).isActive = true
@@ -60,7 +68,7 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
         self.items = items
         // A row fits the editor's line (its font and size, which Settings change), and grows with Text size too.
         let line = ceil(NSLayoutManager().defaultLineHeight(for: CodeEditor.font)) + CodeEditor.lineExtra
-        table.rowHeight = max(TextSize.of(Metrics.row), line)
+        table.rowHeight = look == .code ? max(TextSize.of(Metrics.row), line) : TextSize.of(Metrics.row)
         table.reloadData()
         guard !items.isEmpty else { return close() }
         self.caret = caret
@@ -100,10 +108,10 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
     /// Sizes the panel to the list's rows or the docs beside them, whichever is taller, keeping the list's edge at the
     /// caret: its top under it, or its bottom over it when the screen ends first.
     private func place() {
-        let rows = CGFloat(min(items.count, Self.mostRows)) * table.rowHeight + 2 * Metrics.lineGap
+        let rows = CGFloat(min(items.count, mostRows)) * table.rowHeight + 2 * Metrics.lineGap
         listHeight?.constant = rows
         let height = docCard.isHidden ? rows : max(rows, docCard.fittingSize.height)
-        let width = Self.width + Metrics.gap + Self.docWidth
+        let width = width + Metrics.gap + Self.docWidth
         var originY = caret.minY - height - Metrics.lineGap
         row.alignment = .top
         if let floor = parent?.screen?.visibleFrame.minY, caret.minY - rows - Metrics.lineGap < floor {
@@ -124,22 +132,40 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
 
     func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
         let item = items[row]
-        let icon = NSImageView(image: .symbol(Self.symbol(item.kind), item.kind))
+        let icon = NSImageView(image: look == .code ? .symbol(Self.symbol(item.kind), item.kind) : Self.block(item))
         icon.contentTintColor = .secondaryLabelColor
         icon.symbolConfiguration = .chrome()
         let label = NSTextField(labelWithString: item.label)
-        label.font = CodeEditor.font   // the code's font and size, as what it puts in
+        label.font = look == .code ? CodeEditor.font : .ui(TextSize.row)   // code in its own font and size
         label.lineBreakMode = .byTruncatingTail
         label.setContentCompressionResistancePriority(.init(300), for: .horizontal)
         let detail = NSTextField(labelWithString: item.detail ?? "")
-        detail.font = .ui(TextSize.caption)
+        detail.font = look == .code ? .ui(TextSize.caption) : .uiMono(TextSize.caption)
         detail.textColor = .secondaryLabelColor
         detail.lineBreakMode = .byTruncatingTail
         detail.setContentCompressionResistancePriority(.init(200), for: .horizontal)
         let row = NSStackView(views: [icon, label, NSView(), detail])
         row.spacing = Metrics.gap
+        if look == .blocks { icon.widthAnchor.constraint(equalToConstant: Metrics.iconSlot).isActive = true }
         row.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.inset, bottom: 0, right: Metrics.inset)
         return row
+    }
+
+    /// A block's icon: its `kind` names a symbol, or is the letters it shows (T, H1).
+    private static func block(_ item: CodeEditor.Completion) -> NSImage {
+        let kind = item.kind ?? ""
+        guard (1...2).contains(kind.count) else { return .symbol(kind) }
+        let words = NSMutableAttributedString(
+            string: kind, attributes: [.font: NSFont.ui(TextSize.row, weight: .medium)])
+        words.addAttribute(
+            .font, value: NSFont.ui(TextSize.micro, weight: .semibold),
+            range: NSRange(location: 1, length: words.length - 1))
+        let image = NSImage(size: words.size(), flipped: false) { rect in
+            words.draw(in: rect)
+            return true
+        }
+        image.isTemplate = true
+        return image
     }
 
     private static func symbol(_ kind: String?) -> String {

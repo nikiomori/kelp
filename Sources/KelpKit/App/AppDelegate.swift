@@ -334,11 +334,12 @@ extension AppDelegate: NSMenuItemValidation {
             "editor.nextProblem", "editor.previousProblem", "editor.showCompletions", "editor.showHover",
             "editor.expandSelection", "editor.shrinkSelection",
             "editor.cursorAbove", "editor.cursorBelow", "editor.cursorsAtLineEnds",
-            "editor.addNextOccurrence", "editor.selectAllOccurrences", "editor.moveLinesUp", "editor.moveLinesDown",
-            "editor.copyLinesUp", "editor.copyLinesDown", "editor.deleteLines", "editor.toggleComment", "editor.indent",
-            "editor.outdent",
+            "editor.addNextOccurrence", "editor.selectAllOccurrences",
+            "editor.copyLinesUp", "editor.copyLinesDown", "editor.deleteLines", "editor.toggleComment",
             "editor.fold", "editor.unfold", "editor.unfoldAll", "editor.foldAll", "editor.foldLevel2",
-            "editor.foldLevel3":
+            "editor.foldLevel3", "editor.insertSnippet":
+            return CodeEditor.focusedCode != nil
+        case "editor.indent", "editor.outdent", "editor.moveLinesUp", "editor.moveLinesDown":
             return CodeEditor.focused != nil
         // Disabled outside Markdown, so ⌘K still clears a terminal.
         case "markdown.bold", "markdown.italic", "markdown.code", "markdown.link", "markdown.bullets",

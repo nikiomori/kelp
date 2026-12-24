@@ -14,6 +14,9 @@ extension LiveSession {
 
     /// Whose turn runs (`TurnRights`).
     var turnRights: TurnRights { state.withLock { $0.kept.turnRights } }
+
+    /// What the last Stop said of the routine's run this chat is.
+    var runVerdict: RunVerdict? { state.withLock { $0.kept.verdict } }
 }
 
 extension LiveSession.State {

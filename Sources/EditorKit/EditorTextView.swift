@@ -20,6 +20,11 @@ public final class EditorTextView: NSTextView {
     var anchors: [Int] = []
     /// What's folded away (Folding).
     nonisolated let folds = Folds()
+    /// Markdown shown as a page (Page/): a link's card, a block's ⋮⋮, the "/" list, where something dragged lands.
+    nonisolated let page = PageLayout()
+    var linkCard: LinkCard?, handle: PageHandle?, strips: [PageStrip] = []
+    private(set) lazy var slash = PageSlash(self)
+    var landing: PageLanding? { didSet { needsDisplay = true } }
     /// Room for a suggestion's further lines (SuggestionGhost).
     nonisolated let ghostRoom = GhostRoom()
     /// The folded block whose ⋯ is under the pointer. It brightens (`foldPlate` fades in over it), and the pointer is
@@ -90,8 +95,10 @@ public final class EditorTextView: NSTextView {
             extraCarets = []
             anchors = []
         }   // a click or an arrow leaves one cursor again
-        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        super.setSelectedRanges(
+            page.isOn ? settled(ranges) : ranges, affinity: affinity, stillSelecting: stillSelecting)
         needsDisplay = true   // the current line's mark and the carets move
+        if page.isOn { pageSelectionChanged(stillSelecting) }
         // A cursor or a found match inside a fold opens the fold.
         for range in ranges.map(\.rangeValue) {
             for edge in [range.location, NSMaxRange(range)] {
@@ -166,7 +173,7 @@ public final class EditorTextView: NSTextView {
                 $0.0.location < $1.0.location
             }
             let opened = folds.isEmpty ? [] : folds.edit(edits)
-            if !opened.isEmpty { DispatchQueue.main.async { [weak self] in opened.forEach { self?.relayOut($0) } } }
+            if !opened.isEmpty { DispatchQueue.main.async { [weak self] in self?.relayOut(opened) } }
         }
         return true
     }
@@ -177,6 +184,13 @@ public final class EditorTextView: NSTextView {
 
     public override func insertText(_ string: Any, replacementRange: NSRange) {
         let text = (string as? NSAttributedString)?.string ?? string as? String ?? ""
+        if page.isOn {
+            if replacementRange.location != NSNotFound || !typeOnPage(text) {
+                super.insertText(string, replacementRange: replacementRange)
+            }
+            if text == "/" { slash.typed() }
+            return
+        }
         guard cursors.count > 1, replacementRange.location == NSNotFound, !hasMarkedText() else {
             defer { onTyped?(text) }
             if replacementRange.location == NSNotFound, !hasMarkedText(), Typing.pairs(self, text) { return }
@@ -194,6 +208,7 @@ public final class EditorTextView: NSTextView {
     /// With several cursors, pastes a line at each when the clipboard has as many lines as there are cursors, and else
     /// all of it at each.
     public override func paste(_ sender: Any?) {
+        if page.isOn, pasteOnPage() { return }
         let cs = cursors
         guard cs.count > 1, let text = pasteboard.string(forType: .string) else { return super.paste(sender) }
         var lines = text.components(separatedBy: "\n")
@@ -202,6 +217,7 @@ public final class EditorTextView: NSTextView {
     }
 
     public override func doCommand(by selector: Selector) {
+        if page.isOn { return commandOnPage(selector) }
         if onCommand?(selector) == true { return }
         switch selector {
         case #selector(insertNewline(_:)): Typing.newline(self)
@@ -240,7 +256,8 @@ public final class EditorTextView: NSTextView {
     /// Returns the characters laid out in `rect`, in the view's coordinates.
     func characters(in rect: NSRect) -> NSRange {
         guard let lm = layoutManager, let tc = textContainer else { return NSRange(location: 0, length: 0) }
-        return lm.characterRange(forGlyphRange: lm.glyphRange(forBoundingRect: rect, in: tc), actualGlyphRange: nil)
+        let inside = rect.offsetBy(dx: -textContainerOrigin.x, dy: -textContainerOrigin.y)
+        return lm.characterRange(forGlyphRange: lm.glyphRange(forBoundingRect: inside, in: tc), actualGlyphRange: nil)
     }
 
     // MARK: Completion
@@ -254,7 +271,7 @@ public final class EditorTextView: NSTextView {
     }
 
     /// Esc (NSTextView's key for it) and ⌥Esc ask the app, and the list opens when its items come.
-    public override func complete(_ sender: Any?) { onComplete?() }
+    public override func complete(_ sender: Any?) { if !page.isOn { onComplete?() } }
 
     // MARK: Context menu
 
@@ -272,6 +289,7 @@ public final class EditorTextView: NSTextView {
         ] {
             menu.addItem(withTitle: title, action: action, keyEquivalent: "")   // the Edit menu shows the keys
         }
+        if page.isOn { addBlockItems(to: menu, at: convert(event.locationInWindow, from: nil)) }
         if let contextMenu {
             menu.addItem(.separator())
             contextMenu(menu)
@@ -282,6 +300,7 @@ public final class EditorTextView: NSTextView {
     // MARK: Mouse
 
     public override func mouseMoved(with event: NSEvent) {
+        if page.isOn { return pointOnPage(event) ? () : super.mouseMoved(with: event) }
         onPointer?(event)
         let at = convert(event.locationInWindow, from: nil)
         hoveredFold = folds.isEmpty ? nil : folds.hidden.first { capsule(for: $0).contains(at) }
@@ -290,6 +309,7 @@ public final class EditorTextView: NSTextView {
     }
     public override func mouseExited(with event: NSEvent) {
         hoveredFold = nil
+        if page.isOn { _ = pointOnPage(nil) }
         link.update(self, at: nil, [])
         onPointer?(nil)
         super.mouseExited(with: event)
@@ -297,6 +317,10 @@ public final class EditorTextView: NSTextView {
 
     /// ⌥-click (VS Code) or ⌃⇧-click (Xcode) adds a cursor; ⌥-drag still selects columns, in NSTextView's own way.
     public override func mouseDown(with event: NSEvent) {
+        if page.isOn {
+            if !clickOnPage(event) { selectOnPage { super.mouseDown(with: event) } }
+            return
+        }
         let at = convert(event.locationInWindow, from: nil)
         // A click on a fold's ⋯ opens the fold.
         if let fold = folds.hidden.first(where: { capsule(for: $0).contains(at) }) { return setFolded(fold, false) }
@@ -327,53 +351,27 @@ public final class EditorTextView: NSTextView {
 
     public override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
-        drawLineTints(in: rect)
-        if marksCursor { drawLineHighlight(in: rect) }
-        drawRulers(in: rect)
-        drawIndentGuides(in: rect)
-        drawFindMarks(in: rect)
-    }
-
-    private func drawLineTints(in rect: NSRect) {
-        guard !lineTints.isEmpty, let lm = layoutManager, let tc = textContainer else { return }
-        let text = string as NSString
-        for tint in lineTints where tint.range.length > 0 && NSMaxRange(tint.range) <= text.length {
-            // The tint leaves out its last line break, because at the end of the file it would fill the empty line
-            // after it too.
-            var range = tint.range
-            if text.character(at: NSMaxRange(range) - 1) == 10 { range.length -= 1 }
-            let glyphs = lm.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-            var band = lm.boundingRect(forGlyphRange: glyphs, in: tc)
-            band.origin.x = 0
-            band.origin.y += textContainerOrigin.y
-            band.size.width = bounds.width
-            guard band.intersects(rect) else { continue }
-            tint.color.setFill()
-            band.intersection(rect).fill()
+        if page.isOn {
+            drawPage(in: rect)
+            return drawFindMarks(in: rect)
         }
-    }
-
-    private func drawLineHighlight(in rect: NSRect) {
-        guard cursors.count == 1, selectedRange().length == 0, lineHighlight.alphaComponent > 0 else { return }
-        var line = caretRect(at: selectedRange().location)
-        line.origin.x = 0
-        line.size.width = bounds.width
-        lineHighlight.setFill()
-        line.intersection(rect).fill()
+        if page.isWritten { drawWritten(in: rect) }
+        drawLineTints(in: rect)
+        if !page.isWritten {
+            if marksCursor { drawLineHighlight(in: rect) }
+            drawRulers(in: rect)
+            drawIndentGuides(in: rect)
+        }
+        drawFindMarks(in: rect)
     }
 
     public override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
+        if page.isOn { return drawMarks(in: dirtyRect) }
         drawCapsules(in: dirtyRect)
         drawProblems(in: dirtyRect)
         drawWhitespace(in: dirtyRect)
-        guard !extraCarets.isEmpty, layoutManager != nil, textContainer != nil else { return }
-        // Only the carets in what's drawn are drawn, because ⇧⌘L on a common word in a big file makes thousands.
-        let shown = characters(in: dirtyRect.insetBy(dx: 0, dy: -20))
-        insertionPointColor.setFill()
-        for caret in extraCarets where caret >= shown.location && caret <= NSMaxRange(shown) {
-            caretRect(at: caret).intersection(dirtyRect).fill()
-        }
+        drawExtraCarets(in: dirtyRect)
     }
 
     /// Where a caret at `location` stands in the view: one point wide and a line high.

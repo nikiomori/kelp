@@ -44,7 +44,9 @@ struct AskCard: View {
     @ViewBuilder private var permission: some View {
         let asked = StripModel.permission(session.summary)
         title(asked.title)
-        if let detail = asked.detail {
+        if let routine = RoutineAsk(session.summary) {
+            RoutineAsked(ask: routine).padding(.horizontal, Metrics.inset)
+        } else if let detail = asked.detail {
             Text(verbatim: detail).font(.uiMono(TextSize.row)).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true).padding(.horizontal, Metrics.inset)
         }
@@ -69,6 +71,43 @@ struct AskCard: View {
             Button(StripModel.allow(session.summary)) { model.answer("allow") }.buttonStyle(.borderedProminent)
         }
         .fixedSize().disabled(!model.isArmed)
+    }
+}
+
+/// A routine an agent asks for, whole: whose it is and when it runs, its prompt, and the command that will run without
+/// asking.
+struct RoutineAsked: View {
+    let ask: RoutineAsk
+    /// Whether it says the name, who runs it and when, which Agents Overview's row says itself.
+    var named = true
+
+    /// Said over the command, on every card.
+    static func runs(_ ask: RoutineAsk) -> String {
+        ask.hourly
+            ? String(localized: "Starts only if this prints something. It runs every hour without asking:")
+            : String(localized: "Starts only if this prints something. It runs each time without asking:")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.gapWide) {
+            if named {
+                Text("\(Text(verbatim: ask.name)) \(Text(verbatim: "· " + ask.who).foregroundStyle(.secondary))")
+                    .font(.ui(TextSize.body))
+            }
+            block(ask.prompt, .ui(TextSize.body))
+            if let command = ask.command {
+                VStack(alignment: .leading, spacing: Metrics.gapTight) {
+                    Text(verbatim: Self.runs(ask)).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+                    block(command, .uiMono(TextSize.row))
+                }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+    }
+
+    private func block(_ text: String, _ font: Font) -> some View {
+        Text(verbatim: text).font(font).padding(.horizontal, Metrics.gapWide).padding(.vertical, Metrics.gap)
+            .frame(maxWidth: .infinity, alignment: .leading).groupCard()
     }
 }
 

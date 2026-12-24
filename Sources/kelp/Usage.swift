@@ -231,9 +231,13 @@ let usage = """
                                            disk; one from elsewhere on GitHub shows what it runs and asks first (--yes: don't)
       ext update [id]                      what came from GitHub, to the library's latest (or its branch's)
       routine add <name> --prompt <text> [--agent id] [--model m] [--every hourly|daily|weekdays|weekly] [--at 9:00]
-                  [--day mon] [--skip-missed]   an agent on a schedule in this project, in a workspace of its own; one
-                                           missed while the Mac slept runs once when it wakes (--skip-missed: doesn't);
-                                           an agent's asks the user on its row first
+                  [--day mon] [--skip-missed] [--only-if <command>]   an agent on a schedule in this project, in a
+                                           workspace of its own; one missed while the Mac slept runs once when it
+                                           wakes (--skip-missed: doesn't); --only-if: starts only when the command
+                                           prints something, and gets what it printed;
+                                           an agent's asks the user on its row first.
+                                           From Agents Overview's chat, what it comes back to itself, about every
+                                           project or --repo's; --once "2027-01-04 9:00": a single time
       routine list | run <id> | rm <id>    routines and their runs of the last two weeks; run now; delete
       client create <name> [--repo <id|name>]…   let a program in the background (a bot, a launchd job) start agents
                                            in these projects (default: this one); prints its token once, which its

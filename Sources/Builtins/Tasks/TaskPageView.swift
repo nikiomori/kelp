@@ -7,11 +7,12 @@ import SwiftUI
 import WorkbenchKit
 
 /// The page itself (`TaskPeek`). A task's: its title, its facts (Status, Group, Done when, From, Chats), the button
-/// that starts an agent on it, its notes, its steps, its files and its chats. A group's: its title, how its tasks
-/// stand, who made it, its notes, its tasks and its files. It follows the model, so a tick or a new file shows at once.
+/// that starts an agent on it, its words (notes and steps, written on in place), its files and its chats. A group's:
+/// its title, how its tasks stand, who made it, its notes, its tasks and its files. It follows the model, so a tick or
+/// a new file shows at once.
 struct TaskPageView: View {
     let model: TasksModel
-    let target: TaskPeek.Target
+    let words: TaskWords
     /// Says where the task is, for the bar over the page.
     let place: (String) -> Void
     let open: (TaskPeek.Target) -> Void
@@ -19,15 +20,21 @@ struct TaskPageView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Metrics.blockGap) {
-                switch target {
+                switch words.target {
                 case .task(let id):
-                    if let row = TaskPeek.row(model, id) { TaskSheet(model: model, row: row, open: open) } else { gone }
-                case .group(let path):
-                    if let group = TaskPeek.group(model, path) {
-                        GroupSheet(model: model, page: group.page, rows: group.rows, open: open)
+                    if let row = TaskPeek.row(model, id) {
+                        TaskSheet(model: model, row: row, field: words.field, open: open)
                     } else {
                         gone
                     }
+                case .group(let path):
+                    if let group = TaskPeek.group(model, path) {
+                        GroupSheet(
+                            model: model, page: group.page, rows: group.rows, field: words.field, open: open)
+                    } else {
+                        gone
+                    }
+                case nil: EmptyView()
                 }
             }
             .frame(maxWidth: Metrics.pageColumn, alignment: .leading)
@@ -41,13 +48,13 @@ struct TaskPageView: View {
 
     /// The project and the group or the list's heading the task is under.
     private var where_: String {
-        switch target {
+        switch words.target {
         case .task(let id):
             guard let row = TaskPeek.row(model, id) else { return "" }
             return [model.projectName(row.repo), row.place].joined(separator: " › ")
         case .group(let path):
-            guard let group = TaskPeek.group(model, path), let repo = group.rows.first?.repo else { return "" }
-            return model.projectName(repo)
+            return TaskPeek.repo(model, holding: path).map(model.projectName) ?? ""
+        case nil: return ""
         }
     }
 
@@ -59,7 +66,7 @@ struct TaskPageView: View {
 
 /// A task's page.
 private struct TaskSheet: View {
-    let model: TasksModel, row: TaskRow
+    let model: TasksModel, row: TaskRow, field: PageField?
     let open: (TaskPeek.Target) -> Void
     var app: AppModel { model.app }
 
@@ -87,17 +94,7 @@ private struct TaskSheet: View {
             }
         }
         if row.task.state == .open, row.task.proposed != true { DoButton(app: app, row: row, chats: chats) }
-        if let notes = grown?.notes {
-            Text(notes).font(.ui(TextSize.body)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-        }
-        let steps = model.rows.filter { $0.page.path == grown?.path }
-        if !steps.isEmpty {
-            Section {
-                ForEach(steps, id: \.id) { StepRow(app: app, row: $0) }
-            } header: {
-                heading(String(localized: "Steps"))
-            }
-        }
+        if let field { WordsView(field: field) }
         FilesBlock(model: model, target: .task(row.id), paths: grown?.filePaths ?? [])
         if !chats.isEmpty {
             Section {
@@ -111,7 +108,7 @@ private struct TaskSheet: View {
 
 /// A group's page: how its tasks stand, who made it, its notes, its tasks and its files.
 private struct GroupSheet: View {
-    let model: TasksModel, page: TaskPage, rows: [TaskRow]
+    let model: TasksModel, page: TaskPage, rows: [TaskRow], field: PageField?
     let open: (TaskPeek.Target) -> Void
     var app: AppModel { model.app }
 
@@ -136,9 +133,7 @@ private struct GroupSheet: View {
                 }
             }
         }
-        if let notes = page.notes {
-            Text(notes).font(.ui(TextSize.body)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-        }
+        if let field { WordsView(field: field) }
         Section {
             ForEach(rows.filter { $0.task.depth == 0 }, id: \.id) { row in
                 HStack(spacing: Metrics.gap) {
@@ -192,28 +187,23 @@ private struct DoButton: View {
     }
 }
 
-/// A step under the task: its box, its words, and ▶ under the pointer, which starts the last agent on that step.
-private struct StepRow: View {
-    let app: AppModel, row: TaskRow
-    @State private var hovering = false
-
+/// The words, as high as they are. The room they have at their sides for the blocks' handles is the page's margin.
+private struct WordsView: View {
+    let field: PageField
     var body: some View {
-        HStack(spacing: Metrics.gap) {
-            TaskBox(app: app, row: row)
-            Text(row.task.title).foregroundStyle(row.task.state == .open ? .primary : .secondary).lineLimit(1)
-            if hovering, row.task.state == .open, row.work == .none {
-                Button {
-                    TaskActions.run(app, row)
-                } label: {
-                    Image(systemName: "play.fill")
-                }
-                .buttonStyle(.borderless)
-                .help(String(localized: "Do with \(app.catalog.name(TaskActions.lastAgent(app)))"))
-            }
-            Spacer()
+        Field(field: field)
+            .padding(.horizontal, -Metrics.pageInset)
+            .id(ObjectIdentifier(field))   // another task's words are another view
+    }
+
+    private struct Field: NSViewRepresentable {
+        let field: PageField
+        func makeNSView(context: Context) -> NSView { field.view }
+        func updateNSView(_ view: NSView, context: Context) {}
+        func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSView, context: Context) -> CGSize? {
+            guard let width = proposal.width, width.isFinite, width > 0 else { return nil }
+            return CGSize(width: width, height: field.height(at: width))
         }
-        .font(.ui(TextSize.row))
-        .onHover { hovering = $0 }
     }
 }
 

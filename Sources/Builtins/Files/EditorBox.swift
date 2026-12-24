@@ -3,11 +3,11 @@ import EditorKit
 
 /// Holds a file's editor. While the editor has the focus, its commands (`editor.…`) get their keys before the menu bar
 /// does. The menu bar gives a key to the first item that has it, enabled or not, and ⌘D is Add Next Occurrence here but
-/// New Terminal to the Right elsewhere.
+/// New Terminal to the Right elsewhere. A command that can't run (moving lines on a page) leaves its key to the text.
 final class EditorBox: NSView {
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard CodeEditor.focused != nil, let item = Self.editorItem(for: event, in: NSApp.mainMenu),
-            let action = item.action
+            let action = item.action, (item.target as? any NSMenuItemValidation)?.validateMenuItem(item) != false
         else {
             return super.performKeyEquivalent(with: event)
         }

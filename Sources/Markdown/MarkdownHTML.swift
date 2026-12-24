@@ -155,10 +155,7 @@ public enum MarkdownHTML {
         code{padding:.2em .4em;border-radius:6px;background:var(--code)}
         pre{padding:16px;overflow:auto;line-height:1.45;border-radius:8px;background:var(--subtle)}
         pre code{padding:0;background:none;font-size:100%}
-        table{border-collapse:collapse;display:block;width:max-content;max-width:100%;overflow:auto}
-        th,td{padding:6px 13px;border:1px solid var(--border)}
-        th{font-weight:600}
-        tbody tr:nth-child(2n){background:var(--subtle)}
+        \(tableCSS)
         img{max-width:100%}
         details{margin:0 0 16px}summary{cursor:pointer}details>:not(summary){margin-top:8px}
         kbd{display:inline-block;padding:.1em .45em;font:80% ui-monospace,"SF Mono",Menlo,monospace;line-height:1.4;border:1px solid var(--border);
@@ -259,10 +256,7 @@ struct HTMLWriter: MarkupVisitor {
 
     mutating func visitHeading(_ heading: Heading) -> String {
         let html = inlines(heading.children)
-        var base = ""
-        for c in stripTags(html).replacing(entity, with: "").lowercased() {
-            if c.isLetter || c.isNumber || c == "-" || c == "_" { base.append(c) } else if c == " " { base.append("-") }
-        }
+        let base = MarkdownHTML.slug(stripTags(html).replacing(entity, with: ""))
         let seen = slugs[base, default: 0]
         slugs[base] = seen + 1
         let id = seen == 0 ? base : "\(base)-\(seen)"
@@ -321,30 +315,6 @@ struct HTMLWriter: MarkupVisitor {
             inner = box + inner
         }
         return "<li class=\"task-list-item\">\(inner)</li>"
-    }
-
-    mutating func visitTable(_ table: Table) -> String {
-        let aligns = table.columnAlignments.map { align -> String in
-            switch align {
-            case .left: " style=\"text-align:left\""
-            case .center: " style=\"text-align:center\""
-            case .right: " style=\"text-align:right\""
-            case nil: ""
-            }
-        }
-        var html = "<table>\n<thead>\n\(row(table.head, "th", aligns))\n</thead>\n"
-        let body = table.body.children.map { row($0, "td", aligns) }
-        if !body.isEmpty { html += "<tbody>\n\(body.joined(separator: "\n"))\n</tbody>\n" }
-        return html + "</table>"
-    }
-
-    /// Writes a row with a cell for each column. A cell the row lacks is written empty.
-    private mutating func row(_ row: Markup, _ tag: String, _ aligns: [String]) -> String {
-        let cells = Array(row.children)
-        let html = aligns.indices.map { column in
-            "<\(tag)\(aligns[column])>\(column < cells.count ? inlines(cells[column].children) : "")</\(tag)>"
-        }
-        return "<tr>\(html.joined())</tr>"
     }
 
     // MARK: inline

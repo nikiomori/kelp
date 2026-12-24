@@ -74,8 +74,9 @@ extension EditorTextView {
                 forGlyphRange: lm.glyphRange(forCharacterRange: mark.range, actualCharacterRange: nil),
                 withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: tc
             ) { lineRect, _ in
-                // Under the text, which stands in the middle of its line.
-                let baseline = lineRect.maxY + origin.y - 1.5 - CodeEditor.lineExtra / 2, wave = NSBezierPath()
+                // Under the text, which stands in the middle of its line; written Markdown's rect is its words'.
+                let under = self.page.isWritten ? 1 : -1.5 - CodeEditor.lineExtra / 2
+                let baseline = lineRect.maxY + origin.y + under, wave = NSBezierPath()
                 var along = lineRect.minX + origin.x, up = true
                 wave.move(to: NSPoint(x: along, y: baseline))
                 while along < lineRect.maxX + origin.x {

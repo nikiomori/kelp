@@ -229,7 +229,7 @@ package struct Contributions {
         events: [@MainActor (any RPCEvent) -> Bool] = [],
         quickPrefixes: [String: @MainActor (_ typed: String) async -> [QuickItem]] = [:],
         quickSections: [QuickSection] = [], tasks: ListedTasks? = nil, pages: ListedPages? = nil,
-        fileView: FileView? = nil,
+        fileView: FileView? = nil, pageField: (@MainActor (PageFieldPlace) -> PageField)? = nil,
         statistics: (@MainActor (_ workspace: Worktree) async -> NSView?)? = nil,
         place: (@MainActor () -> WindowPlace)? = nil
     ) {
@@ -261,6 +261,7 @@ package struct Contributions {
         self.quickSections = quickSections
         self.tasks = tasks
         self.fileView = fileView
+        self.pageField = pageField
         self.pages = pages
         self.statistics = statistics
         self.place = place
@@ -337,6 +338,9 @@ package struct Contributions {
     package var tasks: ListedTasks?
     /// Shows a file inside another built-in's page, from one built-in (the first that has it).
     package var fileView: FileView?
+    /// Shows the words of a Markdown page to write on inside another built-in's page, from one built-in (the first that
+    /// has it).
+    package var pageField: (@MainActor (PageFieldPlace) -> PageField)?
     /// What another built-in's rows of artifact pages do, from one built-in (the first that has it).
     package var pages: ListedPages?
     /// What went on in a workspace's project, for the foot of its empty screen, from one built-in (the first that has
@@ -375,6 +379,7 @@ package struct Contributions {
         runs = runs ?? contributions.runs
         tasks = tasks ?? contributions.tasks
         fileView = fileView ?? contributions.fileView
+        pageField = pageField ?? contributions.pageField
         pages = pages ?? contributions.pages
         statistics = statistics ?? contributions.statistics
         place = place ?? contributions.place

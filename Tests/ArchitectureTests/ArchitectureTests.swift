@@ -131,7 +131,10 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +6: a subagent at work, on its agent's card and in the chat (`SubagentWork`), and a step in words.
     // +1: whether a plan limit stopped a chat and nobody has said how it goes on (`Session.stoppedAtLimit`).
     // +3: what a chat says of its followed pull request, on its row and card, and since when (`Session.since`).
-    #expect(declared == 628, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +8: the words of a page as a field on another built-in's page (`PageField`), which Files makes and Tasks shows.
+    // +1: a banner with content of its own, for the agents to update (`Banner.show(_:spoken:closed:)`).
+    // +3: when a routine runs, in words, and what Agents Overview tells by itself, which its page and Routines share.
+    #expect(declared == 640, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -199,8 +202,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             l.count > 120 && longString.firstMatch(in: String(l), range: NSRange(l.startIndex..., in: l)) == nil
         }
     }.count
-    #expect(over120 <= 345, "lines over 120: \(over120)")
-    #expect(over120 >= 345, "fewer now (\(over120)): lower the ceiling")
+    #expect(over120 <= 344, "lines over 120: \(over120)")
+    #expect(over120 >= 344, "fewer now (\(over120)): lower the ceiling")
 }
 
 /// A setting is declared once, its default with it (`SettingKeys`), and read by that declaration: a key spelled out
@@ -414,6 +417,13 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         ),
         "Builtins/Files/Disk/DiskCleaning.swift": (
             1, "a clean shows for a second however quick it was, and the footer says what it freed for three"
+        ),
+        "Builtins/Files/PageDrawer.swift": (
+            1, "the web page that draws tables and pictures goes after a minute without use"
+        ),
+        "EditorKit/Page/PagePictures.swift": (
+            2,
+            "a page waits a moment for its pictures to show in one piece, and draws them once keys and resizing pause"
         ),
         "Builtins/Browser/PasswordBook.swift": (1, "a copied password leaves the clipboard after a minute"),
         "Builtins/Browser/PageLogins.swift": (
@@ -670,6 +680,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             1, "the passwords exported to a file the user picked in a save panel: the daemon never sees one"
         ),
         "Builtins/Files/Preview.swift": (1, "an image's bytes, shown"),
+        "Builtins/Files/PageTools+Page.swift": (
+            1, "a pasted picture saved in the temporary folder, for the daemon to copy beside the file"
+        ),
         "Builtins/Git/DiffViewController+Pictures.swift": (1, "a changed image's bytes, from the path kelpd gave"),
         "Builtins/Tasks/TaskPeek.swift": (
             2, "a pasted picture saved in Kelp's temporary folder, to be kept with a task"

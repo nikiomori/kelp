@@ -16,7 +16,7 @@ private func preset(_ id: String) throws -> AgentManifest {
     ("claude", "update", false),
     ("codex", "", true), ("codex", "-p work", true), ("codex", "resume --last", true), ("codex", "exec hi", false),
     ("pi", "", true), ("pi", "--mode json", false), ("pi", "install npm:x", false), ("opencode", ".", true),
-    ("opencode", "serve", false)
+    ("opencode", "serve", false), ("muse", "", true), ("muse", "resume --last", true), ("muse", "usage", false)
 ])
 func aTypedCommandOpensAChat(agent: String, line: String, chat: Bool) throws {
     #expect(try preset(agent).opensChat(line.split(separator: " ").map(String.init)) == chat)

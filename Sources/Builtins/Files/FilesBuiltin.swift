@@ -15,6 +15,15 @@ extension Builtins {
         return tab
     }
 
+    /// The tools for the Markdown being written: the focused tab's, or those of the field that has the keys on another
+    /// built-in's page. Beeps when there's neither.
+    static func writing(_ app: AppModel, in key: NSWindow? = NSApp.keyWindow) -> PageTools? {
+        if let field = CodeEditor.focused(in: key), field.isField {
+            return PageTools(editor: field, url: field.url, app: app)
+        }
+        return markdown(app)?.tools
+    }
+
     /// Returns the file in the focused tab, or beeps and returns nil when the tab holds something else.
     static func fileTab(_ app: AppModel) -> FileTab? {
         let tab = app.workbench.focusedContent as? FileTab
@@ -72,7 +81,7 @@ extension Builtins {
                 cmd("files.quickOpen", "Open Quickly…", "cmd+p") { app.workbench.openQuickly() },
                 cmd("files.new", "New File", "opt+cmd+n") { app.workbench.open(UntitledTab.next(app)) },
                 cmd("artifacts.overview", "Artifacts Overview") { app.workbench.open(OverviewTab.uri) },
-                cmd("markdown.cycleView", "Markdown: Source, Split, Preview", "shift+cmd+v") {
+                cmd("markdown.cycleView", "Markdown: Page or Source", "shift+cmd+v") {
                     markdown(app)?.cycleMode()
                 },
                 // What the bar over an agent's page does, as its buttons do.
@@ -92,19 +101,19 @@ extension Builtins {
                     guard let repoId = diskShown(app) else { return NSSound.beep() }
                     disk.measure(repoId, app: app, again: true)
                 },
-                // The formatting bar's commands, with GitHub's keys. They are enabled only in a Markdown file's editor.
-                cmd("markdown.bold", "Bold", "cmd+b") { markdown(app)?.bold() },
-                cmd("markdown.italic", "Italic", "cmd+i") { markdown(app)?.italic() },
-                cmd("markdown.code", "Code") { markdown(app)?.code() },
-                cmd("markdown.link", "Link…", "cmd+k") { markdown(app)?.link() },
-                cmd("markdown.bullets", "Bulleted List") { markdown(app)?.bullets() },
-                cmd("markdown.numbered", "Numbered List") { markdown(app)?.numbered() },
-                cmd("markdown.tasks", "Task List") { markdown(app)?.tasks() },
-                cmd("markdown.table", "Table") { markdown(app)?.table() },
-                cmd("markdown.text", "Text") { markdown(app)?.heading(0) },
-                cmd("markdown.heading1", "Heading 1") { markdown(app)?.heading(1) },
-                cmd("markdown.heading2", "Heading 2") { markdown(app)?.heading(2) },
-                cmd("markdown.heading3", "Heading 3") { markdown(app)?.heading(3) },
+                // Markdown's commands, with GitHub's keys. They are enabled only in a Markdown file's editor.
+                cmd("markdown.bold", "Bold", "cmd+b") { writing(app)?.bold() },
+                cmd("markdown.italic", "Italic", "cmd+i") { writing(app)?.italic() },
+                cmd("markdown.code", "Code") { writing(app)?.code() },
+                cmd("markdown.link", "Link…", "cmd+k") { writing(app)?.link() },
+                cmd("markdown.bullets", "Bulleted List") { writing(app)?.bullets() },
+                cmd("markdown.numbered", "Numbered List") { writing(app)?.numbered() },
+                cmd("markdown.tasks", "Task List") { writing(app)?.tasks() },
+                cmd("markdown.table", "Table") { writing(app)?.table() },
+                cmd("markdown.text", "Text") { writing(app)?.heading(0) },
+                cmd("markdown.heading1", "Heading 1") { writing(app)?.heading(1) },
+                cmd("markdown.heading2", "Heading 2") { writing(app)?.heading(2) },
+                cmd("markdown.heading3", "Heading 3") { writing(app)?.heading(3) },
                 cmd("editor.save", "Save", "cmd+s") {
                     guard let tab = app.workbench.focusedContent as? SavableTab else {
                         // ⌘S is Show Sidebar too: where nothing saves, the key goes on to it.
@@ -123,12 +132,12 @@ extension Builtins {
                 cmd("editor.rename", "Rename Symbol…", "f2") { fileTab(app)?.server.rename() },
                 cmd("editor.quickFix", "Quick Fix…", "opt+return") { fileTab(app)?.server.quickFix() },
                 cmd("editor.showCompletions", "Show Completions", "ctrl+space") {
-                    CodeEditor.focused?.showCompletions()
+                    CodeEditor.focusedCode?.showCompletions()
                 },
-                cmd("editor.showHover", "Show Hover", "ctrl+cmd+i") { CodeEditor.focused?.showHoverAtCursor() },
-                cmd("editor.nextProblem", "Next Problem", "f8") { CodeEditor.focused?.goToProblem(forward: true) },
+                cmd("editor.showHover", "Show Hover", "ctrl+cmd+i") { CodeEditor.focusedCode?.showHoverAtCursor() },
+                cmd("editor.nextProblem", "Next Problem", "f8") { CodeEditor.focusedCode?.goToProblem(forward: true) },
                 cmd("editor.previousProblem", "Previous Problem", "shift+f8") {
-                    CodeEditor.focused?.goToProblem(forward: false)
+                    CodeEditor.focusedCode?.goToProblem(forward: false)
                 },
                 // A git change and a merge conflict in the file in front, as the gutter's card and the conflict bar
                 // offer them. No keys: ⌥↑ ⌥↓ move lines in the editor.
@@ -176,45 +185,47 @@ extension Builtins {
                 // VS Code's Selection menu, enabled only in a code editor (AppDelegate.validateMenuItem). EditorBox
                 // explains how ⌘D, ⌘[ and ⌘] reach the editor first.
                 cmd("editor.addNextOccurrence", "Add Next Occurrence", "cmd+d") {
-                    CodeEditor.focused?.addNextOccurrence()
+                    CodeEditor.focusedCode?.addNextOccurrence()
                 },
                 cmd("editor.selectAllOccurrences", "Select All Occurrences", "shift+cmd+l") {
-                    CodeEditor.focused?.selectAllOccurrences()
+                    CodeEditor.focusedCode?.selectAllOccurrences()
                 },
                 cmd("editor.expandSelection", "Expand Selection", "ctrl+shift+cmd+right") {
-                    CodeEditor.focused?.expandSelection()
+                    CodeEditor.focusedCode?.expandSelection()
                 },
                 cmd("editor.shrinkSelection", "Shrink Selection", "ctrl+shift+cmd+left") {
-                    CodeEditor.focused?.shrinkSelection()
+                    CodeEditor.focusedCode?.shrinkSelection()
                 },
                 cmd("editor.cursorAbove", "Add Cursor Above", "ctrl+opt+up") {
-                    CodeEditor.focused?.addCursor(above: true)
+                    CodeEditor.focusedCode?.addCursor(above: true)
                 },
                 cmd("editor.cursorBelow", "Add Cursor Below", "ctrl+opt+down") {
-                    CodeEditor.focused?.addCursor(above: false)
+                    CodeEditor.focusedCode?.addCursor(above: false)
                 },
                 cmd("editor.cursorsAtLineEnds", "Add Cursors to Line Ends", "shift+opt+i") {
-                    CodeEditor.focused?.cursorsAtLineEnds()
+                    CodeEditor.focusedCode?.cursorsAtLineEnds()
                 },
                 cmd("editor.moveLinesUp", "Move Line Up", "opt+up") { CodeEditor.focused?.moveLines(down: false) },
-                cmd("editor.moveLinesDown", "Move Line Down", "opt+down") { CodeEditor.focused?.moveLines(down: true) },
+                cmd("editor.moveLinesDown", "Move Line Down", "opt+down") {
+                    CodeEditor.focused?.moveLines(down: true)
+                },
                 cmd("editor.copyLinesUp", "Copy Line Up", "shift+opt+up") {
-                    CodeEditor.focused?.copyLines(down: false)
+                    CodeEditor.focusedCode?.copyLines(down: false)
                 },
                 cmd("editor.copyLinesDown", "Copy Line Down", "shift+opt+down") {
-                    CodeEditor.focused?.copyLines(down: true)
+                    CodeEditor.focusedCode?.copyLines(down: true)
                 },
-                cmd("editor.deleteLines", "Delete Line", "shift+cmd+k") { CodeEditor.focused?.deleteLines() },
-                cmd("editor.toggleComment", "Toggle Comment", "cmd+/") { CodeEditor.focused?.toggleComment() },
+                cmd("editor.deleteLines", "Delete Line", "shift+cmd+k") { CodeEditor.focusedCode?.deleteLines() },
+                cmd("editor.toggleComment", "Toggle Comment", "cmd+/") { CodeEditor.focusedCode?.toggleComment() },
                 cmd("editor.indent", "Indent", "cmd+]") { CodeEditor.focused?.indent(out: false) },
                 cmd("editor.outdent", "Outdent", "cmd+[") { CodeEditor.focused?.indent(out: true) },
-                cmd("editor.fold", "Fold", "opt+cmd+[") { CodeEditor.focused?.fold() },
-                cmd("editor.unfold", "Unfold", "opt+cmd+]") { CodeEditor.focused?.unfold() },
-                cmd("editor.insertSnippet", "Insert Snippet") { CodeEditor.focused?.showSnippets() },
-                cmd("editor.unfoldAll", "Unfold All") { CodeEditor.focused?.unfoldAll() },
-                cmd("editor.foldAll", "Fold All") { CodeEditor.focused?.foldAll() },
-                cmd("editor.foldLevel2", "Fold Level 2") { CodeEditor.focused?.foldAll(level: 2) },
-                cmd("editor.foldLevel3", "Fold Level 3") { CodeEditor.focused?.foldAll(level: 3) },
+                cmd("editor.fold", "Fold", "opt+cmd+[") { CodeEditor.focusedCode?.fold() },
+                cmd("editor.unfold", "Unfold", "opt+cmd+]") { CodeEditor.focusedCode?.unfold() },
+                cmd("editor.insertSnippet", "Insert Snippet") { CodeEditor.focusedCode?.showSnippets() },
+                cmd("editor.unfoldAll", "Unfold All") { CodeEditor.focusedCode?.unfoldAll() },
+                cmd("editor.foldAll", "Fold All") { CodeEditor.focusedCode?.foldAll() },
+                cmd("editor.foldLevel2", "Fold Level 2") { CodeEditor.focusedCode?.foldAll(level: 2) },
+                cmd("editor.foldLevel3", "Fold Level 3") { CodeEditor.focusedCode?.foldAll(level: 3) },
                 // ⌥⌘↩ hands what the tab in front has selected to the agent: a file's or a diff's lines as "path:12-30"
                 // (the agent reads the file itself), a terminal's text to another agent, typed into its prompt without
                 // pressing Return.
@@ -286,7 +297,8 @@ extension Builtins {
                 let file = FileTab(uri: TabURI.file(path), app: app, inPage: true)
                 await file.loading?.value
                 return file
-            }
+            },
+            pageField: { FileField(app: app, place: $0) }
         )
     }
 }

@@ -7,7 +7,7 @@ import KelpKit
 /// the column of lists on the left, the rows on the right. The lines themselves live on the projects' pages; the tab
 /// only gathers them.
 @MainActor
-final class TasksTab: KelpKit.TabContent {
+final class TasksTab: PeekTab {
     static let uri = "tasks:"
     static var title: String { String(localized: "Tasks") }
 
@@ -22,7 +22,9 @@ final class TasksTab: KelpKit.TabContent {
         controller = TasksController(model: TasksModel(app: app))
         view = controller.view
     }
+    var peek: TaskPeek { controller.peek }
     func focus() { controller.focus() }
+    func close() async -> Bool { await closeWords() }
     var canGroup: Bool { controller.list.selected.count > 1 }
     func group() { controller.groupChosen() }
 }
@@ -67,6 +69,7 @@ final class TasksController: NSViewController {
             peek.target = .task(row.id)
         }
         peek.onOpen = { [weak self] in self?.showPage($0) }
+        peek.words.onBack = { [weak self] in self?.open(true) }
     }
     required init?(coder: NSCoder) { fatalError() }
 

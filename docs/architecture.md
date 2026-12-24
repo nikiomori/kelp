@@ -69,7 +69,10 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   `worktree.archive`, only of a merged branch with nothing uncommitted and nobody at work. A chat's pull
   request can be followed to its merge (`session.follow`, `PRFollows`): kelpd reads it every 30 s, hands the chat each
   failed check's log and any conflict with the base, three times at most, and asks the user once it's green. What
-  reviewers write never goes to the chat by itself. Overview's Today and 7 Days say what got done and what it
+  reviewers write never goes to the chat by itself. What Overview is to come back to is a routine of
+  its own (`Routine.Chore.overview`, `Routines+Overview.swift`), planned with `kelp routine add` in a turn of the user's
+  and asked about when it repeats. At its time the one chat is told it as it is told a report, so it only reads and
+  tells; the run follows that turn, and a time waits while the chat is busy or can't be talked to. Overview's Today and 7 Days say what got done and what it
   cost (`usage.tasks`, `OverviewCosts`). A piece of work is a branch with every chat that worked on it, or a chat on the
   main branch; it is done once its pull request is merged, or its work committed where there is none. Its cost comes
   from the agents' logs, call by call at the API's price: dollars where the API is paid (`PaidBy`: a provider's key, or
@@ -158,6 +161,7 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
 | runs (built-ins only) | what runs in a workspace (Run): the window bar's run chip and the page it serves, the Run menu's project commands, a run's tab (its look, port and Hide in Run Menu), the "+" menu's and the empty workspace's Run rows, the hover card's pages, a run's printed page, a new workspace's setup; none, and every session is a row and a tab |
 | statistics (built-ins only) | what went on in a project, at the foot of its empty workspace (Agents'): a view, read after the page is shown, or none when there is nothing to count; not asked for a project on a server |
 | fileView (built-ins only) | a file shown inside another built-in's page, to read and not to change, as a tab shows it (Files'; Servers' page shows a server's files with it) |
+| pageField (built-ins only) | the words of a Markdown page to write on inside another built-in's page (`PageField`), saved as they're typed and put together with what agents write (Files'; a task's page holds its notes and steps in it) |
 | skills (built-ins only) | a skill for agents about the built-in's feature (`SkillSpec`: Machines' `kelp vm`, Databases' `kelp db`, Browser's, Files' artifacts, Agents' terminals and child agents), written with the shell's own two (`AgentSkills`); off with its built-in |
 | tasks (built-ins only) | what another built-in's list of tasks does with one (`ListedTasks`: the Tasks tab's row and menu, opening its page, handing it to an agent): the Issues panel's Tasks source, a page's task lines (Tasks') |
 
@@ -196,6 +200,24 @@ card) is a SwiftUI view, hosted in an `NSHostingView`, and reads the same `@Obse
 parts are the SwiftUI ones beside their AppKit twins (`Segments`, `PointerStyle`, `LoadingLine`, the text shades). A new
 view goes where its neighbours are: in a list or a pane, AppKit; a self-contained page or card, SwiftUI.
 
+## Markdown files
+A Markdown file opens on the page it reads as, and is written there. It's the same text view and the same text as in
+Markdown, so undo, find, autosave and an agent's edits don't know the difference: `CodeEditor.showsPage` only changes the look.
+- `Markdown/Page` works on plain text. `PageMap` reads it into rows (a paragraph, an item, a line of code), styles and the
+  marks to hide; `PageWriter` turns a key, a paste or a style into the few characters that change, so Kelp never tidies
+  the rest of a file.
+- `EditorKit/Page` gives hidden marks no glyphs, lays the rows out and draws what isn't words (bullets, boxes, quotes).
+- A block is a paragraph, an item with what's inside it, or a heading with its section. The "/" list (`PageSlash`), the
+  handle in the margin (`PageHandle`), its menu (`PageBlockMenu`), "Text ▾" over a selection and ⌥↑ ⌥↓ all go through
+  `PageWriter`: turn, move, duplicate, delete, insert.
+- A pasted, dropped or chosen picture is written beside the file (`MarkdownTab.savePicture`) and linked by a relative path.
+- Tables, pictures, diagrams, formulas and HTML are pictures taken of one web page off screen (`Builtins/Files/PageDrawer`),
+  in the look of the preview; a click shows their Markdown.
+- A click on a table opens its cells instead. `PageTable` finds them in the text, each is written in as a paragraph of its
+  own by the same `PageWriter`, and `PageGrid` puts their words side by side as lines of the one text view.
+
+Agents' pages, Kelp's help and files over 120,000 characters keep the preview (`MarkdownTab.canWriteOnPage`).
+
 ## Source Control
 The Git built-in is a VS Code-style Source Control panel (`Sources/Builtins/Git/SourceControl.swift`): branch menu, commit box
 (Commit / Commit & Push / Amend), Merge / Staged / Changes sections with stage, unstage and discard, and a history graph
@@ -205,8 +227,9 @@ Git runs in the daemon (`Daemon/SourceControl/GitHandlers.swift`: `git.branches`
 
 ## Tasks
 A task is a `- [ ]` line on a Markdown page in a project's `.kelp/artifacts`: the project's list (`tasks/doc.md`, made
-with the first task) or a page a task grew into (Open as Page, its steps under `## Plan`). The file is the record: no
-store keeps tasks. How a line reads and is written, its id, chats, issue and state, is `TaskLines` (Core, pure), which
+with the first task) or a page a task grew into, made with the first words or files put on it. Its notes and steps are
+written in place on the task's page (`TaskWords`, over a `PageField`), which shows its title and its facts apart from
+them (`TaskText`). The file is the record: no store keeps tasks. How a line reads and is written, its id, chats, issue and state, is `TaskLines` (Core, pure), which
 the daemon, the Tasks built-in and the CLI share; what the lists show (`TaskRow`, `TaskSource`, `TaskViews`) is pure
 too, beside it.
 

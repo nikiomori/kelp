@@ -41,12 +41,17 @@ enum PhonePush {
     }
 
     /// Whether the agent finished: told only to the phones that ask for it, and only if you're away as it finishes.
-    static func finished(_ session: Session) -> Bool { session.status == .done && !worthTelling(session) }
+    /// One already read when it finished has nothing to tell (a routine's quiet run).
+    static func finished(_ session: Session) -> Bool {
+        session.status == .done && session.unread && !worthTelling(session)
+    }
 
     /// The push's title and body. `name` is the agent's name. By default the body leaves out what the agent said,
-    /// because it goes through someone else's server.
-    static func message(_ session: Session, name: String, place: String, details: Bool) -> (title: String, body: String)
-    {
+    /// because it goes through someone else's server. `planned` names what Agents Overview says by itself.
+    static func message(
+        _ session: Session, name: String, place: String, details: Bool, planned: String? = nil
+    ) -> (title: String, body: String) {
+        if let planned, details, session.status == .done, !session.summary.isEmpty { return (planned, session.summary) }
         let what =
             session.limitHit != nil
             ? "hit its limit"
@@ -132,7 +137,7 @@ extension ExtensionEvents {
             ?? session.agent ?? "Agent"
         let (title, body) = PhonePush.message(
             session, name: name, place: worktree?.displayName ?? session.displayTitle,
-            details: settings[SettingKeys.phoneDetails])
+            details: settings[SettingKeys.phoneDetails], planned: store.plannedName(session))
         phone.hear(.push(title: title, body: body, agent: session.id, finished: finished))
         guard let url, let request = PhonePush.request(url, title: title, body: body) else { return }
         Task.detached {

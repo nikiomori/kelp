@@ -7,12 +7,18 @@ extension CodeEditor {
     public typealias EditPiece = (location: Int, column: Int, removed: String, inserted: String)
 
     /// The editor whose text view has the focus in the key window.
-    public static var focused: CodeEditor? {
+    public static var focused: CodeEditor? { focused(in: NSApp.keyWindow) }
+
+    /// The same in the window `key`, or in any when there's none.
+    public static func focused(in key: NSWindow?) -> CodeEditor? {
         all.allObjects.first { editor in
             let tv = editor.textView
-            return tv.window?.firstResponder === tv && (NSApp.keyWindow ?? tv.window) === tv.window
+            return tv.window?.firstResponder === tv && (key ?? tv.window) === tv.window
         }
     }
+
+    /// The same, unless it shows a page: what works on lines of code has nothing to do there.
+    public static var focusedCode: CodeEditor? { focused.flatMap { $0.showsPage ? nil : $0 } }
 
     /// Replaces each range (top to bottom) as one undoable edit. The cursors stay at their text.
     public func replace(_ edits: [(range: NSRange, text: String)]) {
@@ -62,8 +68,13 @@ extension CodeEditor {
         textView.replace(blocks, with: blocks.map { _ in "" })
     }
 
-    /// ⌥↓ / ⌥↑ swap the selected lines with the line below or above, and the selections move along.
+    /// ⌥↓ / ⌥↑ swap the selected lines with the line below or above, and the selections move along. On a page, the
+    /// blocks selected go past their neighbour.
     public func moveLines(down: Bool) {
+        if showsPage {
+            if !textView.make(textView.writer.move(textView.selectedRange(), down: down)) { NSSound.beep() }
+            return
+        }
         let tv = textView, string = tv.string as NSString, sels = tv.cursors
         let blocks = Self.lineBlocks(sels, in: string)
         // Each block and its neighbour make one replacement. Blocks are at least a line apart, so the swaps don't meet.
@@ -156,7 +167,10 @@ extension CodeEditor {
     }
 
     /// ⌘] / ⌘[ move the touched lines a level in or out.
-    public func indent(out: Bool) { Typing.shift(textView, out: out) }
+    public func indent(out: Bool) {
+        guard showsPage else { return Typing.shift(textView, out: out) }
+        textView.doCommand(by: out ? #selector(NSResponder.insertBacktab(_:)) : #selector(NSResponder.insertTab(_:)))
+    }
 
     // MARK: Text
 

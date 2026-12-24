@@ -112,7 +112,10 @@ extension EditorTextView {
     /// Focus gone elsewhere: a word linked while ⌘ was down stops being one.
     public override func resignFirstResponder() -> Bool {
         let resigned = super.resignFirstResponder()
-        if resigned { link.update(self, at: nil, []) }
+        if resigned {
+            link.update(self, at: nil, [])
+            if page.isOn { slash.close() }
+        }
         return resigned
     }
 

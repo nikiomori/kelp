@@ -164,8 +164,8 @@ func aPageIsAGroupByItsMark(text: String, group: Bool) {
     #expect(TaskLines.isGroup(text) == group)
 }
 
-/// A page's notes are the words under its title before its first heading or task, without its goal line, its group
-/// mark or Kelp's comments.
+/// A page's notes are the words under its title, without its goal line, Kelp's comments, its tasks and what's set in
+/// under them, and the headings that have nothing else.
 @Test(
     arguments: [
         (
@@ -176,12 +176,23 @@ func aPageIsAGroupByItsMark(text: String, group: Bool) {
             "# Attach files\n\n**Done when:** a file is kept\n\nFrom the call: ⌘V too.\n\n## Plan\n- [ ] Copy",
             "From the call: ⌘V too."
         ),
-        ("# Task\n- [ ] Step one\nnot notes", nil),
+        ("# Task\n- [ ] Step one\n  its own\nAfter it", "After it"),
+        (
+            "# Task\n\nWhy.\n\n## Open questions\n- Named how?\n- [ ] Ask\n\n## Plan\n- [ ] Copy\n\n### Later\n",
+            "Why.\n\n## Open questions\n- Named how?"
+        ),
+        ("# Call\n<!-- k:group -->\n\n## Agreed\nA page each.\n\n## Tasks\n- [ ] A\nx", "## Agreed\nA page each."),
         ("# Task\n\n**Done when:** it works\n", nil),
         ("no title at all", nil)
     ] as [(String, String?)])
 func aPagesNotesAreTheWordsUnderItsTitle(text: String, notes: String?) {
     #expect(TaskLines.notes(text) == notes)
+}
+
+/// An agent is told the start of a long page; it reads the rest itself.
+@Test func notesOfALongPageAreCut() {
+    let notes = TaskLines.notes("# Task\n\n" + String(repeating: "word ", count: 2000))
+    #expect(notes?.count == TaskLines.notesLimit && notes?.hasSuffix("word…") == true)
 }
 
 /// What is set in under a task belongs to it, up to the next line no deeper than it: taken out with the task, it keeps
@@ -226,4 +237,50 @@ func aTasksStepsGoAfterIt(under: String, around: String, line: Int) {
         TaskLine(text: "New"), steps: ["  - [ ] step"], under: under, to: page, newSection: "Inbox")
     #expect(text.contains(around), "\(text)")
     #expect(at == line)
+}
+
+/// The words of a page are what's written on in its view: its title, what "done" means, the hidden comments and a
+/// group's tasks stay out of them, and put together again it's the same file.
+@Test(
+    arguments: [
+        ("# T\n\n**Done when:** it works\n\nWhy.\n\n## Plan\n- [ ] a\n", "Why.\n\n## Plan\n- [ ] a", 5),
+        ("# T\n**Done when:** x\n- [ ] a", "- [ ] a", 3), ("# T\n\n**Готово, когда:** \n\n## План\n", "## План", 5),
+        ("# T\n", "", 2), ("# T", "", 1), ("", "", 1), ("No title\n", "No title", 1), ("\n\n# T\n\n\nx\n\n\n", "x", 6),
+        ("# T\n\n**Note:** mine\n", "**Note:** mine", 3), ("# T\r\n\r\nx\r\n", "x", 3),
+        // A group's words end at its tasks, with headings and boxes of their own.
+        ("# C\n<!-- k:group -->\n\nAgreed.\n\n## Tasks\n- [ ] a\n", "Agreed.", 4),
+        ("# C\n<!-- k:group -->\n\n## Tasks\n- [ ] a\n", "", 4),
+        ("# C\n<!-- k:group -->\n\n## Ask\n- [ ] b\n\n## Задачи\n\n## Later\nx", "## Ask\n- [ ] b", 4),
+        ("# C\n<!-- k:group -->\n\n## Ask\nx\n\n## To do\n- [ ] a", "## Ask\nx", 4),
+        ("# C\n<!-- k:group -->\n\nJust words", "Just words", 4)
+    ] as [(String, String, Int)])
+func aPagesWordsAreApartFromItsFacts(file: String, words: String, line: Int) {
+    var text = TaskText(file)
+    #expect(text.body == words)
+    #expect(text.text == file)
+    #expect(words.isEmpty || text.line(1) == line)
+    text.body = words
+    #expect(text.text == file)
+}
+
+/// The first words of a page get blank lines around them; words deleted leave the rest of the file as it was.
+@Test(
+    arguments: [
+        ("# T\n\n**Done when:** \n\n", "Why", "# T\n\n**Done when:** \n\nWhy\n"), ("# T", "Why", "# T\n\nWhy\n"),
+        ("# T\n**Done when:** x\n", "- [ ] a", "# T\n**Done when:** x\n\n- [ ] a\n"), ("", "Why", "Why\n"),
+        ("# C\n<!-- k:group -->\n\n## Tasks\n- [ ] a\n", "Why", "# C\n<!-- k:group -->\n\nWhy\n\n## Tasks\n- [ ] a\n"),
+        ("# T\n\nOld\n", "", "# T\n\n\n"), ("# T\n\nOld\n", "New\n\nMore", "# T\n\nNew\n\nMore\n")
+    ])
+func wordsGoBackIntoTheirFile(file: String, words: String, after: String) {
+    var text = TaskText(file)
+    text.body = words
+    #expect(text.text == after)
+    #expect(TaskText(after).body == words)
+}
+
+/// A task added to a group goes under its tasks' heading, not under one of its notes.
+@Test func aGroupsNewTaskIsNotAmongItsNotes() {
+    let page = "# C\n<!-- k:group -->\n\n## Agreed\nx\n\n## Tasks\n- [ ] a\n"
+    let added = TaskLines.add(TaskLine(text: "b"), under: nil, to: page, newSection: "Inbox")
+    #expect(added.text == page + "- [ ] b\n" && added.line == 9)
 }
