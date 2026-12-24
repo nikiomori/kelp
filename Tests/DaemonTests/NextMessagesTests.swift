@@ -75,6 +75,19 @@ private func chat() async throws -> Chat {
     #expect(try await f.w.c.call(SessionList()).first { $0.id == again.id }?.next == ["two"])
 }
 
+/// A chat started again goes on with its followed pull request, and with what a stopped turn left for the user to send
+/// still theirs to send.
+@Test func aRestartKeepsTheFollowedPullRequestAndWhatIsHeld() async throws {
+    let f = try await chat()
+    defer { f.w.d.stop() }
+    let follow = PRFollow(number: 7, title: "Fix it", url: "https://example.com/pull/7", base: "main", project: "atlas")
+    try f.w.d.sessions.edit(f.id) { ($0.next, $0.nextHeld, $0.follow) = (["one", "two"], 2, follow) }
+    let again = try await f.w.c.call(SessionRestart(id: f.id))
+    let row = try await f.w.c.call(SessionList()).first { $0.id == again.id }
+    #expect(row?.next == ["one", "two"] && row?.nextHeld == 2)
+    #expect(row?.follow?.id == follow.id)
+}
+
 /// Several questions are answered whole through the hook that waits for them, and only while it waits.
 @Test func severalQuestionsAreAnsweredThroughTheirHook() async throws {
     let f = try await chat()

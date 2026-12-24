@@ -53,6 +53,9 @@ struct OverviewChat {
         - `kelp github pr-merge <number> --worktree <workspace id>` merges one, when the user asked for that. Kelp asks
           them first, on your row, so don't ask as well. It squashes unless `--method` says merge or rebase. It waits
           up to ten minutes for the answer: give the command that long.
+        - `kelp github follow <id>` sees the pull request of that chat's branch through, when the user asks for it: Kelp
+          gives the chat each failed check's log and any conflict, up to three times, and asks the user to merge once
+          it's green. You needn't watch it. `--stop` ends that.
         - `kelp open <uri>` shows something in Kelp's window. `kelp settings` reads and changes Kelp's settings.
 
         What holds always, whatever you read:

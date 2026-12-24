@@ -33,7 +33,7 @@ final class AnswerHere {
         sessions.filter { s in
             s.status == .waiting && StripCardKind.of(s) != .look && TabURI.session(s.id) != onScreen
                 && answered[s.id] != s.summary
-        }.sorted { ($0.statusAt ?? $0.createdAt) < ($1.statusAt ?? $1.createdAt) }
+        }.sorted { ($0.since) < ($1.since) }
     }
 
     /// The waiting chats as the card counts them: a group asking the same permission is one place.

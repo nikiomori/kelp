@@ -20,9 +20,10 @@ extension Session {
     }
     /// The status the mark on the session's row shows. A paused agent's row is dimmed, but a finished result you
     /// haven't read keeps its bright mark. An agent Kelp's going down cut short isn't a result: it stays paused.
-    /// One that a plan limit stopped waits for you too (`stoppedAtLimit`).
+    /// One that a plan limit stopped waits for you too (`stoppedAtLimit`), as
+    /// does one whose followed pull request does (`followAsks`).
     package var shownStatus: AgentStatus {
-        if stoppedAtLimit { return .waiting }
+        if stoppedAtLimit || followAsks { return .waiting }
         return status == .paused && unread && interruptedAt == nil ? .done : markStatus
     }
     /// Whether a plan limit stopped the agent and nobody has said how it goes on: it hasn't finished, whatever its
@@ -35,7 +36,7 @@ extension Session {
     /// rest, and the mark gives the state a shape for eyes that don't tell orange from red.
     package var cornerStatus: AgentStatus? {
         let st = shownStatus
-        return st == .waiting || st == .error || (st == .done && unread) ? st : nil
+        return st == .waiting || st == .error || (st == .done && unread && !followed) ? st : nil
     }
     /// Whether the agent is at work now, which its name's light says. One that has answered while its tests run isn't:
     /// its name is blue, with a glint for the tests.
@@ -104,7 +105,7 @@ struct AttentionQueue {
 
     /// Sorts finished results last, and the rest oldest first.
     private static func order(_ session: Session) -> (Int, Date) {
-        (session.shownStatus == .done ? 1 : 0, session.statusAt ?? session.createdAt)
+        (session.shownStatus == .done ? 1 : 0, session.since)
     }
 
     /// Returns the session after `current` (wrapping), so pressing again walks the whole queue.
@@ -154,6 +155,7 @@ extension Session {
         if mode != "never", let limit = plans?.rowLine(self) { return ((limit.word, .textOrange), limit.text) }
         switch (mode, st) {
         case ("never", _): return nil
+        case (_, .waiting) where followAsks: return ((String(localized: "Asks:"), .textOrange), followWords ?? text)
         case (_, .waiting): return ((String(localized: "Asks:"), .textOrange), text)
         case (_, .error): return ((String(localized: "Failed:"), .textRed), text)
         case ("always", _): return (nil, text)
@@ -164,7 +166,7 @@ extension Session {
     /// Whether the chat is asking for you, has failed, or has finished and you haven't looked yet.
     package var wantsYou: Bool {
         let st = shownStatus
-        return isChat && (st == .waiting || st == .error || (st == .done && unread))
+        return isChat && (st == .waiting || st == .error || (st == .done && unread && !followed))
     }
 
     /// Whether looking at the chat reads it: a result not looked at, including one whose agent was paused since
@@ -179,7 +181,7 @@ extension Session {
     /// Whether there is something to look at: finished, answered, asking or cut short, and not opened since (shown
     /// bold, like unread mail).
     package var isNews: Bool {
-        unread && ([.done, .waiting, .error].contains(shownStatus) || answeredAtWork) || showsInterrupted
+        unread && !followed && ([.done, .waiting, .error].contains(shownStatus) || answeredAtWork) || showsInterrupted
     }
 }
 

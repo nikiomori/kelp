@@ -3,8 +3,8 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// The chats of Now, each in one place: those that need the user, those that finished today, those at work or set to go
-/// on at their limit's reset.
+/// The chats of Now, each in one place: those that need the user, those that finished today, those at work, set to go
+/// on at their limit's reset or with a pull request kelpd sees through.
 struct NowGroups {
     let needs: [Session]
     let finished: [OverviewCard]
@@ -17,7 +17,9 @@ struct NowGroups {
         func asks(_ s: Session) -> Bool { [.waiting, .error].contains(s.shownStatus) }
         needs = needing.filter { asks($0) && $0.id != beside }
         let rest = cards.filter { !asks($0.session) }
-        func works(_ s: Session) -> Bool { s.shownStatus == .working || s.limitHit != nil && s.continueAt != nil }
+        func works(_ s: Session) -> Bool {
+            s.shownStatus == .working || s.limitHit != nil && s.continueAt != nil || s.followed
+        }
         working = rest.filter { works($0.session) }
         // Not looked at yet first, then the latest.
         finished = rest.filter {
@@ -41,7 +43,9 @@ final class NowAnswers {
     private var answered: [String: String] = [:]
 
     /// One question of a chat: what it asks, and since when, because it may ask the same again.
-    static func question(_ s: Session) -> String { "\(s.summary)|\(s.since.timeIntervalSince1970)" }
+    static func question(_ s: Session) -> String {
+        "\(s.followAsks ? s.follow?.head ?? "" : s.summary)|\(s.since.timeIntervalSince1970)"
+    }
     func sent(_ s: Session) -> Bool { answered[s.id] == Self.question(s) }
 
     /// Gives a chat its answer. One it didn't take (answered in its terminal, or another question is up) opens instead.
@@ -83,7 +87,13 @@ struct OverviewNow: View {
             if !groups.needs.isEmpty {
                 group(String(localized: "Needs You"), groups.needs.count, ink: .textOrange) {
                     rows(groups.needs) { s in
-                        if s.stoppedAtLimit {
+                        if s.followAsks, let follow = s.follow, !s.stoppedAtLimit {
+                            FollowRow(
+                                session: s, follow: follow, app: app, project: project(s.id), sent: answers.sent(s)
+                            ) {
+                                answers.act(s, app: app, $0)
+                            }
+                        } else if s.stoppedAtLimit {
                             LimitRow(session: s, app: app, project: project(s.id), sent: answers.sent(s)) {
                                 answers.act(s, app: app, $0)
                             }

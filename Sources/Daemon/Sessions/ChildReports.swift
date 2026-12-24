@@ -165,15 +165,20 @@ extension Sessions {
     /// Delivers a report to `parent`. A parent that is paused, or between two kelpds, gets the report when it runs
     /// again: the report is marked as told, so nothing says it twice. A parent that ended has nobody to read it, and
     /// one that was typed into a terminal leaves its shell there, which would run the report as a command.
-    private func tell(_ parent: String, _ text: String) {
+    private func tell(_ parent: String, _ text: String, wakes: Bool = false) {
         let running = existing(parent)
         if running?.report(text) == true || running?.snapshot.isTerminal == true { return }
         Log.session.attempt("keeping a report for \(parent)") {
             guard let record = try store.session(parent), record.status != .exited else { return }
             try store.owe([OwedInput(session: parent, text: text, report: true)])
             // Overview promised to say when it's done, so a pause doesn't keep the news until the user writes.
-            if record.role == .overview, record.status == .paused { _ = try liveSession(parent) }
+            if wakes || record.role == .overview, record.status == .paused { _ = try liveSession(parent) }
         }
+    }
+
+    /// Gives a chat something Kelp has for it, typed once it's at its prompt. A paused chat wakes for it.
+    func hand(_ text: String, to id: String) {
+        reports.make { [weak self] in self?.tell(id, text, wakes: true) }
     }
 
     /// The report's body, or nil when there's nothing to report after all.
@@ -284,8 +289,11 @@ extension Sessions {
                 $0.madeBy = $0.madeBy == old ? new : $0.madeBy == typedOld ? typedNew : $0.madeBy
             }
         }
-        if let was = try store.session(old), was.next != nil {
-            try edit(new) { ($0.next, $0.nextHeld) = (was.next, was.nextHeld) }
+        if let was = try store.session(old), was.next != nil || was.follow != nil {
+            try edit(new) {
+                if was.next != nil { ($0.next, $0.nextHeld) = (was.next, was.nextHeld) }
+                $0.follow = was.follow
+            }
         }
         existing(new)?.giveBack(owed + (existing(old)?.takeOwed() ?? []) + (try store.takeOwed(old)))
     }

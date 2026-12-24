@@ -45,7 +45,7 @@ struct SwitcherRow {
             mark.follow(lead)
             mark.announces = false   // the row's label says the state
             row.mark = mark
-            row.when = shortAgo(lead.statusAt ?? lead.createdAt)
+            row.when = shortAgo(lead.since)
         }
         if let said { row.detail = Self.detail(prefix: said.prefix, said.text, badges: badges) }
         row.icon.image = .symbol("folder")

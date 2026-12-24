@@ -118,6 +118,7 @@ extension VMService: DaemonService { static func of(_ daemon: Daemon) -> VMServi
 extension VMAsking: DaemonService {
     static func of(_ d: Daemon) -> VMAsking { .init(vms: d.vms, asks: d.sessions.asks, offloads: d.offloads) }
 }
+extension PRFollows: DaemonService { static func of(_ daemon: Daemon) -> PRFollows { daemon.follows } }
 extension MergeAsking: DaemonService { static func of(_ d: Daemon) -> Self { .init(d.forges, d.sessions.asks) } }
 extension PhoneBridge: DaemonService { static func of(_ daemon: Daemon) -> PhoneBridge { daemon.sessions.phone } }
 extension Clients: DaemonService { static func of(_ daemon: Daemon) -> Clients { daemon.clients } }
@@ -293,7 +294,8 @@ extension Daemon {
             + Methods.hostStatsMethods + Methods.integrationMethods + Methods.lspMethods + Methods.launchMethods
             + Methods.cloneMethods + Methods.phoneMethods + Methods.portMethods + Methods.processMethods
             + Methods.recapMethods + Methods.suggestMethods + Methods.workMethods + Methods.historyMethods
-            + Methods.overviewMethods + Methods.remoteMethods + Methods.routineMethods + Methods.runMethods
+            + Methods.overviewMethods + Methods.followMethods + Methods.remoteMethods + Methods.routineMethods
+            + Methods.runMethods
             + Methods.scriptMethods + Methods.usageMethods
             + Methods.artifactMethods + Methods.sessionEditMethods + Methods.sessionMethods + Methods.hookMethods
             + Methods.skillMethods + Methods.settingsMethods + Methods.tmuxMethods + Methods.trackerMethods

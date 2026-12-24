@@ -100,7 +100,8 @@ enum StripModel {
             }
             .sorted { rank($0) < rank($1) }
             guard let (lead, worst) = own.first else { return nil }
-            let says = lead.summary.isEmpty ? nil : lead.summary, busy = own.count { $0.1 == .working }
+            let says = lead.followWords ?? (lead.summary.isEmpty ? nil : lead.summary)
+            let busy = own.count { $0.1 == .working }
             let words =
                 switch worst {
                 case .asks: says ?? String(localized: "Needs your input")
@@ -117,7 +118,7 @@ enum StripModel {
                 workspace: workspace.id, name: workspace.name, repo: workspace.repo, cell: worst, session: lead.id,
                 agents: agents,
                 words: words,
-                since: lead.statusAt ?? lead.createdAt,
+                since: lead.since,
                 form: "\(lead.limitHit != nil) \(lead.compacting) \(lead.waitsForCommand) \(lead.guessed == true) "
                     + "\(lead.progress ?? -1)")
         }
@@ -183,7 +184,7 @@ enum StripModel {
 
     /// The key a put-off question is kept by. It includes the time of the agent's state, so the question comes back as
     /// a new one when that state changes.
-    static func key(_ session: Session) -> String { "\(session.id)|\(session.statusAt?.timeIntervalSince1970 ?? 0)" }
+    static func key(_ session: Session) -> String { "\(session.id)|\(session.since.timeIntervalSince1970)" }
 }
 
 /// What a card over the strip answers, by what the agent waits on.

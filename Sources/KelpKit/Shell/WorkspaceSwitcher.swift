@@ -63,7 +63,7 @@ final class WorkspaceSwitcher {
         let stirred = workspaces.map { worktree in
             (
                 id: worktree.id,
-                at: model.sessions.filter { $0.worktreeId == worktree.id }.map { $0.statusAt ?? $0.createdAt }.max()
+                at: model.sessions.filter { $0.worktreeId == worktree.id }.map { $0.since }.max()
                     ?? worktree.createdAt
             )
         }

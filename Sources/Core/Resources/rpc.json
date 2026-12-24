@@ -4848,6 +4848,89 @@
         ],
         "type" : "object"
       },
+      "PRFollow" : {
+        "description" : "A chat's pull request that kelpd sees through to its merge (`session.follow`). It hands a failed check's log, or a conflict with the base branch, to the chat, and asks the user once the pull request can go in.",
+        "properties" : {
+          "base" : {
+            "type" : "string"
+          },
+          "checks" : {
+            "type" : "integer"
+          },
+          "given" : {
+            "description" : "The commit whose failure or conflict the chat was given last, and when.",
+            "type" : "string"
+          },
+          "givenAt" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "head" : {
+            "description" : "The pull request's commit when it was last read, which is the one a merge lands.",
+            "type" : "string"
+          },
+          "id" : {
+            "description" : "Tells this following from one the user ended and began again.",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "integer"
+          },
+          "passed" : {
+            "type" : "integer"
+          },
+          "project" : {
+            "type" : "string"
+          },
+          "since" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "state" : {
+            "$ref" : "#/components/schemas/PRFollow.State"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "tries" : {
+            "type" : "integer"
+          },
+          "url" : {
+            "type" : "string"
+          },
+          "what" : {
+            "description" : "The failed check the chat was given, or nil for a conflict with the base branch.",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "base",
+          "checks",
+          "id",
+          "number",
+          "passed",
+          "project",
+          "since",
+          "state",
+          "title",
+          "tries",
+          "url"
+        ],
+        "type" : "object"
+      },
+      "PRFollow.State" : {
+        "enum" : [
+          "watching",
+          "fixing",
+          "ready",
+          "review",
+          "tried",
+          "unpushed",
+          "blocked"
+        ],
+        "type" : "string"
+      },
       "PRsEvent" : {
         "description" : "A project's open pull requests, or why they couldn't be read.",
         "properties" : {
@@ -6008,6 +6091,10 @@
           "exitCode" : {
             "description" : "How the session's program ended: the exit code, or 128 plus the signal that stopped it. nil while it runs.",
             "type" : "integer"
+          },
+          "follow" : {
+            "$ref" : "#/components/schemas/PRFollow",
+            "description" : "Its pull request that kelpd sees through to the merge (`session.follow`). nil when it follows none."
           },
           "given" : {
             "items" : {
@@ -17078,6 +17165,33 @@
         }
       },
       "x-internal" : true
+    },
+    {
+      "description" : "Follows the pull request of the session's branch to its merge, or stops. The user's own, and Agents Overview's agent may ask for it in a turn the user began.",
+      "name" : "session.follow",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "on",
+          "required" : true,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      }
     },
     {
       "description" : "Starts a new chat beside this one, in the same folder, from a copy of its conversation; this chat goes on as it was. Only Claude Code and Codex fork a conversation (`--fork-session`, `codex fork`), so other agents are refused.",

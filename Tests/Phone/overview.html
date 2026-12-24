@@ -62,6 +62,12 @@ async function run() {
   check(mergeRow.querySelector('.command').textContent === '#128 Order emails → main\nsquash · webshop', 'A merge shows the pull request and its branch');
   check(mergeRow.querySelector('.answer .primary').textContent === (ru ? 'Влить' : 'Merge'), 'A merge is answered with Merge');
   await event(overview);
+  // A followed pull request asks the same on its own chat, and its No is Not Now: the pull request stays open.
+  const mail = { ...agent('c3', { title: 'Footer links', origin: 'ov' }), status: 'waiting', ask: { kind: 'permission', id: 'f', later: true, text: 'Allow merging webshop #128 Order emails → main (squash, 6 of 6 checks passed)?' } };
+  await event(mail);
+  const answers = document.querySelector('.row a[href="#c3"]').closest('.row').querySelectorAll('.answer button');
+  check([...answers].map(b => b.textContent).join() === (ru ? 'Не сейчас,Влить' : 'Not Now,Merge'), 'A followed merge can wait');
+  await event({ ...mail, status: 'idle', ask: null });
 
   // Off: no line, and its chat is a row as any other.
   check($('ask').hidden && document.querySelector('.row a[href="#ov"]'), 'Off: no line, and a chat left running keeps its row');

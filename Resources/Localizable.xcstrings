@@ -337,6 +337,40 @@
         }
       }
     },
+    "%lld of %lld checks failed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Упало проверок: %1$lld из %2$lld."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld von %2$lld Prüfungen fehlgeschlagen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fallaron %1$lld de %2$lld comprobaciones."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$lld件中%1$lld件のチェックが失敗しました。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$lld 项检查中有 %1$lld 项失败。"
+          }
+        }
+      }
+    },
     "%lld of %lld checks passed": {
       "localizations": {
         "ru": {
@@ -2557,6 +2591,40 @@
         }
       }
     },
+    "The agent stopped and pushed no fix for %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агент остановился и не отправил исправление: %@."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Agent hat angehalten und keine Lösung für %@ gepusht."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El agente se detuvo sin subir un arreglo para %@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェントは%@の修正をプッシュせずに停止しました。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能体已停止，未推送%@的修复。"
+          }
+        }
+      }
+    },
     "The agent that reads what you type.": {
       "localizations": {
         "ru": {
@@ -2689,6 +2757,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "分组是一个独立页面，包含笔记和文件，任务列在其下。"
+          }
+        }
+      }
+    },
+    "The repository’s rules block the merge.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Слияние не пускают правила репозитория."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Regeln des Repositorys blockieren den Merge."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las reglas del repositorio bloquean la fusión."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リポジトリのルールがマージを止めています。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仓库的规则阻止了合并。"
           }
         }
       }
@@ -44376,6 +44478,74 @@
         }
       }
     },
+    "Follow to Merge": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Довести до слияния"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bis zum Merge verfolgen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seguir hasta fusionar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マージまで見届ける"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跟进到合并"
+          }
+        }
+      }
+    },
+    "Following #%lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Следит за #%lld"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verfolgt #%lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siguiendo #%lld"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#%lldを見届け中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在跟进 #%lld"
+          }
+        }
+      }
+    },
     "Font": {
       "extractionState": "manual",
       "localizations": {
@@ -65956,6 +66126,40 @@
         }
       }
     },
+    "Stop Following": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Больше не следить"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht mehr verfolgen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dejar de seguir"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "見届けるのをやめる"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止跟进"
+          }
+        }
+      }
+    },
     "Stop Forwarding": {
       "localizations": {
         "ru": {
@@ -67437,6 +67641,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "命令栏已隐藏。可在“设置 › 智能体”中恢复显示。"
+          }
+        }
+      }
+    },
+    "the conflict with %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "конфликт с %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "den Konflikt mit %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "el conflicto con %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@とのコンフリクト"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与 %@ 的冲突"
           }
         }
       }
@@ -76805,6 +77043,40 @@
         }
       }
     },
+    "try %lld of %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "попытка %1$lld из %2$lld"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versuch %1$lld von %2$lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "intento %1$lld de %2$lld"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$lld回中%1$lld回目"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %1$lld 次，共 %2$lld 次"
+          }
+        }
+      }
+    },
     "Try Again": {
       "localizations": {
         "ru": {
@@ -83680,6 +83952,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法刷新"
+          }
+        }
+      }
+    },
+    "Merging %@ in": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вливает %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mergt %@ ein"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fusionando %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@を取り込み中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在并入 %@"
           }
         }
       }
@@ -102855,6 +103161,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kelp 没有保留这些行在更改前的样子。"
+          }
+        }
+      }
+    },
+    "Kelp gives this chat each failed check, and asks you once it can be merged.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp отдаёт этому чату каждую упавшую проверку и спросит вас, когда можно будет вливать."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp gibt diesem Chat jede fehlgeschlagene Prüfung und fragt dich, sobald gemergt werden kann."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp pasa a este chat cada comprobación fallida y te pregunta cuando se pueda fusionar."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "失敗したチェックをKelpがこのチャットに渡し、マージできるようになったら確認します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp 会把每个失败的检查交给此聊天，可以合并时再询问你。"
           }
         }
       }
@@ -156313,6 +156653,40 @@
         }
       }
     },
+    "Fixing “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чинит «%@»"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Behebt „%@“"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arreglando «%@»"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”を修正中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在修复“%@”"
+          }
+        }
+      }
+    },
     "Flags": {
       "localizations": {
         "ru": {
@@ -163458,6 +163832,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ 套餐"
+          }
+        }
+      }
+    },
+    "%lld tries didn’t fix %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Попыток: %1$lld, но это не исправлено: %2$@."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld Versuche haben %2$@ nicht behoben."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld intentos no arreglaron %2$@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld回試しても%2$@は直りませんでした。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尝试了 %1$lld 次仍未修复%2$@。"
           }
         }
       }

@@ -82,8 +82,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    /// Observes Kelp coming forward, when what is on screen counts as looked at. The observer ends with this notifier,
-    /// because a test's app makes its own notifier.
+    /// Observes Kelp coming forward: what's on screen is looked at. Ends with this notifier (each test's app has one).
     private var activated: NSObjectProtocol?
     isolated deinit { activated.map(NotificationCenter.default.removeObserver) }
 
@@ -120,7 +119,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// Posts a limit warning now, or once typing stops.
-    private func alert(_ post: @escaping () -> Void) {
+    func alert(_ post: @escaping () -> Void) {
         guard holds(question: false) else {
             post()
             return
@@ -254,6 +253,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// Called per `event.session` as it arrives, so a status that changes back within a moment still gets a banner.
     func statusChanged(_ session: Session, _ old: Session?) {
         let away = app.arrangement.isParked(session.id) || app.isChore(session)
+        if session.followAsks, session.follow?.state != old?.follow?.state { return followAsks(session) }
         guard Self.banners(session, after: old, away: away) else { return }
         let turn = NotifyRule.turn(session, after: old)
         // What the agent said with this change (a permission request, an error) is shown instead of its last reply.

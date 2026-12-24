@@ -123,7 +123,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // and a group's only chat, whose name stands for it.
     // +6: a subagent at work, on its agent's card and in the chat (`SubagentWork`), and a step in words.
     // +1: whether a plan limit stopped a chat and nobody has said how it goes on (`Session.stoppedAtLimit`).
-    #expect(declared == 604, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +3: what a chat says of its followed pull request, on its row and card, and since when (`Session.since`).
+    #expect(declared == 607, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -457,8 +458,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         #"^(?:private |fileprivate |public )?(?:let|var) \w+|^\s+(?:private |public )?static let \w+ = (?!Logger\()[A-Z]\w*(?:<[^\n]*>)?\("#,
         in: ["Sources/Daemon"])
     // 15: who calls (`Callers`) is the connections' and the fence's, not a session's.
-    #expect(stored <= 15, "Daemon's stored properties: \(stored)")
-    #expect(stored >= 15, "fewer now: lower the ceiling")
+    // 16: pull requests seen through to their merge (`PRFollows`) need the forges, the sessions and the recipes.
+    #expect(stored <= 16, "Daemon's stored properties: \(stored)")
+    #expect(stored >= 16, "fewer now: lower the ceiling")
     // Nor does it go into `Sessions` instead, the service the most comes near: what isn't a session's goes in a type of
     // its own (`ChildReports`, `SessionSetup`, `SessionProcesses`, `Turns`, `KeepAwake`…), which `Sessions` holds as one.
     let sessions = try #require(

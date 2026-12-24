@@ -42,6 +42,7 @@ const EN = {
   unread: 'unread',
   allow: 'Allow',
   deny: 'Deny',
+  notNow: 'Not Now',
   changed: 'The question changed. Check it and answer again.',
   // What a permission asks, as the Mac's card titles it, from Kelp's question ("Allow rm -rf node_modules?",
   // "Allow editing App.swift?"). A tool's bare name keeps the question as it is.
@@ -143,6 +144,7 @@ const RU = {
   unread: 'не прочитано',
   allow: 'Разрешить',
   deny: 'Запретить',
+  notNow: 'Не сейчас',
   changed: 'Вопрос изменился. Посмотрите его и ответьте ещё раз.',
   allowTo: {
     run: 'Разрешить эту команду?', edit: 'Разрешить правку?', write: 'Разрешить запись?', read: 'Разрешить чтение?',
@@ -313,6 +315,8 @@ function permit(ask) {
 }
 /** The word on the button that lets the agent go on. */
 const allowWord = asked => (asked?.[2] === 'merge' ? S.merge : S.allow);
+/** The word on the other one: a pull request seen through to its merge stays open. */
+const denyWord = ask => (ask?.later ? S.notNow : S.deny);
 /** A project's tile: its icon where the Mac has one, else its first letter on its colour. */
 function tileNode(name, project) {
   const tile = el('span', 'tile', name.slice(0, 1).toUpperCase());
@@ -844,7 +848,7 @@ function row(a) {
   if (a.ask?.kind === 'permission') {
     li.append(el('div', 'inline',
       asked?.[1] && el('code', 'command', asked[1]),
-      el('div', 'answer', answerButton(a, 'deny', S.deny),
+      el('div', 'answer', answerButton(a, 'deny', denyWord(a.ask)),
         a.ask.session && answerButton(a, 'session', S.session, 'session'), answerButton(a, 'allow', allowWord(asked), 'primary')),
       a.ask.session && el('p', 'hint', S.sessionHint(a.ask.session)),
       note && el('p', 'note', note)));
@@ -1466,6 +1470,7 @@ function renderAgent() {
   $('a-ask-buttons').hidden = a?.ask?.kind !== 'permission';
   $('a-ask-copy').hidden = !asked?.[1];
   set($('a-allow'), allowWord(asked));
+  set($('a-deny'), denyWord(a?.ask));
   $('a-allow').onclick = () => a && choose(a, 'allow');
   $('a-deny').onclick = () => a && choose(a, 'deny');
   // This Session, where the agent offers it, and what it would allow.
