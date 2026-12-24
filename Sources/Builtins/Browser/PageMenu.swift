@@ -23,7 +23,7 @@ struct PageSpot: Equatable {
                 image: short(image ? image.currentSrc || image.src : ''),
                 words: (field?.type === 'password' ? ''
                     : field ? field.value.slice(field.selectionStart ?? 0, field.selectionEnd ?? 0)
-                    : globalThis.kelpRead?.words?.() || String(getSelection())).slice(0, 2000),
+                    : String(getSelection())).slice(0, 2000),
                 typed: field ? 'yes' : ''
             });
         }, true)

@@ -18,7 +18,7 @@ private let article = """
     <style>.gone { display: none }</style>
     <nav><a href="/">Home</a> <a href="/news">News</a></nav>
     <form><article id="story" class="post has-sidebar">
-      <h1>Low water</h1>
+      <h1>Low water<a href="#story">¶</a></h1>
       <p>The first words of all.</p>
       <div class="share-buttons"><p>Share this with everyone you know, as often as you like, on every network.</p></div>
       \(p(4))<p>See the <a href="/chart" onclick="window.pressed = 1">chart</a><sup><a href="#n1">1</a></sup></p>
@@ -27,7 +27,8 @@ private let article = """
       <p class="gone">Not for the eyes</p><script>window.runs = (window.runs ?? 0) + 1</script>
       <h2 id="social-share"><a href="#social-share">At the ladder</a></h2>
       <h1>A second part</h1><aside class="note">Mind the step</aside><aside>Win a boat</aside>
-      <p>It weighs <span class="mwe-math-element"><span style="display:none"><math><mi>m</mi></math></span><img
+      <p>It is <span style="position:absolute;display:block"><math><mi>n</mi></math></span> old
+        and weighs <span class="mwe-math-element"><span style="display:none"><math><mi>m</mi></math></span><img
         aria-hidden="true" src="/m.svg"></span> here</p>
       <img data-src="/late.png" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="late">
       <img data-src="http://[" alt="broken"><button><img src="/large.png" alt="large"> Enlarge</button>
@@ -117,7 +118,10 @@ extension OneAtATime {
             for words in ["Enlarge", "Win a boat", "Home", "Share this", "Not for the eyes", "First!"] {
                 #expect(!text.contains(words), "\(words)")
             }
-            #expect(try await rig.js("kelpRead.box.querySelector('math').textContent") == "m")
+            #expect(
+                try await rig.js("kelpRead.box.querySelector('math').parentElement.textContent.replace(/\\s+/g, ' ').trim()")
+                    .hasPrefix("It is n old and weighs m"))
+            #expect(try await rig.js("kelpRead.box.querySelector('h1').textContent") == "Low water")
             #expect(text.components(separatedBy: "Low water").count == 2)   // the heading once
             #expect(try await rig.js("kelpRead.box.querySelectorAll('[onclick],[class],[style],script').length") == "0")
             #expect(try await rig.js("kelpRead.box.querySelectorAll('h2 a').length") == "0")   // it led to itself
@@ -255,7 +259,7 @@ extension OneAtATime {
                 "const at = kelpRead.box.querySelector('h1').firstChild;"
                 + "getSelection().setBaseAndExtent(at, 0, at, 3)"
             _ = try await rig.tab.web.callAsyncJavaScript(select, contentWorld: BrowserTab.world)
-            #expect(try await rig.js("kelpRead.words()") == "Low")
+            #expect(try await rig.js("getSelection()") == "Low")
             rig.reader.close()
             #expect(try await waitFor { try await rig.js("document.querySelectorAll('dialog:modal').length") == "1" })
         }
@@ -290,6 +294,7 @@ extension OneAtATime {
                 rig.end()
             }
             await rig.reader.open()
+            #expect(rig.reader.on)
             await rig.tab.toggleDark(try #require(rig.tab.ownHost))
             #expect(!rig.reader.on)
         }

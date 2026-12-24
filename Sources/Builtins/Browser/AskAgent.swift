@@ -53,7 +53,7 @@ extension BrowserTab {
     func handover(_ words: String, readsFiles: Bool) async -> String {
         let script = """
             const shown = globalThis.kelpRead?.box ?? document.body;   // the article, in the reading view
-            return JSON.stringify([globalThis.kelpRead?.words?.() || String(getSelection()), shown ? shown.innerText : ''])
+            return JSON.stringify([String(getSelection()), shown ? shown.innerText : ''])
             """
         var parts = ["", ""]
         do {

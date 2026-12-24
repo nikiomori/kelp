@@ -135,7 +135,9 @@ extension PageReader {
         /// What is in an element that itself isn't kept. In a line of its own, its words are a paragraph.
         const flow = el => {
             const all = document.createDocumentFragment();
-            const lined = /^(inline|contents)/.test(getComputedStyle(el).display);
+            const style = getComputedStyle(el);
+            // Lifted out of the page, as words for a screen reader are, it breaks no line.
+            const lined = /^(inline|contents)/.test(style.display) || style.position === 'absolute';
             let line = null;
             for (const child of [...el.childNodes].map(copy).filter(Boolean)) {
                 for (const part of child.nodeType === 11 ? [...child.childNodes] : [child]) {
@@ -211,7 +213,8 @@ extension PageReader {
                 const text = from && flow(from);
                 if (!text?.textContent.trim()) { if (into) words.start(into); return false; }
 
-                const title = titled?.textContent.trim() || meta('og:title') || document.title;
+                const heading = titled?.textContent.replace(/\s*[¶#]\s*$/, '').trim();
+                const title = heading || meta('og:title') || document.title;
                 const by = meta('author'), top = make('header');
                 const line = textContent => top.append(make('div', { textContent }));
                 line(location.host.replace(/^www\./, ''));
@@ -259,14 +262,6 @@ extension PageReader {
                 const still = e => e.target === document && e.stopImmediatePropagation();
                 document.addEventListener('scroll', still, true);
                 addEventListener('pagehide', read.close);   // Back would show it as it was left
-                read.words = () => {
-                    const at = getSelection()?.getComposedRanges?.({ shadowRoots: [shade] })?.[0];
-                    if (!at || at.collapsed) return '';
-                    const range = document.createRange();
-                    range.setStart(at.startContainer, at.startOffset);
-                    range.setEnd(at.endContainer, at.endOffset);
-                    return String(range);
-                };
                 read.shut = stays => {
                     document.removeEventListener('scroll', still, true);
                     for (const type of ['keydown', 'keyup', 'keypress']) removeEventListener(type, key, true);
