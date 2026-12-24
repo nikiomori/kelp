@@ -155,7 +155,8 @@ extension OneAtATime {
 }
 
 /// A run of the sync gets a banner when it asks or failed, as any agent does, and none when it's done: Kelp puts it
-/// away. A chat read as it finished (a routine's quiet run) gets none either. Its chat opens where you are, and the list stays on the profile it shows; another group's chat goes there.
+/// away. A chat read as it finished (a routine's quiet run) gets none either. Its chat opens where you are, and the list
+/// stays on the profile it shows; another group's chat goes there.
 @MainActor @Test func theSyncsChatsComeToYou() {
     let bare = BareApp(), app = bare.app
     app.worktrees += [
