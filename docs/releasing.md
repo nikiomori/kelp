@@ -34,7 +34,8 @@ numbered by main's commit count.
 
 ## A release
 
-1. main's CI is green.
+1. main's CI is green, and Nightly (Thread Sanitizer and the Release build) has passed for that commit. Dispatch Nightly
+   on main if the nightly run has not covered it yet.
 2. Bump both versions in `Resources/Info.plist`, commit, push.
 3. `make release` (signed and notarized with `local.mk`'s `SIGN_ID` and `NOTARY_PROFILE`), then `make publish`: tag,
    GitHub release, update feed. Build in a clean worktree at the commit, so nothing uncommitted ships.
@@ -42,7 +43,7 @@ numbered by main's commit count.
 ## A beta
 
 1. Commit and push what it should have (`make beta` refuses uncommitted changes in Sources or Resources, `make
-   publish-beta` a commit GitHub doesn't have).
+   publish-beta` a commit GitHub doesn't have). main's CI and Nightly must be green for that commit.
 2. `make beta` (signed and notarized as a release is), then `make publish-beta`: the `beta` pre-release with the commits
    since the last one, and its update feed.
 
