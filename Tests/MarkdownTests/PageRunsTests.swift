@@ -34,10 +34,10 @@ func untouchedRunsComeBackAsTheyWere(md: String) { #expect(runs(md).written().te
         ("[a b](u)", 0, 1, .link(""), false, "a[ b](u)"),
         ("a", 0, 1, .link("a b"), true, "[a](<a b>)")
     ] as [(String, Int, Int, PageMap.Style, Bool, String)])
-func aStyleGoesOnWords(md: String, from: Int, length: Int, style: PageMap.Style, isOn: Bool, now: String) {
-    var words = runs(md)
-    words.set(style, isOn, in: NSRange(location: from, length: length))
-    #expect(words.written().text == now)
+func aStyleGoesOnWords(row: (md: String, from: Int, length: Int, style: PageMap.Style, isOn: Bool, now: String)) {
+    var words = runs(row.md)
+    words.set(row.style, row.isOn, in: NSRange(location: row.from, length: row.length))
+    #expect(words.written().text == row.now)
 }
 
 /// Any styles on any words, written and read again, are the same styles on the same words.

@@ -53,9 +53,12 @@ struct PageEditingTests {
 
     private func marked(_ editor: CodeEditor) -> String {
         let at = editor.selectedRange
-        let text = (editor.text as NSString).replacingCharacters(in: NSRange(location: NSMaxRange(at), length: 0), with: "‸")
-        return at.length == 0 ? text : (text as NSString).replacingCharacters(
-            in: NSRange(location: at.location, length: 0), with: "‹")
+        let text = (editor.text as NSString).replacingCharacters(
+            in: NSRange(location: NSMaxRange(at), length: 0), with: "‸")
+        return at.length == 0
+            ? text
+            : (text as NSString).replacingCharacters(
+                in: NSRange(location: at.location, length: 0), with: "‹")
     }
 
     /// What typing on the page writes in the file.
@@ -134,7 +137,8 @@ extension PageEditingTests {
             ("See the canvas now", "the canvas", "https://a.b/c", "See [the canvas](https://a.b/c) now"),
             ("See the canvas now", "the canvas", "a board", "See a board now"),
             ("One‸", "", " two", "One two"), ("‸", "", "# Plan\n\n- One\n", "# Plan\n\n- One"),
-            ("- One‸", "", "\n- Two", "- One\n- Two"), ("- One‸\n- Four", "", "- Two\n- Three\n", "- One\n- Two\n- Three\n- Four"),
+            ("- One‸", "", "\n- Two", "- One\n- Two"),
+            ("- One‸\n- Four", "", "- Two\n- Three\n", "- One\n- Two\n- Three\n- Four"),
             ("- ‸", "", "- One\n- Two", "- One\n- Two"), ("- One‸", "", " and\nmore", "- One and\n  more"),
             ("Words‸\n\nEnd", "", "- One\n- Two", "Words\n\n- One\n- Two\n\nEnd"),
             ("Some **words‸**", "", "# Plan\nMore", "Some **words**\n\n# Plan\nMore"),
@@ -153,7 +157,8 @@ extension PageEditingTests {
     @Test func copyingTakesTheMarkdown() {
         let rows: [(text: String, from: String, to: String, copied: String)] = [
             ("on **March 14** we", "14", "we", "**14** we"), ("# Plan\n\nWords", "Plan", "Words", "# Plan\n\nWords"),
-            ("- one\n- two", "one", "two", "- one\n- two"), ("a [link](https://a.b) c", "link", "link", "[link](https://a.b)")
+            ("- one\n- two", "one", "two", "- one\n- two"),
+            ("a [link](https://a.b) c", "link", "link", "[link](https://a.b)")
         ]
         for row in rows {
             let editor = page(row.text), text = row.text as NSString
@@ -271,22 +276,31 @@ extension PageEditingTests {
         let editor = page("# Plan\n\nOld words‸\n")
         editor.setText("# Plan\n\n- Old words\n- New ones\n")
         #expect(editor.textView.page.map == PageMap(editor.text))
-        #expect(editor.textView.textStorage?.isEqual(to: page(editor.text).textView.textStorage ?? NSTextStorage()) == true)
+        #expect(
+            editor.textView.textStorage?.isEqual(to: page(editor.text).textView.textStorage ?? NSTextStorage()) == true)
     }
 
     /// Tables and pictures show as Markdown until something draws them; then a click opens one, and leaving closes it.
     @Test func aTableIsDrawnAndOpens() async throws {
-        let table = "| A | B |\n|---|---|\n| 1 | 2 |", editor = page("Before‸\n\n\(table)\n\nAfter"), tv = editor.textView
+        let table = "| A | B |\n|---|---|\n| 1 | 2 |", editor = page("Before‸\n\n\(table)\n\nAfter"),
+            tv = editor.textView
         let row = tv.page.map.rows[1]
         #expect(!tv.page.isDrawn(row))
         editor.drawObjects = { objects in
             Dictionary(
                 uniqueKeysWithValues: objects.map {
-                    ($0, PagePicture(image: NSImage(size: NSSize(width: 200, height: 90)), size: NSSize(width: 200, height: 90), links: []))
+                    (
+                        $0,
+                        PagePicture(
+                            image: NSImage(size: NSSize(width: 200, height: 90)), size: NSSize(width: 200, height: 90),
+                            links: [])
+                    )
                 })
         }
         #expect(try await waitFor(3) { tv.page.isDrawn(row) && tv.lineRect(at: row.text.location).height >= 90 })
-        #expect(try click(editor, at: NSPoint(x: tv.textContainerOrigin.x + 20, y: tv.lineRect(at: row.text.location).midY)))
+        #expect(
+            try click(editor, at: NSPoint(x: tv.textContainerOrigin.x + 20, y: tv.lineRect(at: row.text.location).midY))
+        )
         #expect(tv.page.isOpen(tv.page.map.rows[1]))
         #expect(tv.selectedRange().location == row.text.location)
         press("x", in: editor)

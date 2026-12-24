@@ -11,6 +11,7 @@ import WebKit
 final class PageDrawer: NSObject, WKNavigationDelegate {
     /// How long a picture from the web is waited for.
     private static let wait = 4000
+    private static let keeps = Duration.seconds(60)
     /// Room for a wide table.
     private static let width: CGFloat = 2400
     private static let world = WKContentWorld.world(name: "kelp")
@@ -19,36 +20,52 @@ final class PageDrawer: NSObject, WKNavigationDelegate {
     private var loading: CheckedContinuation<Void, Never>?
     /// The drawing being made: the next one waits for it, as there is one web page.
     private var running: Task<[PageObject: PagePicture], Never>?
-    private lazy var web: WKWebView = {
-        let web = WKWebView(frame: NSRect(x: 0, y: 0, width: Self.width, height: 800))   // off screen: nothing sizes it
-        web.navigationDelegate = self
-        return web
-    }()
+    private var web: WKWebView?
+    /// Lets the web page go, with its process, once nothing was drawn for a while.
+    private var idle: Task<Void, Never>?
 
     init(folder: URL) { self.folder = folder }
 
     func draw(_ objects: [PageObject], definitions: String, dark: Bool) async -> [PageObject: PagePicture] {
         let before = running
         before?.cancel()
+        idle?.cancel()
         let task = Task { [weak self] () -> [PageObject: PagePicture] in
             _ = await before?.value
             guard !Task.isCancelled, let self else { return [:] }
             return await make(objects, definitions, dark)
         }
         running = task
-        return await task.value
+        let made = await task.value
+        if running == task {
+            idle = Task { [weak self] in
+                try? await Task.sleep(for: Self.keeps)
+                if !Task.isCancelled { self?.web = nil }
+            }
+        }
+        return made
+    }
+
+    private func webView() -> WKWebView {
+        if let web { return web }
+        // Off screen: nothing else sizes it.
+        let made = WKWebView(frame: NSRect(x: 0, y: 0, width: Self.width, height: 800))
+        made.navigationDelegate = self
+        web = made
+        return made
     }
 
     private func make(_ objects: [PageObject], _ definitions: String, _ dark: Bool) async -> [PageObject: PagePicture] {
-        let colors = CodeEditor.page, page = (colors.background.hexString, colors.text.hexString), folder = folder
-        let link = CodeEditor.pageLink.hexString
+        let colors = CodeEditor.page, folder = folder
+        let page = (background: colors.background.hexString, text: colors.text.hexString)
+        let look: MarkdownHTML.ObjectLook = (dark, page, CodeEditor.pageLink.hexString)
         let sources = objects.map { (source: $0.source, width: Double($0.width)) }
         // Off the main thread: a diagram brings mermaid's 5.5 MB script.
         let (html, scripts) = await Task.detached {
-            MarkdownHTML.objects(sources, definitions: definitions, baseURL: folder, dark: dark, page: page,
-                link: link)
+            MarkdownHTML.objects(sources, definitions: definitions, baseURL: folder, look: look)
         }.value
         guard !Task.isCancelled else { return [:] }
+        let web = webView()
         web.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let content = web.configuration.userContentController
         content.removeAllUserScripts()
@@ -63,11 +80,13 @@ final class PageDrawer: NSObject, WKNavigationDelegate {
         do {
             let found = try await web.callAsyncJavaScript(
                 MarkdownHTML.objectBoxes, arguments: ["wait": Self.wait], contentWorld: Self.world)
-            return await pictures(objects, found as? [[String: Any]] ?? [])
+            return await pictures(of: objects, found as? [[String: Any]] ?? [], in: web)
         } catch { return [:] }   // the page went away: each row takes a line, and a click shows its Markdown
     }
 
-    private func pictures(_ objects: [PageObject], _ found: [[String: Any]]) async -> [PageObject: PagePicture] {
+    private func pictures(
+        of objects: [PageObject], _ found: [[String: Any]], in web: WKWebView
+    ) async -> [PageObject: PagePicture] {
         let boxes = found.map { Self.rect($0["box"]) ?? .zero }
         web.frame.size.height = max(1, boxes.map(\.maxY).max() ?? 1)
         var made: [PageObject: PagePicture] = [:]

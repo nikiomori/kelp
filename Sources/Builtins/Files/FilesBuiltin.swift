@@ -197,7 +197,9 @@ extension Builtins {
                     CodeEditor.focusedCode?.cursorsAtLineEnds()
                 },
                 cmd("editor.moveLinesUp", "Move Line Up", "opt+up") { CodeEditor.focusedCode?.moveLines(down: false) },
-                cmd("editor.moveLinesDown", "Move Line Down", "opt+down") { CodeEditor.focusedCode?.moveLines(down: true) },
+                cmd("editor.moveLinesDown", "Move Line Down", "opt+down") {
+                    CodeEditor.focusedCode?.moveLines(down: true)
+                },
                 cmd("editor.copyLinesUp", "Copy Line Up", "shift+opt+up") {
                     CodeEditor.focusedCode?.copyLines(down: false)
                 },

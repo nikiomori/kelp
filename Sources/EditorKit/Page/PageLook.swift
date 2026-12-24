@@ -45,6 +45,9 @@ struct PageLook: Equatable {
         }
     }
 
+    /// How high the caret is among words of a font.
+    static func caret(_ font: NSFont) -> CGFloat { (font.ascender - font.descender).rounded(.up) }
+
     /// How far a row's words are from the column's left side.
     static func indent(_ row: PageMap.Row) -> CGFloat {
         CGFloat(row.depth) * indent + CGFloat(row.quote) * quote + (row.isBoxed ? codePadding : 0)

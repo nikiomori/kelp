@@ -47,6 +47,13 @@ func page(_ md: String) -> [String] {
         // A paragraph wrapped by hand is one, its line breaks spaces.
         ("one\ntwo\n  three\n", ["one two three"]), ("one\r\ntwo\r\n\r\nthree\r\n", ["one two", "three"]),
         ("one\\\ntwo  \nthree", ["one", "↳two", "↳three"]),
+        // Links' definitions and footnotes are lines of their own.
+        ("a [b][c]\n\n[c]: d", ["a b", "source [c]: d"]),
+        (
+            "a\n\n[c]: d.e\n[^1]: Some words\n[^2]: More",
+            ["a", "source [c]: d.e", "source [^1]: Some words", "source [^2]: More"]
+        ),
+        ("[Note]: some words", ["[Note]: some words"]),
         // Every second blank line is an empty paragraph to type on.
         ("", [""]), ("\n", [""]), ("a\n\n", ["a", ""]), ("a\n\n\n", ["a", ""]), ("a\n\n\nb", ["a", "b"]),
         ("a\n\n\n\nb", ["a", "", "b"]), ("\n\nb", ["", "b"]), ("\nb", ["b"]), ("a\n\n\n\n\n\nb", ["a", "", "", "b"]),
@@ -146,4 +153,26 @@ func stylesAreFoundOnAnyLine(md: String, words: [String]) {
             #expect(map.hidden.allSatisfy { $0.length > 0 && NSMaxRange($0) <= string.length })
         }
     }
+}
+
+/// A link to a heading finds it as the reading page names it; what's drawn apart gets the links' definitions, without
+/// the footnotes.
+@Test func aPageKnowsItsHeadingsAndDefinitions() {
+    let text = "# Plan\n\n## Before *launch*\n\n## Plan\n\n[site]: https://a.b\n[^1]: A note\n", map = PageMap(text)
+    #expect(map.heading(named: "before-launch", in: text) == (text as NSString).range(of: "Before").location)
+    #expect(
+        map.heading(named: "plan-1", in: text) == (text as NSString).range(of: "Plan", options: .backwards).location)
+    #expect(map.heading(named: "gone", in: text) == nil)
+    #expect(map.definitions(in: text) == "[site]: https://a.b")
+}
+
+/// The page of things drawn whole: a box for each, with the definitions any of them can use.
+@Test func objectsAreDrawnOnAPageOfTheirOwn() {
+    let made = MarkdownHTML.objects(
+        [("| A | B |\n|---|---|\n| [x][site] | 2 |", 700), ("![p](p.png)", 320)], definitions: "[site]: https://a.b",
+        baseURL: nil, look: (dark: false, page: nil, link: "#0a84ff"))
+    #expect(made.html.components(separatedBy: "<section style=").count == 3)
+    #expect(made.html.contains("width:320") && made.html.contains("--link:#0a84ff"))
+    #expect(made.html.contains(#"<a href="https://a.b">x</a>"#))
+    #expect(made.scripts.isEmpty)   // no diagram and no formula: neither script is needed
 }

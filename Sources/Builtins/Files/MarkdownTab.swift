@@ -36,11 +36,7 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
     var dirty = false
     /// Whether the tab opens in Preview, as documents meant to be read (Kelp's help) do.
     var startInPreview = false {
-        didSet {
-            if isViewLoaded {
-                selectMode(startInPreview ? 2 : defaultSegment)
-            }
-        }
+        didSet { if isViewLoaded { selectMode(startInPreview ? 2 : defaultSegment) } }
     }
     private var narrow = false
     var narrowPane: Bool { narrow }
@@ -361,7 +357,9 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
         let isNarrow = split.bounds.width > 0 && split.bounds.width < 760
         if isNarrow != narrow {
             narrow = isNarrow
-            if !writesOnPage { mode.setToolTip(isNarrow ? String(localized: "Split (needs a wider pane)") : nil, forSegment: 1) }
+            if !writesOnPage {
+                mode.setToolTip(isNarrow ? String(localized: "Split (needs a wider pane)") : nil, forSegment: 1)
+            }
             applyMode()
         }
     }

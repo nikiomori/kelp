@@ -3,8 +3,8 @@ import Markdown
 
 /// A Markdown text shown as a page (`CodeEditor.showsPage`): which of its characters aren't shown, and which stand for
 /// something of a width of their own. The marks get null glyphs, as folded lines do, so the text, its undo and the find
-/// bar don't change.
-final class PageLayout: @unchecked Sendable {   // used on the main thread only, where the layout manager asks for glyphs
+/// bar don't change. It's used on the main thread only, where the layout manager asks for glyphs.
+final class PageLayout: @unchecked Sendable {
     var isOn = false
     private(set) var map = PageMap("")
     private(set) var length = 0
@@ -21,7 +21,7 @@ final class PageLayout: @unchecked Sendable {   // used on the main thread only,
     /// Where a drawn row was opened to change its Markdown; it follows the edits.
     var opened: NSRange?
     /// The last, empty row's line: the layout manager gives it no line of its own. Nil when the page ends with words.
-    var lastLine: (indent: CGFloat, before: CGFloat, height: CGFloat)?
+    var lastLine: (indent: CGFloat, before: CGFloat, height: CGFloat, caret: CGFloat)?
     /// What the text's rows were when they were last styled, and what was edited since.
     var styled: PageMap?, styledLength = 0, edited: NSRange?
     /// Styles chosen for what's typed next (⌘B with nothing selected), until the caret moves.
@@ -206,10 +206,13 @@ extension EditorTextView {
         if let height = page.height(in: characters) {
             rect.pointee.size.height += height - used.pointee.height
             used.pointee.size.height = height
-        } else if let storage = lm.textStorage, characters.location < storage.length,
-            let lift = storage.attribute(.pageLift, at: characters.location, effectiveRange: nil) as? CGFloat
-        {
-            baseline.pointee -= lift
+        } else if let storage = lm.textStorage, characters.location < storage.length {
+            let look = storage.attributes(at: characters.location, effectiveRange: nil)
+            baseline.pointee -= look[.pageLift] as? CGFloat ?? 0
+            // The caret is as high as the used part of a line: as its words, not as the line.
+            let caret = min((look[.font] as? NSFont).map(PageLook.caret) ?? .infinity, used.pointee.height)
+            used.pointee.origin.y += ((used.pointee.height - caret) / 2).rounded()
+            used.pointee.size.height = caret
         }
         return true
     }

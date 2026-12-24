@@ -31,7 +31,8 @@ extension CodeEditor {
         guard let at = textView.page.map.heading(named: name, in: text) else { return false }
         textView.setSelectedRange(NSRange(location: at, length: 0))
         let top = max(0, textView.lineRect(at: at).minY - PageLook.line)
-        scroll.contentView.scroll(to: NSPoint(x: 0, y: min(top, max(0, textView.frame.height - scroll.contentSize.height))))
+        scroll.contentView.scroll(
+            to: NSPoint(x: 0, y: min(top, max(0, textView.frame.height - scroll.contentSize.height))))
         scroll.reflectScrolledClipView(scroll.contentView)
         return true
     }

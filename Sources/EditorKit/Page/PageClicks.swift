@@ -17,7 +17,8 @@ extension EditorTextView {
             if kept.length > 0 { setSelectedRange(kept) }
             return true
         }
-        guard isEditable, event.clickCount == 1, !event.modifierFlags.contains(.shift), let object = editor?.object(at: at)
+        guard isEditable, event.clickCount == 1, !event.modifierFlags.contains(.shift),
+            let object = editor?.object(at: at)
         else { return false }
         window?.makeFirstResponder(self)
         open(object.row)

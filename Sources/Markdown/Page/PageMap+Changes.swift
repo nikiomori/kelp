@@ -53,7 +53,8 @@ extension PageMap.Row {
         let start = text.lineRange(for: NSRange(location: self.text.location, length: 0)).location
         let lead = text.substring(with: NSRange(location: start, length: self.text.location - start))
         let lines = text.substring(with: self.text).split(separator: "\n", omittingEmptySubsequences: false)
-        let first = lines.first ?? "", indent = lead.isEmpty ? first.prefix { $0 == " " || $0 == ">" }.count : lead.count
+        let first = lines.first ?? "",
+            indent = lead.isEmpty ? first.prefix { $0 == " " || $0 == ">" }.count : lead.count
         return lines.enumerated().map { index, line in
             var line = index == 0 && !lead.isEmpty ? line : line.dropFirst(0), left = indent
             guard index > 0 || lead.isEmpty else { return String(line) }

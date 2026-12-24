@@ -140,7 +140,9 @@ extension EditorTextView {
             linkCard?.close()
             return
         }
-        guard isFound || (page.settles || linkCard?.isHidden == false) && window?.firstResponder === self else { return }
+        guard isFound || (page.settles || linkCard?.isHidden == false) && window?.firstResponder === self else {
+            return
+        }
         let card = linkCard ?? LinkCard(self)
         linkCard = card
         card.show(span, under: lineRect(at: selectedRange().location).at(caretRect(at: selectedRange().location).minX))
@@ -148,7 +150,8 @@ extension EditorTextView {
 
     /// Makes the selection a link, or takes the link off words that are one. A new link's card opens for its address.
     func linkOnPage() {
-        if let span = writer.link(at: selectedRange().location), selectedRange().length == 0 || span.range != span.inner {
+        if let span = writer.link(at: selectedRange().location), selectedRange().length == 0 || span.range != span.inner
+        {
             page.settles = true
             showLinkCard()
             page.settles = false

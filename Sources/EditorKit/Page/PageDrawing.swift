@@ -13,14 +13,18 @@ extension EditorTextView {
         let rows = shownRows(in: rect)
         drawCode(rows)
         drawQuotes(rows)
-        for row in rows {
+    }
+
+    /// Over the selection's colour, as the words are.
+    func drawMarks(in rect: NSRect) {
+        for row in shownRows(in: rect) {
             drawMarker(row)
             if row.kind == .rule { drawRule(row) }
         }
+        drawPictures(in: rect)
     }
 
-    /// Over the selection's colour.
-    func drawPictures(in rect: NSRect) {
+    private func drawPictures(in rect: NSRect) {
         guard let editor else { return }
         for shown in page.pictures.shown where shown.at < length {
             let row = page.map.rows[page.map.row(at: shown.at)]
@@ -34,19 +38,27 @@ extension EditorTextView {
     }
 
     private func shownRows(in rect: NSRect) -> [PageMap.Row] {
-        page.map.rows[page.rows(in: characters(in: rect.insetBy(dx: 0, dy: -PageLook.line)))].filter { _ in true }
+        Array(page.map.rows[page.rows(in: characters(in: rect.insetBy(dx: 0, dy: -PageLook.line)))])
     }
 
     /// The line the character at `location` is on, without the room over and under its paragraph.
     func lineRect(at location: Int) -> NSRect {
         guard let lm = layoutManager else { return .zero }
         let origin = textContainerOrigin
-        if location >= length, page.lastLine != nil {
-            return lm.extraLineFragmentUsedRect.offsetBy(dx: origin.x, dy: origin.y)
+        if location >= length, let line = page.lastLine {
+            let whole = lm.extraLineFragmentRect
+            return NSRect(
+                x: origin.x + line.indent, y: origin.y + whole.maxY - line.height, width: 0, height: line.height)
         }
         guard length > 0 else { return .zero }
         let glyph = lm.glyphIndexForCharacter(at: min(location, length - 1))
-        return lm.lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil).offsetBy(dx: origin.x, dy: origin.y)
+        var glyphs = NSRange()
+        let whole = lm.lineFragmentRect(forGlyphAt: glyph, effectiveRange: &glyphs)
+        let words = lm.lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil)
+        let room = page.room(around: lm.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil))
+        return NSRect(
+            x: origin.x + words.minX, y: origin.y + whole.minY + room.over, width: words.width,
+            height: whole.height - room.over - room.under)
     }
 
     /// A row's words from top to bottom.
@@ -154,7 +166,9 @@ extension EditorTextView {
         page.look.subtle.setFill()
         var ground: NSRect?
         func finish() {
-            if let ground { NSBezierPath(roundedRect: ground, xRadius: Metrics.radiusMD, yRadius: Metrics.radiusMD).fill() }
+            if let ground {
+                NSBezierPath(roundedRect: ground, xRadius: Metrics.radiusMD, yRadius: Metrics.radiusMD).fill()
+            }
             ground = nil
         }
         for row in rows {

@@ -1,20 +1,22 @@
 import Foundation
 
 extension MarkdownHTML {
+    /// The colours of the page around what's drawn: the preview's own when `page` is nil.
+    public typealias ObjectLook = (dark: Bool, page: (background: String, text: String)?, link: String)
+
     /// A page of the things an editor's page draws whole (`PageMap.Object`), one under another, each in a box of its
     /// own (`section`, `width` wide) and as wide as it wants to be: the editor takes a picture of each.
     /// `definitions` are the document's link definitions, which any of them can use, and `link` the colour links have on
     /// the page around them.
     public static func objects(
-        _ objects: [(source: String, width: Double)], definitions: String, baseURL: URL?, dark: Bool,
-        page: (background: String, text: String)?, link: String
+        _ objects: [(source: String, width: Double)], definitions: String, baseURL: URL?, look: ObjectLook
     ) -> (html: String, scripts: [String]) {
         let body = objects.map { object in
             "<section style=\"width:\(object.width)px\">\(render(object.source + "\n\n" + definitions))</section>"
         }.joined(separator: "\n")
         let style = """
             <style>
-            :root,:root.dark{--link:\(esc(link))}
+            :root,:root.dark{--link:\(esc(look.link))}
             body{background:none;min-height:0}
             .markdown-body{max-width:none;margin:0;padding:0}
             section{display:flow-root;margin:0 0 32px;line-height:1.75}
@@ -25,8 +27,8 @@ extension MarkdownHTML {
             """
         let sources = objects.map(\.source).joined(separator: "\n")
         return (
-            self.page(body: style + body, baseURL: baseURL, dark: dark, page: page, reading: true),
-            [mermaid(for: sources, dark: dark), math(for: body)].compactMap { $0 }
+            self.page(body: style + body, baseURL: baseURL, dark: look.dark, page: look.page, reading: true),
+            [mermaid(for: sources, dark: look.dark), math(for: body)].compactMap { $0 }
         )
     }
 
@@ -83,8 +85,9 @@ extension PageMap {
         return nil
     }
 
-    /// The link definitions, for what's drawn apart from the rest of the text.
+    /// The links' definitions, for what's drawn apart from the rest of the text. Not its footnotes: they'd be drawn too.
     public func definitions(in text: String) -> String {
-        rows.filter { $0.kind == .source }.map { (text as NSString).substring(with: $0.text) }.joined(separator: "\n")
+        rows.filter { $0.kind == .source }.map { (text as NSString).substring(with: $0.text) }
+            .filter { !$0.hasPrefix("[^") }.joined(separator: "\n")
     }
 }

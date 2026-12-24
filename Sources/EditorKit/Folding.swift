@@ -98,7 +98,8 @@ extension EditorTextView: NSLayoutManagerDelegate {
         guard range.length > 0, !folds.isEmpty || page.isOn else { return 0 }
         if page.isOn {
             guard let shown = page.properties(properties, characterIndexes, range.length) else { return 0 }
-            lm.setGlyphs(glyphs, properties: shown, characterIndexes: characterIndexes, font: font, forGlyphRange: range)
+            lm.setGlyphs(
+                glyphs, properties: shown, characterIndexes: characterIndexes, font: font, forGlyphRange: range)
             return range.length
         }
         let chars = NSRange(
@@ -242,7 +243,9 @@ final class EditorLayoutManager: NSLayoutManager {
             }
             let top = fragmentRect.minY > 0 ? line.before : 0
             fragmentRect.size.height = top + line.height
-            usedRect = NSRect(x: line.indent, y: fragmentRect.minY + top, width: 0, height: line.height)
+            usedRect = NSRect(
+                x: line.indent, y: fragmentRect.minY + top + ((line.height - line.caret) / 2).rounded(), width: 0,
+                height: line.caret)
             return super.setExtraLineFragmentRect(fragmentRect, usedRect: usedRect, textContainer: container)
         }
         if !fragmentRect.isEmpty {

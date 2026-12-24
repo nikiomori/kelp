@@ -179,7 +179,9 @@ extension EditorTextView {
 
     /// Where a selection a click or a key made stands on the page: out of the hidden marks.
     func settled(_ ranges: [NSValue]) -> [NSValue] {
-        guard page.settles, !page.isPlaced, ranges.count == 1, var range = ranges.first?.rangeValue else { return ranges }
+        guard page.settles, !page.isPlaced, ranges.count == 1, var range = ranges.first?.rangeValue else {
+            return ranges
+        }
         let writer = writer, from = page.from
         if range.length == 0 {
             range.location = writer.settled(range.location, from: from?.location)

@@ -59,7 +59,10 @@ extension EditorTextView {
         let isEmpty = row.text.length == 0 && row.text.location == page.length
         page.lastLine =
             isEmpty
-            ? (PageLook.indent(row), PageLook.space(above, row), row.isBoxed ? PageLook.codeLine : PageLook.line) : nil
+            ? (
+                PageLook.indent(row), PageLook.space(above, row), row.isBoxed ? PageLook.codeLine : PageLook.line,
+                PageLook.caret(PageLook.font(row.kind))
+            ) : nil
         if isEmpty { typingAttributes = page.look.attributes(row) }
     }
 
@@ -140,8 +143,8 @@ extension [NSRange] {
 extension CodeEditor {
     static let inset = NSSize(width: 4, height: 6), linePadding: CGFloat = 5   // around code
 
-    /// Characters a page has at most: it's read again at each key, which takes 40 ms for 150 KB.
-    public static let pageLimit = 200_000
+    /// Characters a page has at most: it's read again at each key, which takes 45 ms for that many.
+    public static let pageLimit = 120_000
 
     /// Whether the Markdown shows as a page to write on, with its marks hidden, or as it's written.
     public var showsPage: Bool {

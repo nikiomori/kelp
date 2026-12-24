@@ -93,7 +93,8 @@ public final class EditorTextView: NSTextView {
             extraCarets = []
             anchors = []
         }   // a click or an arrow leaves one cursor again
-        super.setSelectedRanges(page.isOn ? settled(ranges) : ranges, affinity: affinity, stillSelecting: stillSelecting)
+        super.setSelectedRanges(
+            page.isOn ? settled(ranges) : ranges, affinity: affinity, stillSelecting: stillSelecting)
         needsDisplay = true   // the current line's mark and the carets move
         if page.isOn { pageSelectionChanged(stillSelecting) }
         // A cursor or a found match inside a fold opens the fold.
@@ -359,7 +360,7 @@ public final class EditorTextView: NSTextView {
 
     public override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
-        if page.isOn { return drawPictures(in: dirtyRect) }
+        if page.isOn { return drawMarks(in: dirtyRect) }
         drawCapsules(in: dirtyRect)
         drawProblems(in: dirtyRect)
         drawWhitespace(in: dirtyRect)

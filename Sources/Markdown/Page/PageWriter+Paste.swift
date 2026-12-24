@@ -14,7 +14,8 @@ extension PageWriter {
             let lead = string(lineStart(row.text.location), row.text.location)
             return lines(words, NSRange(location: caret, length: 0), first: "", next: lead, block: lead)
         }
-        let lead = lead(index), block = String(lead.prefix { $0 == ">" || $0 == " " }), start = lineStart(row.text.location)
+        let lead = lead(index), block = String(lead.prefix { $0 == ">" || $0 == " " }),
+            start = lineStart(row.text.location)
         let isBlock = words.prefixMatch(of: /(?:[-*+]|\d{1,9}[.)]|#{1,6}|>)[ \t]|```|~~~|\|/) != nil
         let rows = paragraph(index), end = NSMaxRange(row.text)
         guard isBlock, row.text.length == 0 || index == rows.upperBound && caret >= settled(end) else {

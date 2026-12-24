@@ -99,8 +99,15 @@ struct PageReader {
     private mutating func read(_ paragraph: Paragraph, _ lines: ClosedRange<Int>, _ place: Place) {
         let start = offset(paragraph)
         let whole = NSRange(location: start, length: max(0, source.end(lines.upperBound) - start))
-        guard !drawn(paragraph, source.string(whole)) else { return add(object: .page, lines, place) }
+        let words = source.string(whole)
+        // Footnotes, and links' definitions among them, are lines of their own: the Markdown reader takes them for words.
+        if words.first == "[", words.split(separator: "\n").allSatisfy(Self.isDefinition) {
+            for line in lines { add(.source, line...line, from: source.start(line, past: place.quote), place) }
+            return
+        }
+        guard !drawn(paragraph, words) else { return add(object: .page, lines, place) }
         var first = lines.lowerBound, from = start
+        let own = map.rows.count
         for line in lines {
             let end = source.end(line)
             if line < lines.upperBound, let cut = hardBreak(line) {   // the row ends here, and the paragraph goes on
@@ -117,12 +124,12 @@ struct PageReader {
             hide(source.next(line), next)
         }
         add(.text, first...lines.upperBound, from: from, place)
-        var continued = false
-        for index in map.rows.indices where map.rows[index].range.location >= source.begin(lines.lowerBound) {
-            map.rows[index].continues = continued
-            continued = true
-        }
+        for index in map.rows.indices.dropFirst(own + 1) { map.rows[index].continues = true }
         inlines(paragraph, in: whole, quote: place.quote)
+    }
+
+    private static func isDefinition(_ line: Substring) -> Bool {
+        line.prefixMatch(of: /[ >]*\[(?:\^[^\]]+\]:|[^\]]+\]:[ \t]*\S+(?:[ \t]+["'(].*)?\s*$)/) != nil
     }
 
     /// Whether the reading page draws the paragraph: it has a picture, a formula or HTML in it.
