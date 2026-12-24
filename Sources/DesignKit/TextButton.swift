@@ -43,7 +43,8 @@ public final class TextButton: PointerButton {
     /// A button that opens a menu (Merge's three ways): a small chevron after its words, in their colour.
     public var pullsDown = false { didSet { showWords() } }
     override public var isEnabled: Bool { didSet { showWords() } }
-    private lazy var words = title
+    /// The words before the chevron.
+    public lazy var words = title { didSet { showWords() } }
     private func showWords() {
         guard pullsDown else { return }
         let color: NSColor = !isEnabled ? .tertiaryLabelColor : isMain ? .white : .labelColor

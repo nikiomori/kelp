@@ -129,6 +129,36 @@ extension OneAtATime {
         #expect(titles().contains("Answered by") && titles().contains("What It Should Know…"))
     }
 
+    /// The name in the field is a menu of who answers, with what each plan has used. The one picked is named there, and
+    /// the other one's chat goes from beside the page, unless it is at something.
+    @Test(arguments: [(AgentStatus.idle, false), (.working, true), (.waiting, true)])
+    func theFieldNamesWhoAnswersAndChangesIt(old: AgentStatus, stays: Bool) async throws {
+        let t = Talk()
+        defer { t.app.settings.set(SettingKeys.overviewAgent, nil) }
+        t.wb.open(overview)
+        let tab = try #require(t.tab)
+        #expect(try await waitFor(3) { tab.field.who.words == "Claude Code" })
+        let menu = OverviewMenu.answers(t.app)
+        #expect(menu.items.first?.title == "Answered by" && menu.items.last?.title == "What It Should Know…")
+        #expect(!menu.items.contains { $0.title == "Terminal" })
+        t.chat(old)
+        t.wb.chatBeside = "ov"
+        #expect(try await waitFor(3) { tab.pane != nil })
+        t.app.settings.set(SettingKeys.overviewAgent, "grok")
+        #expect(try await waitFor(3) { tab.field.who.words == "Grok" })
+        #expect((tab.pane != nil) == stays)
+    }
+
+    /// The plan's use in the menu is its week's, or its month's for a plan counted by the month.
+    @Test(
+        arguments: [
+            (["session", "week"], "23 % of the week"), (["month"], "23 % of the month"), (["session"], nil), ([], nil)
+        ] as [([String], String?)])
+    func theMenuSaysWhatIsUsed(kinds: [String], says: String?) {
+        let plan = kinds.map { UsageView.Line(label: "", used: $0 == "session" ? 0.9 : 0.23, kind: $0) }
+        #expect(OverviewMenu.used(plan) == says)
+    }
+
     /// A chat begun on a phone opens on the Mac with its screen, at work or not, and closing it leaves the page alone.
     @Test func aChatBegunOnAPhoneOpensWithTheScreen() async throws {
         let t = Talk(talk: "phone")

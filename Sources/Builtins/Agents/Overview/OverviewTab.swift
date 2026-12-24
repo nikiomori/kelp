@@ -24,6 +24,7 @@ final class OverviewTab: TabContent {
         field = OverviewField()
         split.addArrangedSubview(OverviewView.hosted(app, field: field))
         field.onSend = { [weak self] in self?.send($0) }
+        field.who.onClick = { [weak field, app] in field?.who.popUpMenuBelow(OverviewMenu.answers(app)) }
         track(owner: self) { [app] in
             Values(app.workbench.overviewChat, app.workbench.chatBeside, app.settings[SettingKeys.overviewTalk])
         } changed: { [weak self] _ in
@@ -39,9 +40,9 @@ final class OverviewTab: TabContent {
             app.workbench.chatBeside = app.workbench.overviewChat?.id
         }
         track(owner: self) { [app] in
-            app.catalog.name(app.settings[SettingKeys.overviewAgent])
-        } changed: { [weak self] in
-            self?.field.agent = $0
+            app.settings[SettingKeys.overviewAgent]
+        } changed: { [weak self] agent in
+            self?.answers(agent)
         }
     }
 
@@ -67,6 +68,16 @@ final class OverviewTab: TabContent {
         }
         update()
         if let pane { pane.focus() } else if Self.showsField(app) { field.focus() }
+    }
+
+    /// Names who answers in the field. Another agent's chat open beside the page goes, so what is typed next is typed
+    /// in the field and reaches the one picked; one at work or with a question open is finished first.
+    private func answers(_ agent: String) {
+        field.show(app.catalog.name(agent), icon: app.catalog.icon(agent, size: TextSize.of(Metrics.markMenu)))
+        guard let beside = app.workbench.chatBeside.flatMap(app.session), beside.agent != agent,
+            ![.working, .waiting].contains(beside.status)
+        else { return }
+        closePane()
     }
 
     /// The pane is there while the chat is the one asked for (`Workbench.chatBeside`).
@@ -220,15 +231,14 @@ final class OverviewPane: NSView {
     func focus() { session.focus() }
 }
 
-/// What is asked at the top of the page: "❯ Ask or start something", who reads it, and Send, which ↩ does too.
+/// What is asked at the top of the page: "❯ Ask or start something", who reads it (a menu), and Send, which ↩ does too.
 /// `FieldBox` draws the box round it.
 @MainActor
 final class OverviewField: NSView, NSTextFieldDelegate {
     private let input = NSTextField()
-    private let who = NSTextField(labelWithString: "")
+    let who = TextButton("")
     private var wantsFocus = false
     var onSend: ((String) -> Void)?
-    var agent = "" { didSet { who.stringValue = agent } }
     var text: String {
         get { input.stringValue }
         set { input.stringValue = newValue }
@@ -256,8 +266,10 @@ final class OverviewField: NSView, NSTextFieldDelegate {
         // as its text.
         input.setContentHuggingPriority(.defaultLow - 1, for: .horizontal)
         input.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        who.font = .ui(TextSize.caption)
-        who.textColor = .secondaryLabelColor
+        who.pullsDown = true
+        who.imagePosition = .imageLeading
+        who.imageHugsTitle = true
+        who.toolTip = String(localized: "Answered by")
         let send = IconButton(.symbol("arrow.up"), tip: String(localized: "Send")) { [weak self] in self?.submit() }
         let row = NSStackView(views: [prompt, input, who, send])
         row.spacing = Metrics.gapWide
@@ -266,6 +278,12 @@ final class OverviewField: NSView, NSTextFieldDelegate {
         setContentHuggingPriority(.required, for: .vertical)
     }
     required init?(coder: NSCoder) { fatalError("not from a nib") }
+
+    func show(_ agent: String, icon: NSImage?) {
+        who.words = agent
+        who.image = icon
+        who.setAccessibilityLabel(String(localized: "Answered by") + ": " + agent)
+    }
 
     /// Types here, at once or as soon as the page shows the field.
     func focus() {

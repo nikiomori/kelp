@@ -27,16 +27,28 @@ struct OverviewChat {
         try "# What Agents Overview should know\n\n".write(to: notes, atomically: true, encoding: .utf8)
     }
 
-    /// Claude Code asks the user before each shell command, and `kelp` is how this chat does anything, held by kelpd
-    /// (`OverviewRules`). It edits no files itself.
+    /// `kelp` is how this chat does anything, held by kelpd (`OverviewRules`), so it runs unasked; about any other
+    /// command the agent asks the user. It edits no files itself and keeps no schedules of its own: Kelp neither asks
+    /// about what they plan nor shows it under Later, and some run in the cloud.
+    /// Limit: an agent not named here asks as the user set it up.
     static func flags(_ manifest: AgentManifest) -> [String] {
-        guard manifest.id == Session.claudeAgent else { return [] }
-        return [
-            "--allowedTools=Bash(kelp:*)",
-            // Its own schedules too: Kelp neither asks about what they plan nor shows it under Later, and some run in
-            // the cloud.
-            "--disallowedTools=Edit,Write,NotebookEdit,CronCreate,RemoteTrigger,ScheduleWakeup"
-        ]
+        switch manifest.id {
+        case Session.claudeAgent:
+            [
+                "--allowedTools=Bash(kelp:*)",
+                "--disallowedTools=Edit,Write,NotebookEdit,CronCreate,RemoteTrigger,ScheduleWakeup"
+            ]
+        case "grok":
+            // The mode is named because the user's config may let everything run. The rule on edits holds in every
+            // mode, for the files a shell command writes as well.
+            // Limit: where Claude Code's settings say "auto", Grok takes that over the mode named here, and its
+            // reviewer decides about the other commands.
+            [
+                "--permission-mode", "default", "--allow", "Bash(kelp *)", "--deny", "Edit",
+                "--disallowed-tools", "write,search_replace,scheduler_create"
+            ]
+        default: []
+        }
     }
 
     static let guide = """
@@ -112,18 +124,20 @@ extension OverviewChat {
     /// Gives the chat what the user typed, one message at a time, so two at once don't start two chats.
     fileprivate func take(_ message: OverviewSend, _ sessions: Sessions) throws -> Session {
         try sessions.wakeLocks.withLock("overview") {
-            if let now = try sessions.store.overviewSession() {
-                let live = sessions.existing(now.id)?.snapshot ?? now
-                guard live.status != .waiting else {
-                    throw RPCError.refused("Agents Overview asks you something. Open its chat and answer that first.")
-                }
-                _ = try SessionSend(id: now.id, text: message.text).handle(sessions)
-                return sessions.existing(now.id)?.snapshot ?? now
-            }
             var launch = Sessions.Launch()
             (launch.cols, launch.rows) = Sessions.Launch.size(cols: message.cols, rows: message.rows)
             launch.prompt = message.text
-            return try start(launch, sessions)
+            let (chat, isNew) = try answering(launch, sessions)
+            guard !isNew else { return chat }
+            guard chat.status != .waiting else {
+                throw RPCError.refused("Agents Overview asks you something. Open its chat and answer that first.")
+            }
+            guard chat.agent == sessions.settings[SettingKeys.overviewAgent] else {
+                let name = try sessions.setup.manifest(chat.agent, command: nil).name
+                throw RPCError.refused("\(name) is still answering. Send this once it's done, or stop it in its chat.")
+            }
+            _ = try SessionSend(id: chat.id, text: message.text).handle(sessions)
+            return sessions.existing(chat.id)?.snapshot ?? chat
         }
     }
 
@@ -131,10 +145,26 @@ extension OverviewChat {
     /// chat there, one starts.
     func remind(_ text: String, _ sessions: Sessions) throws -> Session {
         try sessions.wakeLocks.withLock("overview") {
-            let chat = try sessions.store.overviewSession() ?? start(Sessions.Launch(), sessions)
+            let chat = try answering(Sessions.Launch(), sessions).chat
             sessions.hand(text, to: chat.id)
             return chat
         }
+    }
+
+    /// The chat that answers: the one there, or a new one begun with `launch`. Once the user picked another agent, the
+    /// old one's chat ends as the new one begins and stays in History, but not in the middle of a turn or a question.
+    private func answering(
+        _ launch: Sessions.Launch, _ sessions: Sessions
+    ) throws -> (chat: Session, isNew: Bool) {
+        let kept = try sessions.store.overviewSession().map { sessions.existing($0.id)?.snapshot ?? $0 }
+        if let kept,
+            kept.agent == sessions.settings[SettingKeys.overviewAgent] || [.working, .waiting].contains(kept.status)
+        {
+            return (kept, false)
+        }
+        let chat = try start(launch, sessions)
+        if let kept { _ = try SessionKill(id: kept.id).end(sessions) }
+        return (chat, true)
     }
 
     private func start(_ launch: Sessions.Launch, _ sessions: Sessions) throws -> Session {
