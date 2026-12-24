@@ -23,13 +23,17 @@ extension EditorTextView {
             }
         }
         for column in isEmpty.indices where isEmpty[column] { steps[0][column] = PageGrid.emptyColumn }
-        let room = max(PageLook.column, bounds.width - textContainerInset.width - PageLook.codePadding)
-        let widths = PageGrid.widths(
-            steps, room: min(room, bounds.width - textContainerInset.width) - left - PageGrid.line - PageStrip.room)
+        let widths = PageGrid.widths(steps, room: tableRoom(left: left))
         page.grid = PageGrid(table, left: left, widths: widths, sizes: page.look.sizes)
         fitContainer()
         relayOut(table.range)
         layoutManager?.ensureLayout(forCharacterRange: table.range)
+    }
+
+    /// How wide a table can be, drawn whole or open: past the page's column, to the pane's right side.
+    func tableRoom(left: CGFloat) -> CGFloat {
+        let most = bounds.width - textContainerInset.width
+        return min(max(PageLook.column, most - PageLook.codePadding), most) - left - PageGrid.line - PageStrip.room
     }
 
     /// How wide words are as they show: on one line, wrapped if they're many, and each on a line (`PageGrid.widths`).

@@ -203,7 +203,7 @@ extension CodeEditor {
     private func wrap(_ on: Bool) {
         let tv = textView
         guard let tc = tv.textContainer else { return }
-        tc.widthTracksTextView = on && (wrapColumn == nil || showsPage) && face != .written
+        tc.widthTracksTextView = on && wrapColumn == nil && face == .code   // a page sets it (`fitContainer`)
         tv.isHorizontallyResizable = !on
         tv.autoresizingMask = [.width]
         scroll.hasHorizontalScroller = !on
