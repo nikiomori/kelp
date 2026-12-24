@@ -114,21 +114,7 @@ private struct RunOfTools: View {
             if open { steps }
             let pictures = ChatPicture.all(turn.steps)
             if !pictures.isEmpty { ChatPictures(pictures: pictures, model: model) }
-            if let pages = turn.pages, !pages.isEmpty {
-                VStack(spacing: 0) {
-                    ForEach(pages, id: \.item.target) {
-                        ChatPageRow(page: $0, now: $0.item.target == page, model: model)
-                    }
-                }
-            }
-            let files = ChatPages.files(of: turn) { model.fullPath($0) }
-            if !files.isEmpty {
-                VStack(spacing: 0) { ForEach(files, id: \.path) { FileRow(file: $0, turn: turn, model: model) } }
-                    .padding(.horizontal, Metrics.chatGap).padding(.vertical, Metrics.gap)
-                    .background(
-                        Color(nsColor: .fillRest),
-                        in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
-            }
+            ChatMade(turn: turn, model: model, page: page)
         }
     }
 
@@ -139,6 +125,32 @@ private struct RunOfTools: View {
             }
         }
         .padding(.leading, Metrics.inset)
+    }
+}
+
+/// The pages and the files a run of tools made.
+struct ChatMade: View {
+    let turn: ChatModel.Turn, model: ChatModel, page: String?
+    var body: some View {
+        let files = ChatPages.files(of: turn) { model.fullPath($0) }
+        if !files.isEmpty || turn.pages?.isEmpty == false {
+            VStack(alignment: .leading, spacing: Metrics.gap) {
+                if let pages = turn.pages, !pages.isEmpty {
+                    VStack(spacing: 0) {
+                        ForEach(pages, id: \.item.target) {
+                            ChatPageRow(page: $0, now: $0.item.target == page, model: model)
+                        }
+                    }
+                }
+                if !files.isEmpty {
+                    VStack(spacing: 0) { ForEach(files, id: \.path) { FileRow(file: $0, turn: turn, model: model) } }
+                        .padding(.horizontal, Metrics.chatGap).padding(.vertical, Metrics.gap)
+                        .background(
+                            Color(nsColor: .fillRest),
+                            in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
+                }
+            }
+        }
     }
 }
 

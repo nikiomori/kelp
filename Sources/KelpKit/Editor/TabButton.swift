@@ -263,7 +263,7 @@ final class TabButton: NSControl, NSDraggingSource {
         // colours (the call, the mark, a working title, whose light's rest is part of its ink already) stay.
         let front = window?.looksActive ?? true
         let quiet = { (grey: NSColor) in front ? grey : grey.inactive }
-        let working = status == .working && call == nil
+        let working = status == .working && call == nil, answered = call == SidebarInk.answered
         // The title is in the ink its chat's name has in the sidebar, chosen or not: the line under it says where
         // you are.
         let dim = Self.dimTitle(
@@ -276,7 +276,7 @@ final class TabButton: NSControl, NSDraggingSource {
         if let item, item.folder != nil, let font = title.font {   // the folder after the name, dimmed
             title.attributedStringValue = item.shownTitle(font: font, color: color, dim: quiet(.secondaryLabelColor))
         }
-        title.shimmer(working)
+        title.shimmer(working || answered, glint: answered)
         // A chat's title may be as short as its last word, which the strip gives it whole when it can.
         titleMin.constant = min(
             Self.minTitle(title.whole ?? title.stringValue, font: TabTitle.widest, letters: compact ? 6 : 12),
