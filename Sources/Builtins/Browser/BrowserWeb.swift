@@ -37,6 +37,22 @@ extension SettingKeys {
 
 /// WebKit's own menu on a link says "New Window", which here is a tab.
 final class BrowserWeb: WKWebView {
+    override init(frame: CGRect, configuration: WKWebViewConfiguration) {
+        super.init(frame: frame, configuration: configuration)
+        leaveKeyboard()
+    }
+    required init?(coder: NSCoder) { fatalError("not from a nib") }
+
+    /// Keeps the keyboard where the user has it. A page's script can focus a field, and WebKit then takes the keyboard
+    /// for the page: from the address being typed, a terminal, or the page beside. A click or Kelp gives it one.
+    /// Limit: WebKit's switch for it isn't public. Without it a page takes the keyboard as before.
+    private func leaveKeyboard() {
+        let name = Selector(("_setShouldSuppressFirstResponderChanges:"))
+        guard responds(to: name), let method = method(for: name) else { return }
+        typealias Set = @convention(c) (NSObject, Selector, Bool) -> Void
+        unsafeBitCast(method, to: Set.self)(self, name, true)
+    }
+
     /// How a link opens from the menu: in a tab behind, over the page, or beside it.
     enum Way { case behind, look, split }
     /// What was chosen for the window WebKit asks for next (`createWebViewWith`), which knows the link's address.

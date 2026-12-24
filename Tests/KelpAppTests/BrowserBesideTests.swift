@@ -186,3 +186,37 @@ func aNoteIsNamedAfterItsPage(title: String, file: String) throws {
 func aPagesBarSaysItsSiteAndName(address: String, title: String?, words: String) {
     #expect(PlaceBar.words(address, title: title).string == words)
 }
+
+/// A page's script that focuses a field doesn't get the keyboard for it: not from the page in front, and not from the
+/// address the user types. The page in front has it from Kelp.
+@MainActor @Test func aPageDoesNotTakeTheKeyboardByItself() async throws {
+    let (server, address) = try await serving { _ in http("<title>Loaded</title><input id=a autofocus>") }
+    let (_, main, place, _) = try browser()
+    defer {
+        main.window?.orderOut(nil)
+        server.cancel()
+    }
+    var tabs = PlaceTabs()
+    tabs.pages = ["x", "y"].map { .init(id: $0, address: address + "/" + $0) }
+    tabs.splits = [.init(left: "x", right: "y", share: 0.5)]
+    tabs.front = "x"
+    place.tabs = tabs
+    #expect(
+        try await waitFor(40) {
+            place.pages.pages.count == 2 && place.pages.pages.allSatisfy { $0.web.title == "Loaded" }
+        })
+    let front = try #require(place.frontPage), other = try #require(place.pages.pages.last)
+    func grab(_ page: BrowserTab) async throws {
+        // Its answer comes after what WebKit did about the focus.
+        #expect(
+            try await page.web.evaluateJavaScript("a.blur(); a.focus(); document.activeElement.id") as? String == "a")
+    }
+    place.focus()
+    try await grab(other)
+    #expect(main.window?.firstResponder === front.web)
+    front.focusAddress()
+    try await grab(front)
+    #expect((main.window?.firstResponder as? NSTextView)?.delegate === front.address)
+    place.tabs.front = "y"
+    #expect(try await waitFor { main.window?.firstResponder === other.web })
+}

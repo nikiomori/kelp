@@ -13,9 +13,13 @@ enum BrowserHistory {
     static func name(_ title: String, on site: String?) -> String? {
         func letters(_ text: some StringProtocol) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
         let host = letters(site ?? "")
-        func isSites(_ part: some StringProtocol) -> Bool { letters(part).count > 2 && host.contains(letters(part)) }
+        // "X" is x.com's name, and "com" isn't.
+        let whole = Set((site ?? "").split(separator: ".").dropLast().map(letters))
+        func isSites(_ part: some StringProtocol) -> Bool {
+            whole.contains(letters(part)) || letters(part).count > 2 && host.contains(letters(part))
+        }
         if isSites(title) { return nil }
-        guard let end = title.firstMatch(of: #/\s+[-–—·|•]\s+([^-–—·|•]+)$/#), isSites(end.1),
+        guard let end = title.firstMatch(of: #/\s+[-–—·|•/]\s+([^-–—·|•/]+)$/#), isSites(end.1),
             end.range.lowerBound > title.startIndex
         else { return title.isEmpty ? nil : title }
         return String(title[..<end.range.lowerBound])

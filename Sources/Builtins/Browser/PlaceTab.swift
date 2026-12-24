@@ -12,6 +12,13 @@ class PlaceRow: PointerControl {
     private(set) var pressedAt: NSPoint?
     private var dragging = false
 
+    /// The row takes the mouse itself, but on its buttons. The window sends a whole drag to what it began on, and when
+    /// that's hidden (a tile has no name, a page that loads no icon) nothing hears where it ends.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hit == nil || hit is NSButton ? hit : self
+    }
+
     override func mouseDown(with event: NSEvent) {
         pressedAt = event.locationInWindow
         super.mouseDown(with: event)

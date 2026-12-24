@@ -81,9 +81,11 @@ extension PlaceSidebar {
             Self.nameGroup(group.name) { name in place.tabs.change(group: id) { $0.name = name } }
         }
         let colors = NSMenu()
+        colors.add(String(localized: "None")) { place.tabs.change(group: id) { $0.tint = nil } }
+            .state = group.tint == nil ? .on : .off
         for (index, color) in Self.colors.enumerated() {
-            let item = colors.add(color.name) { place.tabs.change(group: id) { $0.color = index } }
-            item.state = index == group.color ? .on : .off
+            colors.add(color.name) { place.tabs.change(group: id) { $0.tint = index } }
+                .state = index == group.tint ? .on : .off
         }
         menu.add(String(localized: "Color"), submenu: colors)
         menu.addItem(.separator())
@@ -99,29 +101,31 @@ extension PlaceSidebar {
         return menu
     }
 
-    /// The plus at the side's foot: a space, or a folder that fills itself.
+    /// The plus at the side's foot: a folder, one that fills itself, or a space.
     func addMenu() -> NSMenu {
         let menu = NSMenu(), place = place, live = NSMenu()
-        menu.add(String(localized: "New Private Tab")) { place.newPrivateTab() }
         menu.add(String(localized: "New Folder…")) { Self.nameGroup { place.tabs.makeGroup($0) } }
-        menu.add(String(localized: "New Space…")) { Self.ask(String(localized: "New Space")) { place.all.add($0) } }
         live.autoenablesItems = false
-        live.addItem(.sectionHeader(title: String(localized: "Open Pull Requests")))
         func add(_ title: String, _ name: String, _ source: PlaceTabs.Live) {
             live.add(title) { place.tabs.makeLive(name, from: source) }
                 .isEnabled = !place.tabs.groups.contains { $0.live == source }
         }
         add(String(localized: "Mine, in All Projects"), String(localized: "My Pull Requests"), .init())
+        if !place.app.repos.isEmpty { live.addItem(.separator()) }
         for repo in place.app.repos { add(repo.name, repo.name, .init(project: repo.id)) }
-        menu.add(String(localized: "New Live Folder"), submenu: live)
+        menu.add(String(localized: "New Folder of Open Pull Requests"), submenu: live)
         menu.addItem(.separator())
-        let others = NSMenu(), app = place.app
-        for source in BrowserImport.sources() {
-            others.add(source.name) { Task { await BrowserImport.bring(source, to: app) } }
-        }
-        if others.numberOfItems > 0 { others.addItem(.separator()) }
-        others.add(String(localized: "Bookmarks File…")) { Task { await BrowserImport.bringFile(to: app) } }
-        menu.add(String(localized: "Import from Another Browser"), submenu: others)
+        menu.add(String(localized: "New Space…")) { Self.ask(String(localized: "New Space")) { place.all.add($0) } }
+        return menu
+    }
+
+    func newTabMenu() -> NSMenu {
+        let menu = NSMenu(), place = place
+        menu.autoenablesItems = false
+        menu.add(String(localized: "New Tab")) { place.newTab() }
+        menu.add(String(localized: "New Private Tab")) { place.newPrivateTab() }
+        menu.addItem(.separator())
+        menu.add(String(localized: "Reopen Closed Tab")) { place.tabs.reopen() }.isEnabled = !place.tabs.closed.isEmpty
         return menu
     }
 
@@ -205,9 +209,11 @@ extension PlaceSidebar {
         [
             (String(localized: "Blue"), .systemBlue), (String(localized: "Green"), .systemGreen),
             (String(localized: "Purple"), .systemPurple), (String(localized: "Orange"), .systemOrange),
-            (String(localized: "Pink"), .systemPink), (String(localized: "Teal"), .systemTeal),
-            (String(localized: "Gray"), .systemGray)
+            (String(localized: "Pink"), .systemPink), (String(localized: "Teal"), .systemTeal)
         ]
     }
-    static func tint(_ group: PlaceTabs.Group) -> NSColor { colors[group.color % colors.count].color }
+    /// Quiet unless the user gave it a colour: the sites' icons are what is told apart by colour in the list.
+    static func tint(_ group: PlaceTabs.Group) -> NSColor {
+        group.tint.map { colors[$0 % colors.count].color } ?? .secondaryLabelColor
+    }
 }

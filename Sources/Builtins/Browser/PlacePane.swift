@@ -35,6 +35,7 @@ final class PlacePane: NSView {
     func show(_ pages: [BrowserTab], front: BrowserTab, share: Double) {
         for old in self.pages where !pages.contains(where: { $0 === old }) && card(of: old) != nil {
             old.view.removeFromSuperview()
+            old.stands(aside: false, half: false)
         }
         for page in pages where card(of: page) == nil {
             guard let free = cards.first(where: { card in !pages.contains { self.card(of: $0) === card } }) else {
@@ -46,7 +47,7 @@ final class PlacePane: NSView {
         self.pages = pages
         (self.share, self.front) = (share, pages.firstIndex { $0 === front } ?? 0)
         for card in cards { card.isHidden = !pages.contains { self.card(of: $0) === card } }
-        for page in pages { page.placeBar.isDimmed = pages.count > 1 && page !== front }
+        for page in pages { page.stands(aside: pages.count > 1 && page !== front, half: pages.count > 1) }
         edge.isHidden = pages.count < 2
         watchClicks(pages.count > 1)
         needsLayout = true
@@ -124,5 +125,12 @@ final class SideGrip: NSView {
     override var mouseDownCanMoveWindow: Bool { false }
     override func mouseDragged(with event: NSEvent) {
         if let superview { onDrag(superview.convert(event.locationInWindow, from: nil).x) }
+    }
+}
+
+extension BrowserTab {
+    /// How it stands among the pages on screen: one of two, and the one of them that isn't in front.
+    fileprivate func stands(aside: Bool, half: Bool) {
+        (placeBar.isDimmed, placeBar.isHalf) = (aside, half)
     }
 }

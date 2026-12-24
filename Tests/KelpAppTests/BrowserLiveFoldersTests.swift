@@ -114,7 +114,9 @@ func aTabIsOnItsPullRequest(address: String, isOn: Bool) {
     place.restore()
     let start = try #require(place.tabs.front)
 
-    func menu() -> NSMenu? { place.side.addMenu().items.first { $0.title == "New Live Folder" }?.submenu }
+    func menu() -> NSMenu? {
+        place.side.addMenu().items.first { $0.title == "New Folder of Open Pull Requests" }?.submenu
+    }
     let live = try #require(menu())
     live.performActionForItem(at: try #require(live.items.firstIndex { $0.title == "Atlas" }))
     let folder = try #require(place.tabs.groups.first)

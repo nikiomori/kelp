@@ -212,7 +212,14 @@ func aDragFindsItsPlace(id: String, over part: PlaceLayout.Part, down: Double, w
     tabs.split("x", with: "z")
     for lifted in [nil, "y", "g"] {
         let layout = PlaceLayout(tabs, width: 240, lifted: lifted)
-        let rows = layout.frames.filter { if case .pair = $0.key { false } else { true } }.map(\.value)
+        // A pair's plate is under its halves, and the mark of a drag's place under what is dragged.
+        let rows = layout.frames.filter {
+            switch $0.key {
+            case .pair, .landing: false
+            default: true
+            }
+        }.map(\.value)
+        #expect(layout.frames[.landing] == lifted.flatMap(layout.place))
         for (at, row) in rows.enumerated() {
             #expect(rows[(at + 1)...].allSatisfy { !$0.intersects(row) } && row.maxX <= 8 + 240)
         }
@@ -226,6 +233,7 @@ func aDragFindsItsPlace(id: String, over part: PlaceLayout.Part, down: Double, w
     let app = AppModel(builtins: Builtins.all)
     app.extensions.reload()
     let main = MainWindowController(app: app)
+    main.window?.setContentSize(NSSize(width: 1000, height: 700))   // the list is in sight, whatever ran before
     app.workbench.switchPlace()
     let place = try #require(app.workbench.place as? BrowserPlace)
     place.restore()
@@ -323,6 +331,33 @@ func aTabDroppedOnThePageIsBesideTheOneThere(
     #expect(place.side.lift == nil && place.side.subviews.allSatisfy { !($0 is FloatingCard) })
     try mouse.letGo(at: end)
     #expect(place.tabs.split("x") == nil && place.tabs["d"] == nil)
+}
+
+/// The window sends a whole drag to what was under the pointer as it began. That is the tab, and not its name or its
+/// icon: a tile has no name and a page that loads no icon, and the end of a drag on what is hidden is lost.
+@MainActor @Test(arguments: [0.4, 0.07]) func aTabDraggedByItsNameOrIconIsPinnedAsAnIcon(across: Double) async throws {
+    var tabs = list()
+    tabs.pages.removeAll { $0.tile }
+    let (server, address) = try await serving { _ in http("<p>Whales</p>") }
+    let (main, place) = try await browser(tabs)
+    let window = try #require(main.window), row = try #require(place.side.row("y"))
+    defer {
+        window.orderOut(nil)
+        server.cancel()
+    }
+    place.tabs.index("y").map { place.tabs.pages[$0].address = address }   // an empty tab can't be pinned
+    let from = row.convert(NSPoint(x: row.bounds.width * across, y: row.bounds.midY), to: nil)
+    #expect(window.contentView?.superview?.hitTest(from) === row)
+    let mouse = Mouse(row: row)   // the window itself drops the press while it isn't the key one
+    try mouse.press()
+    try mouse.move(to: NSPoint(x: from.x, y: from.y + 10))
+    let end = try place.onList(.firstTile)
+    try mouse.move(to: end)
+    #expect(place.side.lift?.spot == .tile(0))
+    let name = place.side.lift?.parts.first?.subviews.lazy.compactMap { $0 as? LitLabel }.first
+    #expect(name?.isHidden == true)   // it looks like the tile it will be
+    try mouse.letGo(at: end)
+    #expect(place.side.lift == nil && place.tabs["y"]?.tile == true)
 }
 
 /// On a half of two, a dropped tab takes the place of the one there. A page opened beside another one never does.
@@ -429,4 +464,34 @@ func controlTabIsTheMenusOnAFocusedPage(mods: NSEvent.ModifierFlags) async throw
             with: .keyDown, location: .zero, modifierFlags: mods, timestamp: 0, windowNumber: 0, context: nil,
             characters: "\t", charactersIgnoringModifiers: "\t", isARepeat: false, keyCode: 48))
     #expect(page.view.performKeyEquivalent(with: key) && menu.asked == [mods])
+}
+
+// MARK: menus and folders
+
+/// A folder is quiet until the user gives it a colour, and one kept with a colour nobody chose is too.
+@MainActor @Test func aFolderHasNoColourOfItsOwn() throws {
+    let kept = #"{"id":"g","name":"Work","color":3,"folded":true}"#
+    var folder = try JSONDecoder().decode(PlaceTabs.Group.self, from: Data(kept.utf8))
+    #expect(PlaceSidebar.tint(folder) == .secondaryLabelColor && folder.folded)
+    folder.tint = 3
+    #expect(PlaceSidebar.tint(folder) == .systemOrange)
+}
+
+/// The menu on a page's bar is short, and everything in it can be chosen. On an empty tab nothing can.
+@MainActor @Test func thePagesMenuIsShort() async throws {
+    let (server, address) = try await serving { _ in http("<p>Whales</p>") }
+    defer { server.cancel() }
+    var tabs = list()
+    let (main, place) = try await browser(tabs)
+    defer { main.window?.orderOut(nil) }
+    let empty = try #require(place.frontPage).moreMenu(from: place.view)
+    #expect(!empty.items.isEmpty && empty.items.allSatisfy { !$0.isEnabled || $0.isSeparatorItem })
+    tabs = place.tabs
+    tabs.open(address)
+    place.tabs = tabs
+    #expect(try await waitFor(40) { place.frontPage?.page.url?.absoluteString.hasPrefix(address) == true })
+    let page = try #require(place.frontPage), menu = page.moreMenu(from: place.view)
+    let rows = menu.items.filter { !$0.isSeparatorItem }
+    #expect(rows.count == 5 && rows.allSatisfy(\.isEnabled))
+    #expect(page.inspector != nil)   // WebKit's own, which isn't public: the menu leaves it out when it's gone
 }

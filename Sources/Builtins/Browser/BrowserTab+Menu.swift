@@ -5,8 +5,8 @@ import KelpKit
 import WebKit
 import WorkbenchKit
 
-/// The ⋯ menu on a browser tab's bar. It opens the page in the Mac's own browser, takes a screenshot or a
-/// recording, and clears the site's cookies.
+/// The ⋯ menu on a browser tab's bar: printing and saving the page, what its site may do, a developer's things, and the
+/// Mac's other browser.
 @MainActor
 extension BrowserTab {
     @objc func openExternal() { if let url = web.url { PreviewLinks.openInBrowser(url) } }
@@ -23,63 +23,100 @@ extension BrowserTab {
         return ((FileManager.default.displayName(atPath: app.path) as NSString).deletingPathExtension, icon)
     }
 
-    @objc func showMore(_ sender: NSButton) {
+    @objc func showMore(_ sender: NSButton) { sender.popUpMenuBelow(moreMenu(from: sender)) }
+
+    /// First what this page alone has now, then what any page can do, each kind in a list of its own.
+    func moreMenu(from sender: NSView) -> NSMenu {
         let menu = NSMenu()
-        menu.add(Self.openIn(Self.defaultBrowser())) { [weak self] in self?.openExternal() }
-        menu.addItem(.separator())
-        if translation.offers, let language = translation.language.map(PageTranslation.base) {
-            menu.add(translation.name) { [weak self] in self?.translation.toggle() }
-            let always = app.settings[SettingKeys.translateAlways]
-            menu.add(String(localized: "Always Translate \(PageTranslation.name(language))")) { [weak self] in
-                guard let self else { return }
-                let rest = always.filter { $0 != language }
-                app.settings.set(SettingKeys.translateAlways, rest.count < always.count ? rest : rest + [language])
-                if rest.count == always.count, !translation.on { translation.toggle() }
-            }.state = always.contains(language) ? .on : .off
-            menu.addItem(.separator())
-        }
-        if #available(macOS 15.4, *), home != nil, !isPrivate, !WebExtensions.of(app).running.isEmpty {
-            menu.add(String(localized: "Extensions"), submenu: WebExtensions.of(app).menu(from: sender))
-        }
-        menu.add(String(localized: "Reload Ignoring Cache")) { [weak self] in self?.reloadPage(fromOrigin: true) }
+        addNow(to: menu, from: sender)
+        if !menu.items.isEmpty { menu.addItem(.separator()) }
+        let first = menu.items.count
         menu.add(String(localized: "Print Page…")) { [weak self] in self?.printPage() }
-        menu.add(String(localized: "Save as PDF…")) { [weak self] in Task { await self?.savePDF() } }
-        menu.add(String(localized: "Copy Screenshot")) { [weak self] in self?.copyScreenshot() }
-        if recording == nil {
-            menu.add(String(localized: "Record Video")) { [weak self] in self?.recordFromMenu(gif: false) }
-            menu.add(String(localized: "Record GIF")) { [weak self] in self?.recordFromMenu(gif: true) }
-        } else {
-            menu.add(String(localized: "Stop Recording")) { [weak self] in self?.saveRecording() }
-        }
+        menu.add(String(localized: "Save Page"), submenu: saveMenu())
+        menu.add(String(localized: "This Site"), submenu: siteMenu())
+        menu.add(String(localized: "Developer"), submenu: developerMenu())
         menu.addItem(.separator())
-        if let site, !isPrivate {
-            menu.add(String(localized: "Always Mute This Site")) { [weak self] in self?.toggleSiteMute(site) }
-                .state = SiteList.muted.has(site, app) ? .on : .off
+        menu.add(Self.openIn(Self.defaultBrowser())) { [weak self] in self?.openExternal() }
+        // An empty tab has no page to do these with.
+        menu.autoenablesItems = false
+        if page.url.map({ $0.absoluteString.hasPrefix(PlaceTabs.blank) }) ?? true {
+            for item in menu.items[first...] { item.isEnabled = false }
+        }
+        return menu
+    }
+
+    private func addNow(to menu: NSMenu, from sender: NSView) {
+        if recording != nil {
+            menu.add(String(localized: "Stop Recording")) { [weak self] in self?.saveRecording() }
         }
         if heard.playing {
             menu.add(String(localized: "Picture in Picture")) { [weak self] in self?.floatVideo() }
         }
-        addCapture(to: menu)
-        addNews(to: menu)
         if let target = passwordFillTarget {
             menu.add(String(localized: "Fill Saved Password")) { [weak self, weak sender] in
                 guard let self, let sender else { return }
                 Task { await self.chooseSavedPassword(at: target, below: sender) }
             }
         }
-        menu.add(String(localized: "Clear Cookies and Data for This Site…")) { [weak self] in self?.clearSiteData() }
-        // An empty tab has no page to do these with.
-        menu.autoenablesItems = false
-        if page.url.map({ $0.absoluteString.hasPrefix(PlaceTabs.blank) }) ?? true {
-            for item in menu.items where item.submenu == nil { item.isEnabled = false }
+        // Translating is a button of the bar; what is for every page in the language comes once one is translated.
+        let always = app.settings[SettingKeys.translateAlways]
+        if translation.offers, let language = translation.language.map(PageTranslation.base),
+            translation.on || always.contains(language)
+        {
+            menu.add(String(localized: "Always Translate \(PageTranslation.name(language))")) { [weak self] in
+                let rest = always.filter { $0 != language }
+                self?.app.settings.set(
+                    SettingKeys.translateAlways, rest.count < always.count ? rest : rest + [language])
+            }.state = always.contains(language) ? .on : .off
         }
-        menu.addItem(.separator())
-        let tip = menu.addItem(
-            withTitle: String(localized: "Inspect: right-click the page › Inspect Element"), action: nil,
-            keyEquivalent: "")
-        tip.isEnabled = false
-        sender.popUpMenuBelow(menu)
+        if #available(macOS 15.4, *), home != nil, !isPrivate, !WebExtensions.of(app).running.isEmpty {
+            menu.add(String(localized: "Extensions"), submenu: WebExtensions.of(app).menu(from: sender))
+        }
     }
+
+    private func saveMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.add(String(localized: "Save as PDF…")) { [weak self] in Task { await self?.savePDF() } }
+        menu.add(String(localized: "Copy Screenshot")) { [weak self] in self?.copyScreenshot() }
+        if recording == nil {
+            menu.addItem(.separator())
+            menu.add(String(localized: "Record Video")) { [weak self] in self?.recordFromMenu(gif: false) }
+            menu.add(String(localized: "Record GIF")) { [weak self] in self?.recordFromMenu(gif: true) }
+        }
+        return menu
+    }
+
+    private func siteMenu() -> NSMenu {
+        let menu = NSMenu()
+        if let site, !isPrivate {
+            menu.add(String(localized: "Always Mute This Site")) { [weak self] in self?.toggleSiteMute(site) }
+                .state = SiteList.muted.has(site, app) ? .on : .off
+        }
+        addCapture(to: menu)
+        addNews(to: menu)
+        if !menu.items.isEmpty { menu.addItem(.separator()) }
+        menu.add(String(localized: "Clear Cookies and Data for This Site…")) { [weak self] in self?.clearSiteData() }
+        return menu
+    }
+
+    private func developerMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.add(String(localized: "Reload Ignoring Cache")) { [weak self] in self?.reloadPage(fromOrigin: true) }
+        if inspector != nil {
+            menu.add(String(localized: "Show Web Inspector")) { [weak self] in self?.inspector?.perform(Self.showing) }
+        }
+        return menu
+    }
+    /// WebKit's own window for looking into a page, which "Inspect Element" opens. Limit: it isn't public. Without it
+    /// that is the only way in.
+    var inspector: NSObject? {
+        let name = Selector(("_inspector"))
+        guard web.responds(to: name), let found = web.perform(name)?.takeUnretainedValue() as? NSObject else {
+            return nil
+        }
+        return found.responds(to: Self.showing) ? found : nil
+    }
+    private static let showing = Selector(("show"))
 
     /// Saves the whole page, as long as it is, as one page of a PDF. Print… makes sheets of paper.
     func savePDF() async {

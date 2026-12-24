@@ -45,7 +45,9 @@ struct PlaceTabs: Codable, Equatable {
     struct Live: Codable, Equatable { var project: String? }
     struct Group: Codable, Equatable, Identifiable {
         let id: String
-        var name: String, color = 0, folded = false
+        var name: String, folded = false
+        /// The colour the user gave it.
+        var tint: Int?
         var live: Live?
     }
     var pages: [Page] = [], groups: [Group] = []
@@ -63,7 +65,7 @@ struct PlaceTabs: Codable, Equatable {
         var left: String, right: String, share = 0.5
     }
     var splits: [Split]?
-    static let blank = "about:blank", colors = 7, mostClosed = 50
+    static let blank = "about:blank", mostClosed = 50
 
     subscript(id: String?) -> Page? { pages.first { $0.id == id } }
     func index(_ id: String?) -> Int? { pages.firstIndex { $0.id == id } }
@@ -159,7 +161,7 @@ struct PlaceTabs: Codable, Equatable {
     /// Adds a live folder, over the others.
     @discardableResult
     mutating func makeLive(_ name: String, from live: Live) -> String {
-        let made = Group(id: UUID().uuidString, name: name, color: groups.count % Self.colors, live: live)
+        let made = Group(id: UUID().uuidString, name: name, live: live)
         groups.append(made)
         place([made.id], at: 0)
         return made.id

@@ -85,10 +85,8 @@ extension PlaceTabs {
 
     /// Makes a folder, where the tab that goes in it is pinned, or under the others.
     mutating func makeGroup(_ name: String, with id: String? = nil) {
-        let used = Set(groups.map(\.color)), at = id.flatMap { id in shelf.firstIndex(of: unit(id)[0]) }
-        let made = Group(
-            id: UUID().uuidString, name: name,
-            color: (0..<Self.colors).first { !used.contains($0) } ?? groups.count % Self.colors)
+        let at = id.flatMap { id in shelf.firstIndex(of: unit(id)[0]) }
+        let made = Group(id: UUID().uuidString, name: name)
         groups.append(made)
         place([made.id], at: at ?? Spot.last)
         if let id { put(id, in: made.id) }

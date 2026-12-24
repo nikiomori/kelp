@@ -62,21 +62,29 @@ struct PlaceSpaces: Codable, Equatable {
         current = made.id
     }
 
-    /// Adds a space with folders of pages, all but the first closed up, and a new tab in front.
+    /// Adds a space with folders of pages, all but the first closed up, and a new tab in front. Brought once more, the
+    /// space there is gets only the pages it hasn't.
     mutating func add(_ name: String, _ folders: [BrowserImport.Folder]) {
-        add(name)
-        var made = PlaceTabs()
-        for (index, folder) in folders.enumerated() {
-            let group = PlaceTabs.Group(
-                id: UUID().uuidString, name: folder.name, color: index % PlaceTabs.colors, folded: index > 0)
-            made.groups.append(group)
-            made.pages += folder.links.map {
+        let there = spaces.first { $0.name == name && $0.isPrivate != true }
+        if let there { current = there.id } else { add(name) }
+        var made = there?.tabs ?? PlaceTabs()
+        let had = Set(made.pages.flatMap { [$0.address, $0.pinnedAt ?? ""] })
+        for folder in folders {
+            let links = folder.links.filter { !had.contains($0.address) }
+            guard !links.isEmpty else { continue }
+            var group = made.groups.first { $0.name == folder.name && $0.live == nil }
+            if group == nil {
+                let new = PlaceTabs.Group(id: UUID().uuidString, name: folder.name, folded: !made.groups.isEmpty)
+                made.groups.append(new)
+                group = new
+            }
+            made.pages += links.map {
                 .init(
-                    id: UUID().uuidString, address: $0.address, title: String($0.title.prefix(200)), group: group.id,
+                    id: UUID().uuidString, address: $0.address, title: String($0.title.prefix(200)), group: group?.id,
                     pinnedAt: $0.address)
             }
         }
-        made.open(PlaceTabs.blank)
+        if there == nil { made.open(PlaceTabs.blank) } else { made.tidy() }
         tabs = made
     }
 

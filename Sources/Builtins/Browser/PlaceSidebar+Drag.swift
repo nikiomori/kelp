@@ -64,8 +64,9 @@ extension PlaceSidebar {
     /// Shows on the copy what the rows show.
     func showLifted() {
         guard let lift else { return }
-        for (id, tab) in zip(place.tabs.unit(lift.id), lift.parts.compactMap { $0 as? PlaceTab }) {
-            if let page = place.tabs[id] { show(page, on: tab) }
+        let listed = listed   // over the tiles it is a tile already
+        for (id, tab) in zip(listed.unit(lift.id), lift.parts.compactMap { $0 as? PlaceTab }) {
+            if let page = listed[id] { show(page, on: tab) }
         }
         if let folder = place.tabs.group(lift.id) { (lift.parts.first as? GroupName).map { show(folder, on: $0) } }
     }

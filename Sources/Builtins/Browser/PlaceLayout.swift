@@ -10,6 +10,8 @@ struct PlaceLayout {
         case pair(String)
         /// The line under what stays, a private space's heading, and where a first tile can be dropped.
         case line, heading, firstTile
+        /// Where what is dragged would stand.
+        case landing
     }
     private(set) var frames: [Part: NSRect] = [:]
     private(set) var height: CGFloat = 0
@@ -44,6 +46,7 @@ struct PlaceLayout {
         if isPrivate { frames[.heading] = row(width) }
         frames[.newTab] = row(width)
         for page in tabs.leads(where: \.loose) { put(page.id, in: row(width)) }
+        if let lifted { frames[.landing] = place(of: lifted) }
     }
 
     private mutating func row(_ width: CGFloat, step: CGFloat = 0) -> NSRect {

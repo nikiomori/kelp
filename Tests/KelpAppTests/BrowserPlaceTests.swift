@@ -530,7 +530,7 @@ func anAddressIsShownToRead(address: String, shown: String) {
         ("Whale - Wikipedia", "en.wikipedia.org", "Whale"),
         ("(3) Fog horns — live - YouTube", "youtube.com", "(3) Fog horns — live"),
         ("Pull requests · GitHub", "github.com", "Pull requests"), ("YouTube", "youtube.com", nil),
-        ("", "a.example", nil),
+        ("", "a.example", nil), ("Home / X", "x.com", "Home"), ("Tides / Fog", "x.com", "Tides / Fog"),
         ("Tide - Harbour notes", "github.com", "Tide - Harbour notes"),   // the end isn't the site's name
         ("GitHub", "example.com", "GitHub"), ("a - b", nil, "a - b")
     ] as [(String, String?, String?)])

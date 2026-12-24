@@ -31,6 +31,16 @@ private let found: [BrowserImport.Folder] = [
     Folder(name: "Docs", links: [Link(address: "https://docs.example/guide", title: "Guide")])
 ]
 
+/// Two folders of one name say which folder each was in. One at the top has nothing to say.
+@Test func foldersOfOneNameSayWhereTheyWere() throws {
+    func folder(_ name: String, _ inside: String) -> String { #"{"name":"\#(name)","children":[\#(inside)]}"# }
+    let page = #"{"name":"P","url":"https://p.example"}"#
+    let bar = folder("Bar", folder("Work", folder("Docs", page)) + "," + folder("Home", folder("Docs", page)))
+    let other = folder("Docs", page)
+    let read = try BrowserImport.chromium(Data(#"{"roots":{"bookmark_bar":\#(bar),"other":\#(other)}}"#.utf8))
+    #expect(read.map(\.name) == ["Docs (Work)", "Docs (Home)", "Docs"])
+}
+
 /// Each folder that holds pages comes as one, wherever it was; what isn't a web page, and the bin, stay.
 @Test func anotherBrowsersFoldersAreRead() throws {
     #expect(try BrowserImport.chromium(Data(bookmarks.utf8)) == found)
@@ -89,6 +99,22 @@ private func anExportedFileIsRead(html: String, folders: [BrowserImport.Folder])
     try put("Vivaldi/Local State")   // it was here once
     #expect(
         BrowserImport.sources(in: support).map(\.name) == ["Chrome (Default)", "Chrome (Work)", "Dia"])
+}
+
+/// Brought in once more, the space there is gets what is new, in the folder it belongs in, and nothing twice.
+@Test func bookmarksBroughtTwiceAreKeptOnce() throws {
+    var all = PlaceSpaces()
+    all.add("Dia", found)
+    let first = all.tabs, home = try #require(all.spaces.first?.id)
+    all.current = home
+    var later = found
+    let second = BrowserImport.Link(address: "https://board.example/2", title: "Second board")
+    later[1] = .init(name: "Work", links: found[1].links + [second])
+    later.append(.init(name: "Trips", links: [.init(address: "https://trip.example/", title: "Trip")]))
+    all.add("Dia", later)
+    #expect(all.spaces.count == 2 && all.current != home && all.tabs.front == first.front)
+    #expect(all.tabs.groups.map(\.name) == ["Bookmarks bar", "Work", "Docs", "Trips"])
+    #expect(all.tabs.pages.map(\.title) == ["Tides", "Board", "Second board", "Guide", "Trip", ""])
 }
 
 /// They come folded in a space of their own, over a new tab; one opened and closed is still there, and the space taken

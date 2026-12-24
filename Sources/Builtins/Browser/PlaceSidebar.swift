@@ -18,6 +18,8 @@ final class PlaceSidebar: NSView {
     /// The line over the loose tabs, a private space's name for them, and where a first tile can be dropped.
     let line = FillStack(), heading = SectionHeading(String(localized: "Private Tabs")),
         firstTile = PlaceEmptyTile()
+    /// Marks where what is dragged would stand.
+    lazy var landing = pairPlate()
     /// The tab in front that the list was last scrolled to.
     var revealed: String?
     /// What is dragged.
@@ -48,6 +50,7 @@ final class PlaceSidebar: NSView {
         agents.toolTip = app.extensions.hint(String(localized: "Back to the agents"), "browser.switch")
         newTab.onClick = { [weak self] in self?.place.newTab() }
         newTab.showNew()
+        newTab.items = { [weak self] in self?.newTabMenu() }
         grip.onDrag = { [weak self] x in self?.place.all.sideWidth = Double(x) }
         rim.onEnter = { [weak self] in self?.peek(true) }
         rim.onLeave = { [weak self] in self?.peek(false) }
@@ -62,7 +65,8 @@ final class PlaceSidebar: NSView {
         for button in [toggle, needs, agents] as [NSView] { addSubview(button) }
         line.fill = .separatorColor
         heading.leadingInset = Metrics.gapWide
-        for part in [line, heading, firstTile, newTab] as [NSView] { list.addSubview(part) }
+        landing.fill = .fillRest
+        for part in [landing, line, heading, firstTile, newTab] as [NSView] { list.addSubview(part) }
         scroll.swiped = { [weak self] in self?.place.all.step($0) }
         track(owner: self) { [weak place] in
             place?.all.spaces.map { [$0.id, $0.name, $0.icon, $0.id == place?.all.current ? "1" : ""] } ?? []

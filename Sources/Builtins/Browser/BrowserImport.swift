@@ -107,12 +107,20 @@ struct BrowserImport: Sendable, Equatable {
 
     private struct Shelf {
         var name = "", links: [Link] = [], shelves: [Shelf] = []
-        /// Each folder that holds pages of its own, before those inside it.
-        var folders: [Folder] {
+        /// Each folder that holds pages of its own, before those inside it, and the name of the one it is in.
+        private func all(in parent: String) -> [(folder: Folder, parent: String)] {
             let own = links.filter { $0.address.hasPrefix("http://") || $0.address.hasPrefix("https://") }
             let usual = String(localized: "Bookmarks")
-            return (own.isEmpty ? [] : [Folder(name: name.isEmpty ? usual : name, links: own)])
-                + shelves.flatMap(\.folders)
+            return (own.isEmpty ? [] : [(Folder(name: name.isEmpty ? usual : name, links: own), parent)])
+                + shelves.flatMap { $0.all(in: name) }
+        }
+        /// The folders of these, one list. Those with one name say where they were too.
+        static func folders(_ shelves: [Shelf]) -> [Folder] {
+            let all = shelves.flatMap { $0.all(in: "") }, names = Dictionary(grouping: all, by: \.folder.name)
+            return all.map { folder, parent in
+                guard !parent.isEmpty, names[folder.name, default: []].count > 1 else { return folder }
+                return Folder(name: "\(folder.name) (\(parent))", links: folder.links)
+            }
         }
     }
 
@@ -130,7 +138,7 @@ struct BrowserImport: Sendable, Equatable {
             return made
         }
         let roots = try JSONDecoder().decode(JSONValue.self, from: data)["roots"]
-        return ["bookmark_bar", "other", "synced"].compactMap { roots?[$0] }.flatMap { shelf($0).folders }
+        return Shelf.folders(["bookmark_bar", "other", "synced"].compactMap { roots?[$0] }.map(shelf))
     }
 
     /// The bookmarks file every browser exports: nested lists (`<DL>`), each after its folder's name (`<H3>`).
@@ -157,7 +165,7 @@ struct BrowserImport: Sendable, Equatable {
             let closed = open.removeLast()
             open[open.count - 1].shelves.append(closed)
         }
-        return open[0].folders
+        return Shelf.folders([open[0]])
     }
 
     // MARK: bringing it

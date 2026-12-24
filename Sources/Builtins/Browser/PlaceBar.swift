@@ -28,6 +28,15 @@ final class PlaceBar {
     let seal = NSImageView(image: .symbol(PlaceSpaces.privateIcon))
     private let lead = NSView()
     private weak var row: Bar?
+    /// Two bars side by side have half the room each: Add is its plus alone.
+    var isHalf = false {
+        didSet {
+            guard isHalf != oldValue else { return }
+            add.title = isHalf ? "" : String(localized: "Add")
+            add.imagePosition = isHalf ? .imageOnly : .imageLeading
+            add.setAccessibilityLabel(String(localized: "Add"))
+        }
+    }
     /// Set on the one of two pages side by side that isn't in front, as a pane without focus has its tabs.
     var isDimmed = false { didSet { row?.alphaValue = isDimmed ? Metrics.tabDim : 1 } }
     private lazy var width = lead.widthAnchor.constraint(equalToConstant: 0)

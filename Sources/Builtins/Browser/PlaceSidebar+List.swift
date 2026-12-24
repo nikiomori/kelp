@@ -109,7 +109,7 @@ extension PlaceSidebar {
         guard scroll.contentSize.width > Metrics.gapWide + Metrics.gapTight else { return }
         let layout = places, held = Set(lift.map { [$0.id] + place.tabs.unit($0.id) } ?? [])
         var views: [(view: NSView, part: PlaceLayout.Part)] = [
-            (line, .line), (heading, .heading), (newTab, .newTab), (firstTile, .firstTile)
+            (line, .line), (heading, .heading), (newTab, .newTab), (firstTile, .firstTile), (landing, .landing)
         ]
         views += pairs.map { ($1, .pair($0)) }
         views += names.map { ($1, .folder($0)) }
