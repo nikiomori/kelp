@@ -8,6 +8,7 @@ public enum CopilotChat {
     static func messages(_ data: Data) -> Data {
         var out: [[String: Any]] = [], assets: [String: [String: Any]] = [:], model: String?, effort: String?
         var mode: ChatSetup.Mode?
+        var used: Int?, window: Int?
         for line in JSONL.lines(data) {
             // Most lines are its hooks', and long: they are told by their bytes.
             guard line.range(of: hook) == nil, let entry = JSONL.object(line), entry["agentId"] == nil,
@@ -26,6 +27,13 @@ public enum CopilotChat {
                 out.append(ChatLines.message(["role": "assistant", "content": said(event)], at: at))
             case "assistant.turn_start":
                 mode = (event["agentMode"] as? String).flatMap { modes[$0] } ?? mode
+            case "session.usage_record":
+                let usage = event["usage"] as? [String: Any]
+                // Its other calls (a title, a summary) are not the conversation.
+                guard usage?["interactionType"] as? String == "conversation-agent",
+                    let sent = usage?["inputTokens"] as? Int, let most = usage?["maxPromptTokens"] as? Int
+                else { continue }
+                (used, window) = (sent + (usage?["outputTokens"] as? Int ?? 0), most)
             case "session.model_change": effort = event["reasoningEffort"] as? String ?? effort
             case "session.binary_asset":
                 if let id = event["assetId"] as? String { assets[id] = event }
@@ -36,7 +44,8 @@ public enum CopilotChat {
             default: break
             }
         }
-        return ChatLines.data(out + ChatLines.setup(model: model, effort: effort, mode: mode))
+        return ChatLines.data(
+            out + ChatLines.setup(model: model, effort: effort, mode: mode, used: used, window: window))
     }
 
     private static let modes: [String: ChatSetup.Mode] = ["interactive": .manual, "plan": .plan, "autopilot": .auto]
