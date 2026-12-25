@@ -22,6 +22,8 @@ extension OneAtATime {
 
             init(_ line: String = "<p id=line>62% done</p>", at address: String? = nil) async throws {
                 ask = try AskRig()
+                ask.tab.agentDone()   // the rig holds its page awake, as an agent at work does: here it is to rest
+                ask.tab.rest()
                 id = try #require(ask.place.tabs.front)
                 let page = "<body><h1>Build</h1><div><b>a</b>\(line)</div></body>"
                 let tab = ask.tab, url = try #require(URL(string: address ?? "https://builds.example/214"))
@@ -69,6 +71,25 @@ extension OneAtATime {
             #expect(rig.tab.web.configuration.preferences.inactiveSchedulingPolicy == .suspend)
             rig.place.come(rig.id)
             #expect(try await waitFor { rig.tab.onScreen && rig.state == .off && rig.row?.bell.isHidden == true })
+        }
+
+        /// WebKit suspends a hidden page's process after some three seconds, whatever its policy: not one that is waited
+        /// for, nor once it was loaded again.
+        @Test(.timeLimit(minutes: 1), arguments: [false, true])
+        func aPageHiddenForLongCallsToo(reloaded: Bool) async throws {
+            let rig = try await Rig()
+            defer { rig.end() }
+            try await rig.watch()
+            if reloaded {
+                rig.tab.web.loadHTMLString(
+                    "<body><h1>Build</h1><div><b>a</b><p id=line>62% done</p></div></body>",
+                    baseURL: URL(string: "https://builds.example/214"))
+                #expect(try await waitFor(20) { !rig.tab.web.isLoading })
+            }
+            let left = ContinuousClock.now
+            #expect(try await waitFor(10) { .now - left > .seconds(5) })
+            try await rig.run("document.querySelector('#line').textContent = 'Passed'")
+            #expect(try await waitFor(10) { rig.state == .called })
         }
 
         /// Loaded again, the page is looked at in the same place. One that goes on to another page by itself has changed;

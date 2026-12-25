@@ -128,6 +128,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     /// What the user selects on the page, to write to a chat about (PageWords.swift).
     @ObservationIgnored let words = PageWords()
     @ObservationIgnored let pageWatch = PageWatch()
+    @ObservationIgnored var awake: Task<Void, Never>?   // `stayAwake`
     /// Over the page while Kelp signs the agent in and shuts it out (AgentLogins.swift). Nothing loads here meanwhile.
     @ObservationIgnored var signInCover: NSView?
     /// The downloads under way (BrowserDownloads.swift), with each download's destination, source and page.

@@ -132,10 +132,24 @@ extension BrowserTab {
         web.configuration.userContentController.addUserScript(
             WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
     }
-    /// Hidden, a page stands still. One that is to tell of something, as new mail, goes on.
+    /// Whether the page is to tell of something, as new mail, also while it is hidden.
+    private var tells: Bool { tellsNews || pageWatch.state == .watching }
+    /// Hidden, a page stands still. One that is to tell of something goes on: the policy alone lets WebKit suspend its
+    /// process some seconds later all the same, but not while a script of ours there hasn't ended.
     func stayAwake() {
-        let tells = tellsNews || pageWatch.state == .watching
         web.configuration.preferences.inactiveSchedulingPolicy = tells ? .none : .suspend
+        guard tells, awake == nil else { return }
+        awake = Task { [weak self] in
+            do {
+                while self?.tells == true {
+                    _ = try await self?.web.callAsyncJavaScript(
+                        "await new Promise(done => setTimeout(done, 10_000))", contentWorld: Self.world)
+                }
+                self?.awake = nil
+            } catch {   // another document is coming, and starts a wait of its own once it is there
+                Logger.kelp("browser").debug("a page's wait ended: \(error)")
+            }
+        }
     }
 
     /// Whether the page's site may tell the user something: then it doesn't sleep.

@@ -79,6 +79,8 @@ extension BrowserTab {
         showPage()
         logins.arrived()
         pageWatch.loaded()
+        awake = nil   // it was the last document's
+        stayAwake()
         key.read()
         if !agent, !isPrivate, home?.remembers(self) != false, let url = webView.url?.withoutWords {
             BrowserHistory.visited(url, title: webView.title)
