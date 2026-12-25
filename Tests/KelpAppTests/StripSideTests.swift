@@ -213,6 +213,27 @@ extension StripPlaceTests {
         #expect(side.strip.card?.reply.stringValue == "")
     }
 
+    /// The agent moves on while a reply to it is being typed: the card and the keyboard stay where they are, so the
+    /// rest of the words don't go to another agent, or ⏎ to an Allow. What came up waits until the reply is sent.
+    @Test(arguments: [AgentStatus.working, .waiting])
+    func aReplyBeingTypedKeepsItsCard(_ status: AgentStatus) async throws {
+        let side = Side()
+        defer { side.end() }
+        try await side.shows([side.chat("site", .error, "Build failed"), side.chat("docs", .waiting, "Which page?")])
+        side.strip.openCard(try #require(side.strip.state.items.first { $0.session == "site" }))
+        side.strip.clickSide()
+        let card = try #require(side.strip.card)
+        card.reply.currentEditor()?.insertText("Try again")
+        #expect(
+            card.reply.stringValue == "Try again" && side.strip.panel?.firstResponder === card.reply.currentEditor())
+        side.app.sessions[0] = side.chat("site", status, "Allow npm test?", at: 2)
+        try await waitFor { side.strip.state.items.first { $0.session == "site" }?.cell != .failed }
+        side.strip.refresh()
+        #expect(side.strip.card === card && card.reply.currentEditor() != nil)
+        side.strip.card?.onEnd(.answered)
+        #expect(side.face == .card("docs"))   // the question that waited longest
+    }
+
     /// A click on the card takes the keyboard, and the strip gives it back as it folds, without leaving the edge.
     @Test func foldingGivesTheKeyboardBack() async throws {
         let side = Side()
