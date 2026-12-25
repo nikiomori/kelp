@@ -13,7 +13,9 @@ public enum AgentHome {
         "qwen": ("QWEN_HOME", ".qwen", ""), "copilot": ("COPILOT_HOME", ".copilot", ""),
         "droid": ("FACTORY_HOME_OVERRIDE", "", ".factory"),
         // GEMINI_CLI_HOME stands in for the home dir, which holds .gemini.
-        "gemini": ("GEMINI_CLI_HOME", "", ".gemini"), "antigravity": (nil, "", ".gemini/antigravity-cli")
+        "gemini": ("GEMINI_CLI_HOME", "", ".gemini"), "antigravity": (nil, "", ".gemini/antigravity-cli"),
+        // CURSOR_CONFIG_DIR moves its settings and chats, but not the account, which is in the keychain.
+        "cursor": (nil, ".cursor", "")
     ]
 
     /// Returns the folder of `agent` under `env` (the session's environment or this process's). nil for an agent whose

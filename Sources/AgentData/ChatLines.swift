@@ -2,13 +2,14 @@ import Core
 import Foundation
 
 /// The lines of a conversation as Kelp's readers know them. Grok's updates, Copilot's events, Droid's and Qwen Code's
-/// lines, and Antigravity's, OpenCode's, Kilo's and Crush's rows are rewritten as pi's messages, so whatever reads a pi
-/// chat (the chat view, a step's output, the phone) reads theirs too.
+/// lines, and Antigravity's, OpenCode's, Kilo's, Crush's and Cursor's rows are rewritten as pi's messages, so whatever
+/// reads a pi chat (the chat view, a step's output, the phone) reads theirs too.
 public enum ChatLines {
     /// Returns the end of the conversation in `url`, and whether that is all of it. A file is read by its last `count`
     /// bytes. nil when there is no such file. `slim` leaves out the pictures' bytes.
     public static func read(_ url: URL, count: Int, slim: Bool = false) -> (data: Data, whole: Bool)? {
         if url.lastPathComponent == CrushChat.file { return CrushChat.read(url, count: count, slim: slim) }
+        if url.lastPathComponent == CursorChat.file { return CursorChat.read(url, count: count, slim: slim) }
         if url.fragment != nil { return OpenCodeChat.read(url, count: count, slim: slim) }
         if url.pathExtension == "db" { return AntigravityChat.read(url, count: count) }
         guard var tail = Data(tail: count, of: url) else { return nil }
@@ -46,14 +47,17 @@ public enum ChatLines {
         "Execute": "bash", "Create": "write", "ApplyPatch": "edit", "LS": "ls", "FetchUrl": "web_extract",
         "Task": "task", "TodoWrite": "todo", "run_shell_command": "bash", "list_directory": "ls", "agent": "task",
         // Crush
-        "multiedit": "edit", "fetch": "web_extract", "agentic_fetch": "web_extract", "todos": "todo"
+        "multiedit": "edit", "fetch": "web_extract", "agentic_fetch": "web_extract", "todos": "todo",
+        // Cursor
+        "Shell": "bash", "StrReplace": "edit", "WebFetch": "web_extract"
     ]
     /// The names of pi's arguments for theirs.
     private static let arguments = [
         "target_file": "path", "file_path": "path", "target_directory": "path", "description": "title",
         "Path": "path", "AbsolutePath": "path", "TargetFile": "path", "DirectoryPath": "path",
         "CommandLine": "command", "Cwd": "cwd", "Query": "pattern", "Pattern": "pattern", "Url": "url",
-        "toolSummary": "title", "Role": "title", "filePath": "path", "patchText": "input"
+        "toolSummary": "title", "Role": "title", "filePath": "path", "patchText": "input",
+        "glob_pattern": "pattern", "search_term": "query", "working_directory": "cwd"
     ]
 
     static func call(_ id: String, _ name: String, _ sent: [String: Any]) -> [String: Any] {

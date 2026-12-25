@@ -6,7 +6,7 @@ import Foundation
 extension Conversations {
     /// The file the chat view and the phone read `session`'s conversation from: `conversationFile`, and the ones only
     /// `ChatLines` can read (Grok's updates, Copilot's events, Droid's and Qwen Code's lines, and the databases of
-    /// Antigravity, OpenCode, Kilo and Crush).
+    /// Antigravity, OpenCode, Kilo, Crush and Cursor).
     func chatFile(of session: Session, live: LiveSession?) -> URL? {
         switch session.agent {
         case "grok": Self.grokFile(of: session, root: UsageFormat.grok.defaultRoot)
@@ -23,6 +23,7 @@ extension Conversations {
             live?.transcriptPath.map { URL(fileURLWithPath: $0) }
                 ?? Self.newestChat(of: session, root: Self.chatRoot(session.agent))
         case "crush": Self.crushChat(of: session)
+        case "cursor": Self.cursorFile(of: session, open: live.map { _ in Self.openCursorChats(pid: session.pid) })
         default: conversationFile(of: session, live: live)
         }
     }
@@ -42,7 +43,7 @@ extension Conversations {
             return id.flatMap { UUID(uuidString: String($0)) }?.uuidString.lowercased() ?? named
         case .antigravity:
             return chatFile(of: session, live: live)?.deletingPathExtension().lastPathComponent ?? named
-        case .copilot:
+        case .copilot, .cursor:
             return chatFile(of: session, live: live)?.deletingLastPathComponent().lastPathComponent ?? named
         case .grok: return chatFile(of: session, live: live) == nil ? nil : Self.grokID(session)
         case .pi, .omp: return conversationFile(of: session, live: live)?.path ?? named
@@ -116,6 +117,21 @@ extension Conversations {
 
     private static func heldChats(pid: Int32) -> [URL] {
         openFiles(pid: pid) { $0.contains("/session-state/") && $0.hasSuffix(".hold") }
+    }
+
+    /// Cursor holds its chat's database open, and its subagents' too. One that has ended (`open` is nil) left the one
+    /// it was opened again in, else the newest written in its folder since it started.
+    static func cursorFile(
+        of session: Session, open: [URL]?, root: URL? = AgentHome.dir("cursor")?.appendingPathComponent("chats")
+    ) -> URL? {
+        if let open { return open.first(where: CursorChat.isMain) }
+        return root.flatMap {
+            CursorChat.newest(cwd: session.cwd, since: session.createdAt, named: named(session), in: $0)
+        }
+    }
+
+    private static func openCursorChats(pid: Int32) -> [URL] {
+        openFiles(pid: pid) { $0.contains("/chats/") && $0.hasSuffix("/" + CursorChat.file) }
     }
 
     /// The chat OpenCode's window shows, which Kelp's plugin names at each turn. Before the first, one that goes on

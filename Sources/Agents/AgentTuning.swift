@@ -5,7 +5,7 @@ import Foundation
 /// Kelp opens the same conversation again with them (`SessionTune`). Claude Code changes on its own screens. Kilo isn't
 /// one: it goes on with the model its conversation had, whatever it's started with. Droid wasn't tried.
 public enum AgentTuning: String, CaseIterable, Sendable {
-    case codex, grok, antigravity, copilot, pi, omp, qwen
+    case codex, grok, antigravity, copilot, pi, omp, qwen, cursor
 
     public init?(agent: String?) {
         guard let agent, let known = Self(rawValue: agent) else { return nil }
@@ -30,7 +30,7 @@ public enum AgentTuning: String, CaseIterable, Sendable {
         case .codex: "resume"
         case .antigravity: "--conversation"
         case .pi: "--session"
-        case .grok, .copilot, .omp, .qwen: "--resume"
+        case .grok, .copilot, .omp, .qwen, .cursor: "--resume"
         }
     }
 
@@ -40,12 +40,12 @@ public enum AgentTuning: String, CaseIterable, Sendable {
         case .grok: ["low", "medium", "high"]
         case .copilot: ["low", "medium", "high", "xhigh", "max"]
         case .pi, .omp: ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
-        case .codex, .antigravity, .qwen: []
+        case .codex, .antigravity, .qwen, .cursor: []
         }
     }
 
     /// The modes it offers, each in the agent's own words, as its terminal says them, and with its options. One that
-    /// never asks isn't among them.
+    /// never asks isn't among them. Cursor has none here: an option opens a chat in Plan, but none takes it out again.
     var options: [(mode: ChatSetup.Mode, name: String, argv: [String])] {
         switch self {
         case .codex:
@@ -69,7 +69,7 @@ public enum AgentTuning: String, CaseIterable, Sendable {
                 (.manual, "Interactive", ["--mode", "interactive"]), (.plan, "Plan", ["--mode", "plan"]),
                 (.auto, "Autopilot", ["--mode", "autopilot"])
             ]
-        case .pi, .omp, .qwen: []
+        case .pi, .omp, .qwen, .cursor: []
         }
     }
     public var modes: [ChatSetup.Mode] { options.map(\.mode) }
@@ -85,7 +85,7 @@ public enum AgentTuning: String, CaseIterable, Sendable {
         case .grok, .copilot: ["--reasoning-effort", level]
         case .pi, .omp: ["--thinking", level]
         case .antigravity: ["--effort", level]
-        case .qwen: []
+        case .qwen, .cursor: []
         }
     }
 
@@ -105,12 +105,13 @@ public enum AgentTuning: String, CaseIterable, Sendable {
         case .grok: ["--permission-mode": true, "--always-approve": false]
         case .antigravity: ["--mode": true, "--dangerously-skip-permissions": false]
         case .copilot: ["--mode": true, "--autopilot": false, "--plan": false]
-        case .pi, .omp, .qwen: [:]
+        case .pi, .omp, .qwen, .cursor: [:]
         }
     }
     private var conversationFlags: [String: Bool] {
         ["--session-id": true, "--conversation": true, "--session": true, "--resume": true, "-r": true]
             .merging(self == .codex ? [:] : ["--continue": false, "-c": false, "--last": false]) { $1 }
+            .merging(self == .cursor ? ["resume": false] : [:]) { $1 }   // "the latest here", a word of its own
     }
 
     /// Returns `argv` opening `conversation` with `change`; the options it doesn't touch stay. What follows `--` was

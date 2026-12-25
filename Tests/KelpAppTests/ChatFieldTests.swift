@@ -46,10 +46,10 @@ func commandsThatStartWithTheWordComeFirst(query: String, found: [String]) {
         ("codex", ["/compact", "/init", "$tidy"]), ("copilot", ["/compact", "/init", "/tidy"]),
         ("grok", ["/compact", "/tidy"]), ("opencode", ["/compact", "/init"]), ("pi", ["/compact", "/skill:tidy"]),
         ("qwen", ["/compress", "/init"]), ("kilo", ["/compact"]),
-        ("droid", ["/compact"]), ("cursor", [])
+        ("droid", ["/compact"]), ("cursor", ["/summarize", "/tidy"])
     ] as [(String, [String])])
 @MainActor func eachAgentOffersItsOwnCommands(agent: String, offered: [String]) {
-    let readers = ["codex", "copilot", "grok", "opencode", "pi"]
+    let readers = ["codex", "copilot", "cursor", "grok", "opencode", "pi"]
     let addons = [
         Addon(kind: .skill, name: "tidy", source: .yours, about: "Tidies", agents: readers),
         Addon(kind: .skill, name: "resting", source: .yours, agents: readers, off: true),
