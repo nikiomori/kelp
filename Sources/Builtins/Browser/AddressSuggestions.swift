@@ -214,9 +214,11 @@ struct SuggestionsView: View {
 extension BrowserPlace {
     func startPage(isPrivate: Bool) -> NSView { PlaceStart.view(self, isPrivate: isPrivate) }
 
-    /// Goes to an address from the tab in front, which comes in sight: out of sight it may have no page to go from.
+    /// Goes to an address from the user's tab in front, which comes in sight: out of sight it may have no page to go
+    /// from.
     func go(_ address: String) {
         app.workbench.showWeb()
+        app.workbench.choseOwnTab()
         guard let tab = frontPage else { return closeSuggestions() }
         go(address, in: tab)
     }
@@ -227,7 +229,7 @@ extension BrowserPlace {
         if !again { list.ask(tab.address.stringValue.trimmingCharacters(in: .whitespaces)) }
         let typed = list.asked
         let rows = AddressSuggestions.rows(
-            typed, tabs: tabs.pages.filter { $0.id != tabs.front }, visited: BrowserHistory.urls,
+            typed, tabs: tabs.pages.filter { $0.id != shownTab }, visited: BrowserHistory.urls,
             titles: BrowserHistory.titles)
         guard !rows.isEmpty, tab.view.window != nil else { return closeSuggestions() }
         (suggestions, list.under) = (list, tab)
@@ -251,7 +253,7 @@ extension BrowserPlace {
             closeSuggestions()
             let left = tabs.front
             view.window?.makeFirstResponder(nil)   // the field shows its page's address again
-            tabs.front = page.id
+            bring(page.id)
             if let left, tabs[left]?.address == PlaceTabs.blank { tabs.close(left) }   // it was opened to get here
         case .visited(let address, _): go(address)
         case .search(let words): go(BrowserHistory.address(for: words))

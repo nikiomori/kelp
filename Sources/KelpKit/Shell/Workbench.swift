@@ -21,7 +21,12 @@ package final class Workbench {
     package internal(set) var inFocusMode = false
     /// What is in sight of the window's two halves, and whether the page's has the keys while both are.
     package internal(set) var sight = Sight.chats
-    package internal(set) var webHasKeys = false
+    package internal(set) var webHasKeys = false {
+        didSet { if webHasKeys, chatPage == nil { following.isOn = false } }   // the user is at a tab of their own
+    }
+    /// The chat's page that shows in the pages' half in place of the user's own tab (ChatPages.swift).
+    var chatPage: ChatPage?
+    @ObservationIgnored var following = PageFollowing()
     /// What brings the pages, once made (`makePlace`).
     @ObservationIgnored var place: WindowPlace?
     /// The empty groups whose time ran out and that are closing (`WorkspaceActions.closeIdle`). Their rows show the
@@ -98,7 +103,7 @@ package final class Workbench {
         self.app = app
         // What was looked at last follows the focus as it moves, and as another workspace comes on screen.
         track(owner: self, now: false) { [weak self] in
-            [self?.workspaceId, self?.focusedTab]
+            [self?.workspaceId, self?.focusedTab, self?.mainWorkspaceId]
         } changed: { [weak self] _ in
             self?.focusMoved()
         }
@@ -158,6 +163,7 @@ package final class Workbench {
         if lastSession.flatMap({ app.session($0)?.worktreeId }) != workspaceId {
             lastSession = app.sessions.last { $0.worktreeId == workspaceId && $0.status != .exited && $0.isChat }?.id
         }
+        followChat()
         app.publishUIState()
     }
     var inspectorPanel: String = UserDefaults.standard.string(forKey: "inspectorPanel") ?? "" {   // "": the first one

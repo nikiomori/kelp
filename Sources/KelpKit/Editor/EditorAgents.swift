@@ -83,7 +83,6 @@ extension EditorArea {
             render()
             if typing { focusSelected() }
         } else {
-            reshape()
             for gid in layout.root?.sessions ?? [] { refreshGroup(gid) }
         }
     }

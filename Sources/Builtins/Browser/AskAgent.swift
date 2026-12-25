@@ -118,6 +118,7 @@ extension BrowserPlace {
     func ask(_ words: String) {
         if asking?.isShown == true { return asking?.close() ?? () }
         guard let page = pageAtHand else { return NSSound.beep() }
+        if page === guest { return app.workbench.showChats() }   // its chat is beside it
         let site = page.page.url.flatMap { AgentSites.site(of: $0.absoluteString) }
         let about = page.page.url.flatMap {
             $0.absoluteString.hasPrefix(PlaceTabs.blank)

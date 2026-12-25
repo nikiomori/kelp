@@ -37,7 +37,7 @@ final class PlaceBeside {
 
     /// The note of the tab in front, or of one it's shown side by side with.
     private var wanted: String? {
-        let tabs = place.tabs, pair = tabs.front.map(tabs.unit) ?? []
+        let tabs = place.tabs, pair = place.shownTab.map(tabs.unit) ?? []
         return pair.compactMap { tabs[$0]?.beside }.first { TabURI.scheme($0) == "file" }
     }
 
@@ -124,14 +124,16 @@ final class NotePanel: NSView {
 
 extension BrowserPlace {
     var recent: [(id: String, name: String, site: String, icon: NSImage)] {
-        // Ten rows: the one in front, and those the keys 1 to 9 pick.
-        tabs.recent.prefix(10).map { page in
+        let own = tabs.recent.map { page in
             let pair = tabs.unit(page.id).compactMap { tabs[$0] }
             let site = pair.count > 1 ? nil : SiteIcons.site(page.address)
             return (page.id, pair.map(\.called).joined(separator: " + "), site ?? "", side.icon(page))
         }
+        // A chat's page is in front of them, and none of them itself.
+        let page = guest.map { [("", $0.title, SiteIcons.site(TabURI.pageURL($0.uri)) ?? "", $0.icon ?? NSImage())] }
+        return Array(((page ?? []) + own).prefix(10))   // the one in front, and those the keys 1 to 9 pick
     }
-    func show(_ tab: String) { if tabs[tab] != nil { tabs.front = tab } }
+    func show(_ tab: String) { if tabs[tab] != nil { bring(tab) } }
 
     /// The one in front comes first, then the pinned ones, then the few seen last: the rest is in the list.
     func sites(_ most: Int) -> [PageSite] {
@@ -143,7 +145,8 @@ extension BrowserPlace {
         return all.filter { picked.contains($0.id) }.map { page in
             let name = tabs.unit(page.id).compactMap { tabs[$0]?.called }.joined(separator: " + ")
             return PageSite(
-                id: page.id, name: name, icon: side.icon(page), isOn: app.workbench.inPlace && page.id == first.first)
+                id: page.id, name: name, icon: side.icon(page),
+                isOn: app.workbench.inPlace && guest == nil && page.id == first.first)
         }
     }
     func menu(for tab: String) -> NSMenu? { side.menu(for: tab) }

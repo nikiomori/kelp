@@ -134,6 +134,7 @@ extension BrowserTab {
         let show: @Sendable () -> Void = { [weak self] in
             MainActor.assumeIsolated { self?.showCapture() }   // WebKit changes these on the main thread
         }
+        placeBar.capture.isHidden = !captures
         asked.watches = [
             web.observe(\.cameraCaptureState) { _, _ in show() },
             web.observe(\.microphoneCaptureState) { _, _ in show() }

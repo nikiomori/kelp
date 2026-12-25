@@ -109,11 +109,18 @@ extension SidebarCell {
         title.textColor = shimmering ? title.lit(shown) : shown
     }
 
+    /// Whether the keys are in what the row stands for: a chat's page has them in the pages' half, not its chat.
+    private var hasKeys: Bool {
+        let bench = app.workbench, away = bench.webHasKeys && !bench.inOwnWindow(bench.workspaceId)
+        if case .page = node.kind, onScreen, away { return true }
+        return selected && !away
+    }
+
     /// Draws the line under the name: solid in the name's colour on the row you're on (faint while the window is
-    /// behind another), dotted under a chat on screen in another pane, none otherwise. It is as wide as the name.
+    /// behind another), dotted under a chat on screen beside it, none otherwise. It is as wide as the name.
     func showUnderline() {
         guard !leaving else { return }
-        let solid = selected, dotted = !selected && onScreen
+        let solid = hasKeys, dotted = !solid && (selected || onScreen)
         underline.isHidden = !(solid || dotted) || title.isEditable
         guard !underline.isHidden else { return }
         if underline.superlayer == nil {

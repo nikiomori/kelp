@@ -71,9 +71,8 @@ struct BrowserRequests {
             return try await browse(privatePage, in: wid, .open, args)
         }
         let start = subagent != nil ? "" : remote ? "about:blank" : url
-        guard let page = app.workbench.openBeside(TabURI.agentPage(start, session: owner), in: wid) else {
-            throw Self.noPage
-        }
+        guard let page = app.workbench.openBeside(TabURI.agentPage(start, session: owner), in: wid, forYou: false)
+        else { throw Self.noPage }
         pages.browsed[scope] = AgentPages.Visit(tab: page.id, sharedSite: nil)
         return try await browse(page, in: wid, remote || subagent != nil ? .open : .info, args)
     }
@@ -130,7 +129,7 @@ struct BrowserRequests {
             pages.browsed[scope] = last
             return try await browse(page, in: wid, .open, args, login: site)
         }
-        guard let page = app.workbench.openBeside(url, in: wid, reuse: false) else { throw Self.noPage }
+        guard let page = app.workbench.openBeside(url, in: wid, reuse: false, forYou: false) else { throw Self.noPage }
         app.workbench.note(tab: page.id, openedBy: scope.owner, in: wid)   // its address doesn't name the chat
         pages.browsed[chat] = AgentPages.Visit(tab: page.id, sharedSite: site)
         pages.browsed[scope] = pages.browsed[chat]

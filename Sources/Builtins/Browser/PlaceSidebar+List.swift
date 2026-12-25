@@ -26,7 +26,7 @@ extension PlaceSidebar {
         for split in splits {
             let pair = pairs[split.lead] ?? pairPlate()
             pairs[split.lead] = pair
-            let lit = place.tabs.front.map(split.all.contains) == true || place.picked.contains(split.lead)
+            let lit = place.shownTab.map(split.all.contains) == true || place.picked.contains(split.lead)
             pair.fill = lit ? .fillHover : .fillRest
             if pair.superview == nil { list.addSubview(pair, positioned: .below, relativeTo: nil) }
         }
@@ -42,7 +42,7 @@ extension PlaceSidebar {
         tab.ending = place.ending(page.id)
         tab.picked = place.picked.contains(place.tabs.unit(page.id)[0])
         tab.show(
-            page, selected: page.id == place.tabs.front && app.workbench.inPlace, icon: icon(page),
+            page, selected: page.id == place.shownTab && app.workbench.inPlace, icon: icon(page),
             live: place.live[page.id], mark: place.folders.mark(page))
         tab.show(
             agent: by.flatMap { _ in app.catalog.icon(kind, size: Metrics.iconSlot) },

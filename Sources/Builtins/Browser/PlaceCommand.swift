@@ -162,7 +162,7 @@ extension BrowserPlace {
     /// Does what was chosen in the command bar: a page or a search opens in a tab of its own.
     func openNew(_ row: AddressSuggestions.Row) {
         switch row {
-        case .tab(let page): all.show(page.id)
+        case .tab(let page): bring(page.id)
         case .visited(let address, _): opens(address)
         case .search(let words): opens(BrowserHistory.address(for: words))
         case .suggested(let words): opens(BrowserTab.search(words, with: app.settings[SettingKeys.search]))
@@ -176,12 +176,12 @@ extension BrowserPlace {
         let there = typed.isEmpty || all.isPrivate ? [] : OtherMacs.of(app).pages
         let visited = BrowserHistory.urls + there.map(\.address)
         let titles = BrowserHistory.titles.merging(there.map { ($0.address, $0.title) }) { here, _ in here }
-        let open = (openPages + (all.isPrivate ? tabs.pages : [])).filter { $0.id != tabs.front }
+        let open = (openPages + (all.isPrivate ? tabs.pages : [])).filter { $0.id != shownTab }
         guard !typed.isEmpty else {
-            return AddressSuggestions.last(visited, tabs: open, titles: titles, but: tabs[tabs.front ?? ""]?.address)
+            return AddressSuggestions.last(visited, tabs: open, titles: titles, but: tabs[shownTab ?? ""]?.address)
         }
         let found = AddressSuggestions.rows(typed, tabs: open, visited: visited, titles: titles)
-        let asks: [AddressSuggestions.Row] = frontPage?.page.url == nil ? [] : [.ask(typed)]
+        let asks: [AddressSuggestions.Row] = guest != nil || frontPage?.page.url == nil ? [] : [.ask(typed)]
         let first = Self.top(typed, tabs: open, visited: visited)
         let all = first.map { [$0, .search(typed)] } ?? [.search(typed)]
         return all + found.filter { !all.contains($0) } + suggested.map { .suggested($0) } + asks

@@ -9,11 +9,18 @@ extension EditorArea {
     // MARK: tabs
 
     /// Selects a tab. `focus: false` shows the tab but leaves the keys where they are (a click in the Files tree).
+    /// A web page shows in the pages' half when that is in sight, and its pane keeps what it shows.
     func select(_ tab: String, focus: Bool = true) {
-        let old = layout.focused
+        let old = layout.focused, gid = layout.group(of: tab)
+        if let page = layout.allTabs.first(where: { $0.id == tab }), staysBehind(page.uri, in: gid) {
+            guard staying == nil, app.workbench.editors?.mainArea === self else { return gid.map(refreshGroup) ?? () }
+            app.workbench.show(page: page, in: workspaceId, keys: focus)
+            app.workbench.chose(tab: tab, in: workspaceId)
+            return
+        }
         layout.select(tab)
         if zoomed != nil, staying == nil { zoomed = layout.focusedGroup?.id }   // the pane of what was chosen
-        reshape()
+        redraw()
         if let old, old != layout.focused { refreshGroup(old) }
         if let gid = layout.group(of: tab) {
             refreshGroup(gid)
@@ -66,6 +73,7 @@ extension EditorArea {
         }
         // A terminal split keeps its original pane even if focus moved while the shell started.
         let preferredPane = pane.flatMap { layout.groups[$0]?.id ?? layout.focusedGroup?.id }
+        let behind = staysBehind(uri, in: preferredPane ?? layout.focusedGroup?.id), split = behind ? nil : split
         if reuse, let tab = layout.tab(uri: uri) {   // already open (maybe added by reconcile a moment ago)
             if let split, let gid = preferredPane ?? layout.group(of: tab.id) {
                 if preferredPane != nil { zoomed = nil }
@@ -87,7 +95,7 @@ extension EditorArea {
             target = layout.newGroup(beside: focused, vertical: split == .right)
             zoomed = nil
         }
-        let tab = layout.add(uri, to: target)
+        let tab = layout.add(uri, to: target, select: !behind)
         arrange()
         render()
         select(tab.id, focus: focus)
@@ -112,14 +120,15 @@ extension EditorArea {
 
     /// Shows what an agent or a script asks for (`kelp open` without `--focus`). The pane you're in stays yours, and so
     /// do the keys. Only a tab that lands on top of what you were looking at takes the keys, because nothing else is
-    /// left to type in. In the one pane beside a web page, so does what is `forYou` to see, and an agent's commands and
-    /// pages stay behind your chat.
+    /// left to type in. In the one pane beside a web page, so does what is `forYou` to see, and an agent's commands
+    /// stay behind your chat. So do pages, which have the pages' half (`Workbench.showOpened`).
     @discardableResult
     func showAside(_ uri: String, split: SplitDirection? = nil, reuse: Bool = true, forYou: Bool = false) -> TabRef? {
         let typing = (view.window?.firstResponder as? NSView)?.isDescendant(of: view) == true
         let yours = layout.focusedGroup?.selectedTab?.id
         let noted = app.workbench.history
-        let onTop = forYou && zoomed == nil && app.workbench.hasOnePane(workspaceId)
+        let onTop =
+            forYou && zoomed == nil && app.workbench.hasOnePane(workspaceId) && !app.workbench.isPage(uri)
         staying = onTop ? nil : yours
         defer { staying = nil }
         let tab = open(uri, split: split, focus: false, reuse: reuse)
@@ -181,23 +190,18 @@ extension EditorArea {
         }
         arrange()
         render()
+        if app.workbench.chatPage?.tab == id { app.workbench.bringPage() }
         if !app.workbench.placeInFront { focusSelected() }   // one that ends by itself leaves the web page its keys
     }
 
     /// The sessions being looked at. A finished agent counts as read after a second on screen among these (`Glances`).
     var attendedSessions: [String] {
-        layout.attendedTabs(zoomed: alone).map(\.uri).filter { TabURI.scheme($0) == "session" }.map(TabURI.body)
+        layout.attendedTabs(zoomed: zoomed).map(\.uri).filter { TabURI.scheme($0) == "session" }.map(TabURI.body)
     }
 
     var focusedContent: TabContent? { layout.focusedGroup?.selectedTab.flatMap { contents[$0.id] } }
 
     func closeFocusedTab() { if let tab = layout.focusedGroup?.selectedTab { closeTab(tab.id) } }
-
-    func selectTab(index: Int) {
-        guard let group = layout.focusedGroup, group.tabs.indices.contains(index) else { return }
-        select(group.tabs[index].id)
-    }
-    func cycleTab(_ offset: Int) { if let id = layout.tab(cycling: offset) { select(id) } }
 
     func focusGroup(_ offset: Int) {
         zoomed = nil
@@ -229,44 +233,6 @@ extension EditorArea {
         layout.split(id, from: group, vertical: dir == .right, before: false)
         render()
         focusSelected()
-    }
-
-    /// Arranges agents side by side, the default: each running agent gets a pane of its own, and terminals, commands,
-    /// files and paused or ended agents share one more pane (a paused agent that is shown would wake). It runs as tabs
-    /// come and go, and returns true if panes moved.
-    @discardableResult
-    func arrange() -> Bool {
-        guard layout.manual != true else { return false }
-        let agents = layout.allTabs.filter { tab in
-            guard TabURI.scheme(tab.uri) == "session", let session = app.session(TabURI.body(tab.uri)) else {
-                return false
-            }
-            return session.isAgent && session.status != .exited && session.status != .paused
-        }
-        let old = layout
-        layout.tile(agents.map(\.id))
-        return layout != old
-    }
-
-    /// The title bar's button and ⌃⌘T: puts agents side by side, or every tab back in one pane, which is then arranged
-    /// by hand.
-    func toggleSideBySide() {
-        let on = layout.manual == true || app.workbench.hasOnePane(workspaceId)
-        zoomed = nil
-        layout.manual = on ? nil : true
-        layout.allBesidePage = on && app.workbench.isTight(workspaceId) ? true : nil
-        if on { arrange() } else { layout.tile([]) }
-        render()
-        focusSelected()
-    }
-
-    /// Called after a split or a tab dragged to another pane. From then on the panes stay as the user puts them, and
-    /// agents no longer tile. The panes out of sight beside a web page don't come along: theirs become tabs of the one
-    /// in sight.
-    func arrangedByHand() {
-        guard layout.manual != true else { return }
-        if app.workbench.hasOnePane(workspaceId) { layout.tile([]) }
-        layout.manual = true
     }
 
     func tabMenu(_ id: String) -> NSMenu {
@@ -301,13 +267,6 @@ extension EditorArea {
         menu.addChoiceMenu(SettingKeys.tabWidth, app, title: String(localized: "Tab Width"))
         menu.addChoiceMenu(SettingKeys.tabHeight, app, title: String(localized: "Tab Height"))
         return menu
-    }
-
-    /// The other tabs of the pane that tab `id` is in, or with `toRight` only those after it. Close Other Tabs and
-    /// Close Tabs to the Right take these, from a tab's own menu and as commands on the focused tab.
-    func tabs(beside id: String, toRight: Bool = false) -> [TabRef] {
-        let all = layout.group(of: id).flatMap { layout.groups[$0]?.tabs } ?? []
-        return toRight ? Array(all.drop { $0.id != id }.dropFirst()) : all.filter { $0.id != id }
     }
 
     /// Builds the "+" menu in the empty workspace's order (`NewTabChoices`): the agents, what opens, what runs, then

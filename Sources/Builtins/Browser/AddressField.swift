@@ -11,6 +11,13 @@ final class AddressField: NSTextField {
     private(set) var accessory: NSView?
     /// The whole address, which comes for editing in place of the short one shown.
     var whole: (() -> String?)?
+    /// Without a frame: the site and the page's name in the row over a page in the browser.
+    var isPlain = false {
+        didSet {
+            (isBezeled, drawsBackground, focusRingType) = (!isPlain, !isPlain, isPlain ? .none : .default)
+            if !isPlain { (bezelStyle, whole) = (.roundedBezel, nil) }
+        }
+    }
 
     /// The menu of the address while it isn't edited.
     var items: (() -> NSMenu?)?

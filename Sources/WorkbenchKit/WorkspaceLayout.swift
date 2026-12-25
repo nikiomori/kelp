@@ -33,8 +33,10 @@ public struct WorkspaceLayout: Codable, Equatable {
     /// aren't put side by side.
     public var manual: Bool?
     /// Whether every pane shows beside a web page too, as the user asked for there. Panes that Kelp put side by side
-    /// leave that place to the one in use.
+    /// are one there otherwise (`fold`).
     public var allBesidePage: Bool?
+    /// The panes as they were before they became one.
+    public var folded: Panes?
 
     public init() {}
 

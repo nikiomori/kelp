@@ -46,6 +46,8 @@ package protocol WindowPlace: AnyObject {
     var held: [TabContent] { get }
     /// Its half went out of sight, or is back.
     func away(_ gone: Bool)
+    /// Shows a page of the chats' tabs in place of the user's own tab, which is back with nil. `chat` opened it.
+    func show(page: TabContent?, of chat: String?)
     /// How much of its first row's start and end the window's own buttons stand over.
     var clear: (start: CGFloat, end: CGFloat) { get set }
 }
@@ -58,11 +60,9 @@ extension Workbench {
     /// Whether the chats are, or a group's own window has the keys.
     var chatsInSight: Bool { sight != .web || inOwnWindow(workspaceId) }
 
-    /// Whether a web page stands beside panes that Kelp put side by side, each of which would be too narrow there. The
-    /// one in use shows alone then (`hasOnePane`), unless the user asked for all of them.
-    func isTight(_ workspace: String) -> Bool {
-        inPlace && !inOwnWindow(workspace) && layouts[workspace].manual != true
-    }
+    /// Whether a web page stands beside panes that Kelp put side by side, each of which would be too narrow there.
+    /// Their tabs are in one pane then (`hasOnePane`), unless the user asked for all of them.
+    func isTight(_ workspace: String) -> Bool { hasPageBeside(workspace) && layouts[workspace].manual != true }
     func hasOnePane(_ workspace: String) -> Bool { isTight(workspace) && layouts[workspace].allBesidePage != true }
 
     /// Whether what the user does now is for the page, not for the chats or a window of its own.
@@ -90,13 +90,16 @@ extension Workbench {
     package func see(_ next: Sight) {
         guard next != sight else { return }
         guard let window, next == .chats || makePlace() != nil else { return NSSound.beep() }
+        let wasAway = !inPlace
         sight = next
-        if next != .both { webHasKeys = next == .web }
         // Alone, a page has its tabs beside it, unless another panel is open.
         if next == .web, iconsAlone, let tabs = app.extensions.all.panels.first(where: { $0.role == .pages }) {
             showPanel(tabs.id)
         }
+        if !inPlace { letGoOfPage() }   // it goes back to its pane
         window.show(next)
+        if wasAway { bringPage() }   // before the user's own tab loads
+        if next != .both { webHasKeys = next == .web }
         place?.away(next == .chats)
         app.publishUIState()
     }

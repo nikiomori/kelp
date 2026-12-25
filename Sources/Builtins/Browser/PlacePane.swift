@@ -34,7 +34,7 @@ final class PlacePane: NSView {
     override var isFlipped: Bool { true }
 
     /// `split` has the pages in their order; none for one page.
-    func show(_ pages: [BrowserTab], in split: Split?, front: BrowserTab) {
+    func show(_ pages: [BrowserTab], in split: Split?, front: BrowserTab?) {
         for old in self.pages where !pages.contains(where: { $0 === old }) && old.view.superview === self {
             old.view.removeFromSuperview()
             old.placeBar.isDimmed = false

@@ -214,7 +214,7 @@ final class TabButton: NSControl, NSDraggingSource {
             it.edited ? String(localized: "Edited") : nil
         ]
         setAccessibilityLabel(said.compactMap { $0 }.joined(separator: ", "))
-        setAccessibilityValue(selected)
+        setAccessibilityValue(selected || it.line != .none)
         updateLook()
         return sizeKey != before
     }
@@ -286,7 +286,7 @@ final class TabButton: NSControl, NSDraggingSource {
         speaker.contentTintColor = quiet(selected && item?.sound == .playing ? .labelColor : .secondaryLabelColor)
         face.alphaValue = status == .paused ? SidebarCell.pausedLogo : 1
         showGlow()   // else no plate, under the pointer either: the title brightens
-        showLine(selected ? (groupFocused ? .solid : .dotted) : .none)
+        showLine(selected ? (groupFocused ? .solid : .dotted) : item?.line ?? .none)
     }
 
     private var doneUnread: Bool {

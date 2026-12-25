@@ -36,6 +36,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     /// The browser the page is a tab of (`BrowserPlace`); nil for a tab beside the agents.
     @ObservationIgnored private(set) weak var home: BrowserPlace?
     @ObservationIgnored let placeBar = PlaceBar()
+    @ObservationIgnored let toolbar = PageToolbar()   // in a pane
     /// The user's clicks and keys in the page while an agent drives it (`watchUser`).
     @ObservationIgnored var userWatch: Any?
     /// The file of a local page (`preview:/path/page.html`), shown as the browser sees it and reloaded whenever a file
@@ -195,8 +196,8 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         let more = IconButton(
             .symbol("ellipsis.circle"), tip: String(localized: "More Actions"), target: nil, action: nil)
         address.placeholderString = String(localized: "Search or enter address")
+        address.font = .ui(TextSize.body)
         address.lineBreakMode = .byTruncatingTail
-        address.bezelStyle = .roundedBezel
         designButton.isOn = false
         designButton.toolTip = String(
             localized:
@@ -206,9 +207,10 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         recordButton.contentTintColor = .systemRed
         recordButton.isHidden = true
         let tools = [placeBar.capture, recordButton, giving.button, meter.slow, meter.button, designButton, ext, more]
-        let bar =
+        let bar: NSView =
             home == nil
-            ? Bar.content([back, forward, reload, hostChip, address], tools, stretching: address)
+            ? toolbar.make(
+                .init(leading: [back, forward, reload, hostChip], address: address, tools: tools, paneOnly: [ext]))
             : placeBar.bar(
                 [back, forward, reload], address, [recordButton, reader.button, translation.button, more],
                 sight: app.workbench.sightButton(over: .web))

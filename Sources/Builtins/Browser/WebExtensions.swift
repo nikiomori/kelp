@@ -247,8 +247,7 @@ final class WebExtensions: NSObject {
 
     private func tellTabs() {
         guard let place else { return }
-        let open = window.pages,
-            shown = place.frontPage.flatMap { $0.isPrivate ? nil : $0 }
+        let open = window.pages, shown = place.ownPage
         let now = Dictionary(open.map { (ObjectIdentifier($0), $0) }, uniquingKeysWith: { one, _ in one })
         for (id, tab) in told.tabs where now[id] == nil { controller.didCloseTab(tab, windowIsClosing: false) }
         for (id, tab) in now where told.tabs[id] == nil { controller.didOpenTab(tab) }
@@ -353,8 +352,7 @@ extension PlaceSidebar {
         spaces.extensions = { all.menu(from: $0) }
         track(owner: self) { [weak place] in
             _ = all.changes
-            let front = place?.frontPage
-            return all.hasNews(on: front)
+            return all.hasNews(on: place?.ownPage)
         } changed: { [weak self] in
             self?.spaces.show(extensions: true, news: $0)
         }

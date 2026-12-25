@@ -85,7 +85,7 @@ extension BrowserTab {
     func webViewMayReturnToInline(_ web: WKWebView) {
         guard let home, let tab = home.id(of: self), !home.isShut(self) else { return }
         NSApp.activate()
-        home.all.show(tab)
+        home.bring(tab)
         app.workbench.showWeb()
     }
 

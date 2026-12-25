@@ -235,7 +235,7 @@ extension BrowserTab {
 
     /// In the browser it is the site and the page's name until it is clicked. Beside an agent it is the whole address.
     func showAddress(_ url: URL) {
-        if home == nil {
+        if !address.isPlain {
             address.stringValue = url.absoluteString
         } else {
             address.attributedStringValue = PlaceBar.words(url.absoluteString, title: page.title)
@@ -247,7 +247,7 @@ extension BrowserTab {
 
     /// Left without Return, the field shows the page's address again. Return's own action comes after this call.
     func controlTextDidEndEditing(_ notification: Notification) {
-        guard home != nil else { return }
+        guard address.isPlain else { return }
         Task { [weak self] in self?.showPage() }
     }
 

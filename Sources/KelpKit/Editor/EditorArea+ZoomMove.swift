@@ -7,7 +7,7 @@ import DesignKit
 /// terminal is resized once. Under Reduce Motion, off screen or with no picture, the area just changes.
 extension EditorArea {
     struct ZoomMove {
-        let pane: String
+        var pane: String
         let growing: Bool
         /// The area before it changes shape, from the window server (a terminal's Metal and web content are in it).
         let picture: CGImage
@@ -15,28 +15,25 @@ extension EditorArea {
         let place: NSRect
     }
 
-    /// The pane that shows alone: the one zoomed, or beside a web page the one in use (`Workbench.hasOnePane`).
-    var alone: String? {
-        guard (layout.root?.sessions.count ?? 0) > 1 else { return nil }
-        if let zoomed { return zoomed }
-        guard app.workbench.hasOnePane(workspaceId) else { return nil }
-        return staying.flatMap(layout.group(of:)) ?? layout.focusedGroup?.id
-    }
+    /// Whether there are more panes than show: one is zoomed, or a web page beside them has folded them into one.
+    var hidesPanes: Bool { zoomed != nil || layout.folded != nil }
 
     /// ⇧⌘↩ or a pane's zoom button: that pane (for the key, the focused one) takes the focus and fills the editor
     /// area, growing out of its place, or every pane comes back (like zooming a split in Terminal or Ghostty).
     func toggleZoom(_ gid: String? = nil) {
         guard let group = gid.flatMap({ layout.groups[$0] }) ?? layout.focusedGroup,
-            (layout.root?.sessions.count ?? 0) > 1
+            (layout.root?.sessions.count ?? 0) > 1 || layout.folded != nil
         else {
             NSSound.beep()
             return
         }
-        let growing = alone == nil
+        let growing = !hidesPanes
         layout.focused = group.id
-        let move = zoomMove(of: group.id, growing: growing)
+        var move = zoomMove(of: group.id, growing: growing)
         if app.workbench.isTight(workspaceId) {   // one pane is the start there, and all of them are asked for
             (layout.allBesidePage, zoomed) = (growing ? nil : true, nil)
+            arrange()
+            layout.focusedGroup.map { move?.pane = $0.id }
         } else {
             zoomed = growing ? group.id : nil
         }

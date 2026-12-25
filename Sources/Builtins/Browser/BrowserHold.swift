@@ -277,6 +277,8 @@ extension BrowserTab {
         lines.alignment = .leading
         lines.spacing = Metrics.lineGap
         lines.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        // Without it the lines may drift apart to the bar's edges.
+        for stack in [second, lines] { stack.setHuggingPriority(.defaultHigh, for: .vertical) }
         for button in [giving.second, agentButton] {
             button.padding = Metrics.inset
             button.imageHugsTitle = true

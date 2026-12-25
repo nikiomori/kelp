@@ -21,11 +21,12 @@ extension Workbench {
     }
 
     /// Opens `uri` in a new pane to the right and leaves the keys where they are (`kelp open` without `--focus`),
-    /// whether or not the workspace is on screen. A new shared browser page can opt out of reusing an open tab.
-    package func openBeside(_ uri: String, in workspace: String, reuse: Bool = true) -> TabRef? {
+    /// whether or not the workspace is on screen. A new shared browser page can opt out of reusing an open tab, and
+    /// what an agent opens to work in is not `forYou`: beside a web page it waits behind your chat.
+    package func openBeside(_ uri: String, in workspace: String, reuse: Bool = true, forYou: Bool = true) -> TabRef? {
         guard let area = editors?.area(workspace) else { return nil }
         if editors?.current === area {
-            return area.showAside(uri, split: .right, reuse: reuse)
+            return area.showAside(uri, split: .right, reuse: reuse, forYou: forYou)
         }
         return area.open(uri, split: .right, focus: false, reuse: reuse)
     }

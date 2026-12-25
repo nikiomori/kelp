@@ -15,7 +15,7 @@ final class ExtensionWindow: NSObject, WKWebExtensionWindow {
     }
     func tabs(for _: WKWebExtensionContext) -> [any WKWebExtensionTab] { pages }
     func activeTab(for _: WKWebExtensionContext) -> (any WKWebExtensionTab)? {
-        all.place?.frontPage.flatMap { $0.isPrivate ? nil : $0 }
+        all.place?.ownPage
     }
     func windowType(for _: WKWebExtensionContext) -> WKWebExtension.WindowType { .normal }
     func isPrivate(for _: WKWebExtensionContext) -> Bool { false }

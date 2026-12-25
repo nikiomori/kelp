@@ -26,7 +26,8 @@ final class PlaceBar {
     }()
     /// Only on an extension's page in a store.
     let get = TextButton(String(localized: "Add to Kelp"), symbol: "puzzlepiece.extension") {}
-    /// Only in a small window of its own, where nothing stands beside the page: makes it a tab.
+    /// Only in a small window of its own, where nothing stands beside the page, and over a chat's page (`row`): makes
+    /// it a tab of the user's.
     let keep = TextButton(String(localized: "Open as a Tab"), symbol: "arrow.up.left.and.arrow.down.right") {}
     var isAlone = false { didSet { (keep.isHidden, add.isHidden, isFlat) = (!isAlone, isAlone, isAlone) } }
     /// Only on pages shown together: puts this one back among the tabs.
@@ -45,9 +46,16 @@ final class PlaceBar {
     private var isNarrow = false {
         didSet {
             guard isNarrow != oldValue else { return }
-            for button in [add, sight] { button?.isGlyph = isNarrow }
+            for button in [add, keep, sight] { button?.isGlyph = isNarrow }
+            whose?.isHidden = isNarrow
         }
     }
+    /// Over a chat's page: the chat's name, and the tools that make way for the address where there is least room.
+    private var whose: NSTextField?, spare: [NSView] = []
+    private static let least: CGFloat = 420
+    private var isLeast = false { didSet { if isLeast != oldValue { spare.forEach { $0.isHidden = isLeast } } } }
+    /// The page whose toolbar the row over a chat's page is made of.
+    weak var lender: BrowserTab?
     /// Set while the keys are for another page, or for the chats, as a pane without focus has its tabs.
     var isDimmed = false { didSet { row?.alphaValue = isDimmed ? Metrics.tabDim : 1 } }
     private lazy var widths = [lead, trail].map { $0.widthAnchor.constraint(equalToConstant: 0) }
@@ -70,11 +78,11 @@ final class PlaceBar {
             isLast ? max(clear.end - Metrics.gapWide, 0) : 0
         )
         if let sight, sight.isHidden == isLast { sight.isHidden = !isLast }
-        isNarrow = place.width < Self.narrow
+        (isNarrow, isLeast) = (place.width < Self.narrow, place.width < Self.least)
     }
 
     /// The bar, and the page on its card under it.
-    func stack(_ bar: Bar, over page: NSView, on card: Card) -> NSView {
+    func stack(_ bar: NSView, over page: NSView, on card: Card) -> NSView {
         card.pin(page)
         self.card = card
         return stacked(bar, card)
@@ -84,10 +92,7 @@ final class PlaceBar {
         self.sight = sight
         for part in [lead, trail, close, get, keep, capture, blocked, float, sight] as [NSView] { part.isHidden = true }
         NSLayoutConstraint.activate(widths)
-        address.isBezeled = false
-        address.drawsBackground = false
-        address.focusRingType = .none
-        address.font = .ui(TextSize.body)
+        address.isPlain = true
         seal.contentTintColor = .secondaryLabelColor
         seal.toolTip = String(localized: "Private: forgotten when this space closes")
         seal.setAccessibilityLabel(seal.toolTip)
@@ -97,6 +102,52 @@ final class PlaceBar {
             stretching: address)
         row = bar
         return bar
+    }
+
+    /// The row over a chat's page: the parts of the page's own toolbar (`fill`), whose page it is, and Keep.
+    func row(of whose: NSTextField, sight: TextButton) -> Bar {
+        (self.sight, self.whose) = (sight, whose)
+        room = (0, 0)
+        for part in [lead, trail, sight] as [NSView] { part.isHidden = true }
+        NSLayoutConstraint.activate(widths)
+        whose.font = .ui(TextSize.body)
+        whose.textColor = .secondaryLabelColor
+        whose.lineBreakMode = .byTruncatingTail
+        whose.widthAnchor.constraint(lessThanOrEqualToConstant: Self.widestName).isActive = true
+        whose.isHidden = isNarrow
+        keep.title = String(localized: "Keep in My Tabs")
+        keep.image = .symbol("pin", size: Metrics.iconSmall)
+        keep.toolTip = String(localized: "Keep in My Tabs: opens the page in a tab of yours, with your logins")
+        for button in [keep, sight] { button.isGlyph = isNarrow }
+        let bar = Bar.title([])
+        row = bar
+        return bar
+    }
+    private static let widestName: CGFloat = 200
+    /// Puts the toolbar of `page`, the one on show, in the row.
+    func fill(from page: BrowserTab) {
+        guard let row, let whose, let sight, lender !== page else { return }
+        giveBack()
+        guard let parts = page.toolbar.lend() else { return }
+        lender = page
+        let tools = parts.tools.filter { !parts.paneOnly.contains($0) }
+        row.set(
+            [lead] + parts.leading + [parts.address], [whose] + tools + [keep, sight, trail], stretching: parts.address)
+        spare = [page.meter.button, page.designButton]
+        spare.forEach { $0.isHidden = isLeast }
+        page.showPage()
+    }
+    private func giveBack() {
+        spare.forEach { $0.isHidden = false }
+        spare = []
+        lender?.toolbar.takeBack()
+        lender?.showPage()
+        lender = nil
+    }
+    /// The page is back beside its chat, without this row.
+    func leave() {
+        giveBack()
+        (card, row, sight, whose) = (nil, nil, nil, nil)
     }
 
     /// The site, which says where the user is, and then the page's own name for itself. An http page keeps its scheme:

@@ -24,20 +24,31 @@ extension SidebarController {
         }
     }
 
-    /// The chats on screen in the other panes get a dotted line under their names. Limit: a zoomed pane hides the
-    /// others, and they keep their lines.
+    /// The chats on screen in the other panes get a dotted line under their names, and so does a page of a chat that
+    /// shows in the pages' half. Limit: a zoomed pane hides the others, and they keep their lines.
     func followPanes() {
+        let shown = { [app] () -> Set<String> in
+            let beside = app.workbench.workspaceId.map { app.workbench.layouts[$0].shownBeside.map(\.uri) } ?? []
+            let page = [app.workbench.chatPage?.tab].compactMap { $0 }
+            return Set(beside.filter { TabURI.scheme($0) == "session" }.map(TabURI.body) + page)
+        }
         track(owner: self) { [app] in
-            guard let shown = app.workbench.workspaceId, !app.workbench.hasOnePane(shown) else { return Set<String>() }
-            return Set(app.workbench.layouts[shown].shownBeside.map(\.uri)).filter { TabURI.scheme($0) == "session" }
-        } changed: { [weak self] uris in
+            // A page that has the keys takes the solid line along. AppKit follows what a row reads as it lays itself
+            // out by itself, but only since macOS 26.
+            Values(shown(), app.workbench.webHasKeys)
+        } changed: { [weak self] _ in
             guard let self else { return }
-            onScreen = Set(uris.map(TabURI.body))
+            let ids = shown()
+            onScreen = ids
             for row in 0..<outline.numberOfRows {
-                guard let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? SidebarCell,
-                    case .agent(let id) = cell.node.kind
-                else { continue }
-                cell.onScreen = onScreen.contains(id)
+                guard let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? SidebarCell else {
+                    continue
+                }
+                switch cell.node.kind {
+                case .agent(let id), .page(_, let id): cell.onScreen = ids.contains(id)
+                default: break
+                }
+                cell.showUnderline()
             }
         }
     }

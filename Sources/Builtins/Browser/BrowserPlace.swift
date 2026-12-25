@@ -28,6 +28,8 @@ final class BrowserPlace: WindowPlace {
     @ObservationIgnored var takes = false
     /// The pages that are loaded, by tab id, and what opens those that sleep.
     var live: [String: BrowserTab] = [:]
+    /// A chat's page in place of the user's own tab (ChatPage.swift).
+    var guest: BrowserTab?
     /// The tabs picked in the list to act on together, by id (of those shown together, the first's). None, or several.
     var picked: Set<String> = []
     @ObservationIgnored var privateStore: WKWebsiteDataStore?
@@ -69,8 +71,8 @@ final class BrowserPlace: WindowPlace {
             if $0 { self?.restore() }
         }
         followMac()
-        track(owner: self) {
-            app.workbench.sight != .both || app.workbench.webHasKeys
+        track(owner: self) { [weak self] in
+            self?.pagesHaveKeys ?? false
         } changed: { [weak self] in
             self?.pages.hasKeys = $0
         }
@@ -82,7 +84,9 @@ final class BrowserPlace: WindowPlace {
     }
 
     var front: TabContent? { smallWithKeys?.page ?? (beside.hasFocus ? beside.panel?.content : frontPage) }
-    var frontPage: BrowserTab? { tabs.front.flatMap { live[$0] } }
+    var frontPage: BrowserTab? { guest ?? tabs.front.flatMap { live[$0] } }
+    /// Whether what the keys do is for the pages, as far as the window's halves say.
+    private var pagesHaveKeys: Bool { app.workbench.sight != .both || app.workbench.webHasKeys }
     func focus() { if let command { command.focus() } else { (glance?.page ?? frontPage)?.focus() } }
 
     // MARK: tabs
@@ -114,7 +118,12 @@ final class BrowserPlace: WindowPlace {
             whole.current = whole.space(old.current) == nil || isShut(old.current) ? whole.alwaysOpen : old.current
         }
         Self.fill(&whole)
-        if !takes { whole.note(since: old) }
+        if !takes {
+            whole.note(since: old)
+            // The user went to another tab; one that closed only gives its place to the next.
+            let isOther = whole.current != old.current || whole.tabs.front != old.tabs.front
+            if isOther, old.tabs.front.flatMap(whole.space(of:)) != nil { app.workbench.choseOwnTab() }
+        }
         let here = Set(whole.pages.map(\.id))
         for id in old.pages.map(\.id).filter({ !here.contains($0) }) + whole.signedOut(since: old) { drop(id) }
         if whole != all {
@@ -134,10 +143,10 @@ final class BrowserPlace: WindowPlace {
     /// Shows the tab in front, whose page loads now if it hasn't.
     func showFront() {
         guard !isAway, let page = tabs[tabs.front] else { return }
-        let tab = live[page.id] ?? made(page), split = tabs.split(page.id)
+        let tab = guest ?? live[page.id] ?? made(page), split = guest == nil ? tabs.split(page.id) : nil
         let all = split?.all.compactMap { tabs[$0] } ?? [page]
         let old = pages.pages
-        pages.show(all.map { live[$0.id] ?? made($0) }, in: split, front: tab)
+        pages.show(guest.map { [$0] } ?? all.map { live[$0.id] ?? made($0) }, in: split, front: tab)
         for page in old where !pages.pages.contains(where: { $0 === page }) && id(of: page) != nil {
             page.floatWatched(true)
         }
@@ -148,7 +157,7 @@ final class BrowserPlace: WindowPlace {
         closeSuggestions()
         closeGlance()
         shown = tab
-        if view.window != nil, pages.hasKeys { tab.focus() }
+        if view.window != nil, pagesHaveKeys { tab.focus() }
     }
 
     private func made(_ page: PlaceTabs.Page) -> BrowserTab {
@@ -312,6 +321,7 @@ final class BrowserPlace: WindowPlace {
         case "view.biggerText": return String(localized: "Zoom In")
         case "view.smallerText": return String(localized: "Zoom Out")
         case "view.defaultTextSize": return String(localized: "Actual Size")
+        case "terminal.splitBeside" where guest != nil: return String(localized: "Keep in My Tabs")
         case "terminal.splitBeside":
             return tabs[tabs.front]?.pinned == true
                 ? String(localized: "Unpin Tab") : String(localized: "Pin Tab")
@@ -320,7 +330,10 @@ final class BrowserPlace: WindowPlace {
     }
 
     func run(_ command: String) {
-        if command.hasPrefix("editor.tab.") { return tabs.choose(Int(command.suffix(1)) ?? 1) }
+        if command.hasPrefix("editor.tab.") {
+            tabs.choose(Int(command.suffix(1)) ?? 1)
+            return app.workbench.choseOwnTab()
+        }
         if command.hasPrefix("workspace.select."), let number = Int(command.suffix(1)), number <= all.spaces.count {
             all.current = all.spaces[number - 1].id
             return
@@ -337,13 +350,16 @@ final class BrowserPlace: WindowPlace {
                 glance(goes: .close)
             } else if beside.hasFocus {
                 closeBeside()
+            } else if guest != nil {
+                app.workbench.closeChatPage()
             } else {
                 tabs.front.map(finish)
             }
         case "editor.reopenTab": if tabs.closedLast.isEmpty { NSSound.beep() } else { reopen() }
-        case "editor.nextTab": tabs.step(1)
+        // From a chat's page to the user's own tab first.
+        case "editor.nextTab", "editor.previousTab":
+            if guest != nil { app.workbench.choseOwnTab() } else { tabs.step(command == "editor.nextTab" ? 1 : -1) }
         case "workspace.switch": app.extensions.run("workspace.switch")
-        case "editor.previousTab": tabs.step(-1)
         case "editor.goToLine": (smallWithKeys?.page ?? frontPage)?.focusAddress()
         case "view.previousPane": page?.goBack()
         case "view.nextPane": page?.web.goForward()
@@ -354,7 +370,7 @@ final class BrowserPlace: WindowPlace {
         case "view.biggerText": page?.zoom(1)
         case "view.smallerText": page?.zoom(-1)
         case "view.defaultTextSize": page?.zoom(0)
-        case "terminal.splitBeside": tabs.front.map(togglePin)
+        case "terminal.splitBeside": if let guest { keep(guest) } else { tabs.front.map(togglePin) }
         default: break
         }
     }

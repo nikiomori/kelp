@@ -49,7 +49,7 @@ extension WebExtensions {
 
     /// The puzzle's menu: what each one's button does on the page in front, and the ways to add more.
     func menu(from button: NSView) -> NSMenu {
-        let menu = NSMenu(), front = place?.frontPage.flatMap { $0.isPrivate ? nil : $0 }
+        let menu = NSMenu(), front = place?.ownPage
         for (one, action) in shown(on: front) {
             let item = menu.add(action.label.isEmpty ? one.name : action.label) { [weak self] in
                 self?.press(one.id, on: front, from: button)

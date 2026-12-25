@@ -52,6 +52,11 @@ extension BrowserTab {
         if heard.playing {
             menu.add(String(localized: "Picture in Picture")) { [weak self] in self?.floatVideo() }
         }
+        if canKeep, placeBar.card == nil {
+            menu.add(String(localized: "Keep in My Tabs")) { [weak self] in
+                if let self { BrowserPlace.made(app).keep(self) }
+            }
+        }
         if let target = passwordFillTarget {
             menu.add(String(localized: "Fill Saved Password")) { [weak self, weak sender] in
                 guard let self, let sender else { return }

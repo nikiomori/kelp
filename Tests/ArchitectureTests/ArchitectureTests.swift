@@ -136,7 +136,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +3: when a routine runs, in words, and what Agents Overview tells by itself, which its page and Routines share.
     // +17: the window's two halves (`Sight`) and what brings one in sight, the card a page stands on (`Card`), and a
     // page's icon among the panels (`PageSite`).
-    #expect(declared == 657, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +2: a chat's page in the browser's half: closing it, and going back to the user's own tab.
+    #expect(declared == 659, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
