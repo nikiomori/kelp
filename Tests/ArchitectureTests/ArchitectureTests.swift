@@ -127,7 +127,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +8: the words of a page as a field on another built-in's page (`PageField`), which Files makes and Tasks shows.
     // +1: a banner with content of its own, for the agents to update (`Banner.show(_:spoken:closed:)`).
     // +3: when a routine runs, in words, and what Agents Overview tells by itself, which its page and Routines share.
-    #expect(declared == 619, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +1: asking a message another way in a new chat (`AgentActions.ask`).
+    #expect(declared == 620, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's

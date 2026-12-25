@@ -49,6 +49,8 @@ final class ChatModel {
     struct Changing { var to: SessionTune, name: String }
     /// The chat was opened again: what the pane attached to is gone.
     @ObservationIgnored var reopened: () -> Void = {}
+    /// The message sent before that is being asked another way.
+    var editing: ChatEdit?
     /// The menu under the field that is to open: /model or /effort was typed, or its keys pressed.
     var menu: Choice?
     enum Choice: Int { case model, effort }
@@ -67,7 +69,7 @@ final class ChatModel {
 
     func keepDraft() {
         keeping?.cancel()
-        draft.keep(id, in: app)
+        (editing?.former ?? draft).keep(id, in: app)
     }
 
     var session: Session? { app.session(id) }
@@ -210,6 +212,7 @@ final class ChatModel {
     /// `now` doesn't wait for the turn's end.
     func send(_ text: String, words: Bool = false, now: Bool = false) async -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let editing { return await ask(text, inPlaceOf: editing) }
         guard !text.isEmpty || !comments.isEmpty else { return false }
         let command = !words && ClaudeCommands.parse(text) != nil && !text.contains("\n")
         if sheet != nil, !command {

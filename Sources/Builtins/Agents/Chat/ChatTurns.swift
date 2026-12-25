@@ -12,11 +12,13 @@ struct TurnView: View, Equatable {
     var answer: ChatAnswer?
     /// What find looks for.
     var needle = ""
+    /// Set on a message that can be asked another way: where the new chat starts.
+    var place: ChatEdit.Place?
     @State private var pointed = false
 
     nonisolated static func == (left: TurnView, right: TurnView) -> Bool {
         left.turn == right.turn && left.code == right.code && left.page == right.page && left.answer == right.answer
-            && left.needle == right.needle
+            && left.needle == right.needle && left.place == right.place
     }
 
     var body: some View {
@@ -51,6 +53,11 @@ struct TurnView: View, Equatable {
         }
         .contentShape(Rectangle())
         .onHover { pointed = $0 }
+        .overlay(alignment: .bottomTrailing) {
+            // Its top at the message's foot. The guide is read off the outermost view, so not off the `if`'s.
+            ZStack { if let place { ChatEditRow(turn: turn, place: place, model: model, pointed: pointed) } }
+                .alignmentGuide(.bottom) { $0[.top] }
+        }
     }
 }
 

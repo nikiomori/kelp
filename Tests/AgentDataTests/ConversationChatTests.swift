@@ -256,6 +256,8 @@ private func printed(_ text: String) -> String { "<local-command-stdout>\(text)<
         ([command("model"), printed("Set model to Opus")], []),
         ([command("effort", "high"), printed("Set effort")], []),
         ([command("resume"), printed("Resume cancelled")], []), ([command("clear")], []),
+        ([command("rename", "Retries"), printed("Renamed")], ["/rename Retries", "Renamed"]),
+        ([command("rename", "Retries (fork)"), printed("Renamed")], []),   // Kelp's own, as it copied the chat
         ([command("clear"), printed("")], []), ([command("color", "red")], []),
         (["<command-message>init</command-message>\n<command-name>/init</command-name>"], ["/init"])
     ] as [([String], [String])])
@@ -296,4 +298,14 @@ func whatACommandPrintsIsItsAnswer(lines: [String], shown: [String]) throws {
     let table = "**51.6k of 400k tokens used**\n\n| Category | Tokens |\n|---|---|\n| Skills | 9.4k |"
     #expect(chat.turns.map(\.text) == ["Hi", "Hello.", "/context", table, "More."])
     #expect(chat.turns.map(\.printed) == [nil, nil, nil, .markdown, nil])
+}
+
+/// A long message is cut to its start and ends in "…"; a bigger read has it whole, under the same id.
+@Test func aLongMessageIsWholeInABiggerRead() throws {
+    let long = String(repeating: "word ", count: 5000) + "end"
+    let lines = try data([said("user", long, 1), said("assistant", [["type": "text", "text": "Done."]], 2)])
+    let short = try #require(ConversationTurns.chat(inTail: lines, cut: false).turns.first)
+    let whole = try #require(ConversationTurns.chat(inTail: lines, cut: false, limit: 4 << 20).turns.first)
+    #expect(short.text.hasSuffix("…") && short.text.utf8.count < long.utf8.count)
+    #expect(whole.text == long && whole.id == short.id)
 }
