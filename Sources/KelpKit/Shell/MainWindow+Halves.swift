@@ -22,15 +22,13 @@ extension MainWindowController {
                 ? .init() : .init(whole: side.unfolded, folded: folded, isWanted: isWanted)
         }
         let bench = app.workbench, asks = bench.place?.asks, hasIcons = bench.hasIconColumn
-        // Pulled away from its end, the wall brings everything back.
-        let isZoomed = halves.zoom != nil && halves.sight == .web && halves.pulled == nil
         return Wall(
             window: window?.frame.width ?? 0, list: column(left, folded: AgentsStrip.width, isWanted: true),
             panel: column(
                 right, folded: hasIcons ? InspectorController.iconColumn : 0,
                 isWanted: !(hasIcons && bench.panelClosed)),
-            sight: halves.sight, isZoomed: isZoomed, columns: isZoomed ? 1 : max(asks?.columns ?? 1, 1),
-            note: isZoomed ? 0 : asks?.note ?? 0, last: halves.last, isHeld: halves.isHeld)
+            sight: halves.sight, isZoomed: halves.zoom != nil && halves.sight == .web,
+            columns: max(asks?.columns ?? 1, 1), note: asks?.note ?? 0, last: halves.last, isHeld: halves.isHeld)
     }
 
     /// By how much the chats' half will have changed once the columns stand as the rules have them. Out of sight it

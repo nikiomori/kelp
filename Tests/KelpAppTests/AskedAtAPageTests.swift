@@ -202,11 +202,12 @@ extension OneAtATime {
             _ = tabs.makeGroup("Reading", with: ["d"])
             place.tabs = tabs
             rig.now(2, .done, "The export works")
+            let first = Date()
             place.finish("c")
             place.close("b")   // the menu's way
             #expect(try await waitFor { place.tabs["b"] == nil && place.tabs["c"] == nil } && rig.told.isEmpty)
             #expect(try await waitFor { !rig.told.isEmpty })
-            #expect(rig.told.map(\.chats) == [["s2"]] && !rig.told[0].watched)
+            #expect(rig.told.map(\.chats) == [["s2"]] && !rig.told[0].watched && Date().timeIntervalSince(first) >= 1)
             rig.now(3, .done, "Cleaned up")
             place.closeFolder(try #require(place.tabs.groups.first?.id))
             #expect(try await waitFor { rig.told.last?.chats == ["s3"] })

@@ -85,6 +85,49 @@ extension OneAtATime {
             #expect(await tab() == "chats w2" && bench.sight == .chats)
         }
 
+        /// Coming back to the page in front is using it, though it was in sight all along.
+        @Test func thePageComeBackToWasUsedLast() async throws {
+            let many = try Rig("a"), rig = many.rig, bench = rig.bench
+            defer { many.end() }
+            many.place.come("a")
+            await mainActorTurns()
+            rig.app.worktrees.append(Worktree(id: "w2", repoId: "r1", branch: "tide", path: "/tmp/tide"))
+            bench.showChats()
+            await mainActorTurns()
+            bench.show(workspace: "w2")
+            await mainActorTurns()
+            bench.showWeb()
+            await mainActorTurns()
+            bench.showChats()
+            await mainActorTurns()
+            #expect(keys(rig, many.place) == "chats w2")
+            rig.app.switcher.step(1)
+            await mainActorTurns()
+            #expect(keys(rig, many.place) == "a")
+        }
+
+        /// Without a project there are only pages, and ⌃Tab goes to the one before.
+        @Test func controlTabNeedsNoProject() async throws {
+            let rig = try HalvesRig(project: false), place = BrowserPlace.made(rig.app)
+            defer {
+                rig.see(.chats)
+                rig.end()
+            }
+            place.restore()
+            var tabs = PlaceTabs()
+            tabs.pages = "ab".map {
+                .init(id: .init($0), address: "about:blank#\($0)", seen: Date(timeIntervalSinceNow: -60))
+            }
+            tabs.front = "a"
+            place.tabs = tabs
+            rig.see(.web)
+            rig.bench.showWeb()
+            await mainActorTurns()
+            rig.app.switcher.step(1)
+            await mainActorTurns()
+            #expect(place.tabs.front == "b")
+        }
+
         /// A chat's page is one of them. The user's own tab that comes back as the chats go elsewhere wasn't used.
         @Test func aPageThatOnlyComesBackIsNotUsed() async throws {
             let rig = try ChatPagesRig(), uri = TabURI.agentPage("about:blank#one", session: "s1"), bench = rig.bench

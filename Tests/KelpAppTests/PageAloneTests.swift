@@ -120,6 +120,22 @@ extension OneAtATime {
             #expect(stand(many) == before)
         }
 
+        /// So does a panel opened by hand, which stays beside the pages but not beside the one alone.
+        @Test func aPanelOpenedByHandIsBack() async throws {
+            let many = try Rig("a b"), main = many.rig.main, place = many.place
+            defer { many.end() }
+            main.toggleSidebarPanel()   // the panel folds for it, and then it for the panel
+            many.rig.lay()
+            #expect(main.right.folded != nil)
+            click(try #require(zip(main.inspector.panels, main.inspector.buttons).first { $0.0.id == "files" }?.1))
+            #expect(try await waitFor { main.right.folded == nil && main.strip != nil })
+            let before = stand(many), page = try #require(place.live["a"])
+            place.toggleZoom(page)
+            #expect(main.right.folded != nil && many.words == "a")
+            place.toggleZoom(page)
+            #expect(stand(many) == before)
+        }
+
         /// From only the pages it goes back to them, and a panel that was closed there stays closed.
         @Test func onlyThePagesAreBack() throws {
             let many = try Rig("a b c"), bench = many.rig.bench
@@ -148,6 +164,7 @@ extension OneAtATime {
             press()
             #expect(stand(many) == before && !bench.webHasKeys && !bench.isZoomed)
 
+            press()
             var layout = bench.layouts["a"]
             let one = layout.newGroup(beside: nil, vertical: true)
             _ = layout.newGroup(beside: one, vertical: true)
@@ -155,6 +172,8 @@ extension OneAtATime {
             bench.layouts["a"] = layout
             let area = try #require(rig.main.editors.current)
             area.render()
+            press()   // split meanwhile, the chats still bring the pages back first
+            #expect(!area.hidesPanes && bench.sight == .both && !bench.isZoomed)
             press()
             #expect(area.hidesPanes && bench.sight == .both && !bench.isZoomed)
         }

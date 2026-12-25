@@ -122,6 +122,8 @@ func theWallsPlaceSaysWhatIsInSight(x: CGFloat, sight: Sight, chat: CGFloat) {
     let both = wall(1440), stand = both.stand, pulled = both.pulled(to: x)
     #expect(pulled.sight == sight)
     #expect(both.chat(in: both.middle(stand), pages: stand.pages, own: pulled.chat) == chat)
-    // The half that went takes its list along, and the wall is measured as if it hadn't.
-    for gone in [Sight.web, .chats] { #expect(wall(1440) { $0.sight = gone }.pulled(to: x) == pulled) }
+    // The half that went takes its list along, and the wall is measured as if it hadn't. So does a page alone.
+    for (gone, isZoomed) in [(Sight.web, false), (.web, true), (.chats, false)] {
+        #expect(wall(1440) { ($0.sight, $0.isZoomed) = (gone, isZoomed) }.pulled(to: x) == pulled)
+    }
 }

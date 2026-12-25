@@ -177,13 +177,15 @@ extension OneAtATime {
         @Test(
             arguments: [
                 "a run", "a served page", "kelp open", "kelp open elsewhere", "kelp open under Overview", "a command",
-                "Overview closes", "a group closes", "a closed group is back", "a group's window closes"
+                "Overview closes", "a group closes", "a group can't close", "several groups close",
+                "a closed group is back", "a group's window closes"
             ])
         func nothingTakesTheWindowByItself(what: String) async throws {
             let rig = try WholeRig(.chats), bench = rig.bench, app = rig.app, file = TabURI.file("/tmp/tides.txt")
             defer { rig.end() }
             if what.contains("Overview") { bench.show(page: TabURI.overview) }
             if what.hasSuffix("window closes") { bench.moveToOwnWindow("a") }
+            if ["a group can't close", "several groups close"].contains(what) { bench.show(workspace: "b") }
             rig.halves.see(.web)
             bench.showWeb()
             func opens(_ workspace: String) {
@@ -213,6 +215,19 @@ extension OneAtATime {
             case "a group closes":
                 WorkspaceActions(app).archive(app.worktrees[0])
                 #expect(try await waitFor { bench.workspaceId == "b" })
+            case "a group can't close":   // no daemon here takes it: its neighbour shows, then it again
+                let visits = bench.history.places.count
+                WorkspaceActions(app).close(app.worktrees[1])
+                #expect(try await waitFor { bench.history.places.count == visits + 2 })
+                #expect(bench.workspaceId == "b")
+            case "several groups close":
+                rig.halves.window.orderFrontRegardless()   // a window never on screen gets no sheet
+                WorkspaceActions(app).close([app.worktrees[1]])
+                let asking = { NSApp.windows.first { $0.attachedSheet != nil } }
+                #expect(try await waitFor(10) { asking() != nil })
+                let parent = try #require(asking())
+                parent.endSheet(try #require(parent.attachedSheet), returnCode: .alertFirstButtonReturn)
+                #expect(try await waitFor { bench.workspaceId == "a" })
             case "a closed group is back":
                 WorkspaceActions(app).reopen(ClosedGroup(id: "b", at: Date(), wasOnScreen: true))
                 #expect(try await waitFor { bench.workspaceId == "b" })
@@ -272,6 +287,11 @@ extension OneAtATime {
             try icon("git.changes")
             goes(.web, tabs)
             goes(.chats, "git.changes", open: false)
+            goes(.web, tabs)
+            try icon("git.changes")
+            try icon("git.changes")   // closed beside the page, which says nothing of its tabs
+            goes(.chats, "git.changes", open: false)
+            goes(.web, tabs)
         }
 
         /// The next launch still knows which panel the chats had.

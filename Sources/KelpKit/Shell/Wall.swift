@@ -102,7 +102,8 @@ struct Wall {
     /// What the wall pulled to `x`, from the window's left edge, leaves in sight, and how wide the chats are then.
     func pulled(to x: CGFloat) -> (sight: Sight, chat: CGFloat) {
         var both = self
-        both.sight = .both   // a half that goes takes a column with it, and the wall would swing between the two
+        // A half that goes takes a column with it, and the wall would swing between the two. A page alone does as well.
+        (both.sight, both.isZoomed) = (.both, false)
         let stand = both.stand, start = stand.list ? list.whole : list.folded, end = start + both.middle(stand) - note
         let sight = x - start < Self.foldsChats ? Sight.web : end - x < Self.foldsWeb ? .chats : .both
         return (sight, (x - start - 2 * Card.gap).rounded())
