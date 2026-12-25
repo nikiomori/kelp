@@ -61,6 +61,33 @@ extension OneAtATime {
         }
     }
 
+    /// A table's words wrap to the room there is, so they show at the size of the page's: in the column for one of HTML,
+    /// and to the pane's right side for one of Markdown, whose short cells wrap too once there's no room for them.
+    @Test func tablesWrapToTheirRoom() async throws {
+        let words = String(repeating: "Words that go on. ", count: 40)
+        let html = "<table>\n<tr>\n<td width=\"33%\">\(words)</td>\n<td>Two</td>\n</tr>\n</table>"
+        let line = "|" + String(repeating: " Any CLI agent, and more |", count: 10) + "\n"
+        let wide = line + "|" + String(repeating: "---|", count: 10) + "\n" + line
+        let rig = try await AppRig(files: ["plan.md": "# Plan\n\n\(html)\n\n\(wide)"])
+        defer { rig.done() }
+        let tab = FileTab(uri: TabURI.file(rig.workspace.path + "/plan.md"), app: rig.app)
+        await tab.loading?.value
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1500, height: 700), styleMask: [.titled], backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = tab.view
+        window.orderFront(nil)
+        tab.view.layoutSubtreeIfNeeded()
+        let editor = try #require(tab.markdown?.editor), tv = editor.textView
+        #expect(try await waitFor(10) { tv.page.pictures.shown.count == 2 && tv.page.pictures.shown[1].picture != nil })
+        let sizes = tv.page.pictures.shown.compactMap { $0.picture?.size.width }
+        #expect(sizes.count == 2)
+        #expect(sizes[0] > 400 && sizes[0] <= PageLook.column + 1, "\(sizes)")
+        #expect(sizes[1] > PageLook.column && sizes[1] <= tv.tableRoom(left: 0) + 1, "\(sizes)")
+    }
+
     /// The Markdown side has the page's left edge and nothing of a code editor's around the text, and no Wrap to click
     /// in the status bar, as it wraps by rules of its own. Turned to before the page's tables were drawn, it shows.
     @Test func theMarkdownLooksLikeThePage() async throws {

@@ -1,0 +1,68 @@
+import Core
+import Foundation
+
+/// Qwen Code's `chats/<id>.jsonl`, an entry a line in Gemini's parts.
+/// Limit: a file holds every branch of a conversation gone back in (/rewind), and all of them are read.
+enum QwenChat {
+    static func messages(_ data: Data) -> Data {
+        var out: [[String: Any]] = [], model: String?
+        for line in JSONL.lines(data) {
+            guard let entry = JSONL.object(line), entry["isSidechain"] as? Bool != true,
+                let at = (entry["timestamp"] as? String).flatMap(JSONL.date)
+            else { continue }
+            let parts = (entry["message"] as? [String: Any])?["parts"] as? [[String: Any]] ?? []
+            switch entry["type"] as? String {
+            case "user" where entry["subtype"] == nil:
+                out.append(ChatLines.message(["role": "user", "content": parts.compactMap(block)], at: at))
+            case "assistant":
+                model = entry["model"] as? String ?? model
+                out.append(ChatLines.message(["role": "assistant", "content": parts.compactMap(block)], at: at))
+            case "tool_result":
+                let result = entry["toolCallResult"] as? [String: Any]
+                for part in parts {
+                    guard let response = part["functionResponse"] as? [String: Any], let id = response["id"] as? String
+                    else { continue }
+                    out.append(ChatLines.message(self.result(id, response, result, parts), at: at))
+                }
+            default: break
+            }
+        }
+        return ChatLines.data(out + ChatLines.setup(model: model, effort: nil))
+    }
+
+    private static func block(_ part: [String: Any]) -> [String: Any]? {
+        if let words = part["text"] as? String {
+            return part["thought"] as? Bool == true ? ["type": "thinking", "thinking": words] : ChatLines.text(words)
+        }
+        if let call = part["functionCall"] as? [String: Any], let id = call["id"] as? String,
+            let name = call["name"] as? String
+        {
+            return ChatLines.call(id, name, call["args"] as? [String: Any] ?? [:])
+        }
+        return picture(part)
+    }
+
+    private static func picture(_ part: [String: Any]) -> [String: Any]? {
+        guard let data = part["inlineData"] as? [String: Any], let mime = data["mimeType"] as? String,
+            mime.hasPrefix("image/")
+        else { return nil }
+        return ["type": "image", "data": data["data"] ?? "", "mimeType": mime]
+    }
+
+    private static func result(
+        _ id: String, _ response: [String: Any], _ shown: [String: Any]?, _ parts: [[String: Any]]
+    ) -> [String: Any] {
+        let sent = response["response"] as? [String: Any], display = shown?["resultDisplay"]
+        let words = display as? String ?? (sent?["output"] ?? sent?["error"]) as? String ?? ""
+        let output = words.wholeMatch(of: wrapped.regex).map { String($0.1) } ?? words
+        let pictures = (response["parts"] as? [[String: Any]] ?? parts).compactMap(picture)
+        let diff = (display as? [String: Any])?["fileDiff"] as? String ?? ""
+        return ChatLines.result(
+            id, [ChatLines.text(output)] + pictures, diff: ChatLines.numbered(diff: diff),
+            failed: ["error", "cancelled"].contains(shown?["status"] as? String))
+    }
+
+    /// A failed command's output comes as the model is told it.
+    private static let wrapped = HeldRegex(
+        /Command: [\s\S]*?\nOutput: ([\s\S]*)\nError: [\s\S]*?\nExit Code: [\s\S]*/)
+}

@@ -26,7 +26,7 @@ case $CH in
   *) echo "usage: scripts/bundle.sh [beta|dev]"; exit 1 ;;
 esac
 # Replacing a running app's files can crash it; its daemon (and agents) may keep running.
-if pgrep -qf "$PWD/$APP/Contents/MacOS/KelpApp"; then echo "Quit $NAME first: ⌘Q"; exit 1; fi
+if pgrep -qf "$PWD/$APP/Contents/MacOS/KelpApp\$"; then echo "Quit $NAME first: ⌘Q"; exit 1; fi
 # Finder names disks: with another of this name mounted, the DMG's window layout below would go to that one.
 if [ "$CH" != dev ] && [ -d "/Volumes/$NAME" ]; then echo "Eject the $NAME disk first: hdiutil detach '/Volumes/$NAME'"; exit 1; fi
 # The terminal renders with libghostty (universal static lib, built once into Vendor/).

@@ -67,10 +67,13 @@ extension CodeEditor {
         let column = min(PageLook.column, textView.bounds.width - 2 * textView.textContainerInset.width)
         guard column > 0 else { return }
         let old = page.pictures.shown, isSame = old.count == rows.count
-        var missing: [PageObject] = [], heights: [(at: Int, height: CGFloat)] = []
+        var asked: Set<PageObject> = [], missing: [PageObject] = [], heights: [(at: Int, height: CGFloat)] = []
         page.pictures.shown = rows.enumerated().map { index, row in
+            let left = page.look.indent(row), isTable = row.kind == .object(.table)
             let object = PageObject(
-                source: row.source(in: text), width: (column - textView.page.look.indent(row)).rounded())
+                source: row.source(in: text),
+                width: max(1, isTable ? textView.tableRoom(left: left) : column - left).rounded())
+            asked.insert(object)
             let made = page.pictures.made[object]
             if made == nil || page.pictures.isStale { missing.append(object) }
             let picture = made ?? (isSame ? old[index].picture : nil)
@@ -87,7 +90,12 @@ extension CodeEditor {
         page.heights = heights
         if !changed.isEmpty { textView.relayOut(changed.map { NSRange(location: $0.element.at, length: 1) }) }
         if !changed.isEmpty || !hasSame { textView.fitField() }
-        if missing.isEmpty { reveal() } else { ask(for: missing) }
+        if missing.isEmpty {
+            page.pictures.made = page.pictures.made.filter { asked.contains($0.key) }   // not one for each width it had
+            reveal()
+        } else {
+            ask(for: missing)
+        }
     }
 
     private func ask(for missing: [PageObject]) {

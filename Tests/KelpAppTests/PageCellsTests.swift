@@ -75,10 +75,12 @@ extension PageEditingTests {
 
     /// A click puts the caret in the cell under it, in the empty part of one too, in every row and column; the first
     /// one opens the table.
-    @Test func aClickGoesToItsCell() throws {
+    @Test(arguments: [("Part", "Copy", ""), ("**Part**", "**Copy**", "`x`")])   // marks a cell starts with are hidden
+    func aClickGoesToItsCell(head: String, first: String, last: String) throws {
         let long =
             "words that go on until the line is full and wraps to the next one, and then a few more, as far as it is"
-        let text = "Up\n\n| Part | Who | State |\n|---|:-:|--:|\n| Copy | \(long) | Done |\n|  | Tom |  |\n\nDown"
+        let text =
+            "Up\n\n| \(head) | Who | State |\n|---|:-:|--:|\n| \(first) | \(long) | Done |\n| \(last) | Tom |  |\n\nDown"
         let editor = tablePage(text), tv = editor.textView
         #expect(tv.page.map.table == nil)
         tv.page.settles = true   // as a key that moves the caret there
@@ -101,6 +103,48 @@ extension PageEditingTests {
         // The rows are one under another, and the page goes on under the last one.
         let down = tv.lineRect(at: (text as NSString).range(of: "Down").location), grid = try #require(tv.gridFrame)
         #expect(grid.maxY + PageStrip.room <= down.minY)
+    }
+
+    /// A table wider than the page's column goes on to the right of it, drawn whole and open: nothing cuts it off there.
+    @Test func aWideTableIsNotCutOff() async throws {
+        let line = "|" + String(repeating: " A few words |", count: 9) + "\n"
+        let text =
+            "Up\n\n" + line + "|" + String(repeating: "---|", count: 9) + "\n" + line
+            + "\nDown"
+        let editor = page(text, width: 1500), tv = editor.textView
+        tv.window?.orderFront(nil)
+        let size = NSSize(width: 1000, height: 90)
+        editor.drawObjects = { objects in
+            objects.reduce(into: [:]) {
+                let red = NSImage(size: size, flipped: false) { rect in
+                    NSColor.red.setFill()
+                    rect.fill()
+                    return true
+                }
+                $0[$1] = PagePicture(image: red, size: size)
+            }
+        }
+        #expect(try await waitFor(3) { editor.object(at: tv.lineRect(at: 4).origin)?.picture?.size == size })
+        let frame = try #require(editor.object(at: tv.lineRect(at: 4).origin)?.frame)
+        #expect(frame.width == size.width && frame.width > tv.page.column + 100)
+        let shot = try #require(tv.bitmapImageRepForCachingDisplay(in: tv.visibleRect))
+        tv.cacheDisplay(in: tv.visibleRect, to: shot)
+        let scale = CGFloat(shot.pixelsWide) / tv.visibleRect.width
+        let right = shot.colorAt(
+            x: Int((frame.maxX - 20) * scale), y: Int((frame.midY - tv.visibleRect.minY) * scale))
+        #expect((right?.redComponent ?? 0) > 0.8 && (right?.greenComponent ?? 1) < 0.4)
+
+        #expect(try click(editor, at: NSPoint(x: frame.minX + 20, y: frame.midY)))
+        let container = try #require(tv.textContainer), grid = try #require(tv.page.grid)
+        #expect(grid.edges[9] > tv.page.column)
+        // As the page's height changes, the text view makes the container as wide as the column if it's let.
+        tv.setFrameSize(NSSize(width: tv.frame.width, height: tv.frame.height + 100))
+        #expect(container.size.width > grid.edges[9])
+        for width in [1400, 1500] {
+            tv.window?.setContentSize(NSSize(width: width, height: 600))
+            editor.view.layoutSubtreeIfNeeded()
+            #expect(container.size.width > (tv.page.grid?.edges[9] ?? .infinity))
+        }
     }
 
     /// The first click on a drawn table opens it with the caret in the cell clicked, and a click elsewhere closes it.

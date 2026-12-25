@@ -1,9 +1,9 @@
 import Core
 import Foundation
 
-/// The lines of a conversation as Kelp's readers know them. Grok's updates, Copilot's events, and Antigravity's and
-/// OpenCode's rows are rewritten as pi's messages, so whatever reads a pi chat (the chat view, a step's output, the
-/// phone) reads theirs too.
+/// The lines of a conversation as Kelp's readers know them. Grok's updates, Copilot's events, Droid's and Qwen Code's
+/// lines, and Antigravity's, OpenCode's and Kilo's rows are rewritten as pi's messages, so whatever reads a pi chat
+/// (the chat view, a step's output, the phone) reads theirs too.
 public enum ChatLines {
     /// Returns the end of the conversation in `url`, and whether that is all of it. A file is read by its last `count`
     /// bytes. nil when there is no such file. `slim` leaves out the pictures' bytes.
@@ -15,6 +15,11 @@ public enum ChatLines {
         if !whole { tail = tail.firstIndex(of: 10).map { tail[($0 + 1)...] } ?? Data() }
         if slim { tail = ChatTail.withoutPictures(tail) }
         if url.lastPathComponent == CopilotChat.file { return (CopilotChat.messages(tail), whole) }
+        if DroidChat.reads(url) {
+            let settings = FileManager.default.contents(atPath: DroidChat.settings(url).path)
+            return (DroidChat.messages(tail, settings: settings), whole)
+        }
+        if UsageFormat.qwen.reads(url) { return (QwenChat.messages(tail), whole) }
         guard UsageFormat.grok.reads(url) else { return (tail, whole) }
         let summary = url.deletingLastPathComponent().appendingPathComponent("summary.json")
         return (GrokChat.messages(tail, summary: FileManager.default.contents(atPath: summary.path)), whole)
@@ -34,7 +39,10 @@ public enum ChatLines {
         "read_url_content": "web_extract", "invoke_subagent": "task", "update_steps": "todo",
         // Copilot and OpenCode
         "view": "read", "create": "write", "rg": "grep", "apply_patch": "edit", "shell": "bash",
-        "webfetch": "web_extract", "websearch": "web_search", "todowrite": "todo"
+        "webfetch": "web_extract", "websearch": "web_search", "todowrite": "todo",
+        // Droid and Qwen Code
+        "Execute": "bash", "Create": "write", "ApplyPatch": "edit", "LS": "ls", "FetchUrl": "web_extract",
+        "Task": "task", "TodoWrite": "todo", "run_shell_command": "bash", "list_directory": "ls", "agent": "task"
     ]
     /// The names of pi's arguments for theirs.
     private static let arguments = [

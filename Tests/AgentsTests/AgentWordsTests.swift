@@ -46,3 +46,28 @@ func openCodesTurnEndsAsItSays(event: String, hook: String) throws {
     #expect(js.evaluateScript("said.join()").toString() == "working,\(hook)")
     #expect(js.evaluateScript("named.join()").toString() == "a,a")   // the chat it shows
 }
+
+/// Kelp's plugin in Kilo and OpenCode 1 names the chat each turn is in, and not a subagent's.
+@Test func kilosTurnNamesItsChat() throws {
+    let js = try #require(JSContext())
+    js.evaluateScript(
+        """
+        var said = [], process = { env: { KELP_SESSION: "s" } };
+        function spawn(_, args) { return { on: (event, done) => event === "exit" && done(),
+          stdin: { on() {}, end: (json) => said.push(args[1] + " " + JSON.parse(json).transcript_path) } }; }
+        """)
+    js.evaluateScript(
+        Hooks.pluginJS.replacing(/import .*;/, with: "").replacing("export const", with: "var"))
+    js.evaluateScript(
+        """
+        const status = (id, type) => ({ type: "session.status", properties: { sessionID: id, status: { type } } });
+        KelpStatus().then(async (plugin) => {
+          const child = { type: "session.created", properties: { info: { id: "child", parentID: "a" } } };
+          for (const event of [status("a", "busy"), child, status("child", "busy"), status("child", "idle"),
+            status("a", "idle"), { type: "session.idle", properties: { sessionID: "a" } }, status("b", "busy")])
+            await plugin.event({ event });
+        });
+        """)
+    #expect(js.exception == nil)
+    #expect(js.evaluateScript("said.join()").toString() == "working a,done a,working b")
+}

@@ -31,23 +31,26 @@ private func item(_ cell: DockFace.Cell, _ session: String, at: TimeInterval = 0
     #expect(StripModel.outer(.right, of: area, among: [NSRect(x: 2000, y: 1300, width: 800, height: 600)]))   // above it, not beside
 }
 
-@MainActor @Test func aHiddenStripLeavesItsSliverAndComesAllOut() {
-    let size = NSSize(width: 140, height: 40)
-    let hid = StripModel.tucked(size, in: area, edge: .right, y: 300, out: false)
-    #expect(hid.minX == 2000 - StripModel.sliver && hid.minY == 300)
-    let out = StripModel.tucked(size, in: area, edge: .right, y: 300, out: true)
-    #expect(out.maxX == 2000 - StripModel.margin && out.minY == 300)
-    #expect(StripModel.tucked(size, in: area, edge: .left, y: 300, out: false).maxX == StripModel.sliver)
-    #expect(StripModel.tucked(size, in: area, edge: .left, y: 5000, out: false).maxY == 1200 - StripModel.margin)   // whole on the screen's height
+/// Dragged along its edge a strip stays behind it; only dragged clear of it does it come out to a corner.
+@MainActor @Test func aStripBehindAnEdgeStaysThereUntilItIsDraggedClear() {
+    func edge(_ x: CGFloat, from: StripEdge) -> StripEdge? {
+        StripModel.edge(dropped: NSRect(x: x, y: 300, width: 13, height: 40), in: area, from: from)
+    }
+    #expect(edge(20, from: .left) == .left && edge(1970, from: .right) == .right)
+    #expect(edge(60, from: .left) == nil && edge(1900, from: .right) == nil)
 }
 
-@MainActor @Test func aPointerPushedToTheEdgeKeepsTheStripOut() {
-    let out = StripModel.tucked(NSSize(width: 140, height: 40), in: area, edge: .right, y: 300, out: true)
-    #expect(StripModel.inGap(NSPoint(x: 1999, y: 320), beside: out, edge: .right))
-    #expect(!StripModel.inGap(NSPoint(x: 1999, y: 200), beside: out, edge: .right))   // below it
-    #expect(!StripModel.inGap(NSPoint(x: out.minX - 2, y: 320), beside: out, edge: .right))   // off its inner side
-    let left = StripModel.tucked(NSSize(width: 140, height: 40), in: area, edge: .left, y: 300, out: true)
-    #expect(StripModel.inGap(NSPoint(x: 0, y: 320), beside: left, edge: .left))
+/// Behind an edge, what is out stands on the edge itself and grows inwards and up, whole on the screen.
+@MainActor @Test func aStripBehindAnEdgeGrowsOutOfIt() {
+    let tab = NSSize(width: StripModel.sliver, height: 40), card = NSSize(width: 352, height: 150)
+    func out(_ size: NSSize, _ edge: StripEdge, y: CGFloat = 300) -> NSRect {
+        StripModel.tucked(size, in: area, edge: edge, y: y).intersection(area)
+    }
+    #expect(out(tab, .left) == NSRect(x: 0, y: 300, width: 12, height: 40))
+    #expect(out(card, .left) == NSRect(x: 0, y: 300, width: 352, height: 150))
+    #expect(out(tab, .right) == NSRect(x: 1988, y: 300, width: 12, height: 40))
+    #expect(out(card, .right) == NSRect(x: 1648, y: 300, width: 352, height: 150))
+    #expect(out(card, .left, y: 1150).maxY == 1200 - StripModel.margin)
 }
 
 /// News comes out once each, a question first; finished work only when Comes Up For takes it in, work going on never.

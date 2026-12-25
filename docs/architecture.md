@@ -442,6 +442,14 @@ refused by their text the same way. A production Postgres reached as a superuser
 a project's files (a cloned repo's `.env`) on a host that isn't this Mac is dialled neither by the panel nor by an
 agent's call until the user opens it (since kelpd started), and never gets the user's `~/.pgpass`.
 
+## Who runs kelpd
+launchd does, for a bundled Kelp (`ServiceHost`): the app hands it a job for this login, which runs Kelp's own program with
+no window (`KelpApp --service`), and that runs kelpd. A kelpd the app starts itself is in the app's process group for macOS, and a
+Force Quit from the Dock ends the whole group, agents included. kelpd runs under Kelp's program because macOS gives folder
+access to the program it holds responsible, so the access stays Kelp's. The app still starts kelpd itself when launchd
+can't, when Kelp is turned off in Login Items, and in a build outside a bundle. A kelpd that runs already is kept as it is:
+one from before this moves under launchd the next time it starts afresh.
+
 ## Updates
 An update replaces the app bundle while kelpd keeps running the old binary. The relaunched app sees that
 (`daemon.info`'s `binaryMTime`) and calls `daemon.upgrade`: kelpd stops serving, saves each running session's record,

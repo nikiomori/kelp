@@ -23,6 +23,34 @@ final class CardButton: NSButton {
     /// the button as the card's default answer.
     var quietKey: (key: String, modifiers: NSEvent.ModifierFlags)?
     @objc private func fire() { run?() }
+
+    /// The size the system's button had, once the button fills itself.
+    private var filled: NSSize?
+    override var intrinsicContentSize: NSSize { filled ?? super.intrinsicContentSize }
+    /// Draws the button on the accent itself. The system tints a primary button only in the window that has the
+    /// keyboard, and a card that opens under the pointer leaves the keyboard where it is.
+    func fillItself() {
+        filled = super.intrinsicContentSize
+        isBordered = false
+        wantsLayer = true
+        layer?.cornerRadius = Metrics.radiusSM
+        layer?.cornerCurve = .continuous
+        attributedTitle = NSAttributedString(
+            string: title,
+            attributes: [.foregroundColor: NSColor.white, .font: font ?? .ui(TextSize.body)]
+        )
+        fill()
+    }
+    private func fill() {
+        guard filled != nil else { return }
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = NSColor.controlAccentColor.cgColor
+        }
+    }
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        fill()
+    }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if let quietKey, isEnabled, event.charactersIgnoringModifiers == quietKey.key,
@@ -121,6 +149,7 @@ extension StripCard {
         case .choices(let labels):
             return [heading(session.summary, red: false), answers(labels)]
         case .reply, .look:
+            if session.status == .working { return [heading(session.displayTitle, red: false)] }
             let plain =
                 session.status == .done
                 ? String(localized: "Done")
@@ -136,7 +165,7 @@ extension StripCard {
         label.textColor = red ? .textRed : .labelColor
         label.maximumNumberOfLines = 4
         label.cell?.truncatesLastVisibleLine = true   // .byTruncatingTail would keep it to one line
-        label.preferredMaxLayoutWidth = width - 2 * Metrics.inset
+        label.preferredMaxLayoutWidth = width - 2 * inset
         return label
     }
 
@@ -145,7 +174,7 @@ extension StripCard {
         let label = NSTextField(wrappingLabelWithString: text)
         label.font = .ui(TextSize.caption)
         label.textColor = .secondaryLabelColor
-        label.preferredMaxLayoutWidth = width - 2 * Metrics.inset
+        label.preferredMaxLayoutWidth = width - 2 * inset
         return label
     }
 
@@ -155,7 +184,7 @@ extension StripCard {
         label.font = .uiMono(TextSize.caption)
         label.maximumNumberOfLines = 8
         label.lineBreakMode = .byCharWrapping
-        let inner = width - 2 * Metrics.inset - 2 * Metrics.gapWide
+        let inner = width - 2 * inset - 2 * Metrics.gapWide
         label.preferredMaxLayoutWidth = inner
         let box = NSView()
         box.wantsLayer = true
@@ -218,13 +247,17 @@ extension StripCard {
     func footer(_ kind: StripCardKind, asks: String = "", armed: Bool = false) -> NSView {
         // With Kelp in front (a card over its window), the chat is a tab away rather than in another app.
         let go = Self.kelpInFront() ? String(localized: "Go to Chat") : String(localized: "Open in Kelp")
-        var views: [NSView] = [
-            CardLink(String(localized: "Later")) { [weak self] in self?.onEnd(.later) },
-            isGroup
-                ? CardLink(String(localized: "One by One")) { [weak self] in self?.onEnd(.apart) }
-                : CardLink(go) { [weak self] in self?.openInKelp() },
-            NSView()
-        ]
+        // Nothing to put off while the agent works.
+        let later =
+            status == .working
+            ? [] : [CardLink(String(localized: "Later")) { [weak self] in self?.onEnd(.later) }]
+        var views: [NSView] =
+            later + [
+                isGroup
+                    ? CardLink(String(localized: "One by One")) { [weak self] in self?.onEnd(.apart) }
+                    : CardLink(go) { [weak self] in self?.openInKelp() },
+                NSView()
+            ]
         switch kind {
         case .permission:
             let deny = isGroup ? String(localized: "Deny All") : String(localized: "Deny")
@@ -238,7 +271,7 @@ extension StripCard {
             }
             let title = isGroup ? String(localized: "Allow All") : StripModel.allow(asks)
             let allow = CardButton(title, key: "\r") { [weak self] in self?.answer("allow") }
-            NSButton.primary(allow)
+            stands(allow)
             self.allow = allow
             yes.append(allow)
             if !armed { arming(yes) }
@@ -247,13 +280,18 @@ extension StripCard {
             let goOn = QuickReply.goOn
             views.append(CardButton(goOn.title) { [weak self] in self?.say(goOn.text) })
             let send = CardButton(String(localized: "Send"), key: "\r") { [weak self] in self?.send() }
-            NSButton.primary(send)
+            stands(send)
             views.append(send)
         case .choices, .look: break
         }
         let bar = NSStackView(views: views)
         bar.spacing = Metrics.gap
         return bar
+    }
+
+    /// Makes the button the card's one primary action.
+    private func stands(_ button: CardButton) {
+        if heads == nil { NSButton.primary(button) } else { button.fillItself() }
     }
 
     /// Lets the answers that allow take clicks only once they have filled in, so a click meant for something else

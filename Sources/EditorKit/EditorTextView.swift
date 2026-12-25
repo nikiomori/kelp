@@ -366,7 +366,10 @@ public final class EditorTextView: NSTextView {
     }
 
     public override func draw(_ dirtyRect: NSRect) {
+        // It leaves the drawing clipped to the container, and a table can be wider than the page's column.
+        NSGraphicsContext.saveGraphicsState()
         super.draw(dirtyRect)
+        NSGraphicsContext.restoreGraphicsState()
         if page.isOn { return drawMarks(in: dirtyRect) }
         drawCapsules(in: dirtyRect)
         drawProblems(in: dirtyRect)

@@ -14,7 +14,7 @@ extension AgentStrip {
         let frame = panel.frame, area = screen.visibleFrame
         let nearest = StripModel.corner(nearest: frame, in: area)
         if let way = StripModel.thrown(velocity), fling(way, from: nearest, edge: nil, on: screen) { return }
-        if let edge = StripModel.edge(dropped: frame, in: area), Self.outer(edge, of: screen) {
+        if let edge = StripModel.edge(dropped: frame, in: area, from: place?.edge), Self.outer(edge, of: screen) {
             moved(to: Self.place(behind: edge, of: screen, at: frame))
             return
         }
@@ -87,10 +87,10 @@ extension AgentStrip {
 
     private func put(_ place: StripPlace?) {
         self.place = place
-        peeking = false
         closeCard()
         tip?.hide()
-        line.hide()
+        row.pointerOn = false
+        if let edge = place?.edge { side.reset(at: edge) }
         goes()
     }
 
@@ -147,12 +147,14 @@ extension AgentStrip {
 
     func put(appearing: Bool) {
         let window = panel ?? makePanel()
-        guard let area = screen(appearing: appearing, of: window)?.visibleFrame, let content = window.contentView else {
-            return
+        let content = place?.edge == nil ? rowGround : side.ground
+        if window.contentView !== content { window.contentView = content }
+        guard let area = screen(appearing: appearing, of: window)?.visibleFrame else { return }
+        if let edge = place?.edge {
+            return put(StripModel.tucked(side.size, in: area, edge: edge, y: place?.y ?? 0), window, appearing, edge)
         }
         let size = NSSize(width: width(of: content), height: StripButton.stripHeight)
-        let behind = place?.edge.map { StripModel.tucked(size, in: area, edge: $0, y: place?.y ?? 0, out: peeking) }
-        let frame = behind ?? StripModel.frame(size, in: area, at: corner)
+        let frame = StripModel.frame(size, in: area, at: corner)
         guard animates else {   // jump to where it ends, with no animation
             window.setFrame(frame, display: true)
             window.alphaValue = 1
@@ -184,17 +186,42 @@ extension AgentStrip {
         window.slideIn(to: frame, by: CGVector(dx: 0, dy: Motion.reduced ? 0 : corner.isTop ? 8 : -8))
     }
 
-    /// What the strip's width depends on: its tiles, the open one, the edge it hides behind (which adds room for the
-    /// handle) and the text size.
+    /// Sends a strip behind `edge` to `frame`, growing out of the edge or going back into it.
+    private func put(_ frame: NSRect, _ window: StripPanel, _ appearing: Bool, _ edge: StripEdge) {
+        guard side.goal != frame || appearing || window.alphaValue != 1 else { return }
+        side.goal = frame
+        springs = false
+        moves += 1
+        guard animates else {   // jump to where it ends, with no animation
+            window.setFrame(frame, display: true)
+            window.alphaValue = 1
+            if appearing { window.orderFrontRegardless() }
+            return
+        }
+        if appearing {
+            let from = Motion.reduced ? 0 : (edge == .right ? 1 : -1) * StripModel.sliver
+            return window.slideIn(to: frame, by: CGVector(dx: from, dy: 0))
+        }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Motion.duration(Motion.fold)
+            context.timingFunction = Motion.soft
+            window.animator().setFrame(frame, display: true)
+            if window.alphaValue != 1 { window.animator().alphaValue = 1 }   // it was fading out
+        } completionHandler: {
+            MainActor.assumeIsolated { window.invalidateShadow() }   // AppKit runs it on the main thread
+        }
+    }
+
+    /// What the strip's width depends on: its tiles, the open one and the text size.
     struct Measured: Equatable {
-        let items: [StripItem], opened: String?, edge: StripEdge?, scale: CGFloat
+        let items: [StripItem], opened: String?, scale: CGFloat
     }
 
     /// Returns the row's width, measured once for each look of the row, because the panel's `fittingSize` is a whole
     /// Auto Layout pass (about 100 ms, seen when Kelp came to the front). The width isn't kept while the row waits
     /// under the pointer (`deferred`), because the row shows older tiles then.
     private func width(of content: NSView) -> CGFloat {
-        let key = Measured(items: state.items, opened: laidOut?.opened, edge: place?.edge, scale: TextSize.scale)
+        let key = Measured(items: state.items, opened: laidOut, scale: TextSize.scale)
         if !deferred, let measured, measured.key == key { return measured.width }
         measures += 1
         content.layoutSubtreeIfNeeded()
@@ -215,12 +242,20 @@ extension AgentStrip {
 
     private func makePanel() -> StripPanel {
         row.spacing = 2
-        showEdge(hidden: place?.edge != nil)
+        let around: CGFloat = 4
+        row.edgeInsets = NSEdgeInsets(top: around, left: around, bottom: around, right: around)
         row.onHover = { [weak self] on in self?.hoverStrip(on) }
-        row.onClick = { [weak self] in self?.peek(true) }
-        let made = StripPanel.floating(row, radius: StripButton.stripHeight / 2, fullScreen: state.fullScreen)
+        side.view.onHover = { [weak self] on in self?.hoverSide(on) }
+        side.view.onClick = { [weak self] in self?.clickSide() }
+        side.view.onMenu = { [weak self] in self?.shownItem.flatMap { self?.menu(for: $0) } }
+        for view in [row, side.view] { view.onSwipe = { [weak self] way in self?.swipe(way) } }
+        let made = StripPanel.floating(NSView(), radius: 0, fullScreen: state.fullScreen)
+        made.allowsToolTipsWhenApplicationIsInactive = true   // the names of the projects over a card
         made.onDropped = { [weak self] velocity in self?.dropped(going: velocity) }
-        row.onSwipe = { [weak self] way in self?.swipe(way) }
+        made.onCancel = { [weak self] in if self?.side.opened == true { self?.fold() } }
+        made.onResign = { [weak self] in
+            if self?.side.opened == true { self?.hoverSide(self?.side.view.pointerOn == true) }
+        }
         panel = made
         return made
     }
