@@ -14,14 +14,18 @@ import Testing
 @Test(
     arguments: [
         ("/", 1, ChatPick.Kind.command, "", 0), ("/comp", 5, .command, "comp", 0), ("/comp", 3, .command, "co", 0),
-        ("see @Sou", 8, .file, "Sou", 4), ("a\n@b/c", 6, .file, "b/c", 2), ("@", 1, .file, "", 0)
+        ("see @Sou", 8, .file, "Sou", 4), ("a\n@b/c", 6, .file, "b/c", 2), ("@", 1, .file, "", 0),
+        ("Fix #21", 7, .item, "21", 4), ("#", 1, .item, "", 0)
     ] as [(String, Int, ChatPick.Kind, String, Int)])
 func theWordAtTheCaretOpensAList(text: String, caret: Int, kind: ChatPick.Kind, query: String, start: Int) {
     let range = NSRange(location: start, length: caret - start)
     #expect(ChatPick.at(caret, in: text) == ChatPick(kind: kind, query: query, range: range))
 }
 
-@Test(arguments: [("", 0), ("a /comp", 7), ("/Users/me", 9), ("me@home", 7), ("/comp now", 9), ("@a ", 3), ("@a", 9)])
+@Test(arguments: [
+    ("", 0), ("a /comp", 7), ("/Users/me", 9), ("me@home", 7), ("/comp now", 9), ("@a ", 3), ("@a", 9), ("C#", 2),
+    ("# Title", 7)
+])
 func otherWordsOpenNone(text: String, caret: Int) { #expect(ChatPick.at(caret, in: text) == nil) }
 
 @Test(arguments: [

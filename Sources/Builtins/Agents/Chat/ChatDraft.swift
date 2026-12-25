@@ -31,7 +31,11 @@ struct ChatDraft: Equatable {
         guard let kept = app.uiState[key]?[id] else { return ChatDraft() }
         let files = kept["files"]?.array?.compactMap(\.string) ?? []
         let extras = kept["extras"]?.array?.compactMap { extra in
-            extra["word"]?.string.map { ChatExtra(word: $0, terminal: extra["terminal"]?.string) }
+            extra["word"]?.string.map {
+                ChatExtra(
+                    word: $0, terminal: extra["terminal"]?.string,
+                    kind: extra["kind"]?.string.flatMap(ChatExtra.Kind.init))
+            }
         }
         return ChatDraft(text: kept["text"]?.string ?? "", files: files, extras: extras ?? [])
     }
@@ -42,7 +46,10 @@ struct ChatDraft: Equatable {
         var all: [String: JSONValue] = [:]
         if case .object(let kept)? = app.uiState[Self.key] { all = kept.filter { app.session($0.key) != nil } }
         let extras = extras.map { extra in
-            JSONValue.object(["word": .string(extra.word), "terminal": extra.terminal.map(JSONValue.string) ?? .null])
+            JSONValue.object([
+                "word": .string(extra.word), "terminal": extra.terminal.map(JSONValue.string) ?? .null,
+                "kind": extra.kind.map { .string($0.rawValue) } ?? .null
+            ])
         }
         let draft = JSONValue.object([
             "text": .string(text), "files": .array(files.map(JSONValue.string)), "extras": .array(extras)

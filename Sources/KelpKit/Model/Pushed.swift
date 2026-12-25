@@ -24,6 +24,20 @@ extension GitEvent: Pushed {
 extension FileEvent: Pushed {
     package var key: String { path }
     package static var forgottenWith: WatchTopic? { .file }
+
+    /// What the language servers say is wrong with the open files under `root`, errors first, each with whether it is
+    /// an error.
+    package static func problems(in files: [String: [CodeProblem]], root: String) -> [(
+        isError: Bool, match: SearchMatch
+    )] {
+        let own = files.compactMap { path, found in Paths.relative(path, to: root).map { (path: $0, found: found) } }
+        let all = own.sorted { $0.path < $1.path }.flatMap { path, found in
+            found.sorted { $0.line < $1.line }.map {
+                (isError: $0.isError, match: SearchMatch(path: path, line: $0.line + 1, text: $0.message))
+            }
+        }
+        return all.filter(\.isError) + all.filter { !$0.isError }
+    }
 }
 /// A workspace's files, for the Files tree and for Quick Open's list while that tree is watched.
 extension FilesEvent: Pushed {
@@ -51,6 +65,22 @@ extension PRsEvent: Pushed {
         if again { app.watchAgain(.prs, repo) }   // the new reading lands in the store, and its readers follow
         if let error = read.error { throw RPCError.internalError(error) }
         return read.prs ?? []
+    }
+}
+/// A project's open issues, for the Issues panel and its count, and a chat's "#".
+extension IssuesEvent: Pushed {
+    package var key: String { repo }
+    package static var forgottenWith: WatchTopic? { .issues }
+
+    /// Returns a project's open issues as `PRsEvent.open` does its pull requests: as the project's watch last read
+    /// them, asked for again with `again`, or read once from the forge before any reading has landed.
+    @MainActor package static func open(_ repo: String, in app: AppModel, again: Bool) async throws -> [GitHub.Issue] {
+        guard let read = app.latest(IssuesEvent.self, repo) else {
+            return try await app.get(GitHubIssues(repoId: repo, filter: "open"))
+        }
+        if again { app.watchAgain(.issues, repo) }
+        if let error = read.error { throw RPCError.internalError(error) }
+        return read.issues ?? []
     }
 }
 /// The pull request of a folder's branch: Git's marks and cards, and the Agents Overview's stages.
