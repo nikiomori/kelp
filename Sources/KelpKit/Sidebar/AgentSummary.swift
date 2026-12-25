@@ -32,7 +32,7 @@ final class AgentSummary: NSView {
     var emptied: (Bool) -> Void = { _ in }
     /// True while nobody asks and every count is empty, so the row shows nothing.
     private(set) var isEmpty = true
-    /// In the list cut to its icons: numbers alone, and only who needs you where there is no room for the rest.
+    /// In the list cut to its icons: numbers alone, no names, and only who needs you where the rest has no room.
     var isCut = false {
         didSet {
             guard isCut != oldValue else { return }
@@ -338,7 +338,7 @@ final class AgentSummary: NSView {
     }
 
     private func peekWords(_ kind: SummaryKind) -> SummarySegment.Peek? {
-        guard let peeking, peeking.kind == kind, let session = app.session(peeking.id) else { return nil }
+        guard !isCut, let peeking, peeking.kind == kind, let session = app.session(peeking.id) else { return nil }
         let verb = kind == .done ? String(localized: "done") : String(localized: "at its limit")
         return .init(
             name: app.catalog.displayName(session), verb: verb, profile: app.arrangement.otherProfile(of: session))

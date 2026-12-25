@@ -279,6 +279,34 @@ extension OneAtATime {
             #expect(marks() == [nil, nil])
         }
 
+        /// Over the icons a count that has no room goes whole: one whose chat just finished, with the name it says
+        /// then, was cut through.
+        @Test func aCountOverTheIconsIsNeverCutThrough() async throws {
+            let rig = try HalvesRig(width: 1100), list = rig.main.sidebar
+            defer { rig.end() }
+            func counts() -> [SummaryKind] {
+                rig.lay()
+                return list.summary.allSubviews(of: SummarySegment.self).filter { !$0.isHidden }.map(\.kind)
+            }
+            rig.app.sessions[1].status = .working
+            #expect(try await waitFor { counts() == [.working] })
+            rig.see(.both)
+            var done = rig.app.sessions[0]
+            (done.status, done.unread, done.statusAt) = (.done, true, Date(timeIntervalSinceNow: -60))
+            rig.app.sessions[0] = done
+            var seen: Set<[SummaryKind]> = []
+            #expect(
+                try await waitFor {
+                    seen.insert(counts())
+                    return list.outline.allSubviews(of: StatusMark.self).contains { $0.status == .done }
+                })
+            await mainActorTurns()
+            seen.insert(counts())
+            #expect(seen == [[.working]])
+            rig.see(.chats)   // with the room, it says who has finished
+            #expect(counts() == [.working, .done])
+        }
+
         /// A window that changes in one step (tiled, zoomed) takes the room from the halves and then from the list,
         /// which comes back as wide as it was, and so does the wall to where it was put.
         @Test(arguments: [nil, 900] as [CGFloat?]) func thePanelsKeepTheirWidths(wall: CGFloat?) throws {
