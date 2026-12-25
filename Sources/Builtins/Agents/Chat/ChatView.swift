@@ -30,6 +30,7 @@ struct ChatView: View {
                     .layoutPriority(1)   // a long question takes the room of the talk over it
             }
         }
+        .background { ChatLanguages(model: model) }
         .background(Color(nsColor: model.app.themes.terminalBackground))
         .onAppear { watched.key = model.id }
         .onDisappear { watched.key = nil }
