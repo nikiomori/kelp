@@ -1,25 +1,62 @@
 name: Rerun
 # A job GitHub finds no macOS runner for is cancelled after 15 minutes with no step begun ("The job was not acquired by
-# Runner"), and the run is red with nothing tested: 7 of main's last 11 runs were. This runs such jobs again, up to 8
-# attempts in all: runs have needed 7 (GitHub is short of Macs: actions/runner-images#15291). A run where a job really
-# failed is left as it is.
+# Runner"), and the run is red with nothing tested. This runs such jobs again, up to 8 attempts in all: runs have needed 7
+# (GitHub is short of Macs: actions/runner-images#15291). A run where a job really failed is left as it is.
+# A run that concurrency cancelled is `cancelled`, not `failure`: stacked pull requests that fire two CI runs for the same
+# commit used to look starved (cancelled jobs, 0 steps) and were started again, up to 8–10 attempts. Only a `failure` whose
+# commit is still the branch's newest, and that is still the latest run of that workflow for the branch and commit, is
+# retried. Main's HEAD can finish starving after a newer merge has landed, so a half-hourly check retries HEAD if that
+# run is still a starvation failure.
 on:
   workflow_run:
-    workflows: [CI]
+    workflows: [CI, Nightly]
     types: [completed]
+  schedule:
+    - cron: '*/30 * * * *'
+# One retry decision at a time for a given CI/Nightly run; the scheduled HEAD check has its own group.
+concurrency:
+  group: rerun-${{ github.event.workflow_run.id || 'main-head' }}
+  cancel-in-progress: false
 jobs:
   rerun:
-    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 8
+    if: >-
+      github.event_name == 'schedule'
+      || (github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 8)
     runs-on: ubuntu-latest
-    permissions: { actions: write }
+    permissions: { actions: write, contents: read }
     steps:
-      - env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", RUN: "${{ github.event.workflow_run.id }}" }
+      - env:
+          GH_TOKEN: "${{ github.token }}"
+          GH_REPO: "${{ github.repository }}"
+          EVENT: "${{ github.event_name }}"
+          RUN: "${{ github.event.workflow_run.id }}"
         run: |
-          jobs=$(gh api "repos/$GH_REPO/actions/runs/$RUN/jobs" --paginate --jq '.jobs[]')
-          # A run that a newer push cancelled has cancelled jobs too, but its commit is no longer the branch's newest.
-          read -r branch sha <<< "$(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq '"\(.head_branch) \(.head_sha)"')"
-          newest=$(gh api "repos/$GH_REPO/commits/$branch" --jq .sha) || exit 0   # a fork's, or a deleted branch
-          failed=$(jq -s '[.[] | select(.conclusion == "failure" or .conclusion == "timed_out")] | length' <<< "$jobs")
-          starved=$(jq -s '[.[] | select(.conclusion == "cancelled" and (.steps | length) == 0)] | length' <<< "$jobs")
-          echo "failed $failed, never given a runner $starved"
-          if [ "$failed" = 0 ] && [ "$starved" -gt 0 ] && [ "$newest" = "$sha" ]; then gh run rerun "$RUN" --failed; fi
+          # retry RUN: rerun failed jobs when this completed run starved, is still the branch tip, and is the latest run
+          # of its workflow for that branch and commit. A newer duplicate, a superseded merge, or a real test failure is left.
+          retry() {
+            local run=$1 attempt conclusion status branch sha workflow newest latest jobs failed starved
+            read -r attempt conclusion status branch sha workflow <<< "$(gh api "repos/$GH_REPO/actions/runs/$run" \
+              --jq '"\(.run_attempt) \(.conclusion) \(.status) \(.head_branch) \(.head_sha) \(.workflow_id)"')"
+            [ "$status" = completed ] && [ "$conclusion" = failure ] && [ "$attempt" -lt 8 ] || return 0
+            newest=$(gh api "repos/$GH_REPO/commits/$branch" --jq .sha) || return 0   # a fork's, or a deleted branch
+            [ "$newest" = "$sha" ] || return 0
+            latest=$(gh api --method GET "repos/$GH_REPO/actions/workflows/$workflow/runs" \
+              -f branch="$branch" -f head_sha="$sha" -F per_page=1 --jq '.workflow_runs[0].id')
+            [ "$latest" = "$run" ] || return 0
+            jobs=$(gh api "repos/$GH_REPO/actions/runs/$run/jobs" --paginate --jq '.jobs[]')
+            failed=$(jq -s '[.[] | select(.conclusion == "failure" or .conclusion == "timed_out")] | length' <<< "$jobs")
+            starved=$(jq -s '[.[] | select(.conclusion == "cancelled" and (.steps | length) == 0)] | length' <<< "$jobs")
+            echo "run $run: failed $failed, never given a runner $starved, attempt $attempt"
+            if [ "$failed" = 0 ] && [ "$starved" -gt 0 ]; then gh run rerun "$run" --failed; fi
+          }
+          if [ "$EVENT" = schedule ]; then
+            # Only main's current HEAD, and only when its latest CI or Nightly run is a completed starvation failure.
+            sha=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
+            for wf in ci.yml nightly.yml; do
+              run=$(gh api --method GET "repos/$GH_REPO/actions/workflows/$wf/runs" \
+                -f branch=main -f head_sha="$sha" -F per_page=1 --jq '.workflow_runs[0].id // empty')
+              [ -n "$run" ] && retry "$run"
+            done
+          else
+            retry "$RUN"
+          fi

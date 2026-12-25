@@ -1,10 +1,21 @@
 name: CI
 on:
   pull_request:
-    paths-ignore: [README.md, CONTRIBUTING.md, SECURITY.md, 'docs/**']
+    types: [opened, synchronize, reopened, ready_for_review]
+    # Markdown is documentation, except Core's bundled extension guide, which tests and the app read. docs/ stays ignored
+    # as a whole. paths (not paths-ignore) so that one file can be brought back after `**/*.md`.
+    paths:
+      - '**'
+      - '!docs/**'
+      - '!**/*.md'
+      - 'Sources/Core/Resources/extensions.md'
   push:
     branches: [main]
-    paths-ignore: [README.md, CONTRIBUTING.md, SECURITY.md, 'docs/**']
+    paths:
+      - '**'
+      - '!docs/**'
+      - '!**/*.md'
+      - 'Sources/Core/Resources/extensions.md'
 # A newer push to a pull request's branch cancels the run it makes stale. On main the run that has begun ends, but only the
 # newest one waits behind it: of merges close together the ones between get no run of their own (macOS runners are scarce),
 # and the newest one's run tests them all.
@@ -19,6 +30,8 @@ env:
   IgnoreFileSystemDeviceInodeChanges: 1
 jobs:
   app:
+    # Drafts keep lint; macOS jobs wait until the pull request is ready (ready_for_review starts this workflow again).
+    if: github.event.pull_request.draft != true
     name: ${{ matrix.name }}
     timeout-minutes: 30
     strategy:
@@ -120,32 +133,11 @@ jobs:
         with:
           path: .build
           key: ${{ steps.image.outputs.kind }}${{ github.sha }}
-  # What `make release` compiles, on every push to main: in 150 pull request runs it never failed, and it took a macOS
-  # runner from each (of five, which pull requests waited up to 23 min for).
-  release:
-    if: github.event_name == 'push'
-    name: Release build
-    timeout-minutes: 30
-    strategy:
-      matrix:
-        include:
-          - cache: release
-            # What `make release` compiles: code a debug build leaves out (#if DEBUG) or puts in only there is checked too.
-            # No dSYMs, as bundle.sh: dsymutil warns of every CodeEditLanguages object (its debug map is its maker's Mac).
-            # Not optimized: what this checks is that the code compiles. Still whole-module, as -c release builds: with
-            # -no-whole-module-optimization a module compiled afresh (not in the cache) has no `<module>-primary.d` for
-            # the build system to read, and the build stops there.
-            # Limit: a fault only the optimizer meets (a crash in it) shows in `make release`, not here.
-            build: >-
-              swift build --manifest-cache local -c release -debug-info-format none -Xswiftc -Onone
-            test: "true"
-    runs-on: xcode-27
-    permissions: { contents: read }
-    steps: *steps
   # What a pull request's files can't change isn't built for it, and leaves its macOS runner (of five) to other runs. Of
   # the last 90 merged ones, 56 couldn't change what DaemonTests build or read, 50 what the packages' own tests do, 46
   # neither. Any other file, or a list that can't be read, runs them; a push always does (main's caches too).
   changes:
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     outputs: { daemon: "${{ steps.files.outputs.daemon }}", packages: "${{ steps.files.outputs.packages }}" }
     steps:
@@ -173,7 +165,9 @@ jobs:
   # first test. Only the half a pull request can change runs.
   units:
     needs: changes
-    if: needs.changes.outputs.daemon == 'true' || needs.changes.outputs.packages == 'true'
+    if: >-
+      github.event.pull_request.draft != true
+      && (needs.changes.outputs.daemon == 'true' || needs.changes.outputs.packages == 'true')
     name: ${{ matrix.name }}
     timeout-minutes: 30
     strategy:
@@ -210,34 +204,11 @@ jobs:
     runs-on: xcode-27
     permissions: { contents: read }
     steps: *steps
-  # DaemonTests once more under Thread Sanitizer, on every push to main: 8-13 min of a macOS runner that pull requests
-  # waited for, and they run the same tests without it. `make publish` wants main's run green, so no release skips it.
-  # Limit: a data race shows once its pull request is merged, not before.
-  tsan:
-    if: github.event_name == 'push'
-    name: ${{ matrix.name }}
-    timeout-minutes: 30
-    strategy:
-      matrix:
-        include:
-          # In one process: on two runners (half each) a run ended 2 min sooner, at 3 min more of cache and build.
-          - name: Daemon under Thread Sanitizer
-            cache: tsan
-            slow: 4
-            targets: DaemonTests kelp kelpd KelpResume
-            build: |
-              (command -v tmux || brew install tmux) & tmux=$!
-              swift build --manifest-cache local --disable-index-store --build-tests --sanitize=thread -Xswiftc -driver-batch-size-limit -Xswiftc 1000
-              wait $tmux
-            test: SANITIZE=thread LIMIT=1200 scripts/test-bundles.sh DaemonTests
-    runs-on: xcode-27
-    permissions: { contents: read }
-    steps: *steps
   # A branch keeps only its newest cache of each kind this run saved, deleted once every job is done: a job still
   # restoring the older one (it started late, waiting for a runner) lost it midway and built from nothing. A fork's pull
   # request can't delete: its old caches go as the store fills.
   prune:
-    needs: [app, units, release, tsan]
+    needs: [app, units]
     if: always()
     runs-on: ubuntu-latest
     permissions: { actions: write }

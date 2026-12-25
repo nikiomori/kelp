@@ -4,6 +4,11 @@ name: Caches
 on:
   pull_request:
     types: [closed]
+# Each closed pull request deletes its own caches: a second close of the same pull request can cancel the first, and
+# closing a different pull request must not.
+concurrency:
+  group: caches-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 jobs:
   drop:
     runs-on: ubuntu-latest
