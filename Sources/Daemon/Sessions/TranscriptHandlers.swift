@@ -120,7 +120,7 @@ extension SessionStepResult: Handled {
             }
         }
         return conversations.chatFile(of: session, live: live).flatMap {
-            StepResult.read(step, picture: picture, in: $0)
+            StepResult.read(step, picture: picture, in: $0, folder: session.currentDir)
         }
     }
 }

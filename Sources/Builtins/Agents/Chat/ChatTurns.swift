@@ -161,7 +161,7 @@ private struct RunOfTools: View {
                 HStack(spacing: Metrics.gapWide) {
                     Image(systemName: ChatSteps.symbol(turn.steps)).font(.symbol(Metrics.iconSmall))
                         .frame(width: Metrics.iconSlot)
-                    Text(verbatim: turn.text).lineLimit(1).truncationMode(.tail)
+                    Text(verbatim: model.line(of: turn)).lineLimit(1).truncationMode(.tail)
                     Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny))
                         .rotationEffect(.degrees(open ? 90 : 0))
                 }

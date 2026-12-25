@@ -58,8 +58,9 @@ extension WorkLog {
     /// The lines an edit changed, without their numbers, from its result.
     static func piDiff(_ message: [String: Any]) -> [String] {
         let diff = (message["details"] as? [String: Any])?["diff"] as? String ?? ""
-        return diff.split(separator: "\n").map { line in
-            line.wholeMatch(of: numbered.regex).map { String($0.1 + $0.2) } ?? String(line)
-        }
+        return diff.split(separator: "\n").map { unnumbered(String($0)) }
+    }
+    static func unnumbered(_ line: String) -> String {
+        line.wholeMatch(of: numbered.regex).map { String($0.1 + $0.2) } ?? line
     }
 }

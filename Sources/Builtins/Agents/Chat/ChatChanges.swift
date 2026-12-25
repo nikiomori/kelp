@@ -25,8 +25,7 @@ struct ChatFileRow: View {
                     Text(verbatim: model.folder(of: file.path)).foregroundStyle(.secondary)
                         .lineLimit(1).truncationMode(.head)
                     Spacer(minLength: 0)
-                    if file.added > 0 { Text(verbatim: "+\(file.added)").foregroundStyle(Color.textGreen) }
-                    if file.removed > 0 { Text(verbatim: "−\(file.removed)").foregroundStyle(Color.textRed) }
+                    ChatCounts(added: file.added, removed: file.removed)
                 }
                 .font(.ui(TextSize.body).monospacedDigit())
                 .frame(minHeight: TextSize.of(Metrics.rowSection))
@@ -56,6 +55,18 @@ struct ChatFileRow: View {
     }
 }
 
+/// How many lines were added and removed.
+struct ChatCounts: View {
+    let added: Int, removed: Int
+    var body: some View {
+        HStack(spacing: Metrics.gapWide) {
+            if added > 0 { Text(verbatim: "+\(added)").foregroundStyle(Color.textGreen) }
+            if removed > 0 { Text(verbatim: "−\(removed)").foregroundStyle(Color.textRed) }
+        }
+        .fixedSize()
+    }
+}
+
 /// The changed lines of a file, with those around them.
 struct ChatDiff: View {
     struct Line: Equatable {
@@ -82,15 +93,8 @@ struct ChatDiff: View {
     }
 
     var body: some View {
-        LazyVStack(alignment: .leading, spacing: 0) {
-            ForEach(Array((whole ? lines : Array(lines.prefix(Self.few))).enumerated()), id: \.offset) { _, line in
-                Text(verbatim: line.text).font(.uiMono(TextSize.row)).textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, Metrics.gapWide).padding(.vertical, Metrics.hairline)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Self.tint(line.line.kind).map { Color(nsColor: $0) } ?? .clear)
-                    .padding(.top, line.skips ? Metrics.gapWide : 0)
-            }
+        VStack(alignment: .leading, spacing: 0) {
+            ChatDiffLines(lines: whole ? lines : Array(lines.prefix(Self.few)))
             if !whole, lines.count > Self.few {
                 Button(String(localized: "Show All")) { whole = true }
                     .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.row)).foregroundStyle(.secondary)
@@ -99,6 +103,24 @@ struct ChatDiff: View {
         }
         .background(Color(nsColor: ground))
         .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous))
+    }
+}
+
+/// Changed lines, each on its colour.
+struct ChatDiffLines: View {
+    let lines: [ChatDiff.Line]
+
+    var body: some View {
+        LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                Text(verbatim: line.text).font(.uiMono(TextSize.row)).textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Metrics.gapWide).padding(.vertical, Metrics.hairline)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Self.tint(line.line.kind).map { Color(nsColor: $0) } ?? .clear)
+                    .padding(.top, line.skips ? Metrics.gapWide : 0)
+            }
+        }
     }
 
     private static func tint(_ kind: DiffLine.Kind) -> NSColor? {
