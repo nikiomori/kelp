@@ -37,6 +37,7 @@ extension BrowserTab {
             linkLine.show("")
             translation.left()
             reader.left()
+            words.close()
             wearLook()
         }
         drive?.nameDocument += 1
