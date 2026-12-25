@@ -112,6 +112,13 @@ final class ChatModel {
         return turns.dropLast() + (last.text.isEmpty ? [] : [last])
     }
 
+    /// The messages shown in another language, by their turn (`ChatTranslation`).
+    var translations: [String: ChatTranslation] = [:]
+    /// The languages macOS is to ask about, for a translation that waits for them.
+    var wantsLanguages: WantedLanguages?
+    /// nil where macOS can't.
+    @ObservationIgnored var translator = ChatTranslation.mac
+
     /// What ⌘F found (`ChatFind`).
     var found = ChatFound()
 

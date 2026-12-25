@@ -22,12 +22,19 @@ struct TurnView: View, Equatable {
     }
 
     var body: some View {
+        let translation = model.translation(of: turn)
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
             if let thought = turn.thought { ChatThought(thought: thought, model: model) }
             switch turn.role {
             case .user:
-                PromptBand(text: turn.text, pictures: ChatPicture.all(turn.steps), needle: needle, model: model)
-                    .id(ChatSpot(turn: turn.id, block: 0))
+                PromptBand(
+                    text: turn.text, pictures: ChatPicture.all(turn.steps), needle: needle,
+                    translated: translation?.blocks?.first?.texts.first, model: model
+                )
+                .opacity(translation?.slow == true ? InkShade.other.rawValue : 1)
+                .id(ChatSpot(turn: turn.id, block: 0))
+                .contextMenu { menu(ChatModel.blocks(turn), translation) }
+                note(translation)
             case .did: RunOfTools(turn: turn, model: model, page: page)
             case .agent where turn.printed == .plain:
                 ChatCode(text: turn.text, needle: needle, model: model).id(ChatSpot(turn: turn.id, block: 0))
@@ -40,14 +47,20 @@ struct TurnView: View, Equatable {
                 .background(
                     Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
             case .agent:
+                let blocks = translation?.blocks ?? ChatMarkdown.blocks(turn.text)
                 AnswerText(
-                    turn: turn.id, blocks: ChatMarkdown.blocks(turn.text), code: Color(nsColor: code), needle: needle,
-                    model: model
+                    turn: turn.id, blocks: blocks, code: Color(nsColor: code), needle: needle, model: model
                 )
-                .contextMenu { Button(String(localized: "Copy Answer")) { copyText(turn.text) } }
+                .contextMenu { menu(blocks, translation) }
+                .opacity(translation?.slow == true ? InkShade.other.rawValue : 1)
+                note(translation)
                 if let answer {
-                    ChatActs(text: turn.text, answer: answer, model: model)
-                        .opacity(answer.last || pointed ? 1 : 0)
+                    ChatActs(
+                        text: words(translation), answer: answer, model: model,
+                        translate: model.canTranslate(turn, blocks)
+                            ? (translation != nil, { model.toggleTranslation(of: turn) }) : nil
+                    )
+                    .opacity(answer.last || pointed ? 1 : 0)
                 }
             }
         }
@@ -61,17 +74,47 @@ struct TurnView: View, Equatable {
     }
 }
 
+extension TurnView {
+    /// What Copy takes: what is shown.
+    private func words(_ translation: ChatTranslation?) -> String {
+        translation?.blocks.map(ChatMarkdown.source)
+            ?? (turn.role == .user ? PromptBand.split(turn.text).words : turn.text)
+    }
+
+    /// A right-click on the message.
+    @ViewBuilder private func menu(
+        _ blocks: [ChatMarkdown.Block], _ translation: ChatTranslation?
+    ) -> some View {
+        Button(answer == nil ? String(localized: "Copy") : String(localized: "Copy Answer")) {
+            copyText(words(translation))
+        }
+        if model.canTranslate(turn, blocks) {
+            Button(translation == nil ? String(localized: "Translate") : String(localized: "Show Original")) {
+                model.toggleTranslation(of: turn)
+            }
+        }
+    }
+
+    @ViewBuilder private func note(_ translation: ChatTranslation?) -> some View {
+        if let translation, translation.blocks != nil {
+            ChatTranslationNote(translation: translation) { model.toggleTranslation(of: turn) }
+        }
+    }
+}
+
 /// The user's own message, on a block as wide as the column.
 struct PromptBand: View {
     let text: String
     var pictures: [ChatPicture] = [], needle = ""
+    /// Its words in another language, shown in their place.
+    var translated: AttributedString?
     let model: ChatModel
     var body: some View {
         let (words, extras, comments) = Self.split(text)
         VStack(alignment: .leading, spacing: Metrics.gap) {
             if !pictures.isEmpty { ChatPictures(pictures: pictures, model: model) }
             if !words.isEmpty {
-                Text(ChatWords.marked(ChatWords.typed(words), needle)).font(.ui(TextSize.reading))
+                Text(ChatWords.marked(translated ?? ChatWords.typed(words), needle)).font(.ui(TextSize.reading))
                     .lineSpacing(Metrics.readingGap)
                     .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             }
@@ -160,10 +203,10 @@ struct ChatMade: View {
                     VStack(spacing: 0) {
                         ForEach(files, id: \.path) { ChatFileRow(file: $0, turn: turn, model: model) }
                     }
-                        .padding(.horizontal, Metrics.chatGap).padding(.vertical, Metrics.gap)
-                        .background(
-                            Color(nsColor: .fillRest),
-                            in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
+                    .padding(.horizontal, Metrics.chatGap).padding(.vertical, Metrics.gap)
+                    .background(
+                        Color(nsColor: .fillRest),
+                        in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
                 }
             }
         }
