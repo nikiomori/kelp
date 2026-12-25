@@ -128,8 +128,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +1: a banner with content of its own, for the agents to update (`Banner.show(_:spoken:closed:)`).
     // +3: when a routine runs, in words, and what Agents Overview tells by itself, which its page and Routines share.
     // +1: asking a message another way in a new chat (`AgentActions.ask`).
-    // +6: what a chat's message can name: a project's open issues, whose they are (`Viewer`) and the open files' problems.
-    #expect(declared == 626, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +7: what a chat's message can name: a project's open issues, whose they are (`Viewer`) and the open files' problems.
+    #expect(declared == 627, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's

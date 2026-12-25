@@ -123,11 +123,10 @@ extension ChatModel {
     }
 
     /// The project's open issues and pull requests that match, as Issues & Pull Requests last read them.
-    func itemsToMention(_ query: String) async -> [ChatPick.Row] {
+    func itemsToMention(_ query: String) -> [ChatPick.Row] {
         guard let repo = app.worktree(session?.worktreeId)?.repoId else { return [] }
         let issues = app.latest(IssuesEvent.self, repo)?.issues ?? [], prs = app.latest(PRsEvent.self, repo)?.prs ?? []
-        guard !ChatPick.items(issues, prs, viewer: nil, query).isEmpty else { return [] }
-        return ChatPick.items(issues, prs, viewer: await Viewer.get(app), query)
+        return ChatPick.items(issues, prs, viewer: Viewer.login, query)
     }
 
     /// The title, link and description of an issue, or of a pull request with `pull`. nil when it can't be read; the

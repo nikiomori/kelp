@@ -130,7 +130,7 @@ final class ChatPicker {
             return ChatPick.mentions(
                 files: found, symbols: symbols, chats: model.chatsToMention(), project: model.projectToMention(),
                 pick.query)
-        case .item: return await model.itemsToMention(pick.query)
+        case .item: return model.itemsToMention(pick.query)
         }
     }
 
@@ -198,15 +198,32 @@ struct ChatPickList: View {
         }
     }
 
+    private func title(_ row: ChatPick.Row) -> some View {
+        Text(verbatim: row.title).font(.ui(TextSize.row, weight: .medium)).lineLimit(1)
+    }
+
+    private func words(_ row: ChatPick.Row) -> some View {
+        HStack(spacing: Metrics.gapWide) {
+            title(row).layoutPriority(1)
+            Spacer(minLength: Metrics.inset)
+            Text(verbatim: row.note).foregroundStyle(.secondary).lineLimit(1)
+                .truncationMode(row.section == .files || row.section == .symbols ? .head : .tail)
+        }
+    }
+
     private func line(_ row: ChatPick.Row, chosen: Bool) -> some View {
         HStack(spacing: Metrics.gapWide) {
             if picker.pick?.kind != .command {
-                Image(systemName: row.symbol).foregroundStyle(.secondary).frame(width: Metrics.iconSlot)
+                SymbolIcon(row.symbol).foregroundStyle(.secondary).frame(width: Metrics.iconSlot)
             }
-            Text(verbatim: row.title).font(.ui(TextSize.row, weight: .medium)).lineLimit(1).layoutPriority(1)
-            Spacer(minLength: Metrics.inset)
-            Text(verbatim: row.note).foregroundStyle(.secondary).lineLimit(1)
-                .truncationMode(row.section == .files ? .head : .tail)
+            if row.extra?.number == nil {
+                words(row)
+            } else {   // a long title takes the whole line in a narrow pane, rather than leave its note one letter
+                ViewThatFits(in: .horizontal) {
+                    words(row)
+                    title(row).frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
         }
         .font(.ui(TextSize.row))
         .padding(.horizontal, Metrics.gapWide).frame(height: Metrics.rowSection)
