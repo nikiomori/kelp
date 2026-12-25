@@ -114,8 +114,7 @@ extension BrowserTab {
 
     /// Only this user can read it, and macOS clears the folder.
     static func keep(_ text: String) -> String? {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("kelp-pages", isDirectory: true)
-        return keep(text, at: folder.appendingPathComponent(UUID().uuidString.prefix(8) + ".txt"))
+        keep(text, at: GivenPages.toChats.appendingPathComponent(UUID().uuidString.prefix(8) + ".txt"))
     }
     /// Only this user can read it.
     @discardableResult static func keep(_ text: String, at file: URL) -> String? {

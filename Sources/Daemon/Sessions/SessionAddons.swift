@@ -28,8 +28,8 @@ extension SessionSetup {
     }
 
     /// The settings file a chat of `manifest` starts with. It holds Kelp's hooks, and for Claude Code in a project
-    /// also the project's switches and leave to read the pages it was given, in a file of the project's own. It is one
-    /// file, because a second `--settings` would replace the first.
+    /// also the project's switches and leave to read the pages it and its chats were given, in a file of the project's
+    /// own. It is one file, because a second `--settings` would replace the first.
     func settingsFile(_ manifest: AgentManifest, worktreeId: String?) throws -> URL {
         let plain = hooksDir(manifest).appendingPathExtension("json")
         let (repo, off) = manifest.id == Session.claudeAgent ? addonsOff(worktreeId: worktreeId) : (nil, [])
@@ -39,7 +39,7 @@ extension SessionSetup {
             try Hooks.writeSettings(to: plain)
             return plain
         }
-        let pages = GivenPages.folder(repo, in: root).path
+        let pages = [GivenPages.folder(repo, in: root).path, GivenPages.toChats.path]
         let extra = AddonSwitches.claudeSettings(off, plugins: AddonFiles().claudePlugins(), reads: pages)
         all.merge(extra) { _, ours in ours }
         let file = root.appendingPathComponent("hooks-\(manifest.id)-\(repo).json")

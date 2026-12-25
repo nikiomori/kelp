@@ -38,9 +38,9 @@ public enum AddonSwitches {
     /// Turns what is off into Claude Code's settings for one run (checked on 2.1.322). A skill is turned off in
     /// `skillOverrides`, where a claude.ai skill answers to its bare name. A plugin is turned off in `enabledPlugins`
     /// under its installed id (`name@marketplace`, or `name@synced` for claude.ai's plugins). A server is turned off by
-    /// a deny rule on its tools. The files in the folder `reads` are read without asking: a path from the root
+    /// a deny rule on its tools. The files in the folders `reads` are read without asking: a path from the root
     /// starts with two slashes there.
-    public static func claudeSettings(_ off: Set<String>, plugins: [String], reads: String? = nil)
+    public static func claudeSettings(_ off: Set<String>, plugins: [String], reads: [String] = [])
         -> [String: JSONValue]
     {
         var skills: [String: JSONValue] = [:], unplugged: [String: JSONValue] = [:], deny: [JSONValue] = []
@@ -62,7 +62,7 @@ public enum AddonSwitches {
         if !skills.isEmpty { out["skillOverrides"] = .object(skills) }
         if !unplugged.isEmpty { out["enabledPlugins"] = .object(unplugged) }
         var permissions: [String: JSONValue] = deny.isEmpty ? [:] : ["deny": .array(deny)]
-        if let reads { permissions["allow"] = .array([.string("Read(/\(reads)/**)")]) }
+        if !reads.isEmpty { permissions["allow"] = .array(reads.map { .string("Read(/\($0)/**)") }) }
         if !permissions.isEmpty { out["permissions"] = .object(permissions) }
         return out
     }
