@@ -288,6 +288,15 @@ private func calls(_ id: String, _ name: String, _ sent: Any) -> [String: Any] {
     #expect(StepResult.read("d", picture: nil, in: url)?.text == "No such folder")
 }
 
+@Test(arguments: [("interactive", ChatSetup.Mode.manual), ("plan", .plan), ("autopilot", .auto), ("new", nil)])
+func aCopilotsModeIsRead(says: String, mode: ChatSetup.Mode?) throws {
+    let url = try copilot([
+        ("user.message", ["content": "Fix it"]), ("assistant.turn_start", ["agentMode": says]),
+        ("assistant.message", ["model": "gpt-6-luna", "content": "Fixed."])
+    ])
+    #expect(try readChat(url).setup == ChatSetup(model: "gpt-6-luna", mode: mode))
+}
+
 // MARK: Droid
 
 /// Droid's lines a second apart, each a message's blocks with what else the line's message says, or a line of its own.

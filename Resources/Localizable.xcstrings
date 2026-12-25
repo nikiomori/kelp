@@ -42110,6 +42110,40 @@
         }
       }
     },
+    "%@ didn’t start with %@. The chat is back as it was.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ не запустился с выбором «%2$@». Чат вернулся к прежним настройкам."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ ist mit %2$@ nicht gestartet. Der Chat ist wieder wie zuvor."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ no se inició con %2$@. El chat está como antes."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@は%2$@で起動しませんでした。チャットは元の設定に戻りました。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 未能以 %2$@ 启动。对话已恢复原样。"
+          }
+        }
+      }
+    },
     "%@ didn’t take the change. Make it in the terminal, with /model or /effort.": {
       "localizations": {
         "ru": {
@@ -47221,6 +47255,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "↩ 本轮之后  ⌘↩ 立即"
+          }
+        }
+      }
+    },
+    "%@: it can change when the agent is done": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: можно изменить, когда агент закончит"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: änderbar, sobald der Agent fertig ist"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: se puede cambiar cuando el agente termine"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: エージェントの作業が終わると変更できます"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：智能体完成后可更改"
           }
         }
       }
@@ -60977,6 +61045,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "重新打开"
+          }
+        }
+      }
+    },
+    "Reopening this chat with %@…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чат открывается заново: %@…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Chat wird mit %@ neu geöffnet …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reabriendo este chat con %@…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このチャットを%@で開き直しています…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在用 %@ 重新打开此对话…"
           }
         }
       }

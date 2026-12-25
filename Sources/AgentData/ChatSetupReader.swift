@@ -40,6 +40,13 @@ struct ChatSetupReader {
         case "turn_context":
             if let model = payload?["model"] as? String { setup.model = model }
             if let effort = payload?["effort"] as? String { setup.effort = effort }
+            // Codex: who is asked before a command runs: the person, a reviewer of its own, or nobody.
+            if let asks = payload?["approval_policy"] as? String {
+                let reviewer = payload?["approvals_reviewer"] as? String ?? "user"
+                let free = (payload?["sandbox_policy"] as? [String: Any])?["type"] as? String == "danger-full-access"
+                setup.mode =
+                    asks == "never" ? free ? .bypassPermissions : .dontAsk : reviewer == "user" ? .manual : .auto
+            }
         case "event_msg" where payload?["type"] as? String == "token_count":
             let info = payload?["info"] as? [String: Any], last = info?["last_token_usage"] as? [String: Any]
             if let used = last?["total_tokens"] as? Int,

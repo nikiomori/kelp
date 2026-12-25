@@ -283,6 +283,13 @@ final class PaneView: NSView {
             paused ? Self.pausedButton(session) : lost ? String(localized: "Reconnect") : String(localized: "Restart")
     }
 
+    /// Its session's program was started again under the same id, which hung this terminal up. A hidden pane attaches
+    /// when it is shown.
+    func attachAnew() {
+        attached = false
+        settle(shown: window != nil)
+    }
+
     func reattach(_ session: Session) {
         let focused = ghostty.map { window?.firstResponder === $0 } ?? false
         findBar?.removeFromSuperview()

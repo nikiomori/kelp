@@ -96,6 +96,7 @@ extension Sessions: DaemonService { static func of(_ daemon: Daemon) -> Sessions
 extension ChatMoves: DaemonService {
     static func of(_ daemon: Daemon) -> ChatMoves { .init(workspaces: daemon.workspaces, sessions: daemon.sessions) }
 }
+extension ChatReopening: DaemonService { static func of(_ d: Daemon) -> Self { .init(sessions: d.sessions) } }
 extension AgentAddons: DaemonService {
     static func of(_ daemon: Daemon) -> AgentAddons { .init(setup: daemon.sessions.setup, live: daemon.sessions.live) }
 }
@@ -134,9 +135,7 @@ extension ChatReading: DaemonService {
 }
 extension LSPHost: DaemonService { static func of(_ daemon: Daemon) -> LSPHost { daemon.lsp } }
 extension SettingsEvents: DaemonService { static func of(_ daemon: Daemon) -> SettingsEvents { daemon.settingsEvents } }
-extension UIStore: DaemonService {
-    static func of(_ d: Daemon) -> UIStore { .init(store: d.store, clients: d.clients) }
-}
+extension UIStore: DaemonService { static func of(_ d: Daemon) -> Self { .init(store: d.store, clients: d.clients) } }
 extension BrowserRelay: DaemonService {
     static func of(_ d: Daemon) -> BrowserRelay { .init(ui: .of(d), asks: d.sessions.asks, settings: .of(d)) }
 }

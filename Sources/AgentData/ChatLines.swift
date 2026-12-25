@@ -68,8 +68,9 @@ public enum ChatLines {
     }
 
     /// What a chat runs on now, as pi's lines.
-    static func setup(model: String?, effort: String?) -> [[String: Any]] {
+    static func setup(model: String?, effort: String?, mode: ChatSetup.Mode? = nil) -> [[String: Any]] {
         [
+            mode.map { ["type": "mode", "permissionMode": $0.rawValue] },
             model.map { ["type": "model_change", "modelId": $0] },
             effort.map { ["type": "thinking_level_change", "thinkingLevel": $0] }
         ]

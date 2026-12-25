@@ -1,4 +1,5 @@
 import AgentData
+import Agents
 import Core
 import Foundation
 
@@ -25,6 +26,32 @@ extension Conversations {
         }
     }
 
+    /// The conversation `session`'s argv names, once it was opened again in it (`ChatReopening`).
+    private static func named(_ session: Session) -> String? {
+        AgentTuning(agent: session.agent)?.conversation(in: session.argv)
+    }
+
+    /// The conversation a running agent is in, as its own option takes it (`AgentTuning`). nil when nothing says it for
+    /// sure: the newest in the folder may be another chat's.
+    func conversation(of session: Session, live: LiveSession) -> String? {
+        let named = Self.named(session)
+        switch session.agent.flatMap(AgentTuning.init(agent:)) {
+        case .codex:
+            let id = Self.openRollout(pid: session.pid)?.deletingPathExtension().lastPathComponent.suffix(36)
+            return id.flatMap { UUID(uuidString: String($0)) }?.uuidString.lowercased() ?? named
+        case .antigravity:
+            return chatFile(of: session, live: live)?.deletingPathExtension().lastPathComponent ?? named
+        case .copilot:
+            return chatFile(of: session, live: live)?.deletingLastPathComponent().lastPathComponent ?? named
+        case .grok: return chatFile(of: session, live: live) == nil ? nil : Self.grokID(session)
+        case .pi, .omp: return conversationFile(of: session, live: live)?.path ?? named
+        case .qwen:
+            return live.transcriptPath.map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent }
+                ?? named
+        case nil: return nil
+        }
+    }
+
     private static func written(_ url: URL) -> Date {
         [url.path, url.path + "-wal"].compactMap(FileManager.default.modified).max() ?? .distantPast
     }
@@ -34,13 +61,18 @@ extension Conversations {
             ? UsageFormat.qwen.defaultRoot : AgentHome.dir("droid")?.appendingPathComponent("sessions")
     }
 
-    /// The newest Droid or Qwen Code wrote in the session's folder since it started, for one whose hooks haven't named
-    /// its file. They keep a folder for each project, and Qwen Code its chats in one inside.
+    /// The one Qwen Code was opened again in, else the newest it or Droid wrote in the session's folder since it
+    /// started, for one whose hooks haven't named its file. They keep a folder for each project, and Qwen Code its
+    /// chats in one inside.
     static func newestChat(of session: Session, root: URL?) -> URL? {
         guard let root else { return nil }
         let fm = FileManager.default, cwd = Paths.real(session.cwd) ?? session.cwd
         return fm.items(in: root).flatMap { fm.items(in: $0) + fm.items(in: $0.appendingPathComponent("chats")) }
-            .filter { $0.pathExtension == "jsonl" && written($0) >= session.createdAt }
+            .filter { $0.pathExtension == "jsonl" }
+            .filter { file in
+                named(session).map { file.deletingPathExtension().lastPathComponent == $0 }
+                    ?? (written(file) >= session.createdAt)
+            }
             .sorted { written($0) > written($1) }
             .first { DroidChat.folder($0).map { Paths.real($0) ?? $0 } == cwd }
     }
