@@ -95,13 +95,38 @@ extension OneAtATime {
             #expect(area.inSight == [plan])
         }
 
+        /// The files an agent edits, followed one after another, leave the chat where it is: beside a page, and zoomed
+        /// with the window to the chats.
+        @Test(arguments: [true, false]) func followedFilesLeaveTheChatInSight(page: Bool) throws {
+            let (rig, area) = try twoChats(), one = try file("one"), two = try file("two")
+            defer { end(rig) }
+            if page { rig.see(.both) } else { try area.press(zoomOf: first) }
+            let held = area.view.constraints.map(ObjectIdentifier.init)
+            area.showBeside(one, of: first, replacing: nil)
+            area.showBeside(two, of: first, replacing: one)
+            #expect(area.inSight == [first] && area.pane(two) != nil && area.pane(one) == nil)
+            #expect(area.view.constraints.map(ObjectIdentifier.init) == held)
+        }
+
+        /// A chat dropped at an edge of the one in sight stands there. The third one, out of sight, becomes a tab.
+        @Test func aPaneSplitBesideAPageBringsNoOther() throws {
+            let (rig, area) = try twoChats()
+            defer { end(rig) }
+            rig.app.sessions.append(Session(id: "s3", worktreeId: "a", cwd: "/tmp", command: "claude", agent: "claude"))
+            area.reconcile()
+            rig.see(.both)
+            let pane = try #require(area.pane(first)), dropped = try #require(area.layout.tab(uri: second))
+            area.groupViews[pane]?.onDropTab?(dropped.id, .minY)
+            #expect(area.inSight == [first, second])
+            #expect(area.pane(TabURI.session("s3")) == area.pane(first))
+        }
+
         /// Panes split by hand stay as the user put them, and each can still be zoomed.
         @Test func panesSplitByHandStayBesideAPage() throws {
             let (rig, area) = try twoChats()
             defer { end(rig) }
-            rig.see(.both)
             area.arrangedByHand()
-            area.reshape()
+            rig.see(.both)
             #expect(area.inSight == [first, second])
             try area.press(zoomOf: second)
             #expect(area.inSight == [second])

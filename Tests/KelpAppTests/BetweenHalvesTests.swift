@@ -6,6 +6,7 @@ import Testing
 import WorkbenchKit
 
 @testable import BuiltinBrowser
+@testable import BuiltinFiles
 @testable import KelpApp
 @testable import KelpKit
 
@@ -39,7 +40,9 @@ extension OneAtATime {
         }
 
         /// What the user opens in the browser comes in sight, also with only the chats there and no page made yet.
-        @Test(arguments: ["link", "pinned page", "other Mac", "new tab", "private tab", "history", "closed tab"])
+        @Test(arguments: [
+            "link", "pinned page", "other Mac", "new tab", "private tab", "history", "closed tab", "floating video"
+        ])
         func whatIsOpenedInTheBrowserComesInSight(what: String) throws {
             let rig = try HalvesRig(), place = BrowserPlace.made(rig.app), address = "http://localhost:9/"
             defer { end(rig) }
@@ -55,6 +58,13 @@ extension OneAtATime {
             case "new tab": place.newTab()
             case "private tab": place.newPrivateTab()
             case "history": place.showCommand(history: true)
+            case "floating video":   // the button of its window that goes back to the page
+                rig.see(.both)
+                place.tabs.open(address)
+                let page = try #require(place.frontPage)
+                place.tabs.open("http://localhost:9/away")
+                rig.see(.chats)
+                page.webViewMayReturnToInline(page.web)
             default:
                 place.tabs.open(address)
                 place.tabs.front.map { place.tabs.close($0) }
@@ -66,6 +76,29 @@ extension OneAtATime {
             case "private tab": #expect(place.all.isPrivate && place.frontPage != nil)
             default: #expect(place.frontPage?.address.stringValue == address)
             }
+        }
+
+        /// While the page has the keys, a new file doesn't take the number of one already open, and a file saved under
+        /// a name takes the place of its tab.
+        @Test(arguments: [Sight.both, .web]) func filesWithoutANameKeepTheirTabs(sight: Sight) async throws {
+            let (rig, _, area) = try await onThePage(sight), saved = "file:///tmp/named.txt"
+            defer { end(rig) }
+            let tab = area.layout.add("untitled:1")
+            #expect(UntitledTab.next(rig.app) == "untitled:2")
+            rig.bench.replace("untitled:1", with: saved)
+            #expect(area.layout.tab(uri: saved)?.id == tab.id && area.layout.tab(uri: "untitled:1") == nil)
+            #expect(rig.bench.sight == sight)
+        }
+
+        /// A file can be dropped on the row of the chat beside the page, whose agent then gets its path.
+        @Test func aFileDropsOnTheRowOfTheChatInSight() async throws {
+            let (rig, _, _) = try await onThePage(.both), list = rig.main.sidebar, rows = list.outline
+            defer { end(rig) }
+            func row() -> Int? { (0..<rows.numberOfRows).first { list.agent(atRow: $0) == "s1" } }
+            #expect(try await waitFor { row() != nil })
+            let place = rows.rect(ofRow: try #require(row()))
+            let drag = FileDrag(at: rows.convert(NSPoint(x: place.midX, y: place.midY), to: nil))
+            #expect(list.outlineView(rows, validateDrop: drag, proposedItem: nil, proposedChildIndex: 0) == .copy)
         }
 
         /// With only the page in sight, nothing gives the keys to the chats behind it: what is typed would go to an
@@ -113,10 +146,11 @@ extension OneAtATime {
 
         /// The title bar over the chats keeps its button for them, wherever the keys are.
         @Test func theAgentsGoSideBySideFromThePage() async throws {
-            let (rig, _, area) = try await onThePage(.both), was = area.layout.root?.sessions.count
+            let (rig, _, _) = try await onThePage(.both)
             defer { end(rig) }
+            #expect(!rig.bench.sideBySide)
             rig.bench.toggleSideBySide()
-            #expect(area.layout.root?.sessions.count != was)
+            #expect(rig.bench.sideBySide)
         }
 
         /// From a panel's list the key for the other half takes the keys there, and Esc gives them back to the page.

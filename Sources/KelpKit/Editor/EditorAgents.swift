@@ -108,6 +108,8 @@ extension EditorArea {
     func showBeside(_ uri: String, of owner: String, replacing last: String?) {
         let typing = (view.window?.firstResponder as? NSView)?.isDescendant(of: view) == true
         let keep = layout.focused
+        staying = layout.focusedGroup?.selectedTab?.id
+        defer { staying = nil }
         if let last, last != uri, layout.tab(uri: uri) == nil, let tab = layout.tab(uri: last),
             contents[tab.id]?.isEdited != true
         {

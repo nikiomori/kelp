@@ -49,10 +49,10 @@ extension Workbench {
         guard let uri = focusedContent?.uri, TabURI.scheme(uri) == scheme else { return nil }
         return TabURI.body(uri)
     }
-    /// The URIs of every tab open in the workspace on screen.
-    package var tabURIs: [String] { editor?.layout.allTabs.map(\.uri) ?? [] }
+    /// The URIs of every tab open in the workspace on screen, whatever has the keys.
+    package var tabURIs: [String] { editorOnScreen?.layout.allTabs.map(\.uri) ?? [] }
     /// Shows `new` in the tab that shows `old` there (for an untitled file saved under a name).
-    package func replace(_ old: String, with new: String) { editor?.replace(old, with: new) }
+    package func replace(_ old: String, with new: String) { editorOnScreen?.replace(old, with: new) }
     /// Gives the keyboard back to what is in front: the tab there, or a web page.
     package func focusTab() { if placeInFront { place?.focus() } else { editor?.focusSelected() } }
     /// Opens a new terminal beside the focused pane, or as the first tab in an empty workspace. With no direction,

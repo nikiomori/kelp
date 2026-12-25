@@ -79,6 +79,16 @@ extension BrowserTab {
         Task { await offerFloat() }
     }
 
+    /// The floating window's own button back to the page: its tab comes in sight, as the video is there again. Private;
+    /// WebKit asks only while the page is out of sight.
+    @objc(_webViewFullscreenMayReturnToInline:)
+    func webViewMayReturnToInline(_ web: WKWebView) {
+        guard let home, let tab = home.id(of: self), !home.isShut(self) else { return }
+        NSApp.activate()
+        home.all.show(tab)
+        app.workbench.showWeb()
+    }
+
     /// As the user goes to another tab or to the agents, the video they were watching goes on over them, and comes back
     /// with the user. One without sound, out of sight on its page or in a space that is locked now stays.
     /// Each going and coming waits for the one before: a quick look at the agents would come back before the page said

@@ -261,9 +261,11 @@ extension EditorArea {
     }
 
     /// Called after a split or a tab dragged to another pane. From then on the panes stay as the user puts them, and
-    /// agents no longer tile.
+    /// agents no longer tile. The panes out of sight beside a web page don't come along: theirs become tabs of the one
+    /// in sight.
     func arrangedByHand() {
         guard layout.manual != true else { return }
+        if app.workbench.hasOnePane(workspaceId) { layout.tile([]) }
         layout.manual = true
     }
 

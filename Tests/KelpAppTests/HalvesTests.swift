@@ -290,6 +290,25 @@ extension OneAtATime {
             #expect(rig.bench.sight == .both)
         }
 
+        /// A right-click in the strip gives that chat's own menu: not of the one in front, and with its row in the list
+        /// out of sight.
+        @Test func aRightClickInTheStripIsThatChatsMenu() async throws {
+            let rig = try HalvesRig()
+            defer { rig.end() }
+            rig.app.sessions[1].unread = true
+            rig.see(.web)
+            #expect(try await waitFor { rig.main.strip?.rows.count == Self.rows.count })
+            func items(_ chat: String) throws -> [String] {
+                let row = try #require(rig.main.strip?.rows.first { $0.accessibilityLabel()?.hasPrefix(chat) == true })
+                let menu = try #require(row.menu(for: rig.hand.event(.rightMouseDown, .zero)))
+                menu.delegate?.menuNeedsUpdate?(menu)
+                return menu.items.map(\.title)
+            }
+            let read = try items("Chat s1"), unread = try items("Chat s2")
+            #expect(read.contains("Mark as Unread") && !unread.contains("Mark as Unread"))
+            #expect(unread.contains("Restart") && unread.contains("Close Chat"))
+        }
+
         /// The strip has no room to type a name in: a sheet asks for it.
         @Test func theStripAsksForANameInASheet() async throws {
             let rig = try HalvesRig(width: 1100)
