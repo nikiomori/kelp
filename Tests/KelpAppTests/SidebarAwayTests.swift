@@ -12,6 +12,9 @@ import WorkbenchKit
 /// wide, then 892, and that resize steps a narrow window's inspector aside (`windowDidResize`) halfway through a test.
 @MainActor private func settled(_ main: MainWindowController) async throws {
     try #require(try await waitFor(5) { (main.window?.frame.width ?? 0) > 1 })
+    // Room for both panels, however wide other tests left them and the window: without it the inspector steps aside.
+    main.window?.setFrame(NSRect(x: 0, y: 0, width: 1800, height: 800), display: false)
+    main.window?.contentView?.layoutSubtreeIfNeeded()
 }
 
 /// With the strip's tests: a sidebar put away to the window's edge kept another test's strip from showing.
@@ -116,9 +119,6 @@ extension StripPlaceTests {
         let app = AppModel(builtins: Builtins.all), main = MainWindowController(app: app)
         try await settled(main)
         let window = try #require(main.window)
-        // Room for both panels, however wide other tests left them: without it the inspector steps aside.
-        window.setFrame(NSRect(x: 0, y: 0, width: 1800, height: 800), display: false)
-        window.contentView?.layoutSubtreeIfNeeded()
         let split = try #require(window.contentView?.subviews.first { !($0 is Backdrop) })
         let was = app.settings[SettingKeys.inspectorAutoHide]
         defer { app.settings.set(SettingKeys.inspectorAutoHide, was) }
