@@ -120,7 +120,7 @@ extension BrowserTab {
         track(owner: self) { [weak self] in
             self?.listed
         } changed: { [weak self] _ in
-            self?.runForNews()
+            self?.stayAwake()
         }
     }
     /// Added again after an answer, it takes the earlier one's place on the next page.
@@ -132,9 +132,10 @@ extension BrowserTab {
         web.configuration.userContentController.addUserScript(
             WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
     }
-    /// Hidden, a page stands still. One that is to tell of new mail goes on.
-    private func runForNews() {
-        web.configuration.preferences.inactiveSchedulingPolicy = tellsNews ? .none : .suspend
+    /// Hidden, a page stands still. One that is to tell of something, as new mail, goes on.
+    func stayAwake() {
+        let tells = tellsNews || pageWatch.state == .watching
+        web.configuration.preferences.inactiveSchedulingPolicy = tells ? .none : .suspend
     }
 
     /// Whether the page's site may tell the user something: then it doesn't sleep.
@@ -188,7 +189,7 @@ extension BrowserTab {
         SiteList.news.set(site, on, app)
         SiteList.noNews.set(site, !on, app)
         addNewsScript()
-        runForNews()
+        stayAwake()
     }
 
     /// The ⋯ menu's switch, once the site has asked.

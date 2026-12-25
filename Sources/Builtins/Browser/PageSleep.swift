@@ -90,7 +90,8 @@ extension BrowserTab: SleepingTab {
         agent || drive != nil || giving.grant != nil || heard.playing || !downloading.isEmpty || downloadComing
             || recording != nil || designOn || reader.on || floatsVideo
             || web.isLoading || web.cameraCaptureState != .none || web.microphoneCaptureState != .none
-            || tellsNews || logins.holds || holds.opener || holds.posted || failed != nil || page.url == nil
+            || tellsNews || pageWatch.state == .watching
+            || logins.holds || holds.opener || holds.posted || failed != nil || page.url == nil
     }
     var staysAwake: Bool { busy || !holds.typed.isEmpty }
 
@@ -148,6 +149,7 @@ extension BrowserTab: SleepingTab {
         box.moved = { [weak self] in
             guard let self else { return }
             onScreen = view.window != nil
+            if onScreen { pageWatch.seen() }
             backInView()
             slowDown()
             if !onScreen { logins.closeList() }

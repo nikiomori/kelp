@@ -44,10 +44,12 @@ extension PlaceSidebar {
         tab.show(
             page, selected: page.id == place.shownTab && app.workbench.inPlace, icon: icon(page),
             live: place.live[page.id], mark: place.folders.mark(page))
+        let watch = place.live[page.id]?.pageWatch.state ?? .off
+        tab.show(watch)
         tab.show(
             agent: by.flatMap { _ in app.catalog.icon(kind, size: Metrics.iconSlot) },
             named: by.map { _ in String(localized: "\(app.catalog.name(kind)) has this page") }, hold: by?.hold)
-        if by == nil, place.lookIn.page(page.id) != nil { tab.toolTip = nil }   // the card says it
+        if by == nil, watch == .off, place.lookIn.page(page.id) != nil { tab.toolTip = nil }   // the card says it
     }
 
     func show(_ folder: PlaceTabs.Group, on name: GroupName) {

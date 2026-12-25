@@ -38,6 +38,7 @@ extension BrowserTab {
             translation.left()
             reader.left()
             words.close()
+            pageWatch.left()
             wearLook()
         }
         drive?.nameDocument += 1
@@ -77,6 +78,7 @@ extension BrowserTab {
         showDrawn()
         showPage()
         logins.arrived()
+        pageWatch.loaded()
         key.read()
         if !agent, !isPrivate, home?.remembers(self) != false, let url = webView.url?.withoutWords {
             BrowserHistory.visited(url, title: webView.title)

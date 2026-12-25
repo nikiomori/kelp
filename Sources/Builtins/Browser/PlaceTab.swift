@@ -116,7 +116,7 @@ final class PlaceTab: PlaceRow {
     var bare: Bool { !isUpright && (tile || paired && bounds.width < Metrics.iconSlot * 5) }
     private let icon = NSImageView(), label = LitLabel(labelWithString: "")
     /// The logo of the agent that has its page.
-    let agent = NSImageView()
+    let agent = NSImageView(), bell = NSImageView()
     /// Back to the page a pinned tab was pinned at, once it went on from there.
     let back = IconButton(
         .symbol("arrow.uturn.backward", size: Metrics.iconTiny), tip: String(localized: "Back to the Pinned Page"),
@@ -128,7 +128,7 @@ final class PlaceTab: PlaceRow {
     init() {
         super.init(frame: .zero)
         layer?.cornerRadius = Metrics.radiusMD
-        for image in [icon, agent] { image.imageScaling = .scaleProportionallyDown }
+        for image in [icon, agent, bell] { image.imageScaling = .scaleProportionallyDown }
         label.lineBreakMode = .byTruncatingTail
         back.onClick = { [weak self] in self?.onBack() }
         speaker.onClick = { [weak self] in self?.onSound() }
@@ -136,7 +136,8 @@ final class PlaceTab: PlaceRow {
         spinner.style = .spinning
         spinner.controlSize = .small
         spinner.isDisplayedWhenStopped = false
-        for part in [icon, agent, spinner, label, speaker, back] as [NSView] { addSubview(part) }
+        bell.isHidden = true
+        for part in [icon, agent, bell, spinner, label, speaker, back] as [NSView] { addSubview(part) }
         setAccessibilityRole(.radioButton)
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -228,19 +229,22 @@ final class PlaceTab: PlaceRow {
         }
         if bare {
             layCorner()
-        } else if !agent.isHidden {
-            agent.frame = NSRect(x: end - slot, y: middle, width: slot, height: slot)
-            end -= slot + Metrics.iconGap
+        } else {
+            for mark in [agent, bell] where !mark.isHidden {
+                mark.frame = NSRect(x: end - slot, y: middle, width: slot, height: slot)
+                end -= slot + Metrics.iconGap
+            }
         }
         let start = inset + slot + Metrics.gapWide, high = label.intrinsicContentSize.height
         label.frame = NSRect(
             x: start, y: (bounds.height - high) / 2, width: max(end - start - Metrics.gapTight, 0), height: high)
     }
-    /// The logo of the agent on its icon's corner, as on a tile.
+    /// The logo of the agent on its icon's corner, as on a tile, and the bell on the other.
     private func layCorner() {
         let small = Metrics.iconSmall
-        agent.frame = NSRect(
-            x: icon.frame.maxX - small / 2, y: icon.frame.maxY - small / 2, width: small, height: small)
+        for (mark, x) in [(agent, icon.frame.maxX), (bell, icon.frame.minX)] {
+            mark.frame = NSRect(x: x - small / 2, y: icon.frame.maxY - small / 2, width: small, height: small)
+        }
     }
     private func layUpright() {
         let slot = Metrics.iconSlot, gap = Metrics.gapWide, left = (bounds.width - slot) / 2

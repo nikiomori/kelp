@@ -56,6 +56,12 @@ extension BrowserTab {
         if let search = menu.its("SearchWeb"), !spot.words.isEmpty { addSearch(spot, to: menu, search) }
         // Only a click on nothing in particular has these.
         if let last = ["Reload", "GoForward", "GoBack"].compactMap(menu.its).first { addPage(to: menu, after: last) }
+        if canWatch, spot.image.isEmpty {
+            menu.put(before: menu.its("InspectElement")) { part in
+                part.addItem(.separator())
+                addWatch(to: part)
+            }
+        }
         let more = extensionItems()
         guard !more.isEmpty else { return }
         menu.put(before: menu.its("InspectElement")) { part in

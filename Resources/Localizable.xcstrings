@@ -111766,36 +111766,36 @@
         }
       }
     },
-    "## Web pages and your agents\nA click on a tab gives its page the whole window, and a click on an agent gives the window back to your chats; %@ goes from one to the other. To see both side by side press %@ or **With a Page** over the chats, or ⌥-click a tab, or an agent while you’re at a page. %@ opens a terminal where the chats have the keys and a tab where a page has them. The tab starts in one field, as a new chat does with %@ at a page: type an address, a search, the name of an open tab or chat, or a task for an agent. Drag the line between the two: pulled to an end, one side goes, and a double-click gives the line its own place back. If your agents stand side by side, only the one you’re in shows beside a page; **Show All Panes** at the end of its tabs brings the others back. The pages an agent opens stand in a row under its tab and show beside it; **Keep in My Tabs** makes one a tab of yours. A chat that asks something while you’re at the page shows its question beside its icon, to answer there. Finished work waits until your video ends, you close a tab or go back to the chats. Your tabs are a panel of the inspector: a page with the whole window has them beside it, and the chats get back the panel they had.\n\nTo see several pages at once, drag a tab to an edge of a page, or ⌥-click a tab or a link. As many stay open as there is room for, the ones you used last. The others fold to strips in their places, and a click opens one. Before a page folds, the sidebar and the inspector narrow to their icons; the sidebar opens under the pointer. %@ leaves the page you’re in alone in the window, as the arrows on its bar do; once more, and everything is back. %@ goes back to what you used before, a page or a chat; held, it lists them all. %@ and %@ go to the page or chat beside. A link that wants a new tab opens in its page’s place, and Back brings the page back. When an agent says what it read on a page, its words are a link: they bring that page beside the chat, at the place that says it. Select words on a page beside a chat, and a field under them sends them there with what you write about them. Drag a tab onto a chat to give it the whole page. Give to, in its right-click menu, also gives it to every agent of a project: it goes in a folder they all read from.": {
+    "## Web pages and your agents\nA click on a tab gives its page the whole window, and a click on an agent gives the window back to your chats; %@ goes from one to the other. To see both side by side press %@ or **With a Page** over the chats, or ⌥-click a tab, or an agent while you’re at a page. %@ opens a terminal where the chats have the keys and a tab where a page has them. The tab starts in one field, as a new chat does with %@ at a page: type an address, a search, the name of an open tab or chat, or a task for an agent. Drag the line between the two: pulled to an end, one side goes, and a double-click gives the line its own place back. If your agents stand side by side, only the one you’re in shows beside a page; **Show All Panes** at the end of its tabs brings the others back. The pages an agent opens stand in a row under its tab and show beside it; **Keep in My Tabs** makes one a tab of yours. A chat that asks something while you’re at the page shows its question beside its icon, to answer there. Finished work waits until your video ends, you close a tab or go back to the chats. Your tabs are a panel of the inspector: a page with the whole window has them beside it, and the chats get back the panel they had.\n\nTo see several pages at once, drag a tab to an edge of a page, or ⌥-click a tab or a link. As many stay open as there is room for, the ones you used last. The others fold to strips in their places, and a click opens one. Before a page folds, the sidebar and the inspector narrow to their icons; the sidebar opens under the pointer. %@ leaves the page you’re in alone in the window, as the arrows on its bar do; once more, and everything is back. %@ goes back to what you used before, a page or a chat; held, it lists them all. %@ and %@ go to the page or chat beside. A link that wants a new tab opens in its page’s place, and Back brings the page back. When an agent says what it read on a page, its words are a link: they bring that page beside the chat, at the place that says it. Select words on a page beside a chat, and a field under them sends them there with what you write about them. Drag a tab onto a chat to give it the whole page. Give to, in its right-click menu, also gives it to every agent of a project: it goes in a folder they all read from. To wait for a page, right-click a number, a line or a button on it and choose Tell Me When This Changes: Kelp calls you once it does.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "## Веб-страницы и ваши агенты\nЩелчок по вкладке отдаёт её странице всё окно, а щелчок по агенту возвращает окно чатам; %1$@ переходит от одного к другому. Чтобы видеть их рядом, нажмите %2$@ или **Вместе со страницей** над чатами либо щёлкните с ⌥ вкладку, а когда вы на странице — агента. %3$@ открывает терминал, когда вы в чатах, и вкладку, когда вы на странице. Вкладка начинается с одного поля, как и новый чат по %4$@ на странице: введите адрес, запрос, имя открытой вкладки или чата либо задачу для агента. Границу между ними можно тянуть: у края одна из сторон уходит, а двойной щелчок возвращает границу на её обычное место. Если агенты стоят рядом, возле страницы виден только тот, с которым вы работаете; кнопка **Показать все панели** в конце его вкладок возвращает остальных. Страницы, которые открыл агент, стоят в ряд под его вкладкой и показываются рядом с ним; **Оставить в моих вкладках** делает такую страницу вашей вкладкой. Если чат спрашивает, пока вы на странице, вопрос появляется рядом с его значком, и ответить можно там же. Законченная работа ждёт, пока не кончится ваше видео, вы не закроете вкладку или не вернётесь к чатам. Ваши вкладки — панель инспектора: она стоит рядом со страницей, занявшей всё окно, а к чатам возвращается та панель, что была у них.\n\nЧтобы видеть несколько страниц сразу, перетащите вкладку к краю страницы или щёлкните вкладку либо ссылку с ⌥. Открытыми остаются столько страниц, сколько помещается: те, которыми вы пользовались последними. Остальные складываются в полоски на своих местах, и щелчок открывает любую. Прежде чем сложится страница, сайдбар и инспектор сужаются до значков; сайдбар раскрывается под указателем. %5$@ оставляет в окне одну страницу, в которой вы находитесь, как и кнопка со стрелками на её панели; нажмите ещё раз — и всё вернётся на свои места. %6$@ возвращает к тому, чем вы пользовались раньше, — к странице или чату; удерживайте клавишу, чтобы увидеть весь список. %7$@ и %8$@ переходят к соседней странице или чату. Ссылка, которой нужна новая вкладка, открывается на месте своей страницы, а кнопка «Назад» возвращает страницу. Когда агент рассказывает, что прочитал на странице, его слова — ссылка: она открывает эту страницу рядом с чатом, на том самом месте. Выделите слова на странице рядом с чатом — под ними появится поле, которое отправит их в чат вместе с вашим сообщением. Перетащите вкладку на чат, чтобы передать ему всю страницу. Команда «Передать» в контекстном меню вкладки передаёт её и всем агентам проекта: она попадает в папку, которую читают они все."
+            "value": "## Веб-страницы и ваши агенты\nЩелчок по вкладке отдаёт её странице всё окно, а щелчок по агенту возвращает окно чатам; %1$@ переходит от одного к другому. Чтобы видеть их рядом, нажмите %2$@ или **Вместе со страницей** над чатами либо щёлкните с ⌥ вкладку, а когда вы на странице — агента. %3$@ открывает терминал, когда вы в чатах, и вкладку, когда вы на странице. Вкладка начинается с одного поля, как и новый чат по %4$@ на странице: введите адрес, запрос, имя открытой вкладки или чата либо задачу для агента. Границу между ними можно тянуть: у края одна из сторон уходит, а двойной щелчок возвращает границу на её обычное место. Если агенты стоят рядом, возле страницы виден только тот, с которым вы работаете; кнопка **Показать все панели** в конце его вкладок возвращает остальных. Страницы, которые открыл агент, стоят в ряд под его вкладкой и показываются рядом с ним; **Оставить в моих вкладках** делает такую страницу вашей вкладкой. Если чат спрашивает, пока вы на странице, вопрос появляется рядом с его значком, и ответить можно там же. Законченная работа ждёт, пока не кончится ваше видео, вы не закроете вкладку или не вернётесь к чатам. Ваши вкладки — панель инспектора: она стоит рядом со страницей, занявшей всё окно, а к чатам возвращается та панель, что была у них.\n\nЧтобы видеть несколько страниц сразу, перетащите вкладку к краю страницы или щёлкните вкладку либо ссылку с ⌥. Открытыми остаются столько страниц, сколько помещается: те, которыми вы пользовались последними. Остальные складываются в полоски на своих местах, и щелчок открывает любую. Прежде чем сложится страница, сайдбар и инспектор сужаются до значков; сайдбар раскрывается под указателем. %5$@ оставляет в окне одну страницу, в которой вы находитесь, как и кнопка со стрелками на её панели; нажмите ещё раз — и всё вернётся на свои места. %6$@ возвращает к тому, чем вы пользовались раньше, — к странице или чату; удерживайте клавишу, чтобы увидеть весь список. %7$@ и %8$@ переходят к соседней странице или чату. Ссылка, которой нужна новая вкладка, открывается на месте своей страницы, а кнопка «Назад» возвращает страницу. Когда агент рассказывает, что прочитал на странице, его слова — ссылка: она открывает эту страницу рядом с чатом, на том самом месте. Выделите слова на странице рядом с чатом — под ними появится поле, которое отправит их в чат вместе с вашим сообщением. Перетащите вкладку на чат, чтобы передать ему всю страницу. Команда «Передать» в контекстном меню вкладки передаёт её и всем агентам проекта: она попадает в папку, которую читают они все. Чтобы дождаться чего-то на странице, щёлкните правой кнопкой число, строку или кнопку и выберите «Сообщить, когда изменится»: Kelp позовёт вас, когда это произойдёт."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "## Webseiten und Ihre Agenten\nEin Klick auf einen Tab gibt seiner Seite das ganze Fenster, ein Klick auf einen Agenten gibt es den Chats zurück; %1$@ wechselt zwischen beiden. Um beide nebeneinander zu sehen, drücken Sie %2$@ oder **Mit einer Seite** über den Chats, oder klicken Sie mit ⌥ auf einen Tab, auf einer Seite auch auf einen Agenten. %3$@ öffnet in den Chats ein Terminal und auf einer Seite einen Tab. Der Tab beginnt in einem Feld, wie auf einer Seite auch ein neuer Chat mit %4$@: Geben Sie eine Adresse, eine Suche, den Namen eines offenen Tabs oder Chats oder eine Aufgabe für einen Agenten ein. Die Trennlinie dazwischen lässt sich ziehen: Ganz am Rand verschwindet eine Hälfte, ein Doppelklick setzt die Linie wieder an ihren üblichen Platz. Stehen Agenten nebeneinander, ist neben einer Seite nur der zu sehen, bei dem Sie gerade sind; **Alle Bereiche zeigen** am Ende seiner Tabs bringt die anderen zurück. Die Seiten, die ein Agent öffnet, stehen in einer Reihe unter seinem Tab und erscheinen neben ihm; **In meinen Tabs behalten** macht eine davon zu Ihrem Tab. Fragt ein Chat etwas, während Sie auf der Seite sind, steht die Frage neben seinem Symbol, und Sie antworten dort. Fertige Arbeit wartet, bis Ihr Video endet, Sie einen Tab schließen oder zu den Chats zurückgehen. Ihre Tabs sind ein Panel des Inspektors: Eine Seite, die das ganze Fenster hat, hat sie neben sich, und die Chats bekommen ihr eigenes Panel zurück.\n\nUm mehrere Seiten zugleich zu sehen, ziehen Sie einen Tab an den Rand einer Seite, oder klicken Sie mit ⌥ auf einen Tab oder Link. Offen bleiben so viele, wie Platz haben: die zuletzt benutzten. Die anderen werden an ihrer Stelle zu schmalen Streifen, und ein Klick öffnet sie wieder. Bevor eine Seite zum Streifen wird, schrumpfen Seitenleiste und Inspektor auf ihre Symbole; die Seitenleiste öffnet sich unter dem Zeiger. %5$@ lässt die Seite, auf der Sie gerade sind, allein im Fenster, ebenso der Knopf mit den Pfeilen in ihrer Leiste; noch einmal, und alles ist wieder da. %6$@ geht zu dem zurück, was Sie davor benutzt haben, einer Seite oder einem Chat; gedrückt gehalten, erscheint die ganze Liste. %7$@ und %8$@ gehen zur Seite oder zum Chat daneben. Ein Link, der einen neuen Tab will, öffnet sich an der Stelle seiner Seite, und „Zurück“ holt die Seite wieder. Wenn ein Agent sagt, was er auf einer Seite gelesen hat, sind seine Worte ein Link: Er holt die Seite neben den Chat, an die Stelle, an der es steht. Wählen Sie Wörter auf einer Seite neben einem Chat aus: Ein Feld darunter schickt sie mit dem, was Sie dazu schreiben, an den Chat. Ziehen Sie einen Tab auf einen Chat, um ihm die ganze Seite zu geben. „Geben an“ im Kontextmenü gibt ihn auch jedem Agenten eines Projekts: Er kommt in einen Ordner, aus dem sie alle lesen."
+            "value": "## Webseiten und Ihre Agenten\nEin Klick auf einen Tab gibt seiner Seite das ganze Fenster, ein Klick auf einen Agenten gibt es den Chats zurück; %1$@ wechselt zwischen beiden. Um beide nebeneinander zu sehen, drücken Sie %2$@ oder **Mit einer Seite** über den Chats, oder klicken Sie mit ⌥ auf einen Tab, auf einer Seite auch auf einen Agenten. %3$@ öffnet in den Chats ein Terminal und auf einer Seite einen Tab. Der Tab beginnt in einem Feld, wie auf einer Seite auch ein neuer Chat mit %4$@: Geben Sie eine Adresse, eine Suche, den Namen eines offenen Tabs oder Chats oder eine Aufgabe für einen Agenten ein. Die Trennlinie dazwischen lässt sich ziehen: Ganz am Rand verschwindet eine Hälfte, ein Doppelklick setzt die Linie wieder an ihren üblichen Platz. Stehen Agenten nebeneinander, ist neben einer Seite nur der zu sehen, bei dem Sie gerade sind; **Alle Bereiche zeigen** am Ende seiner Tabs bringt die anderen zurück. Die Seiten, die ein Agent öffnet, stehen in einer Reihe unter seinem Tab und erscheinen neben ihm; **In meinen Tabs behalten** macht eine davon zu Ihrem Tab. Fragt ein Chat etwas, während Sie auf der Seite sind, steht die Frage neben seinem Symbol, und Sie antworten dort. Fertige Arbeit wartet, bis Ihr Video endet, Sie einen Tab schließen oder zu den Chats zurückgehen. Ihre Tabs sind ein Panel des Inspektors: Eine Seite, die das ganze Fenster hat, hat sie neben sich, und die Chats bekommen ihr eigenes Panel zurück.\n\nUm mehrere Seiten zugleich zu sehen, ziehen Sie einen Tab an den Rand einer Seite, oder klicken Sie mit ⌥ auf einen Tab oder Link. Offen bleiben so viele, wie Platz haben: die zuletzt benutzten. Die anderen werden an ihrer Stelle zu schmalen Streifen, und ein Klick öffnet sie wieder. Bevor eine Seite zum Streifen wird, schrumpfen Seitenleiste und Inspektor auf ihre Symbole; die Seitenleiste öffnet sich unter dem Zeiger. %5$@ lässt die Seite, auf der Sie gerade sind, allein im Fenster, ebenso der Knopf mit den Pfeilen in ihrer Leiste; noch einmal, und alles ist wieder da. %6$@ geht zu dem zurück, was Sie davor benutzt haben, einer Seite oder einem Chat; gedrückt gehalten, erscheint die ganze Liste. %7$@ und %8$@ gehen zur Seite oder zum Chat daneben. Ein Link, der einen neuen Tab will, öffnet sich an der Stelle seiner Seite, und „Zurück“ holt die Seite wieder. Wenn ein Agent sagt, was er auf einer Seite gelesen hat, sind seine Worte ein Link: Er holt die Seite neben den Chat, an die Stelle, an der es steht. Wählen Sie Wörter auf einer Seite neben einem Chat aus: Ein Feld darunter schickt sie mit dem, was Sie dazu schreiben, an den Chat. Ziehen Sie einen Tab auf einen Chat, um ihm die ganze Seite zu geben. „Geben an“ im Kontextmenü gibt ihn auch jedem Agenten eines Projekts: Er kommt in einen Ordner, aus dem sie alle lesen. Um auf eine Seite zu warten, klicken Sie mit der rechten Taste auf eine Zahl, eine Zeile oder einen Knopf und wählen „Bei Änderung melden“: Kelp ruft Sie, sobald es so weit ist."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "## Las páginas web y tus agentes\nUn clic en una pestaña da toda la ventana a su página, y un clic en un agente la devuelve a tus chats; %1$@ pasa de una a otros. Para verlos uno junto al otro, pulsa %2$@ o **Con una página**, sobre los chats, o haz ⌥-clic en una pestaña o, si estás en una página, en un agente. %3$@ abre un terminal si estás en los chats y una pestaña si estás en una página. La pestaña empieza en un solo campo, igual que un chat nuevo con %4$@ en una página: escribe una dirección, una búsqueda, el nombre de una pestaña o un chat abiertos, o una tarea para un agente. Arrastra el separador entre los dos: llevado a un extremo, uno de los lados se va, y un doble clic lo devuelve a su sitio habitual. Si tus agentes están uno junto a otro, al lado de una página solo se ve el que estás usando; **Mostrar todos los paneles**, al final de sus pestañas, trae de vuelta los demás. Las páginas que abre un agente están en una fila bajo su pestaña y se ven a su lado; **Conservar en mis pestañas** convierte una en pestaña tuya. Si un chat pregunta algo mientras estás en la página, la pregunta aparece junto a su icono y la respondes ahí. El trabajo terminado espera a que acabe tu vídeo, cierres una pestaña o vuelvas a los chats. Tus pestañas son un panel del inspector: una página que ocupa toda la ventana las tiene al lado, y los chats recuperan el panel que tenían.\n\nPara ver varias páginas a la vez, arrastra una pestaña a un borde de una página, o haz ⌥-clic en una pestaña o un enlace. Quedan abiertas las que caben: las últimas que has usado. Las demás se pliegan en tiras sin cambiar de sitio, y un clic abre cualquiera. Antes de que se pliegue una página, la barra lateral y el inspector se reducen a sus iconos; la barra lateral se abre bajo el puntero. %5$@ deja sola en la ventana la página en la que estás, igual que el botón de las flechas de su barra; otra vez, y todo vuelve a su sitio. %6$@ vuelve a lo que usabas antes, una página o un chat; si lo mantienes pulsado, ves la lista completa. %7$@ y %8$@ van a la página o al chat de al lado. Un enlace que pide una pestaña nueva se abre en el sitio de su página, y Atrás la trae de vuelta. Cuando un agente cuenta lo que leyó en una página, sus palabras son un enlace: traen esa página junto al chat, en el lugar donde lo dice. Selecciona palabras en una página junto a un chat y un campo debajo las envía allí con lo que escribas sobre ellas. Arrastra una pestaña a un chat para darle la página entera. «Dar a», en su menú contextual, también la da a todos los agentes de un proyecto: va a una carpeta que todos leen."
+            "value": "## Las páginas web y tus agentes\nUn clic en una pestaña da toda la ventana a su página, y un clic en un agente la devuelve a tus chats; %1$@ pasa de una a otros. Para verlos uno junto al otro, pulsa %2$@ o **Con una página**, sobre los chats, o haz ⌥-clic en una pestaña o, si estás en una página, en un agente. %3$@ abre un terminal si estás en los chats y una pestaña si estás en una página. La pestaña empieza en un solo campo, igual que un chat nuevo con %4$@ en una página: escribe una dirección, una búsqueda, el nombre de una pestaña o un chat abiertos, o una tarea para un agente. Arrastra el separador entre los dos: llevado a un extremo, uno de los lados se va, y un doble clic lo devuelve a su sitio habitual. Si tus agentes están uno junto a otro, al lado de una página solo se ve el que estás usando; **Mostrar todos los paneles**, al final de sus pestañas, trae de vuelta los demás. Las páginas que abre un agente están en una fila bajo su pestaña y se ven a su lado; **Conservar en mis pestañas** convierte una en pestaña tuya. Si un chat pregunta algo mientras estás en la página, la pregunta aparece junto a su icono y la respondes ahí. El trabajo terminado espera a que acabe tu vídeo, cierres una pestaña o vuelvas a los chats. Tus pestañas son un panel del inspector: una página que ocupa toda la ventana las tiene al lado, y los chats recuperan el panel que tenían.\n\nPara ver varias páginas a la vez, arrastra una pestaña a un borde de una página, o haz ⌥-clic en una pestaña o un enlace. Quedan abiertas las que caben: las últimas que has usado. Las demás se pliegan en tiras sin cambiar de sitio, y un clic abre cualquiera. Antes de que se pliegue una página, la barra lateral y el inspector se reducen a sus iconos; la barra lateral se abre bajo el puntero. %5$@ deja sola en la ventana la página en la que estás, igual que el botón de las flechas de su barra; otra vez, y todo vuelve a su sitio. %6$@ vuelve a lo que usabas antes, una página o un chat; si lo mantienes pulsado, ves la lista completa. %7$@ y %8$@ van a la página o al chat de al lado. Un enlace que pide una pestaña nueva se abre en el sitio de su página, y Atrás la trae de vuelta. Cuando un agente cuenta lo que leyó en una página, sus palabras son un enlace: traen esa página junto al chat, en el lugar donde lo dice. Selecciona palabras en una página junto a un chat y un campo debajo las envía allí con lo que escribas sobre ellas. Arrastra una pestaña a un chat para darle la página entera. «Dar a», en su menú contextual, también la da a todos los agentes de un proyecto: va a una carpeta que todos leen. Para esperar a una página, haz clic derecho en un número, una línea o un botón y elige «Avisarme cuando cambie»: Kelp te llama en cuanto ocurra."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "## Webページとエージェント\nタブをクリックすると、そのページがウインドウ全体に表示されます。エージェントをクリックすると、チャットに戻ります。%1$@で、一方からもう一方へ移ります。両方を並べて見るには、%2$@か、チャットの上の**ページと並べる**を押します。タブを⌥-クリックするか、ページを見ているときにエージェントを⌥-クリックしても並びます。%3$@は、チャットではターミナルを、ページではタブを開きます。タブは1つの入力欄から始まります。ページで%4$@を押して始める新規チャットも同じです。アドレス、検索語、開いているタブやチャットの名前、またはエージェントへのタスクを入力します。間の境界はドラッグできます。端まで引くと片側が消え、ダブルクリックで元の位置に戻ります。エージェントを並べているときは、ページの横には使用中のものだけが表示されます。タブの端にある**すべてのペインを表示**で、残りも戻ります。エージェントが開いたページは、そのタブの下に1列に並び、横に表示されます。**自分のタブに残す**で、自分のタブになります。ページを見ている間にチャットから質問があると、そのアイコンの横に表示され、その場で答えられます。完了した作業の知らせは、動画が終わるか、タブを閉じるか、チャットに戻るまで待ちます。タブはインスペクタのパネルの1つです。ページがウインドウ全体に表示されている間はその横にあり、チャットに戻ると元のパネルに戻ります。\n\n複数のページを同時に見るには、タブをページの端にドラッグするか、タブやリンクを⌥-クリックします。開いたままになるのは、収まる数だけ、最後に使ったページです。ほかのページは同じ場所で細い帯に折りたたまれ、クリックすると開きます。ページが折りたたまれる前に、サイドバーとインスペクタがアイコンだけの幅になります。サイドバーはポインタを置くと開きます。%5$@、またはページのバーにある矢印ボタンで、使用中のページだけをウインドウに表示します。もう一度押すと、すべて元に戻ります。%6$@で、直前に使っていたページやチャットに戻ります。押し続けると一覧が表示されます。%7$@と%8$@で、隣のページやチャットに移ります。新しいタブで開くリンクは元のページの場所に開き、「戻る」で元のページに戻ります。エージェントがページで読んだことを伝えるとき、その言葉はリンクになっています。クリックすると、そのページの該当箇所がチャットの横に表示されます。チャットの横にあるページで言葉を選択すると、その下に入力欄が現れ、書いた内容と一緒にチャットへ送れます。タブをチャットにドラッグすると、ページ全体を渡せます。コンテキストメニューの「渡す相手」を使うと、プロジェクトのすべてのエージェントにも渡せます。タブは、全員が読めるフォルダに入ります。"
+            "value": "## Webページとエージェント\nタブをクリックすると、そのページがウインドウ全体に表示されます。エージェントをクリックすると、チャットに戻ります。%1$@で、一方からもう一方へ移ります。両方を並べて見るには、%2$@か、チャットの上の**ページと並べる**を押します。タブを⌥-クリックするか、ページを見ているときにエージェントを⌥-クリックしても並びます。%3$@は、チャットではターミナルを、ページではタブを開きます。タブは1つの入力欄から始まります。ページで%4$@を押して始める新規チャットも同じです。アドレス、検索語、開いているタブやチャットの名前、またはエージェントへのタスクを入力します。間の境界はドラッグできます。端まで引くと片側が消え、ダブルクリックで元の位置に戻ります。エージェントを並べているときは、ページの横には使用中のものだけが表示されます。タブの端にある**すべてのペインを表示**で、残りも戻ります。エージェントが開いたページは、そのタブの下に1列に並び、横に表示されます。**自分のタブに残す**で、自分のタブになります。ページを見ている間にチャットから質問があると、そのアイコンの横に表示され、その場で答えられます。完了した作業の知らせは、動画が終わるか、タブを閉じるか、チャットに戻るまで待ちます。タブはインスペクタのパネルの1つです。ページがウインドウ全体に表示されている間はその横にあり、チャットに戻ると元のパネルに戻ります。\n\n複数のページを同時に見るには、タブをページの端にドラッグするか、タブやリンクを⌥-クリックします。開いたままになるのは、収まる数だけ、最後に使ったページです。ほかのページは同じ場所で細い帯に折りたたまれ、クリックすると開きます。ページが折りたたまれる前に、サイドバーとインスペクタがアイコンだけの幅になります。サイドバーはポインタを置くと開きます。%5$@、またはページのバーにある矢印ボタンで、使用中のページだけをウインドウに表示します。もう一度押すと、すべて元に戻ります。%6$@で、直前に使っていたページやチャットに戻ります。押し続けると一覧が表示されます。%7$@と%8$@で、隣のページやチャットに移ります。新しいタブで開くリンクは元のページの場所に開き、「戻る」で元のページに戻ります。エージェントがページで読んだことを伝えるとき、その言葉はリンクになっています。クリックすると、そのページの該当箇所がチャットの横に表示されます。チャットの横にあるページで言葉を選択すると、その下に入力欄が現れ、書いた内容と一緒にチャットへ送れます。タブをチャットにドラッグすると、ページ全体を渡せます。コンテキストメニューの「渡す相手」を使うと、プロジェクトのすべてのエージェントにも渡せます。タブは、全員が読めるフォルダに入ります。ページの変化を待つときは、数字、行、ボタンを右クリックして「変わったら知らせる」を選びます。変わるとKelpが知らせます。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "## 网页与你的智能体\n点按标签页，它的网页就会占满整个窗口；点按智能体，窗口又回到对话。%1$@ 在两者之间切换。要并排查看两者，请按 %2$@，或点按对话上方的**与网页并排**；也可以⌥-点按标签页，或在网页上时⌥-点按智能体。%3$@ 在对话中打开终端，在网页上打开标签页。标签页从一个输入框开始，在网页上用 %4$@ 新建对话也是如此：输入地址、搜索内容、已打开的标签页或对话的名称，或交给智能体的任务。可以拖动两侧之间的分隔线：拖到尽头，一侧就会收起；双击则让分隔线回到原来的位置。智能体并排时，网页旁边只显示你正在用的那个；点按其标签页末尾的**显示所有窗格**，其余的就会回来。智能体打开的网页在其标签页下方排成一行，并显示在旁边；**留在我的标签页**会把网页变成你自己的标签页。你在网页上时，如果对话有问题要问，问题会显示在其图标旁边，可以就地回答。已完成的工作则会等到视频播放完、你关闭标签页或回到对话时再告诉你。你的标签页是检查器中的一个面板：网页占满窗口时，它就在网页旁边；回到对话时，对话原来的面板也会回来。\n\n要同时查看多个网页，请将标签页拖到网页的边缘，或⌥-点按标签页或链接。放得下几个就展开几个：你最近用过的那些。其余的会在原位收成窄条，点按即可展开。在网页收起之前，边栏和检查器会先收窄到只剩图标；指针移到边栏上，边栏就会展开。%5$@ 或网页栏上的箭头按钮会让你所在的网页独占窗口；再按一次，一切恢复原样。%6$@ 会回到你之前使用的网页或对话；按住不放可查看完整列表。%7$@ 和 %8$@ 会转到旁边的网页或对话。需要新标签页的链接会在其网页的原位打开，点按“返回”即可回到原来的网页。智能体转述网页内容时，那些文字就是链接：点按后，该网页会在对话旁打开，并定位到相应位置。在对话旁的网页上选中文字，下方会出现输入框，可将这些文字连同你写的内容一起发送到该对话。将标签页拖到对话上，即可把整个网页交给它。右键菜单中的“交给”还可以把它交给项目中的所有智能体：标签页会放进它们都能读取的文件夹。"
+            "value": "## 网页与你的智能体\n点按标签页，它的网页就会占满整个窗口；点按智能体，窗口又回到对话。%1$@ 在两者之间切换。要并排查看两者，请按 %2$@，或点按对话上方的**与网页并排**；也可以⌥-点按标签页，或在网页上时⌥-点按智能体。%3$@ 在对话中打开终端，在网页上打开标签页。标签页从一个输入框开始，在网页上用 %4$@ 新建对话也是如此：输入地址、搜索内容、已打开的标签页或对话的名称，或交给智能体的任务。可以拖动两侧之间的分隔线：拖到尽头，一侧就会收起；双击则让分隔线回到原来的位置。智能体并排时，网页旁边只显示你正在用的那个；点按其标签页末尾的**显示所有窗格**，其余的就会回来。智能体打开的网页在其标签页下方排成一行，并显示在旁边；**留在我的标签页**会把网页变成你自己的标签页。你在网页上时，如果对话有问题要问，问题会显示在其图标旁边，可以就地回答。已完成的工作则会等到视频播放完、你关闭标签页或回到对话时再告诉你。你的标签页是检查器中的一个面板：网页占满窗口时，它就在网页旁边；回到对话时，对话原来的面板也会回来。\n\n要同时查看多个网页，请将标签页拖到网页的边缘，或⌥-点按标签页或链接。放得下几个就展开几个：你最近用过的那些。其余的会在原位收成窄条，点按即可展开。在网页收起之前，边栏和检查器会先收窄到只剩图标；指针移到边栏上，边栏就会展开。%5$@ 或网页栏上的箭头按钮会让你所在的网页独占窗口；再按一次，一切恢复原样。%6$@ 会回到你之前使用的网页或对话；按住不放可查看完整列表。%7$@ 和 %8$@ 会转到旁边的网页或对话。需要新标签页的链接会在其网页的原位打开，点按“返回”即可回到原来的网页。智能体转述网页内容时，那些文字就是链接：点按后，该网页会在对话旁打开，并定位到相应位置。在对话旁的网页上选中文字，下方会出现输入框，可将这些文字连同你写的内容一起发送到该对话。将标签页拖到对话上，即可把整个网页交给它。右键菜单中的“交给”还可以把它交给项目中的所有智能体：标签页会放进它们都能读取的文件夹。要等待网页的变化，请右键点按其中的数字、一行文字或按钮，然后选择“有变化时通知我”：一有变化，Kelp 就会通知你。"
           }
         }
       }
@@ -180331,6 +180331,210 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ 中的所有智能体都能读取其中的网页"
+          }
+        }
+      }
+    },
+    "Tell Me When This Changes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сообщить, когда изменится"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei Änderung melden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avisarme cuando cambie"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変わったら知らせる"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有变化时通知我"
+          }
+        }
+      }
+    },
+    "Stop Waiting for a Change": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не ждать изменения"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht mehr auf Änderung warten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dejar de esperar un cambio"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変化を待つのをやめる"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止等待变化"
+          }
+        }
+      }
+    },
+    "Tells you when it changes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сообщит, когда изменится"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meldet sich bei Änderung"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te avisa cuando cambie"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変わったら知らせます"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有变化时会通知你"
+          }
+        }
+      }
+    },
+    "A page you wait for has changed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Страница, которую вы ждёте, изменилась"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Seite, auf die Sie warten, hat sich geändert"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ha cambiado una página que esperas"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待っているページが変わりました"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你等待的网页有变化"
+          }
+        }
+      }
+    },
+    "“%@” is gone.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» больше нет."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ ist weg."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» ya no está."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」がなくなりました。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”已消失。"
+          }
+        }
+      }
+    },
+    "“%@” is now “%@”.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Было «%1$@», стало «%2$@»."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus „%1$@“ wurde „%2$@“."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%1$@» es ahora «%2$@»."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%1$@」が「%2$@」に変わりました。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@”变成了“%2$@”。"
           }
         }
       }

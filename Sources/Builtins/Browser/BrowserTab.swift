@@ -127,6 +127,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     @ObservationIgnored private(set) lazy var logins = PageLogins(self)
     /// What the user selects on the page, to write to a chat about (PageWords.swift).
     @ObservationIgnored let words = PageWords()
+    @ObservationIgnored let pageWatch = PageWatch()
     /// Over the page while Kelp signs the agent in and shuts it out (AgentLogins.swift). Nothing loads here meanwhile.
     @ObservationIgnored var signInCover: NSView?
     /// The downloads under way (BrowserDownloads.swift), with each download's destination, source and page.
@@ -298,6 +299,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
             followLinks()
             translation.follow(self)
             words.follow(self)
+            pageWatch.follow(self)
             if #available(macOS 15.4, *) {
                 followStores()
                 followExtensions(box)

@@ -298,7 +298,7 @@ extension OneAtATime {
         @Test func theirPanelIsBackAfterARestart() throws {
             let before = try HalvesRig()
             before.see(.web)
-            before.end()
+            before.window.orderOut(nil)   // `end` would put the panel back
             let rig = try HalvesRig(asLeft: true)
             defer {
                 rig.see(.chats)

@@ -57,6 +57,8 @@ extension NSMenu {
 
 // MARK: a page's menu
 
+private let watch = ["-", "Tell Me When This Changes"]
+
 @MainActor @Test func aLinksMenuOpensItInAsManyWays() async throws {
     let (_, main, place, tab) = try await browser()
     defer { main.window?.orderOut(nil) }
@@ -69,7 +71,7 @@ extension NSMenu {
     let ways = ["Open Link in New Tab", "Quick Look at Link", "Open Link in Split View"]
     #expect(
         try menu().words == ["OpenLink"] + ways
-            + ["Open Link in Private Tab", "DownloadLinkedFile", "CopyLink", "-", "InspectElement"])
+            + ["Open Link in Private Tab", "DownloadLinkedFile", "CopyLink"] + watch + ["-", "InspectElement"])
     try menu().choose(ways[0])
     #expect(place.tabs.pages.contains { $0.address == link } && place.tabs.front == first)
     try menu().choose(ways[1])
@@ -118,7 +120,7 @@ extension NSMenu {
     for (page, spot) in [(tab, [:]), (tab, ["link": "javascript:alert(1)"]), (outside, ["link": "https://a.example"])] {
         let menu = webKits("OpenLink", "OpenLinkInNewWindow", "CopyLink")
         try open(menu, on: page, at: spot)
-        #expect(menu.words == ["OpenLink", "Open Link in New Tab", "CopyLink"])
+        #expect(menu.words == ["OpenLink", "Open Link in New Tab", "CopyLink"] + (page === tab ? watch : []))
     }
 }
 
@@ -131,14 +133,14 @@ extension NSMenu {
     let menu = webKits("LookUp", "-", "SearchWeb", "-", "Copy")
     try open(menu, on: tab, at: ["words": long])
     let search = "Search DuckDuckGo for “a sentence that is longer tha…”"
-    #expect(menu.words == ["LookUp", "-", search, "Ask an Agent About This…", "-", "Copy"])
+    #expect(menu.words == ["LookUp", "-", search, "Ask an Agent About This…", "-", "Copy"] + watch)
     try menu.choose(search)
     #expect(
         place.tabs[place.tabs.front]?.address
             == "https://duckduckgo.com/?q=a%20sentence%20that%20is%20longer%20than%20thirty%20letters")
     let field = webKits("SearchWeb", "-", "Paste")
     try open(field, on: tab, at: ["words": "typed", "typed": "yes"])
-    #expect(field.words == ["Search DuckDuckGo for “typed”", "-", "Paste"])   // an agent doesn't get what is in a field
+    #expect(field.words == ["Search DuckDuckGo for “typed”", "-", "Paste"] + watch)   // an agent doesn't get what is in a field
 }
 
 @MainActor @Test func aPageAndAPictureHaveTheirOwnItems() async throws {
@@ -149,8 +151,8 @@ extension NSMenu {
     #expect(
         menu.words == [
             "GoBack", "Reload", "-", "Copy Address", "Save Page", "Print Page…", "This Site", "-",
-            "Ask an Agent About This Page…", "-", "InspectElement"
-        ])
+            "Ask an Agent About This Page…"
+        ] + watch + ["-", "InspectElement"])
     try menu.choose("Copy Address")
     #expect(NSPasteboard.general.string(forType: .string) == "http://127.0.0.1:9/here")
     for last in ["CopyImage", "DownloadImage"] {   // one that didn't load can't be copied

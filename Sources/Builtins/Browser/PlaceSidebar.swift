@@ -66,6 +66,7 @@ final class PlaceSidebar: NSView {
         track(owner: self) { [weak place] in
             Values(
                 place?.all, place?.live.mapValues { $0.sound }, place?.live.mapValues { $0.loading },
+                place?.live.mapValues { $0.pageWatch.state },
                 place?.folders.shown, place?.feeds.reads, place?.picked, app.workbench.inPlace,
                 BrowserMarks.driven(nil, app).mapValues { [$0.session, String(describing: $0.hold)] })
         } changed: { [weak self] _ in
