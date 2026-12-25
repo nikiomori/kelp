@@ -38,11 +38,12 @@ extension Notifier {
         postNews()
     }
 
-    /// What was held and is still news. An agent the user looked at, or one that moved on (answered, working again),
-    /// needs no word.
+    /// What was held and is still news. An agent the user looked at, here or on the phone, or one that moved on
+    /// (answered, working again), needs no word. One that Kelp paused since does.
     func stillNews() -> [Session] {
         held.filter { chat in
-            app.session(chat.id)?.status == chat.status
+            guard let now = app.session(chat.id) else { return false }
+            return now.shownStatus == chat.shownStatus && (now.unread || !chat.unread)
                 && !(app.workbench.windowInFront() != nil && app.workbench.isViewing(session: chat.id))
                 && !Mutes.isMuted(chat, in: app)
         }

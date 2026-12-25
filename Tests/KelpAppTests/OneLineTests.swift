@@ -131,6 +131,7 @@ extension OneAtATime {
             NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: other)
             #expect(place.command == nil)
             place.showCommand()
+            #expect(place.command?.hidesOnDeactivate == false)   // while another app is in front it's there
             NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: place.command)
             #expect(place.command != nil)   // the first one, on its way out, says nothing any more
             rig.halves.see(.chats)

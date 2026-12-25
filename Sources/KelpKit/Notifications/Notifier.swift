@@ -96,6 +96,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     private var lastKey: Date?
     var held: [Session] = []   // finished or failed agents, each with its latest status
+    let closing = Debounce()   // a tab closed in the browser: whether another follows (`Notifications.pause`)
     /// Whether anyone is at the Mac: tests say.
     var isAnyoneHere: @MainActor () -> Bool = Presence.here
     private var heldAlerts: [(id: String, post: () -> Void)] = []   // limit warnings, posted as they were made
@@ -240,8 +241,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         if session.followAsks, session.follow?.state != old?.follow?.state { return followAsks(session) }
         guard Self.banners(session, after: old, away: away) else { return }
         let turn = NotifyRule.turn(session, after: old)
-        // What the agent said with this change (a permission request, an error) is shown instead of its last reply.
-        if session.status != .done, !session.summary.isEmpty, session.summary != old?.summary {
+        // What the agent said with this change (a permission request, an error) is shown instead of its last reply. A
+        // question asked again in the same turn has the same words.
+        let asks = session.asksPermission || session.choices != nil || session.questions != nil
+        if session.status != .done, !session.summary.isEmpty, asks || session.summary != old?.summary {
             tell(session, turn: turn)
             return
         }

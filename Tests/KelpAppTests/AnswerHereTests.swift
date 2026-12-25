@@ -24,23 +24,25 @@ private func chat(
 @MainActor
 @Test(
     arguments: [
-        (chat("q", asks: "Allow npm test?"), nil, [:], true),
-        (chat("q", asks: "Which layout?", choices: ["Grid", "List"]), nil, [:], true),
-        (chat("q", asks: "Which layout?"), nil, [:], false),   // a question in words: its chat takes the answer
-        (chat("q", .done, asks: "Release notes updated"), nil, [:], false),
-        (chat("q", .error, asks: "Build failed"), nil, [:], false),
-        (chat("q", asks: "Allow npm test?"), TabURI.session("q"), [:], false),   // its pane is on screen
-        (chat("q", asks: "Allow npm test?"), nil, ["q": "Allow npm test?"], false),
-        (chat("q", asks: "Allow git push?"), nil, ["q": "Allow npm test?"], true)   // asked again
-    ] as [(Session, String?, [String: String], Bool)])
-func theCardAnswersAChatThatAsks(s: Session, onScreen: String?, answered: [String: String], takes: Bool) {
-    #expect(AnswerHere.asking([s], onScreen: onScreen, answered: answered).map(\.id) == (takes ? ["q"] : []))
+        (chat("q", asks: "Allow npm test?"), nil, [], true),
+        (chat("q", asks: "Which layout?", choices: ["Grid", "List"]), nil, [], true),
+        (chat("q", asks: "Which layout?"), nil, [], false),   // a question in words: its chat takes the answer
+        (chat("q", .done, asks: "Release notes updated"), nil, [], false),
+        (chat("q", .error, asks: "Build failed"), nil, [], false),
+        (chat("q", asks: "Allow npm test?"), TabURI.session("q"), [], false),   // its pane is on screen
+        (chat("q", asks: "Allow npm test?"), nil, [chat("q", asks: "Allow npm test?")], false),
+        (chat("q", asks: "Allow git push?"), nil, [chat("q", asks: "Allow npm test?")], true),   // asked again
+        (chat("q", asks: "Allow npm test?", at: 9), nil, [chat("q", asks: "Allow npm test?")], true)   // in its words
+    ] as [(Session, String?, [Session], Bool)])
+func theCardAnswersAChatThatAsks(s: Session, onScreen: String?, answered: [Session], takes: Bool) {
+    let keys = Set(answered.map(AnswerHere.key))
+    #expect(AnswerHere.asking([s], onScreen: onScreen, answered: keys).map(\.id) == (takes ? ["q"] : []))
 }
 
 /// The oldest question comes first, as in the ⇧⌘U queue.
 @MainActor @Test func theCardTakesTheOldestQuestionFirst() {
     let chats = [chat("new", asks: "Allow npm test?", at: 2), chat("old", asks: "Allow git push?", at: 1)]
-    #expect(AnswerHere.asking(chats, onScreen: nil, answered: [:]).map(\.id) == ["old", "new"])
+    #expect(AnswerHere.asking(chats, onScreen: nil, answered: []).map(\.id) == ["old", "new"])
 }
 
 extension OneAtATime {

@@ -21,8 +21,9 @@ final class AnswerHere {
     /// Where the card stands: at the top of the pane, centred, as the find bar does, or beside a chat's icon.
     private var place = AnswerPlace.pane(.zero)
     var isBeside: Bool { if case .icon = place { true } else { false } }
-    /// The question answered in each chat, which the chat goes on showing until its agent moves on.
-    private var answered: [String: String] = [:]
+    /// The questions (`key`) answered, which their chats go on showing until the agents move on, and those put off with
+    /// Later, which don't come by themselves again.
+    private var answered: Set<String> = [], putOff: Set<String> = []
     /// The chats the user took one by one, with the question they asked then (`SameQuestion`).
     private var apart: [String: String] = [:]
     private var watchers: [Any] = []
@@ -36,34 +37,38 @@ final class AnswerHere {
     /// with `inWords` those that ask in words too, which are gone to from the card. Not the chat on screen (its pane
     /// shows the question), nor a question already answered here.
     static func asking(
-        _ sessions: [Session], onScreen: String?, answered: [String: String], inWords: Bool = false
+        _ sessions: [Session], onScreen: String?, answered: Set<String>, inWords: Bool = false
     ) -> [Session] {
         sessions.filter { s in
             s.status == .waiting && (inWords || StripCardKind.of(s) != .look) && TabURI.session(s.id) != onScreen
-                && answered[s.id] != s.summary
+                && !answered.contains(key(s))
         }.sorted { ($0.since) < ($1.since) }
     }
+
+    /// A chat's question. The same words asked later are another one.
+    static func key(_ s: Session) -> String { "\(StripModel.key(s))|\(s.summary)" }
 
     /// The waiting chats as the card counts them: a group asking the same permission is one place.
     private var places: [[Session]] {
         let shown = app.sessions.filter {
             app.worktree($0.worktreeId).map { !$0.archived } == true && !(isBeside && Mutes.isMuted($0, in: app))
         }
-        let asking = Self.asking(shown, onScreen: app.workbench.focusedTab, answered: answered, inWords: isBeside)
+        let asking = Self.asking(
+            shown, onScreen: app.workbench.focusedTab, answered: isBeside ? answered.union(putOff) : answered,
+            inWords: isBeside)
         return SameQuestion.places(asking, project: { [app] in app.worktree($0.worktreeId)?.repoId }, apart: apart)
     }
 
     /// Opens the card on `session`, and returns false when the card can't answer it. With a card over the pane up, ⇧⌘U
     /// steps to the next question. One beside an icon comes over the pane then, with the keys.
     func open(_ session: Session, at place: AnswerPlace) -> Bool {
-        var session = session
-        if let card {
+        if case .icon = place { putOff.remove(Self.key(session)) }   // its reminder is due
+        if card != nil {
             if case .icon = place { return SameQuestion.place(of: session.id, in: places) != nil }
             guard isBeside else {
                 step(1)
                 return true
             }
-            session = app.session(card.session) ?? session
             close()
         }
         self.place = place
@@ -89,7 +94,7 @@ final class AnswerHere {
             made.show(by: NSRect(x: pane.minX, y: pane.maxY, width: pane.width, height: 0), in: pane, at: .top)
         case .icon(let icon):
             made.show(
-                beside: app.workbench.iconOnScreen(session.id) ?? icon, over: app.workbench.windowContent?.window)
+                beside: app.workbench.iconOnScreen(session.id) ?? icon, over: app.workbench.mainWindow)
         }
         made.count(index + 1, of: all.count)
     }
@@ -105,11 +110,14 @@ final class AnswerHere {
     private func ended(_ end: StripCard.End) {
         guard let card else { return close() }
         switch end {
-        case .answered: for s in card.members { answered[s.id] = s.summary }
+        case .answered: answered.formUnion(card.members.map(Self.key))
         case .apart:
             for s in card.members { apart[s.id] = s.summary }
             if let lead = app.session(card.session) { return show(lead) }
-        case .later, .left: return close()
+        case .later:
+            putOff.formUnion(card.members.map(Self.key))
+            return close()
+        case .left: return close()
         }
         if let next = places.first?.first { show(next) } else { close() }
     }
@@ -148,7 +156,7 @@ final class AnswerHere {
         watchers = [
             heard(NSApplication.didResignActiveNotification) { $0.stepAside() },
             heard(NSApplication.didBecomeActiveNotification) { $0.comeBack() },
-            heard(NSWindow.didUpdateNotification, from: app.workbench.windowContent?.window) { $0.follow() }
+            heard(NSWindow.didUpdateNotification, from: app.workbench.mainWindow) { $0.follow() }
         ]
     }
     private func heard(
@@ -171,7 +179,7 @@ final class AnswerHere {
     }
     private func follow() {
         guard let card, let icon = app.workbench.iconOnScreen(card.session) else { return }
-        card.follow(icon, in: app.workbench.windowContent?.window)
+        card.follow(icon, in: app.workbench.mainWindow)
     }
 
     func close() {

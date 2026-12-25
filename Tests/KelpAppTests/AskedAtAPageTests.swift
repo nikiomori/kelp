@@ -153,17 +153,17 @@ extension OneAtATime {
 
             rig.now(2, .done, "Again")
             app.sessions[1].status = .working   // it went on meanwhile
-            Notifications.pause(app)
+            notifier.pause()
             #expect(rig.told.count == 1 && notifier.held.isEmpty)
             rig.now(1, .done, "In sight beside the page")
             rig.halves.main.window = KeyWindow()
-            Notifications.pause(app)
+            notifier.pause()
             rig.halves.main.window = rig.halves.window
             #expect(rig.told.count == 1 && notifier.held.isEmpty)
 
             rig.now(3, .done, "Cleaned up")
             rig.tells = false   // a question shows, which comes first
-            Notifications.pause(app)
+            notifier.pause()
             #expect(rig.told.count == 2 && notifier.held.map(\.id) == ["s3"] && notifier.posted.isEmpty)
             rig.tells = true
             rig.bench.showChats()   // back to the chats is a pause too
@@ -174,6 +174,42 @@ extension OneAtATime {
             notifier.held = [app.sessions[3]]   // held while the user types in the chat
             Notifications.pause(app, watched: true)   // the page beside it ended its film
             #expect(rig.told.count == 3 && notifier.held.count == 1)
+        }
+
+        /// What finished and was paused since, as an idle agent is, is news still. What was read on the phone is none.
+        @Test func newsIsWhatNobodyRead() throws {
+            let rig = try PageRig(stub: true), app = rig.app
+            defer { rig.end() }
+            for chat in [2, 3] {
+                app.sessions[chat - 1].unread = true
+                rig.now(chat, .done, "The export works")
+            }
+            app.sessions[1].status = .paused
+            app.sessions[2].unread = false
+            rig.notifier.pause()
+            #expect(rig.told.map(\.chats) == [["s2"]])
+        }
+
+        /// Tabs closed one after another are one pause, whichever way they are closed: the next click would take the
+        /// card away.
+        @Test func tabsClosedInARowAreOnePause() async throws {
+            let rig = try PageRig(.web, stub: true), place = try rig.bench.openBrowser()
+            defer { rig.end() }
+            place.restore()
+            var tabs = PlaceTabs()
+            tabs.pages = "abcd".map { .init(id: .init($0), address: "about:blank#\($0)", seen: .now) }
+            tabs.front = "a"
+            _ = tabs.makeGroup("Reading", with: ["d"])
+            place.tabs = tabs
+            rig.now(2, .done, "The export works")
+            place.finish("c")
+            place.close("b")   // the menu's way
+            #expect(try await waitFor { place.tabs["b"] == nil && place.tabs["c"] == nil } && rig.told.isEmpty)
+            #expect(try await waitFor { !rig.told.isEmpty })
+            #expect(rig.told.map(\.chats) == [["s2"]] && !rig.told[0].watched)
+            rig.now(3, .done, "Cleaned up")
+            place.closeFolder(try #require(place.tabs.groups.first?.id))
+            #expect(try await waitFor { rig.told.last?.chats == ["s3"] })
         }
 
         /// Where the card wouldn't be seen, a notification tells it: over a film that ended, and in another app.
@@ -208,6 +244,76 @@ extension OneAtATime {
             #expect(here.card?.session == "s2")
             here.card?.onEnd(.later)
             #expect(here.card == nil && rig.bench.answering == nil && app.sessions[1].status == .waiting)
+        }
+
+        /// The same permission asked again in a turn is another question, and is said at once in its own words.
+        @Test func theSameWordsAgainAreAnotherQuestion() throws {
+            let rig = try PageRig(), app = rig.app, here = app.part { AnswerHere(app) }
+            defer { rig.end() }
+            rig.now(3, .waiting, "Allow npm test?")
+            here.card?.onEnd(.answered)
+            #expect(here.card == nil)
+            var works = app.sessions[2]
+            works.status = .working   // with the words of its last question
+            app.sessions[2].statusAt = .now
+            rig.notifier.statusChanged(app.sessions[2], works)
+            #expect(here.card?.session == "s3" && here.card?.question == "Allow npm test?")
+        }
+
+        /// A question put off with Later doesn't come back by itself, until its reminder is due. ⇧⌘U still has it.
+        @Test func aQuestionPutOffWaits() throws {
+            let rig = try PageRig(), app = rig.app, here = app.part { AnswerHere(app) }
+            defer { rig.end() }
+            rig.now(3, .waiting, "Allow npm test?")
+            here.card?.onEnd(.later)
+            rig.now(4, .waiting, "Allow ls?")
+            #expect(here.card?.session == "s4" && here.card?.counter?.stringValue != "2 of 2")
+            NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
+            NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+            #expect(here.card?.session == "s4")
+            here.card?.onEnd(.answered)
+            #expect(here.card == nil)
+            app.sessions[3].status = .working
+            rig.bench.showNextNeedingAttention()
+            #expect(here.card?.session == "s3" && !here.isBeside)
+            here.card?.onEnd(.later)
+            #expect(rig.bench.asksBeside(app.sessions[2]) && here.card?.session == "s3" && here.isBeside)
+        }
+
+        /// ⇧⌘U is about the question that shows. One asked in words is answered in its chat, though another asked first.
+        @Test func theKeyTakesTheQuestionThatShows() async throws {
+            let rig = try PageRig(), app = rig.app, here = app.part { AnswerHere(app) }
+            defer { rig.end() }
+            rig.now(3, .waiting, "Allow npm test?")
+            here.card?.onEnd(.later)
+            rig.now(4, .waiting, "Which one do you want?")
+            #expect(here.card?.session == "s4")
+            rig.bench.showNextNeedingAttention()
+            #expect(try await waitFor { rig.bench.focusedTab == TabURI.session("s4") } && here.card == nil)
+        }
+
+        /// With the chats in a window of their own, the card stands at the window that has the pages, once that has the
+        /// keys, whether other chats stay there or none.
+        @Test(arguments: [true, false]) func theCardStaysWithThePages(othersStay: Bool) async throws {
+            let rig = try PageRig(.web), app = rig.app, main = rig.halves.main
+            defer { rig.end() }
+            if othersStay {
+                app.worktrees.append(Worktree(id: "b", repoId: "r1", branch: "b", path: "/tmp/atlas/b"))
+                _ = main.editors.loadedBehind("b")
+            }
+            rig.bench.moveToOwnWindow("a")
+            #expect(try await waitFor { rig.bench.activeWindow !== rig.halves.window })
+            #expect(!rig.bench.placeInFront)
+            main.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification))
+            #expect(rig.bench.placeInFront)
+            rig.now(3, .waiting, "Allow npm test?")
+            #expect(rig.cards.count == 1)
+            app.part { AnswerHere(app) }.close()
+            rig.now(2, .done, "The export works")
+            rig.notifier.pause()
+            #expect(app.part { NewsCard(app) }.panel?.parent === rig.halves.window)
+            app.part { NewsCard(app) }.close()
+            rig.bench.returnToMain("a")
         }
 
         /// It goes along when its chat's row moves, and goes once its chat is in sight.
@@ -294,14 +400,14 @@ extension OneAtATime {
             #expect(news.panel == nil && rig.bench.focusedTab == TabURI.session("s1"))
 
             rig.now(3, .done, "The export works")
-            Notifications.pause(app)
+            rig.notifier.pause()
             #expect(words().first == "Meanwhile")
             try press("Look at It")
             #expect(news.panel == nil && rig.bench.focusedTab == TabURI.session("s3") && rig.bench.sight == .both)
 
             rig.bench.webHasKeys = true
             rig.now(2, .done, "Done")
-            Notifications.pause(app)
+            rig.notifier.pause()
             #expect(news.panel != nil)
             rig.now(4, .waiting, "Allow npm test?")
             #expect(news.panel == nil && app.part { AnswerHere(app) }.card?.session == "s4")
@@ -316,7 +422,8 @@ extension OneAtATime {
             #expect(words.filter { $0.hasPrefix("Chat") }.count == 3 && words.contains("and 1 more"))
         }
 
-        /// A video that ended is a pause when it was watched with sound for a minute or more, and so is a closed tab.
+        /// A video that ended is a pause when it was watched with sound for a minute or more: not in a tab that is
+        /// muted, or out of sight, where only one floating over the window is watched. A closed tab is a pause too.
         @Test(.timeLimit(minutes: 1)) func aVideosEndAndAClosedTabArePauses() async throws {
             let rig = try PageRig(.web, stub: true), place = try rig.bench.openBrowser()
             defer { rig.end() }
@@ -325,9 +432,11 @@ extension OneAtATime {
             tab.web.loadHTMLString(
                 "<title>Film</title><video></video>", baseURL: URL(string: "https://film.example"))
             #expect(try await waitFor { tab.page.title == "Film" && !tab.web.isLoading })
-            func ends(after seconds: String, muted: Bool = false) async throws {
+            func ends(after seconds: String, muted: Bool = false, floats: Bool = false) async throws {
+                let mode = floats ? "picture-in-picture" : "inline"
                 let script = """
                     (() => { const film = document.querySelector('video'); film.muted = \(muted);
+                    Object.defineProperty(film, 'webkitPresentationMode', { value: '\(mode)', configurable: true });
                     Object.defineProperty(film, 'duration', { value: \(seconds), configurable: true });
                     film.dispatchEvent(new Event('ended')); })(); 0
                     """
@@ -338,13 +447,24 @@ extension OneAtATime {
                 try await ends(after: seconds, muted: muted)
                 #expect(rig.told.isEmpty)   // the page's word comes before its answer to the script
             }
+            tab.heard.muteChoice = true
+            try await ends(after: "90")
+            #expect(rig.told.isEmpty)
+            tab.heard.muteChoice = nil
             try await ends(after: "90")
             #expect(try await waitFor { !rig.told.isEmpty })
             #expect(rig.told.map(\.chats) == [["s2"]] && rig.told[0].watched)
 
+            place.tabs.open(PlaceTabs.blank)
+            #expect(tab.view.window == nil)
             rig.now(3, .done, "Cleaned up")
+            try await ends(after: "90")
+            #expect(rig.told.count == 1)
+            try await ends(after: "90", floats: true)
+            #expect(try await waitFor { rig.told.count == 2 } && rig.told[1].watched)
+            rig.now(4, .done, "Sorted")
             place.finish(page)
-            #expect(rig.told.map(\.chats) == [["s2"], ["s3"]] && !rig.told[1].watched)
+            #expect(try await waitFor { rig.told.count == 3 } && rig.told[2].chats == ["s4"] && !rig.told[2].watched)
         }
     }
 }

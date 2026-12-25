@@ -27,7 +27,7 @@ final class NewsCard {
         let lines = chats.prefix(Self.most).map(line) + (more > 0 ? [String(localized: "and \(more) more")] : [])
         let shown = StripPanel.floating(content(title, lines, first), radius: Metrics.radiusXL, fullScreen: true)
         panel = shown
-        shown.stand(beside: icon, over: app.workbench.windowContent?.window)
+        shown.stand(beside: icon, over: app.workbench.mainWindow)
         wentOn = WentOn { [weak self] in self?.close() }
         Banner.speak(([title] + lines).joined(separator: ". "))
         return true

@@ -132,9 +132,14 @@ extension BrowserTab {
         document.addEventListener('ended', event => {
             const video = event.target;
             if (video instanceof HTMLVideoElement && !video.muted && video.volume > 0 && video.duration >= 60)
-                webkit.messageHandlers.\(endHandler).postMessage(true);
+                webkit.messageHandlers.\(endHandler).postMessage(video.webkitPresentationMode === 'picture-in-picture');
         }, true);
         """
+    /// Nobody watched one in a tab they muted, or out of sight, unless it floats over the window.
+    func ended(floating: Bool) {
+        let isSeen = floating || view.window != nil && !view.isHiddenOrHasHiddenAncestor
+        if isSeen, !muted { Notifications.pause(app, watched: true) }
+    }
     private func followEnds() {
         let content = web.configuration.userContentController
         content.addUserScript(

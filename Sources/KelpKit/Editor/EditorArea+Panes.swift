@@ -29,6 +29,16 @@ extension EditorArea {
         else { return nil }
         return session.status != .exited && session.status != .paused
     }
+    /// What a pane shows once its tab in sight closed is the nearest one that runs: a paused chat isn't woken by that.
+    func passOverPaused(_ pane: String) {
+        guard let group = layout.groups[pane], let at = group.tabs.firstIndex(where: { $0.id == group.selected }),
+            isAwake(group.tabs[at]) == false
+        else { return }
+        let runs = { [self] (tab: TabRef) in isAwake(tab) != false }
+        if let near = group.tabs[..<at].last(where: runs) ?? group.tabs[at...].first(where: runs) {
+            layout.groups[pane]?.selected = near.id
+        }
+    }
     /// The one pane beside a web page shows a chat, and not one of its pages: the chat that opened that, or else the
     /// one used last.
     private func putPageBehind(_ layout: inout WorkspaceLayout) {

@@ -27,16 +27,23 @@ extension BrowserPlace {
         if app.workbench.inPlace { showFront() } else { pages.show([], in: nil, front: nil) }
     }
 
-    /// Opens a chat's page in a tab of the user's own, with their logins. The chat keeps its own.
-    func keep(_ page: BrowserTab) {
-        opens(TabURI.pageURL(page.uri))
+    /// Opens a chat's page, or its helper's that shows there, in a tab of the user's own, with their logins. The chat
+    /// keeps its own.
+    func keep(_ tab: BrowserTab) {
+        let page = tab.shownPage, address = TabURI.pageURL(page.uri)
+        if page.previewFile == nil {
+            opens(address)
+        } else {   // no address that an empty tab could go to
+            follow(address)
+            tabs.closeBlank()
+        }
         app.workbench.showWeb()
     }
 }
 
 extension BrowserTab {
     /// Whether there is anything to keep: a page that never went anywhere is empty.
-    var canKeep: Bool { home == nil && !["", "about:blank"].contains(TabURI.pageURL(uri)) }
+    var canKeep: Bool { home == nil && !["", "about:blank"].contains(TabURI.pageURL(shownPage.uri)) }
 
     fileprivate func stand(in place: BrowserPlace, of chat: String?) {
         guard let whole = pageArea.superview else { return }

@@ -20,6 +20,7 @@ final class PlaceCommand: NSPanel {
         list.first = first
         title = String(localized: "Address, search, or a task for an agent")   // VoiceOver reads it
         isReleasedWhenClosed = false
+        hidesOnDeactivate = false   // a panel would, and a click back in the window would lose what is typed
         (isOpaque, backgroundColor, hasShadow) = (false, .clear, false)   // the card in it casts its own
         animationBehavior = .none
         contentView = NSHostingView(

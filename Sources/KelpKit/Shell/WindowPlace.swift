@@ -89,8 +89,11 @@ extension Workbench {
 
     /// Whether what the user does now is for the page, not for the chats or a window of its own.
     var placeInFront: Bool { (sight == .web || sight == .both && webHasKeys) && !hasOwnWindowInFront }
-    /// Whether a window of its own has the keys: a file's, a server's, or that of the group on screen.
-    private var hasOwnWindowInFront: Bool { keyMini != nil || keyPageWindow != nil || inOwnWindow(workspaceId) }
+    /// Whether a window of its own has the keys: a file's, a server's, or a group's. Not the group on screen: with all
+    /// of them in windows of their own, that stays the last one while the main window has the keys.
+    var hasOwnWindowInFront: Bool {
+        keyMini != nil || keyPageWindow != nil || inOwnWindow(window?.editors.current?.workspaceId)
+    }
 
     /// Whether a command is for the page: it is in front, or a window of its own has the keys.
     var placeHasKeys: Bool { place?.hasKeys == true || placeInFront }

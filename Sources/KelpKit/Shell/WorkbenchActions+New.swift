@@ -38,7 +38,7 @@ extension Workbench {
     /// starts the chat as ever. With only the chats there, in a window of its own, or with nothing to start, it
     /// doesn't ask.
     func askNewChat() {
-        let alone = keyMini != nil || keyPageWindow != nil || inOwnWindow(workspaceId)
+        let alone = hasOwnWindowInFront
         guard inPlace, !alone, !app.repos.isEmpty, app.catalog.startable != nil, let place else { return newChat() }
         place.newChat()
     }

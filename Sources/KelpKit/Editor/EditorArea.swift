@@ -330,9 +330,12 @@ final class EditorArea: NSViewController {
         group.strip.onZoom = { [weak self] in self?.toggleZoom(gid) }
         group.strip.low = app.settings[SettingKeys.tabHeight] == "compact"
         group.strip.onDropTab = { [weak self] id, index in
-            guard let self else { return }
+            guard let self, let group = layout.groups[gid] else { return }
+            // The pages listed under the tabs have no place among them, nor count there.
+            let (strip, pages) = rows(of: group)
+            if pages.contains(where: { $0.id == id }) { return }
             if layout.group(of: id) != gid { arrangedByHand() }   // into another pane's strip, not reordering its own
-            layout.move(id, to: gid, index: index)
+            layout.move(id, to: gid, index: index < strip.count ? group.tabs.firstIndex(of: strip[index]) : nil)
             render()
         }
         group.editorFrame = { [weak self] in self.map { $0.view.convert($0.view.bounds, to: nil) } }

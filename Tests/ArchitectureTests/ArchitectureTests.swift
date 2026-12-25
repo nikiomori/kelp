@@ -142,7 +142,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // told at a pause, and saying it aloud.
     // +5: the room the window gives the pages in sight (`PageRoom`), and asking for it anew.
     // +2: a page alone in the window for a time, and back (`toggleZoom`, `PageRoom.isZoomed`).
-    #expect(declared == 673, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +1: the main window, which the agents' card at a page hangs on.
+    #expect(declared == 674, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's

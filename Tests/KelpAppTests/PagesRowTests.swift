@@ -57,6 +57,26 @@ extension OneAtATime {
             #expect(rig.chats == [second] && rig.beside == rig.own)
         }
 
+        /// A tab is dropped between those in sight, whatever pages are among them, and a page of the row under them has
+        /// no place there.
+        @Test func aTabIsDroppedBetweenTheTabsInSight() throws {
+            let rig = try ChatPagesRig(), plan = try file("dropped")
+            defer { rig.end() }
+            for page in [ones, newer] { try rig.opens(page) }
+            rig.bench.open(plan)
+            rig.bench.open(first)
+            let gid = try #require(rig.area.layout.focusedGroup?.id), strip = try #require(rig.pane?.strip)
+            let tabs = rig.area.layout.groups[gid]?.tabs ?? [], isPage = rig.bench.isPage
+            rig.area.layout.groups[gid]?.tabs = tabs.filter { isPage($0.uri) } + tabs.filter { !isPage($0.uri) }
+            #expect(rig.strip == [first, second, plan] && rig.pages.count == 2)
+            strip.onDropTab?(try rig.tab(plan).id, 1)
+            #expect(rig.strip == [first, plan, second])
+            strip.onDropTab?(try rig.tab(first).id, 3)
+            #expect(rig.strip == [plan, second, first])
+            strip.onDropTab?(try rig.tab(ones).id, 1)
+            #expect(rig.strip == [plan, second, first] && rig.chats == [first] && rig.pages.count == 2)
+        }
+
         /// Close Other Tabs takes the pages of the chats it closes along. On a page it takes the others of its row.
         @Test func aClosedChatTakesItsPagesAlong() throws {
             let rig = try ChatPagesRig()

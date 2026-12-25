@@ -30,8 +30,10 @@ extension Workbench {
 
     /// Shows a page of the workspace on screen in the pages' half. The chat that opened it comes in front beside it.
     func show(page tab: TabRef, in workspace: String, keys: Bool) {
-        let opener = opener(of: tab, in: workspace), chat = opener ?? chatInUse
-        let comes = opener != nil && (opener != following.chat || workspace != following.workspace)
+        // A paused one isn't woken for its page, which stands beside the chat in use then.
+        let opener = opener(of: tab, in: workspace).flatMap { app.session($0)?.status == .paused ? nil : $0 }
+        let chat = opener ?? chatInUse,
+            comes = opener != nil && (opener != following.chat || workspace != following.workspace)
         (following.isOn, following.chat, following.workspace) = (true, chat, workspace)
         if comes, let row = opener.flatMap({ layouts[workspace].tab(uri: TabURI.session($0)) }) {
             editors?.area(workspace)?.select(row.id, focus: false)
@@ -94,6 +96,7 @@ extension Workbench {
     package func closeChatPage() {
         guard let chatPage else { return }
         editors?.area(chatPage.workspace)?.closeTab(chatPage.tab)
+        Notifications.pause(app)
     }
 
     private func put(_ tab: TabRef?, in workspace: String) {

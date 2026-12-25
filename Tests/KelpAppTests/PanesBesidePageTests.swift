@@ -121,6 +121,21 @@ extension OneAtATime {
             #expect(area.pane(TabURI.session("s3")) == area.pane(first))
         }
 
+        /// Once a chat closes, the nearest one that runs is in sight: a paused one isn't woken by that.
+        @Test func aClosedChatWakesNoOther() async throws {
+            let (rig, area) = try twoChats(), third = TabURI.session("s3")
+            defer { end(rig) }
+            var paused = Session(id: "s3", worktreeId: "a", cwd: "/tmp", command: "claude", agent: "claude")
+            paused.status = .paused
+            rig.app.sessions.append(paused)
+            rig.see(.both)
+            area.layout.add(third)
+            rig.bench.open(second)
+            #expect(area.inSight == [second])
+            area.drop(try #require(area.layout.tab(uri: second)?.id))
+            #expect(area.inSight == [first] && area.layout.tab(uri: third) != nil)
+        }
+
         /// Panes split by hand stay as the user put them, and each can still be zoomed.
         @Test func panesSplitByHandStayBesideAPage() throws {
             let (rig, area) = try twoChats()

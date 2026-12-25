@@ -182,7 +182,9 @@ extension EditorArea {
         contents[id] = nil
         app.workbench.pageLooks[id] = nil
         app.workbench.asleep[id] = nil
+        let pane = layout.group(of: id).flatMap { layout.groups[$0]?.selected == id ? $0 : nil }
         layout.remove(id)
+        pane.map(passOverPaused)
         if layout.allTabs.isEmpty {
             let manual = layout.manual
             layout = WorkspaceLayout()

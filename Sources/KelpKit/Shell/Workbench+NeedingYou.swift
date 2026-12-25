@@ -15,9 +15,10 @@ package enum AnswerPlace {
 extension Workbench {
     /// Shows where ⇧⌘U goes (`needingYouTarget`), or beeps when there is nowhere to go. A chat that asks is answered
     /// over the pane in front (`answerHere`), so you stay where you are; finished work, and a question the card can't
-    /// answer, are gone to.
+    /// answer, are gone to. A chat whose question shows is the next, whichever waits longer.
     package func showNextNeedingAttention() {
-        guard let target = needingYouTarget() else {
+        let shown = answering.flatMap(app.session).map { (session: $0, back: false) }
+        guard let target = shown ?? needingYouTarget() else {
             NSSound.beep()
             return
         }

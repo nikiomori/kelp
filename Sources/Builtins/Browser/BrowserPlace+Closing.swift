@@ -35,7 +35,6 @@ extension BrowserPlace {
         let gone = ids.filter { ending($0) == .close }, loose = gone.filter { tabs[$0]?.stays != true }
         let all = gone.contains(id) && !loose.contains(id) || loose.isEmpty && awake.isEmpty
         end(awake, close: all ? gone : loose)
-        Notifications.pause(app)
     }
     /// Puts kept tabs to sleep, with those beside them, and closes others.
     func end(_ awake: [String], close gone: [String] = []) {
@@ -79,6 +78,7 @@ extension BrowserPlace {
             if let tab = live[id], await !tab.close() { return false }
             drop(id)
         }
+        Notifications.pause(app)
         return true
     }
     /// Forgets a tab's page. A download may keep the page, but not what it plays.
@@ -101,6 +101,7 @@ extension BrowserPlace {
             for tab in inside.compactMap({ live[$0] }) where await !tab.close() { return }
             guard let at = all.space(ofFolder: id) else { return }
             all.spaces[at].tabs.close(folder: id)
+            Notifications.pause(app)
             if !inside.isEmpty {
                 offer(back: String(localized: "Closed the folder “\(folder.name)”."), in: space) { $0.reopen(id) }
             }

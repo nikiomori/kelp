@@ -56,7 +56,7 @@ extension BrowserTab {
             return
         }
         if message.name == SiteLooks.handler { return hide(message.body) }
-        if message.name == Self.endHandler { return Notifications.pause(app, watched: true) }
+        if message.name == Self.endHandler { return ended(floating: message.body as? Bool == true) }
         if message.name == PageMeter.handler { return noteReading(message) }
         if #available(macOS 15.4, *), message.name == Self.storeHandler { return addFromStore() }
         // Any site can post to this handler, so only one message counts for each click the user made while Design Mode

@@ -15,8 +15,8 @@ package final class Workbench {
     @ObservationIgnored weak var window: MainWindowController?
     /// The main window's editor areas, one per recent workspace.
     var editors: EditorHost? { window?.editors }
-    /// The main window itself, which sheets and menus hang off.
-    var mainWindow: NSWindow? { window?.window }
+    /// The main window itself, which sheets, menus and the agents' cards hang off.
+    package var mainWindow: NSWindow? { window?.window }
     /// Focus Mode puts the side panels away, and also what a tab adds over its content (breadcrumbs).
     package internal(set) var inFocusMode = false
     /// What is in sight of the window's two halves, and whether the page's has the keys while both are.

@@ -222,6 +222,44 @@ extension OneAtATime {
             #expect(rig.beside == rig.own && rig.place.recent.map(\.id) == [rig.own])
         }
 
+        /// What is kept is the page on show: a helper's in place of its chat's, or a file's preview, for which an empty
+        /// tab goes.
+        @Test func whatShowsIsKept() async throws {
+            let rig = try ChatPagesRig(), app = rig.halves.app, page = TabURI.agentPage("about:blank", session: "s1")
+            defer { rig.end() }
+            (app.sessions[0].status, app.sessions[0].subagents) = (.working, ["h1": "general-purpose"])
+            try rig.opens(page)
+            try rig.press(page)
+            let guest = try #require(rig.place.guest)
+            #expect(!guest.canKeep)
+            _ = try await guest.browse(
+                .open, .object(["session": "s1", "subagent": "h1", "url": "https://shop.invalid/cart"]))
+            guest.pageSet.pages.first?.tab.bringForward()
+            #expect(guest.shownPage !== guest && guest.canKeep)
+            rig.place.run("terminal.splitBeside")
+            #expect(try await waitFor { rig.place.tabs[rig.place.tabs.front]?.address == "https://shop.invalid/cart" })
+
+            let file = NSTemporaryDirectory() + "pages-kept.html", preview = "preview:" + file
+            try "<title>Kept</title>".write(toFile: file, atomically: true, encoding: .utf8)
+            rig.place.tabs.open(PlaceTabs.blank)
+            let shown = BrowserTab(uri: preview, app: app)
+            rig.place.keep(shown)
+            let front = try #require(rig.place.tabs[rig.place.tabs.front])
+            #expect(front.address == preview && rig.place.frontPage?.previewFile == file)
+            #expect(!rig.place.tabs.pages.contains { $0.address == PlaceTabs.blank })
+        }
+
+        /// A paused chat isn't woken for its page, which stands beside the chat in use then.
+        @Test func aPausedChatStaysAsItIs() async throws {
+            let rig = try ChatPagesRig()
+            defer { rig.end() }
+            try rig.opens(twos)
+            rig.halves.app.sessions[1].status = .paused
+            rig.bench.showPage(try rig.tab(twos).id, workspace: "a")
+            await settle()
+            #expect(rig.beside == twos && rig.chats == [first])
+        }
+
         /// A group that isn't on screen keeps its pages to itself. Chosen in the list, one brings its group and chat
         /// along, and has the keys.
         @Test func aPageOfAnotherGroupComesWithIt() async throws {
