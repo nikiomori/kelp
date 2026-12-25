@@ -40,7 +40,7 @@ extension AgentStrip {
         switch StripModel.flung(from: corner, edge: edge, way) {
         case .corner(let to): moved(to: Self.place(to, of: screen))
         case .edge(let side) where Self.outer(side, of: screen):
-            moved(to: Self.place(behind: side, of: screen, at: panel.frame))
+            moved(to: Self.place(behind: side, of: screen, at: panel.frame.offsetBy(dx: 0, dy: self.side.drop)))
         case .edge, nil: return false
         }
         return true
@@ -66,7 +66,7 @@ extension AgentStrip {
         guard let edge = [nearer, nearer == .right ? .left : .right].first(where: { Self.outer($0, of: screen) }) else {
             return nil
         }
-        return Self.place(behind: edge, of: screen, at: panel.frame)
+        return Self.place(behind: edge, of: screen, at: panel.frame.offsetBy(dx: 0, dy: side.drop))
     }
 
     /// Called when a call begins or ends (`CallWatch`). During the call the strip moves out of the way behind the
@@ -89,7 +89,7 @@ extension AgentStrip {
         self.place = place
         closeCard()
         tip?.hide()
-        row.pointerOn = false
+        (row.pointerOn, side.view.pointerOn) = (false, false)
         if let edge = place?.edge { side.reset(at: edge) }
         goes()
     }
@@ -145,13 +145,15 @@ extension AgentStrip {
             ?? NSScreen.main
     }
 
-    func put(appearing: Bool) {
+    /// Puts the strip where it belongs. Behind an edge it takes `duration` to get there.
+    func put(appearing: Bool, over duration: TimeInterval = Motion.fold) {
         let window = panel ?? makePanel()
         let content = place?.edge == nil ? rowGround : side.ground
         if window.contentView !== content { window.contentView = content }
         guard let area = screen(appearing: appearing, of: window)?.visibleFrame else { return }
         if let edge = place?.edge {
-            return put(StripModel.tucked(side.size, in: area, edge: edge, y: place?.y ?? 0), window, appearing, edge)
+            let frame = StripModel.tucked(side.out, in: area, edge: edge, y: place?.y ?? 0)
+            return put(frame.offsetBy(dx: 0, dy: -side.drop), window, appearing, edge, over: duration)
         }
         let size = NSSize(width: width(of: content), height: StripButton.stripHeight)
         let frame = StripModel.frame(size, in: area, at: corner)
@@ -187,7 +189,9 @@ extension AgentStrip {
     }
 
     /// Sends a strip behind `edge` to `frame`, growing out of the edge or going back into it.
-    private func put(_ frame: NSRect, _ window: StripPanel, _ appearing: Bool, _ edge: StripEdge) {
+    private func put(
+        _ frame: NSRect, _ window: StripPanel, _ appearing: Bool, _ edge: StripEdge, over duration: TimeInterval
+    ) {
         guard side.goal != frame || appearing || window.alphaValue != 1 else { return }
         side.goal = frame
         springs = false
@@ -203,7 +207,7 @@ extension AgentStrip {
             return window.slideIn(to: frame, by: CGVector(dx: from, dy: 0))
         }
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = Motion.duration(Motion.fold)
+            context.duration = Motion.duration(duration)
             context.timingFunction = Motion.soft
             window.animator().setFrame(frame, display: true)
             if window.alphaValue != 1 { window.animator().alphaValue = 1 }   // it was fading out

@@ -208,6 +208,16 @@ extension StripPlaceTests {
         side.strip.fold()
         side.strip.openSide()
         #expect(side.strip.card?.reply.stringValue == "Try again wi")
+        side.strip.fold()
+        // A question's card has nowhere to show it, so it waits for one that has.
+        side.app.sessions = [side.chat("site", .waiting, "Allow npm test?", at: 2)]
+        #expect(try await waitFor { side.strip.state.items.first?.cell == .asks })
+        side.strip.openSide()
+        side.strip.fold()
+        side.app.sessions = [side.chat("site", .error, "Build failed", at: 3)]
+        #expect(try await waitFor { side.strip.state.items.first?.cell == .failed })
+        side.strip.openSide()
+        #expect(side.strip.card?.reply.stringValue == "Try again wi")
         side.strip.card?.onEnd(.answered)
         side.strip.openSide()
         #expect(side.strip.card?.reply.stringValue == "")
@@ -232,6 +242,101 @@ extension StripPlaceTests {
         #expect(side.strip.card === card && card.reply.currentEditor() != nil)
         side.strip.card?.onEnd(.answered)
         #expect(side.face == .card("docs"))   // the question that waited longest
+    }
+
+    /// The pointer on the tab brings it out a little at once, up and down as well, with its mark still in the middle.
+    /// Passing by, it goes back.
+    @Test func theTabAnswersThePointerAtOnce() async throws {
+        let side = Side()
+        defer { side.end() }
+        try await side.shows([side.chat("site", .working)])
+        let rest = try #require(side.strip.frame)
+        side.strip.hoverSide(true)
+        let touched = try #require(side.strip.frame)
+        #expect(side.face == .tab && side.taps.count == 0)
+        #expect(touched == NSRect(x: rest.minX, y: rest.minY - 3, width: rest.width + 6, height: rest.height + 6))
+        let view = side.strip.side.view
+        view.layoutSubtreeIfNeeded()
+        let mark = try #require(view.allSubviews(of: StripGlint.self).first)
+        #expect(abs(mark.frame.midY - view.bounds.midY) < 1 && abs(mark.frame.midX - view.bounds.midX) < 1.5)
+        side.strip.hoverSide(false)
+        #expect(side.strip.frame == rest)
+        // Let go where it is while touched, it doesn't sink by what the touch added.
+        side.strip.hoverSide(true)
+        #expect(side.strip.tucked()?.y == side.strip.place?.y)
+    }
+
+    /// A line comes out a little further under the pointer too, and stays as tall.
+    @Test func aLineAnswersThePointerAtOnce() async throws {
+        let side = Side()
+        defer { side.end() }
+        try await side.shows([side.chat("site", .waiting, "Allow npm test?")])
+        let rest = try #require(side.strip.frame)
+        side.strip.hoverSide(true)
+        #expect(side.line == "site" && side.strip.frame == rest.insetBy(dx: -3, dy: 0).offsetBy(dx: 3, dy: 0))
+    }
+
+    /// A reply that can't be sent stays in the card with the reason under it, until it is changed or sent.
+    @Test func aReplyThatIsNotSentStaysInTheCard() async throws {
+        let side = Side(), deliver = StripCard.deliver
+        var errors: [Error] = [RPCError.halfTyped("Not sent"), RPCError.internalError("no service")]
+        var sent: [String] = []
+        StripCard.deliver = { _, send in
+            sent.append(send.text)
+            return errors.isEmpty ? nil : errors.removeFirst()
+        }
+        defer {
+            StripCard.deliver = deliver
+            side.end()
+        }
+        try await side.shows([side.chat("site", .error, "Build failed")])
+        side.strip.openSide()
+        side.strip.clickSide()
+        let card = try #require(side.strip.card), height = side.strip.frame?.height ?? 0
+        card.reply.currentEditor()?.insertText("Try again")
+        card.send()
+        #expect(try await waitFor { card.unsent != nil })
+        #expect(card.unsent?.stringValue == "Not sent: site has a line you typed and haven’t sent.")
+        #expect(side.strip.card === card && card.reply.stringValue == "Try again")
+        #expect((side.strip.frame?.height ?? 0) > height)
+        #expect(card.reply.currentEditor()?.selectedRange == NSRange(location: 9, length: 0))   // typing goes on
+        card.send()
+        #expect(try await waitFor { card.unsent?.stringValue == "Not sent: no service" })
+        card.reply.currentEditor()?.insertText(", please")
+        #expect(card.unsent == nil && side.strip.frame?.height == height)
+        card.send()
+        #expect(try await waitFor { side.face == .tab })
+        #expect(sent == ["Try again", "Try again", "Try again, please"])
+        side.strip.openSide()
+        #expect(side.strip.card?.reply.stringValue == "")   // it was sent, so it isn't kept
+    }
+
+    /// The card goes back while its reply is on the way. If the reply isn't sent, the words wait for the next time, and
+    /// if it is, they don't.
+    @Test(arguments: [true, false])
+    func aReplyOnTheWayAsTheCardGoesBack(_ arrives: Bool) async throws {
+        let side = Side(), deliver = StripCard.deliver
+        let (answer, answers) = AsyncStream.makeStream(of: Void.self)
+        var done = false
+        StripCard.deliver = { _, _ in
+            for await _ in answer { break }
+            done = true
+            return arrives ? nil : RPCError.internalError("no service")
+        }
+        defer {
+            StripCard.deliver = deliver
+            side.end()
+        }
+        try await side.shows([side.chat("site", .error, "Build failed")])
+        side.strip.openSide()
+        side.strip.card?.reply.stringValue = "Try again"
+        side.strip.card?.send()
+        side.strip.fold()
+        answers.yield()
+        #expect(try await waitFor { done && (side.strip.side.drafts["site"] == nil) == arrives })
+        #expect(side.face == .tab)
+        side.strip.openSide()
+        #expect(side.strip.card?.reply.stringValue == (arrives ? "" : "Try again"))
     }
 
     /// A click on the card takes the keyboard, and the strip gives it back as it folds, without leaving the edge.
