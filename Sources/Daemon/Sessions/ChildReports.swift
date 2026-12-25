@@ -93,18 +93,23 @@ final class ChildReports: Sendable {
         }
     }
 
-    /// What the parent reads. It's the child's text, so a closing tag in it can't end the block.
+    /// What the parent reads.
     static func text(_ session: Session, body: String, most: Int = 4000) -> String {
-        let name = session.displayTitle.filter { !"\"<>\n".contains($0) }
         let cut =
             body.count > most
             ? "…" + body.suffix(most) + "\n(cut: kelp terminal read \(session.id.prefix(8)) shows more)" : body
+        return block(
+            from: "\(session.displayTitle) \(session.id.prefix(8))", status: session.status.rawValue, cut)
+    }
+
+    /// A block of words that aren't the user's, which no closing tag in them can end.
+    static func block(from: String, status: String, _ body: String) -> String {
+        let name = from.filter { !"\"<>\n".contains($0) }
         // Escape the text as it will be typed, because a control character taken out later would close the tag again.
         // Spaced out ("</ kelp>"), it still reads as the closing tag, as `Untrusted.frame` allows for.
-        let safe = LiveSession.typeable(cut).replacingOccurrences(
+        let safe = LiveSession.typeable(body).replacingOccurrences(
             of: #"<(\s*/?\s*kelp)"#, with: "<\\\\$1", options: [.regularExpression, .caseInsensitive])
-        return "<kelp from=\"\(name) \(session.id.prefix(8))\" status=\"\(session.status.rawValue)\">\n" + safe
-            + "\n</kelp>"
+        return "<kelp from=\"\(name)\" status=\"\(status)\">\n" + safe + "\n</kelp>"
     }
 }
 

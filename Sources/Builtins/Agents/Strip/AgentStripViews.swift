@@ -6,7 +6,28 @@ import KelpKit
 /// A panel that takes clicks and a typed reply without taking focus from the active app. It stays up while Kelp is
 /// behind other apps, shows on every Space, and sits at a level below the Dock.
 final class StripPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
+    override var canBecomeKey: Bool { !yields }
+    /// Set while the panel gives the keyboard back (`yieldKeys`), so AppKit doesn't hand it straight back.
+    private var yields = false
+    /// Called when the keyboard goes elsewhere, as on a click in another app.
+    var onResign: (() -> Void)?
+
+    override func resignKey() {
+        super.resignKey()
+        onResign?()
+    }
+
+    /// Gives the keyboard back to the app in front with the panel left up. AppKit returns it only as a key panel goes
+    /// off the screen, so an empty one takes it from this and goes.
+    func yieldKeys() {
+        guard isKeyWindow else { return }
+        yields = true
+        defer { yields = false }
+        let other = StripPanel.floating(NSView(), radius: 0, fullScreen: true)
+        other.alphaValue = 0
+        other.makeKeyAndOrderFront(nil)
+        other.orderOut(nil)
+    }
 
     /// Called when the user drags the panel and lets go, with how fast it was going then. The speed is in points a
     /// second, with up positive, and zero if the hand stopped first.
@@ -109,11 +130,12 @@ final class StripPanel: NSPanel {
     }
 }
 
-/// The strip's own background between its tiles. A drag on it moves the strip too, and a click on it, as on the
-/// handle of a hidden strip, has its own action (`onClick`).
+/// The strip's own background: between its tiles, or all of a strip behind an edge (`StripSide`). A drag on it moves
+/// the strip too, and a click on it has its own action (`onClick`).
 final class StripRow: NSStackView {
     var onHover: ((Bool) -> Void)?
     var onClick: (() -> Void)?
+    var onMenu: (() -> NSMenu?)?
     /// Called when two fingers swipe over the strip on a trackpad.
     var onSwipe: ((StripWay) -> Void)?
     private var swept = CGVector.zero, flung = false
@@ -153,6 +175,11 @@ final class StripRow: NSStackView {
     /// While Kelp is behind other apps, a click reaches only a view that takes a first click.
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
+    override func menu(for event: NSEvent) -> NSMenu? { onMenu?() }
+    override func accessibilityPerformPress() -> Bool {
+        onClick?()
+        return onClick != nil
+    }
 }
 
 /// A workspace on the strip. It shows the project's tile with the agent's state in the corner, and, when opened into
@@ -322,58 +349,4 @@ final class StripButton: PointerControl {
     /// The whole tile is the button. A click over its icon or words would otherwise go to those views, which don't take
     /// a first click, so with Kelp behind the click would be lost.
     override func hitTest(_ point: NSPoint) -> NSView? { frame.contains(point) ? self : nil }
-}
-
-/// The tip for the tile under the pointer, with its workspace and the state of each of its agents. It shows above the
-/// strip, or below it when the strip is at the top of a screen. It takes no clicks, so the pointer goes through to the
-/// strip.
-@MainActor
-final class StripTip {
-    private static let fieldWidest: CGFloat = 280   // the most a line runs before it truncates
-    /// How many agents the tip lists by name. Past them, it says how many more there are.
-    static let listed = 5
-    private let name = NSTextField(labelWithString: ""), agents = NSTextField(labelWithString: "")
-    private lazy var panel: StripPanel = {
-        name.font = .ui(TextSize.row)
-        agents.font = .ui(TextSize.caption)
-        agents.textColor = .secondaryLabelColor
-        for field in [name, agents] {
-            field.lineBreakMode = .byTruncatingTail
-            field.maximumNumberOfLines = field === agents ? Self.listed + 1 : 1
-            field.widthAnchor.constraint(lessThanOrEqualToConstant: Self.fieldWidest).isActive = true
-        }
-        let stack = NSStackView.column([name, agents], spacing: 2)
-        stack.edgeInsets = NSEdgeInsets(
-            top: Metrics.gap, left: Metrics.gapWide + 2, bottom: Metrics.gap, right: Metrics.gapWide + 2)
-        let made = StripPanel.floating(stack, radius: Metrics.radiusMD, fullScreen: true)
-        made.ignoresMouseEvents = true
-        return made
-    }()
-
-    var isShowing: Bool { panel.isVisible }
-
-    func show(_ item: StripItem, over tile: NSRect, below: Bool) {
-        name.stringValue = item.name
-        agents.stringValue = ([Self.lines(item.agents)] + [item.ci?.tip].compactMap { $0 }).joined(separator: "\n")
-        let content = panel.contentView
-        content?.layoutSubtreeIfNeeded()
-        let size = content?.fittingSize ?? .zero
-        var frame = NSRect(
-            x: tile.midX - size.width / 2, y: below ? tile.minY - 12 - size.height : tile.maxY + 12, width: size.width,
-            height: size.height)
-        if let area = NSScreen.screens.first(where: { $0.frame.intersects(tile) })?.visibleFrame {
-            frame.origin.x = min(max(frame.minX, area.minX + 4), area.maxX - size.width - 4)
-        }
-        panel.setFrame(frame, display: true)
-        panel.alphaValue = 1
-        panel.orderFrontRegardless()
-    }
-
-    func hide() { panel.orderOut(nil) }
-
-    static func lines(_ agents: [String]) -> String {
-        let more = agents.count - listed
-        return (agents.prefix(listed) + (more > 0 ? [String(localized: "and \(more) more")] : [])).joined(
-            separator: "\n")
-    }
 }

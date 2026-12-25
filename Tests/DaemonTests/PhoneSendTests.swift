@@ -7,14 +7,14 @@ import Testing
 
 // What a phone sends to an agent: words held while it works, answers to several questions, a photo's name.
 
-/// A phone paired with a Mac whose Claude Code is a `cat`, which prints back what is typed into it. With `branch` the
-/// chat works in a workspace of its own on it, at `folder`.
+/// A phone paired with a Mac whose Claude Code is a `cat`, which prints back what is typed into it, after a line that
+/// stands for the first screen. With `branch` the chat works in a workspace of its own on it, at `folder`.
 final class PairedChat {
     let w: World, id: String, phone: Phone, folder: String
     private var n: Double
     init(branch: String? = nil) async throws {
         w = try await world(agents: [
-            AgentManifest(id: "claude", name: "Claude Code", command: "/bin/zsh", args: ["-c", "cat"])
+            AgentManifest(id: "claude", name: "Claude Code", command: "/bin/zsh", args: ["-c", "echo ready; cat"])
         ])
         _ = try await w.c.call(SettingsSet(key: SettingKeys.phoneRelay.key, value: .string("http://127.0.0.1:9/")))
         let client = w.c

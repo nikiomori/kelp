@@ -15,6 +15,7 @@ struct ChatView: View {
     @State private var slow = false
     @State private var reading = false   // more of the start
     @State private var away = false   // scrolled up from the end
+    @State private var places = ChatPlaces()
 
     /// The column of text, as wide as reads well.
     static let column: CGFloat = 720
@@ -97,6 +98,7 @@ struct ChatView: View {
         let answers = model.answers, stopped = model.stopped
         let items = ChatItem.all(stopped.map { model.turns(without: $0) } ?? model.turns, answers)
         let folded = Set(items.compactMap { if case .fold(let fold) = $0 { fold.id } else { nil } })
+        let prompts = model.marked
         return GeometryReader { pane in
             ScrollViewReader { scroll in
                 ScrollView {
@@ -110,7 +112,7 @@ struct ChatView: View {
                                     page: turn.id == model.turns.last?.id ? model.pageNow : nil,
                                     answer: answers[turn.id]?.timed(!folded.contains(ChatFold.id(of: turn.id))),
                                     needle: model.found.needle
-                                ).equatable().id(turn.id)
+                                ).equatable().id(turn.id).background { if turn.role == .user { place(of: turn.id) } }
                             case .fold(let fold):
                                 ChatFoldView(
                                     fold: fold, model: model, code: model.app.themes.codeInk,
@@ -149,10 +151,47 @@ struct ChatView: View {
                     }
                 }
                 .animation(.easeOut(duration: Motion.duration(Motion.fast)), value: away)
+                .overlay(alignment: .trailing) {
+                    if !prompts.isEmpty {
+                        ChatMarks(
+                            prompts: prompts, turns: model.turns, now: places.now(prompts.map(\.id), atEnd: !away)
+                        ) { go(to: $0, scroll) }
+                        .frame(width: Metrics.chatInset + Metrics.cardWidth)
+                        .padding(.vertical, Metrics.pageInset).padding(.trailing, Self.edge)
+                    }
+                }
+                .onChange(of: model.goes) { _, step in
+                    guard let step else { return }
+                    model.goes = nil
+                    go(to: places.next(prompts.map(\.id), by: step), scroll)
+                }
                 .onChange(of: model.found.steps) {
                     if let spot = model.found.spot { scroll.scrollTo(spot, anchor: .center) }
                 }
             }
+        }
+    }
+
+    /// The marks stand clear of a scroll bar that always shows.
+    private static var edge: CGFloat {
+        let style = NSScroller.preferredScrollerStyle
+        return Metrics.gap + (style == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: style) : 0)
+    }
+
+    /// Follows where a message stands while the page scrolls.
+    private func place(of turn: String) -> some View {
+        GeometryReader { spot in
+            Color.clear.onChange(of: ChatPlaces.place(spot.frame(in: .scrollView).minY), initial: true) {
+                places.places[turn] = $1
+            }
+        }
+    }
+
+    /// Goes to a message, or to the chat's end without one.
+    private func go(to turn: String?, _ scroll: ScrollViewProxy) {
+        model.holds = turn != nil
+        withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) {
+            if let turn { scroll.scrollTo(turn, anchor: .top) } else { scroll.scrollTo(Self.end, anchor: .bottom) }
         }
     }
 

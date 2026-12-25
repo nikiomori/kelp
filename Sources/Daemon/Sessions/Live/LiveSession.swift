@@ -324,9 +324,7 @@ final class LiveSession: Sendable {
             continueIfDue(&st)
             // Deliver the launch prompt once the TUI has drawn and gone quiet (or after a timeout).
             let quiet = Date().timeIntervalSince(st.lastOutputAt ?? st.started) > 1.5   // a program that prints nothing (cat) is quiet too
-            let settled =
-                (quiet && Date().timeIntervalSince(st.started) > 2) || Date().timeIntervalSince(st.started) > 25
-            if settled { st.startedUp = true }
+            let settled = st.settled(quiet: quiet)
             // Not once the session is let go, because a session being handed over takes what waits along with it
             // (`handedOver`).
             if let prompt = st.pendingPrompts.first, settled, !st.letGo, st.readyForText(submits: !prompt.draft) {

@@ -168,4 +168,18 @@ extension OneAtATime {
             to: "1.1.0")
         #expect(await UpdateNotices.update(row, rig.app) == updated)
     }
+
+    /// The update runs with the PATH that finds the agent: with an npm in two folders, another order updates a copy
+    /// nobody runs.
+    @Test func anUpdateRunsWithThePathThatFindsTheAgent() async throws {
+        let rig = try await AppRig()
+        defer { rig.done() }
+        let file = rig.root.appendingPathComponent("path")
+        let row = UpdateOffer.Row(
+            id: "agent", name: "Agent", program: "agent", command: "printf %s \"$PATH\" > '\(file.path)'",
+            from: "1.0.0", to: "1.1.0")
+        _ = await UpdateNotices.update(row, rig.app)
+        let agents = try #require(await rig.app.quiet(ProcessRun(argv: ["/usr/bin/printenv", "PATH"]))).stdout
+        #expect(try String(contentsOf: file, encoding: .utf8) == agents.trimmingCharacters(in: .newlines))
+    }
 }

@@ -94,7 +94,7 @@ extension CodeEditor {
         textView.page.isField = true
         // Its height is its words', so all of them are laid out.
         textView.layoutManager?.allowsNonContiguousLayout = false
-        showsPage = true
+        face = .page
         setText(text)
         textView.setSelectedRange(NSRange(location: 0, length: 0))
     }

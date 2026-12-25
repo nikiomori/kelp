@@ -44,6 +44,10 @@ final class StripCard {
         await app.call(choose) ?? false
     }
     private var panel: StripPanel?
+    /// Builds what a card in a strip behind an edge has for a header: the strip's projects (`StripHeads`). Such a card
+    /// has no panel of its own: the strip shows its `content`, and says when it goes.
+    let heads: (() -> NSView)?
+    private(set) var content: NSView?
     /// Whether the card hangs below what it opened by, so it grows downwards when a chat joins.
     private var hangs = false
     private var watchers: [Any] = []
@@ -62,7 +66,7 @@ final class StripCard {
     /// is the chats asking the same as `s`, `s` among them: with two or more, one card answers them all.
     init(
         _ s: Session, app: AppModel, fullScreen: Bool, position: (Int, Int)? = nil, group: [Session] = [],
-        step: ((Int) -> Void)? = nil, onEnd: @escaping (End) -> Void
+        step: ((Int) -> Void)? = nil, heads: (() -> NSView)? = nil, onEnd: @escaping (End) -> Void
     ) {
         session = s.id
         question = s.summary
@@ -72,6 +76,11 @@ final class StripCard {
         self.app = app
         self.onEnd = onEnd
         self.step = step
+        self.heads = heads
+        guard heads == nil else {
+            content = build(armed: false)
+            return
+        }
         let made = StripPanel.floating(build(armed: false), radius: Metrics.radiusXL, fullScreen: fullScreen)
         made.takesKeys()
         made.onCancel = { [weak self] in self?.onEnd(.left) }
@@ -83,7 +92,13 @@ final class StripCard {
     /// asking for it (`Session.allowsForSession`). A group's card has Allow All alone.
     var forSession: String? { isGroup ? nil : shown.allowsForSession }
     /// The card's width: wider when its answers are three.
-    var width: CGFloat { forSession == nil ? Self.width : Metrics.codeCardWidth }
+    var width: CGFloat {
+        forSession != nil ? Metrics.codeCardWidth : heads == nil ? Self.width : StripSide.cardWidth
+    }
+    /// Its content's distance from its sides.
+    var inset: CGFloat { heads == nil ? Metrics.inset : StripSide.inset }
+    /// The state of the agent the card was made for.
+    var status: AgentStatus { shown.status }
 
     private func build(armed: Bool) -> NSView {
         let kind = StripCardKind.of(shown)
@@ -92,13 +107,13 @@ final class StripCard {
         stack.alignment = .leading
         stack.spacing = Metrics.gapWide
         stack.edgeInsets = NSEdgeInsets(
-            top: Metrics.inset, left: Metrics.inset, bottom: Metrics.inset, right: Metrics.inset)
+            top: Metrics.inset, left: inset, bottom: Metrics.inset, right: inset)
         let list = isGroup ? [chats()] : []
-        for part in [header(shown, position: position)] + body(shown, kind) + list + [
+        for part in [heads?() ?? header(shown, position: position)] + body(shown, kind) + list + [
             footer(kind, asks: shown.summary, armed: armed)
         ] {
             stack.addArrangedSubview(part)
-            part.widthAnchor.constraint(equalToConstant: width - 2 * Metrics.inset).isActive = true
+            part.widthAnchor.constraint(equalToConstant: width - 2 * inset).isActive = true
         }
         stack.widthAnchor.constraint(equalToConstant: width).isActive = true
         if let (index, count) = position { self.count(index, of: count) }
@@ -109,11 +124,15 @@ final class StripCard {
     /// no chat is allowed unseen. One answered elsewhere leaves the list, and the last one left has the usual card.
     func regroup(_ group: [Session]) {
         let now = group.count > 1 ? group : group.filter { $0.id == session }
-        guard let panel, !now.isEmpty, now.map(\.id) != members.map(\.id) else { return }
+        guard !now.isEmpty, now.map(\.id) != members.map(\.id) else { return }
         let joined = !Set(now.map(\.id)).isSubset(of: members.map(\.id))
         members = now
         arm?.cancel()
         (counter, counted) = (nil, [])
+        guard let panel else {
+            content = build(armed: !joined)
+            return
+        }
         let content = FloatingCard.ground(build(armed: !joined), radius: Metrics.radiusXL)
         panel.contentView = content
         content.layoutSubtreeIfNeeded()

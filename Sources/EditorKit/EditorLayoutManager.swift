@@ -22,7 +22,12 @@ final class EditorLayoutManager: NSLayoutManager {
                 height: line.caret)
             return super.setExtraLineFragmentRect(fragmentRect, usedRect: usedRect, textContainer: container)
         }
-        if !fragmentRect.isEmpty {
+        if let page, page.isWritten, !fragmentRect.isEmpty {
+            let line = page.look.sizes.line, caret = PageLook.caret(page.look.font(.text))
+            fragmentRect.size.height = line
+            usedRect.origin.y = fragmentRect.minY + ((line - caret) / 2).rounded()
+            usedRect.size.height = caret
+        } else if !fragmentRect.isEmpty {
             fragmentRect.size.height += CodeEditor.lineExtra
             usedRect.size.height += CodeEditor.lineExtra
         }
@@ -39,7 +44,8 @@ final class EditorLayoutManager: NSLayoutManager {
         forCharacterRange range: NSRange, withinSelectedCharacterRange selected: NSRange, in container: NSTextContainer,
         rectCount: UnsafeMutablePointer<Int>
     ) -> UnsafeMutablePointer<NSRect>? {
-        guard range.length == 0, let caret = cellCaret(at: range.location) else {
+        guard range.length == 0, let caret = cellCaret(at: range.location) ?? rowEndCaret(at: range.location)
+        else {
             return super.rectArray(
                 forCharacterRange: range, withinSelectedCharacterRange: selected, in: container, rectCount: rectCount)
         }

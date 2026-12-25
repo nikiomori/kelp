@@ -9,6 +9,8 @@ struct ChatDraft: Equatable {
     var text = ""
     /// Paths as the agent finds them: on this Mac, or on the host of a remote project.
     var files: [String] = []
+    /// The words of the text that stand for one sent with it.
+    var extras: [ChatExtra] = []
 
     var isEmpty: Bool { files.isEmpty && text.allSatisfy(\.isWhitespace) }
 
@@ -28,7 +30,10 @@ struct ChatDraft: Equatable {
     @MainActor static func kept(_ id: String, in app: AppModel) -> ChatDraft {
         guard let kept = app.uiState[key]?[id] else { return ChatDraft() }
         let files = kept["files"]?.array?.compactMap(\.string) ?? []
-        return ChatDraft(text: kept["text"]?.string ?? "", files: files)
+        let extras = kept["extras"]?.array?.compactMap { extra in
+            extra["word"]?.string.map { ChatExtra(word: $0, terminal: extra["terminal"]?.string) }
+        }
+        return ChatDraft(text: kept["text"]?.string ?? "", files: files, extras: extras ?? [])
     }
 
     /// Keeps the draft of `id`, forgetting chats that are gone.
@@ -36,7 +41,12 @@ struct ChatDraft: Equatable {
         guard self != Self.kept(id, in: app) else { return }
         var all: [String: JSONValue] = [:]
         if case .object(let kept)? = app.uiState[Self.key] { all = kept.filter { app.session($0.key) != nil } }
-        let draft = JSONValue.object(["text": .string(text), "files": .array(files.map(JSONValue.string))])
+        let extras = extras.map { extra in
+            JSONValue.object(["word": .string(extra.word), "terminal": extra.terminal.map(JSONValue.string) ?? .null])
+        }
+        let draft = JSONValue.object([
+            "text": .string(text), "files": .array(files.map(JSONValue.string)), "extras": .array(extras)
+        ])
         all[id] = isEmpty ? nil : draft
         app.uiState[Self.key] = all.isEmpty ? nil : .object(all)
     }

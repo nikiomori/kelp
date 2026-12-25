@@ -201,6 +201,7 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
     /// for the modes, unless this is an agent's page, which has them in the ⋯ menu of its own bar. Call it
     /// after `header`, which decides whether this is an agent's page.
     func attach(_ bar: EditorStatusBar) {
+        bar.wrapsItself = writesOnPage
         onEditing = { [weak bar] in bar?.editing = $0 }
         bar.editing = modeSegment != 2
         if artifactBar == nil { bar.show(modes: mode) }
@@ -325,7 +326,7 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
 
     private func applyMode() {
         let segment = modeSegment, onPage = writesOnPage
-        editor.showsPage = onPage && segment == 2
+        editor.face = !onPage ? .code : segment == 2 ? .page : .written
         editor.view.isHidden = segment == 2 && !onPage
         web.isHidden = onPage || segment == 0 || (segment == 1 && narrow)
         onEditing?(segment != 2)

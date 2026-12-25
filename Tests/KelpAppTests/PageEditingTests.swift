@@ -24,7 +24,7 @@ struct PageEditingTests {
         window.contentView = editor.view
         Self.windows.append(window)
         editor.view.layoutSubtreeIfNeeded()
-        editor.showsPage = true
+        editor.face = .page
         window.makeFirstResponder(editor.textView)
         if at.length > 0 { editor.textView.setSelectedRange(NSRange(location: at.location, length: 0)) }
         return editor
@@ -247,10 +247,10 @@ extension PageEditingTests {
     /// The page turns to its Markdown and back with the caret at the same word and the text as it was.
     @Test func turningThePageKeepsTheCaret() {
         let editor = page("# Plan\n\nThe **old‸** words\n"), at = editor.selectedRange
-        editor.showsPage = false
+        editor.face = .code
         #expect(editor.selectedRange == at)
         #expect(editor.textView.textStorage?.attribute(.font, at: 0, effectiveRange: nil) as? NSFont == CodeEditor.font)
-        editor.showsPage = true
+        editor.face = .page
         #expect(editor.selectedRange == at)
         #expect(editor.text == "# Plan\n\nThe **old** words\n")
     }
@@ -321,6 +321,27 @@ extension PageEditingTests {
         #expect(editor.text.hasPrefix("| x‸ | B |".replacing("‸", with: "")))
     }
 
+    /// The caret stands right after what's typed, with a hidden line break after it too, and on its own line in a
+    /// heading, an item or a quote with no words yet.
+    @Test(arguments: [
+        ("A\n\n‸\n", "##"), ("A\n\n‸\n", "- [ ] x"), ("A\n\n‸\n", "> "), ("A\n\n‸\n\nB\n", "## "),
+        ("A\n\n‸\n\nB\n", "- "), ("A\n\n‸\n\nB\n", "**b**"), ("```\na‸\nb\n```\n", "x⌫")
+    ])
+    func theCaretStandsAfterWhatsTyped(start: String, keys: String) throws {
+        let editor = page(start), tv = editor.textView
+        press(keys, in: editor)
+        let lm = try #require(tv.layoutManager), container = try #require(tv.textContainer), at = tv.selectedRange()
+        var count = 0
+        let caret = try #require(
+            lm.rectArray(
+                forCharacterRange: at, withinSelectedCharacterRange: at, in: container, rectCount: &count)?.pointee)
+        press("|", in: editor)   // its left side is where the caret was
+        let glyph = lm.glyphIndexForCharacter(at: at.location)
+        let line = lm.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+        #expect(abs(caret.minX - line.minX - lm.location(forGlyphAt: glyph).x) < 0.1)
+        #expect(line.minY <= caret.minY && caret.maxY <= line.maxY)
+    }
+
     /// What's typed stands where the same page has it when it's opened: no line jumps under the caret.
     @Test(arguments: [
         ("One\n\n‸", "xy"), ("One‸", "\nx\ny"), ("One\n\n‸\n\nTwo", "x"), ("- a\n\n‸", "x"),
@@ -344,10 +365,10 @@ extension PageEditingTests {
         for (text, caret) in [("One\n\nTwo", 0), ("One\n\nTwo", 6), (String(repeating: "Words\n\n", count: 200), 900)] {
             let editor = page(text), scroll = editor.scroll
             editor.textView.setSelectedRange(NSRange(location: caret, length: 0))
-            editor.showsPage = false
+            editor.face = .code
             let ruler = try #require(scroll.verticalRulerView)
             #expect(editor.textView.convert(NSPoint.zero, to: scroll).x >= ruler.convert(ruler.bounds, to: scroll).maxX)
-            editor.showsPage = true
+            editor.face = .page
             #expect(editor.textView.convert(NSPoint.zero, to: scroll).x == 0)
         }
     }
@@ -356,8 +377,8 @@ extension PageEditingTests {
     @Test func whatIsSelectedStays() {
         let editor = page("A [word](https://a.b/c) more")
         select("more", in: editor)
-        editor.showsPage = false
-        editor.showsPage = true
+        editor.face = .code
+        editor.face = .page
         #expect(editor.selectedRange == (editor.text as NSString).range(of: "more"))
         #expect(editor.textView.linkCard?.isHidden != false)
         select("a.b", in: editor)

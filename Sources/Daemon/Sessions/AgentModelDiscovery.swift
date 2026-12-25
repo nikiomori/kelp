@@ -53,6 +53,72 @@ extension AgentsModels: Handled {
         return Self.choices(source.models(data))
     }
 
+    /// The models a chat can be opened again with, each with its efforts. Codex says which for each. Antigravity lists
+    /// a model once for each effort ("gemini-helium-high\tGemini Helium (High)") and takes them apart too.
+    func offered(_ tuning: AgentTuning, _ setup: SessionSetup) throws -> [SessionOffers.Model] {
+        switch tuning {
+        case .codex: return try listing(setup).map(Self.codex) ?? []
+        case .antigravity: return try listing(setup).map(Self.antigravity) ?? []
+        case .copilot:   // `config model` says only the one in use
+            let models = try listing(setup, ["help", "config"]).map(Self.copilot) ?? []
+            return models.map { .init(id: $0, name: $0, efforts: tuning.efforts) }
+        default: return try handle(setup).map { .init(id: $0, name: $0, efforts: tuning.efforts) }
+        }
+    }
+
+    static func codex(_ data: Data) -> [SessionOffers.Model] {
+        (catalogJSON(data)?["models"]?.array ?? []).compactMap { model in
+            guard model["visibility"]?.string == "list", let id = model["slug"]?.string else { return nil }
+            let levels = model["supported_reasoning_levels"]?.array ?? []
+            return .init(id: id, name: id, efforts: levels.compactMap { $0["effort"]?.string })
+        }
+    }
+
+    /// The choices under `model` in Copilot's help on its settings, each on a line of its own in quotes.
+    static func copilot(_ data: Data) -> [String] {
+        let lines = String(decoding: data, as: UTF8.self).split(separator: "\n")
+            .drop { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("`model`:") }.dropFirst()
+        return lines.map { $0.trimmingCharacters(in: .whitespaces) }.prefix { $0.hasPrefix("- \"") }
+            .map { $0.dropFirst(3).prefix { $0 != "\"" } }.map(String.init)
+    }
+
+    /// The model Codex would offer in the place of `model`.
+    func newer(than model: String, _ setup: SessionSetup) throws -> String? {
+        try listing(setup).flatMap { Self.newer(than: model, $0) }
+    }
+    static func newer(than model: String, _ data: Data) -> String? {
+        catalogJSON(data)?["models"]?.array?.first { $0["slug"]?.string == model }?["upgrade"]?["model"]?.string
+    }
+
+    static func antigravity(_ data: Data) -> [SessionOffers.Model] {
+        var models: [SessionOffers.Model] = []
+        for line in String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline) {
+            guard let row = line.wholeMatch(of: /([\w.-]+)-(\w+)\t(.+) \((\w+)\)/), row.2 == row.4.lowercased()
+            else { continue }
+            if let index = models.firstIndex(where: { $0.id == row.1 }) {
+                models[index].efforts.append(String(row.2))
+            } else {
+                models.append(.init(id: String(row.1), name: String(row.3), efforts: [String(row.2)]))
+            }
+        }
+        let order = ["low", "medium", "high", "xhigh", "max"]
+        return models.map { model in
+            var model = model
+            model.efforts.sort { order.firstIndex(of: $0) ?? 0 < order.firstIndex(of: $1) ?? 0 }
+            return model
+        }
+    }
+
+    /// What the agent's own command that lists its models prints. nil when it has none, isn't there or fails.
+    private func listing(_ setup: SessionSetup, _ args: [String]? = nil) throws -> Data? {
+        guard let manifest = setup.agent(agent), let args = args ?? AgentModelDiscovery(rawValue: agent)?.args,
+            let exe = LoginPath.find(manifest.command)
+        else { return nil }
+        let profile = setup.profiles.of(worktree: worktreeId)
+        let env = setup.askingEnv(manifest, profile: profile, account: setup.profiles.account(profile, agent: agent))
+        return AgentModelDiscovery.ask(exe, args, input: nil, cwd: "/", env: env)
+    }
+
     /// Keep the CLI's order and spelling, not duplicates, empty strings or terminal control sequences.
     static func choices(_ models: [String]) -> [String] {
         var seen = Set<String>()
@@ -85,7 +151,14 @@ extension SessionOffers: Handled {
     /// Claude Code lists its models and commands in answer to one request, and starts no turn. It is asked in the
     /// chat's own folder, whose commands and skills it lists too, and with its hooks off.
     func handle(_ addons: AgentAddons) throws -> Offers {
-        guard let session = addons.live[id]?.snapshot, session.agent == Session.claudeAgent, session.tmux == nil,
+        // A paused chat is asked for as it's opened, before it runs.
+        guard let session = try addons.live[id]?.snapshot ?? addons.store.session(id), session.tmux == nil
+        else { return Offers() }
+        if let tuning = AgentTuning(agent: session.agent) {
+            let asked = AgentsModels(agent: tuning.rawValue, worktreeId: session.worktreeId)
+            return Offers(models: try asked.offered(tuning, addons.setup), modes: tuning.modes)
+        }
+        guard session.agent == Session.claudeAgent,
             let manifest = addons.setup.agent(session.agent),
             let exe = LoginPath.find(manifest.command), let args = AgentModelDiscovery.claude.args
         else { return Offers() }
@@ -130,10 +203,10 @@ extension SessionOffers: Handled {
 
 extension SessionTune: AsyncHandled {
     static let agents = AgentAccess.none   // the user's own choice; an agent's chat is its user's to set
-    func handle(_ table: SessionTable) async throws -> Bool {
-        guard let live = table[id], live.snapshot.agent == Session.claudeAgent, live.snapshot.tmux == nil
-        else { return false }
-        return try await live.tune(self)
+    func handle(_ chats: ChatReopening) async throws -> Bool {
+        guard let live = chats.sessions.existing(id), live.snapshot.tmux == nil else { return false }
+        guard live.snapshot.agent != Session.claudeAgent else { return try await live.tune(self) }
+        return try await chats.sessions.offloads.run { try chats.reopen(self) }
     }
 }
 

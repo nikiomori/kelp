@@ -126,7 +126,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +3: what a chat says of its followed pull request, on its row and card, and since when (`Session.since`).
     // +8: the words of a page as a field on another built-in's page (`PageField`), which Files makes and Tasks shows.
     // +1: a banner with content of its own, for the agents to update (`Banner.show(_:spoken:closed:)`).
-    #expect(declared == 616, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +3: when a routine runs, in words, and what Agents Overview tells by itself, which its page and Routines share.
+    #expect(declared == 619, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -194,8 +195,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             l.count > 120 && longString.firstMatch(in: String(l), range: NSRange(l.startIndex..., in: l)) == nil
         }
     }.count
-    #expect(over120 <= 344, "lines over 120: \(over120)")
-    #expect(over120 >= 344, "fewer now (\(over120)): lower the ceiling")
+    #expect(over120 <= 343, "lines over 120: \(over120)")
+    #expect(over120 >= 343, "fewer now (\(over120)): lower the ceiling")
 }
 
 /// A setting is declared once, its default with it (`SettingKeys`), and read by that declaration: a key spelled out
@@ -222,7 +223,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     let over400 = sources(["Sources"]).filter { f in
         f.text.split(separator: "\n", omittingEmptySubsequences: false).count > 400
     }.count
-    #expect(over400 == 10, "files over 400 lines: \(over400); fewer now: lower the count")
+    #expect(over400 == 9, "files over 400 lines: \(over400); fewer now: lower the count")
 }
 
 /// The daemon starts every program (an extension's command, a formatter, a notebook run, an agent's --version:
@@ -242,7 +243,11 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
 }
 
 @Test func theAppStartsNoPrograms() throws {
-    let allowed = ["Sources/KelpKit/Model/DaemonLink.swift", "Sources/KelpKit/DevAids/DevAids.swift"]
+    // DaemonLink and ServiceHost start kelpd, which starts everything else.
+    let allowed = [
+        "Sources/KelpKit/Model/DaemonLink.swift", "Sources/KelpKit/App/ServiceHost.swift",
+        "Sources/KelpKit/DevAids/DevAids.swift"
+    ]
     let starter =
         #"\bProcess\(\)|\bProcess\.run\(|\blaunchedProcess\(|posix_spawn|\bNSTask\b|(?<![.\w])(?:popen|system)\("#
     let found = try matches(
@@ -399,6 +404,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         ),
         "KelpKit/Shell/WorkspaceActions+Idle.swift": (
             1, "an empty group's row shows its sand run out for a moment before the group goes"
+        ),
+        "KelpKit/App/ServiceHost.swift": (
+            1, "launchd takes the new job for kelpd once the last one is gone, and doesn't say when that is"
         ),
         "KelpKit/Shell/ClosedGroups.swift": (1, "a closed group is removed once its minute for Undo and ⇧⌘T is over"),
         "Builtins/Servers/ServerHeader.swift": (
@@ -662,6 +670,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         ),
         "Builtins/Files/Artifacts/Overview/ArtifactPictures.swift": (2, "pages' pictures, kept in Kelp's home"),
         "Builtins/Databases/DatabaseTab+Copy.swift": (1, "rows exported to a file the user picked in a save panel"),
+        "KelpKit/App/ServiceHost.swift": (1, "launchd's job for kelpd, in the temporary folder: no kelpd runs yet"),
         "KelpKit/Shell/Halftone.swift": (1, "the desktop's picture macOS shows, read to draw it in dots")
     ]
     .merging(artifactPagesTouchFiles) { own, _ in own }

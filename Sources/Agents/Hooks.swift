@@ -214,7 +214,7 @@ public enum Hooks {
     public static let pluginJS = """
         // Kelp's status hooks, for Kelp's sessions only (written by Kelp; changes are overwritten).
         import { spawn } from "node:child_process";
-        const children = new Set();
+        const children = new Set(), texts = new Set();
         \(reporter(skip: "!process.env.KELP_SESSION || state === last && chat === lastChat"))
         export const KelpStatus = async () => ({
           event: async ({ event }) => {
@@ -231,6 +231,9 @@ public enum Hooks {
               case "permission.asked": case "question.asked": report("waiting"); break;
               case "permission.replied": case "question.replied": case "question.rejected": report("working"); break;
               case "session.idle": case "session.error": report("done"); break;
+              // A thought's pieces come the same way, so the parts that are words are kept by their id.
+              case "message.part.updated": if (p.part?.type === "text") texts.add(p.part.id); break;
+              case "message.part.delta": if (texts.has(p.partID) && p.field === "text") say(p.partID, p.delta); break;
             }
           },
         });
@@ -265,6 +268,7 @@ public enum Hooks {
                 case "permission.asked": case "form.created": report("waiting"); break;
                 case "permission.replied": case "permission.rejected": case "form.replied": case "form.cancelled":
                   report("working"); break;
+                case "session.text.delta": if (own) say(`${d.assistantMessageID} ${d.ordinal}`, d.delta); break;
               }
             });
           },
@@ -273,7 +277,8 @@ public enum Hooks {
         """
 
     /// The plugins' `report(state)`: it runs `kelp hook state` for each new state, one run after another, unless
-    /// `skip`, and names the chat shown (`chat`).
+    /// `skip`, and names the chat shown (`chat`). `say(message, words)` brings the words an answer goes on with, for
+    /// the chat view: those that come while a run is on its way go together in the next one.
     private static func reporter(skip: String) -> String {
         """
         let last, chat, lastChat, queue = Promise.resolve();
@@ -281,13 +286,27 @@ public enum Hooks {
           if (\(skip)) return;
           last = state;
           lastChat = chat;
-          const said = JSON.stringify({ transcript_path: chat });
-          queue = queue.then(() => new Promise((done) => {
-            const c = spawn("kelp", ["hook", state], { stdio: ["pipe", "ignore", "ignore"] });
-            c.on("exit", done); c.on("error", done);
-            c.stdin.on("error", () => {});   // it ended before it read
-            c.stdin.end(said);
-          }));
+          run(state, { transcript_path: chat });
+        };
+        const run = (state, said) => queue = queue.then(() => new Promise((done) => {
+          const c = spawn("kelp", ["hook", state], { stdio: ["pipe", "ignore", "ignore"] });
+          c.on("exit", done); c.on("error", done);
+          c.stdin.on("error", () => {});   // it ended before it read
+          c.stdin.end(JSON.stringify(said));
+        }));
+        let message, index = 0, words = "", sending = false;
+        const say = (id, more) => {
+          if (!process.env.KELP_SESSION) return;
+          if (id !== message) [message, index, words] = [id, 0, ""];
+          words += more;
+          if (!sending) send();
+        };
+        const send = () => {
+          sending = words !== "";
+          if (!sending) return;
+          const said = { hook_event_name: "MessageDisplay", message_id: message, index: index++, delta: words };
+          words = "";
+          run("saying", said).then(() => setTimeout(send, 150));
         };
         """
     }

@@ -54,9 +54,12 @@ final class EditorStatusBar: NSView {
         didSet {
             place.isHidden = !editing
             indentButton.isHidden = !editing || !readOnly.isHidden
-            wrap.isHidden = !(editing && wrapping)
+            showWrap()
         }
     }
+    /// A Markdown file written on its page wraps by rules of its own, so whether lines wrap isn't a choice there.
+    var wrapsItself = false { didSet { showWrap() } }
+    private func showWrap() { wrap.isHidden = !(editing && wrapping) || wrapsItself }
 
     /// `language` is the editor's id for the language it reads the file as (`CodeEditor.languageId`).
     init(url: URL, language: String) {
@@ -118,7 +121,7 @@ final class EditorStatusBar: NSView {
 
     func show(wrapping: Bool) {
         self.wrapping = wrapping
-        wrap.isHidden = !(editing && wrapping)
+        showWrap()
     }
 
     /// The indentation says nothing about a text nobody types in.

@@ -104,6 +104,10 @@ final class SessionSetup: Sendable {
             run = inside
         }
         if run == argv, manifest.pluginDirFlag == "--skill" { run = withProjectCopies(argv, cwd: cwd) }
+        // A command here already has what the login shell exports (`launchEnv`). A login shell of its own would put the
+        // system's folders and Homebrew's first on PATH again (macOS's path_helper), and the command would find another
+        // copy of a program than the user's terminal does.
+        if run == argv, Session.customCommand(agent: manifest.id, argv) != nil { run[1] = "-c" }
         guard let exe = run.first else { throw RPCError.invalidParams("empty command") }
         let resolved = try LoginPath.resolve(exe)
         // Codex's hooks are added here, not stored in the record (as on a host), so a wake gets this kelpd's hooks.

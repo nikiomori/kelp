@@ -39,6 +39,8 @@ struct PageLook: Equatable {
     let sizes: PageSizes
     var background = NSColor.textBackgroundColor, text = NSColor.textColor
     var muted = NSColor.secondaryLabelColor, border = NSColor.separatorColor, subtle = NSColor.clear
+    /// Marks that show, as in a text shown as it's written.
+    var mark = NSColor.secondaryLabelColor
     var code = NSColor.clear, dot = NSColor.clear, link = NSColor.linkColor   // linkColor follows the appearance itself
 
     init(sizes: PageSizes = .reading) {
@@ -51,6 +53,7 @@ struct PageLook: Equatable {
         self.background = background
         self.text = text
         muted = NSColor(hex: dark ? 0xA1A1A6 : 0x6E6E73)
+        mark = NSColor(hex: dark ? 0x8E8E93 : 0x6E6E73)
         border = NSColor(hex: dark ? 0x3D3D40 : 0xD8D8DC)
         subtle = NSColor(hex: dark ? 0x2A2A2D : 0xF5F5F7)
         let ink = dark ? NSColor.white : .black

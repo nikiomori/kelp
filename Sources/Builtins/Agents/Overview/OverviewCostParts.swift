@@ -126,12 +126,10 @@ extension PlanWeek {
 }
 
 extension OverviewPay {
-    /// An amount as it is paid: dollars, a share of a plan's week, or nothing for a plan Kelp can't read.
-    func words(_ amount: Double) -> String {
-        switch self {
-        case .api: OverviewSpent.money(amount)
-        case .plan: OverviewSpent.percent(amount)
-        case .unknown: ""
-        }
+    /// A price: dollars the API was paid, or "≈" what it would have been.
+    func words(_ price: Double) -> String { self == .api ? OverviewSpent.money(price) : OverviewSpent.about(price) }
+    /// The share of the plan's week an amount is, for its tooltip; "" without a plan.
+    @MainActor func share(_ amount: OverviewAmount, _ app: AppModel) -> String {
+        OverviewSpent(self, amount).ofWeeks(app.catalog.name) ?? ""
     }
 }

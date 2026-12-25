@@ -10,7 +10,8 @@ extension RoutineList: Handled {
 
 /// A routine starts agents later with nobody at the keys, so the user decides. When an agent adds a routine in the
 /// project it works in, the agent's row asks the user (Allow / Deny), the way adding a machine does, with the whole
-/// routine in the question. Changing or deleting a routine stays the user's job.
+/// routine in the question. Agents Overview's agent adds what it comes back to itself (`Routine.Chore.overview`), and
+/// the user isn't asked about what comes once. Changing or deleting a routine stays the user's job.
 extension RoutineSet: AsyncHandled {
     // An agent may add a routine the user asked for, as a new one in the agent's project, and it is added only once
     // the user allows it on the agent's row. Changing, running and deleting routines stay the user's.
@@ -33,9 +34,11 @@ extension RoutineSet: AsyncHandled {
             guard let session, let ls = sessions.existing(session) else {
                 throw RPCError.refused("A routine is the user's to add: tell them `kelp routine add` makes one.")
             }
-            try routines.check(routine)   // the user isn't asked about a routine that can't be saved
             // A chore shows in no list, and the user sees every routine an agent adds.
             guard routine.chore == nil else { throw RPCError.refused("Only Kelp keeps chores.") }
+            let forOverview = ls.snapshot.role == .overview
+            let routine = forOverview ? try routines.overviews(routine) : routine
+            try routines.check(routine)   // the user isn't asked about a routine that can't be saved
             guard routine.name.count <= Self.asked.name, routine.prompt.count <= Self.asked.prompt else {
                 throw RPCError.invalidParams(
                     "The user reads all of an agent's routine before allowing it: a name of up to \(Self.asked.name) "
@@ -52,7 +55,12 @@ extension RoutineSet: AsyncHandled {
                 }
             }
             let who = try sessions.setup.manifest(routine.agent, command: nil).name
-            let question = RoutineAsk.question(routine, agent: who)
+            // The user asked for it, and it uses their plan one time.
+            guard routine.once == nil else {
+                return try await sessions.offloads.run { try routines.set(routine) }
+            }
+            let place = forOverview ? try routines.place(of: routine) : nil
+            let question = RoutineAsk.question(routine, agent: who, place: place)
             let answer = await sessions.permissions.waitForKelp(
                 ls, question: question, within: Self.answerWithin,
                 asker: routines.clients.connection(conn)?.peerPID)
@@ -62,6 +70,7 @@ extension RoutineSet: AsyncHandled {
                         ? "The user didn't allow the routine \(routine.name): don't add it again unless they ask."
                         : "Nobody answered: \(routine.name) wasn't added. Ask again when the user is back.")
             }
+            return try await sessions.offloads.run { try routines.set(routine) }
         }
         return try await sessions.offloads.run { [self] in try routines.set(routine) }
     }

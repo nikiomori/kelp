@@ -5593,6 +5593,10 @@
           "agent" : {
             "type" : "string"
           },
+          "allProjects" : {
+            "description" : "Whether what Agents Overview comes back to is about every project, so `repoId` only says where it is kept.",
+            "type" : "boolean"
+          },
           "checked" : {
             "description" : "Due times up to this date are handled: run, missed, or from before the routine was on.",
             "format" : "seconds-since-2001",
@@ -5625,6 +5629,11 @@
           "onWake" : {
             "description" : "What happens to a run missed while the Mac slept or Kelp wasn't running. True runs it once when Kelp is back, and false skips it.",
             "type" : "boolean"
+          },
+          "once" : {
+            "description" : "The one time it is due, for what Agents Overview comes back to once (`Chore.overview`): `every`, `time` and `weekday` then say nothing, and it is off once that time has come.",
+            "format" : "seconds-since-2001",
+            "type" : "number"
           },
           "onlyIf" : {
             "description" : "A command Kelp runs at each due time, in the project's folder. The agent starts only when it prints something, and gets what it printed. nil always starts the agent.",
@@ -5668,7 +5677,8 @@
       "Routine.Chore" : {
         "description" : "What Kelp itself keeps on a schedule.",
         "enum" : [
-          "artifactSync"
+          "artifactSync",
+          "overview"
         ],
         "type" : "string"
       },

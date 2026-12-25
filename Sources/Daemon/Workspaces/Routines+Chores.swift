@@ -46,12 +46,13 @@ extension Routines {
     }
 
     /// Moves the chores kept in `repo`, which is being removed, to another project on this Mac, so removing a project
-    /// doesn't remove them. The next run makes its group there. With no other project, they go with it.
+    /// doesn't remove them. The next run makes its group there. With no other project, they go with it, as does what
+    /// Agents Overview comes back to about that project.
     func rehome(leaving repo: Repo) throws {
         try queue.sync {
             let kept = try store.db.read {
                 try Routine.filter(Column("chore") != nil && Column("repoId") == repo.id).fetchAll($0)
-            }
+            }.filter { $0.chore != .overview || $0.allProjects == true }
             guard !kept.isEmpty, let home = try home(preferring: nil, except: repo.id) else { return }
             for var routine in kept {
                 (routine.repoId, routine.worktreeId) = (home.id, nil)
@@ -65,7 +66,7 @@ extension Routines {
     /// has said so on its agent at its Stop; an agent whose Stop doesn't carry the reply hears it here.
     func settle(_ run: Routine.Run) throws {
         guard let id = run.sessionId else { return }
-        if try isChore(run) { return settleChore(run, id) }
+        if try chore(of: run) == .artifactSync { return settleChore(run, id) }
         guard sessions.existing(id)?.snapshot.status == .done else { return }
         switch run.outcome {
         case .quiet: Log.store.attempt("marking a quiet run read") { try sessions.setUnread(id, false) }
@@ -84,7 +85,9 @@ extension Routines {
             ).fetchAll($0)
         }
         let over = try quiet.compactMap { run -> Session? in
-            guard let session = try run.sessionId.flatMap(store.session), let ended = run.ended,
+            // Agents Overview's one chat goes on.
+            guard let session = try run.sessionId.flatMap(store.session), session.role != .overview,
+                let ended = run.ended,
                 abs((session.statusAt ?? ended).timeIntervalSince(ended)) < 1
             else { return nil }
             return try isClosable(session) ? session : nil
@@ -120,7 +123,9 @@ extension Routines {
     /// Puts away the agents of the last days' done chore runs still running, such as one you watched finish and
     /// closed since. Returns the ones it pauses.
     @discardableResult func putAwayDone(now: Date) throws -> [String] {
-        let chores = try store.db.read { try Routine.filter(Column("chore") != nil).fetchAll($0) }.map(\.id)
+        let chores = try store.db.read {
+            try Routine.filter(Column("chore") == Routine.Chore.artifactSync.rawValue).fetchAll($0)
+        }.map(\.id)
         guard !chores.isEmpty else { return [] }
         let done = try store.db.read {
             try Routine.Run.filter(
@@ -139,7 +144,7 @@ extension Routines {
         ls.overrideStatus(.error)
     }
 
-    private func isChore(_ run: Routine.Run) throws -> Bool {
-        try store.db.read { try Routine.fetchOne($0, key: run.routineId) }?.chore != nil
+    private func chore(of run: Routine.Run) throws -> Routine.Chore? {
+        try store.db.read { try Routine.fetchOne($0, key: run.routineId) }?.chore
     }
 }

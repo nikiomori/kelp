@@ -57,6 +57,10 @@ struct ChatFoot: View {
                     .font(.ui(TextSize.body)).foregroundStyle(.secondary)
                     .padding(.horizontal, model.asks == nil ? Metrics.gapWide : Metrics.inset)
             }
+            if let changing = model.changing, model.tuned != nil {
+                Text("Reopening this chat with \(changing.name)…")
+                    .font(.ui(TextSize.body)).foregroundStyle(.secondary).padding(.horizontal, Metrics.gapWide)
+            }
             ChatField(model: model, handle: field, picker: picker, placeholder: placeholder)
                 .padding(.horizontal, model.asks == nil ? Metrics.gapWide : Metrics.inset)
             foot.padding(.leading, Metrics.gapTight)
@@ -68,7 +72,7 @@ struct ChatFoot: View {
 
     /// The + and Send, with the chat's settings between them, on two lines in a pane too narrow for one.
     @ViewBuilder private var foot: some View {
-        if let setup = model.conversation?.setup, setup != ChatSetup() {
+        if let setup = model.setup, setup != ChatSetup() {
             let settings = ChatSetupLine(model: model, setup: setup)
             ViewThatFits(in: .horizontal) {
                 if waits { line(ChatSetupLine(model: model, setup: setup, when: when)) }
@@ -194,7 +198,7 @@ struct ChatField: NSViewRepresentable {
             guard let prompt, let list, let pick = list.pick else { return }
             let alone = pick.range.length == (prompt.value as NSString).length
             prompt.replace(pick.range, with: row.insert)
-            list.close()
+            list.took(row)
             if run, row.runs, alone { send() }
         }
     }
@@ -234,9 +238,9 @@ struct ChatField: NSViewRepresentable {
             guard !here else { return }
             Task {
                 // Not taken: the banner says why, and the words are back to send again.
-                if await !model.send(draft.message(to: model.session?.agent), words: words, now: now),
-                    model.draft.isEmpty
-                {
+                var taken = false
+                if let text = await model.written(draft) { taken = await model.send(text, words: words, now: now) }
+                if !taken, model.draft.isEmpty {
                     prompt?.value = draft.text
                     model.draft = draft
                 }

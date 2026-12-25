@@ -73,6 +73,27 @@ private struct Work {
     #expect(parts[2].days == [.init(day: name(20), cost: 2), .init(day: name(1), cost: 2)])
 }
 
+/// Claude Code logs the branch of the folder it came from for some calls after it moved to a worktree. They count for
+/// the branch worked on there, also once the folder is gone; work in the project's own folder stays on no branch.
+@Test func workInAWorktreesFolderIsItsBranchs() async throws {
+    let w = try Work(), folder = w.path + "/.claude/worktrees/emails"
+    var now = w.work
+    now.branch = "aside"   // what is checked out in the project's own folder by now says nothing of older calls
+    try w.daemon.store.save(now)
+    try log(
+        w.logs.appendingPathComponent("s1.jsonl"), cwd: folder,
+        [(w.today, "main"), (w.today, "HEAD"), (w.today, "emails"), (w.today, "emails"), (w.today, "aside")])
+    try log(w.logs.appendingPathComponent("s2.jsonl"), cwd: folder + "/Sources", [(w.today, "main")])
+    try log(w.logs.appendingPathComponent("s3.jsonl"), cwd: w.path, [(w.today, "main"), (w.today, "emails")])
+    try log(
+        w.logs.appendingPathComponent("s4.jsonl"), cwd: w.path + "/.claude/worktrees/look", [(w.today, "main")])
+    let parts = try await w.tasks().parts
+    #expect(
+        parts.map { "\($0.chat) \($0.branch ?? "-") \($0.turns)" } == [
+            "s1 aside 1", "s1 emails 4", "s2 emails 1", "s3 - 1", "s3 emails 1", "s4 - 1"
+        ])
+}
+
 /// A provider's key in the chat's own variables means the API; a plan's limit means the plan; with neither known it
 /// says neither.
 @Test func workIsPaidByTheAPIOrAPlan() async throws {

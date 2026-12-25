@@ -5,6 +5,18 @@ import DesignKit
 import KelpKit
 
 extension AgentStrip {
+    /// Adds the strip's items to the Dock icon's menu, to hide the strip for an hour or bring it back.
+    func dockItems(_ menu: NSMenu) {
+        guard !isOff else { return }
+        if hiddenUntil != nil {
+            menu.add(String(localized: "Show Agents Above the Dock")) { self.hide(until: nil) }
+        } else {
+            menu.add(String(localized: "Hide Agents Above the Dock for 1 Hour")) {
+                self.hide(until: Date().addingTimeInterval(3600))
+            }
+        }
+    }
+
     /// Returns a tile's menu: what the tile is about and what can be done to its agent from here, above the items for
     /// the strip itself.
     func menu(for item: StripItem) -> NSMenu {
@@ -56,7 +68,11 @@ extension AgentStrip {
             hide.add(choice.title) { [weak self] in self?.hide(until: choice.until) }
         }
         menu.add(String(localized: "Hide Strip"), submenu: hide)
-        menu.addChoiceMenu(SettingKeys.dockStripComesFor, app, title: String(localized: "Comes Up For"), tryOn: false)
+        // Behind an edge a strip that is always there tells everything new, so there is nothing to choose.
+        if place?.edge == nil || state.mode == "needed" {
+            menu.addChoiceMenu(
+                SettingKeys.dockStripComesFor, app, title: String(localized: "Comes Up For"), tryOn: false)
+        }
         if place?.edge == nil { menu.add(String(localized: "Hide Behind the Edge")) { [weak self] in self?.tuck() } }
         if place != nil {
             menu.add(String(localized: "Move Back Above the Dock")) { [weak self] in self?.moved(to: nil) }

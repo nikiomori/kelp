@@ -1,11 +1,12 @@
 import AgentData
+import Agents
 import Core
 import Foundation
 
 extension Conversations {
     /// The file the chat view and the phone read `session`'s conversation from: `conversationFile`, and the ones only
     /// `ChatLines` can read (Grok's updates, Copilot's events, Droid's and Qwen Code's lines, and the databases of
-    /// Antigravity, OpenCode and Kilo).
+    /// Antigravity, OpenCode, Kilo and Crush).
     func chatFile(of session: Session, live: LiveSession?) -> URL? {
         switch session.agent {
         case "grok": Self.grokFile(of: session, root: UsageFormat.grok.defaultRoot)
@@ -21,7 +22,34 @@ extension Conversations {
         case "droid", "qwen":
             live?.transcriptPath.map { URL(fileURLWithPath: $0) }
                 ?? Self.newestChat(of: session, root: Self.chatRoot(session.agent))
+        case "crush": Self.crushChat(of: session)
         default: conversationFile(of: session, live: live)
+        }
+    }
+
+    /// The conversation `session`'s argv names, once it was opened again in it (`ChatReopening`).
+    private static func named(_ session: Session) -> String? {
+        AgentTuning(agent: session.agent)?.conversation(in: session.argv)
+    }
+
+    /// The conversation a running agent is in, as its own option takes it (`AgentTuning`). nil when nothing says it for
+    /// sure: the newest in the folder may be another chat's.
+    func conversation(of session: Session, live: LiveSession) -> String? {
+        let named = Self.named(session)
+        switch session.agent.flatMap(AgentTuning.init(agent:)) {
+        case .codex:
+            let id = Self.openRollout(pid: session.pid)?.deletingPathExtension().lastPathComponent.suffix(36)
+            return id.flatMap { UUID(uuidString: String($0)) }?.uuidString.lowercased() ?? named
+        case .antigravity:
+            return chatFile(of: session, live: live)?.deletingPathExtension().lastPathComponent ?? named
+        case .copilot:
+            return chatFile(of: session, live: live)?.deletingLastPathComponent().lastPathComponent ?? named
+        case .grok: return chatFile(of: session, live: live) == nil ? nil : Self.grokID(session)
+        case .pi, .omp: return conversationFile(of: session, live: live)?.path ?? named
+        case .qwen:
+            return live.transcriptPath.map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent }
+                ?? named
+        case nil: return nil
         }
     }
 
@@ -34,13 +62,18 @@ extension Conversations {
             ? UsageFormat.qwen.defaultRoot : AgentHome.dir("droid")?.appendingPathComponent("sessions")
     }
 
-    /// The newest Droid or Qwen Code wrote in the session's folder since it started, for one whose hooks haven't named
-    /// its file. They keep a folder for each project, and Qwen Code its chats in one inside.
+    /// The one Qwen Code was opened again in, else the newest it or Droid wrote in the session's folder since it
+    /// started, for one whose hooks haven't named its file. They keep a folder for each project, and Qwen Code its
+    /// chats in one inside.
     static func newestChat(of session: Session, root: URL?) -> URL? {
         guard let root else { return nil }
         let fm = FileManager.default, cwd = Paths.real(session.cwd) ?? session.cwd
         return fm.items(in: root).flatMap { fm.items(in: $0) + fm.items(in: $0.appendingPathComponent("chats")) }
-            .filter { $0.pathExtension == "jsonl" && written($0) >= session.createdAt }
+            .filter { $0.pathExtension == "jsonl" }
+            .filter { file in
+                named(session).map { file.deletingPathExtension().lastPathComponent == $0 }
+                    ?? (written(file) >= session.createdAt)
+            }
             .sorted { written($0) > written($1) }
             .first { DroidChat.folder($0).map { Paths.real($0) ?? $0 } == cwd }
     }
@@ -91,6 +124,14 @@ extension Conversations {
         if let shown { return OpenCodeChat.url(shown, in: db) }
         let goesOn = !Set(session.argv).isDisjoint(with: ["--continue", "-c"])
         return OpenCodeChat.newest(cwd: session.cwd, since: goesOn ? .distantPast : session.createdAt, in: db)
+    }
+
+    /// Crush doesn't say which chat it shows, so this is the one last written to in its project since it started.
+    /// Limit: two in one project both show the newer chat.
+    static func crushChat(of session: Session, root: URL = CrushChat.root) -> URL? {
+        let goesOn = !Set(session.argv).isDisjoint(with: ["--continue", "-C"])
+        return CrushChat.newest(
+            since: goesOn ? .distantPast : session.createdAt, in: CrushChat.database(cwd: session.cwd, root: root))
     }
 
     private static func grokID(_ session: Session) -> String? {

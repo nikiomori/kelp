@@ -38,9 +38,11 @@ final class DaemonLink {
             client = try? RPCClient(socket: Paths.socket.path)
             return client != nil
         }
-        tries: for _ in 0..<3 {
+        tries: for attempt in 0..<3 {
             if dial() { break }
-            launchDaemon()
+            // By launchd first, so a Force Quit of Kelp leaves the agents be; if that kelpd doesn't answer, by the app.
+            let isStarted = attempt == 0 ? await ServiceHost.start() : false
+            if !isStarted { launchDaemon() }
             for _ in 0..<30 {
                 try? await Task.sleep(for: .milliseconds(100))
                 if dial() { break tries }

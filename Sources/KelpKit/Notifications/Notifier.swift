@@ -244,6 +244,11 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             tell(session, turn: turn)
             return
         }
+        // What Overview says by itself is the news as it stands (kelpd put it in the summary), however short its turn.
+        if session.status == .done, session.planned(app) != nil {
+            tell(session, turn: nil)
+            return
+        }
         Task { await summarizeThenNotify(session, turn: turn) }
     }
 
@@ -360,6 +365,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                     ? String(localized: " needs you")
                     : s.status == .error ? String(localized: " ran into an error") : String(localized: " finished"))
         content.subtitle = app.arrangement.place(of: s)
+        // What Overview says by itself goes by the name it was planned under.
+        if s.status == .done, s.limitHit == nil, let planned = s.planned(app) { content.title = planned.routine.name }
         content.body =
             s.limitHit.flatMap { plans?.banner($0) }
             ?? (s.summary.isEmpty

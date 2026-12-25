@@ -23,7 +23,7 @@ extension MarkdownHTML {
             section{display:flow-root;margin:0 0 32px;line-height:\(text.line / text.size)}
             section>*{margin-top:0!important;margin-bottom:0!important}
             section>*+*{margin-top:14px!important}
-            section>table{max-width:none;overflow:visible}
+            section>table{overflow:visible}
             </style>
             """
         let sources = objects.map(\.source).joined(separator: "\n")
@@ -44,6 +44,10 @@ extension MarkdownHTML {
         const pictures = [...document.images].filter(i => !i.complete)
           .map(i => new Promise(r => { i.onload = i.onerror = r; }));
         await Promise.race([Promise.all([drawn(), ...pictures]), late]);
+        // In a table with no room for them, the cells kept on one line wrap too.
+        document.querySelectorAll('section>table').forEach(t => {
+          if (t.scrollWidth > t.clientWidth) t.querySelectorAll('[nowrap]').forEach(c => c.removeAttribute('nowrap'));
+        });
         return [...document.querySelectorAll('section')].map(s => {
           const all = [...s.querySelectorAll('*')].map(e => e.getBoundingClientRect()).filter(r => r.width && r.height);
           const own = s.getBoundingClientRect();

@@ -182,3 +182,17 @@ func stylesAreFoundOnAnyLine(md: String, words: [String]) {
     #expect(made.html.contains(#"<a href="https://a.b">x</a>"#))
     #expect(made.scripts.isEmpty)   // no diagram and no formula: neither script is needed
 }
+
+/// Shown as it's written, nothing is drawn whole: what the page draws is read as words, with its marks.
+@Test func aWrittenTextIsWordsAndMarks() {
+    for (md, words) in [
+        ("![a](b.png) and **c**\n", ["a and c"]), ("Line <br> **b**\n", ["Line  b"]), ("$x$ and *y*\n", ["$x$ and y"]),
+        ("> [!NOTE]\n> **b**\n", ["[!NOTE] b"]), ("```mermaid\ngraph\n```\n", ["graph"]),
+        ("<div>\n</div>\n", ["<div>\n</div>"]), ("```\n```\n", ["```\n```"])
+    ] {
+        let map = PageMap(written: md)
+        #expect(map.rows.map { shown($0, map, md as NSString) } == words, "\(md)")
+        #expect(!map.rows.contains { if case .object = $0.kind { true } else { false } }, "\(md)")
+    }
+    #expect(PageMap(written: "| A |\n|---|\n").rows.map(\.kind) == [.object(.table)])
+}

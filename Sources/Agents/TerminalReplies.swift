@@ -11,6 +11,7 @@ public enum TerminalReplies {
             #"\x1B\[>[0-9;]*q"#,   // XTVERSION
             #"\x1B\[\??[0-9;]*n"#,   // status / cursor position
             #"\x1B\[\?u"#,   // kitty keyboard flags
+            #"\x1B\[\?4m"#,   // how modified keys are sent
             #"\x1B\[\??[0-9;]*\$p"#,   // DECRQM
             #"\x1B\[(?:1[1-9]|2[01])(?:;[0-9]*)*t"#,   // window size reports
             #"\x1B\][0-9]+(?:;[^\x07\x1B]*)?;\?(?:\x07|\x1B\\)"#,   // OSC color / clipboard queries
@@ -23,6 +24,7 @@ public enum TerminalReplies {
         pattern: [
             #"\x1B\[[?>=]?[0-9;]*\$?[cRnyt]"#,   // attributes, cursor position, status, modes, window size
             #"\x1B\[\?[0-9;]*u"#,   // kitty keyboard flags (a key press has no "?")
+            #"\x1B\[>4;[0-9]m"#,   // how it sends modified keys (Crush asks at start)
             #"\x1B\[[IO]"#,   // focus in / out
             #"\x1B\][0-9]+;[^\x07\x1B]*(?:\x07|\x1B\\)"#,   // OSC answers
             #"\x1BP[^\x1B]*\x1B\\"#,   // DCS answers (XTVERSION "ghostty 1.3…")
@@ -62,8 +64,11 @@ public enum TerminalReplies {
     /// attached to. Without an answer, Pi takes ⇧Return for Return, and Claude Code draws without synchronized output,
     /// for as long as they run. Ghostty's answers, because a Ghostty shows the session later. `keyboard` is the kitty
     /// flags in effect after `output`, read only when asked for. Colors aren't answered: only the window knows them.
-    /// Limit: a question cut in two by a read isn't heard.
-    public static func answers(to output: Data, keyboard: @autoclosure () -> Int) -> Data {
+    /// `agent` is told that the cursor is at the top left. Muse asks before it draws, and waits 4 s in silence for the
+    /// answer, which read as ready for its prompt, and the prompt was lost.
+    /// Limit: a question cut in two by a read isn't heard, and an agent that asks for the cursor with text already on
+    /// screen draws over it, as nothing here knows where the cursor is.
+    public static func answers(to output: Data, keyboard: @autoclosure () -> Int, agent: Bool) -> Data {
         // Bytes, not a regex over a copy as text (8x faster): this runs on every chunk while no window is attached.
         var out = Data()
         output.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
@@ -80,6 +85,7 @@ public enum TerminalReplies {
                     case "?u": "\u{1B}[?\(keyboard())u"
                     case "?2026$p": "\u{1B}[?2026;2$y"
                     case ">q", ">0q": "\u{1B}P>|ghostty 1.3.2\u{1B}\\"
+                    case "6n": agent ? "\u{1B}[1;1R" : ""
                     default: ProgramStatus.attributesReply
                     }
                 out.append(contentsOf: answer.utf8)
@@ -88,7 +94,7 @@ public enum TerminalReplies {
         return out
     }
     /// What a program asks its terminal, after "ESC [": none starts another, so the first that matches is the one.
-    private static let questions = ["c", "0c", ">q", ">0q", "?u", "?2026$p"].map { Array($0.utf8) }
+    private static let questions = ["c", "0c", ">q", ">0q", "?u", "?2026$p", "6n"].map { Array($0.utf8) }
 
     /// Returns history to replay into a new terminal, without the agent's old questions to its terminal. If they were
     /// answered again, the answers would reach the agent as typing (">|ghostty 1.3.2" in its prompt). The agent's old

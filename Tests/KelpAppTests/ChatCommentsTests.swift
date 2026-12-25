@@ -29,7 +29,11 @@ private func comment(_ file: String, in workspace: String = "w", author: String?
     arguments: [
         ("Fix this one.\n\n\(CommentSend.heading)\nrest", "Fix this one.", true),
         ("\(CommentSend.heading)\nrest", "", true),
-        ("Fix this one.", "Fix this one.", false)
+        ("Fix this one.", "Fix this one.", false),
+        (
+            ChatExtra.message("Fix this one.", [("@Changes", "+a")]) + "\n\n\(CommentSend.heading)\nrest",
+            "Fix this one.", true
+        )
     ])
 @MainActor func aSentMessageShowsTheWordsTyped(text: String, words: String, comments: Bool) {
     let split = PromptBand.split(text)

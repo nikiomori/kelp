@@ -173,7 +173,7 @@ public final class EditorTextView: NSTextView {
                 $0.0.location < $1.0.location
             }
             let opened = folds.isEmpty ? [] : folds.edit(edits)
-            if !opened.isEmpty { DispatchQueue.main.async { [weak self] in opened.forEach { self?.relayOut($0) } } }
+            if !opened.isEmpty { DispatchQueue.main.async { [weak self] in self?.relayOut(opened) } }
         }
         return true
     }
@@ -355,26 +355,26 @@ public final class EditorTextView: NSTextView {
             drawPage(in: rect)
             return drawFindMarks(in: rect)
         }
+        if page.isWritten { drawWritten(in: rect) }
         drawLineTints(in: rect)
-        if marksCursor { drawLineHighlight(in: rect) }
-        drawRulers(in: rect)
-        drawIndentGuides(in: rect)
+        if !page.isWritten {
+            if marksCursor { drawLineHighlight(in: rect) }
+            drawRulers(in: rect)
+            drawIndentGuides(in: rect)
+        }
         drawFindMarks(in: rect)
     }
 
     public override func draw(_ dirtyRect: NSRect) {
+        // It leaves the drawing clipped to the container, and a table can be wider than the page's column.
+        NSGraphicsContext.saveGraphicsState()
         super.draw(dirtyRect)
+        NSGraphicsContext.restoreGraphicsState()
         if page.isOn { return drawMarks(in: dirtyRect) }
         drawCapsules(in: dirtyRect)
         drawProblems(in: dirtyRect)
         drawWhitespace(in: dirtyRect)
-        guard !extraCarets.isEmpty, layoutManager != nil, textContainer != nil else { return }
-        // Only the carets in what's drawn are drawn, because ⇧⌘L on a common word in a big file makes thousands.
-        let shown = characters(in: dirtyRect.insetBy(dx: 0, dy: -20))
-        insertionPointColor.setFill()
-        for caret in extraCarets where caret >= shown.location && caret <= NSMaxRange(shown) {
-            caretRect(at: caret).intersection(dirtyRect).fill()
-        }
+        drawExtraCarets(in: dirtyRect)
     }
 
     /// Where a caret at `location` stands in the view: one point wide and a line high.

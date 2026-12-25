@@ -66,9 +66,10 @@ enum StripModel {
     static let recent: TimeInterval = 600
 
     /// Returns the agent's state on the strip. It matches the Dock icon, except that finished work stays a while after
-    /// it was read.
-    static func cell(_ session: Session, now: Date) -> DockFace.Cell? {
+    /// it was read, unless `keepsRead` is off.
+    static func cell(_ session: Session, now: Date, keepsRead: Bool = true) -> DockFace.Cell? {
         if let dockCell = DockIcon.cell(session) { return dockCell }
+        guard keepsRead else { return nil }
         let finished = session.isChat && session.parent == nil && session.shownStatus == .done
         return finished && now.timeIntervalSince(session.statusAt ?? .distantPast) < recent ? .done : nil
     }
@@ -88,7 +89,8 @@ enum StripModel {
     }
 
     static func items(
-        _ sessions: [Session], workspaces: [(id: String, name: String, repo: String?)], now: Date = Date()
+        _ sessions: [Session], workspaces: [(id: String, name: String, repo: String?)], now: Date = Date(),
+        keepsRead: Bool = true
     ) -> [StripItem] {
         let byWorkspace = Dictionary(grouping: sessions) { $0.worktreeId }   // once, not a scan per workspace
         return workspaces.compactMap { workspace in
@@ -96,7 +98,7 @@ enum StripModel {
                 (inWorkspace.firstIndex(of: entry.1) ?? 0, entry.0.statusAt ?? entry.0.createdAt)
             }
             let own = (byWorkspace[workspace.id] ?? []).compactMap { session in
-                cell(session, now: now).map { (session, $0) }
+                cell(session, now: now, keepsRead: keepsRead).map { (session, $0) }
             }
             .sorted { rank($0) < rank($1) }
             guard let (lead, worst) = own.first else { return nil }

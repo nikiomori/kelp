@@ -8,7 +8,7 @@ APP=dist/Kelp.app; INSTALL=${INSTALL:-/Applications/Kelp.app}
 # Another signer's copy loses the Login Items switch and keychain items the installed one has.
 team() { codesign -dv "$1" 2>&1 | sed -n 's/^TeamIdentifier=//p'; }
 [ "$(team $APP)" = "$(team $INSTALL)" ] || { echo "$APP isn't signed as $INSTALL is: not installed"; exit 0; }
-PID=$(pgrep -f "^$INSTALL/Contents/MacOS/KelpApp" | head -1 || true)
+PID=$(pgrep -f "^$INSTALL/Contents/MacOS/KelpApp\$" | head -1 || true)
 if [ -n "$PID" ]; then
   # A quit as from the Dock (the layout saved; unsaved files ask), to this process only, not another Kelp copy.
   osascript -l JavaScript -e "ObjC.import('AppKit'); \$.NSRunningApplication.runningApplicationWithProcessIdentifier($PID).terminate" >/dev/null
@@ -34,6 +34,6 @@ echo "installed $INSTALL"
 # Opened again, and checked: once, right after an install, it didn't come back and the user saw Kelp gone.
 for _ in 1 2 3; do
   open "$INSTALL" || true
-  for _ in {1..50}; do pgrep -f "^$INSTALL/Contents/MacOS/KelpApp" >/dev/null && { echo "Kelp is open again"; exit 0; }; sleep 0.2; done
+  for _ in {1..50}; do pgrep -f "^$INSTALL/Contents/MacOS/KelpApp\$" >/dev/null && { echo "Kelp is open again"; exit 0; }; sleep 0.2; done
 done
 echo "Kelp didn't open again: open it from /Applications"; exit 1
