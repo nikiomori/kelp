@@ -33,6 +33,7 @@ extension BrowserTab {
         let first = menu.items.count
         menu.add(String(localized: "Print Page…")) { [weak self] in self?.printPage() }
         menu.add(String(localized: "Save Page"), submenu: saveMenu())
+        if let home, let id = home.id(of: self) { home.addGive(to: menu, id) }
         menu.add(String(localized: "This Site"), submenu: siteMenu())
         menu.add(String(localized: "Developer"), submenu: developerMenu())
         menu.addItem(.separator())

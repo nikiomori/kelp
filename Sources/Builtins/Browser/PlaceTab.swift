@@ -78,7 +78,7 @@ class PlaceRow: PointerControl {
     }
 
     override func mouseDown(with event: NSEvent) {
-        pressedAt = event.locationInWindow
+        (pressedAt, dragging) = (event.locationInWindow, false)   // a chat takes a drag without a mouse-up here
         super.mouseDown(with: event)
     }
     override func mouseDragged(with event: NSEvent) {

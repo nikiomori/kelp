@@ -35,6 +35,7 @@ extension PlaceSidebar {
             update()   // its place opens
         }
         guard let grip = lift?.grip else { return }
+        if !ended, give(id, event) { return }
         let drop = drop(under: event), was = (lift?.spot, lift?.wasAtTop)
         if drop != nil { lift?.spot = nil }   // over the page, the list is as it was
         if ended { return self.drop(id, drop) }
@@ -49,6 +50,25 @@ extension PlaceSidebar {
         }
         if was != (lift?.spot, lift?.wasAtTop) { update() }
         follow(at)
+    }
+
+    /// Over the chats a tab goes on as a gift to them, which they light up for. The tabs are as they were then.
+    private func give(_ id: String, _ event: NSEvent) -> Bool {
+        let pages = place.half.window === window && place.app.workbench.inPlace ? place.half : self
+        let at = event.locationInWindow
+        guard let lift, lift.others.isEmpty, place.tabs.unit(id) == [id], place.canGive(id),
+            window?.contentView?.frame.contains(at) == true, at.x < pages.convert(pages.bounds, to: nil).minX
+        else { return false }
+        let picture = NSImage(size: lift.card.bounds.size)
+        if let drawn = lift.card.bitmapImageRepForCachingDisplay(in: lift.card.bounds) {
+            lift.card.cacheDisplay(in: lift.card.bounds, to: drawn)
+            picture.addRepresentation(drawn)
+        }
+        endDrag()
+        if let front = pressedOver, place.tabs[front] != nil { place.tabs.front = front }
+        update()
+        place.app.workbench.drag(PageGift(place, id), picture: picture, from: list, with: event) {}
+        return true
     }
 
     /// Nothing is dragged any more: it was let go, or it's gone.

@@ -19,6 +19,7 @@ extension PlaceSidebar {
         } else if let front = place.tabs.front, front != id {
             menu.add(String(localized: "Open in Split View")) { place.split(front, with: id) }
         }
+        place.addGive(to: menu, id)
         menu.addItem(.separator())
         if isSeen, row(id)?.bare == false {   // its name is typed in the list
             menu.add(String(localized: "Rename Tab")) { [weak self] in self?.rename(tab: id) }
