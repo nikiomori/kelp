@@ -115,10 +115,14 @@ extension BrowserTab {
     /// Only this user can read it, and macOS clears the folder.
     static func keep(_ text: String) -> String? {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("kelp-pages", isDirectory: true)
-        let file = folder.appendingPathComponent(UUID().uuidString.prefix(8) + ".txt")
-        return Logger.kelp("browser").attempt("keeping a page's text") {
+        return keep(text, at: folder.appendingPathComponent(UUID().uuidString.prefix(8) + ".txt"))
+    }
+    /// Only this user can read it.
+    @discardableResult static func keep(_ text: String, at file: URL) -> String? {
+        Logger.kelp("browser").attempt("keeping a page's text") {
             try FileManager.default.createDirectory(
-                at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+                at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700])
             try Data(text.utf8).write(to: file, options: .atomic)
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
             return file.path

@@ -67,7 +67,7 @@ extension OneAtATime {
             let page = rig.place.tabs.open("http://127.0.0.1:9/tides")
             app.sessions.firstIndex { $0.id == "s2" }.map { app.sessions[$0].status = .waiting }
             #expect(give(page)?.isEnabled == true)
-            #expect(give(page)?.submenu?.items.map(\.title) == ["Chat s1"])
+            #expect(give(page)?.submenu?.items.map(\.title) == ["Chat s1", "", "Every Agent in Atlas"])
         }
 
         /// The file says whose words are in it, and only this user can read it.

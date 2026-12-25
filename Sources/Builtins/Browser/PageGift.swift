@@ -40,7 +40,7 @@ extension BrowserPlace {
         "About the page \(address)" + (file.map { " (its text is in \($0))" } ?? "") + ": "
     }
 
-    /// Give to: the chats, those talked to last first.
+    /// Give to: the chats, those talked to last first, and the projects.
     func addGive(to menu: NSMenu, _ id: String) {
         let chats = AskChoices.open(app).filter { $0.status != .waiting }.prefix(12)
         let list = NSMenu()
@@ -48,7 +48,9 @@ extension BrowserPlace {
             list.add(app.catalog.displayName(chat)) { [weak self] in Task { await self?.give(id, to: chat.id) } }
                 .show(app.catalog.icon(chat.agent))
         }
-        menu.add(String(localized: "Give to"), submenu: list).isEnabled = !chats.isEmpty && canGive(id)
+        if !chats.isEmpty, !projectsToGive.isEmpty { list.addItem(.separator()) }
+        addProjects(to: list, id)
+        menu.add(String(localized: "Give to"), submenu: list).isEnabled = list.numberOfItems > 0 && canGive(id)
     }
 }
 
@@ -56,9 +58,11 @@ extension BrowserTab {
     /// Keeps what the page says in a file for an agent on this Mac, which it tells whose words they are. Returns its
     /// path, or nil for a page without words.
     func savedText(from address: String) async -> String? {
+        await wordsToKeep(from: address).flatMap { Self.keep($0) }
+    }
+    func wordsToKeep(from address: String) async -> String? {
         let text = await said().text
-        guard text.contains(where: { !$0.isWhitespace }) else { return nil }
-        return Self.keep(Self.saved(text, from: address))
+        return text.contains { !$0.isWhitespace } ? Self.saved(text, from: address) : nil
     }
     nonisolated static func saved(_ text: String, from address: String) -> String {
         "The text of \(address), as I have it open.\n\(sitesWords)\n\n" + text

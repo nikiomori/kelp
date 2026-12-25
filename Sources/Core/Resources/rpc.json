@@ -17441,6 +17441,27 @@
       "x-internal" : true
     },
     {
+      "description" : "Returns what a chat's agent isn't told yet of the pages the user gave its project, in words for the agent, or nil. `kelp hook` asks at each prompt, and after the conversation was compacted.",
+      "name" : "session.given",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "string"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Starts `agent` (or else the same agent) in this workspace, briefed with this transcript (all of it with `full`).",
       "name" : "session.handoff",
       "paramStructure" : "by-name",

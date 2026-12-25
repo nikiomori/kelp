@@ -56,6 +56,7 @@ final class BrowserPlace: WindowPlace {
     @ObservationIgnored private(set) lazy var lookIn = PlaceLookIn(self)
     @ObservationIgnored private(set) lazy var folders = LiveFolders(self)
     @ObservationIgnored private(set) lazy var feeds = FeedFolders(self)
+    @ObservationIgnored private(set) lazy var given = ProjectPages(self)
     @ObservationIgnored var suggestions: AddressSuggestions?
     @ObservationIgnored var asking: NSPopover?
 
@@ -115,7 +116,7 @@ final class BrowserPlace: WindowPlace {
         Self.fill(&all)
         restored = true
         self.all = all
-        _ = OtherMacs.of(app)
+        _ = (OtherMacs.of(app), given)
     }
 
     /// The space that shows has a tab, and one of its tabs is in front.

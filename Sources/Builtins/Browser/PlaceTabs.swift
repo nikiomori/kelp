@@ -62,6 +62,8 @@ struct PlaceTabs: Codable, Equatable {
         /// The colour the user gave it.
         var tint: Int?
         var live: Live?
+        /// The project whose agents can read its pages (ProjectPages.swift).
+        var given: String?
     }
     var pages: [Page] = [], groups: [Group] = []
     /// What stands between the tiles and the line, as `shelf` last had it.

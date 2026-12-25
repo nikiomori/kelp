@@ -138,7 +138,7 @@ final class LiveFolders {
 
     /// Says that a live folder is empty, or that nothing could be read for it.
     func note(_ folder: PlaceTabs.Group, count: Int) -> Note? {
-        guard let live = folder.live else { return nil }
+        guard let live = folder.live else { return place.note(given: folder) }
         if let feed = live.feed { return place.feeds.note(feed) }
         if live.project == nil, signedOut {
             return Note(

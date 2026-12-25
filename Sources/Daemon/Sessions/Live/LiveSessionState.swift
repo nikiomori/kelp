@@ -79,6 +79,7 @@ extension LiveSession {
         /// The file its tools changed last, and how many edits so far (`edits` watchers).
         var lastEdit: String?, edits = 0
         var saying: Saying?   // the message being shown (`said`)
+        var told: (conversation: String?, lines: Set<String>)?   // the given pages it knows of (`untold`)
         /// Set by Esc, ⌃C or an answer while the agent works or asks. Claude Code sends no hook when a turn is cut
         /// short, so the screen decides ("Interrupted…") within a few seconds. `seen` is the text printed since.
         var interruptArmed: (at: Date, seen: String)?

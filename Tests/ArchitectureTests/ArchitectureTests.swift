@@ -689,6 +689,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Browser/WebExtensionFiles.swift": (
             11, "browser extensions: those in the Mac's apps, and files the user picked, copied into Kelp's home"
         ),
+        "Builtins/Browser/ProjectPages.swift": (1, "a given page's text in Kelp's home, gone once it's taken back"),
         "Builtins/Browser/PasswordImport.swift": (
             2,
             "another manager's exported passwords, a file the user picked, read and deleted: the daemon never sees one"

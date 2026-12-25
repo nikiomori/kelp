@@ -124,7 +124,8 @@ package enum Help {
                 place, and Back brings the page back. When an agent says what it read on a page, its words are a link: \
                 they bring that page beside the chat, at the place that says it. Select \
                 words on a page beside a chat, and a field under them sends them there with what you write about them. \
-                Drag a tab onto a chat to give it the whole page.
+                Drag a tab onto a chat to give it the whole page. Give to, in its right-click menu, also gives it to \
+                every agent of a project: it goes in a folder they all read from.
                 """)
     }
 

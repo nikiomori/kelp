@@ -70,6 +70,7 @@ extension PlaceSidebar {
                 .state = index == group.tint ? .on : .off
         }
         menu.add(String(localized: "Color"), submenu: colors)
+        place.addProjects(to: menu, of: group)
         addSpaces(to: menu) { $0.send(folder: id, to: $1) }
         if let feed = group.live?.feed { place.feeds.add(to: menu, id, feed) } else { menu.addItem(.separator()) }
         if place.ending(folder: id) == .sleep {
