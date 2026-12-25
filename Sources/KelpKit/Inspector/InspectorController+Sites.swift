@@ -11,8 +11,8 @@ final class SiteColumn: NSStackView {
     private(set) var sites: [PageSite] = []
     /// Whether it follows the browser's tabs already.
     var follows = false
-    /// What a click on one does, and a right-click.
-    var onPick: (String) -> Void = { _ in }, items: (String) -> NSMenu? = { _ in nil }
+    /// What a click on one does, with ⌥ or without, and a right-click.
+    var onPick: (String, Bool) -> Void = { _, _ in }, items: (String) -> NSMenu? = { _ in nil }
 
     init() {
         super.init(frame: .zero)
@@ -53,7 +53,9 @@ final class SiteColumn: NSStackView {
         }
         icons.chosen = zip(next, shown).first { $0.0.isOn }?.1
     }
-    @objc private func pick(_ icon: NSButton) { icon.identifier.map { onPick($0.rawValue) } }
+    @objc private func pick(_ icon: NSButton) {
+        icon.identifier.map { onPick($0.rawValue, NSApp.currentEvent?.isClick(with: .option) == true) }
+    }
 }
 
 /// How many sites there is room for now.
@@ -74,10 +76,7 @@ extension InspectorController {
 
     func addSites(to root: NSView) {
         let workbench = app.workbench
-        sites.onPick = { tab in
-            workbench.place?.show(tab)
-            workbench.showWeb()
-        }
+        sites.onPick = { workbench.place?.choose($0, beside: $1) }
         sites.items = { workbench.place?.menu(for: $0) }
         sites.add.target = self
         sites.add.action = #selector(newTab)

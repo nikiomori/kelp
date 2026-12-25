@@ -33,7 +33,7 @@ extension WorkspaceActions {
         app.workbench.closedGroups.removeAll { $0.id == group.id }
         Task {
             await app.call(WorktreeUnarchive(id: group.id))
-            if group.wasOnScreen { app.workbench.show(workspace: group.id) }
+            if group.wasOnScreen { app.workbench.show(workspace: group.id, comes: false) }
         }
     }
 

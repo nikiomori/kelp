@@ -165,14 +165,14 @@ func aSiteIsCalledAsItCallsItself(site: String, titles: [String], name: String) 
     return (app, main)
 }
 
-@MainActor @Test func aPageComesBesideTheChatsAndGoesAsItWas() throws {
+@MainActor @Test func aPageTakesTheWindowAndGoesAsItWas() throws {
     let (app, main) = window()
     defer { main.window?.orderOut(nil) }
     let bench = app.workbench, halves = main.halves
     bench.switchPlace()
     let place = try #require(bench.place as? BrowserPlace)
     place.restore()
-    #expect(bench.sight == .both && place.view.superview === halves.view && !main.editors.view.isHidden)
+    #expect(bench.sight == .web && place.view.superview === halves.view && main.editors.view.isHidden)
     #expect(bench.editor == nil && bench.focusedContent is BrowserTab)   // the page has the keys
     #expect(bench.placeAllows("terminal.new") == true && bench.placeAllows("scripts.stop") == false)
     #expect(bench.placeAllows("workspace.new") == nil && bench.placeAllows("editor.save") == nil)
@@ -184,23 +184,21 @@ func aSiteIsCalledAsItCallsItself(site: String, titles: [String], name: String) 
     #expect(place.tabs.pages.count == 2)
     #expect(bench.layouts["a"].allTabs.isEmpty)   // the projects' tabs are not the browser's
 
-    bench.switchPlace()   // only the keys go back to the chats
-    #expect(bench.sight == .both && bench.editor != nil && bench.placeAllows("terminal.new") == nil)
-    bench.switchPlace()
-    #expect(bench.sight == .both && bench.editor == nil)
-    bench.see(.web)
-    #expect(main.editors.view.isHidden && place.view.superview === halves.view)
-    bench.switchPlace()   // the chats come back beside it
+    bench.switchPlace()   // the chats take it back
+    #expect(bench.sight == .chats && bench.editor != nil && bench.placeAllows("terminal.new") == nil)
+    #expect(!bench.inPlace && place.view.superview == nil && !main.editors.view.isHidden)
+    bench.see(.both)
     #expect(bench.sight == .both && bench.editor != nil)
+    #expect(place.view.superview === halves.view && !main.editors.view.isHidden)
+    bench.switchPlace()   // only the keys go
+    #expect(bench.sight == .both && bench.editor == nil)
     bench.see(.chats)
-    #expect(!bench.inPlace && place.view.superview == nil && bench.editor != nil)
     bench.switchPlace()
     #expect(bench.place === place && place.tabs.pages.count == 2)   // as it was left
 }
 
-/// What is asked of the chats brings them back beside a page that is alone, and leaves the page where it is. A panel
-/// stands beside either.
-@MainActor @Test(arguments: [("workspace", Sight.both), ("tab", .both), ("page", .both), ("panel", .web)])
+/// What is asked of the chats brings them back in place of a page that has the window. A panel stands beside either.
+@MainActor @Test(arguments: [("workspace", Sight.chats), ("tab", .chats), ("page", .chats), ("panel", .web)])
 func whatIsAskedOfTheChatsBringsThemBack(what: String, sight: Sight) {
     let (app, main) = window()
     defer { main.window?.orderOut(nil) }
@@ -227,7 +225,7 @@ func aPinnedTabsLinkToAnotherSiteLeavesIt(pin: String, link: String, leaves: Boo
     #expect(BrowserPlace.leaves(pin, for: try #require(URL(string: link))) == leaves)
 }
 
-/// A chat that asks is answered over the page (`answerHere`); one the card can't answer is gone to, beside the page.
+/// A chat that asks is answered over the page (`answerHere`); one the card can't answer is gone to.
 @MainActor @Test(arguments: [true, false])
 func aChatThatAsksIsAnsweredOverThePage(onCard: Bool) throws {
     let (app, main) = window()
@@ -245,7 +243,7 @@ func aChatThatAsksIsAnsweredOverThePage(onCard: Bool) throws {
     let pane = try #require(bench.place).pane.bounds.size
     bench.showNextNeedingAttention()
     #expect(over?.size == pane)
-    #expect(bench.sight == (onCard ? .web : .both))
+    #expect(bench.sight == (onCard ? .web : .chats))
 }
 
 /// A tab dragged over the pinned sites is pinned, and one dragged out of them is a tab again.

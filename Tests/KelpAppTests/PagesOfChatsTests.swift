@@ -125,6 +125,7 @@ extension OneAtATime {
             #expect(rig.place.sites(9).allSatisfy { !$0.isOn })
             rig.place.choose(rig.own)
             #expect(rig.beside == rig.own && rig.bench.webHasKeys)
+            rig.halves.see(.both)
             rig.bench.open(second)
             rig.bench.open(first)
             await settle()
@@ -235,8 +236,27 @@ extension OneAtATime {
             #expect(rig.beside == threes && rig.bench.workspaceId == "b")
             await settle()
             #expect(rig.beside == threes && rig.bench.webHasKeys)
+            rig.halves.see(.both)
             rig.bench.show(workspace: "a")
             #expect(try await waitFor { rig.beside == ones })
+        }
+
+        /// Its row in the list gives a chat's page the window, and ⌘J brings its chat beside it. One that is all its
+        /// pane has to show stays there, so the chats come.
+        @Test(arguments: [Sight.both, .web]) func itsRowGivesItTheWindow(sight: Sight) async throws {
+            let rig = try ChatPagesRig()
+            defer { rig.end() }
+            let page = try rig.opens(ones)
+            rig.halves.see(sight)
+            rig.bench.showPage(page.id, workspace: "a")
+            #expect(rig.bench.sight == .web && rig.beside == ones && rig.bench.webHasKeys)
+            rig.place.ask()
+            #expect(rig.bench.sight == .both && rig.beside == ones && !rig.bench.webHasKeys)
+
+            rig.halves.see(sight)
+            for chat in [first, second] { rig.area.drop(try rig.tab(chat).id) }
+            rig.bench.showPage(page.id, workspace: "a")
+            #expect(rig.bench.sight == .chats && rig.chats == [ones])
         }
 
         /// A group takes its pages along to a window of its own, and they are back with it.

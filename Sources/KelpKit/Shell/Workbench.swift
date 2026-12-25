@@ -62,6 +62,14 @@ package final class Workbench {
     var panelClosed = UserDefaults.standard.bool(forKey: "inspector.panelClosed") {
         didSet { UserDefaults.standard.set(panelClosed, forKey: "inspector.panelClosed") }
     }
+    /// The panel the chats had when a page took the window, with "closed" after it when it was (`changePanel`), and
+    /// whether the user closed the pages' tabs there.
+    var panelOfChats = UserDefaults.standard.stringArray(forKey: "inspector.ofChats") {
+        didSet { UserDefaults.standard.set(panelOfChats, forKey: "inspector.ofChats") }
+    }
+    var tabsClosed = UserDefaults.standard.bool(forKey: "inspector.tabsClosed") {
+        didSet { UserDefaults.standard.set(tabsClosed, forKey: "inspector.tabsClosed") }
+    }
     /// Whether the icons have a column of their own to stay in: not in a row over or under the panel, nor in an
     /// inspector put away at the window's edge, which comes in whole.
     var hasIconColumn: Bool {
@@ -76,6 +84,7 @@ package final class Workbench {
     func setPanel(open: Bool) {
         if open, iconsAlone { window.map { $0.opened($0.right) } }
         panelClosed = !open
+        if sight == .web, !hasOtherPanel { tabsClosed = !open }
         window?.followWall()
     }
     /// True when the inspector is in its column beside the editors, not hidden or only peeking over them (the window

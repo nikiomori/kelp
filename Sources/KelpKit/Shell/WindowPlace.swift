@@ -49,6 +49,9 @@ package protocol WindowPlace: AnyObject {
     var recent: [(id: String, name: String, site: String, icon: NSImage)] { get }
     /// Brings one of them in front.
     func show(_ tab: String)
+    /// The same by a click on its site's icon: its page has the window to itself, or with `beside` it comes beside what
+    /// is in sight.
+    func choose(_ tab: String, beside: Bool)
     /// Opens a web page another app sent.
     func open(fromApp address: String)
     /// Opens it in a window of its own instead, when the user chose that. Returns whether it did.
@@ -107,7 +110,7 @@ extension Workbench {
         guard let window, next == .chats || makePlace() != nil else { return NSSound.beep() }
         let wasAway = !inPlace
         sight = next
-        bringTabs()
+        changePanel()
         if !inPlace { letGoOfPage() }   // it goes back to its pane
         window.show(next)
         if wasAway { bringPage() }   // before the user's own tab loads
@@ -116,30 +119,41 @@ extension Workbench {
         app.publishUIState()
     }
 
-    /// Alone, a page has its tabs beside it, unless another panel is open. While the wall is still pulled, the chats
-    /// may come back.
-    func bringTabs() {
-        guard sight == .web, panelClosed, hasIconColumn, window?.halves.pulled == nil,
-            let tabs = app.extensions.all.panels.first(where: { $0.role == .pages })
-        else { return }
-        (inspectorPanel, panelClosed) = (tabs.id, false)
+    /// Alone, a page has its tabs beside it, open or closed as they were left there. The chats get back the panel they
+    /// had, unless another one was opened beside the page. While the wall is still pulled, either may come back.
+    func changePanel() {
+        guard window?.halves.pulled == nil else { return }
+        if sight == .web, let tabs = app.extensions.all.panels.first(where: { $0.role == .pages }) {
+            if panelOfChats == nil || hasOtherPanel {
+                panelOfChats = [inspectorPanel] + (panelClosed ? ["closed"] : [])
+            }
+            (inspectorPanel, panelClosed) = (tabs.id, tabsClosed)
+        } else if sight == .chats {
+            if let had = panelOfChats, !hasOtherPanel { (inspectorPanel, panelClosed) = (had[0], had.count > 1) }
+            panelOfChats = nil
+        }
+    }
+    /// Whether a panel is chosen that isn't the pages' tabs.
+    var hasOtherPanel: Bool {
+        app.extensions.all.panels.contains { $0.id == inspectorPanel && $0.role != .pages }
     }
 
     /// The pages in sight are others now, or stand otherwise: they get their room at once, before anything is drawn.
     package func pagesChanged() { window?.followWall() }
 
-    /// Brings the page's half in sight, with the keys in it.
+    /// Brings a page in sight, with the keys in it. It has the window to itself, unless it stands beside the chats.
     package func showWeb() {
-        if !inPlace { see(.both) }
+        if !inPlace { see(.web) }
         guard inPlace else { return }
         webHasKeys = true
         window?.window?.makeKeyAndOrderFront(nil)
         place?.focus()
     }
 
-    /// Brings the chats' half in sight, with the keys in it. Without `keys` they stay where they are.
+    /// Brings the chats in sight, with the keys in them. They have the window to themselves, unless they stand beside a
+    /// page. Without `keys` those stay where they are.
     package func showChats(keys: Bool = true) {
-        if sight == .web { see(.both) }
+        if sight == .web { see(.chats) }
         guard keys, webHasKeys else { return }
         webHasKeys = false
         // What is opened there now takes the keys by itself. When nothing did, the tab in front gets them.
@@ -155,7 +169,7 @@ extension Workbench {
     /// Gives the keys to what the chats' half shows.
     func focusChats() { if page == nil { focusTab() } else { window?.editors.page?.focus() } }
 
-    /// Goes to the other half, also from a panel's list.
+    /// Goes from the chats to the page or back, also from a panel's list.
     package func switchPlace() {
         guard placeInFront else { return showWeb() }
         showChats()
@@ -196,18 +210,17 @@ extension Workbench {
         return chats.contains(where: command.hasPrefix) ? false : nil
     }
 
-    /// A button over a half that leaves it alone in sight, or brings the other one back. It is there while a built-in
-    /// brings pages.
+    /// A button over a half that leaves it alone in sight, or puts the other one beside it. It is there while a
+    /// built-in brings pages.
     package func sightButton(over half: Sight) -> TextButton {
         let button = TextButton("", symbol: "rectangle.split.2x1") {}
         button.onClick = { [weak self] in
             guard let self else { return }
-            if sight == .both { return see(half) }
-            switchPlace()
+            see(sight == .both ? half : .both)
         }
         track(owner: button) { [weak self, app] in
             Values(
-                self?.sight, app.extensions.all.place != nil, app.extensions.keyText("browser.switch"),
+                self?.sight, app.extensions.all.place != nil, app.extensions.keyText("browser.both"),
                 self?.place?.asks.pages)
         } changed: { [weak self, weak button] _ in
             if let self, let button { show(button, over: half) }
@@ -229,7 +242,7 @@ extension Workbench {
         button.title = look.0
         button.image = .symbol(look.1, size: Metrics.iconSmall)
         button.setAccessibilityLabel(look.0)
-        button.toolTip = sight == .both ? look.0 : app.extensions.hint(look.0, "browser.switch")
+        button.toolTip = sight == .both ? look.0 : app.extensions.hint(look.0, "browser.both")
     }
 
     /// Starts a chat on a project's own screen with its first prompt, and stays where the user is.

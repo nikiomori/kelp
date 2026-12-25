@@ -68,7 +68,7 @@ extension MainWindowController {
     /// Shows the chats, a page, or both (`Workbench.see`). The keys leave a half that goes.
     func show(_ sight: Sight) {
         if peeking === left { endPeek(animated: false) }
-        let hadKeys = webHoldsKeys, page = app.workbench.place?.view
+        let hadKeys = webHoldsKeys, page = app.workbench.place?.view, stays = halves.sight == .both || sight == .both
         if halves.pulled == nil { editors.letWidthGo() }
         middle.minimumThickness = sight == .both ? Wall.tightest : Self.leastMiddle
         halves.show(sight, page: page)
@@ -76,7 +76,7 @@ extension MainWindowController {
         for part in [bar, bar.nav] as [NSView] { part.isHidden = sight == .web }
         searchCentred.isActive = sight == .chats
         bar.stands(besidePage: sight == .both)
-        followWall(resized: true)
+        followWall(resized: true, travels: stays)   // nothing moves when one takes the other's place
         UserDefaults.standard.set(sight.rawValue, forKey: Self.sightKey)
         if sight == .web, !hadKeys { app.workbench.place?.focus() }
         if sight == .chats, hadKeys { app.workbench.focusChats() }
@@ -86,7 +86,7 @@ extension MainWindowController {
     /// many pages stand open as then fit. Alone in sight, the chats have the panels step aside, or come back, only as
     /// the window is `resized`: not while a column's edge is pulled over them. `moves`: the columns about to go or
     /// come.
-    func followWall(after moves: Moves = [], resized: Bool = false) {
+    func followWall(after moves: Moves = [], resized: Bool = false, travels: Bool = true) {
         let rules = rules(after: moves), isWanted = rules.panel.isWanted
         var stand = rules.stand
         if halves.sight == .chats, !resized, !halves.isAside, stand.panel == .away {
@@ -116,7 +116,7 @@ extension MainWindowController {
         guard folds else { return }
         window?.contentView?.layoutSubtreeIfNeeded()
         GhosttyTerminalView.holdSize(false)
-        halves.travel(from: starts)
+        if travels { halves.travel(from: starts) }
     }
     /// Whether the panels stand so already.
     private func isStanding(_ panel: Wall.Stand.Panel) -> Bool {
@@ -216,7 +216,7 @@ extension MainWindowController {
         halves.rest.cancel()
         editors.letWidthGo()
         if halves.sight == .both { return put(chats: wide) }
-        app.workbench.bringTabs()
+        app.workbench.changePanel()
         followWall()
     }
     /// Leaves the chats so wide beside as many pages as stand open now, or as the rules have them without a width.

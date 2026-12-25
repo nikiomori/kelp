@@ -99,18 +99,20 @@ package enum Help {
     private static func pages(_ k: (String) -> String) -> String {
         String(
             localized: """
-                ## A web page beside your chats
-                **With a Page** over the chats (\(k("browser.switch"))) puts a web page beside them; the same key then \
-                goes from one side to the other. \(k("terminal.new")) opens a terminal on the chats’ side and a tab on \
-                the page’s. The tab starts in one field, as a new chat does with \(k("workspace.new")) beside a page: \
-                type an address, a search, the name of an open tab or chat, or a task for an agent. Drag the line \
-                between the two: pulled to an end, one side goes, and a double-click gives the line its own place \
-                back. If your agents stand side by side, only the one you’re in shows there; **Show All Panes** at \
-                the end of its tabs brings the others back. The pages an agent opens stand in a row under its tab and \
+                ## Web pages and your agents
+                A click on a tab gives its page the whole window, and a click on an agent gives the window back to \
+                your chats; \(k("browser.switch")) goes from one to the other. To see both side by side press \
+                \(k("browser.both")) or **With a Page** over the chats, or ⌥-click a tab, or an agent while you’re at \
+                a page. \(k("terminal.new")) opens a terminal where the chats have the keys and a tab where a page \
+                has them. The tab starts in one field, as a new chat does with \(k("workspace.new")) at a page: type \
+                an address, a search, the name of an open tab or chat, or a task for an agent. Drag the line between \
+                the two: pulled to an end, one side goes, and a double-click gives the line its own place back. If \
+                your agents stand side by side, only the one you’re in shows beside a page; **Show All Panes** at the \
+                end of its tabs brings the others back. The pages an agent opens stand in a row under its tab and \
                 show beside it; **Keep in My Tabs** makes one a tab of yours. A chat that asks something while you’re \
                 at the page shows its question beside its icon, to answer there. Finished work waits until your video \
-                ends, you close a tab or go back to the chats. Your tabs are a panel of the inspector, which stays \
-                beside either side.
+                ends, you close a tab or go back to the chats. Your tabs are a panel of the inspector: a page with \
+                the whole window has them beside it, and the chats get back the panel they had.
 
                 To see several pages at once, drag a tab to an edge of a page, or ⌥-click a tab or a link. As many \
                 stay open as there is room for, the ones you used last. The others fold to strips in their places, and \

@@ -31,6 +31,30 @@ extension Workbench {
         return area.open(uri, split: .right, focus: false, reuse: reuse)
     }
 
+    /// Opens a tab in a workspace that isn't on screen, without showing it (for a run started there).
+    package func openInBackground(_ uri: String, workspace id: String) {
+        if open(screen: uri) { return }
+        window?.editors.openInBackground(uri, workspace: id)
+    }
+
+    /// `EditorArea.runURI`, for what Kelp itself asks to run.
+    func runURI(_ uri: String, split: SplitDirection? = nil, workspace: String? = nil, focus: Bool = true) {
+        if !focus, let away = awayBehindPage(workspace) { return openInBackground(uri, workspace: away) }
+        area(workspace)?.runURI(uri, split: split, focus: focus)
+    }
+    /// `EditorArea.showAside`, for what an agent or a script asks to show. A screen of its own only gets its row, so
+    /// what the user has on screen stays.
+    func showAside(_ uri: String, split: SplitDirection? = nil, workspace: String? = nil) {
+        if open(screen: uri) { return }
+        if let away = awayBehindPage(workspace) { return openInBackground(uri, workspace: away) }
+        area(workspace)?.showAside(uri, split: split, forYou: true)
+    }
+    /// The workspace, when it would have to be shown first and a page has the window.
+    private func awayBehindPage(_ workspace: String?) -> String? {
+        guard sight == .web, let id = workspace ?? workspaceId, id != workspaceId || page != nil else { return nil }
+        return id
+    }
+
     package func selectTab(_ id: String, in workspace: String) {
         guard let area = editors?.area(workspace), area.layout.group(of: id) != nil else { return }
         area.select(id, focus: false)

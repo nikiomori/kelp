@@ -70,7 +70,7 @@ extension BrowserPlace {
         let strip = PlaceTab(), card = app.workbench.placeCard()
         strip.isUpright = true
         let id = { [weak self, weak tab] in tab.flatMap { self?.id(of: $0) } }
-        strip.onClick = { [weak self] in id().map { self?.choose($0) } }
+        strip.onClick = { [weak self] in id().map { self?.come($0) } }
         strip.onClose = { [weak self] in id().map { self?.finish($0) } }
         strip.onSound = { [weak tab] in tab?.toggleSound() }
         strip.items = { [weak self] in id().flatMap { self?.side.menu(for: $0) } }
@@ -87,9 +87,10 @@ extension BrowserPlace {
         return card
     }
 
-    /// Puts a tab at the right of the page used last. Four have no room for one more: it takes the place of the page
-    /// not used for the longest.
+    /// Puts a tab beside the chats that have the window to themselves, or else at the right of the page used last. Four
+    /// have no room for one more: it takes the place of the page not used for the longest.
     func putBeside(_ id: String) {
+        guard app.workbench.inPlace else { return come(id, in: .both) }
         guard let front = tabs.front else { return }
         let there = byUse(tabs.unit(front).filter { $0 != id })
         if tabs.unit(front).contains(id) || there.isEmpty {

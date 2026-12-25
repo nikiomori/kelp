@@ -33,7 +33,8 @@ import WorkbenchKit
     var wall: CGFloat { main.editors.view.convert(main.editors.view.bounds, to: nil).maxX }
     var page: NSRect { main.halves.page.map { $0.convert($0.bounds, to: nil) } ?? .zero }
 
-    init(width: CGFloat = 1800, icons: String = "side", project: Bool = true) throws {
+    /// `asLeft`: with the panels as the rig before it left them.
+    init(width: CGFloat = 1800, icons: String = "side", project: Bool = true, asLeft: Bool = false) throws {
         _ = testHome
         let app = delegate.app
         app.extensions.reload()
@@ -41,7 +42,10 @@ import WorkbenchKit
             SettingKeys.inspectorIconsPosition.key: .string(icons), SettingKeys.panelOrder.key: .array([]),
             SettingKeys.inspectorAutoHide.key: false, SettingKeys.sidebarAutoHide.key: false
         ])
-        (app.workbench.panelClosed, app.workbench.inspectorPanel) = (false, "files")
+        if !asLeft {
+            (app.workbench.panelClosed, app.workbench.inspectorPanel) = (false, "files")
+            (app.workbench.tabsClosed, app.workbench.panelOfChats) = (false, nil)
+        }
         main = MainWindowController(app: app)
         window = try #require(main.window)
         hand = Hand(window: window)

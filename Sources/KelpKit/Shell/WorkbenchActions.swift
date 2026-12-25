@@ -69,10 +69,12 @@ extension Workbench {
 
     package func show(workspace id: String) { show(workspace: id, remember: true) }
 
-    private func show(workspace id: String, remember: Bool) {
+    /// With `comes` false the chats stay out of sight behind a page that has the window: the user didn't ask for the
+    /// workspace, but the one there closed.
+    func show(workspace id: String, remember: Bool = true, comes: Bool = true) {
         revealMain()
         let own = inOwnWindow(id)
-        showChats(of: id)
+        if comes { showChats(of: id) }
         guard workspaceId != id || page != nil && !own || window?.editors.current?.workspaceId != id else { return }
         let left = workspaceId
         if !own { page = nil }
@@ -141,7 +143,11 @@ extension Workbench {
     ) {
         if TabURI.scheme(uri) == "settings" { return SettingsWindow.show(app, section: TabURI.body(uri)) }
         if raiseOwnWindow(uri) || raiseMini(uri) { return }
-        showChats(of: workspace, keys: focus)
+        if focus {
+            showChats(of: workspace)
+        } else if sight == .web, !inOwnWindow(workspace ?? workspaceId) {
+            return showAside(uri, split: split, workspace: workspace)   // it waits behind the page
+        }
         if app.extensions.ownScreen(uri) != nil { return show(page: uri) }
         if let session {
             area(workspace)?.open(uri, split: split, rightOf: session)
@@ -150,25 +156,8 @@ extension Workbench {
         }
     }
 
-    /// Opens a tab in a workspace that isn't on screen, without showing it (for a run started there).
-    package func openInBackground(_ uri: String, workspace id: String) {
-        if open(screen: uri) { return }
-        window?.editors.openInBackground(uri, workspace: id)
-    }
-
-    /// `EditorArea.runURI`, for what Kelp itself asks to run.
-    func runURI(_ uri: String, split: SplitDirection? = nil, workspace: String? = nil, focus: Bool = true) {
-        area(workspace)?.runURI(uri, split: split, focus: focus)
-    }
-    /// `EditorArea.showAside`, for what an agent or a script asks to show. A screen of its own only gets its row, so
-    /// what the user has on screen stays.
-    func showAside(_ uri: String, split: SplitDirection? = nil, workspace: String? = nil) {
-        if open(screen: uri) { return }
-        area(workspace)?.showAside(uri, split: split, forYou: true)
-    }
-
-    func area(_ workspace: String?) -> EditorArea? {
-        if let id = workspace ?? workspaceId, id != workspaceId || page != nil { show(workspace: id) }
+    func area(_ workspace: String?, comes: Bool = true) -> EditorArea? {
+        if let id = workspace ?? workspaceId, id != workspaceId || page != nil { show(workspace: id, comes: comes) }
         if workspaceId == nil, let first = app.openWorkspaces.first { show(workspace: first.id) }
         return window?.editors.current
     }

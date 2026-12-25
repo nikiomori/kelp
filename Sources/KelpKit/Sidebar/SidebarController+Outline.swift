@@ -251,34 +251,43 @@ extension SidebarController {
         open(row: node)
     }
 
-    /// Opens what a row stands for.
-    func open(row node: Node) {
+    /// Opens what a row stands for. It has the window to itself, also when a page stood beside the chats. ⌥-click
+    /// (`option`) puts it beside the page that is in sight. ⌘ and ⇧ stay for picking several rows.
+    func open(row node: Node, option: Bool = NSApp.currentEvent?.isClick(with: .option) == true) {
+        let bench = app.workbench, besidePage = option && bench.inPlace
+        func comes(unless away: Bool) { if !away { bench.see(besidePage ? .both : .chats) } }
         switch node.kind {
         case .workspace(let id):
             revealed = id   // a screen picked from a folded project leaves the project folded
+            comes(unless: bench.inOwnWindow(id))
             app.workbench.show(workspace: id)
         case .agent(let id):
-            // ⌥-click: another action of the same row, so the chat's group goes into a window of its own (as its row's
-            // Open in Own Window). ⌘ and ⇧ stay for picking several rows.
-            if NSApp.currentEvent?.isClick(with: .option) == true, let group = app.session(id)?.worktreeId,
-                !app.workbench.inOwnWindow(group)
-            {
-                app.workbench.moveToOwnWindow(group)
-            }
+            let group = app.session(id)?.worktreeId
+            // With no page there, ⌥-click is another action of the same row: the chat's group goes into a window of its
+            // own (as its row's Open in Own Window).
+            if option, !besidePage, let group, !bench.inOwnWindow(group) { bench.moveToOwnWindow(group) }
+            comes(unless: bench.inOwnWindow(group))
             app.workbench.focus(session: id)
             app.arrangement.parkedBack[id] = nil   // once opened, its "Back:" line has been read
         case .project:
             guard let id = node.workspace else { break }
             // When the project's screen is already showing, the pill stays with the tab.
             revealed = id
+            comes(unless: bench.inOwnWindow(id))
             if id == app.workbench.workspaceId, app.workbench.page == nil, !app.workbench.placeInFront {
                 syncSelection()
             } else {
                 app.workbench.show(workspace: id)
             }
-        case .host(let host): app.workbench.openServer(host)
-        case .screen(let uri): app.workbench.show(page: uri)
-        case .file(let id, let uri): app.workbench.open(uri, workspace: id)
+        case .host(let host):
+            comes(unless: bench.pageWindows[TabURI.server(host)] != nil)
+            app.workbench.openServer(host)
+        case .screen(let uri):
+            comes(unless: bench.pageWindows[uri] != nil)
+            app.workbench.show(page: uri)
+        case .file(let id, let uri):
+            comes(unless: bench.inOwnWindow(id))
+            app.workbench.open(uri, workspace: id)
         case .page(let id, let tab): app.workbench.showPage(tab, workspace: id)
         case .parked, .files, .pages, .older: break
         }

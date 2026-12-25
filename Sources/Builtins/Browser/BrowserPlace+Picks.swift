@@ -19,10 +19,14 @@ extension BrowserPlace {
         }
         tidyPicks()
     }
-    /// Shows a tab the user clicked in the list, with its page in sight, and nothing is picked any more.
-    func choose(_ id: String) {
+    /// A click on a tab, in the list or on its site's icon: its page has the window to itself, or with ⌥ (`beside`)
+    /// comes beside what is in sight. Nothing is picked any more.
+    func choose(_ id: String, beside: Bool = false) { if beside { putBeside(id) } else { come(id, in: .web) } }
+    /// Brings a tab in front with the keys in its page. Without a `sight`, what stands beside it stays.
+    func come(_ id: String, in sight: Sight? = nil) {
         picked = []
         show(id)
+        if let sight { app.workbench.see(sight) }
         app.workbench.showWeb()
     }
     /// A tab that goes, or out of sight in a folded folder, is no longer picked, and none is once a tab that isn't one
@@ -49,15 +53,15 @@ extension BrowserPlace {
 }
 
 extension PlaceSidebar {
-    /// A tab is pressed. With ⌥ it goes beside the pages in sight. One of several picked waits for the click: a drag
-    /// moves them all.
+    /// A tab is pressed. With ⌥ it goes beside what is in sight. One of several picked waits for the click, as a drag
+    /// moves them all, and so does one that takes the window from the chats.
     func press(_ id: String, _ keys: NSEvent.ModifierFlags) {
         pressedOver = place.tabs.front
         if keys.contains(.option) {
             place.putBeside(id)
         } else if !keys.isDisjoint(with: [.command, .shift]) {
             place.pick(id, range: keys.contains(.shift))
-        } else if place.together(id).count == 1 {
+        } else if place.together(id).count == 1, place.app.workbench.sight == .web {
             place.choose(id)
         }
     }

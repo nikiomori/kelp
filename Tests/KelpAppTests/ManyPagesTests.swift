@@ -204,13 +204,13 @@ extension OneAtATime {
             )
             let wide = many.page("b").width, step = wide - PageRoom.strip
             #expect(pages.clipsToBounds)
-            place.choose("d")
+            place.come("d")
             #expect(many.words == "a (b) (c) d" && b?.isHidden == false && c?.isHidden == true)
             #expect(moves(a) == nil && moves(b) == nil && moves(d) == step)
             #expect(moves(place.live["c"].flatMap { pages.strips[ObjectIdentifier($0)] }) == step)
             #expect((d?.layer?.zPosition ?? 0) > (b?.layer?.zPosition ?? 0))
             #expect(try await waitFor { b?.isHidden == true })
-            place.choose("b")
+            place.come("b")
             #expect(many.words == "(a) b (c) d" && a?.isHidden == false)
             #expect(try await waitFor { a?.isHidden == true })
         }
@@ -264,7 +264,7 @@ extension OneAtATime {
             let many = try Rig("a b c")
             defer { many.end() }
             many.does(.leftMouseDown, in: "a")
-            many.place.choose("b")
+            many.place.come("b")
             try await many.open("c")
             #expect(many.words == "(a) b c")
         }

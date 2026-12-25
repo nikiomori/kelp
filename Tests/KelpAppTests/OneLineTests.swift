@@ -164,7 +164,7 @@ extension OneAtATime {
             #expect(new == .start(repo: rig.project.id, name: rig.project.name, "Count the tides"))
             place.openNew(try #require(new))
             #expect(try await waitFor(20) { text().contains("Count the tides") })
-            #expect(try await waitFor { place.chat != nil && app.workbench.sight == .both })   // beside the page
+            #expect(try await waitFor { place.chat != nil && app.workbench.sight == .chats })
 
             let ask = try #require(
                 place.commandRows("And the boats").first { if case .tell = $0 { true } else { false } })

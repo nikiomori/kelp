@@ -190,7 +190,7 @@ extension SidebarController {
             !hosts.contains(TabURI.body(page)),
             let id = app.workbench.workspaceId ?? app.openWorkspaces.first?.id
         else { return }
-        app.workbench.show(workspace: id)
+        app.workbench.show(workspace: id, comes: false)
     }
 
     /// Selects the row of the page on screen: a server's header, or a screen's own row. It is in one list only, so the

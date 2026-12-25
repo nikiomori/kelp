@@ -224,7 +224,7 @@ final class EditorHost: NSViewController {
     /// something starts only in a loaded area.
     func openInBackground(_ uri: String, workspace id: String) {
         guard !TabURI.runs(uri) else {
-            areas[id]?.runURI(uri)
+            areas[id]?.runURI(uri, focus: false)
             return
         }
         // When the browser built-in is off, a web page opens outside Kelp, as `EditorArea.open` does.

@@ -173,7 +173,7 @@ extension OneAtATime {
             let rig = try HalvesRig()
             defer { rig.end() }
             rig.see(.web)
-            func helps() -> Bool { Help.guide(rig.app.extensions).contains("## A web page beside your chats") }
+            func helps() -> Bool { Help.guide(rig.app.extensions).contains("## Web pages and your agents") }
             #expect(!rig.main.bar.sight.isHidden && helps())
             rig.app.extensions.setEnabled("kelp.browser", false)
             defer { rig.app.extensions.setEnabled("kelp.browser", true) }
@@ -275,8 +275,8 @@ extension OneAtATime {
             #expect(rig.wall == start)
         }
 
-        /// A chat chosen in the strip comes beside the page that was alone.
-        @Test func aChatInTheStripComesBesideThePage() async throws {
+        /// A chat chosen in the strip takes the window from the page.
+        @Test func aChatInTheStripTakesTheWindow() async throws {
             let rig = try HalvesRig()
             defer { rig.end() }
             rig.see(.web)
@@ -286,14 +286,14 @@ extension OneAtATime {
             let row = try #require(strip.rows.first { $0.accessibilityLabel()?.hasPrefix("Chat s2") == true })
             #expect(!row.isOn)
             rig.hand.click(row.spot())
-            #expect(rig.bench.sight == .both && !rig.bench.webHasKeys)
+            #expect(rig.bench.sight == .chats && !rig.bench.webHasKeys)
             #expect(try await waitFor { rig.bench.focusedTab == TabURI.session("s2") })
             rig.see(.web)
             #expect(rig.bench.focusedTab == nil)
             let same = try #require(
                 rig.main.strip?.rows.first { $0.accessibilityLabel()?.hasPrefix("Chat s2") == true })
-            rig.hand.click(same.spot())   // the one the chats' half still shows
-            #expect(rig.bench.sight == .both)
+            rig.hand.click(same.spot())   // the one that is in front there still
+            #expect(rig.bench.sight == .chats)
         }
 
         /// A right-click in the strip gives that chat's own menu: not of the one in front, and with its row in the list
@@ -362,8 +362,8 @@ extension OneAtATime {
         @Test func theKeysSayWhichHalfTheCommandsAreFor() async throws {
             let rig = try HalvesRig()
             defer { rig.end() }
+            rig.see(.both)
             rig.bench.showWeb()
-            rig.lay()
             let place = try #require(rig.bench.place as? BrowserPlace)
             place.restore()
             #expect(rig.bench.placeInFront && rig.bench.editor == nil && place.pages.hasKeys)

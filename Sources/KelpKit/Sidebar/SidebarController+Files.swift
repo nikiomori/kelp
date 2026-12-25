@@ -44,8 +44,8 @@ extension SidebarController {
     @objc func clicked() { chose(row: outline.clickedRow) }
     func chose(row: Int) {
         guard let node = outline.item(atRow: row) as? Node else { return }
-        // The row you're on leads back to the chats from a web page.
-        if app.workbench.placeInFront, outline.selectedRowIndexes == [row] { open(row: node) }
+        // The row you're on leads back to the chats from a web page, also from beside one.
+        if app.workbench.inPlace, outline.selectedRowIndexes == [row] { open(row: node) }
         pressed(node)
     }
 

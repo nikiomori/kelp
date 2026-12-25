@@ -70,7 +70,7 @@ extension OneAtATime {
                 place.tabs.front.map { place.tabs.close($0) }
                 place.reopen()
             }
-            #expect(rig.bench.sight == .both && rig.bench.placeInFront)
+            #expect(rig.bench.sight == .web && rig.bench.placeInFront)
             switch what {
             case "new tab", "history": #expect(place.command?.isVisible == true)
             case "private tab": #expect(place.all.isPrivate && place.frontPage != nil)
@@ -121,7 +121,8 @@ extension OneAtATime {
             #expect(rig.main.webHoldsKeys && rig.bench.placeInFront)
         }
 
-        /// What opens without asking for the keys (a run's output) comes in sight and leaves them with the page.
+        /// What opens without asking for the keys (a run's output) leaves them with the page, and stays behind one that
+        /// has the window.
         @Test(arguments: [Sight.both, .web]) func whatOpensBesideLeavesThePageItsKeys(sight: Sight) async throws {
             let (rig, _, area) = try await onThePage(sight)
             defer { end(rig) }
@@ -131,17 +132,17 @@ extension OneAtATime {
             rig.lay()
             await turn()
             #expect(area.layout.tab(uri: TabURI.file(other)) != nil)
-            #expect(rig.bench.sight == .both && rig.bench.placeInFront && rig.main.webHoldsKeys)
+            #expect(rig.bench.sight == sight && rig.bench.placeInFront && rig.main.webHoldsKeys)
         }
 
-        /// A chat or a command can be started from the page: the chats' half comes in sight for it.
+        /// A chat or a command can be started from the page: the chats come in sight for it.
         @Test(arguments: [Sight.both, .web]) func aChatStartsFromThePage(sight: Sight) async throws {
             let (rig, _, _) = try await onThePage(sight)
             defer { end(rig) }
             let starter = try #require(rig.bench.starter)
             #expect(rig.bench.sight == sight)   // asking what would start it shows nothing
             starter.run(command: "true")
-            #expect(rig.bench.sight == .both && !rig.bench.placeInFront)
+            #expect(rig.bench.sight == (sight == .web ? .chats : .both) && !rig.bench.placeInFront)
         }
 
         /// The title bar over the chats keeps its button for them, wherever the keys are.
@@ -191,28 +192,6 @@ extension OneAtATime {
             rig.app.extensions.run("browser.switch")
             #expect(place.command == nil)
             #expect(try await waitFor { chatsHoldKeys(rig) })
-        }
-
-        /// A click on a row of the list leads to what it stands for, also when the chats' half has it in front already.
-        @Test(arguments: [Sight.both, .web], ["chat", "project", "page"])
-        func aRowLeadsToTheChats(sight: Sight, row: String) async throws {
-            let (rig, _, area) = try await onThePage(.both), sidebar = rig.main.sidebar
-            defer { end(rig) }
-            area.open(TabURI.session("s2"))
-            #expect(try await waitFor { rig.bench.focusedTab == TabURI.session("s2") })
-            rig.see(sight)
-            rig.bench.showWeb()
-            #expect(rig.bench.sight == sight && rig.bench.placeInFront)
-            if row == "page" {
-                rig.bench.showPage(try #require(area.layout.focusedGroup?.selectedTab?.id), workspace: "a")
-            } else {
-                let key = row == "chat" ? "a:s2" : "p:r1"
-                let node = try #require(sidebar.node(key), "\(sidebar.outline.numberOfRows) rows")
-                sidebar.outline.selectRowIndexes([sidebar.outline.row(forItem: node)], byExtendingSelection: false)
-                rig.bench.showWeb()
-                sidebar.chose(row: sidebar.outline.row(forItem: node))
-            }
-            #expect(rig.bench.sight == .both && !rig.bench.placeInFront)
         }
 
         /// The main window's page has nothing to say about a group in a window of its own.

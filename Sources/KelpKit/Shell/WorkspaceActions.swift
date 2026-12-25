@@ -178,7 +178,7 @@ package struct WorkspaceActions {
         let words = Self.closed(worktree.displayName, tabs: app.workbench.layouts[id].allTabs.count, agents: agents)
         stepAway(from: worktree)
         guard await app.call(WorktreeArchive(id: id)) != nil else {
-            if wasOnScreen { app.workbench.show(workspace: id) }
+            if wasOnScreen { app.workbench.show(workspace: id, comes: false) }
             return
         }
         let group = ClosedGroup(id: id, at: Date(), wasOnScreen: wasOnScreen)
@@ -295,7 +295,7 @@ package struct WorkspaceActions {
             if let id = app.workbench.workspaceId, closing.contains(id),
                 let other = model.openWorkspaces.first(where: { !closing.contains($0.id) })
             {
-                app.workbench.show(workspace: other.id)
+                app.workbench.show(workspace: other.id, comes: false)
             }
             for id in plan.remove { await model.call(WorktreeRemove(id: id)) }
             for id in plan.archive {
@@ -326,7 +326,7 @@ package struct WorkspaceActions {
         guard app.workbench.workspaceId == worktree.id,
             let other = app.openWorkspaces.first(where: { $0.repoId == worktree.repoId && $0.id != worktree.id })
         else { return }
-        app.workbench.show(workspace: other.id)
+        app.workbench.show(workspace: other.id, comes: false)
     }
 
     func unarchive(_ id: String) {

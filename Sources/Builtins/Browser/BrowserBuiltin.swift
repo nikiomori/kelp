@@ -29,6 +29,13 @@ extension Builtins {
                     BrowserPlace.current(app)?.closeCommand()
                     app.workbench.switchPlace()
                 },
+                CommandSpec(
+                    id: "browser.both", title: "Browser and Agents Side by Side", key: "ctrl+opt+`", menu: "View"
+                ) { _ in   // again, and only the one with the keys is left
+                    let bench = app.workbench
+                    BrowserPlace.current(app)?.closeCommand()
+                    bench.see(bench.sight != .both ? .both : bench.webHasKeys ? .web : .chats)
+                },
                 CommandSpec(id: "browser.newPrivate", title: "New Private Tab") { _ in
                     app.workbench.showWeb()
                     BrowserPlace.current(app)?.newPrivateTab()

@@ -127,8 +127,8 @@ extension OneAtATime {
             #expect(rig.main.inspector.sites.isHidden)   // nor for the sites
         }
 
-        /// A click on a site shows its page beside the chats, whatever panel is open. With the tabs' own list open they
-        /// aren't there twice.
+        /// A click on a site gives its page the window, whatever panel is open, and the tabs' own list comes beside it.
+        /// With that open they aren't there twice.
         @Test func aSitesIconShowsItsPage() async throws {
             let daemon = try await AppRig(files: [:]), rig = try HalvesRig(), sites = rig.main.inspector.sites
             defer { rig.end() }
@@ -151,15 +151,17 @@ extension OneAtATime {
                         < rig.main.inspector.selector.convert(rig.main.inspector.selector.bounds, to: nil).minY
             )
             #expect(rig.hand.click(icons[1].spot()) === icons[1])
-            #expect(rig.bench.sight == .both && place.tabs.front == dunes && rig.bench.webHasKeys)
-            #expect(place.live[dunes] != nil && rig.bench.inspectorPanel == "files")
-            #expect(try await waitFor { sites.sites.map(\.isOn) == [false, true] })
+            #expect(rig.bench.sight == .web && place.tabs.front == dunes && rig.bench.webHasKeys)
+            #expect(place.live[dunes] != nil && rig.bench.inspectorPanel == BrowserPlace.panel)
             #expect(icons[0].menu(for: rig.hand.event(.rightMouseDown, .zero))?.items.isEmpty == false)
-
-            click(try icon(BrowserPlace.panel, rig))
             #expect(try await waitFor { sites.isHidden })
             click(try icon("git.changes", rig))
-            #expect(try await waitFor { !sites.isHidden })
+            #expect(try await waitFor { !sites.isHidden && sites.sites.map(\.isOn) == [false, true] })
+
+            rig.see(.chats)
+            sites.onPick(whales, true)   // with ⌥ it comes beside the chats, and their panel stays
+            #expect(rig.bench.sight == .both && place.tabs.front == whales && rig.bench.webHasKeys)
+            #expect(rig.bench.inspectorPanel == "git.changes")
         }
 
         /// A name is typed in the list alone. While the list is closed, or another panel is open, a site's menu doesn't
@@ -180,23 +182,21 @@ extension OneAtATime {
             #expect(place.side.names[folder]?.naming == nil && rig.window.firstResponder === keys)
         }
 
-        /// Alone in sight, a page has its tabs beside it, unless another panel is open. That one says which project
-        /// it's about, as nothing else does then.
+        /// A page that has the window has its tabs beside it. Another panel opened there says which project it's about,
+        /// as nothing else does then.
         @Test func aPageAloneHasItsTabsBesideIt() async throws {
             let rig = try HalvesRig(), inspector = rig.main.inspector
             defer { rig.end() }
             func title() -> [String] { rig.main.right.panel.allSubviews(of: NSTextField.self).map(\.stringValue) }
             rig.see(.both)
             #expect(try await waitFor { title().contains("Files") })
-            rig.see(.web)
-            #expect(rig.bench.panelBeside == "files")
-            #expect(try await waitFor { title().contains("Files · Atlas") })
-            rig.see(.both)
             click(try icon("files", rig))
             #expect(try await waitFor { inspector.isClosed })
             rig.see(.web)
-            #expect(try await waitFor { !inspector.isClosed })
-            #expect(rig.bench.panelBeside == BrowserPlace.panel && title().contains("Tabs"))
+            #expect(try await waitFor { !inspector.isClosed && title().contains("Tabs") })
+            #expect(rig.bench.panelBeside == BrowserPlace.panel)
+            click(try icon("files", rig))
+            #expect(try await waitFor { title().contains("Files · Atlas") })
         }
 
         /// The web needs no project, so its tabs show without one.

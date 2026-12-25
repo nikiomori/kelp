@@ -122,7 +122,10 @@ extension BrowserPlace {
     func ask(_ words: String) {
         if asking?.isShown == true { return asking?.close() ?? () }
         guard let page = pageAtHand else { return NSSound.beep() }
-        if page === guest { return app.workbench.showChats() }   // its chat is beside it
+        if page === guest {   // its chat comes beside it
+            app.workbench.see(.both)
+            return app.workbench.showChats()
+        }
         let site = page.page.url.flatMap { AgentSites.site(of: $0.absoluteString) }
         let about = page.page.url.flatMap {
             $0.absoluteString.hasPrefix(PlaceTabs.blank)
@@ -203,7 +206,10 @@ extension BrowserPlace {
     /// The chat comes in sight beside the page it was asked about. Gone on to another tab, the user is told instead.
     func told(_ words: String, _ chat: String, on tab: String?) {
         let show: @MainActor @Sendable () -> Void = { [app] in app.workbench.focus(session: chat) }
-        if tab == tabs.front { return show() }
+        if tab == tabs.front {
+            if app.workbench.inPlace { app.workbench.see(.both) }
+            return show()
+        }
         Banner.show(words, style: .done, action: (String(localized: "Show"), show))
     }
 }

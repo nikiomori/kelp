@@ -7,10 +7,12 @@ extension Workbench {
         (window?.editors.area(workspace) ?? area(workspace))?.closeTab(tab)
     }
 
-    /// Brings a web page's tab to the front (a click on its row), with the keys in the page.
+    /// Brings a web page's tab to the front (a click on its row), with the keys in the page. While web pages are in
+    /// sight it has the window to itself, unless its pane has nothing else to show.
     func showPage(_ tab: String, workspace: String) {
-        showChats(of: workspace)
-        area(workspace)?.select(tab)
+        let isWhole = hasPageBeside(workspace)
+        area(workspace, comes: !isWhole)?.select(tab)
+        if isWhole { see(chatPage?.tab == tab ? .web : .chats) }
     }
 
     /// Mutes or unmutes a web page from its row.

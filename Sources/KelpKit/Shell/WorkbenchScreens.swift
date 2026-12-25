@@ -7,8 +7,9 @@ import WorkbenchKit
 extension Workbench {
     /// Shows a page in place of the workspace (`page`).
     func show(page uri: String) {
+        guard !raiseOwnWindow(uri) else { return }
         showChats()
-        guard !raiseOwnWindow(uri), page != uri, window?.showPage(uri) == true else { return }
+        guard page != uri, window?.showPage(uri) == true else { return }
         page = uri
         open(screen: uri)
         noteShown()
@@ -75,7 +76,9 @@ extension Workbench {
         screens.removeAll { $0 == uri }
         window?.editors.screens[uri] = nil
         guard page == uri else { return }
-        if let id = mainWorkspaceId ?? workspaceId ?? app.openWorkspaces.first?.id { return show(workspace: id) }
+        if let id = mainWorkspaceId ?? workspaceId ?? app.openWorkspaces.first?.id {
+            return show(workspace: id, comes: false)
+        }
         page = nil
         window?.showWorkspace(nil)
     }

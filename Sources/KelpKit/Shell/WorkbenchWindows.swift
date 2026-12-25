@@ -50,7 +50,7 @@ extension Workbench {
     func returnToMain(_ id: String) {
         window?.editors.leaveOwnWindow(id)
         saveOwnWindows()
-        show(workspace: id)
+        show(workspace: id, comes: false)
         bringToFront()
     }
 
