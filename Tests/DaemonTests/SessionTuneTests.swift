@@ -199,6 +199,7 @@ private func shown(_ ls: LiveSession) -> String { ls.state.withLock { $0.screen(
             #!/bin/sh
             echo "start $*" >> '\(starts)'
             case "$*" in *broken*) echo 'no such model'; exit 1 ;; esac
+            echo ready   # its first screen
             while read -r line; do echo "$line" >> '\(starts)'; done
             """
         try script.write(toFile: command, atomically: true, encoding: .utf8)
@@ -246,7 +247,7 @@ private func shown(_ ls: LiveSession) -> String { ls.state.withLock { $0.screen(
         let folder = tmp(), command = folder.appendingPathComponent("qwen").path
         let script = """
             #!/bin/sh
-            case "$*" in *asks*) echo 'Do you trust this folder?' ;; esac
+            case "$*" in *asks*) echo 'Do you trust this folder?' ;; *) echo ready ;; esac
             read -r line; clear; exec sleep 60
             """
         try script.write(toFile: command, atomically: true, encoding: .utf8)
