@@ -77,6 +77,8 @@ package final class ThemeManager {
     /// shown in that look outside an editor (a diff, a page's preview). The editors themselves follow on their own.
     private(set) package var editorRevision = 0
     private(set) var look = WindowLook()
+    /// Whether the look painted last is a dark one: what `isDark` was then, which Observation can follow.
+    private(set) var paintedDark = false
     /// The font of the chrome's text, which panels rebuild for: the size from Text Size and the theme's font.
     private(set) var chromeText = " "
     private(set) package var chromeDesign = Font.Design.default
@@ -222,6 +224,7 @@ package final class ThemeManager {
     func applyColors() {
         let settings = app.settings
         let theme = shown
+        paintedDark = isDark
 
         var terminal = TerminalAppearance()
         terminal.useGhosttyConfig = theme == nil || settings[SettingKeys.useGhosttyConfig]
