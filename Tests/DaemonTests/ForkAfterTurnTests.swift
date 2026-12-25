@@ -137,7 +137,7 @@ func aClaudeCommandNamesNoConversationAfresh(argv: [String], fresh: [String]) th
 
 @Test func aForkFromTheStartIsANewChatThatIsAskedThePrompt() async throws {
     let dir = tmp(), typed = dir.appendingPathComponent("typed")
-    let claude = try standIn("claude", "cat > '\(typed.path)'", in: dir)
+    let claude = try standIn("claude", "echo ready; cat > '\(typed.path)'", in: dir)
     let (d, c, _) = try daemon(agents: [claude])
     defer { d.stop() }
     let chat = try await c.call(SessionCreate(cwd: tmp().path, agent: "claude", title: "Uploads"))
