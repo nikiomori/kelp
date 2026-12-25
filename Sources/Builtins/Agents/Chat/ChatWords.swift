@@ -51,6 +51,18 @@ enum ChatWords {
         return text
     }
 
+    /// The user's words, with each link to a chat (`ChatLink`) as the chat's name.
+    static func typed(_ text: String) -> AttributedString {
+        var out = AttributedString(), from = text.startIndex
+        for match in text.matches(of: /\[([^\[\]\n]+)\]\((kelp:\/\/session\/[A-Za-z0-9-]+)\)/) {
+            var name = AttributedString(match.1)
+            name.link = URL(string: String(match.2))
+            out += AttributedString(text[from..<match.range.lowerBound]) + name
+            from = match.range.upperBound
+        }
+        return out + AttributedString(text[from...])
+    }
+
     /// Marks every match of `needle`, as a diff's find does.
     static func marked(_ text: AttributedString, _ needle: String) -> AttributedString {
         guard !needle.isEmpty else { return text }

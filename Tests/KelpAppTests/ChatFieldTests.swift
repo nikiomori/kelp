@@ -38,7 +38,9 @@ func commandsThatStartWithTheWordComeFirst(query: String, found: [String]) {
 @Test func theBestFileComesFirst() {
     let paths = ["docs/changes.md", "Sources/Chat/ChatFoot.swift", "Sources/My Files/chat.txt"]
     let rows = ChatPick.files(paths, paths.map(ProjectFiles.FuzzyPath.init), "chat.txt", to: "claude")
-    #expect(rows.first == .init(title: "chat.txt", note: "Sources/My Files", insert: "@\"Sources/My Files/chat.txt\" "))
+    let best = ChatPick.Row(
+        title: "chat.txt", note: "Sources/My Files", insert: "@\"Sources/My Files/chat.txt\" ", section: .files)
+    #expect(rows.first == best)
     let plain = ChatPick.files(paths, paths.map(ProjectFiles.FuzzyPath.init), "chatfoot", to: "codex")
     #expect(plain.map(\.insert) == ["Sources/Chat/ChatFoot.swift "])
 }

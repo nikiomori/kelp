@@ -60,13 +60,17 @@ struct PromptBand: View {
     var pictures: [ChatPicture] = [], needle = ""
     let model: ChatModel
     var body: some View {
-        let (words, comments) = Self.split(text)
+        let (words, extras, comments) = Self.split(text)
         VStack(alignment: .leading, spacing: Metrics.gap) {
             if !pictures.isEmpty { ChatPictures(pictures: pictures, model: model) }
             if !words.isEmpty {
-                Text(ChatWords.marked(AttributedString(words), needle)).font(.ui(TextSize.reading))
+                Text(ChatWords.marked(ChatWords.typed(words), needle)).font(.ui(TextSize.reading))
                     .lineSpacing(Metrics.readingGap)
                     .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            }
+            if let extras {
+                Label(ChatExtra.words(in: extras), systemImage: "paperclip")
+                    .font(.ui(TextSize.row)).foregroundStyle(.secondary).lineLimit(1).help(extras)
             }
             if let comments {
                 Label(String(localized: "With comments on the changes"), systemImage: "text.bubble")
@@ -79,13 +83,16 @@ struct PromptBand: View {
             Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
     }
 
-    /// The words typed, and the review comments sent with them (`CommentSend`), which the agent reads as pages of
-    /// quoted code.
-    static func split(_ text: String) -> (words: String, comments: String?) {
-        guard let start = text.range(of: CommentSend.heading) else { return (text, nil) }
-        return (
-            text[..<start.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines), String(text[start.lowerBound...])
-        )
+    /// The words typed, and what was sent with them, which the agent reads as pages of text: what words of the message
+    /// stand for (`ChatExtra`), and the review comments (`CommentSend`).
+    static func split(_ text: String) -> (words: String, extras: String?, comments: String?) {
+        func cut(_ text: String, at heading: String) -> (String, String?) {
+            guard let start = text.range(of: heading) else { return (text, nil) }
+            let before = text[..<start.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
+            return (before, String(text[start.lowerBound...]))
+        }
+        let (rest, comments) = cut(text, at: CommentSend.heading), (words, extras) = cut(rest, at: ChatExtra.heading)
+        return (words, extras, comments)
     }
 }
 
