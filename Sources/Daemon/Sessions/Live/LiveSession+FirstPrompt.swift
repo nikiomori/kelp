@@ -1,3 +1,4 @@
+import Agents
 import Foundation
 
 /// Keys typed into a new terminal before its shell is ready wait for the shell's first prompt. Sent sooner, they reach
@@ -40,4 +41,24 @@ extension LiveSession.State {
         heldKeys = nil
         return held
     }
+
+    /// Whether the program has started and rests, so it can be typed to: it's silent for a moment (`quiet`), 2 s or
+    /// more after its start, or it has printed on for 25 s. An agent Kelp knows has a screen, and has started once
+    /// something is drawn there: Kilo is silent for seconds as it loads, sets the terminal up, is silent again, and
+    /// loses what was typed before it drew. Any other program may print nothing until it's typed to (cat).
+    mutating func settled(quiet: Bool, now: Date = Date()) -> Bool {
+        let age = now.timeIntervalSince(started)
+        if drewAt == nil {
+            if !AgentManifest.presets.contains(where: { $0.id == agent.id }) {
+                drewAt = started
+            } else if age > Self.drawingWait || !screen(LiveSession.menuReach).allSatisfy(\.isWhitespace) {
+                drewAt = now
+            }
+        }
+        guard let drewAt, (quiet && age > 2) || now.timeIntervalSince(drewAt) > 25 else { return false }
+        startedUp = true
+        return true
+    }
+    /// How long an agent's first drawing is waited for: a busy Mac takes half a minute to start one.
+    static let drawingWait: TimeInterval = 90
 }

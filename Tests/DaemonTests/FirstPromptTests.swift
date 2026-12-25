@@ -92,3 +92,37 @@ func aStartupFileThatAsksGetsTheKeys(shell sh: String) async throws {
     }
     #expect(now == nil && later == Data("late".utf8))
 }
+
+/// How Kilo Code 7.11 starts: these questions and modes, then nothing for seconds, then its screen.
+private let kiloSetsUp =
+    "\u{1B}[?2031h\u{1B}]10;?\u{7}\u{1B}[>0q\u{1B}[?25l\u{1B}[s\u{1B}[6n\u{1B}P+q4d73\u{1B}\\\u{1B}[?1016$p"
+    + "\u{1B}]99;i=opentui-notifications:p=?;\u{1B}\\\u{1B}_Gi=31337,s=1,v=1,a=q,t=d,f=24;AAAA\u{1B}\\\u{1B}[c"
+    + "\u{1B}[H\u{1B}]66;w=1; \u{1B}\\\u{1B}[u\u{1B}[?1049h\u{1B}[>4;1m\u{1B}[?2004h\u{1B}[?1000h\u{1B}[14t"
+
+/// An agent Kelp knows is typed to once it drew something; any other program once it's quiet.
+@Test(
+    arguments: [
+        ("kilo", "", 10, false), ("kilo", kiloSetsUp, 10, false), ("kilo", kiloSetsUp + "Ask anything", 10, true),
+        ("kilo", "Ask anything", 1, false), ("kilo", "", 89, false), ("kilo", "", 91, true), ("mine", "", 3, true),
+        ("shell", "", 3, true)
+    ] as [(String, String, TimeInterval, Bool)])
+func anAgentIsTypedToOnceItDrew(agent: String, printed: String, after: TimeInterval, ready: Bool) {
+    var s = LiveSession.State(
+        record: Session(cwd: "/", command: "cat", agent: agent),
+        manifest: AgentManifest(id: agent, name: agent, command: "/bin/cat"),
+        logSize: 0, callbacks: .init(), trail: .init(history: tmp(), session: "s"))
+    s.ring = Data(printed.utf8)
+    let settled = s.settled(quiet: true, now: s.started + after)
+    #expect(settled == ready && s.startedUp == ready)
+}
+
+/// One that prints on and on is typed to 25 s after it first drew, however long it took to.
+@Test func anAgentThatPrintsOnIsTypedToInTheEnd() {
+    var s = LiveSession.State(
+        record: Session(cwd: "/", command: "cat", agent: "kilo"),
+        manifest: AgentManifest(id: "kilo", name: "Kilo", command: "/bin/cat"),
+        logSize: 0, callbacks: .init(), trail: .init(history: tmp(), session: "s"))
+    s.ring = Data("Loading".utf8)
+    let ready = [30, 54, 56].map { s.settled(quiet: false, now: s.started + $0) }
+    #expect(ready == [false, false, true])
+}
