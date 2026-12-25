@@ -55,6 +55,8 @@
       <svg aria-hidden="true"><use href="/icons/marks.svg#close"/></svg>
     </button>
   </p>
+  <!-- The chats that need you, the longest wait first: each with its question and its answers. -->
+  <ul id="needs" hidden></ul>
   <!-- What finished while nobody looked at this page, where Agents Overview can be talked to. -->
   <section id="away" aria-labelledby="away-title" hidden>
     <header>
@@ -68,17 +70,19 @@
   </section>
   <div id="scroll"><ul id="rows"></ul></div>
   <p id="empty" class="quiet" hidden></p>
-  <!-- At the foot: the line to Agents Overview, while the Mac lets it be talked to, and the plans' limits. -->
+  <!-- At the foot: the line to Agents Overview, while the Mac lets it be talked to, then the plans' limits and New Chat. -->
   <footer id="foot">
     <form id="ask" hidden>
-      <span class="prompt" aria-hidden="true">❯</span>
       <input id="ask-text" type="text" enterkeyhint="send" autocomplete="off" autocapitalize="sentences" placeholder=" ">
       <button id="ask-send" type="submit" class="primary">
         <svg aria-hidden="true"><use href="/icons/marks.svg#send"/></svg>
       </button>
     </form>
     <p id="ask-error" class="note" role="alert"></p>
-    <div id="limits" hidden></div>
+    <div id="tail">
+      <button id="limits" type="button" hidden></button>
+      <button id="new-chat" type="button" hidden><svg aria-hidden="true"><use href="/icons/marks.svg#plus"/></svg><span></span></button>
+    </div>
   </footer>
 </main>
 
@@ -291,10 +295,16 @@
         <svg aria-hidden="true"><use href="/icons/marks.svg#send"/></svg>
       </button>
     </header>
-    <label class="cell" for="start-kind">
-      <span id="start-kind-label"></span>
-      <select id="start-kind"></select>
-    </label>
+    <div class="cells">
+      <label class="cell" for="start-project">
+        <span id="start-project-label"></span>
+        <select id="start-project"></select>
+      </label>
+      <label class="cell" for="start-kind">
+        <span id="start-kind-label"></span>
+        <select id="start-kind"></select>
+      </label>
+    </div>
     <label for="start-text" id="start-text-label" class="caption"></label>
     <textarea id="start-text" rows="4" enterkeyhint="enter" autocapitalize="sentences" required></textarea>
     <button id="start-task" type="button"></button>

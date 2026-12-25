@@ -29,6 +29,8 @@ document.head.append(imports);
 
 function check(ok, message) { if (!ok) throw Error(message); }
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+let late = 10000;   // the page's clock: cards take no tap for a moment after they moved
+performance.now = () => late += 1000;
 /** Opens a chat as a tap does, and answers its read with the conversation. */
 async function visit(agent) {
   const moved = new Promise(resolve => window.addEventListener('hashchange', resolve, { once: true }));
@@ -74,9 +76,11 @@ async function run() {
   check($('counts').textContent === (ru ? '3 ждут вас1' : '3 need you1'), `Counts: ${$('counts').textContent}`);
   check($('counts').lastChild.getAttribute('aria-label') === (ru ? '1 работает' : '1 working'), 'The ring says its count in words');
 
-  // Two chats of a project asking the same, case and spacing aside: one card, and not their rows.
+  // Every chat that needs you is at the top, and in no project's rows. Two of a project asking the same, case and
+  // spacing aside: one card, and not their rows.
   const card = () => document.querySelector('.same');
   check(card() && !row('s1') && !row('s2') && row('s3'), 'Two chats asking the same share one card; a third question keeps its row');
+  check($('needs').contains(card()) && $('needs').contains(row('s3')) && !$('rows').querySelector('[data-status="waiting"]'), 'What needs you is at the top alone');
   check(card().querySelector('.lead').textContent === (ru ? '2 чата хотят выполнить' : '2 chats ask to run'), 'The card says how many ask, and what to');
   check([...card().querySelectorAll('li a')].map(a => a.getAttribute('href')).join() === '#s1,#s2', 'The card lists its chats');
   // Allow All answers each chat its own question.
@@ -119,10 +123,10 @@ async function run() {
     'The time only while it asks');
   check(row('s1').querySelector('.line').textContent === (ru ? 'Разрешить эту команду?' : 'Allow this command?'),
     `The Mac card's title: ${row('s1').querySelector('.line').textContent}`);
-  // Chats of no project under Chats, after the projects; a project with none is grey and stays to start one in.
+  // Chats of no project under Chats, after the projects; a project with none isn't listed.
   const groups = [...document.querySelectorAll('#rows > .group')];
-  check(groups.map(g => g.querySelector('.label').textContent).join() === (ru ? 'webshop,docs,Чаты' : 'webshop,docs,Chats')
-    && groups.at(-1).contains(row('s5')) && groups[1].classList.contains('idle'), 'Chats come last, under their own head');
+  check(groups.map(g => g.querySelector('.label').textContent).join() === (ru ? 'webshop,Чаты' : 'webshop,Chats')
+    && groups.at(-1).contains(row('s5')), 'Chats come last, under their own head');
 
   // The limits at the foot: each agent's share, in orange from 70% and red from 90%.
   const foot = [...document.querySelectorAll('#limits .limit')];

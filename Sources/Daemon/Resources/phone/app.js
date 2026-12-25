@@ -76,7 +76,6 @@ const EN = {
   closeAsk: (name, working) => `Close “${name}”?${working ? ' It is working: what it does now stops.' : ''}`,
   showTerminal: 'Show Terminal', showTalk: 'Show Conversation', screenFailed: "Couldn't read its terminal.",
   keyNames: { up: 'Up', down: 'Down', enter: 'Return' },
-  emptyProjects: n => `${n} projects with no chats`,
   panels: 'Panels', refresh: 'Refresh', nothingHere: 'Nothing Here', listFailed: "Couldn't Run the List's Command",
   running: "Running the list's command…", firstRows: (n, all) => `The first ${n} of ${all}`,
   doTo: (action, row) => `${action} ${row}?`, runsOnMac: command => `Runs on your Mac: ${command}`,
@@ -107,7 +106,7 @@ const EN = {
   away: time => `While you were away · ${time}`,
   oneByOne: 'One by One', denyAll: 'Deny All', allowAll: 'Allow All',
   planMore: n => `${n} more`,
-  newIn: project => `New agent in ${project}`, agentKind: 'Agent', whatToDo: 'What should it do?', startIt: 'Start',
+  newChat: 'New Chat', project: 'Project', agentKind: 'Agent', whatToDo: 'What should it do?', startIt: 'Start',
   notStarted: "The Mac didn't start it.",
   addTask: 'Add to Tasks', taskAdded: 'Added to the inbox.', openTasks: 'Tasks', runTask: name => `Do with ${name}`,
   taskStates: { working: 'working', waiting: 'asks you', done: 'to review', idle: 'to review', error: 'failed', paused: 'paused' },
@@ -200,7 +199,6 @@ const RU = {
   closeAsk: (name, working) => `Закрыть «${name}»?${working ? ' Агент работает: то, что он делает сейчас, прервётся.' : ''}`,
   showTerminal: 'Показать терминал', showTalk: 'Показать переписку', screenFailed: 'Не удалось прочитать терминал.',
   keyNames: { up: 'Вверх', down: 'Вниз', enter: 'Ввод' },
-  emptyProjects: n => `Проекты без чатов: ${n}`,
   panels: 'Панели', refresh: 'Обновить', nothingHere: 'Здесь пусто', listFailed: 'Не удалось выполнить команду списка',
   running: 'Выполняю команду списка…', firstRows: (n, all) => `Первые ${n} из ${all}`,
   doTo: (action, row) => `${action}: ${row}?`, runsOnMac: command => `Выполнится на вашем Mac: ${command}`,
@@ -229,7 +227,7 @@ const RU = {
   away: time => `Пока вас не было · ${time}`,
   oneByOne: 'По одному', denyAll: 'Запретить все', allowAll: 'Разрешить все',
   planMore: n => `Ещё ${n}`,
-  newIn: project => `Новый агент в ${project}`, agentKind: 'Агент', whatToDo: 'Что ему сделать?', startIt: 'Запустить',
+  newChat: 'Новый чат', project: 'Проект', agentKind: 'Агент', whatToDo: 'Что ему сделать?', startIt: 'Запустить',
   notStarted: 'Mac не запустил агента.',
   addTask: 'В задачи', taskAdded: 'Записано во «Входящие».', openTasks: 'Задачи', runTask: name => `Сделать с ${name}`,
   taskStates: { working: 'работает', waiting: 'спрашивает', done: 'на проверку', idle: 'на проверку', error: 'упал', paused: 'пауза' },
@@ -934,12 +932,13 @@ function row(a) {
   li.sig = sig;
 
   const ink = inkOf(a), asked = permit(a.ask), name = a.title || a.agentName || '';
+  const needs = a.status === 'waiting';
   const link = el('a', 'open',
     logoNode(a.agent, a.agentName, ink, planOf(a)),
     el('span', 'name', name),
     el('span', 'time', time),
-    lineOf(a),
-    a.ask?.kind === 'question' && el('span', 'go', S.answer));
+    needs && a.project && el('span', 'from', a.project),
+    lineOf(a));
   link.href = '#' + encodeURIComponent(a.id);
   link.setAttribute('aria-label', [name, a.limit ? S.limitWord(a.limit.kind) : S.status[a.status], a.project,
     a.unread && S.unread].filter(Boolean).join(', '));
@@ -954,7 +953,15 @@ function row(a) {
         a.ask.session && answerButton(a, 'session', S.session, 'session'), answerButton(a, 'allow', allowWord(asked), 'primary')),
       a.ask.session && el('p', 'hint', S.sessionHint(a.ask.session)),
       note && el('p', 'note', note)));
-  } else if (note) li.append(el('p', 'note', note));
+  } else {
+    if (needs) {
+      const answer = el('button', '', S.answer);
+      answer.type = 'button';
+      answer.onclick = () => link.click();
+      li.append(el('div', 'answer', answer));
+    }
+    if (note) li.append(el('p', 'note', note));
+  }
   return li;
 }
 
@@ -982,8 +989,9 @@ function sameCard(key, its) {
   apartButton.type = 'button';
   apartButton.disabled = off;
   apartButton.onclick = () => { apart.add(key); renderList(); };
-  li.replaceChildren(
+  li.replaceChildren(...[
     el('p', 'lead', S.same(its.length, S.verbs[asked[2]])),
+    its[0].project && el('p', 'from', its[0].project),
     asked[1] && el('code', 'command', asked[1]),
     el('ul', '', ...its.map(a => {
       const link = el('a', '', logoNode(a.agent, a.agentName), el('span', '', a.title || a.agentName || ''));
@@ -991,7 +999,7 @@ function sameCard(key, its) {
       return el('li', '', link);
     })),
     el('div', 'answer', apartButton, all('deny', S.denyAll), all('allow', S.allowAll, 'primary')),
-    ...(note ? [el('p', 'note', note)] : []));
+    note && el('p', 'note', note)].filter(Boolean));
   return li;
 }
 const sameEls = new Map();   // question → its card
@@ -1025,45 +1033,29 @@ function renderList() {
   renderAway(listed);
   renderLimits();
 
-  // Each project with its chats, the one whose chat needs you first; then the projects with none, to start one in;
-  // then the chats of no project.
-  const sorted = listed.sort((a, b) => rank(a) - rank(b) || Date.parse(b.statusAt) - Date.parse(a.statusAt));
   for (const [id, li] of rowEls) if (!agents.has(id)) { li.remove(); rowEls.delete(id); }
-  const known = new Map(projects.map(p => [p.id, p])), busyOnes = new Map();
-  for (const a of sorted) {
-    const key = a.projectId ?? (a.project ? 'named:' + a.project : 'chats');
-    if (!busyOnes.has(key)) busyOnes.set(key, { key, name: a.project ?? '', project: known.get(a.projectId), its: [] });
-    busyOnes.get(key).its.push(a);
+  const needs = listed.filter(a => a.status === 'waiting').sort((a, b) => Date.parse(a.statusAt) - Date.parse(b.statusAt));
+  renderNeeds(needs);
+  // Each project with its other chats, what failed or finished first; then the chats of no project. A project whose
+  // chats all need you stays for its panels.
+  const rest = listed.filter(a => a.status !== 'waiting')
+    .sort((a, b) => rank(a) - rank(b) || Date.parse(b.statusAt) - Date.parse(a.statusAt));
+  const known = new Map(projects.map(p => [p.id, p])), byProject = new Map();
+  for (const a of [...rest, ...needs]) {
+    const key = projectKey(a);
+    if (!byProject.has(key)) byProject.set(key, { key, name: a.project ?? '', project: known.get(a.projectId), its: [] });
+    if (a.status !== 'waiting') byProject.get(key).its.push(a);
   }
-  const chats = busyOnes.get('chats');
-  busyOnes.delete('chats');
-  const empty = projects.filter(p => !busyOnes.has(p.id)).map(p => ({ key: p.id, name: p.name, project: p, its: [] }));
-  // Two empty projects or more fold into one line at the list's end, unless there is nothing else to show.
-  const folds = empty.length > 1 && listed.length > 0;
-  const shown = folds ? [...busyOnes.values(), ...(chats ? [chats] : []), ...(emptyShown ? empty : [])]
-    : [...busyOnes.values(), ...empty, ...(chats ? [chats] : [])];
+  const chats = byProject.get('chats');
+  byProject.delete('chats');
+  const shown = [...byProject.values(), ...(chats ? [chats] : [])].filter(one => one.its.length || (one.project && panels.length));
   for (const [key, group] of groupEls) if (!shown.some(one => one.key === key)) { group.li.remove(); groupEls.delete(key); }
-  const same = (parent, nodes) => nodes.length === parent.children.length && nodes.every((node, i) => node === parent.children[i]);
-  const focused = document.activeElement, list = $('rows'), cards = new Set();
-  const groups = shown.map(one => {
+  place($('rows'), shown.map(one => {
     const group = groupOf(one);
-    // Two chats or more asking the same: their card where the first of them would be, and not their rows.
-    const asking = new Map();
-    for (const a of one.its) {
-      const words = sameWords(a), key = words && one.key + '\n' + words;
-      if (key && !apart.has(key)) asking.set(key, [...(asking.get(key) ?? []), a]);
-    }
-    for (const [key, its] of asking) if (its.length < 2) asking.delete(key);
-    const carded = new Map([...asking].flatMap(([key, its]) => its.map(a => [a.id, key])));
     // The quiet ones (paused, ended, idle, done and seen) fold into one line once there are two of them.
-    const quiet = one.its.filter(a => rank(a) === 4 && a.status !== 'working');
+    const quiet = one.its.filter(a => rank(a) === 4);
     const folded = quiet.length > 1 && !unfolded.has(one.key);
-    const rows = [];
-    for (const a of folded ? one.its.filter(a => !quiet.includes(a)) : one.its) {
-      const key = carded.get(a.id);
-      if (!key) rows.push(row(a));
-      else if (!cards.has(key)) { cards.add(key); rows.push(sameCard(key, asking.get(key))); }
-    }
+    const rows = (folded ? one.its.filter(a => !quiet.includes(a)) : one.its).map(row);
     if (quiet.length > 1) {
       const tally = {};
       for (const a of quiet) tally[S.quiet[a.status] ?? S.quiet.idle] = (tally[S.quiet[a.status] ?? S.quiet.idle] ?? 0) + 1;
@@ -1072,24 +1064,49 @@ function renderList() {
       group.fold.firstChild.setAttribute('aria-expanded', String(!folded));
       rows.push(group.fold);
     }
-    if (one.project && one.its.length) rows.push(...panelLinks(group, one.project));
-    group.li.classList.toggle('idle', !one.its.length);
-    group.add.hidden = !(one.project && kinds.length);
-    group.add.disabled = !online;
-    if (!same(group.ul, rows)) group.ul.replaceChildren(...rows);
+    if (one.project) rows.push(...panelLinks(group, one.project));
+    place(group.ul, rows);
     return group.li;
-  });
-  if (folds) {
-    const button = emptyFold.firstChild;
-    set(button.lastChild, emptyShown ? S.fewer : S.emptyProjects(empty.length));
-    button.setAttribute('aria-expanded', String(emptyShown));
-    groups.push(emptyFold);
+  }));
+  $('new-chat').hidden = !(kinds.length && projects.length);
+  $('new-chat').disabled = !online;
+}
+/** Puts `nodes` in `parent` in place of what it has, unless they are there already; the focus stays where it was. */
+function place(parent, nodes) {
+  if (nodes.length === parent.children.length && nodes.every((node, i) => node === parent.children[i])) return;
+  const focused = document.activeElement;
+  parent.replaceChildren(...nodes);
+  if (parent.contains(focused) && document.activeElement !== focused) focused.focus({ preventScroll: true });
+}
+const projectKey = a => a.projectId ?? (a.project ? 'named:' + a.project : 'chats');
+
+/** The chats that need you, together at the top. Two of a project or more that ask the same share one card, where the
+    first of them would be. */
+function renderNeeds(needs) {
+  const asking = new Map(), cards = new Set(), nodes = [];
+  const keyOf = a => { const words = sameWords(a); return words && projectKey(a) + '\n' + words; };
+  for (const key of apart) if (!needs.some(a => keyOf(a) === key)) apart.delete(key);
+  for (const a of needs) { const key = keyOf(a); if (key && !apart.has(key)) asking.set(key, [...(asking.get(key) ?? []), a]); }
+  for (const a of needs) {
+    const key = keyOf(a), its = asking.get(key) ?? [];
+    if (its.length < 2) nodes.push(row(a));
+    else if (!cards.has(key)) { cards.add(key); nodes.push(sameCard(key, its)); }
   }
   for (const [key, li] of sameEls) if (!cards.has(key)) { li.remove(); sameEls.delete(key); }
-  for (const key of apart) if (![...agents.values()].some(a => key.endsWith('\n' + sameWords(a)))) apart.delete(key);
-  if (!same(list, groups)) list.replaceChildren(...groups);
-  if (list.contains(focused) && document.activeElement !== focused) focused.focus({ preventScroll: true });
+  const box = $('needs');
+  if (!needsWere.every((node, i) => node === nodes[i])) needsMoved = performance.now();
+  needsWere = nodes;
+  place(box, nodes);
+  box.hidden = !nodes.length;
 }
+// A card that is answered goes, and the next one takes its place: the second tap of a double tap, or a tap on its way
+// just then, would answer another chat's question.
+let needsWere = [], needsMoved = -Infinity;
+$('needs').addEventListener('click', e => {
+  if (performance.now() - needsMoved > 600) return;
+  e.preventDefault();
+  e.stopPropagation();
+}, true);
 
 /** The time you were last away for 30 minutes or more: its start, its end and how long, until closed or the next one.
     Limit: a chat's times are the Mac's clock and these the phone's, so clocks apart shift what counts as finished then. */
@@ -1165,45 +1182,44 @@ $('ask').onsubmit = async e => {
   renderAsk(overviewChat());
 };
 
-/** The plans' limits at the foot, as Kelp's sidebar shows them, one line an agent: its logo and name, the window, a
-    thin meter and the share, in the text's shades at 70% and 90%. */
+/** The plans' limits at the foot, each agent's logo, share and meter on one line, in the text's shades at 70% and 90%.
+    A tap opens them as Kelp's sidebar shows them, a line an agent with its name and window. */
+let limitsOpen = false;
+$('limits').onclick = () => { limitsOpen = !limitsOpen; renderLimits(); };
 function renderLimits() {
   const foot = $('limits'), sig = JSON.stringify(limits);
   foot.hidden = !limits.length;
+  $('tail').classList.toggle('spread', limitsOpen);
+  foot.setAttribute('aria-expanded', String(limitsOpen));
   if (foot.sig === sig) return;
   foot.sig = sig;
   foot.replaceChildren(...limits.map(({ agent, name, share, window }) => {
     const meter = el('span');
     meter.style.width = `${Math.max(0, Math.min(100, share))}%`;
-    return el('div', 'limit' + (share >= 90 ? ' full' : share >= 70 ? ' high' : ''),
+    return el('span', 'limit' + (share >= 90 ? ' full' : share >= 70 ? ' high' : ''),
       logoNode(agent, name), el('span', 'named', name), S.windows[window] && el('span', 'window', S.windows[window]),
       el('span', 'meter', meter), el('span', 'share', `${share}%`));
   }));
 }
 
-const groupEls = new Map();   // project → {li, ul, add, fold}
+const groupEls = new Map();   // project → {li, ul, fold}
 const unfolded = new Set();   // projects whose quiet agents are shown
-let emptyShown = false;       // whether the projects with no chats are shown
-/** The line a fold ends in, a tap on which opens and closes it. */
-function foldLine(cls, flip) {
+/** The line a project's quiet chats fold into, a tap on which opens and closes it. */
+function foldLine(flip) {
   const toggle = el('button', 'fold', iconNode('back'), el('span'));
   toggle.type = 'button';
   toggle.onclick = () => { flip(); renderList(); };
-  return el('li', cls, toggle);
+  return el('li', 'more', toggle);
 }
-const emptyFold = foldLine('more end', () => { emptyShown = !emptyShown; });
 function groupOf({ key, name, project }) {
   let group = groupEls.get(key);
   const appearance = JSON.stringify([name, project?.icon, project?.color]);
   if (group?.appearance !== appearance) {
-    const ul = el('ul'), add = el('button', 'icon', iconNode('plus'));
-    add.type = 'button';
-    add.setAttribute('aria-label', S.newIn(name));
-    add.onclick = () => openStart(project);
+    const ul = el('ul');
     const head = key === 'chats'
-      ? el('h2', 'project', iconNode('chats'), el('span', 'label', S.chats), add)
-      : el('h2', 'project', tileNode(name, project), el('span', 'label', name), add);
-    groupEls.set(key, group = { appearance, ul, add, fold: foldLine('more', () => { unfolded.has(key) ? unfolded.delete(key) : unfolded.add(key); }), li: el('li', 'group', head, ul) });
+      ? el('h2', 'project', iconNode('chats'), el('span', 'label', S.chats))
+      : el('h2', 'project', tileNode(name, project), el('span', 'label', name));
+    groupEls.set(key, group = { appearance, ul, fold: foldLine(() => { unfolded.has(key) ? unfolded.delete(key) : unfolded.add(key); }), li: el('li', 'group', head, ul) });
   }
   return group;
 }
@@ -1568,18 +1584,34 @@ $('act-no').onclick = () => $('act').close();
 // ---- starting an agent in a project
 
 let startIn = null;
-function openStart(project) {
-  startIn = project;
-  set($('start-title'), S.newIn(project.name));
+/** The sheet, in the project this phone last started a chat in; another is one more tap. */
+function openStart() {
+  const last = localStorage.getItem('project');
+  startIn = projects.find(project => project.id === last) ?? projects[0];
+  $('start-project').replaceChildren(...projects.map(project => { const option = el('option', '', project.name); option.value = project.id; return option; }));
+  $('start-project').value = startIn.id;
   $('start-kind').replaceChildren(...kinds.map(kind => { const option = el('option', '', kind.name); option.value = kind.id; return option; }));
   // The agent this phone started last, else the one Kelp starts by default (claude, unless the Mac names another).
   const usual = [localStorage.getItem('kind'), kinds.find(kind => kind.default)?.id, 'claude'].find(id => kinds.some(kind => kind.id === id));
   if (usual) $('start-kind').value = usual;
   $('start-error').textContent = '';
   $('start-task').textContent = S.addTask;
-  showTasks(project);
+  showTasks(startIn);
   $('start').showModal();
   $('start-text').focus();
+}
+$('new-chat').onclick = openStart;
+$('start-project').onchange = () => {
+  startIn = projects.find(project => project.id === $('start-project').value) ?? startIn;
+  $('start-error').textContent = '';
+  showTasks(startIn);
+};
+/** Its chat is on its way: the next one starts from the same project and agent. */
+function started(id) {
+  localStorage.setItem('project', startIn.id);
+  localStorage.setItem('kind', $('start-kind').value);
+  $('start').close();
+  location.hash = encodeURIComponent(id);
 }
 
 /** The project's open tasks under the field, each with ▶ to start the chosen agent on it, as in Kelp. */
@@ -1606,9 +1638,7 @@ async function showTasks(project) {
         run.disabled = true;
         try {
           const { id } = await kelp.runTask(project.id, task, $('start-kind').value);
-          localStorage.setItem('kind', $('start-kind').value);
-          $('start').close();
-          location.hash = encodeURIComponent(id);
+          started(id);
         } catch (error) {
           $('start-error').textContent = error.message || S.notStarted;
           run.disabled = false;
@@ -1641,10 +1671,8 @@ $('start-form').onsubmit = async e => {
   $('start-yes').disabled = true;
   try {
     const { id } = await kelp.start(startIn.id, $('start-kind').value, text);
-    localStorage.setItem('kind', $('start-kind').value);
     $('start-text').value = '';
-    $('start').close();
-    location.hash = encodeURIComponent(id);
+    started(id);
   } catch (error) {
     $('start-error').textContent = error.message || S.notStarted;
   }
@@ -2293,7 +2321,7 @@ for (const [id, words] of Object.entries({
   'menu-title': S.thisPhone, 'push-title': S.pushAsks, 'finish-title': S.pushFinishes, 'finish-state': S.finishWhen,
   'chat-rename': S.rename, 'chat-unread': S.markUnread, 'chat-close': S.closeChat, 'rename-title': S.renameChat, 'disconnect': S.disconnect,
   'confirm-no': S.cancel, 'act-no': S.cancel, 'c-title': S.changes, 'c-merge': S.mergeAsk, 'c-retry': S.retry, 'home-hint-text': S.addToHome,
-  'start-kind-label': S.agentKind, 'start-text-label': S.whatToDo,
+  'start-title': S.newChat, 'start-project-label': S.project, 'start-kind-label': S.agentKind, 'start-text-label': S.whatToDo,
   'pair-copy': S.copyLink, 'pair-here': S.here, 'pair-paste': S.paste, 'pair-go': S.connect, 'pick': S.pick,
 })) $(id).textContent = words;
 for (const [id, words] of Object.entries({
@@ -2301,6 +2329,7 @@ for (const [id, words] of Object.entries({
   'a-more': S.menu, 'rename-no': S.cancel, 'rename-yes': S.done, 'start-yes': S.startIt, 'start-no': S.cancel,
 })) $(id).setAttribute('aria-label', words);
 text.placeholder = S.message;
+$('new-chat').lastChild.textContent = S.newChat;
 $('pair-steps').replaceChildren(...S.steps.map(step => el('li', '', step)));
 
 // ---- start

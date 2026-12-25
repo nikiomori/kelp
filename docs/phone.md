@@ -3,10 +3,12 @@
 Settings › Phone puts your agents in a phone's browser: the list, what each said, Allow and Deny, a reply, Stop, and
 a notification when one needs you. It's a web page, not an app from a store, and Kelp serves it itself.
 
-It looks like Kelp's sidebar: each project with its chats, a chat's state in its name (orange while it asks, red when it
-failed, bold when it finished and you haven't looked), its plan's progress, the chats of no project under Chats, and
-the plans' limits at the foot, as the sidebar's foot shows them by its settings. Under a project's chats are the list
-panels of your extensions: a tap runs the panel's command on the Mac and shows its rows.
+The chats that need you are together at the top, the one that has waited longest first, each a card with its question and
+its answers. Under them it looks like Kelp's sidebar: each project with its other chats, a chat's state in its name (red
+when it failed, bold when it finished and you haven't looked), its plan's progress, and the chats of no project under
+Chats. The plans' limits are one line at the foot, those the sidebar's foot shows by its settings; a tap opens their
+names and windows. Under a project's chats are the list panels of your extensions: a tap runs the panel's command on the
+Mac and shows its rows.
 
 A chat reads as the Mac's Chat does: your messages on a block, the agent's words, and a grey line for what it did in
 between. A tap on that line opens its steps: the files it read and edited and the commands it ran, without what they
@@ -79,7 +81,8 @@ Merge… asks first and offers GitHub's three ways; it goes through only while t
 latest, and only for the pull request of that chat's branch. A pull request on GitLab or Bitbucket is shown but merged
 on the Mac or where it is hosted.
 Starting a new agent is off until Settings › Phone turns it on. The phone can then start the agents found on this Mac
-in the projects Kelp lists. Projects with a custom sidebar color use it on the phone in both light and dark mode.
+in the projects Kelp lists: New Chat at the foot of the list asks for the project, the one this phone started in last to
+begin with, the agent and what to do. Projects with a custom sidebar color use it on the phone in both light and dark mode.
 
 It can open an extension's list panels and run the actions of their rows that are a command (`run`). It asks each time
 and shows the command first, also where the Mac doesn't ask; the Mac runs it only if the panel still makes that command
@@ -149,8 +152,8 @@ tailnet can open it. The Mac has to be awake.
   with a sample chat, and `Tests/Phone/list.html` for This Session, Allow All, plans, Chats and the limits.
   `Tests/Phone/overview.html` checks the line to Agents Overview, its conversation and what finished while
   you were away. `Tests/Phone/sending.html` checks a dialog of several questions and the replies that wait for the turn's
-  end. `Tests/Phone/menu.html` checks a chat's menu, its terminal and keys, the projects with no
-  chats, and what the phone is told of. `Tests/Phone/shared.html` checks the page of a shared chat,
+  end. `Tests/Phone/menu.html` checks a chat's menu, its terminal and keys, and what the phone is told of.
+  `Tests/Phone/needs.html` checks the chats that need you, New Chat and the limits' line. `Tests/Phone/shared.html` checks the page of a shared chat,
   `Tests/Phone/panel.html` an extension's panels, `Tests/Phone/chat.html` a run's steps, the plan's line and Stop.
 - `swift test --filter 'aPhone|aSubscription|thePhones|aBusyPhonePort|phoneStateChanges|onlyKelps|boxesNodeSealedOpen|aPushIs|noNumberCountsTwice|aSharedLink'`: boxes sealed by
   another implementation opened here, the replay rules, RFC 8291's Appendix A as the push vector, a phone pairing and

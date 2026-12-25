@@ -29,8 +29,6 @@
   --red-text: #cc0014;
   --green: #34c759;
   --code: #0b5cad;
-  --ring: rgb(255 149 0 / 0.8);
-  --glow: rgb(255 149 0 / 0.18);
   --scrim: rgb(0 0 0 / 0.25);
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
   --tap: 2.75rem;              /* 44 pt */
@@ -65,8 +63,6 @@
     --red-text: #ff6961;
     --green: #30d158;
     --code: #6cb6ff;
-    --ring: rgb(255 159 10 / 0.85);
-    --glow: rgb(255 159 10 / 0.22);
     --scrim: rgb(0 0 0 / 0.45);
   }
 }
@@ -234,20 +230,17 @@ button.icon:active:not(:disabled) { background-color: var(--fill); }
 #list > .strip { margin-top: 0.5rem; }
 
 #scroll { padding: 0.25rem 0 1.5rem; transition: opacity var(--base); }
-.stale :is(#scroll, #away) { opacity: 0.45; }
+.stale :is(#needs, #scroll, #away) { opacity: 0.45; }
 #rows { list-style: none; }
 #rows:empty { display: none; }
 #rows ul { list-style: none; }
 #empty { padding: 3rem 2rem; text-align: center; }
 .group + .group { margin-top: 0.5rem; }
 
-/* A project: its tile, its name, + to start a chat. Grey while it has none. */
-.project { display: flex; align-items: center; gap: 0.5rem; min-height: var(--tap); padding: 0 0.25rem 0 1rem; font-size: 0.875rem; font-weight: 400; }
+/* A project: its tile and its name. */
+.project { display: flex; align-items: center; gap: 0.5rem; min-height: var(--tap); padding: 0 1rem; font-size: 0.875rem; font-weight: 400; }
 .project .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project > svg { width: 1.0625rem; height: 1.0625rem; color: var(--sec); stroke-width: 1.4; }
-.project button.icon svg { width: 1rem; height: 1rem; }
-.idle .project .label { color: var(--sec); }
-.idle .project .tile { opacity: 0.5; }
 /* The sidebar's tile: initials in the project's colour on a pale tint of it. */
 .tile {
   --tint: var(--project-light, hsl(var(--hue, 210) 60% 45%));
@@ -265,7 +258,7 @@ button.icon:active:not(:disabled) { background-color: var(--fill); }
 .tile img { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
 
 /* A chat, as the sidebar's row: its logo, its name, the time while it waits or failed; a second line only where the
-   sidebar has one, then an answer where it asks. */
+   sidebar has one. */
 .row { transition: background-color var(--fast); }
 .open {
   display: grid; grid-template-columns: 1rem minmax(0, 1fr) auto; column-gap: 0.5rem; row-gap: 0.125rem; align-items: center;
@@ -280,30 +273,36 @@ button.icon:active:not(:disabled) { background-color: var(--fill); }
   color: var(--line); font-size: 0.765rem; line-height: 1.125rem;
 }
 .line > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* A question: its words whole, then where to answer it. */
+/* A question: its words whole. */
 .line.question > .says { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
-.go { grid-column: 2 / -1; color: var(--accent); font-size: 0.765rem; font-weight: 600; }
-.go::after { content: " ›"; }
-/* A permission, answered in place: what it would run, Deny · This Session · Allow at the right, and what This Session
-   allows. */
-.inline { display: grid; gap: 0.5rem; padding: 0 1rem 0.75rem 3.3rem; }
-.command {
-  padding: 0.5rem 0.625rem; border-radius: 0.5rem; background: var(--fill); color: var(--label);
-  font: 0.765rem/1.125rem var(--mono); letter-spacing: 0; white-space: pre-wrap;
-}
-/* Answers stand at the right, the Mac's push buttons; each still takes a 44 pt tap. */
+.row > .note { padding: 0 1rem 0.75rem 3.3rem; }
+.hint { color: var(--sec); font-size: 0.8125rem; line-height: 1.125rem; }
+/* A sheet's answers stand at the right, the Mac's push buttons; each still takes a 44 pt tap. */
 .answer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }
 .answer button { position: relative; flex: none; min-height: 2.125rem; padding: 0 0.875rem; }
 .answer button::before { content: ""; position: absolute; inset: -0.3125rem 0; }
-.hint { color: var(--sec); font-size: 0.765rem; line-height: 1.0625rem; }
-.inline .note, .row > .note { padding: 0 1rem 0.75rem 3.3rem; }
-.inline .note { padding: 0; }
+/* A chat's go across its card or its field's box, of one width, in one row where their words fit. */
+:is(#a-ask-buttons, #needs .answer) button { flex: 1 1 28%; min-width: max-content; min-height: var(--tap); padding: 0 0.625rem; border-radius: 1.125rem; box-shadow: none; font-size: 0.9375rem; white-space: nowrap; }
+:is(#a-ask-buttons, #needs .answer, #a-sheet .answer) button:not(.primary) { background: var(--press); }
+
+/* The chats that need you, a card each: its name, its project, what it asks, the command, the answers. */
+#needs { --sec: var(--line); list-style: none; display: grid; gap: 0.5rem; margin: 0.25rem 0.75rem 0.75rem; transition: opacity var(--base); }
+#needs > li { min-width: 0; padding: 0.375rem; border-radius: 1.5rem; background: var(--fill); }
+#needs .corner .cut { fill: color-mix(in srgb, var(--label) 6%, var(--ground)); }
+#needs .open { column-gap: 0.625rem; min-height: 0; padding: 0.5rem 0.75rem; border-radius: 1.125rem; }
+#needs .open .name { font-size: 1rem; font-weight: 500; }
+.from { grid-column: 2 / -1; overflow: hidden; color: var(--sec); font-size: 0.8125rem; line-height: 1.125rem; text-overflow: ellipsis; white-space: nowrap; }
+#needs .line { margin-top: 0.375rem; color: var(--label); font-size: 0.9375rem; line-height: 1.3125rem; }
+.command { display: block; max-height: 9rem; overflow-y: auto; font: 0.875rem/1.25rem var(--mono); letter-spacing: 0; white-space: pre-wrap; }
+.inline .command { margin: -0.25rem 0.75rem 0 2.375rem; }
+#needs :is(.hint, .note) { padding: 0.5rem 0.75rem 0.25rem; }
+#needs .answer { margin-top: 0.5rem; }
+
 /* The quiet chats of a project, folded into one line. */
 .more button {
   display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: var(--tap); padding: 0 1rem 0 1.8rem;
   border-radius: 0; background: none; box-shadow: none; color: var(--sec); font-size: 0.875rem; font-weight: 400; text-align: left;
 }
-.more.end button { padding-left: 1rem; }
 .more svg { width: 1rem; height: 0.875rem; transform: rotate(-90deg); transition: transform var(--base); }
 .more [aria-expanded="true"] svg { transform: rotate(90deg); }
 
@@ -315,14 +314,11 @@ button.icon:active:not(:disabled) { background-color: var(--fill); }
 .to-panel svg { width: 0.875rem; height: 0.875rem; color: var(--other); transform: scaleX(-1); }
 
 /* Two or more chats asking the same: one card for all of them. */
-.same {
-  display: grid; gap: 0.625rem; margin: 0.25rem 1rem 0.375rem 1.8rem; padding: 0.75rem; border-radius: 0.75rem;
-  background: var(--raised); box-shadow: inset 0 0 0 1px var(--ring), 0 0 0.875rem var(--glow);
-}
-.same .lead { color: var(--orange-text); font-size: 0.875rem; font-weight: 600; }
-.same ul { display: grid; gap: 0.375rem; }
-.same li a { display: flex; align-items: center; gap: 0.5rem; color: inherit; font-size: 0.875rem; text-decoration: none; }
-.same li .logo { width: 0.9375rem; height: 0.9375rem; }
+.same > :not(.answer, .note) { margin: 0.5rem 0.75rem; }
+.same > .lead { margin-bottom: 0; color: var(--orange-text); font-weight: 500; }
+.same > .from { margin-top: 0; }
+.same ul { list-style: none; }
+.same li a { display: flex; align-items: center; gap: 0.5rem; min-height: 2.25rem; color: inherit; font-size: 0.9375rem; text-decoration: none; }
 .same li span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* What finished while you were away: each chat's name, bold while unread, and its recap. */
@@ -340,34 +336,51 @@ button.icon:active:not(:disabled) { background-color: var(--fill); }
 }
 #away-more { padding: 0.25rem 1rem 0.25rem 2.6875rem; color: var(--sec); font-size: 0.8125rem; }
 
-/* The list's foot stays in sight: the line to Agents Overview, then the limits. */
+/* The list's foot stays in sight: the line to Agents Overview, in the chat field's box, then the limits and New Chat. */
 #foot { position: sticky; z-index: 2; bottom: 0; margin-top: auto; background: var(--ground); }
-#foot:has(> :is(#ask, #limits):not([hidden])) { padding-bottom: max(env(safe-area-inset-bottom), 0.75rem); }
-#ask { display: flex; align-items: center; gap: 0.625rem; min-height: var(--tap); margin: 0 0.75rem; padding: 0 0.25rem; border-top: 1px solid var(--sep); }
-#ask-text {
-  flex: 1; min-width: 0; min-height: var(--tap); padding: 0; border: 0; outline: 0; border-radius: 0; background: none; color: inherit;
-  font: max(1rem, 16px)/1.375rem var(--mono);   /* under 16 px iOS zooms on focus */
+#foot:has(> #ask:not([hidden]), #tail > :not([hidden])) { padding-bottom: max(env(safe-area-inset-bottom), 0.5rem); border-top: 1px solid var(--sep); }
+#ask {
+  --sec: var(--line);
+  display: flex; align-items: center; gap: 0.25rem; margin: 0.5rem 0.75rem 0; padding: 0.375rem 0.375rem 0.375rem 0.875rem;
+  border-radius: 1.5rem; background: var(--fill); box-shadow: inset 0 0 0 0.5px var(--sep);
 }
-#ask-text::placeholder { color: var(--sec); font-size: 0.9375rem; }
-#ask-send { display: grid; place-items: center; width: 1.75rem; min-width: 1.75rem; min-height: 1.75rem; padding: 0; border-radius: 50%; box-shadow: none; position: relative; }
-#ask-send::before { content: ""; position: absolute; inset: -0.5rem; }   /* a 44 pt tap */
+#ask-text {
+  flex: 1; min-width: 0; min-height: 2.25rem; padding: 0; border: 0; outline: 0; border-radius: 0; background: none; color: inherit;
+  font: max(1rem, 16px)/1.375rem system-ui, sans-serif;   /* under 16 px iOS zooms on focus */
+}
+#ask-text::placeholder { color: var(--sec); }
+#ask-send { display: grid; place-items: center; width: 2.25rem; min-width: 2.25rem; min-height: 2.25rem; padding: 0; border-radius: 50%; box-shadow: none; position: relative; }
+#ask-send::before { content: ""; position: absolute; inset: -0.25rem; }   /* a 44 pt tap */
 #ask-send svg { width: 0.875rem; height: 0.875rem; stroke-width: 1.7; }
 #ask:has(#ask-text:placeholder-shown) #ask-send { background: var(--fill); color: var(--sec); }
 /* It asks you something: the line says so, and a tap goes there. */
-#ask.asks .prompt, #ask.asks #ask-text::placeholder { color: var(--orange-text); }
-#ask-error { padding: 0 1rem 0.5rem; }
-#ask-error:empty { display: none; }
+#ask.asks #ask-text::placeholder { color: var(--orange-text); }
+#ask-error { padding: 0.375rem 1rem 0; }
 
-/* The plans' limits at the list's foot, as Kelp's sidebar shows them: one line an agent, its window, a thin meter and
-   its share. */
-#limits { display: grid; gap: 0.125rem; padding: 0.5rem 1rem 0; border-top: 1px solid var(--sep); font-size: 0.8235rem; }
-.limit { display: flex; align-items: center; gap: 0.5rem; min-height: 1.75rem; }
+#tail { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.25rem 0.75rem; padding: 0 0.75rem 0 1rem; }
+#tail:has(> :not([hidden])) { padding-top: 0.5rem; }
+#new-chat { display: flex; align-items: center; gap: 0.375rem; padding: 0 1rem 0 0.75rem; border-radius: 1.375rem; background: var(--fill); box-shadow: none; font-size: 0.9375rem; }
+#new-chat svg { width: 0.9375rem; height: 0.9375rem; stroke-width: 1.7; }
+/* The limits on one line: logo, share, meter; the names and windows are for VoiceOver. From three agents the meters go. */
+#limits {
+  flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; min-width: 0; padding: 0; border-radius: 0.5rem;
+  background: none; box-shadow: none; font-size: 0.8235rem; font-weight: 400; text-align: left;
+}
+.limit { position: relative; display: flex; align-items: center; gap: 0.375rem; font-variant-numeric: tabular-nums; }
 .limit .logo { width: 0.9375rem; height: 0.9375rem; }
-.limit .named { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.limit .window { color: var(--sec); font-size: 0.7rem; }
-.limit .share { width: 2.5rem; text-align: right; font-variant-numeric: tabular-nums; }
-.meter { flex: none; width: 3.5rem; height: 3px; border-radius: 2px; background: var(--track); overflow: hidden; }
+.limit .share { order: 1; }
+.meter { flex: none; order: 2; width: 2rem; height: 3px; border-radius: 2px; background: var(--track); overflow: hidden; }
 .meter > span { display: block; height: 100%; border-radius: inherit; background: var(--sec); }
+#tail:not(.spread) .limit :is(.named, .window) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#tail:not(.spread) #limits:has(.limit:nth-child(3)) .meter { display: none; }
+@media (max-width: 374px), (min-width: 768px) { #tail:not(.spread) .meter { display: none; } }
+/* Opened: a line an agent, its name, its window, the meter, the share. */
+.spread #limits { flex-basis: 100%; display: grid; gap: 0.125rem; }
+.spread .limit { gap: 0.5rem; min-height: 1.75rem; }
+.spread .limit .named { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spread .limit .window { color: var(--sec); font-size: 0.7rem; }
+.spread .limit .share { order: 3; width: 2.5rem; text-align: right; }
+.spread .meter { width: 3.5rem; }
 .limit.high .share { color: var(--orange-text); }
 .limit.high .meter > span { background: var(--orange); }
 .limit.full .share { color: var(--red-text); }
@@ -561,11 +574,7 @@ button.copy { min-height: 1.75rem; min-width: 0; padding: 0 0.625rem; border-rad
 #a-ask .hint { padding: 0 0.75rem; font-size: 0.8125rem; line-height: 1.125rem; }
 #a-ask .note { padding: 0 0.75rem; }
 #a-ask .note:empty { display: none; }
-/* Of one width, in one row where their words fit. */
 #a-ask-buttons { margin-top: 0.375rem; }
-#a-ask-buttons button { flex: 1 1 28%; min-width: max-content; min-height: var(--tap); padding: 0 0.625rem; border-radius: 1.125rem; box-shadow: none; font-size: 0.9375rem; white-space: nowrap; }
-#a-ask-buttons button:not(.primary) { background: var(--press); }
-#a-ask-buttons button::before { content: none; }
 /* Several questions, one at a time: each option with what it means, then Back and Next. */
 #a-sheet { display: grid; gap: 0.5rem; padding: 0.625rem 0.375rem 0.5rem; }
 #a-sheet fieldset { min-width: 0; max-height: calc(var(--seen) * 0.45); margin: 0; padding: 0; border: 0; overflow-y: auto; }
@@ -576,9 +585,8 @@ button.copy { min-height: 1.75rem; min-width: 0; padding: 0 0.625rem; border-rad
 #a-sheet input { flex: none; width: 1.125rem; height: 1.125rem; margin: 0; accent-color: var(--accent); }
 #a-sheet label > span { min-width: 0; }
 #a-sheet small { display: block; color: var(--sec); font-size: 0.875rem; line-height: 1.25rem; }
-#a-sheet .own { padding: 0.5rem 0.625rem; border-radius: 0.75rem; background: var(--fill); font-size: 0.9375rem; }
 #a-sheet .answer button { box-shadow: none; }
-#a-sheet .answer button:not(.primary) { background: var(--press); }
+#a-sheet .own { padding: 0.5rem 0.625rem; border-radius: 0.75rem; background: var(--fill); font-size: 0.9375rem; }
 
 /* Its terminal, and the keys for it. */
 #a-screen { margin: 0 1rem; font: 0.68rem/1.05rem var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -675,7 +683,7 @@ button.cell { width: 100%; justify-content: flex-start; font-size: 1.0625rem; fo
 /* Start a chat: the agent as a row with the system's menu, the task in its own plate. */
 #start-form { display: grid; }
 #start-form .cell { justify-content: space-between; }
-#start-kind {
+:is(#start-project, #start-kind) {
   min-width: 0; max-width: 60%; min-height: var(--tap); padding: 0 1.25rem 0 0.5rem; border: 0;
   background: none; color: var(--sec); font: inherit; text-align: right; -webkit-appearance: none; appearance: none;
   background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
