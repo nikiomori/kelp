@@ -56,7 +56,7 @@ import WebKit
                 document.elementFromPoint(at.clientX, at.clientY).dispatchEvent(new MouseEvent(type, at));
             """, arguments: ["id": id], contentWorld: BrowserTab.world)
     }
-    /// How light the page is drawn at a point, 0…1.
+    /// How light the page is drawn at a point, 0…1. After other tests the browser's list may take 410 points of it.
     func light(_ x: CGFloat, _ y: CGFloat) async throws -> CGFloat {
         let image = try await rig.tab.web.takeSnapshot(configuration: nil)
         let bitmap = try #require(image.tiffRepresentation.flatMap(NSBitmapImageRep.init))
@@ -124,7 +124,7 @@ extension OneAtATime {
     @Test(.timeLimit(minutes: 2)) func aLightSiteIsTurnedOver() async throws {
         let look = try await LookRig(
             """
-            <canvas id="c" width="200" height="200" style="position:absolute;left:500px;top:0"></canvas>
+            <canvas id="c" width="200" height="200" style="position:absolute;left:300px;top:0"></canvas>
             <div style="height:3000px">Words</div>
             <div style="position:fixed;left:0;top:0;width:100px;height:100px;background:#000"></div>
             <script>const c = document.getElementById('c').getContext('2d');
@@ -136,11 +136,11 @@ extension OneAtATime {
         await look.tab.toggleDark(site)
         #expect(look.looks.kept[site]?.dark == .turned)
         #expect(try await waitFor { try await look.light(300, 300) < 0.2 })
-        #expect(try await look.light(600, 100) > 0.8)
+        #expect(try await look.light(400, 100) > 0.8)
         try await look.open("/next")
         #expect(try await look.light(300, 300) < 0.2)
         _ = try await look.tab.web.evaluateJavaScript("scrollTo(0, 1500)")
-        #expect(try await waitFor { try await look.light(600, 100) < 0.2 })   // the picture is scrolled away
+        #expect(try await waitFor { try await look.light(400, 100) < 0.2 })   // the picture is scrolled away
         #expect(try await look.light(50, 50) > 0.8)   // and what stays in place did
         await look.tab.toggleDark(site)
         #expect(try await waitFor { try await look.light(300, 300) > 0.95 })

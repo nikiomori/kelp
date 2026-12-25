@@ -98,29 +98,37 @@ extension BrowserTab {
         showError(error)
     }
     /// Reloads the page when WebKit's page process quits (a crash, memory pressure), because the pane stays white until
-    /// something loads again.
+    /// something loads again. Not before WebKit is done here: it also says so in the middle of a load whose process
+    /// macOS wouldn't start, and a load begun there failed inside the one before, and so on, until the app went down.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         guard signInCover == nil else { return }   // Kelp ended it
+        if asked.saysError {   // not even Kelp's own page gets a process: Reload tries again
+            asked.saysError = false
+            return
+        }
         let now = Date()
         asked.crashes = asked.crashes.filter { now.timeIntervalSince($0) < 60 } + [now]
         guard asked.crashes.count < 3 else { return stopCrashing() }
         if drive != nil { noteLog("[page] the page’s process ended; loaded again") }
         hideUndrawn()
-        if let reopening {
-            web.interactionState = reopening
-            self.reopening = nil
-        } else {
-            reloadPage()
+        Task { [weak self] in
+            guard let self, asked.crashes.last == now else { return }   // it quit again meanwhile
+            if let reopening {
+                web.interactionState = reopening
+                self.reopening = nil
+            } else {
+                reloadPage()
+            }
         }
     }
     /// Loading it once more would go on so for as long as the tab is open, at the Mac's cost.
     private func stopCrashing() {
         failed = web.url ?? URL(string: uri)
         loadError = String(localized: "This Page Keeps Crashing")
-        say(
-            EmptyStateView.html(
-                String(localized: "This Page Keeps Crashing"),
-                text: String(localized: "It quit three times within a minute. Reload (⌘R) tries again.")))
+        asked.unsaid = EmptyStateView.html(
+            String(localized: "This Page Keeps Crashing"),
+            text: String(localized: "It quit three times within a minute. Reload (⌘R) tries again."))
+        sayAgain()
     }
     func showError(_ error: Error) {
         let ns = error as NSError
@@ -160,7 +168,7 @@ extension BrowserTab {
     /// A load that was refused also ends the one under way: another site's click into this window would leave it empty.
     func sayAgain() {
         guard let html = asked.unsaid else { return }
-        Task { [weak self] in self?.say(html) }   // after WebKit has heard the refusal
+        Task { [weak self] in self?.say(html) }   // after WebKit is done with what brought it here
     }
     private func say(_ html: String) {
         asked.saysError = true

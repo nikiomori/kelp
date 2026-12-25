@@ -176,3 +176,38 @@ extension OneAtATime {
     #expect(tab.failed?.host == "tide.example")
     #expect(try await waitFor(40) { tab.web.url?.absoluteString == BrowserTab.errorAddress })
 }
+
+/// macOS may not start a process for a page. WebKit says that one quit while the load is still being begun: a load
+/// begun there failed inside it, and so on, until WebKit ended the app.
+@MainActor @Test(.timeLimit(minutes: 1)) func aPageThatGetsNoProcessDoesntTakeTheAppDown() async throws {
+    _ = testHome
+    let app = AppModel(), web = WebWithoutProcess(frame: .zero, configuration: WKWebViewConfiguration())
+    BrowserTab.opened["about:blank#none"] = (web, PageConditions())
+    let tab = BrowserTab(uri: "about:blank#none", app: app)
+    #expect(tab.web === web)
+    _ = web.reload()
+    #expect(try await waitFor { tab.failed != nil && web.begun.last == "message" })
+    await mainActorTurns()
+    #expect(web.begun == ["reload", "reload", "reload", "message"] && web.deepest == 1)
+    tab.reloadPage()   // the user tries again: told once more, and that's all
+    #expect(try await waitFor { web.begun.count > 4 })
+    await mainActorTurns()
+    #expect(web.begun.suffix(2) == ["load", "message"] && web.begun.count == 6 && web.deepest == 1)
+}
+@MainActor private final class WebWithoutProcess: WKWebView {
+    var begun: [String] = [], deepest = 0
+    private var depth = 0
+    private func begin(_ what: String) -> WKNavigation? {
+        guard depth < 9 else { return nil }   // WebKit itself ends the app
+        begun.append(what)
+        depth += 1
+        deepest = max(deepest, depth)
+        navigationDelegate?.webViewWebContentProcessDidTerminate?(self)
+        depth -= 1
+        return nil
+    }
+    override var url: URL? { URL(string: "https://tide.example/") }
+    override func reload() -> WKNavigation? { begin("reload") }
+    override func load(_ request: URLRequest) -> WKNavigation? { begin("load") }
+    override func loadHTMLString(_ string: String, baseURL: URL?) -> WKNavigation? { begin("message") }
+}

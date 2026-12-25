@@ -116,7 +116,9 @@ extension StripPlaceTests {
         let app = AppModel(builtins: Builtins.all), main = MainWindowController(app: app)
         try await settled(main)
         let window = try #require(main.window)
-        window.setFrame(NSRect(x: 0, y: 0, width: 1200, height: 800), display: false)   // room for both panels
+        // Room for both panels, however wide other tests left them: without it the inspector steps aside.
+        window.setFrame(NSRect(x: 0, y: 0, width: 1800, height: 800), display: false)
+        window.contentView?.layoutSubtreeIfNeeded()
         let split = try #require(window.contentView?.subviews.first { !($0 is Backdrop) })
         let was = app.settings[SettingKeys.inspectorAutoHide]
         defer { app.settings.set(SettingKeys.inspectorAutoHide, was) }
