@@ -163,3 +163,28 @@ func theNewestChatOfItsFolderIsFound(agent: String, inside: String) throws {
     #expect(
         Conversations.newestChat(of: session, root: root)?.lastPathComponent == (agent == "qwen" ? "old.jsonl" : nil))
 }
+
+/// Cursor's own chat among those it holds open, and once it ended the one it was opened again in, or else the newest of
+/// its folder. A helper's has nothing beside it that says whose it is.
+@Test func aCursorReadsTheChatItHasOpen() throws {
+    let root = tmp()
+    func chat(_ id: String) -> URL { root.appendingPathComponent("h/\(id)/store.db") }
+    for (id, cwd, age) in [
+        ("mine", "/no such/p", 20.0), ("old", "/no such/p", 900), ("other", "/no such/q", 1), ("helper", nil, 5)
+    ] {
+        try Paths.ensure(chat(id).deletingLastPathComponent())
+        try Data().write(to: chat(id))
+        try FileManager.default.setAttributes([.modificationDate: Date() - age], ofItemAtPath: chat(id).path)
+        let about = chat(id).deletingLastPathComponent().appendingPathComponent("meta.json")
+        if let cwd { try Data(#"{"cwd":"\#(cwd)"}"#.utf8).write(to: about) }
+    }
+    func read(_ argv: [String] = [], open: [String]? = nil) -> String? {
+        var session = Session(
+            cwd: "/no such/p", command: "cursor-agent", agent: "cursor", argv: ["cursor-agent"] + argv)
+        session.createdAt = Date() - 60
+        return Conversations.cursorFile(of: session, open: open?.map(chat), root: root)?.deletingLastPathComponent()
+            .lastPathComponent
+    }
+    #expect(read(open: ["helper", "old"]) == "old" && read(open: []) == nil)   // nothing asked yet
+    #expect(read() == "mine" && read(["--resume", "old"]) == "old")
+}

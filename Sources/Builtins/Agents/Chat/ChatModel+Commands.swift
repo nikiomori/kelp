@@ -103,6 +103,7 @@ extension ChatModel {
             "copilot": (
                 "/", [("compact", compact), ("init", String(localized: "Write instructions for this project"))]
             ),
+            "cursor": ("/", [("summarize", compact)]),
             "droid": (nil, [("compact", compact)]),
             "grok": ("/", [("compact", compact)]),
             "kilo": (nil, [("compact", compact)]),

@@ -264,7 +264,7 @@ extension OneAtATime {
     /// An agent whose conversations Kelp doesn't draw has its terminal alone, and no switch.
     @Test func overviewsPaneHasNoSwitchWithoutAChatView() async throws {
         let t = Talk()
-        t.chat(.waiting, agent: "cursor")
+        t.chat(.waiting, agent: "amp")
         t.wb.focus(session: "ov")
         #expect(try await waitFor(3) { t.tab?.pane != nil })
         #expect(t.tab?.pane?.session.control == nil)

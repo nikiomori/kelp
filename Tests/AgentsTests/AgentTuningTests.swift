@@ -32,7 +32,8 @@ private typealias Change = AgentTuning.Change
     ("copilot", "copilot --plan --continue", Change(mode: .auto), "copilot --mode autopilot --resume ID"),
     ("pi", "pi --skill /k --session-id OLD", Change(effort: "off"), "pi --skill /k --thinking off --session ID"),
     ("omp", "omp --model=a -c", Change(model: "b/c"), "omp --model b/c --resume ID"),
-    ("qwen", "qwen --resume OLD -m a -- fix it", Change(model: "b"), "qwen --model b --resume ID")
+    ("qwen", "qwen --resume OLD -m a -- fix it", Change(model: "b"), "qwen --model b --resume ID"),
+    ("cursor", "cursor-agent resume --model a", Change(model: "b"), "cursor-agent --model b --resume ID")
 ])
 func aChatIsOpenedAgainWithTheChange(
     agent: String, argv: String, change: AgentTuning.Change, becomes: String

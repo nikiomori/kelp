@@ -38,6 +38,7 @@ private func laidOut(_ markdown: String) -> [String] {
     ("- a\n- b\n  1. c\n  2. d", ["1 • a", "1 • b", "2 1. c", "2 2. d"]),
     ("1. a\n\n   more\n2. b", ["1 1. a", "1 - more", "1 2. b"]),
     ("```swift\nlet a = 1\n\nlet b = 2\n```", ["```swift let a = 1\n\nlet b = 2"]),
+    ("```4:5:Sources/my cart.py\na\n```", ["```py a"]),   // lines of a file, as Cursor shows them
     ("> said\n\n---\n\nafter", ["> p said", "---", "p after"]),
     ("- [x] `a` b\n- [X] c\n- [ ] d\n- [x](https://e.f)", ["1 [x] a b", "1 [x] c", "1 [ ] d", "1 • x"]),
     ("[x] a\n\n1. [ ] b", ["p [x] a", "1 1. [ ] b"]),   // no task of a list, and one of a numbered list
@@ -84,11 +85,13 @@ extension OneAtATime {
     /// conversations Kelp reads have one.
     @Test func aChatOpensInTheViewItWasLeftIn() {
         let app = BareApp().app, views = ChatViews(app: app)
-        app.sessions = [chat("a"), chat("b", agent: "codex"), chat("c", agent: "cursor")]
+        app.sessions = [chat("a"), chat("b", agent: "codex"), chat("c", agent: "amp")]
         #expect(!views.isChat(app.sessions[0]))   // a terminal until the user chooses
         views.keep("a", chat: false)
         #expect(
-            ["claude", "codex", "pi", "omp", "grok", "antigravity"].allSatisfy { ChatViews.draws(chat("e", agent: $0)) }
+            ["claude", "codex", "pi", "omp", "grok", "antigravity", "cursor"].allSatisfy {
+                ChatViews.draws(chat("e", agent: $0))
+            }
         )
         views.choose("b", chat: true)
         #expect(app.sessions.map(views.isChat) == [false, true, false])

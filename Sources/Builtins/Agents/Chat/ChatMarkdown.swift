@@ -128,7 +128,7 @@ enum ChatMarkdown {
             for part in parts {   // from the text outwards
                 switch part.kind {
                 case .codeBlock(let hint):
-                    return .code(Self.plain(piece), language: hint?.split(separator: " ").first.map(String.init))
+                    return .code(Self.plain(piece), language: hint.flatMap(Self.language))
                 case .thematicBreak: return .rule
                 case .header(let level): heading = level
                 case .listItem(let ordinal) where place == nil:
@@ -187,6 +187,12 @@ enum ChatMarkdown {
 
         private static func plain(_ piece: AttributedString) -> String {
             String(piece.characters).trimmingCharacters(in: .newlines)
+        }
+
+        /// The language of a block that starts with `hint`. Cursor shows a file's lines under "4:12:Sources/a.swift".
+        private static func language(_ hint: String) -> String? {
+            let lines = hint.wholeMatch(of: /\d+:\d+:.*\.(\w+)/)
+            return lines.map { String($0.1) } ?? hint.split(separator: " ").first.map(String.init)
         }
     }
 }
