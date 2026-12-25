@@ -209,6 +209,24 @@ extension OneAtATime {
             #expect(try await waitFor { tab.web.configuration.preferences.inactiveSchedulingPolicy == .suspend })
         }
 
+        /// A site that may notify does so from a tab that was out of sight for longer than WebKit lets a page go on.
+        @Test(.timeLimit(minutes: 1)) func aSiteTellsTheUserFromATabHiddenForLong() async throws {
+            let rig = try AskRig(), tab = rig.tab, notifier = Notifier(app: rig.app)
+            defer { rig.window.orderOut(nil) }
+            rig.app.notifier = notifier
+            tab.agentDone()   // the rig holds its page awake, as an agent at work does: here it is to rest
+            tab.rest()
+            SiteList.news.set("mail.example", true, rig.app)
+            tab.web.loadHTMLString(
+                "<title>mail</title><script>setTimeout(() => new Notification('Ada', { tag: 'm1' }), 8000)</script>",
+                baseURL: URL(string: "https://mail.example"))
+            #expect(try await waitFor { tab.page.title == "mail" && !tab.web.isLoading })
+            rig.place.tabs.front = rig.place.tabs.open("about:blank")
+            #expect(try await waitFor { !tab.onScreen })
+            #expect(notifier.opens.isEmpty)
+            #expect(try await waitFor(20) { notifier.opens.count == 1 })
+        }
+
         /// What a site may do is its own: not another port's on this Mac, nor the same name's without https.
         @Test(arguments: [
             ("https", "mail.example", 0, "mail.example"), ("https", "mail.example", 443, "mail.example"),
