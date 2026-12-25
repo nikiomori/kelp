@@ -77,7 +77,7 @@ extension BrowserTab {
         showPage()
         logins.arrived()
         key.read()
-        if !agent, !isPrivate, home?.remembers(self) != false, let url = webView.url {
+        if !agent, !isPrivate, home?.remembers(self) != false, let url = webView.url?.withoutWords {
             BrowserHistory.visited(url, title: webView.title)
             SiteIcons.of(app).learn(from: self)
         }
@@ -225,7 +225,8 @@ extension BrowserTab {
     /// Shows the page's address and title in the bar and the tab. The bar keeps what the user is typing in it.
     func showPage() {
         let blank = ["about:blank", Self.errorAddress].contains(web.url?.absoluteString)
-        guard let url = blank ? failed ?? web.url : web.url else { return }
+        guard let whole = blank ? failed ?? web.url : web.url else { return }
+        let url = whole.withoutWords
         page = (url, blank ? nil : web.title)
         reader.moved()
         zoomAsKept()

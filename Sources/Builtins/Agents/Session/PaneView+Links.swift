@@ -8,11 +8,12 @@ import WorkbenchKit
 /// Opens the links a terminal prints: a page as a tab or in the browser, a file as a tab, and a remote project's
 /// local page through its forwarded port.
 extension PaneView {
-    /// Opens a link ⌘-clicked in the terminal. Local pages open as a browser tab and other pages in the default
-    /// browser, and ⌥ swaps the two. Files open as a tab, with ⌥ or without. Another app's link opens once the user
-    /// says so (`PreviewLinks.openInApp`). Nothing else opens, because a program prints these links (OSC 8 can hide the
-    /// target behind any text), and an app or a .command file would run. A link without a scheme is a path from
-    /// `cwd`, or from another project (`TerminalPaths.resolve`). Such a path is one Ghostty found in the text
+    /// Opens a link ⌘-clicked in the terminal. Local pages open as a browser tab. Other pages open beside the chat
+    /// while a page is in sight there, or when the link leads to words on its page (`Workbench.takes(link:)`), and else
+    /// in the default browser. ⌥ swaps the two. Files open as a tab, with ⌥ or without. Another app's link opens once
+    /// the user says so (`PreviewLinks.openInApp`). Nothing else opens, because a program prints these links (OSC 8 can
+    /// hide the target behind any text), and an app or a .command file would run. A link without a scheme is a path
+    /// from `cwd`, or from another project (`TerminalPaths.resolve`). Such a path is one Ghostty found in the text
     /// ("banner/x.html"), or an agent's Markdown link to its own file.
     /// A file opens in the pane on the right of `sid`'s (`Workbench.open(_:rightOf:)`).
     static func openLink(
@@ -52,7 +53,14 @@ extension PaneView {
         case .web(let link):
             let local = url.host == "localhost" || url.host == "127.0.0.1"
             guard local else {
-                if option { app.workbench.open(link, split: .right) } else { PreviewLinks.openOutside(url) }
+                let beside = app.workbench.takes(link: link)
+                if beside == option {
+                    PreviewLinks.openOutside(url)
+                } else if beside {
+                    app.workbench.follow(link: link, of: sid)
+                } else {
+                    app.workbench.open(link, split: .right)
+                }
                 return
             }
             Task {

@@ -58,6 +58,10 @@ package protocol WindowPlace: AnyObject {
     func choose(_ tab: String, beside: Bool)
     /// Opens a web page another app sent.
     func open(fromApp address: String)
+    /// Shows a web page that a chat has a link to: in the user's tab that has it, or in a new one.
+    func open(fromChat address: String)
+    /// Goes to the words the address leads to, on the page in front.
+    func goTo(words address: String)
     /// Opens it in a window of its own instead, when the user chose that. Returns whether it did.
     func openAlone(_ address: String) -> Bool
     /// The shell's tabs it holds: an unsaved file among them is saved before Kelp quits.

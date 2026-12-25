@@ -99,6 +99,13 @@ package final class PreviewLinks: NSObject, WKNavigationDelegate {
         NSWorkspace.shared.open([url], withApplicationAt: browser, configuration: NSWorkspace.OpenConfiguration())
     }
 
+    /// Whether the Mac opens web links in Kelp.
+    package static var kelpOpensLinks: Bool {
+        guard let web = URL(string: "https://example.com"), let now = NSWorkspace.shared.urlForApplication(toOpen: web)
+        else { return false }
+        return Bundle(url: now)?.bundleIdentifier == Bundle.main.bundleIdentifier
+    }
+
     /// The Mac's web browser, or another one there is while that is Kelp itself.
     package static var otherBrowser: URL? {
         guard let web = URL(string: "https://example.com") else { return nil }

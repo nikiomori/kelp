@@ -206,11 +206,7 @@ private struct OtherMacsRow: View {
 /// Which app the Mac opens web links in.
 @MainActor
 enum MacBrowser {
-    private static let probe = URL(string: "https://example.com")
-    static var isKelp: Bool {
-        guard let probe, let now = NSWorkspace.shared.urlForApplication(toOpen: probe) else { return false }
-        return Bundle(url: now)?.bundleIdentifier == Bundle.main.bundleIdentifier
-    }
+    static var isKelp: Bool { PreviewLinks.kelpOpensLinks }
     /// Asks macOS, which asks the user in a window of its own.
     static func makeKelp() async -> Bool {
         do {

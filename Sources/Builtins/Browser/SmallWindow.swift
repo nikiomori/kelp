@@ -98,6 +98,18 @@ extension BrowserPlace {
         opens(address)
     }
 
+    func open(fromChat address: String) {
+        guard let tab = openPages.first(where: { $0.address == address.withoutWords }) else {
+            return open(fromApp: address)
+        }
+        if command != nil { closeCommand() }
+        closeGlance()
+        bring(tab.id)
+        goTo(words: address)
+    }
+    /// The page stays loaded as it is: WebKit only scrolls there.
+    func goTo(words address: String) { if address != address.withoutWords { frontPage?.load(address) } }
+
     func small(of page: BrowserTab?) -> SmallWindow? { page.flatMap { page in small.first { $0.page === page } } }
 
     func close(_ window: SmallWindow) {
