@@ -100,6 +100,19 @@ private let page = """
     2. Second
 
     > Said before
+    >
+    > - there
+
+    > [!WARNING]
+    > Not yet
+
+    - [x] Done
+    - [ ] Left
+
+    ![Files waiting](<out/a b.png>)
+
+    - ![Before](<a.png>)
+    - After
 
     ```swift
     let a = 1

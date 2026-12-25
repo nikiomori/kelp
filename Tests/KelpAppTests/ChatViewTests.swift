@@ -16,17 +16,20 @@ import os
 
 /// The blocks an answer is laid out in, one line each: a kind, and its plain text.
 private func laidOut(_ markdown: String) -> [String] {
-    ChatMarkdown.blocks(markdown).map { block in
+    func lines(_ block: ChatMarkdown.Block) -> String {
         func plain(_ text: AttributedString) -> String { String(text.characters) }
         return switch block {
         case .text(let text, let heading): heading.map { "h\($0) " + plain(text) } ?? "p " + plain(text)
         case .item(let text, let mark, let depth): "\(depth) \(mark ?? "-") " + plain(text)
-        case .quote(let text): "> " + plain(text)
+        case .quote(let blocks, let note): (note?.rawValue ?? "") + "> " + blocks.map(lines).joined(separator: " / ")
+        case .picture(let text, let path, let mark, let depth):
+            "\(depth) \(mark.map { $0 + " " } ?? "")picture \(plain(text)) \(path)"
         case .code(let text, let language): "```\(language ?? "") " + text
         case .rule: "---"
         case .table(let rows): rows.map { $0.map(plain).joined(separator: "|") }.joined(separator: "/")
         }
     }
+    return ChatMarkdown.blocks(markdown).map(lines)
 }
 
 @Test(arguments: [
@@ -35,11 +38,40 @@ private func laidOut(_ markdown: String) -> [String] {
     ("- a\n- b\n  1. c\n  2. d", ["1 • a", "1 • b", "2 1. c", "2 2. d"]),
     ("1. a\n\n   more\n2. b", ["1 1. a", "1 - more", "1 2. b"]),
     ("```swift\nlet a = 1\n\nlet b = 2\n```", ["```swift let a = 1\n\nlet b = 2"]),
-    ("> said\n\n---\n\nafter", ["> said", "---", "p after"]),
+    ("> said\n\n---\n\nafter", ["> p said", "---", "p after"]),
+    ("- [x] `a` b\n- [X] c\n- [ ] d\n- [x](https://e.f)", ["1 [x] a b", "1 [x] c", "1 [ ] d", "1 • x"]),
+    ("[x] a\n\n1. [ ] b", ["p [x] a", "1 1. [ ] b"]),   // no task of a list, and one of a numbered list
+    ("> a\n>\n> - b\n>   - [ ] c\n>\n> ```\n> d\n> ```\n\ne", ["> p a / 1 • b / 2 [ ] c / ``` d", "p e"]),
+    ("> a\n> > b\n>\n> c\n\nd\n\n> e", ["> p a / > p b / p c", "p d", "> p e"]),
+    ("> [!WARNING]\n> a **b**", ["warning> p a b"]),
+    ("> [!note] a\n\n> [!TIP]\n>\n> - b", ["note> p a", "tip> 1 • b"]),
+    ("> [!CAUTION]\n\n> [!OTHER] a\n\n> [!TIP]s", ["caution> ", "> p [!OTHER] a", "> p [!TIP]s"]),
+    ("a ![b](c%20d.png) e\n![f](/g.png)", ["p a ", "0 picture b c d.png", "p  e ", "0 picture f /g.png"]),
+    ("![](a/b.png)\n![c](d.png)", ["0 picture b.png a/b.png", "0 picture c d.png"]),
+    ("- a\n  ![b](c.png)\n- ![d](e.png)", ["1 • a ", "1 picture b c.png", "1 • picture d e.png"]),
+    ("- ![a](https://b.c/d.png)\n- e", ["1 • a", "1 • e"]),
+    ("> ![a](b.png)", ["> 0 picture a b.png"]),
+    ("![a](https://b.c/d.png)\n\n# ![e](f.png)\n\n|![g](h.png)|\n|-|", ["p a", "h1 e", "g"]),
     ("|a|b|c|\n|-|-|-|\n|1||3|", ["a|b|c/1||3"]),   // an empty cell keeps its column
     ("", [])
 ])
 func anAnswerIsLaidOutInBlocks(markdown: String, blocks: [String]) { #expect(laidOut(markdown) == blocks) }
+
+@Test(arguments: [
+    ("![a](https://b.c/d.png)", "https://b.c/d.png"), ("[![a](https://b.c/d.png)](https://e.f)", "https://e.f")
+])
+func aPictureOnTheWebIsALink(markdown: String, link: String) {
+    let runs = ChatMarkdown.blocks(markdown).flatMap(\.texts).flatMap { Array($0.runs) }
+    #expect(runs.map(\.link?.absoluteString) == [link] && runs.allSatisfy { $0.imageURL == nil })
+}
+
+@Test(arguments: [
+    ("Hello שלום", false), ("שלום Hello", true), ("1. «مرحبا»", true), ("Привет", false), ("こんにちは", false),
+    ("12", false)
+])
+func wordsAreReadFromTheSideTheyStartOn(words: String, fromTheRight: Bool) {
+    #expect(ChatWords.isRightToLeft(words) == fromTheRight)
+}
 
 private func chat(_ id: String, _ status: AgentStatus = .idle, agent: String = "claude", asks: String = "") -> Session {
     var s = Session(id: id, worktreeId: "w", cwd: "/p", command: agent, agent: agent, status: status)

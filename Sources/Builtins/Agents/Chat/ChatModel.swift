@@ -82,6 +82,8 @@ final class ChatModel {
     var pages: ListedPages? { app.extensions.all.pages }
     /// Small copies of the pictures shown (`thumbnail`).
     @ObservationIgnored var thumbnails: [ChatPicture: NSImage] = [:]
+    /// The pictures in its answers, and when each file was last changed.
+    @ObservationIgnored var shown: [URL: (image: NSImage, changed: Date?)] = [:]
 
     /// Something on the page was opened by hand, so it grows downwards from there: what was clicked stays under the
     /// pointer. Back at its end, the page follows new words again.

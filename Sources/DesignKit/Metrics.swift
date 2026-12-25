@@ -56,6 +56,7 @@ public enum Metrics {
     public static let chatMarkNow: CGFloat = 18
     public static let chatMarkStep: CGFloat = 12
     public static let readingGap: CGFloat = 5   // between lines of `TextSize.reading`, 22 pt a line
+    public static let chatPicture: CGFloat = 320   // the tallest a picture in an answer is drawn
     public static let commentCard: CGFloat = 500   // the widest a comment's card under a line of a diff grows
     public static let diffNumber: CGFloat = 52   // a diff's column of line numbers
     public static let menuDrop: CGFloat = 4   // how far under its button a menu opens (`popUpMenuBelow`)

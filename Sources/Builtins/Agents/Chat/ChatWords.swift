@@ -63,6 +63,15 @@ enum ChatWords {
         return out + AttributedString(text[from...])
     }
 
+    /// Whether `text` starts in Hebrew, Arabic or another script read from the right.
+    static func isRightToLeft(_ text: String) -> Bool {
+        guard let first = text.unicodeScalars.first(where: \.properties.isAlphabetic) else { return false }
+        return switch first.value {
+        case 0x590...0x8FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF, 0x10800...0x10FFF, 0x1E800...0x1EFFF: true
+        default: false
+        }
+    }
+
     /// Marks every match of `needle`, as a diff's find does.
     static func marked(_ text: AttributedString, _ needle: String) -> AttributedString {
         guard !needle.isEmpty else { return text }
@@ -83,7 +92,7 @@ extension ChatModel {
         guard let cwd = session?.currentDir, TerminalPaths.host(cwd) == nil else { return [:] }
         let elsewhere = app.repos.map(\.path)
         return await Task.detached {
-            let words = blocks.flatMap(\.texts).flatMap(ChatWords.paths).map(\.word)
+            let words = blocks.flatMap(\.pictures) + blocks.flatMap(\.texts).flatMap(ChatWords.paths).map(\.word)
             return ChatWords.files(Set(words.prefix(ChatWords.most)), cwd: cwd, elsewhere: elsewhere)
         }.value
     }
