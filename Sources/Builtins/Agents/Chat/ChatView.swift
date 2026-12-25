@@ -12,6 +12,8 @@ struct ChatView: View {
 
     /// What triggers a new read: the file grew, or the daemon came back.
     private struct Change: Equatable { var version: String?, connections: Int }
+    /// Whether the conversation is scrolled up from its end, its height, and the height it shows in.
+    private struct Place: Equatable { var away: Bool, height: CGFloat, pane: CGFloat }
     @State private var slow = false
     @State private var reading = false   // more of the start
     @State private var away = false   // scrolled up from the end
@@ -48,6 +50,8 @@ struct ChatView: View {
         .task(id: model.asks == nil ? nil : model.session?.summary) {
             await model.arm(model.asks == nil ? nil : model.session?.summary)
         }
+        .task(id: model.wanted?.id) { await model.readChange() }
+        .onGeometryChange(for: CGFloat.self, of: \.size.height) { model.height = $0 }
         .environment(
             \.openURL,
             OpenURLAction { url in
@@ -143,8 +147,18 @@ struct ChatView: View {
                     .background {
                         GeometryReader { place in
                             let below = place.frame(in: .scrollView).maxY - pane.size.height
-                            Color.clear.onChange(of: below > Metrics.pageInset, initial: true) {
-                                away = $1
+                            let now = Place(
+                                away: below > Metrics.pageInset, height: place.size.height, pane: pane.size.height)
+                            Color.clear.onChange(of: now, initial: true) { before, now in
+                                // Not scrolled by hand: more was said, or a question took room. The end stays in sight,
+                                // asked for once it is laid out: until then the view says it is there already.
+                                if !away, !model.holds, now.height != before.height || now.pane != before.pane {
+                                    if now.pane != before.pane {
+                                        Task { scroll.scrollTo(Self.end, anchor: .bottom) }
+                                    }
+                                    return
+                                }
+                                away = now.away
                                 if !away { model.holds = false }
                             }
                         }

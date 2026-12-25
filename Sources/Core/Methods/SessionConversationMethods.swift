@@ -16,9 +16,13 @@ public struct SessionConversation: InternalMethod {
         public var failed: Bool?
         /// The call's own id, and how many pictures it showed the agent. nil when it showed none.
         public var id: String?, pictures: Int?
+        /// Nothing came of it yet: it runs, or waits to be allowed.
+        public var waits: Bool?
         public init(
-            tool: String, detail: String, failed: Bool? = nil, id: String? = nil, pictures: Int? = nil
+            tool: String, detail: String, failed: Bool? = nil, id: String? = nil, pictures: Int? = nil,
+            waits: Bool? = nil
         ) {
+            self.waits = waits
             self.id = id
             self.pictures = pictures
             self.tool = tool
@@ -60,6 +64,8 @@ public struct SessionConversation: InternalMethod {
         public var pages: [Page]?
         /// The agent's turn is what a slash command printed, not words of its own: as it stands, or as Markdown.
         public var printed: Printed?
+        /// `text` while the agent waits to be allowed the edits nothing came of yet: "Wants to edit App.swift".
+        public var asking: String?
         public enum Printed: String, Codable, Sendable, CaseIterable { case plain, markdown }
         public init(
             id: String, role: Role, text: String, at: Date? = nil, steps: [Step]? = nil,

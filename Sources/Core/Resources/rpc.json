@@ -1743,7 +1743,7 @@
         "type" : "object"
       },
       "ChatSetup.Mode" : {
-        "description" : "How much the agent does without asking, as Claude Code names its modes.",
+        "description" : "How much the agent does without asking, as Claude Code names its modes. Another agent's mode that does the same goes by the same case, and the app says it in that agent's own words.",
         "enum" : [
           "manual",
           "acceptEdits",
@@ -6589,6 +6589,10 @@
           },
           "tool" : {
             "type" : "string"
+          },
+          "waits" : {
+            "description" : "Nothing came of it yet: it runs, or waits to be allowed.",
+            "type" : "boolean"
           }
         },
         "required" : [
@@ -6615,6 +6619,10 @@
       },
       "SessionConversation.Turn" : {
         "properties" : {
+          "asking" : {
+            "description" : "`text` while the agent waits to be allowed the edits nothing came of yet: \"Wants to edit App.swift\".",
+            "type" : "string"
+          },
           "at" : {
             "description" : "When it began, if the file says.",
             "format" : "seconds-since-2001",
@@ -18266,7 +18274,7 @@
       "x-internal" : true
     },
     {
-      "description" : "Returns what a step of a chat printed or changed (`SessionConversation.Step.id`), or one of its pictures. nil when the conversation no longer has it.",
+      "description" : "Returns what a step of a chat printed or changed (`SessionConversation.Step.id`), or one of its pictures. An edit that waits to be allowed has the lines it would change. nil when the conversation has nothing of it.",
       "name" : "session.stepResult",
       "paramStructure" : "by-name",
       "params" : [
@@ -18436,7 +18444,7 @@
       }
     },
     {
-      "description" : "Changes one of a resting chat's model, effort or permission mode, for that chat only, on the agent's own screen. It returns false when that screen didn't do as expected; it is closed then, with nothing changed.",
+      "description" : "Changes one of a resting chat's model, effort or permission mode, for that chat only: Claude Code's on its own screen, another agent's by opening the same conversation again with it. It returns false when that screen didn't do as expected, or the agent didn't come up; the chat then goes on as it was.",
       "name" : "session.tune",
       "paramStructure" : "by-name",
       "params" : [

@@ -26,6 +26,9 @@ final class ChatModel {
     var chosen = 0
     /// The answers to a dialog of several questions, as far as given.
     var sheet: ChatSheet?
+    /// The change the agent asked to make last (`asking`), and how high the chat is, which bounds it.
+    var change: AskedChange?
+    var height: CGFloat = 0
     /// Kelp's own card about a database change is over the chat, with the change's rows, so the chat shows none.
     var askedElsewhere = false
     /// Shows the agent's terminal in the chat's place.
