@@ -91,7 +91,11 @@ extension OneAtATime {
             for (at, title) in [
                 (try rig.row("y"), "Pin Tab"), (try rig.row("m"), "Pin as Row"), (try rig.row("g"), "Rename Folder"),
                 (side.newTab.spot(x: 60), "New Private Tab"), (try beside(rig), "New Folder")
-            ] { #expect(rig.hand.menu(at)?.items.contains { $0.title == title } == true, "\(title)") }
+            ] {
+                #expect(
+                    rig.hand.menu(at)?.items.contains { $0.title == title } == true,
+                    "\(title) at \(at): \(String(describing: rig.hand.hit(at))), \(side.frame), \(side.places.frames)")
+            }
 
             // The button at a row's end is there under the pointer, and is what is hit.
             let row = try rig.row("z"), close = try #require(side.tabs["z"]?.close)

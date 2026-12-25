@@ -20,7 +20,6 @@ extension OneAtATime {
             var drags = 0
             defer {
                 Workbench.begin = begin
-                rig.bench.inspectorPanel = "files"
                 rig.end()
             }
             Workbench.begin = { _, _, _, _ in drags += 1 }

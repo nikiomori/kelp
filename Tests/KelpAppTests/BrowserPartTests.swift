@@ -42,6 +42,7 @@ extension OneAtATime {
 
     /// The user presses the postcode field in Design Mode, as the app and the page each see it.
     @MainActor private func press(_ tab: BrowserTab) async throws {
+        tab.web.window?.contentView?.layoutSubtreeIfNeeded()   // a window never on screen may not be laid out yet
         #expect(tab.designMouse(try mouse(.leftMouseDown, tab)) != nil)
         _ = try await tab.web.callAsyncJavaScript(
             "post.dispatchEvent(new MouseEvent('mousedown', {bubbles: true}))", contentWorld: .page)

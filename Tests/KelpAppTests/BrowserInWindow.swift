@@ -72,7 +72,8 @@ import WorkbenchKit
         lay()
     }
     func end() {
-        bench.panelClosed = false
+        // Kept for the next window, and for the next run.
+        (bench.panelClosed, bench.inspectorPanel, bench.tabsClosed, bench.panelOfChats) = (false, "files", false, nil)
         window.orderOut(nil)
     }
 }
