@@ -71,12 +71,15 @@ public enum ChatLines {
         ]
     }
 
-    /// What a chat runs on now, as pi's lines.
-    static func setup(model: String?, effort: String?, mode: ChatSetup.Mode? = nil) -> [[String: Any]] {
+    /// What a chat runs on now, as pi's lines, and how full its context is.
+    static func setup(
+        model: String?, effort: String?, mode: ChatSetup.Mode? = nil, used: Int? = nil, window: Int? = nil
+    ) -> [[String: Any]] {
         [
             mode.map { ["type": "mode", "permissionMode": $0.rawValue] },
             model.map { ["type": "model_change", "modelId": $0] },
-            effort.map { ["type": "thinking_level_change", "thinkingLevel": $0] }
+            effort.map { ["type": "thinking_level_change", "thinkingLevel": $0] },
+            used.flatMap { used in window.map { ["type": "context", "used": used, "window": $0] } }
         ]
         .compactMap { $0 }
     }
