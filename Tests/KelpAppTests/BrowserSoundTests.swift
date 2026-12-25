@@ -176,6 +176,28 @@ func aPlayingVideoHasAButton(video: Bool) async throws {
     #expect(button.isHidden)
 }
 
+/// The button goes once there is no video left to float, while the page still plays: its video window was closed, or a
+/// click found none.
+@MainActor @Test(.timeLimit(minutes: 1), arguments: [true, false])
+func theVideosButtonGoesWithTheVideo(clicked: Bool) async throws {
+    _ = testHome
+    let place = BrowserPlace(AppModel()), tab = BrowserTab(uri: "about:blank", app: place.app, home: place)
+    tab.web.frame = NSRect(x: 0, y: 0, width: 800, height: 600)
+    tab.web.loadHTMLString(playerPage(""), baseURL: URL(string: "https://a.example"))
+    #expect(try await waitFor(40) { tab.page.title == "Tides" && !tab.web.isLoading })
+    tab.heard.playing = true
+    await tab.offerFloat()
+    #expect(!tab.placeBar.float.isHidden)
+    _ = try await tab.web.evaluateJavaScript("v.remove(); 0")
+    if clicked {
+        tab.placeBar.float.onClick?()
+    } else {
+        tab.web.uiDelegate?.perform(
+            Selector(("_webView:hasVideoInPictureInPictureDidChange:")), with: tab.web, with: nil)
+    }
+    #expect(try await waitFor { tab.placeBar.float.isHidden })
+}
+
 extension OneAtATime {
     /// A click on a tab's speaker mutes the tab and doesn't choose it. The speaker takes its own room in the tab.
     @Test func aTabsSpeakerIsAButtonOfItsOwn() throws {

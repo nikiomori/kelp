@@ -72,6 +72,13 @@ extension BrowserTab {
         placeBar.float.isHidden = !(has && heard.playing || floatsVideo)
     }
 
+    /// WebKit's word that a video of the page went into its window over the others, or left it, which the user can do
+    /// there too. Private; without it the button follows the sound alone.
+    @objc(_webView:hasVideoInPictureInPictureDidChange:)
+    func webView(_ web: WKWebView, hasVideoInPictureInPictureDidChange floats: Bool) {
+        Task { await offerFloat() }
+    }
+
     /// As the user goes to another tab or to the agents, the video they were watching goes on over them, and comes back
     /// with the user. One without sound, out of sight on its page or in a space that is locked now stays.
     /// Each going and coming waits for the one before: a quick look at the agents would come back before the page said
@@ -110,7 +117,10 @@ extension BrowserTab {
 
     /// Follows the page's sound, and mutes the web view as `muted` says.
     func followSound() {
-        placeBar.float.onClick = { [weak self] in self?.floatVideo() }
+        placeBar.float.onClick = { [weak self] in
+            self?.floatVideo()
+            Task { await self?.offerFloat() }   // with nothing left to float, the button goes
+        }
         soundWatch = SoundWatch(web) { [weak self] in
             self?.heard.playing = $0
             Task { await self?.offerFloat() }
