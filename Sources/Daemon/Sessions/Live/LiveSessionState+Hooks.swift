@@ -9,6 +9,7 @@ extension LiveSession.State {
     mutating func apply(_ report: ProgramStatus.Report) {
         spoke()
         if report.state == "blocked" { menuID = UUID() }
+        if report.state == "working", ![.working, .waiting].contains(detector.status) { kept.turnRights.began() }
         detector.program(report.state, cutShort: Date().timeIntervalSince(stopKeyAt) < 10, by: report.app)
         lastHookAt = Date()
         // Hooks on a host say nothing of a turn but its state, so a new one has to clear what the last one left.
