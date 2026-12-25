@@ -1,4 +1,4 @@
-// Renaming a group or a project in the sidebar: in its row, as Finder does, or in a sheet while the list is a strip.
+// Renaming a group or a project in the sidebar: in its row, as Finder does.
 import AppKit
 import Core
 import DesignKit
@@ -21,14 +21,8 @@ extension SidebarController {
             AgentActions(app).rename(chat)
             return true
         }
-        if outline.isHiddenOrHasHiddenAncestor {   // the list is a strip, which has no room to type in
-            let old = project ? app.repo(id)?.name : app.worktree(id)?.displayName
-            Task {
-                let name = await prompt(String(localized: "Rename"), "", initial: old ?? "")
-                if let name { rename(id, project: project, to: name) }
-            }
-            return true
-        }
+        let list = holdsChats ? parent as? SidebarController ?? self : self
+        list.openCut(true)
         let row = outline.row(forItem: node)
         guard row >= 0, let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: true) as? SidebarCell else {
             return false
@@ -36,6 +30,7 @@ extension SidebarController {
         outline.scrollRowToVisible(row)
         renaming = (id, project)
         cell.beginEditing(delegate: self, project: project)
+        list.leaveCut()   // once it has its name, unless the pointer is there
         return true
     }
     func controlTextDidEndEditing(_ notification: Notification) {

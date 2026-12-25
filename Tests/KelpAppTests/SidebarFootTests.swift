@@ -140,9 +140,11 @@ extension OneAtATime {
             RunLoop.main.run(until: Date().addingTimeInterval(0.05))
             vc.view.layoutSubtreeIfNeeded()
             let column = try columns(vc, o)
-            let add = try #require(vc.view.subviews.compactMap { $0 as? IconButton }.first { !$0.title.isEmpty })
+            let add = try #require(vc.addProject.flatMap { $0.title.isEmpty ? nil : $0 })
             let glyph = try #require(try Ink(add).runs(0, add.bounds.height).first)
-            #expect(abs(add.frame.minX + glyph.midX - column.icon) <= 1.5, "\(add.frame) \(glyph), \(column)")
+            #expect(
+                abs(add.convert(add.bounds, to: vc.view).minX + glyph.midX - column.icon) <= 1.5,
+                "\(add.frame) \(glyph), \(column)")
         }
     }
 

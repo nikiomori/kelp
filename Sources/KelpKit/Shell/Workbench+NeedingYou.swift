@@ -41,7 +41,7 @@ extension Workbench {
         guard isBeforeUser, let icon = iconOnScreen(session.id) else { return false }
         return answerHere?(session, .icon(icon)) == true
     }
-    /// Where a chat stands at the main window's side, on screen: its icon in the agents' strip, its row in the list, or
+    /// Where a chat stands at the main window's side, on screen: its row in the list, or
     /// that of what it is folded in. With the list put away, the edge where it would be.
     package func iconOnScreen(_ id: String) -> NSRect? {
         guard let main = window, let frame = main.window else { return nil }

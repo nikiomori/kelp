@@ -93,7 +93,7 @@ extension OneAtATime {
         }
 
         /// A window too narrow for both halves stays as it is all the same, with its list and panels away or not.
-        @Test(arguments: [(500, true), (780, false)] as [(CGFloat, Bool)])
+        @Test(arguments: [(500, true), (780, false), (800, false), (860, false), (920, false)] as [(CGFloat, Bool)])
         func aNarrowWindowStaysAsItIs(width: CGFloat, away: Bool) throws {
             let rig = try HalvesRig(width: 1100)
             defer { rig.end() }
@@ -179,7 +179,9 @@ extension OneAtATime {
             defer { rig.app.extensions.setEnabled("kelp.browser", true) }
             #expect(try await waitFor { rig.bench.sight == .chats && rig.main.bar.sight.isHidden })
             rig.lay()
-            #expect(rig.main.halves.page == nil && !rig.main.editors.view.isHidden && rig.main.strip == nil && !helps())
+            #expect(
+                rig.main.halves.page == nil && !rig.main.editors.view.isHidden && !rig.main.sidebar.cut.isOn && !helps()
+            )
             #expect(
                 try await waitFor {
                     let inspector = rig.main.inspector
@@ -203,53 +205,78 @@ extension OneAtATime {
 
         // MARK: the chats' list
 
-        private static let rows = ["New Chat", "Agents Overview", "Atlas", "Chat s1", "Chat s2"]
+        /// Where the icon of each of the list's rows stands in the window, and whether it is all there is of the row.
+        private func icons(_ rig: HalvesRig) -> [(place: NSRect, isAlone: Bool)] {
+            [rig.main.sidebar, rig.main.sidebar.chats].compactMap { $0?.outline }.flatMap { list in
+                (0..<list.numberOfRows).compactMap { row in
+                    (list.view(atColumn: 0, row: row, makeIfNecessary: true) as? SidebarCell).map {
+                        ($0.slot.convert($0.slot.bounds, to: nil), $0.showsIconAlone)
+                    }
+                }
+            }
+        }
 
-        @Test func theListIsAStripWhileThePageNeedsTheRoom() async throws {
-            let rig = try HalvesRig(width: 1100), list = rig.main.left
+        @Test func theListIsCutToItsIconsWhileThePageNeedsTheRoom() async throws {
+            let rig = try HalvesRig(width: 1100), side = rig.main.left, list = rig.main.sidebar
             defer { rig.end() }
-            let wide = list.column.frame.width
-            #expect(rig.main.strip == nil)
+            #expect(try await waitFor { icons(rig).count == 4 })   // Agents Overview, the project and its chats
+            rig.lay()
+            let wide = side.column.frame.width, card = try #require(list.listCard), whole = icons(rig)
+            #expect(!list.cut.isOn && whole.count == 4 && whole.allSatisfy { !$0.isAlone })
+            #expect(card.frame.width == wide - Card.gap)
             rig.see(.both)
-            let strip = try #require(rig.main.strip)
-            #expect(list.column.frame.width == AgentsStrip.width && list.panel.isHidden)
-            #expect(try await waitFor { strip.rows.compactMap { $0.accessibilityLabel() } == Self.rows })
-            rig.lay()
-            #expect(strip.rows.allSatisfy { $0.frame.height == StripRow.height })
+            #expect(list.cut.isOn && side.column.frame.width == SidebarController.cutWidth && card.frame.width == 64)
+            #expect(icons(rig).map(\.place) == whole.map(\.place) && icons(rig).allSatisfy(\.isAlone))
+            let edge = card.convert(card.bounds, to: nil).maxX
+            #expect(whole.allSatisfy { $0.place.maxX < edge } && list.addProject?.alphaValue == 0)
 
-            // Under the pointer it opens over what is beside it, and every row stays where it was.
-            let places = strip.rows.map(\.frame.minY), chats = rig.main.editors.view.frame
-            strip.open(true)
+            // Under the pointer it opens over what is beside it, and every icon stays where it was.
+            let chats = rig.main.editors.view.frame, spot = whole[2].place
+            rig.hand.point(NSPoint(x: spot.midX, y: spot.midY))
+            #expect(!list.cut.isOpen)   // not as the pointer only passes
+            #expect(try await waitFor { list.cut.isOpen })
             rig.lay()
-            #expect(strip.frame.width == wide - Card.gap && strip.rows.map(\.frame.minY) == places)
-            #expect(rig.main.editors.view.frame == chats)
-            strip.open(false)
+            #expect(card.frame.width == wide - Card.gap && card.isOver && rig.main.dock.shadow != nil)
+            #expect(icons(rig).map(\.place) == whole.map(\.place) && icons(rig).allSatisfy { !$0.isAlone })
+            #expect(rig.main.editors.view.frame == chats && list.addProject?.alphaValue == 1)
+            rig.hand.point(NSPoint(x: 700, y: 400), from: NSPoint(x: spot.midX, y: spot.midY))
+            #expect(try await waitFor { !list.cut.isOpen && !card.isOver })
+            #expect(card.frame.width == 64 && rig.main.dock.shadow == nil && icons(rig).allSatisfy(\.isAlone))
 
             rig.window.setContentSize(NSSize(width: 1800, height: 900))
             rig.lay()
-            #expect(rig.main.strip == nil && !list.panel.isHidden && list.column.frame.width == wide)
+            #expect(!list.cut.isOn && side.column.frame.width == wide && icons(rig).allSatisfy { !$0.isAlone })
             rig.see(.web)   // alone, a page has the room, whatever the window's width
-            #expect(rig.main.strip != nil)
+            #expect(list.cut.isOn)
             rig.see(.chats)
-            #expect(rig.main.strip == nil && list.column.frame.width == wide)
+            #expect(!list.cut.isOn && side.column.frame.width == wide && card.frame.width == wide - Card.gap)
         }
 
-        /// Open, the strip says how each chat is, in whole words.
-        @Test func theOpenStripSaysHowTheChatsAre() async throws {
-            let rig = try HalvesRig(width: 1100)
-            defer { rig.end() }
-            (rig.app.sessions[0].status, rig.app.sessions[1].status) = (.waiting, .working)
-            rig.see(.both)
-            let strip = try #require(rig.main.strip), key = rig.app.extensions.keyText("workspace.new") ?? ""
-            strip.open(true)
-            #expect(
-                try await waitFor {
-                    rig.lay()
-                    return strip.rows.map(\.words.stringValue) == [key, "", "", "Needs you", "Working"]
-                })
-            for label in strip.rows.map(\.words) {
-                #expect(label.cell?.expansionFrame(withFrame: label.bounds, in: label) == .zero)
+        /// Alone, an icon says what the name and its light do in the whole list, a folded project's too, and the counts
+        /// over the list are numbers.
+        @Test func theIconsSayHowTheChatsAre() async throws {
+            let rig = try HalvesRig(width: 1100), list = rig.main.sidebar
+            defer {
+                list.collapsed = []
+                rig.end()
             }
+            func marks() -> [AgentStatus?] {
+                (0..<list.outline.numberOfRows).map { row in
+                    let cell = list.outline.view(atColumn: 0, row: row, makeIfNecessary: true) as? SidebarCell
+                    let mark = cell?.slot.allSubviews(of: StatusMark.self).first
+                    return mark?.isHidden == false ? mark?.status : nil
+                }
+            }
+            (rig.app.sessions[0].status, rig.app.sessions[1].status) = (.waiting, .working)
+            #expect(try await waitFor { marks() == [nil, nil, .waiting, nil] })   // Agents Overview, Atlas, its chats
+            rig.see(.both)
+            #expect(marks() == [nil, nil, .waiting, .working])
+            list.foldProject("p:r1")
+            #expect(try await waitFor { marks() == [nil, .waiting] })
+            rig.app.sessions[0].status = .paused
+            #expect(try await waitFor { marks() == [nil, .working] })
+            rig.see(.chats)
+            #expect(marks() == [nil, nil])
         }
 
         /// A window that changes in one step (tiled, zoomed) takes the room from the halves and then from the list,
@@ -267,7 +294,7 @@ extension OneAtATime {
             }
             let wide = sides.map(\.column.frame.width), start = rig.wall
             #expect(wall == nil || start == wall)
-            for (width, list) in [(1440, AgentsStrip.width), (1800, wide[0])] as [(CGFloat, CGFloat)] {
+            for (width, list) in [(1440, SidebarController.cutWidth), (1800, wide[0])] as [(CGFloat, CGFloat)] {
                 rig.window.setContentSize(NSSize(width: width, height: 900))
                 rig.lay()
                 #expect(sides.map(\.column.frame.width) == [list, wide[1]])
@@ -275,63 +302,43 @@ extension OneAtATime {
             #expect(rig.wall == start)
         }
 
-        /// A chat chosen in the strip takes the window from the page.
-        @Test func aChatInTheStripTakesTheWindow() async throws {
-            let rig = try HalvesRig()
+        /// A click on an icon is one on its row: in the whole list the icon under the pointer turns into ✕ or the fold.
+        @Test func anIconAloneNeverClosesItsChat() async throws {
+            let rig = try HalvesRig(), list = rig.main.sidebar
             defer { rig.end() }
-            rig.see(.web)
-            let strip = try #require(rig.main.strip)
-            #expect(try await waitFor { strip.rows.count == Self.rows.count })
+            #expect(try await waitFor { icons(rig).count == 4 })
             rig.lay()
-            let row = try #require(strip.rows.first { $0.accessibilityLabel()?.hasPrefix("Chat s2") == true })
-            #expect(!row.isOn)
-            rig.hand.click(row.spot())
-            #expect(rig.bench.sight == .chats && !rig.bench.webHasKeys)
-            #expect(try await waitFor { rig.bench.focusedTab == TabURI.session("s2") })
-            rig.see(.web)
-            #expect(rig.bench.focusedTab == nil)
-            let same = try #require(
-                rig.main.strip?.rows.first { $0.accessibilityLabel()?.hasPrefix("Chat s2") == true })
-            rig.hand.click(same.spot())   // the one that is in front there still
-            #expect(rig.bench.sight == .chats)
+            let spot = icons(rig)[2].place, at = NSPoint(x: spot.midX, y: spot.midY)
+            let cell = try #require(list.outline.view(atColumn: 0, row: 2, makeIfNecessary: true) as? SidebarCell)
+            cell.showHoverControls(true)
+            #expect(try await waitFor { rig.hand.hit(at) === cell.action })
+            rig.see(.web)   // with the pointer there
+            #expect(rig.hand.hit(at)?.isDescendant(of: list.outline) == true && rig.hand.hit(at) !== cell.action)
+            cell.showHoverControls(false)
+            cell.showHoverControls(true)
+            cell.showAction()   // what comes once the pointer rests
+            #expect(cell.action.isHidden && rig.hand.hit(at) !== cell.action)
+            // Beside the card the window is the page's.
+            #expect(rig.hand.hit(NSPoint(x: 150, y: at.y))?.isDescendant(of: rig.main.halves.view) == true)
         }
 
-        /// A right-click in the strip gives that chat's own menu: not of the one in front, and with its row in the list
-        /// out of sight.
-        @Test func aRightClickInTheStripIsThatChatsMenu() async throws {
-            let rig = try HalvesRig()
-            defer { rig.end() }
-            rig.app.sessions[1].unread = true
-            rig.see(.web)
-            #expect(try await waitFor { rig.main.strip?.rows.count == Self.rows.count })
-            func items(_ chat: String) throws -> [String] {
-                let row = try #require(rig.main.strip?.rows.first { $0.accessibilityLabel()?.hasPrefix(chat) == true })
-                let menu = try #require(row.menu(for: rig.hand.event(.rightMouseDown, .zero)))
-                menu.delegate?.menuNeedsUpdate?(menu)
-                return menu.items.map(\.title)
-            }
-            let read = try items("Chat s1"), unread = try items("Chat s2")
-            #expect(read.contains("Mark as Unread") && !unread.contains("Mark as Unread"))
-            #expect(unread.contains("Restart") && unread.contains("Close Chat"))
-        }
-
-        /// The strip has no room to type a name in: a sheet asks for it.
-        @Test func theStripAsksForANameInASheet() async throws {
-            let rig = try HalvesRig(width: 1100)
-            rig.window.orderFrontRegardless()   // a window never on screen gets no sheet
+        /// A name is typed in its row: the list opens for it, and closes once it has it.
+        @Test func aNameIsTypedInTheOpenedList() async throws {
+            let rig = try HalvesRig(width: 1100), list = rig.main.sidebar
             defer { rig.end() }
             rig.see(.both)
-            #expect(try await waitFor { rig.main.strip?.rows.count == Self.rows.count })
-            #expect(rig.main.sidebar.startRename("r1", project: true))
-            let asking = { NSApp.windows.first { $0.attachedSheet != nil } }
-            #expect(try await waitFor(10) { asking() != nil })
-            let parent = try #require(asking()), sheet = try #require(parent.attachedSheet)
-            #expect(sheet.contentView?.allSubviews(of: NSTextField.self).contains { $0.stringValue == "Atlas" } == true)
-            parent.endSheet(sheet, returnCode: .alertSecondButtonReturn)
+            #expect(try await waitFor { list.node("p:r1") != nil })
+            #expect(list.startRename("r1", project: true) && list.cut.isOpen)
+            let cell = try #require(list.outline.view(atColumn: 0, row: 1, makeIfNecessary: false) as? SidebarCell)
+            #expect(cell.title.isEditable && !cell.showsIconAlone)
+            list.leaveCut()
+            #expect(list.cut.isOpen)
+            rig.window.makeFirstResponder(nil)
+            #expect(try await waitFor { list.renaming == nil && !list.cut.isOpen })
         }
 
-        /// A sidebar put away stays away: no strip takes its place until it's back. The list is as wide then as it was.
-        @Test(arguments: [false, true]) func aSidebarPutAwayHasNoStrip(focusMode: Bool) async throws {
+        /// A sidebar put away stays away, whole, until it's back. The list is as wide then as it was.
+        @Test(arguments: [false, true]) func aSidebarPutAwayIsWhole(focusMode: Bool) async throws {
             let rig = try HalvesRig(width: 1100)
             func away() {
                 if focusMode { return rig.main.toggleFocusMode() }
@@ -343,17 +350,17 @@ extension OneAtATime {
             }
             rig.main.split.splitView.setPosition(260, ofDividerAt: 0)
             rig.see(.both)
-            #expect(rig.main.strip != nil)
+            #expect(rig.main.sidebar.cut.isOn)
             away()
-            #expect(try await waitFor(5) { rig.main.left.item.isCollapsed && rig.main.strip == nil })
+            #expect(try await waitFor(5) { rig.main.left.item.isCollapsed && !rig.main.sidebar.cut.isOn })
             rig.see(.web)
-            #expect(rig.main.strip == nil && !rig.main.sidebar.view.isHidden)   // whole, for when it slides in
+            #expect(!rig.main.sidebar.cut.isOn && !rig.main.sidebar.view.isHidden)   // whole, for when it slides in
             away()
-            #expect(try await waitFor(5) { rig.main.strip != nil && !rig.main.left.item.isCollapsed })
-            #expect(try await waitFor(5) { rig.main.left.column.frame.width == AgentsStrip.width })
+            #expect(try await waitFor(5) { rig.main.sidebar.cut.isOn && !rig.main.left.item.isCollapsed })
+            #expect(try await waitFor(5) { rig.main.left.column.frame.width == SidebarController.cutWidth })
             #expect(try await waitFor(5) { !rig.main.isSliding })
             rig.see(.chats)
-            #expect(rig.main.strip == nil && rig.main.left.column.frame.width == 260)
+            #expect(!rig.main.sidebar.cut.isOn && rig.main.left.column.frame.width == 260)
         }
 
         // MARK: the keys

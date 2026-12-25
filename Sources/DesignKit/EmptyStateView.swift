@@ -105,7 +105,7 @@ public final class EmptyStateView: NSView {
     /// Clicks go through where the block has nothing (to the list under a hidden or transparent spot).
     override public func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
-        return hit === self ? nil : hit
+        return hit === self || !showing ? nil : hit   // on its way out, a click is for what comes
     }
 }
 

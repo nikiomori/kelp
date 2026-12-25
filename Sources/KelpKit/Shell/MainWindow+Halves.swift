@@ -23,7 +23,7 @@ extension MainWindowController {
         }
         let bench = app.workbench, asks = bench.place?.asks, hasIcons = bench.hasIconColumn
         return Wall(
-            window: window?.frame.width ?? 0, list: column(left, folded: AgentsStrip.width, isWanted: true),
+            window: window?.frame.width ?? 0, list: column(left, folded: SidebarController.cutWidth, isWanted: true),
             panel: column(
                 right, folded: hasIcons ? InspectorController.iconColumn : 0,
                 isWanted: !(hasIcons && bench.panelClosed)),
@@ -43,6 +43,8 @@ extension MainWindowController {
         sides.forEach { $0.comeBack() }
         followIcons(app)
         halves.onLayout = { [weak self] in self?.clearBars() }
+        halves.buttons = [sidebarToggle, inspectorToggle, updatePill]
+        window?.initialFirstResponder = sidebar.outline   // not the terminal, which is behind it now
         let grip = halves.grip
         grip.onDrag = { [weak self] at in
             guard let self else { return }
@@ -68,7 +70,8 @@ extension MainWindowController {
     /// Shows the chats, a page, or both (`Workbench.see`). The keys leave a half that goes.
     func show(_ sight: Sight) {
         if peeking === left { endPeek(animated: false) }
-        let hadKeys = webHoldsKeys, page = app.workbench.place?.view, stays = halves.sight == .both || sight == .both
+        let hadKeys = webHoldsKeys, page = app.workbench.place?.view
+        let ride = ride()
         if halves.pulled == nil { editors.letWidthGo() }
         middle.minimumThickness = sight == .both ? Wall.tightest : Self.leastMiddle
         halves.show(sight, page: page)
@@ -76,7 +79,8 @@ extension MainWindowController {
         for part in [bar, bar.nav] as [NSView] { part.isHidden = sight == .web }
         searchCentred.isActive = sight == .chats
         bar.stands(besidePage: sight == .both)
-        followWall(resized: true, travels: stays)   // nothing moves when one takes the other's place
+        followWall(resized: true)
+        ride()
         UserDefaults.standard.set((halves.zoom?.sight ?? sight).rawValue, forKey: Self.sightKey)
         if sight == .web, !hadKeys { app.workbench.place?.focus() }
         if sight == .chats, hadKeys { app.workbench.focusChats() }
@@ -86,13 +90,13 @@ extension MainWindowController {
     /// many pages stand open as then fit. Alone in sight, the chats have the panels step aside, or come back, only as
     /// the window is `resized`: not while a column's edge is pulled over them. `moves`: the columns about to go or
     /// come.
-    func followWall(after moves: Moves = [], resized: Bool = false, travels: Bool = true) {
+    func followWall(after moves: Moves = [], resized: Bool = false) {
         let rules = rules(after: moves), isWanted = rules.panel.isWanted
         var stand = rules.stand
         if halves.sight == .chats, !resized, !halves.isAside, stand.panel == .away {
             stand.panel = isWanted ? .whole : .folded
         }
-        halves.follow(rules, stand, travels: travels)
+        halves.follow(rules, stand)
         if halves.sight != .chats, let place = app.workbench.place {   // first: what folds below lays the window out
             var room = place.room
             (room.open, room.isZoomed) = (stand.pages < rules.columns ? stand.pages : .max, rules.isZoomed)
@@ -100,13 +104,17 @@ extension MainWindowController {
         }
         // A column on its way out leaves its room to the others once it's gone.
         guard !isSliding, !moves.contains(where: \.collapsed) else { return }
-        let isStrip = rules.list.whole > 0 && !stand.list
-        let folds = isStrip != (left.folded != nil) || !isStanding(stand.panel)
+        let isCut = rules.list.whole > 0 && !stand.list, cuts = isCut != (left.folded != nil)
+        let folds = cuts || !isStanding(stand.panel)
         if folds { GhosttyTerminalView.holdSize(true) }
-        if isStrip { showStrip(true) }
+        if cuts {
+            dock.reach(nil)
+            sidebar.cut(isCut)
+        }
+        if isCut { left.fold(to: SidebarController.cutWidth) }
         app.workbench.panelGivesWay = isWanted && stand.panel != .whole
         if rules.panel.whole > 0, !app.settings[SettingKeys.inspectorAutoHide] { stepAside(stand.panel == .away) }
-        if !isStrip { showStrip(false) }
+        if !isCut { left.fold(to: nil) }
         // Pulled wider than this, a column would fold another, or itself, under the pointer.
         let spare = halves.sight == .chats ? .infinity : max(rules.spare(stand, stand.pages), 0)
         if left.folded == nil {
@@ -118,6 +126,22 @@ extension MainWindowController {
         guard folds else { return }
         window?.contentView?.layoutSubtreeIfNeeded()
         GhosttyTerminalView.holdSize(false)
+        if cuts, halves.pulled == nil { sidebar.glide() }   // an edge that is pulled goes with the hand
+    }
+    /// What stands on the edge between the list and the middle goes with it, once what is returned runs: what was there
+    /// goes to its new place, and what comes in sight comes with the sidebar's button, so none crosses another.
+    private func ride() -> () -> Void {
+        let riders = [bar, bar.nav, sidebarToggle, updatePill] as [NSView], root = window?.contentView
+        let before = riders.map { $0.isHidden ? nil : $0.placeInWindow }, toggle = sidebarToggle.placeInWindow.x
+        guard window?.isVisible == true, halves.pulled == nil else { return {} }
+        return { [sidebarToggle] in
+            root?.layoutSubtreeIfNeeded()
+            for (rider, was) in zip(riders, before) where !rider.isHidden {
+                let now = rider.placeInWindow
+                rider.slide(from: NSPoint(x: was?.x ?? now.x + toggle - sidebarToggle.placeInWindow.x, y: now.y))
+                if was == nil { rider.fadeIn(Motion.base, anew: true) }
+            }
+        }
     }
     /// Whether the panels stand so already.
     private func isStanding(_ panel: Wall.Stand.Panel) -> Bool {
@@ -129,29 +153,22 @@ extension MainWindowController {
             if right.folded == nil { right.openWidth = right.column.frame.width }
             (halves.isAside, right.item.isCollapsed) = (true, true)
         } else if !goes {
-            if halves.isAside { (halves.isAside, right.item.isCollapsed) = (false, false) }
+            if halves.isAside {
+                halves.isAside = false
+                if app.workbench.iconsAlone { foldInspector() }   // comes back no wider than it will stand
+                // AppKit makes the window wider by a column that comes back at once, unless its size is held.
+                let root = split.view, now = root.bounds.size
+                let size = [
+                    root.widthAnchor.constraint(equalToConstant: now.width),
+                    root.heightAnchor.constraint(equalToConstant: now.height)
+                ]
+                NSLayoutConstraint.activate(size)
+                right.item.isCollapsed = false
+                NSLayoutConstraint.deactivate(size)
+            }
             foldInspector()
         }
     }
-    /// The chats' list as a strip, or whole.
-    private func showStrip(_ on: Bool) {
-        guard on != (left.folded != nil) else { return }
-        left.fold(to: on ? AgentsStrip.width : nil, hiding: true)
-        strip?.removeFromSuperview()
-        strip = on ? AgentsStrip(sidebar) : nil
-        guard let strip, let root = window?.contentView else { return }
-        strip.opens = left.unfolded
-        strip.translatesAutoresizingMaskIntoConstraints = false
-        root.addSubview(strip, positioned: .below, relativeTo: left.floater)
-        // It rides on its column's edge, so it leaves with the column.
-        NSLayoutConstraint.activate([
-            strip.leadingAnchor.constraint(
-                equalTo: left.column.trailingAnchor, constant: Card.gap - AgentsStrip.width),
-            strip.topAnchor.constraint(equalTo: root.topAnchor, constant: WindowBar.height),
-            strip.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -Card.gap)
-        ])
-    }
-
     /// Whether a side column is folded, or gone, only for want of room.
     func gaveWay(_ side: Side) -> Bool {
         side === left
@@ -260,16 +277,13 @@ extension MainWindowController {
 // MARK: where a chat stands at the window's side
 
 extension MainWindowController {
-    /// The place of a chat's icon in the strip or of its row in the list, or of what it is folded in. Nil while neither
-    /// shows it.
+    /// The place of a chat's row in the list, or of what it is folded in. Nil while the list doesn't show it.
     func sideRow(of chat: String) -> NSRect? {
-        if let strip {
-            return strip.rows.first { $0.node?.stands(for: chat) == true }.map { $0.convert($0.bounds, to: nil) }
-        }
-        guard sidebarShown else { return nil }
+        guard sidebarShown || left.folded != nil, let card = sidebar.listCard else { return nil }
         for list in [sidebar, sidebar.chats].compactMap({ $0 }) where !list.outline.isHiddenOrHasHiddenAncestor {
             if let row = list.shownRow("a:" + chat) {
-                return list.outline.convert(list.outline.rect(ofRow: row), to: nil)
+                let place = list.outline.convert(list.outline.rect(ofRow: row), to: nil)
+                return place.intersection(card.convert(card.bounds, to: nil))   // cut, the row goes on past the card
             }
         }
         return nil
@@ -278,12 +292,5 @@ extension MainWindowController {
     var sideEdge: NSRect {
         let tall = window?.contentView?.bounds.height ?? 0
         return NSRect(x: 0, y: tall - WindowBar.height - Metrics.inset, width: 0, height: 0)
-    }
-}
-
-extension SidebarController.Node {
-    /// Whether this is the row of the chat, or the one it is folded in.
-    fileprivate func stands(for chat: String) -> Bool {
-        if case .agent(chat) = kind { true } else { hidden.contains(chat) }
     }
 }

@@ -24,8 +24,20 @@ final class Halves: NSViewController {
     private(set) var page: NSView?
     /// Runs once the halves have their places.
     var onLayout: () -> Void = {}
-    /// Where the cards started in the window before the change of this turn. The turn's last layout says where they go.
-    private var before: [(card: NSView, x: CGFloat)]?
+    /// The window's own buttons, which stay over the halves as these change.
+    var buttons: [NSView] = []
+    /// How things stood in the window before this turn's change: the edge beside the list, where each card started, and
+    /// how the half looked that goes. The turn's last layout says where they go.
+    private struct Before {
+        let edge: CGFloat, cards: [(card: NSView, x: CGFloat)]
+        var gone: (look: NSImage, place: NSRect, buttons: [NSRect], isPage: Bool)?
+    }
+    private var before: Before?
+    /// While one half takes the other's place: the picture of the one that goes, and the card's ground under both.
+    private var ghost: Ghost?, ground: Card?
+    private let settled = Debounce()
+    /// How far one goes out of the other's way as they swap.
+    private static let aside: CGFloat = 14
 
     init(_ editors: EditorHost) {
         self.editors = editors
@@ -44,7 +56,7 @@ final class Halves: NSViewController {
 
     override func loadView() {
         let root = Root()
-        root.clipsToBounds = true   // a card on its way (`travel`) goes under the columns beside it
+        root.clipsToBounds = true
         root.onLayout = { [weak self] in self?.lay() }
         view = root
         addChild(editors)
@@ -71,7 +83,7 @@ final class Halves: NSViewController {
 
     /// Shows one half, the other, or both.
     func show(_ sight: Sight, page: NSView?) {
-        if sight != self.sight { if sight == .both || self.sight == .both { noteStarts() } else { before = nil } }
+        if sight != self.sight { noteStarts(leaving: sight == .web ? editors.view : sight == .chats ? self.page : nil) }
         self.sight = sight
         editors.view.isHidden = sight == .web
         grip.isHidden = sight == .chats
@@ -84,9 +96,8 @@ final class Halves: NSViewController {
         view.needsLayout = true
     }
 
-    /// With `travels` false nothing slides: one half takes the other's place.
-    func follow(_ rules: Wall, _ stand: Wall.Stand, travels: Bool) {
-        if travels, stand != self.stand { noteStarts() }
+    func follow(_ rules: Wall, _ stand: Wall.Stand) {
+        if stand != self.stand { noteStarts() }
         (self.rules, self.stand) = (rules, stand)
         view.needsLayout = true
     }
@@ -110,23 +121,99 @@ final class Halves: NSViewController {
             ($0, $0.convert($0.bounds, to: nil).minX)
         }
     }
-    private func noteStarts() {
-        guard before == nil, pulled == nil, view.window?.isVisible == true else { return }
-        before = starts
+    /// Where the middle starts in the window: the edge beside the list.
+    var edge: CGFloat { view.convert(view.bounds, to: nil).minX }
+    private func noteStarts(leaving half: NSView? = nil) {
+        guard before == nil, pulled == nil, view.window?.isVisible == true, !Motion.reduced else { return }
+        before = Before(edge: edge, cards: starts)
+        if let half, let picture = half.pictureForSwitch() {
+            let look = NSImage(cgImage: picture, size: half.bounds.size)
+            let place = half.convert(half.bounds, to: nil), over = buttons.filter { !$0.isHiddenOrHasHiddenAncestor }
+            before?.gone = (
+                look, place, over.map { $0.convert($0.bounds, to: nil).intersection(place) }.filter { !$0.isEmpty },
+                half !== editors.view
+            )
+        }
         DispatchQueue.main.async { [weak self] in
             self?.view.window?.layoutIfNeeded()
             self?.before = nil
         }
     }
-    /// Shows the cards going to where they stand now, each at its new size from the first.
+    /// Shows the cards going to where they stand now, each at its new size from the first. One that comes fades in.
+    /// When it takes the other's place, it comes on the edge beside the list, and a picture of the other fades.
     private func travel() {
         guard let before else { return }
+        let shift = before.edge - edge
         for now in starts {
-            guard let was = before.first(where: { $0.card === now.card }) else { continue }
+            let was = before.cards.first { $0.card === now.card }?.x
+            let away = now.card === editors.view ? -Self.aside : Self.aside
+            let from = was ?? now.x + away + (before.gone == nil ? 0 : shift)
             let place = now.card.placeInWindow
-            now.card.slide(from: NSPoint(x: place.x + was.x - now.x, y: place.y), duration: Motion.base)
+            now.card.slide(from: NSPoint(x: place.x + from - now.x, y: place.y))
+            if was == nil { now.card.fadeIn(Motion.base, anew: true) }
+        }
+        if let gone = before.gone {
+            if !grip.isHidden {
+                let place = grip.placeInWindow
+                grip.slide(from: NSPoint(x: place.x + shift, y: place.y))
+                grip.fadeIn(Motion.base, anew: true)
+            }
+            leave(gone.look, gone.place, without: gone.buttons, by: (gone.isPage ? Self.aside : -Self.aside) - shift)
+            lay(groundFrom: shift)
+        }
+        cutEnd()
+    }
+    private func leave(_ look: NSImage, _ place: NSRect, without buttons: [NSRect], by way: CGFloat) {
+        ghost?.removeFromSuperview()
+        let ghost = Ghost(image: look)
+        self.ghost = ghost
+        ghost.imageScaling = .scaleAxesIndependently
+        ghost.frame = view.convert(place, from: nil).offsetBy(dx: way, dy: 0)
+        view.addSubview(ghost)
+        ghost.slide(from: NSPoint(x: place.midX, y: place.midY))
+        let kept = CAShapeLayer(), whole = CGMutablePath()
+        whole.addRect(ghost.bounds)
+        for button in buttons.map({ $0.offsetBy(dx: -place.minX, dy: -place.minY) }) { whole.addRect(button) }
+        (kept.path, kept.fillRule) = (whole, .evenOdd)
+        ghost.layer?.mask = kept   // the window's own buttons over it are there still
+        ghost.fadeOut(Motion.hoverOut) { false }
+    }
+    /// The card itself stays as they swap: its ground lies under both, and only its edge beside the list goes.
+    private func lay(groundFrom shift: CGFloat) {
+        ground?.removeFromSuperview()
+        let ground = Card()
+        self.ground = ground
+        ground.look = editors.app.themes.look
+        ground.frame = NSRect(
+            x: Card.gap, y: WindowBar.height, width: max(view.bounds.width - 2 * Card.gap, 0),
+            height: max(view.bounds.height - WindowBar.height - Card.gap, 0))
+        view.addSubview(ground, positioned: .below, relativeTo: nil)
+        for (key, from) in [
+            ("position.x", ground.frame.minX + shift), ("bounds.size.width", ground.frame.width - shift)
+        ] {
+            let edge = CABasicAnimation(keyPath: key)
+            (edge.fromValue, edge.duration, edge.timingFunction) = (from, Motion.appear, Motion.soft)
+            ground.layer?.add(edge, forKey: key)
         }
     }
+    /// On their way the cards go past the edge beside the list, which moves too, but not past the panels'.
+    private func cutEnd() {
+        let end = CALayer(), far: CGFloat = 10_000
+        end.backgroundColor = .black
+        end.frame = CGRect(x: -far, y: -far, width: far + view.bounds.width - Card.gap, height: 2 * far)
+        view.wantsLayer = true
+        for part in [view, view.superview] { part?.clipsToBounds = false }   // the column around it cuts too
+        view.layer?.mask = end
+        settled.after(Motion.appear) { [weak self] in
+            guard let self else { return }
+            view.layer?.mask = nil
+            for part in [view, view.superview] { part?.clipsToBounds = true }
+            for part in [ghost, ground] as [NSView?] { part?.removeFromSuperview() }
+            (ghost, ground) = (nil, nil)
+        }
+    }
+    /// A click goes through it, to what is there.
+    private final class Ghost: NSImageView { override func hitTest(_ point: NSPoint) -> NSView? { nil } }
 
     /// Gives the halves their places. These are frames, not constraints: nothing inside a half pushes the wall, and the
     /// wall takes no room from the panels beside it.

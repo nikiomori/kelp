@@ -32,6 +32,15 @@ final class AgentSummary: NSView {
     var emptied: (Bool) -> Void = { _ in }
     /// True while nobody asks and every count is empty, so the row shows nothing.
     private(set) var isEmpty = true
+    /// In the list cut to its icons: numbers alone, and only who needs you where there is no room for the rest.
+    var isCut = false {
+        didSet {
+            guard isCut != oldValue else { return }
+            clipsToBounds = isCut
+            title.crossfade()
+            update()
+        }
+    }
     /// The rows to light in the list (SidebarController.light).
     var light: (Set<String>) -> Void = { _ in }
     private var lit = Set<String>()
@@ -142,6 +151,7 @@ final class AgentSummary: NSView {
             kept.removeAll { $0.kind == drop }
         }
         let others = width(kept.filter { $0 !== peek }, level) + (kept.count > 1 ? row.spacing : 0)
+        if isCut, inRow, width(kept, level) > room { kept = [] }
         peek?.fit(within: width(kept, level) > room ? max(room - others, 0) : nil)
         for segment in segments {
             if segment.level != level { segment.level = level }
@@ -209,7 +219,7 @@ final class AgentSummary: NSView {
         if wasShown, asking, let was = Int(title.stringValue.prefix { $0.isNumber }), was != counted.count {
             title.roll(up: counted.count > was)
         }
-        title.stringValue = said
+        title.stringValue = isCut ? "\(counted.count)" : said
         capsule.setAccessibilityLabel(String(localized: "Agents that need you: \(counted.count). Show the next one."))
         capsule.toolTip = app.extensions.hint(
             String(localized: "Show the next agent that needs you"), "agents.nextNeedingYou")

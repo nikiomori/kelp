@@ -227,16 +227,23 @@ extension OneAtATime {
         @Test func aQuestionStandsBesideItsIcon() async throws {
             let rig = try PageRig(.web), app = rig.app, here = app.part { AnswerHere(app) }
             defer { rig.end() }
-            let strip = try #require(rig.halves.main.strip)
-            func row() -> NSView? { strip.rows.first { $0.node?.kind == .agent("s3") } }
+            let list = rig.halves.main.sidebar, card = try #require(list.listCard)
+            #expect(list.cut.isOn)
+            func row() -> SidebarCell? {
+                (0..<list.outline.numberOfRows).lazy
+                    .compactMap { list.outline.view(atColumn: 0, row: $0, makeIfNecessary: true) as? SidebarCell }
+                    .first { $0.node.kind == .agent("s3") }
+            }
             #expect(try await waitFor { row() != nil })
             rig.halves.lay()
             rig.now(3, .waiting, "Allow npm test?")
-            let card = try #require(rig.cards.first), at = try #require(row())
+            let asked = try #require(rig.cards.first), at = try #require(row()), window = rig.halves.window
+            let icon = window.convertToScreen(at.slot.convert(at.slot.bounds, to: nil))
+            let place = try #require(rig.bench.iconOnScreen("s3"))
             #expect(
-                rig.bench.iconOnScreen("s3") == rig.halves.window.convertToScreen(at.convert(at.bounds, to: nil)))
-            #expect(here.card?.session == "s3" && rig.bench.answering == "s3" && here.isBeside && !card.isKeyWindow)
-            #expect(card.parent === rig.halves.window && rig.notifier.posted.isEmpty)
+                place.contains(icon) && place.maxX == window.convertToScreen(card.convert(card.bounds, to: nil)).maxX)
+            #expect(here.card?.session == "s3" && rig.bench.answering == "s3" && here.isBeside && !asked.isKeyWindow)
+            #expect(asked.parent === rig.halves.window && rig.notifier.posted.isEmpty)
             Mutes.mute(["s4"], until: Mutes.forever, in: app)
             rig.now(4, .waiting, "Allow ls?")   // muted: it isn't counted
             rig.now(2, .waiting, "Which one do you want?")   // in words: it is answered in its chat

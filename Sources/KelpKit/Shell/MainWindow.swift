@@ -30,7 +30,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         didSet { app.workbench.inFocusMode = inFocusMode }
     }
     lazy var bar = WindowBar(app: app)
-    private lazy var updatePill = UpdatePill(app: app)
+    lazy var updatePill = UpdatePill(app: app)
     /// While the update pill shows, the sidebar's toggle stays clear of it (a hidden view still holds constraints).
     private lazy var clearOfPill = sidebarToggle.leadingAnchor.constraint(
         greaterThanOrEqualTo: updatePill.trailingAnchor, constant: Metrics.gap)
@@ -48,8 +48,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     private(set) lazy var searchCentred = bar.search.centerXAnchor.constraint(equalTo: surface.centerXAnchor)
         .withPriority(WindowBar.centred)
     var keysWatch: NSKeyValueObservation?
-    /// What stands in the sidebar's column while a page leaves the list no room (`followWall`).
-    var strip: AgentsStrip?
+    /// Where the sidebar stands while it is docked.
+    let dock = SideDock()
     /// Where the update pill starts: on the same floor as the toggle, so with the sidebar away it stands at the
     /// window's edge too, and the toggle and the name after it.
     var pillFloor: NSLayoutConstraint?
@@ -85,7 +85,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         // Both stand as far in from the window's edges, a little: the traffic lights ride in the sidebar's corner.
         let leftFloater = Floater(width: 260, inset: Metrics.gapTight, autosave: "sidebar.floatWidth")
         let rightFloater = Floater(width: 300, inset: Metrics.gapTight, autosave: "inspector.floatWidth")
-        left = Side(Self.column(sidebar), sidebar, leftFloater, inner: .trailing)
+        left = Side(Self.column(sidebar), sidebar, leftFloater, inner: .trailing, home: dock.slot)
         right = Side(Self.column(inspector), inspector, rightFloater, inner: .leading)
         surface = DropRoot(app: app)
         super.init(window: created)
@@ -102,6 +102,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         root.addChild(split)
         wireToggles()
         root.view.pin(split.view)
+        dock.attach(sidebar.view, to: root.view, edge: halves.view.leadingAnchor)
         // The toggles go under their floaters: the inspector's stood half on its floater's border, and the sidebar's,
         // at the window's edge while the sidebar is away, would stand on the traffic lights of a sidebar sliding in,
         // which covers it as Dia's does. The update pill stands there too, so it goes under as well.
@@ -119,9 +120,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         watchLights()
         let floor = sidebarToggle.leadingAnchor.constraint(
             greaterThanOrEqualTo: root.view.leadingAnchor, constant: lights + 12)
-        toggleFloor = floor
         let pillFloor = updatePill.leadingAnchor.constraint(equalTo: root.view.leadingAnchor, constant: lights + 12)
-        self.pillFloor = pillFloor
+        (toggleFloor, self.pillFloor) = (floor, pillFloor)
         // The bar lies over the editor area only, because the sidebar and the inspector both run the window's full
         // height. With the sidebar away, the bar runs under the traffic lights. With the inspector away, it runs under
         // the inspector's toggle.

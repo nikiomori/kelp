@@ -42,6 +42,27 @@ extension SidebarCell {
         paint(said.map(nameColor) ?? ink(.full), shimmer: top == nil && works)
         trailing.stringValue = live.count > 1 ? "+\(live.count - 1)" : ""
         trailing.textColor = ink(.dim)
+        showHeld(live)
+    }
+
+    /// Whether the list is cut to its icons, which then say what the names do.
+    var isAlone: Bool { owner?.cut.isOn == true }
+    /// The same on the icon, while it is alone: the mark of the most pressing chat the row stands for.
+    private func showHeld(_ chats: [Session]) {
+        let top = isAlone ? Self.pressing(chats).first : nil
+        var mark = slot.subviews.lazy.compactMap { $0 as? StatusMark }.first
+        if mark == nil, top != nil {
+            let new = StatusMark(.corner), side = TextSize.of(Metrics.markCorner)
+            new.announces = false   // the row's label says it
+            slot.addSubview(new)
+            NSLayoutConstraint.activate([
+                new.trailingAnchor.constraint(equalTo: slot.trailingAnchor, constant: side / 4),
+                new.bottomAnchor.constraint(equalTo: slot.bottomAnchor, constant: side / 4)
+            ])
+            mark = new
+        }
+        mark?.status = top.map { Self.corner($0) ?? .working }
+        if let top { mark?.follow(top) }
     }
 
     /// A project with nothing in it (no screen with a row, no chat, nothing new) is grey, its logo too, at half, so the
@@ -120,7 +141,9 @@ extension SidebarCell {
     /// behind another), dotted under a chat on screen beside it, none otherwise. It is as wide as the name.
     func showUnderline() {
         guard !leaving else { return }
-        let solid = hasKeys, dotted = !solid && (selected || onScreen)
+        let isPage = if case .page = node.kind { true } else { false }
+        let solid = hasKeys
+        let dotted = !solid && (selected || onScreen) && (isPage || app.workbench.chatsInSight)
         underline.isHidden = !(solid || dotted) || title.isEditable
         guard !underline.isHidden else { return }
         if underline.superlayer == nil {

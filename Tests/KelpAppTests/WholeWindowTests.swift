@@ -57,18 +57,17 @@ private let first = TabURI.session("s1"), second = TabURI.session("s2"), third =
         halves.lay()
         return try #require(place.side.tabs[id])
     }
-    /// A click on a row as it is on screen: in the list, or in the strip beside a page.
+    /// A click on a row as it is on screen: in the whole list, or on its icon beside a page.
     func click(row key: String) async throws {
         #expect(try await waitFor { self.list.node(key) != nil })
         let node = try #require(list.node(key))
-        guard let strip = halves.main.strip else {
-            let row = list.outline.row(forItem: node)
-            list.outline.selectRowIndexes([row], byExtendingSelection: false)
-            return list.chose(row: row)
-        }
-        #expect(try await waitFor { strip.rows.contains { $0.node === node } })
+        let row = list.outline.row(forItem: node)
         halves.lay()
-        halves.hand.click(try #require(strip.rows.first { $0.node === node }).spot())
+        // In sight, whole or by its icon, and nothing over it.
+        let at = list.outline.convert(list.outline.rect(ofRow: row), to: nil)
+        #expect(halves.hand.hit(NSPoint(x: at.minX + 40, y: at.midY))?.isDescendant(of: list.outline) == true)
+        if list.outline.selectedRowIndexes == [row] { return list.chose(row: row) }
+        list.outline.selectRowIndexes([row], byExtendingSelection: false)
     }
     /// The keys are where the workbench says they are.
     var keysInPage: Bool { bench.placeInFront && halves.main.webHoldsKeys }
@@ -311,24 +310,57 @@ extension OneAtATime {
             #expect(rig.bench.inspectorPanel == "files")
         }
 
-        /// One takes the other's place at once. Only what stays in sight goes to where it stands now.
-        @Test func nothingMovesAsOneTakesTheOthersPlace() throws {
-            let rig = try WholeRig(.both), halves = rig.halves.main.halves
+        /// One takes the other's place on the edge beside the list, which goes 148 points with it: what comes slides in
+        /// with that edge under a picture of what goes, as do the bar's buttons. Without motion they just stand there.
+        @Test(arguments: [true, false]) func aHalfComesOnTheListsEdge(moves: Bool) async throws {
+            Motion.pinned = !moves
+            let rep = try #require(
+                NSBitmapImageRep(
+                    bitmapDataPlanes: nil, pixelsWide: 1, pixelsHigh: 1, bitsPerSample: 8, samplesPerPixel: 4,
+                    hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            NSView.takePicture = { _, _ in rep.cgImage }
+            let rig = try WholeRig(.chats), main = rig.halves.main, halves = main.halves
             rig.halves.window.orderFrontRegardless()
-            defer { rig.end() }
-            func moves() -> Int {
-                [halves.editors.view, halves.page].compactMap { card -> CAAnimation? in
-                    defer { card?.layer?.removeAnimation(forKey: "slide") }
-                    return card?.layer?.animation(forKey: "slide")
-                }.count
+            defer {
+                rig.end()
+                Motion.pinned = nil
+                NSView.takePicture = { $0.serverPicture(of: $1) }
             }
-            _ = moves()
+            /// How far from its place a view starts, or nil.
+            func way(_ view: NSView?) -> CGFloat? {
+                let slide = view?.layer?.animation(forKey: "slide") as? CABasicAnimation
+                return (slide?.fromValue as? NSValue)?.sizeValue.width
+            }
+            func ghosts() -> [NSView] { halves.view.subviews.filter { $0 is NSImageView } }
+            let edge = halves.edge, toggle = main.sidebarToggle.placeInWindow.x
+            let card = main.sidebar.listCard?.layer
             rig.halves.see(.web)
-            #expect(rig.halves.main.strip != nil && moves() == 1)
-            for sight in [Sight.chats, .web] {
-                rig.halves.see(sight)
-                #expect(moves() == 0, "\(sight)")
+            #expect(
+                (card?.animation(forKey: "glide") as? CABasicAnimation)?.fromValue as? CGFloat == (moves ? 212 : nil))
+            let gone = edge - halves.edge
+            #expect(gone == main.left.unfolded - SidebarController.cutWidth)
+            #expect([main.dock, main.sidebar.view].map(\.frame.width) == [72, 72])
+            #expect(way(halves.page) == (moves ? gone + 14 : nil) && ghosts().count == (moves ? 1 : 0))
+            #expect(way(main.sidebarToggle) == (moves ? toggle - main.sidebarToggle.placeInWindow.x : nil))
+            // Out of the list's way at that side, not of the panels' at the other.
+            let cuts = [halves.view, try #require(halves.view.superview)]
+            #expect(cuts.map(\.clipsToBounds) == [!moves, !moves] && (halves.view.layer?.mask != nil) == moves)
+            #expect(try await waitFor { ghosts().isEmpty && halves.view.layer?.mask == nil })
+            #expect(cuts.map(\.clipsToBounds) == [true, true])
+            let button = main.sidebarToggle.placeInWindow.x
+            rig.halves.see(.chats)
+            #expect(way(halves.editors.view) == (moves ? -gone - 14 : nil) && ghosts().count == (moves ? 1 : 0))
+            // The button stands over the page, so it is in its picture too: it is cut out there, not shown twice.
+            if let ghost = ghosts().first {
+                let cut = try #require((ghost.layer?.mask as? CAShapeLayer)?.path)
+                let middle = CGPoint(x: button - Card.gap - SidebarController.cutWidth, y: ghost.bounds.height - 22)
+                #expect(!cut.contains(middle, using: .evenOdd))
+                #expect(cut.contains(CGPoint(x: ghost.bounds.midX, y: 100), using: .evenOdd))
             }
+            #expect(way(main.bar) == (moves ? button - main.sidebarToggle.placeInWindow.x : nil) && !main.bar.isHidden)
+            let fade = main.bar.layer?.animation(forKey: "opacity") as? CABasicAnimation
+            #expect((fade?.fromValue as? Float) == (moves ? 0 : nil))
+            #expect(try await waitFor { ghosts().isEmpty })
         }
     }
 }

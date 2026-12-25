@@ -16,7 +16,7 @@ final class Side {
     var widths: (least: CGFloat, most: CGFloat) = (0, 0) {
         didSet { if widths != oldValue, folded == nil { limit(widths.least, widths.most) } }
     }
-    /// How wide the column is while its panel is folded: the chats' list as a strip, the panels as their icons alone.
+    /// How wide the column is while its panel is folded to its icons.
     private(set) var folded: CGFloat?
     /// The panel's width when its column was last open (or its floater's, coming from there).
     var openWidth: CGFloat = 0
@@ -29,42 +29,44 @@ final class Side {
     private var held: WidthHold?
 
     init(
-        _ item: NSSplitViewItem, _ controller: NSViewController, _ floater: Floater, inner: NSLayoutConstraint.Attribute
+        _ item: NSSplitViewItem, _ controller: NSViewController, _ floater: Floater,
+        inner: NSLayoutConstraint.Attribute,
+        home: NSView? = nil
     ) {
         self.item = item
         self.controller = controller
         self.floater = floater
         self.inner = inner
+        self.home = home ?? item.viewController.view
         edge.isHidden = true
     }
     var panel: NSView { controller.view }
     var column: NSView { item.viewController.view }
+    /// What holds the panel while it is docked: its column, or for the sidebar what stands over it (`SideDock`).
+    let home: NSView
 
     /// While its column slides, the panel keeps the width it has when open, and the column uncovers or covers it. When
     /// it was laid out for every width on the way, the sidebar's rows dropped and took back their badges, and a panel's
     /// lines rewrapped.
     func holdWidth(closing: Bool) {
-        guard panel.superview === column, held == nil else { return }
+        guard panel.superview === home, held == nil else { return }
         let wide = closing ? panel.frame.width : wide
         if closing, folded == nil { openWidth = wide }
         // The edge beside the editor area lets go, and the edge on the window's side keeps the panel in place.
-        guard wide > 0, let hold = WidthHold(panel, in: column, edge: inner, width: wide) else { return }
-        column.clipsToBounds = true
+        guard wide > 0, let hold = WidthHold(panel, in: home, edge: inner, width: wide) else { return }
+        home.clipsToBounds = true
         held = hold
     }
-    /// Folds the column to a strip, or opens it as wide as it stood before. `hiding` puts the panel out of sight in it,
-    /// as wide as it is, so nothing in it is laid out anew.
-    func fold(to strip: CGFloat?, hiding: Bool = false) {
-        guard strip != folded else { return }
+    /// Folds the column to `icons`, or opens it as wide as it stood before.
+    func fold(to icons: CGFloat?) {
+        guard icons != folded else { return }
         if folded == nil, !item.isCollapsed, column.frame.width >= widths.least {
             openWidth = column.frame.width
             floater.width = openWidth   // kept between launches
         }
-        if strip != nil, hiding { holdWidth(closing: !item.isCollapsed) }
-        folded = strip
-        UserDefaults.standard.set(strip != nil, forKey: foldedKey)
-        if hiding { panel.isHidden = strip != nil }
-        if let strip { return limit(strip, strip) }
+        folded = icons
+        UserDefaults.standard.set(icons != nil, forKey: foldedKey)
+        if let icons { return limit(icons, icons) }
         letWidthGo()
         stand(lastOpenWidth)
     }
@@ -96,9 +98,9 @@ final class Side {
     }
 
     func letWidthGo() {
-        guard let held, !panel.isHidden else { return }
+        guard let held else { return }
         held.release()
-        column.clipsToBounds = false
+        home.clipsToBounds = false
         self.held = nil
     }
 }

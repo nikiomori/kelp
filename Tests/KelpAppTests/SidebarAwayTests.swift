@@ -23,15 +23,14 @@ extension StripPlaceTests {
         _ = testHome
         let app = AppModel(builtins: Builtins.all), main = MainWindowController(app: app)
         try await settled(main)
-        let split = try #require(main.window?.contentView?.subviews.first { !($0 is Backdrop) })
         let was = app.settings[SettingKeys.sidebarAutoHide]
         defer { app.settings.set(SettingKeys.sidebarAutoHide, was) }
         if was { main.toggleSidebarPanel() }
         main.left.item.isCollapsed = false   // open, whatever this Mac's tests left in the split's autosave
-        #expect(try await waitFor(5) { main.sidebar.view.isDescendant(of: split) })
+        #expect(try await waitFor(5) { (main.sidebar.view.superview === main.dock.slot) })
         let home = try #require(main.window?.standardWindowButton(.closeButton)).frame.origin.x
         main.toggleSidebarPanel()
-        #expect(try await waitFor(5) { !main.sidebar.view.isDescendant(of: split) })   // in its floater, at the edge
+        #expect(try await waitFor(5) { !(main.sidebar.view.superview === main.dock.slot) })   // in its floater
         #expect(app.settings[SettingKeys.sidebarAutoHide])
         // The lights sit as far in as the floater stands from the window's corner, in its corner as in a window's.
         #expect(main.window?.standardWindowButton(.closeButton)?.frame.origin.x == home + main.left.floater.inset)
@@ -59,7 +58,7 @@ extension StripPlaceTests {
         main.endPeek(animated: false)
         #expect(close.isHidden && !Floater.carries(close))
         main.toggleSidebarPanel()
-        #expect(try await waitFor(5) { main.sidebar.view.isDescendant(of: split) })
+        #expect(try await waitFor(5) { (main.sidebar.view.superview === main.dock.slot) })
         #expect(!app.settings[SettingKeys.sidebarAutoHide])
         #expect(main.window?.standardWindowButton(.closeButton)?.frame.origin.x == home)
         #expect(try await waitFor(5) { !close.isHidden && !main.sidebarToggle.isHidden })

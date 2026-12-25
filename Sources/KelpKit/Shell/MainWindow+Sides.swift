@@ -173,8 +173,8 @@ extension MainWindowController {
                 }
                 floating.box.pin(panel)
                 if side === right { inspector.isClosed = false }
-            } else if !hide, panel.superview !== column {
-                column.pin(panel)
+            } else if !hide, panel.superview !== side.home {
+                side.home.pin(panel)
             }
         }
         // The sidebar's cards run to the column's edge, and the gap before the editor card is their margin there. In
@@ -307,7 +307,7 @@ extension MainWindowController {
                 peeking = nil
             } else {
                 side.openWidth = side.floater.width
-                side.column.pin(side.panel)
+                side.home.pin(side.panel)
                 if side === left {
                     sidebar.gutter = 0
                 } else {

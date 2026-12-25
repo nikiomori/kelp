@@ -35,7 +35,7 @@ extension SidebarController {
         track(owner: self) { [app] in
             // A page that has the keys takes the solid line along. AppKit follows what a row reads as it lays itself
             // out by itself, but only since macOS 26.
-            Values(shown(), app.workbench.webHasKeys)
+            Values(shown(), app.workbench.webHasKeys, app.workbench.sight)
         } changed: { [weak self] _ in
             guard let self else { return }
             let ids = shown()
