@@ -58,7 +58,6 @@ const EN = {
   answer: 'Answer', orType: 'Or type an answer',
   ofQuestions: (n, all) => `${n} of ${all} · `, previous: 'Back', nextOne: 'Next',
   held: 'Goes in when this turn ends', heldOver: 'Not sent yet', sendNow: 'Send Now', takeBack: 'Take Back',
-  answerTo: name => `Your answer goes to ${name || 'the agent'}`,
   quiet: { hibernated: 'paused', exited: 'ended', idle: 'idle', done: 'done' },
   more: (n, kinds) => `${n} more: ${kinds}`,
   fewer: 'Show Fewer',
@@ -82,7 +81,10 @@ const EN = {
   running: "Running the list's command…", firstRows: (n, all) => `The first ${n} of ${all}`,
   doTo: (action, row) => `${action} ${row}?`, runsOnMac: command => `Runs on your Mac: ${command}`,
   stillRunning: 'Still running on your Mac.',
-  whileWorking: 'Message, read when it stops',
+  messageTo: name => `Message ${name}`,
+  recommended: 'Recommended',
+  planCount: (n, all) => `${n} of ${all}`,
+  stepFailed: 'Failed', stepWords: { read: 'Read', edited: 'Edited', ran: 'Ran', searched: 'Searched', opened: 'Opened' },
   connected: 'Connected, sealed end to end',
   outOfReach: "Can't reach it. Trying again…",
   failedLead: 'Failed:',
@@ -180,7 +182,6 @@ const RU = {
   answer: 'Ответить', orType: 'Или напишите ответ',
   ofQuestions: (n, all) => `${n} из ${all} · `, previous: 'Назад', nextOne: 'Далее',
   held: 'Уйдёт, когда агент закончит', heldOver: 'Ещё не отправлено', sendNow: 'Отправить сейчас', takeBack: 'Вернуть',
-  answerTo: name => `Ваш ответ получит ${name || 'агент'}`,
   quiet: { hibernated: 'на паузе', exited: 'завершён', idle: 'свободен', done: 'готово' },
   more: (n, kinds) => `Ещё ${n}: ${kinds}`,
   fewer: 'Свернуть',
@@ -204,7 +205,10 @@ const RU = {
   running: 'Выполняю команду списка…', firstRows: (n, all) => `Первые ${n} из ${all}`,
   doTo: (action, row) => `${action}: ${row}?`, runsOnMac: command => `Выполнится на вашем Mac: ${command}`,
   stillRunning: 'Ещё выполняется на вашем Mac.',
-  whileWorking: 'Сообщение, прочитает, когда остановится',
+  messageTo: name => `Сообщение для ${name}`,
+  recommended: 'Рекомендуется',
+  planCount: (n, all) => `${n} из ${all}`,
+  stepFailed: 'Ошибка', stepWords: { read: 'Прочитал', edited: 'Изменил', ran: 'Выполнил', searched: 'Искал', opened: 'Открыл' },
   connected: 'Подключено, зашифровано от начала до конца',
   outOfReach: 'Нет связи. Пробую ещё раз…',
   failedLead: 'Ошибка:',
@@ -803,6 +807,7 @@ async function send(text, fromField) {
     // The pictures first, as the Mac's chat sends them, but after a slash command.
     const message = !names ? text : text.startsWith('/') ? `${text} ${names}` : `${names} ${text}`.trim();
     if (message.trim()) await kelp.reply(id, message);
+    sentAt = performance.now();
     for (const picture of pictures) URL.revokeObjectURL(picture.address);
     photos.delete(id);
     if (sending.clearDraft) {
@@ -866,7 +871,7 @@ async function moveHeld(id, words, now) {
   renderAgent();
 }
 
-let stopping = false;
+let stopping = false, sentAt = -Infinity;
 async function stop() {
   const id = open?.id;
   if (!id || stopping) return;
@@ -1648,10 +1653,33 @@ $('start-form').onsubmit = async e => {
 
 /** A conversation's turns: what you asked, what the agent did, what it said. */
 function talk(turns) {
-  return turns.map(turn =>
-    turn.role === 'user' ? el('p', 'asked', withoutPaths(String(turn.text ?? '')))
-    : turn.role === 'did' ? el('p', 'did', String(turn.text ?? ''))
-    : el('div', 'said', ...said(turn.text)));
+  let asked = '', runs = 0;
+  return turns.map(turn => {
+    if (turn.role === 'did') return didNode(turn, `${asked} ${runs++}`);
+    if (turn.role !== 'user') return el('div', 'said', ...said(turn.text));
+    [asked, runs] = [turn.at ?? turn.text, 0];
+    return el('p', 'asked', withoutPaths(String(turn.text ?? '')));
+  });
+}
+const STEPS = {
+  read: 'read', view: 'read', notebookread: 'read',
+  edit: 'edited', multiedit: 'edited', write: 'edited', notebookedit: 'edited', apply_patch: 'edited',
+  bash: 'ran', shell: 'ran', shell_command: 'ran', exec_command: 'ran', local_shell: 'ran', exec: 'ran',
+  grep: 'searched', glob: 'searched', find: 'searched', ls: 'searched', websearch: 'searched', webfetch: 'opened',
+};
+/** What a step did, else its tool's name; a connector's as the Mac names it ("github: create_issue"). */
+const stepWord = tool => S.stepWords[STEPS[tool.toLowerCase()]] ?? tool.replace(/^mcp__/, '').replaceAll('__', ': ');
+/** What it did between its words, on one line; a tap opens the steps, where the Mac sends them. `key` is the run's place
+    after your message: an open one stays open when the conversation is drawn again. */
+function didNode(turn, key) {
+  const words = el('span', '', String(turn.text ?? ''));
+  if (!turn.steps?.length) return el('p', 'did', words);
+  const node = el('details', 'did', el('summary', '', words, iconNode('back')), el('ul', '', ...turn.steps.map(step =>
+    el('li', '', el('b', '', stepWord(step.tool)), el('span', '', step.detail), step.failed && el('i', '', S.stepFailed)))));
+  const unfolded = open.unfolded ??= new Set();
+  node.open = unfolded.has(key);
+  node.ontoggle = () => { if (node.open) unfolded.add(key); else unfolded.delete(key); };
+  return node;
 }
 
 /** The chats that words of Overview's name, as rows under the paragraph that names them, each once a turn. Where they
@@ -1739,7 +1767,7 @@ function renderAgent() {
   const content = overview && open.turns
     ? open.content + JSON.stringify(chats.map(other => [other.id, other.title, other.origin === a.id])) : open.content;
   const changed = open.shown !== content;
-  const followTurns = changed && open.turns && nearEnd(body);
+  const followTurns = open.turns && nearEnd(body);   // asked before anything here changes the room it has
   const ended = open.gone || a?.status === 'exited';
   const off = !online || busy.has(open.id);
 
@@ -1763,10 +1791,8 @@ function renderAgent() {
       ...(a?.workspace ? [iconNode('branch'), el('span', '', a.workspace)] : []));
   }
   const calls = !!a?.ask && !ended;
-  $('agent').classList.toggle('calls', calls);
   const working = a?.status === 'working' && !ended;
-  $('stop').hidden = !(stops && working);
-  $('stop').disabled = stopping || !online;
+  sendOrStop();
   $('a-more').hidden = !manages || !a || overview;
   const terminal = inTerminal();
   $('agent').classList.toggle('terminal', terminal);
@@ -1786,23 +1812,13 @@ function renderAgent() {
     set($('a-limit'), S.limit(a.limit.kind, a.limit.resets) + (at ? S.continues(at) : ''));
   }
 
-  // A permission: what it would do, whole, with Allow and Deny. A question: the terminal's last line, the prompt answers.
+  // A permission: what it would do, whole, with Allow and Deny. A question: its answers, or your own words.
   const asked = permit(a?.ask), question = calls && a.ask.kind === 'question';
   $('a-ask').hidden = !calls || question;
-  // Whose question, as the Mac's card heads it: the project's tile and name, then the agent.
-  const from = JSON.stringify([a?.project, a?.projectId, a?.agentName]);
-  if (calls && $('a-ask-from').sig !== from) {
-    $('a-ask-from').sig = from;
-    const project = projects.find(p => p.id === a.projectId);
-    $('a-ask-tile').replaceChildren(...(a.project ? [tileNode(a.project, project)] : []));
-    set($('a-ask-project'), a.project ?? '');
-    set($('a-ask-agent'), a.agentName ?? '');
-  }
   set($('a-ask-lead'), asked ? asked[0] : a?.ask?.text ?? '');
   set($('a-ask-text'), asked?.[1] ?? '');
-  $('a-ask-text').parentNode.hidden = !asked?.[1];
+  $('a-ask-text').hidden = !asked?.[1];
   $('a-ask-buttons').hidden = a?.ask?.kind !== 'permission';
-  $('a-ask-copy').hidden = !asked?.[1];
   set($('a-allow'), allowWord(asked));
   set($('a-deny'), denyWord(a?.ask));
   $('a-allow').onclick = () => a && choose(a, 'allow');
@@ -1815,17 +1831,15 @@ function renderAgent() {
   const sheet = question && a.ask.questions ? sheetOf(a) : null;
   renderSheet(sheet && a, sheet, off);
   $('a-question').hidden = !question || !!sheet;
-  set($('a-question-text'), question ? a.ask.text : '');
+  set($('a-question'), question ? a.ask.text : '');
   renderChoices(question ? a : null, off);
-  $('answer-lead').hidden = !question || !!sheet;
-  set($('answer-lead-text'), question ? S.answerTo(overview ? S.overview : a.agentName) : '');
-  $('composer').classList.toggle('answering', question);
-  text.placeholder = question ? (a.ask.choices || sheet ? S.orType : S.answer) : working ? S.whileWorking : overview ? S.askOrStart : S.message;
+  text.placeholder = question ? (a.ask.choices || sheet ? S.orType : S.answer) : overview ? S.askOrStart : a?.agentName ? S.messageTo(a.agentName) : S.message;
   renderLive(working ? a : null);
   renderNext(ended ? null : a);
   const { count = 0, added: plus, removed: minus } = open.changes ?? {};
   $('a-changes').hidden = !count;
   set($('a-changes-files'), S.filesChanged(count));
+  $('a-changes').setAttribute('aria-label', `${S.filesChanged(count)}, +${plus ?? 0} −${minus ?? 0}`);   // the plan leaves no room for the words
   countsIn($('a-changes'), plus, minus);
   renderPhotos();
   $('a-allow').disabled = $('a-deny').disabled = $('a-session').disabled = off;
@@ -1852,19 +1866,20 @@ function renderAgent() {
   if (followTurns) body.scrollTop = body.scrollHeight;
 }
 
-/** A question's answers as buttons, the first in the accent, as Kelp's banner offers them; typing still answers. */
+/** A question's answers as rows, numbered, each with what it means; typing still answers. An agent marks the one it
+    would pick in its label ("Redis (Recommended)"): the mark stands apart, and the label goes back whole. */
 function renderChoices(a, off) {
   const box = $('a-choices'), choices = a?.ask.choices ?? [], note = a && notes.get(a.id);
   const notesOf = a?.ask.notes ?? [], sig = JSON.stringify([a?.id, a?.ask.text, choices, notesOf, off, note]);
   box.hidden = !choices.length;
   if (box.sig === sig) return;
   box.sig = sig;
-  const said = note ? [el('p', 'note', note)] : [];
   box.replaceChildren(...choices.map((label, i) => {
-    const button = answerButton(a, label, label, i === 0 ? 'primary' : '');
-    if (notesOf[i]) button.append(el('small', '', notesOf[i]));
+    const words = label.replace(/\s*\(recommended\)$/i, ''), button = answerButton(a, label, '');
+    button.append(...[el('b', '', String(i + 1)), el('span', '', words), words !== label && el('i', '', S.recommended),
+      notesOf[i] && el('small', '', notesOf[i])].filter(Boolean));
     return button;
-  }), ...said);
+  }), ...(note ? [el('p', 'note', note)] : []));
 }
 
 /** The answers so far to a dialog of several questions, kept while it stands: the options ticked in each, or your own
@@ -1974,41 +1989,35 @@ function renderPhotos() {
   }));
 }
 
-/** While it works, at the foot: its plan (the share done, the step under way, its steps, what it runs now), else what
-    it runs or says; with how long it has worked. */
+/** While it works: its plan over the field (how much is done and the step under way, the steps after a tap), and what it
+    runs or does now as the conversation's last line, with how long it has worked. */
 function renderLive(a) {
   const plan = planOf(a), box = $('a-live');
-  box.hidden = !a;
-  if (!a) return;
-  box.classList.toggle('plan', !!plan);
-  box.classList.toggle('running', !!a.running);
-  const pie = plan ? JSON.stringify(plan.map(step => step.state)) : '';
-  if ($('a-pie').sig !== pie) {
-    $('a-pie').sig = pie;
-    $('a-pie').replaceChildren(...(plan ? [pieNode(plan.filter(step => step.state === 'done').length, plan.length)] : []));
-  }
-  set($('a-live-text'), plan ? planLine(plan) : a.running || a.summary || S.status.working);
-  const steps = plan ? JSON.stringify(plan) : '';
-  if ($('a-steps').sig !== steps) {
-    $('a-steps').sig = steps;
-    // Six lines at most: five steps around the one under way, then how many more.
-    const now = Math.max(0, plan?.findIndex(step => step.state === 'now') ?? 0);
-    const from = plan && plan.length > 6 ? Math.max(0, Math.min(now - 3, plan.length - 5)) : 0;
-    const shown = plan ? plan.slice(from, plan.length > 6 ? from + 5 : undefined) : [];
-    const rest = plan ? plan.length - from - shown.length : 0;
-    $('a-steps').replaceChildren(...shown.map(step => el('li', step.state, el('span', '', step.text))),
-      ...(rest > 0 ? [el('li', 'rest', el('span', '', S.planMore(rest)))] : []));
-  }
-  $('a-steps').hidden = !plan;
-  $('a-run').hidden = !(plan && a.running);
-  set($('a-run'), plan && a.running ? a.running : '');
+  $('a-run').hidden = !a;
+  if (a) set($('a-run').firstChild, a.running || a.summary || S.status.working);
   tick();
+  box.hidden = !plan;
+  if (!plan) return;
+  box.classList.toggle('spread', !!open.spread);
+  $('a-live-head').setAttribute('aria-expanded', !!open.spread);
+  $('a-steps').hidden = !open.spread;
+  const steps = JSON.stringify(plan);
+  if (box.sig === steps) return;
+  box.sig = steps;
+  const now = plan.findIndex(step => step.state === 'now');
+  $('a-live-text').replaceChildren(el('b', '', S.planCount(plan.filter(step => step.state === 'done').length, plan.length)),
+    ...(now < 0 ? [] : [plan[now].text]));
+  // Six lines at most: five steps around the one under way, then how many more.
+  const from = plan.length > 6 ? Math.max(0, Math.min(now - 3, plan.length - 5)) : 0;
+  const shown = plan.slice(from, plan.length > 6 ? from + 5 : undefined), rest = plan.length - from - shown.length;
+  $('a-steps').replaceChildren(...shown.map(step => el('li', step.state, el('span', '', step.text))),
+    ...(rest > 0 ? [el('li', 'rest', el('span', '', S.planMore(rest)))] : []));
 }
 
 /** How long it has been working, as m:ss: the one thing on screen that moves each second. */
 function tick() {
   const a = open && agents.get(open.id);
-  if (!a || a.status !== 'working' || $('a-live').hidden) return;
+  if (!a || $('a-run').hidden) return;
   const s = Math.max(0, (Date.now() - Date.parse(a.statusAt)) / 1000 | 0);
   set($('a-live-time'), s >= 3600 ? `${s / 3600 | 0}h ${(s / 60 | 0) % 60}m` : `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`);
 }
@@ -2033,9 +2042,17 @@ function grow() {
   text.style.height = 'auto';
   text.style.height = text.scrollHeight + 'px';
 }
+/** Stop stands in Send's place while the agent works and there is nothing to send. */
+function sendOrStop() {
+  const a = agents.get(open.id), halts = stops && a?.status === 'working' && !open.gone && !text.value && !photos.has(a.id);
+  $('stop').hidden = !halts;
+  $('send').hidden = halts;
+  $('stop').disabled = stopping || !online;
+}
 text.addEventListener('input', () => {
   grow();
   if (!open) return;
+  sendOrStop();
   if (sending?.id === open.id) sending.clearDraft = false;
   // Kept on the phone, not for this visit only: a draft survives iOS closing the app.
   if (text.value) localStorage.setItem('draft:' + open.id, text.value);
@@ -2063,7 +2080,6 @@ $('quick-good').onclick = () => send(S.quickGood[1]);
 $('back').onclick = () => { location.hash = ''; };
 $('offline-retry').onclick = again;   // at once, rather than when the wait between tries runs out
 $('a-retry').onclick = () => loadOpen(true);
-$('a-ask-copy').onclick = () => navigator.clipboard?.writeText($('a-ask-text').textContent).catch(() => {});
 $('a-new').onclick = () => {
   const body = $('a-body');
   body.scrollTo({ top: body.scrollHeight, behavior: reduceMotion.matches ? 'auto' : 'smooth' });
@@ -2072,7 +2088,9 @@ $('a-new').onclick = () => {
 $('a-body').addEventListener('scroll', () => {
   if (open?.unseen && nearEnd($('a-body'))) { open.unseen = 0; $('a-new').hidden = true; }
 }, { passive: true });
-$('stop').onclick = stop;
+// The second tap of a double tap on Send lands on Stop, which has just taken its place.
+$('stop').onclick = () => { if (performance.now() - sentAt > 700) stop(); };
+$('a-live-head').onclick = () => { open.spread = !open.spread; renderAgent(); };
 $('photo').onclick = () => $('photo-file').click();
 $('photo-file').onchange = () => {
   const files = [...$('photo-file').files];
@@ -2090,7 +2108,9 @@ function fit() {
 // The foot grows (a plan, a question, a longer message): a reader at the end stays there.
 let following = false;
 $('a-body').addEventListener('scroll', () => { following = !!open?.turns && nearEnd($('a-body')); }, { passive: true });
-new ResizeObserver(() => { if (following) $('a-body').scrollTop = $('a-body').scrollHeight; }).observe($('a-body'));
+const follows = new ResizeObserver(() => { if (following) $('a-body').scrollTop = $('a-body').scrollHeight; });
+follows.observe($('a-body'));
+follows.observe($('a-run'));   // the last line, which comes and goes with the agent's work
 seen?.addEventListener('resize', fit);
 seen?.addEventListener('scroll', fit);
 
@@ -2268,7 +2288,7 @@ $('disconnect').onclick = () => {
 
 for (const [id, words] of Object.entries({
   'a-allow': S.allow, 'a-deny': S.deny, 'a-session': S.session, 'a-ended': S.ended,
-  'a-retry': S.retry, 'a-ask-copy': S.copy, 'offline-retry': S.retry,
+  'a-retry': S.retry, 'offline-retry': S.retry,
   'quick-continue': S.quickContinue[0], 'quick-good': S.quickGood[0],
   'menu-title': S.thisPhone, 'push-title': S.pushAsks, 'finish-title': S.pushFinishes, 'finish-state': S.finishWhen,
   'chat-rename': S.rename, 'chat-unread': S.markUnread, 'chat-close': S.closeChat, 'rename-title': S.renameChat, 'disconnect': S.disconnect,

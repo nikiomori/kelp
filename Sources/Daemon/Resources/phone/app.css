@@ -1,5 +1,5 @@
 /* Kelp on the phone, in the Mac's look: the terminal's ground under the list and the chat, words in its ink steps,
-   the sidebar's rows and top, the agent's pane as its terminal shows it, the Mac's card for a question. iOS keeps its
+   the sidebar's rows and top, a conversation as the Mac's Chat shows it, with a question in its field. iOS keeps its
    own sheets, switch and keyboard. State is said by a chat's name, as Kelp's sidebar says it: orange while it asks,
    red when it failed, bold when it finished and you haven't looked, a light passing over it while it works, grey
    when it rests. */
@@ -375,28 +375,23 @@ button.icon:active:not(:disabled) { background-color: var(--fill); }
 
 /* ---- the agent */
 
-/* Its tab, as on the Mac: back, the logo and the name in its state's ink over the underline, project and branch
-   under them; Stop while it works. */
+/* Its bar: back, the logo and the name in its state's ink, project and branch under them. No underline: that marks a
+   tab, and the phone has none. */
 #agent .bar { gap: 0.25rem; padding: calc(env(safe-area-inset-top) + 0.25rem) 0.25rem 0.5rem 0; border-bottom: 1px solid var(--sep); }
 .who { flex: 1; min-width: 0; display: grid; gap: 0.1875rem; }
-.who h1 { display: flex; align-items: center; gap: 0.5rem; min-width: 0; font-size: 0.94rem; line-height: 1.3; font-weight: 500; }
-.who .name {
-  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  text-decoration: underline 1.5px; text-underline-offset: 0.25rem; padding-bottom: 0.25rem; margin-bottom: -0.25rem;
-}
-.who[data-ink="working"] .name { text-decoration-color: var(--sec); }
+.who h1 { display: flex; align-items: center; gap: 0.5rem; min-width: 0; font-size: 1rem; line-height: 1.3; font-weight: 500; }
+.who .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-bottom: 0.25rem; margin-bottom: -0.25rem; }
 #a-where { display: flex; align-items: center; gap: 0.375rem; min-width: 0; padding-left: 1.5rem; color: var(--sec); font-size: 0.765rem; line-height: 1.125rem; white-space: nowrap; overflow: hidden; }
 #a-where svg { width: 0.75rem; height: 0.75rem; stroke-width: 1.3; }
 #a-where span { overflow: hidden; text-overflow: ellipsis; }
-#stop svg { width: 0.75rem; height: 0.75rem; fill: currentColor; stroke: none; }
 #a-offline { margin: 0.625rem 1rem 0; }
 /* Agents Overview's chat: the board's icon and its name, and in words at the right that it needs you. */
 .overview .who h1 .logo { width: 1.0625rem; height: 1.0625rem; }
 .overview .who h1 .logo svg { width: 100%; height: 100%; }
-.overview .who .name { flex: 1; text-decoration: none; }
+.overview .who .name { flex: 1; }
 .overview .who[data-ink="asks"] .name { color: var(--label); }
 .overview .word { padding-right: 0.75rem; color: var(--orange-text); font-size: 0.8125rem; font-weight: 400; }
-.refs { display: grid; gap: 0.5rem; padding-left: 2ch; }
+.refs { display: grid; gap: 0.5rem; }
 /* A chat it started or speaks of, under its words: a tap opens it. */
 #a-reply .chatref {
   display: grid; grid-template-columns: 1.0625rem minmax(0, 1fr) auto; align-items: center; column-gap: 0.625rem;
@@ -411,20 +406,15 @@ button.icon:active:not(:disabled) { background-color: var(--fill); }
 .chatref .says { color: var(--sec); font-size: 0.8125rem; line-height: 1.0625rem; }
 .chatref::after { content: "›"; color: var(--sec); font-size: 1.125rem; }
 
-/* The pane: the conversation, then its plan or its question. While it asks, its edge glows as the Mac's pane does. */
+/* The pane: the conversation, then its plan and what it changed. */
 #pane { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
-.calls #pane::after {
-  content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none; border-radius: 6px;
-  box-shadow: inset 0 0 0 1.5px var(--ring), inset 0 0 0.875rem var(--glow);
-}
 #a-card { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
 
-/* The conversation as the agent's terminal has it, in its one mono font: your prompt on the ❯ band, ● before what it
-   says, its steps as grey lines. */
+/* The conversation as the Mac's Chat has it: your message on a block, what the agent said in the system's font, code in
+   mono, its steps as grey lines. */
 #a-body {
   flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
-  display: flex; flex-direction: column; gap: 0.875rem;
-  padding: 0.875rem 0; font: 0.82rem/1.25rem var(--mono); letter-spacing: 0;
+  display: flex; flex-direction: column; gap: 1rem; padding: 1rem 0 1.25rem; line-height: 1.5;
 }
 #a-body > * { flex: none; margin: 0 1rem; }
 #a-body > #a-reply.talk { margin: 0; }
@@ -432,39 +422,45 @@ button.icon:active:not(:disabled) { background-color: var(--fill); }
 #a-reply:empty { display: none; }
 #a-reply, .said { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: 0.625rem; }
 :is(#a-reply, .said) > * { margin: 0; }
-.talk { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.875rem; }
+.talk { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 #a-reply.talk > * { margin: 0 1rem; }
-#a-reply.talk > .asked { margin: 0; }
-#a-reply.talk > :is(.asked + .asked, .did + .did) { margin-top: -0.875rem; }
-.asked { display: flex; gap: 0.625rem; padding: 0.5rem 1rem; background: var(--fill); white-space: pre-wrap; }
-.asked::before { content: "❯"; color: var(--sec); }
-#a-reply.talk > .said { position: relative; padding-left: 2ch; }
-#a-reply.talk > .said::before { content: "●"; position: absolute; left: 0; top: 0; }
-.did { color: var(--sec); font-size: 0.765rem; line-height: 1.1875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#a-reply.talk > .asked { margin: 0 0.75rem; }
+#a-reply.talk > .asked + .asked { margin-top: -0.5rem; }
+#a-reply.talk > .did + .did { margin-top: -1rem; }
+.asked { padding: 0.625rem 0.875rem; border-radius: 0.75rem; background: var(--fill); white-space: pre-wrap; }
+/* What it did between its words; a tap opens the steps. */
+.did { color: var(--sec); font-size: 0.875rem; line-height: 1.5rem; }
+.did > span, .did summary span, .did li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.did > span { display: block; }
+.did summary { position: relative; display: flex; align-items: center; gap: 0.375rem; list-style: none; }
+.did summary::-webkit-details-marker { display: none; }
+.did summary::before { content: ""; position: absolute; inset: -0.5rem 0; }   /* a taller tap, in the gaps around it */
+.did svg { width: 0.75rem; height: 0.75rem; transform: scaleX(-1); }
+.did[open] svg { transform: rotate(-90deg); }
+#a-reply .did ul { list-style: none; display: grid; gap: 0.375rem; margin-top: 0.5rem; padding-left: 0.875rem; line-height: 1.25rem; }
+#a-reply .did li { margin: 0; }
+.did b { margin-right: 0.375rem; font-weight: 400; color: var(--line); }
+.did i { margin-left: 0.375rem; font-style: normal; color: var(--red-text); }
 #a-reply :is(h2, h3, h4, h5, h6) { margin-top: 0.375rem; font-size: 1em; font-weight: 600; }
-#a-reply :is(ul, ol) { padding-left: 2ch; }
-#a-reply ul { list-style-type: "- "; }
-#a-reply li + li { margin-top: 0.125rem; }
+#a-reply :is(ul, ol) { padding-left: 1.125rem; }
+#a-reply li + li { margin-top: 0.375rem; }
 #a-reply li > p + p { margin-top: 0.625rem; }
 #a-reply li::marker { color: var(--sec); }
 #a-reply a { color: var(--accent); }
-#a-reply code { font: inherit; color: var(--code); }
+#a-reply code { font: 0.875em var(--mono); color: var(--code); }
 #a-reply pre {
   overflow-x: auto; padding: 0.625rem 0.75rem; border-radius: 0.5rem; background: var(--fill);
-  font: 0.765rem/1.5 var(--mono); letter-spacing: 0; overflow-wrap: normal;
+  font: 0.8125rem/1.5 var(--mono); letter-spacing: 0; overflow-wrap: normal;
 }
-#a-reply pre code { color: var(--label); white-space: pre; }
+#a-reply pre code { font: inherit; color: var(--label); white-space: pre; }
 #a-reply .table { overflow-x: auto; margin: 0 -1rem; padding: 0 1rem; }
-#a-reply table { border-collapse: collapse; font-size: 0.765rem; }
-#a-reply :is(th, td) { padding: 0.375rem 1rem 0.375rem 0; border-bottom: 1px solid var(--sep); text-align: left; white-space: nowrap; }
+#a-reply table { border-collapse: collapse; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+#a-reply :is(th, td) { padding: 0.5rem 1.5rem 0.5rem 0; border-bottom: 1px solid var(--sep); text-align: left; white-space: nowrap; }
 #a-reply th { color: var(--sec); font-weight: 600; }
-/* What it asks, as the terminal's last line. */
-#a-question { display: flex; gap: 0.5rem; font-weight: 600; }
-#a-question > span:first-child { color: var(--orange-text); }
-/* Its answers, when it lists them: one tap each, the first in the accent. */
-#a-choices { display: grid; gap: 0.5rem; font-family: system-ui, sans-serif; }
-#a-choices button { min-height: 2.625rem; padding-block: 0.375rem; }
-#a-choices small { display: block; font-size: 0.765rem; font-weight: 400; opacity: 0.75; }
+/* What it runs or does now, and for how long. */
+#a-run { display: flex; align-items: baseline; gap: 0.5rem; font-size: 0.9375rem; }
+#a-run .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#a-live-time { flex: none; color: var(--sec); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
 /* Copy, on a code block. */
 .code { position: relative; }
 .code > pre + button.copy { position: absolute; top: 0.375rem; right: 0.375rem; }
@@ -476,19 +472,19 @@ button.copy { min-height: 1.75rem; min-width: 0; padding: 0 0.625rem; border-rad
   background: var(--ground); box-shadow: inset 0 0 0 1px var(--sep), 0 4px 12px rgb(0 0 0 / 0.12); color: var(--accent); font-size: 0.765rem; white-space: nowrap;
 }
 
-/* Under the conversation: the plan or the question. */
-#dock { flex: none; display: grid; }
-/* The plan, as the Mac's hover card has it: its share done, the step under way, how long it has worked; its steps,
-   done grey and the one under way bold; what it runs now. */
-#a-live { display: grid; gap: 0.3125rem; padding: 0.625rem 1rem 0.5rem; border-top: 1px solid var(--sep); font-size: 0.875rem; line-height: 1.25rem; }
-#a-live-head { display: flex; align-items: center; gap: 0.5rem; }
-#a-live-head .pie { width: 0.875rem; height: 0.875rem; }
-#a-live-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#a-live.plan #a-live-text { font-weight: 600; }
-#a-live:not(.plan) #a-live-text { color: var(--sec); }
-#a-live.running:not(.plan) #a-live-text { color: var(--label); font: 0.765rem/1.25rem var(--mono); letter-spacing: 0; }
-#a-live-time { color: var(--sec); font-size: 0.765rem; font-variant-numeric: tabular-nums; }
-#a-steps { list-style: none; display: grid; gap: 0.3125rem; }
+/* Over the field: the plan's line with what it changed beside it, then what waits for the turn's end. */
+#dock { flex: none; display: flex; flex-wrap: wrap; align-items: center; margin: 0 0.75rem; font-size: 0.875rem; line-height: 1.25rem; }
+#a-live { flex: 1; min-width: 0; }
+#a-live.spread { flex-basis: 100%; }
+#a-live-head {
+  display: flex; align-items: center; gap: 0.5rem; width: 100%; padding: 0 0.5rem; border-radius: 0.5rem;
+  background: none; box-shadow: none; color: var(--line); font-weight: 400; text-align: left;
+}
+#a-live-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#a-live-text b { margin-right: 0.5rem; color: var(--label); font-weight: 500; font-variant-numeric: tabular-nums; }
+#a-live-head svg { width: 0.75rem; height: 0.75rem; color: var(--sec); transform: rotate(90deg); }
+#a-live.spread #a-live-head svg { transform: rotate(-90deg); }
+#a-steps { list-style: none; display: grid; gap: 0.5rem; padding: 0 0.5rem 0.25rem; }
 #a-steps li { display: flex; gap: 0.5rem; align-items: baseline; color: var(--sec); }
 #a-steps li::before { content: "○"; width: 0.875rem; flex: none; text-align: center; font-size: 0.765rem; }
 #a-steps li.done::before { content: "✓"; }
@@ -496,82 +492,99 @@ button.copy { min-height: 1.75rem; min-width: 0; padding: 0 0.625rem; border-rad
 #a-steps li.now::before { content: "●"; }
 #a-steps li.rest::before { content: ""; }
 #a-steps li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#a-run { margin-top: 0.125rem; color: var(--sec); font: 0.765rem/1.25rem var(--mono); letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#a-run::before { content: "❯ "; }
-/* The question, as the Mac's card asks it: whose it is, what it asks, the command, This Session's reach, the answers. */
-#a-ask { display: grid; gap: 0.5rem; margin: 0 0.75rem 0.75rem; padding: 0.75rem; border-radius: 0.75rem; background: var(--raised); box-shadow: inset 0 0 0 1px var(--sep); }
-#a-ask-from { display: flex; align-items: center; gap: 0.375rem; min-width: 0; font-size: 0.765rem; white-space: nowrap; }
-#a-ask-from .tile { width: 0.9375rem; height: 0.9375rem; font-size: 0.5rem; }
-#a-ask-project:empty + #a-ask-agent::before, #a-ask-agent:empty { display: none; }
-#a-ask-agent { color: var(--sec); overflow: hidden; text-overflow: ellipsis; }
-#a-ask-agent::before { content: "· "; }
-#a-ask-lead { font-size: 0.94rem; line-height: 1.25rem; font-weight: 600; }
-#a-ask .code { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.5rem 0.5rem 0.625rem; border-radius: 0.5rem; background: var(--fill); }
-#a-ask-text { flex: 1; min-width: 0; display: block; max-height: 9rem; overflow-y: auto; font: 0.765rem/1.125rem var(--mono); letter-spacing: 0; white-space: pre-wrap; }
-
-/* Several questions, one at a time: each option with what it means, then Back and Next. */
-#a-sheet { display: grid; gap: 0.5rem; margin: 0 0.75rem 0.75rem; padding: 0.75rem; border-radius: 0.75rem; background: var(--raised); box-shadow: inset 0 0 0 1px var(--sep); }
-#a-sheet fieldset { min-width: 0; max-height: calc(var(--seen) * 0.45); margin: 0; padding: 0; border: 0; overflow-y: auto; }
-#a-sheet legend { padding: 0 0 0.25rem; font-size: 0.94rem; line-height: 1.25rem; font-weight: 600; }
-#a-sheet legend .quiet { font-weight: 400; }
-#a-sheet label { display: flex; align-items: center; gap: 0.625rem; min-height: var(--tap); padding: 0.5rem 0.625rem; border-radius: 0.5rem; font-size: 0.875rem; line-height: 1.2rem; }
-#a-sheet label:has(:checked) { background: var(--fill); }
-#a-sheet input { flex: none; width: 1.125rem; height: 1.125rem; margin: 0; accent-color: var(--accent); }
-#a-sheet label > span { min-width: 0; }
-#a-sheet small { display: block; color: var(--sec); font-size: 0.765rem; line-height: 1.05rem; }
-#a-sheet .own { padding: 0.5rem 0.625rem; border-radius: 0.5rem; background: var(--fill); font-size: 0.875rem; }
+/* What it changed; a tap opens the files. */
+.add { color: light-dark(#1a7f37, #56d364); font-variant-numeric: tabular-nums; }
+.del { color: var(--red-text); font-variant-numeric: tabular-nums; }
+#a-changes { flex: none; display: flex; align-items: center; gap: 0.375rem; padding: 0 0.5rem; background: none; box-shadow: none; font-weight: 400; }
+#a-live:not([hidden]) + #a-changes #a-changes-files { display: none; }
 /* What waits for the turn's end. */
-#a-next { list-style: none; max-height: 9rem; overflow-y: auto; }
-#a-next li { display: flex; align-items: center; gap: 0.625rem; padding: 0.5rem 1rem; border-top: 1px solid var(--sep); font-size: 0.82rem; }
+#a-next { flex: 1 0 100%; min-width: 0; list-style: none; max-height: 9rem; overflow-y: auto; }
+#a-next li { display: flex; align-items: center; gap: 0.625rem; padding: 0.5rem; border-top: 1px solid var(--sep); font-size: 0.82rem; }
 #a-next div { flex: 1; min-width: 0; }
 #a-next p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 #a-next small { display: block; color: var(--sec); font-size: 0.72rem; }
 #a-next button { position: relative; flex: none; min-width: 0; min-height: 2rem; padding: 0 0.625rem; font-size: 0.8125rem; }
 #a-next button::before { content: ""; position: absolute; inset: -0.375rem 0; }   /* a 44 pt tap */
 
-/* The field, as the terminal's prompt line between two rules: ❯, what you type, a picture, Send. */
+/* The field, one box as on the Mac: what it asks with its answers, pictures, then +, what you type, Send or Stop. */
 #composer { flex: none; padding: 0 0.75rem max(env(safe-area-inset-bottom), 0.75rem); background: var(--ground); }
 #quick { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0.5rem 0 0.625rem; }
 #quick button { min-height: 2.25rem; padding: 0 0.875rem; }
-#send-form { display: flex; align-items: flex-end; gap: 0.625rem; padding: 0.375rem 0.25rem; border-top: 1px solid var(--sep); border-bottom: 1px solid var(--sep); }
-.prompt { align-self: center; color: var(--sec); font-family: var(--mono); }
-/* Answering a question: the field takes the call's ring, and says whom the answer goes to. */
-#answer-lead { display: flex; align-items: center; gap: 0.375rem; padding: 0.5rem 0.25rem; color: var(--orange-text); font-size: 0.765rem; font-weight: 600; }
-#answer-lead svg { width: 0.8125rem; height: 0.8125rem; }
-.answering #send-form { border-radius: 0.5rem; box-shadow: inset 0 0 0 1px var(--ring), 0 0 1rem var(--glow); }
-#text {
-  flex: 1; min-height: 2rem; max-height: 8rem; resize: none; padding: 0.3125rem 0;
-  border: 0; outline: 0; background: none; color: inherit;
-  font: max(1rem, 16px)/1.375rem var(--mono);   /* under 16 px iOS zooms on focus */
+#box {
+  --sec: var(--line);   /* small grey words on a plate need the darker grey */
+  padding: 0.375rem; border-radius: 1.5rem; background: var(--fill); box-shadow: inset 0 0 0 0.5px var(--sep);
 }
-#text::placeholder { color: var(--sec); font-size: 0.82rem; }   /* the mono hint fits a phone's width */
-#photo, #send { display: grid; place-items: center; width: 2rem; min-width: 2rem; min-height: 2rem; padding: 0; border-radius: 50%; box-shadow: none; }
+#send-form { display: flex; align-items: flex-end; gap: 0.25rem; }
+#text {
+  flex: 1; min-width: 0; min-height: 2.25rem; max-height: 8rem; resize: none; padding: 0.4375rem 0.125rem;
+  border: 0; outline: 0; background: none; color: inherit;
+  font: max(1rem, 16px)/1.375rem system-ui, sans-serif;   /* under 16 px iOS zooms on focus */
+}
+#text::placeholder { color: var(--sec); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:is(#photo, #send, #stop) { position: relative; display: grid; place-items: center; width: 2.25rem; min-width: 2.25rem; min-height: 2.25rem; padding: 0; border-radius: 50%; box-shadow: none; }
+:is(#photo, #send, #stop)::before { content: ""; position: absolute; inset: -0.25rem; }   /* a 44 pt tap */
 #photo { background: none; color: var(--sec); }
-#photo svg { width: 1.125rem; height: 1.125rem; stroke-width: 1.4; }
+#photo svg { width: 1.125rem; height: 1.125rem; }
 #send svg { width: 0.875rem; height: 0.875rem; stroke-width: 1.7; }
+#stop { background: var(--label); color: var(--ground); }
+#stop:active:not(:disabled) { opacity: 0.8; background: var(--label); }
+#stop svg { width: 0.75rem; height: 0.75rem; fill: currentColor; stroke: none; }
 /* Nothing to send: the button rests. */
 #photos[hidden] ~ #send-form:has(#text:placeholder-shown) #send { background: var(--fill); color: var(--sec); }
 /* The pictures over the field, each with a cross. */
-#photos { display: flex; gap: 0.625rem; padding: 0.625rem 0.25rem 0.5rem; border-top: 1px solid var(--sep); overflow-x: auto; }
+#photos { display: flex; gap: 0.625rem; padding: 0.625rem 0.5rem 0.5rem; overflow-x: auto; }
 #photos button { position: relative; flex: none; width: 4rem; min-width: 0; height: 4rem; padding: 0; border-radius: 0.5rem; box-shadow: none; }
 #photos img { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
 #photos svg { position: absolute; top: -0.375rem; right: -0.375rem; width: 1.25rem; height: 1.25rem; padding: 0.3125rem; border-radius: 50%; background: var(--label); color: var(--ground); stroke-width: 2.4; }
 #send-error { padding: 0.375rem 1rem 0; }
+/* What it asks, with a dot in the colour of its name. */
+:is(#a-question, #a-ask-lead, #a-sheet legend) { font-size: 1.0625rem; line-height: 1.4; font-weight: 600; }
+:is(#a-question, #a-ask-lead) { display: flex; align-items: baseline; gap: 0.5rem; padding: 0 0.75rem; }
+:is(#a-question, #a-ask-lead)::before {
+  content: ""; flex: none; width: 0.4375rem; height: 0.4375rem; border-radius: 50%; background: var(--orange); transform: translateY(-0.125rem);
+}
+/* A question's answers: a number, the words, what they mean. Long ones scroll, so the field stays in sight. */
+#a-answers { max-height: calc(var(--seen) * 0.5); overflow-y: auto; }
+#a-question { padding: 0.625rem 0.75rem 0.375rem; white-space: pre-wrap; }
+#a-choices { display: grid; padding-bottom: 0.25rem; }
+#a-choices button {
+  display: grid; grid-template-columns: 1.125rem minmax(0, 1fr) auto; column-gap: 0.25rem; align-items: baseline; align-content: center;
+  padding: 0.5rem 0.75rem; border-radius: 1.125rem; background: none; box-shadow: none; text-align: left; font-size: 1rem; font-weight: 400; line-height: 1.375rem;
+}
+#a-choices b { color: var(--sec); font-weight: 400; font-variant-numeric: tabular-nums; }
+#a-choices i { color: var(--sec); font-style: normal; font-size: 0.8125rem; }
+#a-choices small { grid-column: 2 / -1; color: var(--sec); font-size: 0.875rem; line-height: 1.25rem; }
+#a-choices .note { padding: 0.25rem 0.75rem; }
+/* A permission: the command, This Session's reach, its answers across the box. */
+#a-ask { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.625rem; padding: 0.625rem 0 0.5rem; }
+#a-ask-text { max-height: 9rem; overflow-y: auto; padding: 0 0.75rem; font: 0.875rem/1.25rem var(--mono); letter-spacing: 0; white-space: pre-wrap; }
+#a-ask .hint { padding: 0 0.75rem; font-size: 0.8125rem; line-height: 1.125rem; }
+#a-ask .note { padding: 0 0.75rem; }
+#a-ask .note:empty { display: none; }
+/* Of one width, in one row where their words fit. */
+#a-ask-buttons { margin-top: 0.375rem; }
+#a-ask-buttons button { flex: 1 1 28%; min-width: max-content; min-height: var(--tap); padding: 0 0.625rem; border-radius: 1.125rem; box-shadow: none; font-size: 0.9375rem; white-space: nowrap; }
+#a-ask-buttons button:not(.primary) { background: var(--press); }
+#a-ask-buttons button::before { content: none; }
+/* Several questions, one at a time: each option with what it means, then Back and Next. */
+#a-sheet { display: grid; gap: 0.5rem; padding: 0.625rem 0.375rem 0.5rem; }
+#a-sheet fieldset { min-width: 0; max-height: calc(var(--seen) * 0.45); margin: 0; padding: 0; border: 0; overflow-y: auto; }
+#a-sheet legend { padding: 0 0.375rem 0.25rem; }
+#a-sheet legend .quiet { font-weight: 400; }
+#a-sheet label { display: flex; align-items: center; gap: 0.625rem; min-height: var(--tap); padding: 0.5rem 0.625rem; border-radius: 0.75rem; font-size: 1rem; line-height: 1.375rem; }
+#a-sheet label:has(:checked) { background: var(--fill); }
+#a-sheet input { flex: none; width: 1.125rem; height: 1.125rem; margin: 0; accent-color: var(--accent); }
+#a-sheet label > span { min-width: 0; }
+#a-sheet small { display: block; color: var(--sec); font-size: 0.875rem; line-height: 1.25rem; }
+#a-sheet .own { padding: 0.5rem 0.625rem; border-radius: 0.75rem; background: var(--fill); font-size: 0.9375rem; }
+#a-sheet .answer button { box-shadow: none; }
+#a-sheet .answer button:not(.primary) { background: var(--press); }
 
 /* Its terminal, and the keys for it. */
 #a-screen { margin: 0 1rem; font: 0.68rem/1.05rem var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
-.terminal :is(#a-reply, #a-question, #a-new, #quick) { display: none; }
+.terminal :is(#a-reply, #a-run, #a-new, #quick) { display: none; }
 #keys { display: flex; gap: 0.375rem; margin: 0 -0.75rem; padding: 0.5rem 0.75rem; border-top: 1px solid var(--sep); }
 #keys button { flex: 1; min-width: 0; min-height: 2.5rem; padding: 0; font-size: 0.82rem; }
-
-/* What it changed, a line at the foot of its conversation. */
-.add { color: light-dark(#1a7f37, #56d364); font-variant-numeric: tabular-nums; }
-.del { color: var(--red-text); font-variant-numeric: tabular-nums; }
-#a-changes {
-  display: flex; align-items: center; justify-content: flex-start; gap: 0.5rem; width: 100%; min-height: var(--tap); padding: 0 1rem; border-radius: 0;
-  border-top: 1px solid var(--sep); background: none; box-shadow: none; font-size: 0.875rem; font-weight: 400;
-}
-#a-changes::after { content: "›"; margin-left: auto; color: var(--sec); font-size: 1.125rem; }
 
 /* ---- the changes: every file in one scroll, its pull request at the foot */
 
@@ -738,8 +751,9 @@ button.cell { width: 100%; justify-content: flex-start; font-size: 1.0625rem; fo
   .row.current[data-ink="working"] .name { text-decoration-color: var(--sec); }
   /* The conversation and the foot read at a line's length, not the window's. */
   #a-body > :not(.talk), #a-reply.talk > :not(.asked) { width: calc(100% - 2rem); max-width: 46rem; margin-left: auto; margin-right: auto; }
-  .asked { padding-left: max(1rem, calc(50% - 23rem)); padding-right: max(1rem, calc(50% - 23rem)); }
-  #dock > *, #composer > * { width: min(46rem, 100%); margin-inline: auto; }
+  #a-reply.talk > .asked { width: calc(100% - 1.5rem); max-width: 47.75rem; margin-left: auto; margin-right: auto; }
+  #dock { width: min(46rem, 100% - 1.5rem); margin-inline: auto; }
+  #composer > * { width: min(46rem, 100%); margin-inline: auto; }
   #pair { padding-left: max(2rem, calc(50% - 14rem)); padding-right: max(2rem, calc(50% - 14rem)); }
   /* A sheet stands in the middle, as a Mac's or an iPad's does, without the grabber. */
   .sheet { margin: auto; max-height: calc(var(--seen) - 4rem); }

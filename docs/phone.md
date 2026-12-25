@@ -8,6 +8,12 @@ failed, bold when it finished and you haven't looked), its plan's progress, the 
 the plans' limits at the foot, as the sidebar's foot shows them by its settings. Under a project's chats are the list
 panels of your extensions: a tap runs the panel's command on the Mac and shows its rows.
 
+A chat reads as the Mac's Chat does: your messages on a block, the agent's words, and a grey line for what it did in
+between. A tap on that line opens its steps: the files it read and edited and the commands it ran, without what they
+printed. The newest 64 KB of steps are sent. While the agent works, the last line is what it runs now, and one line over
+the field is its plan. A question or a permission is asked in the field itself. Stop stands in Send's place while the
+agent works and you have typed nothing.
+
 ## How a phone gets to your Mac
 
 kelpd serves the page and answers its calls on a port of localhost (47611, `phone.port` in settings.json). Nothing
@@ -145,7 +151,7 @@ tailnet can open it. The Mac has to be awake.
   you were away. `Tests/Phone/sending.html` checks a dialog of several questions and the replies that wait for the turn's
   end. `Tests/Phone/menu.html` checks a chat's menu, its terminal and keys, the projects with no
   chats, and what the phone is told of. `Tests/Phone/shared.html` checks the page of a shared chat,
-  `Tests/Phone/panel.html` an extension's panels.
+  `Tests/Phone/panel.html` an extension's panels, `Tests/Phone/chat.html` a run's steps, the plan's line and Stop.
 - `swift test --filter 'aPhone|aSubscription|thePhones|aBusyPhonePort|phoneStateChanges|onlyKelps|boxesNodeSealedOpen|aPushIs|noNumberCountsTwice|aSharedLink'`: boxes sealed by
   another implementation opened here, the replay rules, RFC 8291's Appendix A as the push vector, a phone pairing and
   allowing end to end, This Session, the limits.

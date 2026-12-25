@@ -87,8 +87,9 @@ final class Conversations: Sendable {
         session.agent == Session.codexAgent ? CodexHistory.lastReply(tail: tail) : ClaudeHistory.lastReply(tail: tail)
     }
 
-    /// A phone detail request reads both fields from one remote tail. Only live sessions supply a last reply.
-    func phoneConversation(of session: Session, live: LiveSession?)
+    /// A phone detail request reads both fields from one remote tail. Only live sessions supply a last reply. `steps`
+    /// reads the calls of each run of tools as well.
+    func phoneConversation(of session: Session, live: LiveSession?, steps: Bool = false)
         -> (turns: [ConversationTurns.Turn], reply: String?)
     {
         guard Session.readsTurns(of: session.agent) else { return ([], live.flatMap(lastReply(of:))) }
@@ -104,16 +105,16 @@ final class Conversations: Sendable {
                     try Subprocess.output(["/bin/sh", "-c", script], cwd: session.cwd, timeLimit: 5)
                 }
             }
-            let turns = tail.map { ConversationTurns.last(inTail: $0) } ?? []
+            let turns = tail.map { ConversationTurns.last(inTail: $0, steps: steps) } ?? []
             return (turns, live == nil ? nil : Self.said(turns))
         }
         if let remote = host(of: session) {
             guard let tail = remoteTail(of: session, on: remote, live: live) else { return ([], nil) }
-            let turns = ConversationTurns.last(inTail: tail)
+            let turns = ConversationTurns.last(inTail: tail, steps: steps)
             guard live != nil else { return (turns, nil) }
             return (turns, Self.rewritten(session) ? Self.said(turns) : Self.lastReply(in: tail, of: session))
         }
-        let turns = chatFile(of: session, live: live).map { ConversationTurns.last(in: $0) } ?? []
+        let turns = chatFile(of: session, live: live).map { ConversationTurns.last(in: $0, steps: steps) } ?? []
         return (turns, live.flatMap { Self.rewritten(session) ? Self.said(turns) : lastReply(of: $0) })
     }
 

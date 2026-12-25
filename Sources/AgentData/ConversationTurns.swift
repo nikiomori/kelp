@@ -25,26 +25,36 @@ public enum ConversationTurns {
         public var role: Role, text: String
         /// When the user asked, as the file has it (ISO 8601).
         public var at: String?
-        public init(role: Role, text: String, at: String? = nil) {
+        /// The calls of a run of tools, where they were asked for.
+        public var steps: [SessionConversation.Step]?
+        public init(role: Role, text: String, at: String? = nil, steps: [SessionConversation.Step]? = nil) {
             self.role = role
             self.text = text
             self.at = at
+            self.steps = steps
         }
     }
 
     /// Returns the last turns of the conversation in `url` that fit in `limit` bytes of text, oldest first. Only the
     /// last megabytes of a long file are read. A turn longer than a quarter of the limit is cut: what the agent said
-    /// keeps its end, and what the user asked keeps its start.
-    public static func last(in url: URL, limit: Int = 256 << 10) -> [Turn] {
-        ChatLines.read(url, count: 4 << 20).map { last(inTail: $0.data, limit: limit) } ?? []
+    /// keeps its end, and what the user asked keeps its start. `steps` reads the calls of each run of tools as well.
+    public static func last(in url: URL, limit: Int = 256 << 10, steps: Bool = false) -> [Turn] {
+        ChatLines.read(url, count: 4 << 20).map { last(inTail: $0.data, limit: limit, steps: steps) } ?? []
     }
 
     /// Does the same with the last bytes of a conversation file that were read elsewhere (for a remote project, on its
     /// host).
-    public static func last(inTail data: Data, limit: Int = 256 << 10) -> [Turn] {
+    public static func last(inTail data: Data, limit: Int = 256 << 10, steps: Bool = false) -> [Turn] {
         var reader = Reader()
         for line in JSONL.lines(data) { if let entry = JSONL.object(line) { reader.read(entry) } }
         reader.endRun()
+        if steps {
+            let calls = calls(in: data)
+            for (index, source) in reader.sources.enumerated() where reader.turns[index].role == .did {
+                let made = source.calls.compactMap { calls[$0] }.map(step)
+                reader.turns[index].steps = made.isEmpty ? nil : made
+            }
+        }
         return fitting(reader.turns.filter { !$0.text.isEmpty }, limit: limit)
     }
 
