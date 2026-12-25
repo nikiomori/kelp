@@ -5,11 +5,9 @@ import DesignKit
 import KelpKit
 import WebKit
 import WorkbenchKit
-import os
 
 @MainActor @Observable
 final class BrowserPlace: WindowPlace {
-    static let key = StateKeys.browserSpaces
     @ObservationIgnored let app: AppModel
     @ObservationIgnored private(set) lazy var half = PlaceHalf(self)
     var view: NSView { half }
@@ -91,7 +89,7 @@ final class BrowserPlace: WindowPlace {
 
     func restore() {
         guard !restored else { return }
-        var all = Self.kept(app).flatMap { $0.spaces.isEmpty ? nil : $0 } ?? PlaceSpaces()
+        var all = Self.taken(app).flatMap { $0.spaces.isEmpty ? nil : $0 } ?? PlaceSpaces()
         if all.space(all.current)?.locks == true { all.current = all.alwaysOpen }
         all.tabs.pages += tabs.pages   // opened before the state came
         for index in all.spaces.indices { all.spaces[index].tabs.tidy() }
@@ -99,13 +97,6 @@ final class BrowserPlace: WindowPlace {
         restored = true
         self.all = all
         _ = OtherMacs.of(app)
-    }
-
-    /// The tabs as kept, also when the browser wasn't opened yet.
-    static func kept(_ app: AppModel) -> PlaceSpaces? {
-        app.uiState[key].flatMap { value in
-            Logger.kelp("browser").attempt("reading the browser's tabs") { try value.decode(PlaceSpaces.self) }
-        }
     }
 
     /// The space that shows has a tab, and one of its tabs is in front.
@@ -136,9 +127,7 @@ final class BrowserPlace: WindowPlace {
         }
         showFront()
         tidyPicks()
-        app.uiState[Self.key] = Logger.kelp("browser").attempt("keeping the browser's tabs") {
-            try JSONValue.from(all.kept)
-        }
+        Self.keep(all, app)
         OtherMacs.of(app).changed()
     }
 

@@ -179553,6 +179553,74 @@
         }
       }
     },
+    "Your tabs couldn’t be read": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось прочитать вкладки"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Tabs konnten nicht gelesen werden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron leer tus pestañas"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タブを読み込めませんでした"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取你的标签页"
+          }
+        }
+      }
+    },
+    "They’re kept, and come back with a version of Kelp that can read them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Они сохранены и вернутся с версией Kelp, которая сможет их прочитать."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie bleiben gespeichert und kommen mit einer Version von Kelp zurück, die sie lesen kann."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se conservan y volverán con una versión de Kelp que pueda leerlas."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タブは残っています。読み込めるバージョンのKelpで元に戻ります。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它们已保留，待 Kelp 更新到能读取的版本后就会恢复。"
+          }
+        }
+      }
+    },
     "When you go to another tab or to the agents. It comes back to its page when you do.": {
       "localizations": {
         "ru": {

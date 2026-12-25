@@ -5,7 +5,6 @@
 import AppKit
 import Core
 import KelpKit
-import os
 
 /// When what a space keeps was last changed on any Mac.
 struct SpaceTimes: Codable, Equatable {
@@ -235,11 +234,11 @@ extension BrowserPlace {
             return change(&place.all)
         }
         guard app.uiState.loaded else { return NSSound.beep() }   // the tabs kept aren't known yet
-        let old = kept(app) ?? PlaceSpaces()
+        let old = Self.taken(app) ?? PlaceSpaces()
         var all = old
         change(&all)
         if !taken { all.note(since: old) }
-        app.uiState[key] = Logger.kelp("browser").attempt("keeping the browser's tabs") { try JSONValue.from(all) }
+        keep(all, app)
     }
     /// Has another Mac's space here too, under the id it has there, and shows it.
     func keepSame(_ space: PlaceSpaces.Space) {
