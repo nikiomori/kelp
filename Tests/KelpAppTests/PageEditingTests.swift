@@ -321,6 +321,27 @@ extension PageEditingTests {
         #expect(editor.text.hasPrefix("| x‸ | B |".replacing("‸", with: "")))
     }
 
+    /// The caret stands right after what's typed, with a hidden line break after it too, and on its own line in a
+    /// heading, an item or a quote with no words yet.
+    @Test(arguments: [
+        ("A\n\n‸\n", "##"), ("A\n\n‸\n", "- [ ] x"), ("A\n\n‸\n", "> "), ("A\n\n‸\n\nB\n", "## "),
+        ("A\n\n‸\n\nB\n", "- "), ("A\n\n‸\n\nB\n", "**b**"), ("```\na‸\nb\n```\n", "x⌫")
+    ])
+    func theCaretStandsAfterWhatsTyped(start: String, keys: String) throws {
+        let editor = page(start), tv = editor.textView
+        press(keys, in: editor)
+        let lm = try #require(tv.layoutManager), container = try #require(tv.textContainer), at = tv.selectedRange()
+        var count = 0
+        let caret = try #require(
+            lm.rectArray(
+                forCharacterRange: at, withinSelectedCharacterRange: at, in: container, rectCount: &count)?.pointee)
+        press("|", in: editor)   // its left side is where the caret was
+        let glyph = lm.glyphIndexForCharacter(at: at.location)
+        let line = lm.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+        #expect(abs(caret.minX - line.minX - lm.location(forGlyphAt: glyph).x) < 0.1)
+        #expect(line.minY <= caret.minY && caret.maxY <= line.maxY)
+    }
+
     /// What's typed stands where the same page has it when it's opened: no line jumps under the caret.
     @Test(arguments: [
         ("One\n\n‸", "xy"), ("One‸", "\nx\ny"), ("One\n\n‸\n\nTwo", "x"), ("- a\n\n‸", "x"),

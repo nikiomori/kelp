@@ -147,6 +147,20 @@ func whatAChatRunsWithIsRead(then: [String: String], model: String, effort: Stri
     #expect(setup == ChatSetup(model: "gpt-5", effort: "medium", context: .init(used: 50, window: 200)))
 }
 
+@Test(arguments: [
+    ("on-request", "user", "workspace-write", ChatSetup.Mode.manual),
+    ("on-request", "auto_review", "workspace-write", .auto),
+    ("never", "user", "danger-full-access", .bypassPermissions), ("never", "user", "workspace-write", .dontAsk)
+])
+func whoACodexAsksIsRead(approval: String, reviewer: String, sandbox: String, mode: ChatSetup.Mode) throws {
+    let payload: [String: Any] = [
+        "model": "gpt-5", "approval_policy": approval, "approvals_reviewer": reviewer,
+        "sandbox_policy": ["type": sandbox]
+    ]
+    let chat = ConversationTurns.chat(inTail: try data([["type": "turn_context", "payload": payload]]), cut: false)
+    #expect(chat.setup == ChatSetup(model: "gpt-5", mode: mode))
+}
+
 /// A run names each artifact page once, with what was last done there. A failed call, and a page Kelp doesn't know,
 /// name none.
 @Test func aRunNamesTheArtifactsItUsed() throws {

@@ -7,6 +7,7 @@ public enum CopilotChat {
 
     static func messages(_ data: Data) -> Data {
         var out: [[String: Any]] = [], assets: [String: [String: Any]] = [:], model: String?, effort: String?
+        var mode: ChatSetup.Mode?
         for line in JSONL.lines(data) {
             // Most lines are its hooks', and long: they are told by their bytes.
             guard line.range(of: hook) == nil, let entry = JSONL.object(line), entry["agentId"] == nil,
@@ -23,6 +24,8 @@ public enum CopilotChat {
             case "assistant.message":
                 model = event["model"] as? String ?? model
                 out.append(ChatLines.message(["role": "assistant", "content": said(event)], at: at))
+            case "assistant.turn_start":
+                mode = (event["agentMode"] as? String).flatMap { modes[$0] } ?? mode
             case "session.model_change": effort = event["reasoningEffort"] as? String ?? effort
             case "session.binary_asset":
                 if let id = event["assetId"] as? String { assets[id] = event }
@@ -33,8 +36,10 @@ public enum CopilotChat {
             default: break
             }
         }
-        return ChatLines.data(out + ChatLines.setup(model: model, effort: effort))
+        return ChatLines.data(out + ChatLines.setup(model: model, effort: effort, mode: mode))
     }
+
+    private static let modes: [String: ChatSetup.Mode] = ["interactive": .manual, "plan": .plan, "autopilot": .auto]
 
     /// The folder a chat was started in, from its first line.
     public static func folder(_ url: URL) -> String? {

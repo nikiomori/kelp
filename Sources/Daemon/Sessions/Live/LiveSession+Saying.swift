@@ -32,7 +32,8 @@ extension SessionHook {
     /// Keeps the words the agent shows, and pushes them to whoever watches the chat. True for a hook that brings only
     /// words: it says nothing of the turn, and many come, so none goes in the trail.
     func heardWords(_ ls: LiveSession, _ watches: Watches) -> Bool {
-        if hookName == "UserPromptSubmit" { ls.saidAll() }
+        // OpenCode's and Kilo's plugins name no hook, and say "working" as a turn starts.
+        if hookName == "UserPromptSubmit" || hookName == nil && event == AgentStatus.working.rawValue { ls.saidAll() }
         guard event == HookEvent.saying.rawValue else { return false }
         if let words {
             ls.said(words)

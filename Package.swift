@@ -86,7 +86,7 @@ let package = Package(
                             .copy("Resources/AppIcons"),   // scripts/icon/build.py
                             .copy("Resources/ProfileIcons")]),   // the licences of the profile icons (Lucide, ISC; Feather, MIT)
         // The built-in extensions: each sees only what KelpKit declares `package`, never the shell's own parts, nor another.
-        .target(name: "BuiltinAgents", dependencies: ["KelpKit", "DesignKit", "Core", "Agents", "TerminalKit", "WorkbenchKit"], path: "Sources/Builtins/Agents"),
+        .target(name: "BuiltinAgents", dependencies: ["KelpKit", "DesignKit", "Core", "Agents", "EditorKit", "TerminalKit", "WorkbenchKit"], path: "Sources/Builtins/Agents"),
         .target(name: "BuiltinFiles", dependencies: ["KelpKit", "DesignKit", "Core", "Agents", "EditorKit", "Markdown", "WorkbenchKit"], path: "Sources/Builtins/Files"),
         .target(name: "BuiltinGit", dependencies: ["KelpKit", "DesignKit", "Core", "Agents", "EditorKit", "WorkbenchKit"], path: "Sources/Builtins/Git"),
         .target(name: "BuiltinBrowser", dependencies: ["KelpKit", "DesignKit", "Core", "WorkbenchKit"], path: "Sources/Builtins/Browser"),

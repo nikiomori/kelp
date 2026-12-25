@@ -30,7 +30,7 @@ struct TurnView: View, Equatable {
                     .id(ChatSpot(turn: turn.id, block: 0))
             case .did: RunOfTools(turn: turn, model: model, page: page)
             case .agent where turn.printed == .plain:
-                ChatCode(text: turn.text, needle: needle).id(ChatSpot(turn: turn.id, block: 0))
+                ChatCode(text: turn.text, needle: needle, model: model).id(ChatSpot(turn: turn.id, block: 0))
             case .agent where turn.printed == .markdown:
                 AnswerText(
                     turn: turn.id, blocks: ChatMarkdown.blocks(turn.text), code: Color(nsColor: code), needle: needle,
@@ -67,13 +67,17 @@ struct PromptBand: View {
     var pictures: [ChatPicture] = [], needle = ""
     let model: ChatModel
     var body: some View {
-        let (words, comments) = Self.split(text)
+        let (words, extras, comments) = Self.split(text)
         VStack(alignment: .leading, spacing: Metrics.gap) {
             if !pictures.isEmpty { ChatPictures(pictures: pictures, model: model) }
             if !words.isEmpty {
-                Text(ChatWords.marked(AttributedString(words), needle)).font(.ui(TextSize.reading))
+                Text(ChatWords.marked(ChatWords.typed(words), needle)).font(.ui(TextSize.reading))
                     .lineSpacing(Metrics.readingGap)
                     .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            }
+            if let extras {
+                Label(ChatExtra.words(in: extras), systemImage: "paperclip")
+                    .font(.ui(TextSize.row)).foregroundStyle(.secondary).lineLimit(1).help(extras)
             }
             if let comments {
                 Label(String(localized: "With comments on the changes"), systemImage: "text.bubble")
@@ -86,13 +90,16 @@ struct PromptBand: View {
             Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
     }
 
-    /// The words typed, and the review comments sent with them (`CommentSend`), which the agent reads as pages of
-    /// quoted code.
-    static func split(_ text: String) -> (words: String, comments: String?) {
-        guard let start = text.range(of: CommentSend.heading) else { return (text, nil) }
-        return (
-            text[..<start.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines), String(text[start.lowerBound...])
-        )
+    /// The words typed, and what was sent with them, which the agent reads as pages of text: what words of the message
+    /// stand for (`ChatExtra`), and the review comments (`CommentSend`).
+    static func split(_ text: String) -> (words: String, extras: String?, comments: String?) {
+        func cut(_ text: String, at heading: String) -> (String, String?) {
+            guard let start = text.range(of: heading) else { return (text, nil) }
+            let before = text[..<start.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
+            return (before, String(text[start.lowerBound...]))
+        }
+        let (rest, comments) = cut(text, at: CommentSend.heading), (words, extras) = cut(rest, at: ChatExtra.heading)
+        return (words, extras, comments)
     }
 }
 
@@ -150,7 +157,9 @@ struct ChatMade: View {
                     }
                 }
                 if !files.isEmpty {
-                    VStack(spacing: 0) { ForEach(files, id: \.path) { FileRow(file: $0, turn: turn, model: model) } }
+                    VStack(spacing: 0) {
+                        ForEach(files, id: \.path) { ChatFileRow(file: $0, turn: turn, model: model) }
+                    }
                         .padding(.horizontal, Metrics.chatGap).padding(.vertical, Metrics.gap)
                         .background(
                             Color(nsColor: .fillRest),
@@ -158,29 +167,6 @@ struct ChatMade: View {
                 }
             }
         }
-    }
-}
-
-private struct FileRow: View {
-    let file: SessionTurn.Turn.File, turn: ChatModel.Turn, model: ChatModel
-
-    var body: some View {
-        Button {
-            Task { await model.open(file, of: turn) }
-        } label: {
-            HStack(spacing: Metrics.gapWide) {
-                Text(verbatim: (file.path as NSString).lastPathComponent).lineLimit(1).layoutPriority(1)
-                Text(verbatim: model.folder(of: file.path)).foregroundStyle(.secondary)
-                    .lineLimit(1).truncationMode(.head)
-                Spacer(minLength: 0)
-                if file.added > 0 { Text(verbatim: "+\(file.added)").foregroundStyle(Color.textGreen) }
-                if file.removed > 0 { Text(verbatim: "−\(file.removed)").foregroundStyle(Color.textRed) }
-            }
-            .font(.ui(TextSize.body).monospacedDigit())
-            .frame(minHeight: TextSize.of(Metrics.rowSection))
-        }
-        .buttonStyle(PointerButtonStyle(flush: true))
-        .help(file.path)
     }
 }
 
@@ -220,7 +206,7 @@ struct AnswerText: View {
                 .overlay(alignment: .leading) {
                     Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: Metrics.strokeBold)
                 }
-        case .code(let text): ChatCode(text: text, needle: needle)
+        case .code(let text, let language): ChatCode(text: text, language: language, needle: needle, model: model)
         case .rule: Divider()
         case .table(let rows): table(rows)
         }
@@ -268,34 +254,5 @@ struct AnswerText: View {
                 }
             }
         }
-    }
-}
-
-/// A block of code. Pointing at it shows a button that copies it.
-private struct ChatCode: View {
-    let text: String, needle: String
-    @State private var pointed = false
-
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            Text(ChatWords.marked(AttributedString(text), needle)).font(.uiMono(TextSize.row)).fixedSize()
-                .padding(Metrics.inset)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous)
-        )
-        .overlay(alignment: .topTrailing) {
-            Button {
-                copyText(text)
-            } label: {
-                Image(systemName: "doc.on.doc")
-            }
-            .buttonStyle(IconButtonStyle(String(localized: "Copy Code"), size: .row))
-            .floatingCard(radius: Metrics.radiusSM)
-            .padding(Metrics.gap).opacity(pointed ? 1 : 0)
-        }
-        .onHover { pointed = $0 }
-        .contextMenu { Button(String(localized: "Copy Code")) { copyText(text) } }
     }
 }

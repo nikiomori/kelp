@@ -44,7 +44,7 @@ struct ChatSetupLine: View {
 
     @ViewBuilder private var mode: some View {
         if let mode = setup.mode {
-            choice(Self.name(mode), nil, String(localized: "Permission Mode")) { [(nil, modes($0))] }
+            choice(name(mode), nil, String(localized: "Permission Mode")) { [(nil, modes($0))] }
                 .foregroundStyle(.secondary)
         }
     }
@@ -65,11 +65,14 @@ struct ChatSetupLine: View {
         sections: @escaping (SessionOffers.Offers) -> [ChoiceMenu.Section]
     ) -> some View {
         if model.canTune {
+            let busy = model.working || model.session?.status == .waiting
             ChoiceMenu(
                 title: title, second: second, what: what, sections: { sections(await model.offers()) },
                 wanted: opens ? model.menu?.rawValue : nil, taken: { model.menu = nil }
             )
-            .disabled(model.tuning || model.working || model.session?.status == .waiting)
+            .disabled(model.tuning || busy)
+            .opacity(busy ? InkShade.faint.rawValue : 1)
+            .help(busy ? String(localized: "\(what): it can change when the agent is done") : what)
         } else {
             ChoiceMenu.words(title, second).accessibilityElement(children: .combine)
                 .accessibilityLabel("\(what): \([title, second].compactMap { $0 }.joined(separator: ", "))")
@@ -78,29 +81,31 @@ struct ChatSetupLine: View {
 
     // The rows of each menu, with the one the chat runs with marked.
     func models(_ offers: SessionOffers.Offers) -> [ChoiceMenu.Row] {
-        let name = setup.model.map(UsageReportView.model)
+        let runs = setup.runs(in: offers.models)
         return offers.models.map { it in
-            .init(title: it.name, now: it.name == name) { model.tune(.init(id: model.id, model: it.id)) }
+            .init(title: it.name, now: it == runs) { model.tune(.init(id: model.id, model: it.id), it.name) }
         }
     }
     func efforts(_ offers: SessionOffers.Offers) -> [ChoiceMenu.Row] {
-        let name = setup.model.map(UsageReportView.model)
-        let levels = (offers.models.first { $0.name == name } ?? offers.models.first)?.efforts ?? []
+        let levels = (setup.runs(in: offers.models) ?? offers.models.first)?.efforts ?? []
         return levels.map { level in
-            .init(title: Self.effort(level), now: level == setup.effort) {
-                model.tune(.init(id: model.id, effort: level))
+            let title = Self.effort(level)
+            return .init(title: title, now: level == setup.effort) {
+                model.tune(.init(id: model.id, effort: level), title)
             }
         }
     }
     func modes(_ offers: SessionOffers.Offers) -> [ChoiceMenu.Row] {
         offers.modes.map { it in
-            .init(title: Self.name(it), now: it == setup.mode) { model.tune(.init(id: model.id, mode: it)) }
+            let title = name(it)
+            return .init(title: title, now: it == setup.mode) { model.tune(.init(id: model.id, mode: it), title) }
         }
     }
 
     /// The agents' words for effort, as names.
     static func effort(_ level: String) -> String {
         switch level {
+        case "off": String(localized: "Off", comment: "How hard an agent thinks")
         case "minimal": String(localized: "Minimal", comment: "How hard an agent thinks")
         case "low": String(localized: "Low", comment: "How hard an agent thinks")
         case "medium": String(localized: "Medium", comment: "How hard an agent thinks")
@@ -110,8 +115,10 @@ struct ChatSetupLine: View {
         default: level
         }
     }
-    static func name(_ mode: ChatSetup.Mode) -> String {
-        switch mode {
+    /// Another agent's modes keep its own words, so the chat and its terminal say the same.
+    private func name(_ mode: ChatSetup.Mode) -> String {
+        if let own = model.tuned?.name(mode) { return own }
+        return switch mode {
         case .manual: String(localized: "Manual mode")
         case .acceptEdits: String(localized: "Accept edits")
         case .plan: String(localized: "Plan mode")
@@ -119,6 +126,15 @@ struct ChatSetupLine: View {
         case .bypassPermissions: String(localized: "Bypass permissions")
         case .dontAsk: String(localized: "Don’t ask")
         }
+    }
+}
+
+extension ChatSetup {
+    /// The one of `models` the chat runs on. Its file may name it without its provider ("openai/gpt-6-luna").
+    func runs(in models: [SessionOffers.Model]) -> SessionOffers.Model? {
+        guard let model else { return nil }
+        let name = UsageReportView.model(model)
+        return models.first { $0.id == model } ?? models.first { $0.name == name || $0.id.hasSuffix("/" + model) }
     }
 }
 
@@ -184,7 +200,6 @@ struct ChoiceMenu: View {
             ask { $0.indices.contains(wanted) ? [$0[wanted]] : [] }
         }
         .accessibilityLabel("\(what): \([title, second].compactMap { $0 }.joined(separator: ", "))")
-        .help(what)
     }
 
     private func ask(_ shown: @escaping ([Section]) -> [Section]) {

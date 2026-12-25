@@ -282,7 +282,19 @@ extension EditorLayoutManager {
     /// Where a caret in a cell stands. The layout manager would put one at a cell's start after the cell before.
     func cellCaret(at location: Int) -> NSRect? {
         guard let grid, grid.table.cell(at: location) != nil else { return nil }
-        let location = shown(from: location), end = location >= (textStorage?.length ?? 0),
+        return caret(at: shown(from: location))
+    }
+
+    /// Where a page's caret stands before a line break. The layout manager would put one halfway to a break that's
+    /// hidden, and in a heading with no words yet at the end of the row above.
+    func rowEndCaret(at location: Int) -> NSRect? {
+        guard page?.isOn == true, let text = textStorage?.mutableString, location < text.length,
+            text.character(at: location) == 10
+        else { return nil }
+        return caret(at: location)
+    }
+    private func caret(at location: Int) -> NSRect {
+        let end = location >= (textStorage?.length ?? 0),
             glyph = glyphIndexForCharacter(at: location - (end ? 1 : 0))
         var rect = lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
         let used = lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil)

@@ -155,9 +155,11 @@ private func shown(_ ls: LiveSession) -> String { ls.state.withLock { $0.screen(
         let chat = try await c.call(SessionCreate(cwd: folder.path, agent: "claude"))
         let offers = try await c.call(SessionOffers(id: chat.id))
         #expect(offers.commands == [.init(name: folder.lastPathComponent, about: "", skill: true)])
+        _ = d.sessions.pause(try #require(d.sessions.live[chat.id]), [claude, other])   // opening one asks first
+        #expect(try await c.call(SessionOffers(id: chat.id)) == offers)
         let pi = try await c.call(SessionCreate(cwd: folder.path, agent: "pi"))
-        #expect(try await c.call(SessionOffers(id: pi.id)) == .init())
-        #expect(try await !c.call(SessionTune(id: pi.id, model: "opus")))
+        #expect(try await c.call(SessionOffers(id: pi.id)).commands.isEmpty)
+        await #expect(throws: RPCError.self) { try await c.call(SessionTune(id: pi.id, model: "opus")) }
     }
 
     @Test func whatClaudeCodeOffersIsRead() {
@@ -187,5 +189,124 @@ private func shown(_ ls: LiveSession) -> String { ls.state.withLock { $0.screen(
     ])
     func aModeIsReadFromTheLineUnderThePrompt(screen: String, mode: ChatSetup.Mode?) {
         #expect(ClaudeScreens.mode(screen) == mode)
+    }
+
+    /// An agent that takes its choices only as it starts is opened again in its own conversation, under the same id, and
+    /// comes back as it was when it won't start with one. A message sent meanwhile reaches the new one.
+    @Test(.timeLimit(minutes: 2)) func aChatIsOpenedAgainWithTheChange() async throws {
+        let command = tmp().appendingPathComponent("qwen").path, starts = command + ".starts"
+        let script = """
+            #!/bin/sh
+            echo "start $*" >> '\(starts)'
+            case "$*" in *broken*) echo 'no such model'; exit 1 ;; esac
+            echo ready   # its first screen
+            while read -r line; do echo "$line" >> '\(starts)'; done
+            """
+        try script.write(toFile: command, atomically: true, encoding: .utf8)
+        chmod(command, 0o755)
+        let (d, c, _) = try daemon(agents: [
+            AgentManifest(
+                id: "qwen", name: "Qwen", command: command, modelFlag: "--model", resumeArgs: ["--continue"])
+        ])
+        defer { d.stop() }
+        func started() throws -> [String] {
+            try String(contentsOfFile: starts, encoding: .utf8).split(separator: "\n").map(String.init)
+        }
+        let id = try await c.call(SessionCreate(cwd: tmp().path, agent: "qwen")).id
+        #expect(try await waitFor(20) { d.sessions.existing(id)?.startedUp == true })
+        // Nothing says yet which conversation it is in, and the newest in the folder may be another chat's.
+        await #expect(throws: RPCError.self) { try await c.call(SessionTune(id: id, model: "a")) }
+        let chat = "/chats/0d6fd9b5-2f0c-4a53-9f05-3c1f0b8f5c11.jsonl", name = "0d6fd9b5-2f0c-4a53-9f05-3c1f0b8f5c11"
+        for event in ["working", "done"] {
+            _ = try await c.call(SessionHook(id: id, event: event, transcript: chat))
+        }
+        let pid = d.sessions.existing(id)?.snapshot.pid
+
+        async let changed = c.call(SessionTune(id: id, model: "a"))
+        #expect(try await waitFor(20) { d.sessions.existing(id).map { $0.snapshot.pid != pid } == true })
+        _ = try await c.call(SessionSend(id: id, text: "go on", enter: true))
+        #expect(try await changed)
+        #expect(try await waitFor(20) { try started() == ["start ", "start --model a --resume \(name)", "go on"] })
+        #expect(d.sessions.existing(id)?.transcriptPath == chat)
+
+        _ = try await c.call(SessionHook(id: id, event: "done", transcript: chat))
+        #expect(try await !c.call(SessionTune(id: id, model: "broken")))
+        #expect(try await waitFor(20) { d.sessions.existing(id)?.startedUp == true })
+        #expect(
+            try started().suffix(2) == ["broken", "a"].map { "start --model \($0) --resume \(name)" })
+        #expect(try d.store.session(id)?.status != .exited)
+
+        // A working agent is left alone.
+        _ = try await c.call(SessionHook(id: id, event: "working", transcript: chat))
+        await #expect(throws: RPCError.self) { try await c.call(SessionTune(id: id, model: "b")) }
+        #expect(try started().count == 5)
+    }
+
+    /// One that asks something as it starts again says so, though the chat has words, till it's answered.
+    @Test(.timeLimit(minutes: 1)) func aReopenedChatSaysItsAgentAsksFirst() async throws {
+        let folder = tmp(), command = folder.appendingPathComponent("qwen").path
+        let script = """
+            #!/bin/sh
+            case "$*" in *asks*) echo 'Do you trust this folder?' ;; *) echo ready ;; esac
+            read -r line; clear; exec sleep 60
+            """
+        try script.write(toFile: command, atomically: true, encoding: .utf8)
+        chmod(command, 0o755)
+        let chat = folder.appendingPathComponent("projects/-p/chats/0d6fd9b5-2f0c-4a53-9f05-3c1f0b8f5c11.jsonl")
+        try Paths.ensure(chat.deletingLastPathComponent())
+        let line = #"{"type":"user","timestamp":"2026-12-24T15:42:16.711Z","message":{"parts":[{"text":"Fix it"}]}}"#
+        try Data((line + "\n").utf8).write(to: chat)
+        let (d, c, _) = try daemon(agents: [
+            AgentManifest(id: "qwen", name: "Qwen", command: command, modelFlag: "--model")
+        ])
+        defer { d.stop() }
+        let id = try await c.call(SessionCreate(cwd: folder.path, agent: "qwen")).id
+        #expect(try await waitFor(20) { d.sessions.existing(id)?.startedUp == true })
+        for event in ["working", "done"] {
+            _ = try await c.call(SessionHook(id: id, event: event, transcript: chat.path))
+        }
+        #expect(try await c.call(SessionTune(id: id, model: "asks")))
+        #expect(try await c.call(SessionConversation(id: id))?.asksFirst == true)
+        _ = try await c.call(SessionWrite(id: id, base64: Data("\r".utf8).base64EncodedString()))
+        #expect(
+            try await waitFor(10) {
+                let read = try await c.call(SessionConversation(id: id))
+                return read?.asksFirst == nil && read?.turns.map(\.text) == ["Fix it"] && read?.setup?.model == "asks"
+            })
+    }
+
+    @Test func whatOtherAgentsOfferIsRead() {
+        let codex = """
+            {"models":[{"slug":"gpt-5","visibility":"hide","upgrade":{"model":"gpt-6"}},
+            {"slug":"gpt-6-luna","visibility":"list","supported_reasoning_levels":[{"effort":"low"},{"effort":"high"}]}]}
+            """
+        #expect(
+            AgentsModels.codex(Data(codex.utf8)) == [
+                .init(id: "gpt-6-luna", name: "gpt-6-luna", efforts: ["low", "high"])
+            ])
+        #expect(AgentsModels.newer(than: "gpt-5", Data(codex.utf8)) == "gpt-6")
+        #expect(AgentsModels.newer(than: "gpt-6-luna", Data(codex.utf8)) == nil)
+        let copilot = """
+              `mouse`: whether it takes the mouse
+                - "on"
+              `model`: AI model to use for Copilot CLI
+                - "claude-sonnet-5.5"
+                - "gpt-6-luna"
+              `modelProviderId`: Provider owning the selected model.
+                - "x"
+            """
+        #expect(AgentsModels.copilot(Data(copilot.utf8)) == ["claude-sonnet-5.5", "gpt-6-luna"])
+        #expect(AgentsModels.copilot(Data("no such topic".utf8)) == [])
+        let antigravity = """
+            ID\tNAME
+            gemini-helium-high\tGemini Helium (High)
+            gemini-helium-xhigh\tGemini Helium (XHigh)
+            gemini-helium-low\tGemini Helium (Low)
+            claude-opus\tClaude Opus (Thinking)
+            """
+        #expect(
+            AgentsModels.antigravity(Data(antigravity.utf8)) == [
+                .init(id: "gemini-helium", name: "Gemini Helium", efforts: ["low", "high", "xhigh"])
+            ])
     }
 }

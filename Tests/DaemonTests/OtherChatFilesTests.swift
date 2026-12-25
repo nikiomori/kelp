@@ -7,7 +7,7 @@ import Testing
 
 @testable import Daemon
 
-// Which file a Grok's, an Antigravity's, a Copilot's or an OpenCode's chat is read from.
+// Which file a Grok's, an Antigravity's, a Copilot's, a Crush's or an OpenCode's chat is read from.
 
 @Test func aGrokReadsItsOwnUpdatesHereAndOnAHost() throws {
     let root = tmp(), id = UUID().uuidString.lowercased()
@@ -82,6 +82,35 @@ import Testing
     #expect(!before.isEmpty && ChatFile.version(of: file) != before)
 }
 
+/// Crush's chat is the last one written to in its project since it started, and never a helper's. One told to go on
+/// takes an older one.
+@Test func aCrushReadsTheNewestChatOfItsProject() throws {
+    let root = tmp(), database = root.appendingPathComponent("crush.db")
+    let projects: [String: Any] = ["projects": [["path": "/no such/p", "data_dir": root.path]]]
+    try JSONSerialization.data(withJSONObject: projects).write(to: root.appendingPathComponent("projects.json"))
+    var handle: OpaquePointer?
+    defer { sqlite3_close(handle) }
+    try #require(sqlite3_open(database.path, &handle) == SQLITE_OK)
+    let now = Int(Date().timeIntervalSince1970)
+    func add(_ id: String, parent: String = "NULL", at: Int) throws {
+        let sql = "INSERT INTO sessions VALUES ('\(id)', \(parent), \(at))"
+        try #require(sqlite3_exec(handle, sql, nil, nil, nil) == SQLITE_OK)
+    }
+    let table = "CREATE TABLE sessions (id TEXT, parent_session_id TEXT, updated_at INTEGER)"
+    try #require(sqlite3_exec(handle, table, nil, nil, nil) == SQLITE_OK)
+    let old = UUID().uuidString, mine = UUID().uuidString
+    try add(old, at: now - 900)
+    try add(UUID().uuidString, parent: "'\(old)'", at: now + 20)   // a helper's
+    func chat(_ argv: [String]) -> String? {
+        let session = Session(cwd: "/no such/p", command: "crush", agent: "crush", argv: argv)
+        return Conversations.crushChat(of: session, root: root)?.fragment
+    }
+    #expect(chat(["crush"]) == nil)   // nothing asked yet
+    #expect(chat(["crush", "--continue"]) == old)
+    try add(mine, at: now + 10)
+    #expect(chat(["crush"]) == mine)
+}
+
 /// Copilot's own chat by the file it holds open, and once it ended the newest of its folder.
 @Test func aCopilotReadsTheChatItHolds() throws {
     let root = tmp(), state = root.appendingPathComponent("session-state")
@@ -129,4 +158,8 @@ func theNewestChatOfItsFolderIsFound(agent: String, inside: String) throws {
     #expect(Conversations.newestChat(of: session, root: root)?.lastPathComponent == "mine.jsonl")
     session.createdAt = Date()
     #expect(Conversations.newestChat(of: session, root: root) == nil)
+    // Qwen Code opened again in one (`AgentTuning`) is in that one, however long ago it was written.
+    session.argv = [agent, "--resume", "old"]
+    #expect(
+        Conversations.newestChat(of: session, root: root)?.lastPathComponent == (agent == "qwen" ? "old.jsonl" : nil))
 }

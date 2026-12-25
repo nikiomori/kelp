@@ -157,7 +157,14 @@ extension CommandsEvent: Pushed {
         else { return nil }
         return model
     }
+    let marked: @MainActor () -> ChatModel? = {   // the chat in front, when it has marks to go between
+        guard let model = (app.workbench.focusedContent as? SessionTab)?.pane.chat?.model, !model.marked.isEmpty
+        else { return nil }
+        return model
+    }
     return [
+        .front(id: "chat.previousMessage", title: "Previous Message", key: "opt+up", target: marked) { $0.goes = -1 },
+        .front(id: "chat.nextMessage", title: "Next Message", key: "opt+down", target: marked) { $0.goes = 1 },
         .front(id: "chat.model", title: "Change Model", key: "shift+cmd+m", target: chat) { $0.menu = .model },
         .front(id: "chat.effort", title: "Change Effort", key: "shift+cmd+e", target: chat) { $0.menu = .effort },
         .front(id: "terminal.reset", title: "Reset Terminal", target: pane) { $0.resetTerminal() },

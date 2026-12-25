@@ -30,6 +30,7 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         "againTyped",   // Run Again's line typed just before an update shows as typed, its way back unkept: rare
         "resumeTimes",   // a report replayed within the minute over an update may replace a later one: rare, harmless
         "commandDue",   // made again from the record's `shellCommand`
+        "drewAt",   // made again from the history (`settled`)
         "shellFolder",   // read again at the shell's next prompt; the name it gave stays in the record's title
         "ranSinceLine",   // a line pending over an update ends at the prompt after the next command: rare
         "heldKeys", "promptReady",   // a shell taken over is past its first prompt; keys held in those seconds are lost
@@ -258,6 +259,31 @@ private let turnEnd = String(decoding: (try? JSONEncoder().encode(TurnEnd())) ??
     let c2 = try client(root)
     #expect(try await waitFor { try await c2.call(SessionList()).first { $0.id == s.id }?.status == .done })
     #expect(try await c2.call(SessionList()).first { $0.id == s.id }?.unread == false)
+}
+
+/// A stop that comes the moment kelpd's socket is there still ends it in order, not in the middle of its start.
+@Test func aStopWhileItStartsEndsKelpdInOrder() async throws {
+    let kelp = try #require(ProcessInfo.processInfo.environment["KELP_TRAMPOLINE"])
+    let root = tmp(), socket = root.appendingPathComponent("kelp.sock").path
+    nonisolated(unsafe) let p = Process()   // only its pid is read in the handler
+    p.executableURL = URL(fileURLWithPath: kelp).deletingLastPathComponent().appendingPathComponent("kelpd")
+    p.environment = ProcessInfo.processInfo.environment.merging(["KELP_HOME": root.path]) { $1 }
+    p.standardOutput = FileHandle.nullDevice
+    p.standardError = FileHandle.nullDevice
+    defer { if p.isRunning { kill(p.processIdentifier, SIGKILL) } }
+    // Told by the folder: waitFor's pauses are longer than what's left of the start.
+    let folder = open(root.path, O_EVTONLY)
+    let made = DispatchSource.makeFileSystemObjectSource(fileDescriptor: folder, eventMask: .write)
+    made.setCancelHandler { close(folder) }
+    made.setEventHandler {
+        guard access(socket, F_OK) == 0 else { return }
+        kill(p.processIdentifier, SIGTERM)
+        made.cancel()
+    }
+    made.resume()
+    try p.run()
+    #expect(try await waitFor { !p.isRunning })
+    #expect(p.terminationReason == .exit && p.terminationStatus == 0)
 }
 
 /// kelpd itself: `daemon.upgrade` runs the binary at its path again in the same process, and the session's program never
