@@ -170,6 +170,7 @@ extension OneAtATime {
     let tab = BrowserTab(uri: "about:blank", app: AppModel())
     tab.web.loadHTMLString("<title>Tide</title>", baseURL: URL(string: "https://tide.example/"))
     #expect(try await waitFor(40) { tab.page.title == "Tide" })
+    tab.onScreen = true
     for _ in 0..<2 { tab.webViewWebContentProcessDidTerminate(tab.web) }
     #expect(tab.failed == nil)
     tab.webViewWebContentProcessDidTerminate(tab.web)
@@ -185,6 +186,11 @@ extension OneAtATime {
     BrowserTab.opened["about:blank#none"] = (web, PageConditions())
     let tab = BrowserTab(uri: "about:blank#none", app: app)
     #expect(tab.web === web)
+    _ = web.reload()
+    await mainActorTurns()
+    #expect(web.begun == ["reload"])   // nobody looks at it
+    web.begun = []
+    tab.onScreen = true
     _ = web.reload()
     #expect(try await waitFor { tab.failed != nil && web.begun.last == "message" })
     await mainActorTurns()

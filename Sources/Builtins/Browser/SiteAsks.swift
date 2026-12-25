@@ -33,6 +33,8 @@ struct PageAsks {
     var saysError = false
     /// The page itself, until it's there.
     var unsaid: String?
+    /// Whether the page's process quit out of sight: it opens again once it's seen.
+    var quit = false
     /// When the page's process quit, within the last minute.
     var crashes: [Date] = []
     /// The last window it tried to open without a click.

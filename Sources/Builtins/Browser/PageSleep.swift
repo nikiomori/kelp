@@ -87,12 +87,13 @@ struct SleepingPage {
 
 extension BrowserTab: SleepingTab {
     private var busy: Bool {
-        agent || drive != nil || giving.grant != nil || heard.playing || !downloading.isEmpty || downloadComing
+        awaited || giving.grant != nil || heard.playing || !downloading.isEmpty || downloadComing
             || recording != nil || designOn || reader.on || floatsVideo
             || web.isLoading || web.cameraCaptureState != .none || web.microphoneCaptureState != .none
-            || tellsNews || pageWatch.state == .watching
             || logins.holds || holds.opener || holds.posted || failed != nil || page.url == nil
     }
+    /// Whether the page is waited for though nobody sees it: by an agent, or for its news.
+    var awaited: Bool { agent || drive != nil || tellsNews || pageWatch.state == .watching }
     var staysAwake: Bool { busy || !holds.typed.isEmpty }
 
     /// Lets go of the page if nothing is lost with it, once its frames said whether the text typed in them is still
@@ -150,6 +151,10 @@ extension BrowserTab: SleepingTab {
             guard let self else { return }
             onScreen = view.window != nil
             if onScreen { pageWatch.seen() }
+            if onScreen, asked.quit {
+                hideUndrawn()
+                comeBack()
+            }
             backInView()
             slowDown()
             if !onScreen { logins.closeList() }

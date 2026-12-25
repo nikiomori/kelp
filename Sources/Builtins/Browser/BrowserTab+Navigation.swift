@@ -106,20 +106,23 @@ extension BrowserTab {
             asked.saysError = false
             return
         }
+        // WebKit also ends the page out of sight longest once 400 are open: opened again now, it would end the next.
+        guard onScreen || awaited else { return asked.quit = true }
         let now = Date()
         asked.crashes = asked.crashes.filter { now.timeIntervalSince($0) < 60 } + [now]
         guard asked.crashes.count < 3 else { return stopCrashing() }
         if drive != nil { noteLog("[page] the page’s process ended; loaded again") }
         hideUndrawn()
         Task { [weak self] in
-            guard let self, asked.crashes.last == now else { return }   // it quit again meanwhile
-            if let reopening {
-                web.interactionState = reopening
-                self.reopening = nil
-            } else {
-                reloadPage()
-            }
+            if self?.asked.crashes.last == now { self?.comeBack() }   // or else it quit again meanwhile
         }
+    }
+    /// Opens the page again after its process quit.
+    func comeBack() {
+        asked.quit = false
+        guard let reopening else { return reloadPage() }
+        web.interactionState = reopening
+        self.reopening = nil
     }
     /// Loading it once more would go on so for as long as the tab is open, at the Mac's cost.
     private func stopCrashing() {
