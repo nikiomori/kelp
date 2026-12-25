@@ -87,10 +87,13 @@ extension OneAtATime {
             defer { server.cancel() }
             let rig = try await Rig(at: base + "/build")
             defer { rig.end() }
+            var told: [String] = []
+            rig.tab.pageWatch.tell = { told.append($0.body) }
             try await rig.watch(leaving: way != "is left")
             #expect(rig.state == .watching)
             if way == "reload" { rig.tab.web.reload() } else { try await rig.run("location.href = '/result'") }
             #expect(try await waitFor(20) { rig.state == (way == "is left" ? .off : .called) })
+            #expect(told.count == (way == "is left" ? 0 : 1))
         }
 
         /// A line that went away has changed, and so has a page that went on to another by itself. A number that only
@@ -145,6 +148,9 @@ extension OneAtATime {
             #expect(NSApp.sendAction(try #require(stop.action), to: stop.target, from: stop))
             #expect(rig.state == .off)
             try await rig.run("document.querySelector('#line').textContent = 'Passed'")
+            // What the page said just before it heard of it.
+            _ = try await rig.tab.web.callAsyncJavaScript(
+                "webkit.messageHandlers.kelpWatch.postMessage('Passed')", contentWorld: BrowserTab.world)
             try await rig.passes()
             #expect(rig.state == .off)
         }

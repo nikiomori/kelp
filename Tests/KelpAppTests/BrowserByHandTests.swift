@@ -94,7 +94,7 @@ extension OneAtATime {
             ] {
                 #expect(
                     rig.hand.menu(at)?.items.contains { $0.title == title } == true,
-                    "\(title) at \(at): \(String(describing: rig.hand.hit(at))), \(side.frame), \(side.places.frames)")
+                    "\(title) at \(at) in \(rig.main.window?.frame ?? .zero): \(rig.hand.chain(at)), \(side.frame)")
             }
 
             // The button at a row's end is there under the pointer, and is what is hit.

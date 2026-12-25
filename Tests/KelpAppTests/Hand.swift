@@ -7,6 +7,11 @@ import AppKit
     let window: NSWindow
     private var root: NSView? { window.contentView?.superview }
     func hit(_ at: NSPoint) -> NSView? { root?.hitTest(at) }
+    /// What is hit and all it stands in, to say in a failure.
+    func chain(_ at: NSPoint) -> String {
+        sequence(first: hit(at), next: { $0?.superview }).prefix { $0 != nil }
+            .map { "\(type(of: $0!)) \($0!.frame)" }.joined(separator: " < ")
+    }
 
     func event(
         _ type: NSEvent.EventType, _ at: NSPoint, clicks: Int = 1, _ keys: NSEvent.ModifierFlags = []

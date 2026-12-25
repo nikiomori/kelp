@@ -80,9 +80,15 @@ final class PageWatch: NSObject, WKScriptMessageHandler {
         guard let tab else { return }
         state = tab.onScreen ? .off : .called
         tab.stayAwake()
-        let content = Self.content(
-            tab.home?.isShut(tab) == true ? nil : (tab.listedName, tab.web.url?.host ?? ""), was: place["words"] ?? "",
-            now: now)
+        tell(
+            Self.content(
+                tab.home?.isShut(tab) == true ? nil : (tab.listedName, tab.web.url?.host ?? ""),
+                was: place["words"] ?? "",
+                now: now))
+    }
+    /// The notification, which leads to the page.
+    @ObservationIgnored lazy var tell: @MainActor (UNMutableNotificationContent) -> Void = { [weak self] content in
+        guard let tab = self?.tab else { return }
         Notifications.notifyUser(tab.app, "watch-\(tab.pageId)", content) { [weak tab] in
             guard let tab else { return }
             if let home = tab.home, let id = home.id(of: tab) { home.bring(id) }

@@ -85,6 +85,22 @@ extension OneAtATime {
             #expect(sent.last == ["", "halyard", "s1"])
         }
 
+        /// While the words are on their way, others selected don't take their field.
+        @Test(.timeLimit(minutes: 1)) func theFieldStaysWhileItSends() async throws {
+            let rig = try await Rig()
+            defer { rig.end() }
+            var arrives = false
+            rig.page.words.send = { _, _, _ in (try? await waitFor(20) { arrives }) == true }
+            rig.says("halyard")
+            let field = try #require(rig.field), stood = field.frame
+            click(field.send)
+            #expect(field.isSending)
+            rig.page.words.heard(["words": "sheet", "at": [300.0, 300.0, 80.0, 20.0]])
+            #expect(field.frame == stood)
+            arrives = true
+            #expect(try await waitFor { rig.field == nil })
+        }
+
         /// What was typed isn't lost by a click in the page. An empty field goes with the selection.
         @Test(.timeLimit(minutes: 1)) func whatWasTypedStays() async throws {
             let rig = try await Rig()
