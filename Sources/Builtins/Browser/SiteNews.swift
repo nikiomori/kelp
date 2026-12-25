@@ -154,7 +154,7 @@ extension BrowserTab {
             Notifications.notifyUser(app, id, SiteNews.content(said, host: Self.shown(site))) { [weak self] in
                 guard let self else { return }
                 if let home, let tab = home.id(of: self) { home.all.show(tab) }
-                if !app.workbench.inPlace { app.workbench.switchPlace() }
+                app.workbench.showWeb()
                 asked.news.removeValue(forKey: id)?("click", nil)
             }
         case "close":

@@ -1,4 +1,4 @@
-// The browser: the window's other place (`WindowPlace`), with tabs of its own that belong to no project.
+// The browser: web pages in the window's other half (`WindowPlace`), and their tabs, which belong to no project.
 import AppKit
 import Core
 import DesignKit
@@ -11,8 +11,11 @@ import os
 final class BrowserPlace: WindowPlace {
     static let key = StateKeys.browserSpaces
     @ObservationIgnored let app: AppModel
-    @ObservationIgnored private(set) lazy var view: NSView = side
+    @ObservationIgnored private(set) lazy var half = PlaceHalf(self)
+    var view: NSView { half }
     var pane: NSView { pages }
+    static let panel = "browser.tabs"
+    @ObservationIgnored var clear: (start: CGFloat, end: CGFloat) = (0, 0) { didSet { half.needsLayout = true } }
     /// Read once the daemon's state is there, and kept there from then on.
     var all = PlaceSpaces() { didSet { if all != oldValue { changed(from: oldValue) } } }
     var tabs: PlaceTabs {
@@ -32,8 +35,10 @@ final class BrowserPlace: WindowPlace {
     @ObservationIgnored var privateStore: WKWebsiteDataStore?
     @ObservationIgnored var asleep: [String: @MainActor () -> TabContent] = [:]
     @ObservationIgnored private weak var shown: BrowserTab?
-    @ObservationIgnored let pages: PlacePane
-    @ObservationIgnored private(set) var command: PlaceCommand?
+    /// Whether the pages are out of sight, and only their list may be seen: the tab in front loads once they're back.
+    @ObservationIgnored var isAway: Bool
+    @ObservationIgnored let pages = PlacePane()
+    @ObservationIgnored var command: PlaceCommand?
     /// The link's page being looked at over the one in front.
     @ObservationIgnored var glance: PlaceGlance?
     /// The windows of links from other apps.
@@ -49,10 +54,14 @@ final class BrowserPlace: WindowPlace {
     private final class Opened { weak var place: BrowserPlace? }
     /// The browser, once it was opened. The shell's own way to it can't be reached from here.
     static func current(_ app: AppModel) -> BrowserPlace? { app.part { Opened() }.place }
+    /// The one browser, made when a page or the list of tabs is first shown.
+    static func made(_ app: AppModel) -> BrowserPlace {
+        current(app) ?? BrowserPlace(app, away: !app.workbench.inPlace)
+    }
 
-    init(_ app: AppModel) {
+    init(_ app: AppModel, away: Bool = false) {
         self.app = app
-        pages = PlacePane { app.workbench.placeCard() }
+        isAway = away
         app.part { Opened() }.place = self
         pages.onPick = { [weak self] tab in self?.id(of: tab).map { self?.tabs.front = $0 } }
         pages.onResize = { [weak self] edge, to in self?.tabs.front.map { self?.tabs.resize($0, edge, to: to) } }
@@ -62,6 +71,11 @@ final class BrowserPlace: WindowPlace {
             if $0 { self?.restore() }
         }
         followMac()
+        track(owner: self) {
+            app.workbench.sight != .both || app.workbench.webHasKeys
+        } changed: { [weak self] in
+            self?.pages.hasKeys = $0
+        }
         track(owner: self, now: false) { [weak self] in
             self?.live.mapValues { [$0.uri, $0.page.title ?? ""] } ?? [:]
         } changed: { [weak self] in
@@ -71,7 +85,7 @@ final class BrowserPlace: WindowPlace {
 
     var front: TabContent? { smallWithKeys?.page ?? (beside.hasFocus ? beside.panel?.content : frontPage) }
     var frontPage: BrowserTab? { tabs.front.flatMap { live[$0] } }
-    func focus() { (glance?.page ?? frontPage)?.focus() }
+    func focus() { if let command { command.focus() } else { (glance?.page ?? frontPage)?.focus() } }
 
     // MARK: tabs
 
@@ -129,8 +143,8 @@ final class BrowserPlace: WindowPlace {
     }
 
     /// Shows the tab in front, whose page loads now if it hasn't.
-    private func showFront() {
-        guard let page = tabs[tabs.front] else { return }
+    func showFront() {
+        guard !isAway, let page = tabs[tabs.front] else { return }
         let tab = live[page.id] ?? made(page), split = tabs.split(page.id)
         let all = split?.all.compactMap { tabs[$0] } ?? [page]
         let old = pages.pages
@@ -140,12 +154,12 @@ final class BrowserPlace: WindowPlace {
         }
         for page in pages.pages where !old.contains(where: { $0 === page }) { page.floatWatched(false) }
         for page in pages.pages { page.placeBar.close.isHidden = all.count < 2 }
-        side.needsLayout = true
+        half.needsLayout = true
         guard tab !== shown else { return }
         closeSuggestions()
         closeGlance()
         shown = tab
-        if view.window != nil { tab.focus() }
+        if view.window != nil, pages.hasKeys { tab.focus() }
     }
 
     private func made(_ page: PlaceTabs.Page) -> BrowserTab {
@@ -221,31 +235,13 @@ final class BrowserPlace: WindowPlace {
         if restored { all.closeUnused(kept: Set(live.keys)) }
     }
 
-    /// ⌘T: the command bar over the page. The tab opens once it's said what goes in it.
-    func newTab() { showCommand() }
-    func showCommand(history: Bool = false) {
-        if command != nil { return closeCommand() }
-        closeSuggestions()
-        let bar = PlaceCommand(self, history: history) { [weak self] in self?.closeCommand() }
-        command = bar
-        side.cover(with: bar)
+    /// Brings back a closed tab, or the last ones closed together if none is named, with its page in sight.
+    func reopen(_ id: String? = nil) {
+        let left = tabs.front
+        if let id { tabs.reopen(id) } else { tabs.reopen() }
+        if tabs.front != left { app.workbench.showWeb() }   // a folder comes back to the list alone
     }
-    func closeCommand() {
-        command?.removeFromSuperview()
-        command = nil
-        focus()
-    }
-    /// Does what was chosen in the command bar: a page or a search opens in a tab of its own.
-    func openNew(_ row: AddressSuggestions.Row) {
-        switch row {
-        case .tab(let page): all.show(page.id)
-        case .visited(let address, _): opens(address)
-        case .search(let words): opens(BrowserHistory.address(for: words))
-        case .suggested(let words): opens(BrowserTab.search(words, with: app.settings[SettingKeys.search]))
-        case .site(let search, let words): opens(BrowserTab.query(words, at: search.address))
-        case .ask(let words): ask(words)
-        }
-    }
+
     /// Opens an address in a new tab, or in the one in front while it is still empty. A site with a space of its own
     /// opens there.
     func opens(_ address: String) {
@@ -327,8 +323,6 @@ final class BrowserPlace: WindowPlace {
         case "view.biggerText": return String(localized: "Zoom In")
         case "view.smallerText": return String(localized: "Zoom Out")
         case "view.defaultTextSize": return String(localized: "Actual Size")
-        case "workbench.toggleSidebar":
-            return all.sideHidden == true ? String(localized: "Show Sidebar") : String(localized: "Hide Sidebar")
         case "terminal.splitBeside":
             return tabs[tabs.front]?.pinned == true
                 ? String(localized: "Unpin Tab") : String(localized: "Pin Tab")
@@ -357,7 +351,7 @@ final class BrowserPlace: WindowPlace {
             } else {
                 tabs.front.map(finish)
             }
-        case "editor.reopenTab": if tabs.closedLast.isEmpty { NSSound.beep() } else { tabs.reopen() }
+        case "editor.reopenTab": if tabs.closedLast.isEmpty { NSSound.beep() } else { reopen() }
         case "editor.nextTab": tabs.step(1)
         case "workspace.switch": app.extensions.run("workspace.switch")
         case "editor.previousTab": tabs.step(-1)
@@ -371,15 +365,9 @@ final class BrowserPlace: WindowPlace {
         case "view.biggerText": page?.zoom(1)
         case "view.smallerText": page?.zoom(-1)
         case "view.defaultTextSize": page?.zoom(0)
-        case "workbench.toggleSidebar": toggleSide()
         case "terminal.splitBeside": tabs.front.map(togglePin)
         default: break
         }
-    }
-
-    func toggleSide() {
-        picked = []   // out of sight, they would close with the tab in front
-        all.sideHidden = all.sideHidden == true ? nil : true
     }
 }
 

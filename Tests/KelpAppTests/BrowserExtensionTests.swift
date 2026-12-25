@@ -17,8 +17,7 @@ import WebKit
     app.repos = [Repo(id: "r1", name: "Atlas", path: "/tmp/atlas")]
     app.worktrees = [Worktree(id: "a", repoId: "r1", branch: "a", path: "/tmp/atlas/a")]
     app.workbench.show(workspace: "a")
-    app.workbench.switchPlace()
-    let place = try #require(app.workbench.place as? BrowserPlace)
+    let place = try app.workbench.openBrowser()
     place.restore()
     return (app, main, place)
 }
@@ -79,7 +78,7 @@ func extensionFolder() throws -> URL {
     guard #available(macOS 15.4, *) else { return }
     let (app, main, place) = try browser()
     defer { main.window?.orderOut(nil) }
-    app.workbench.leavePlace()
+    app.workbench.see(.chats)
     ExtensionStores.open("about:blank#store", app)
     #expect(app.workbench.inPlace && place.tabs[place.tabs.front]?.address.hasPrefix(PlaceTabs.blank) == true)
     let tab = try #require(place.frontPage), button = tab.placeBar.get

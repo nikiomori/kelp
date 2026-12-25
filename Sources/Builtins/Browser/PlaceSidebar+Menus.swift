@@ -1,4 +1,4 @@
-// The right-click menus of the browser's side: a tab's, and a folder's with its name and colour.
+// The right-click menus of the browser's list: a tab's, and a folder's with its name and colour.
 import AppKit
 import Core
 import DesignKit
@@ -9,7 +9,7 @@ extension PlaceSidebar {
         guard let page = place.tabs[id] else { return nil }
         let picked = place.together(id)
         if picked.count > 1 { return menu(ofPicked: picked) }
-        let menu = NSMenu(), place = place, isPrivate = place.all.isPrivate
+        let menu = NSMenu(), place = place
         menu.autoenablesItems = false
         addPins(to: menu, page)
         addMoves(to: menu, [id])
@@ -20,17 +20,15 @@ extension PlaceSidebar {
             menu.add(String(localized: "Open in Split View")) { place.split(front, with: id) }
         }
         menu.addItem(.separator())
-        if row(id)?.bare == false { menu.add(String(localized: "Rename Tab")) { [weak self] in self?.rename(tab: id) } }
+        if isSeen, row(id)?.bare == false {   // its name is typed in the list
+            menu.add(String(localized: "Rename Tab")) { [weak self] in self?.rename(tab: id) }
+        }
         let isBlank = page.address.hasPrefix(PlaceTabs.blank)
         menu.add(String(localized: "Reload Tab")) { place.live[id]?.reloadPage() }.isEnabled =
             place.live[id] != nil && !isBlank
         menu.add(String(localized: "Copy Address")) { BrowserTab.copy(page.address) }.isEnabled = !isBlank
         menu.add(String(localized: "Duplicate Tab")) { place.open(page.address, from: place.live[id]) }
         if let tab = place.live[id], let sound = tab.sound { menu.add(sound.action) { tab.toggleSound() } }
-        if !isPrivate {
-            menu.addItem(.separator())
-            menu.add(String(localized: "Show Beside Agents")) { place.showBesideAgents(id) }
-        }
         menu.addItem(.separator())
         if place.ending(id) == .sleep { menu.add(String(localized: "Put to Sleep")) { place.finish(id) } }
         if !place.isPull(page) { menu.add(String(localized: "Close Tab")) { place.close(id) } }
@@ -95,7 +93,7 @@ extension PlaceSidebar {
         return menu
     }
 
-    /// The plus at the side's foot: a folder, one that fills itself, or a space.
+    /// The plus at the panel's foot: a folder, one that fills itself, or a space.
     func addMenu() -> NSMenu {
         let menu = NSMenu(), place = place
         menu.add(String(localized: "New Folder")) { [weak self] in self?.newFolder() }
@@ -128,7 +126,7 @@ extension PlaceSidebar {
         menu.add(String(localized: "New Tab")) { place.newTab() }
         menu.add(String(localized: "New Private Tab")) { place.newPrivateTab() }
         menu.addItem(.separator())
-        menu.add(String(localized: "Reopen Closed Tab")) { place.tabs.reopen() }.isEnabled = !place.tabs.closedLast
+        menu.add(String(localized: "Reopen Closed Tab")) { place.reopen() }.isEnabled = !place.tabs.closedLast
             .isEmpty
         return menu
     }
@@ -139,11 +137,11 @@ extension PlaceSidebar {
         menu.addItem(.sectionHeader(title: String(localized: "Closed Tabs")))
         for id in closed {
             if let gone = place.tabs.closedFolders?.last(where: { $0.folder.id == id }) {
-                menu.add(gone.folder.name) { place.tabs.reopen(id) }.image = .symbol("folder")
+                menu.add(gone.folder.name) { place.reopen(id) }.image = .symbol("folder")
             }
             guard let page = place.tabs.closed.last(where: { $0.id == id }) else { continue }
             let item = menu.add(page.name ?? (page.title.isEmpty ? BrowserHistory.bare(page.address) : page.title)) {
-                place.tabs.reopen(page.id)
+                place.reopen(page.id)
             }
             let icon = SiteIcons.of(place.app).icon(page.address)?.copy() as? NSImage
             icon?.size = NSSize(width: Metrics.iconSlot, height: Metrics.iconSlot)
@@ -222,14 +220,15 @@ extension PlaceSidebar {
         }
     }
 
-    /// Makes a folder, which is there at once with its name to be typed over.
+    /// Makes a folder, which is there at once with its name to be typed over. Made from a site's icon while the list is
+    /// closed, it keeps the name it has.
     func newFolder(with tabs: [String] = []) {
         let made = place.tabs.makeGroup(String(localized: "New Folder"), with: tabs)
         update()
         rename(folder: made)
     }
     private func rename(folder id: String) {
-        guard let name = names[id] else { return }
+        guard isSeen, let name = names[id] else { return }
         list.scrollToVisible(name.frame)
         name.rename { [weak self] name in
             if let name, let place = self?.place, let space = place.all.space(ofFolder: id) {

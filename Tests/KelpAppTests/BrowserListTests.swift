@@ -234,8 +234,7 @@ func aDragFindsItsPlace(id: String, over part: PlaceLayout.Part, down: Double, w
     app.extensions.reload()
     let main = MainWindowController(app: app)
     main.window?.setContentSize(NSSize(width: 1000, height: 700))   // the list is in sight, whatever ran before
-    app.workbench.switchPlace()
-    let place = try #require(app.workbench.place as? BrowserPlace)
+    let place = try app.workbench.openBrowser()
     place.restore()
     var tabs = tabs
     for index in tabs.pages.indices { tabs.pages[index].address = "about:blank#" + tabs.pages[index].id }
@@ -291,7 +290,7 @@ func aTabDroppedOnThePageIsBesideTheOneThere(
     if let part { try mouse.move(to: try place.onList(part)) }
     #expect(place.tabs.pages.count == 8 && place.tabs[id]?.loose == true)   // the tabs change on the drop alone
     try mouse.move(to: end)
-    #expect(place.side.lift?.card.superview === place.side)
+    #expect(place.side.lift?.card.superview === main.window?.contentView)   // over the page too
     try mouse.letGo(at: end)
     #expect(place.side.lift == nil && place.tabs.unit(id) == want && place.tabs.front == id)
     #expect(place.tabs.pages.count == 8 && place.tabs[id]?.loose == true)
@@ -328,7 +327,7 @@ func aTabDroppedOnThePageIsBesideTheOneThere(
     #expect(place.side.row("d") === row && row.superview != nil && place.side.places.place(of: "d") != nil)
     place.tabs.close("d")
     place.side.update()
-    #expect(place.side.lift == nil && place.side.subviews.allSatisfy { !($0 is FloatingCard) })
+    #expect(place.side.lift == nil && main.window?.contentView?.subviews.allSatisfy { !($0 is FloatingCard) } == true)
     try mouse.letGo(at: end)
     #expect(place.tabs.split("x") == nil && place.tabs["d"] == nil)
 }

@@ -12,21 +12,22 @@ extension Workbench {
         return (window?.editors.editedFiles ?? []) + others.compactMap { $0 as? SavableTab }.filter(\.isEdited)
     }
     /// The editor area that has the keyboard, which is the one of the workspace on screen. It is nil while a page is on
-    /// screen or a page's own window or a Mini window has the keyboard. Then whatever acts on tabs waits until a
-    /// workspace is back, instead of reaching into another window.
-    var editor: EditorArea? {
-        keyPageWindow == nil && keyMini == nil && !placeInFront && (page == nil || inOwnWindow(workspaceId))
+    /// screen or a page's own window, a Mini window or the web page beside the chats has the keyboard. Then whatever
+    /// acts on tabs waits until a workspace is back, instead of reaching into another window.
+    var editor: EditorArea? { placeInFront ? nil : editorInSight }
+    /// The same, also while the web page beside it has the keyboard.
+    var editorInSight: EditorArea? { chatsInSight ? editorOnScreen : nil }
+    /// The same, also while a web page has the window to itself.
+    private var editorOnScreen: EditorArea? {
+        keyPageWindow == nil && keyMini == nil && (page == nil || inOwnWindow(workspaceId))
             ? window?.editors.current : nil
     }
-    /// What starts agents and terminals in the workspace on screen. It is nil when no workspace (or a page) is on
-    /// screen.
-    package var starter: SessionStarter? { editor?.starter }
+    /// What starts agents and terminals in the workspace on screen, whose half of the window comes in sight for them.
+    /// It is nil when no workspace (or a page) is on screen.
+    package var starter: SessionStarter? { editorOnScreen?.starter }
     /// What starts agents and terminals for an action that adds a tab (a command in a terminal, an agent). A page on
     /// screen gives way to the workspace, as for `open`.
-    package var starterForNewTab: SessionStarter? {
-        leavePlace()
-        return area(nil)?.starter
-    }
+    package var starterForNewTab: SessionStarter? { area(nil)?.starter }
     /// Returns `create` set to the size its terminal will have, for a session that `starter` doesn't start (its tab is
     /// opened by hand, hidden, or in another workspace). A first screen drawn for another width leaves zsh's stray "%"
     /// line.
@@ -52,8 +53,8 @@ extension Workbench {
     package var tabURIs: [String] { editor?.layout.allTabs.map(\.uri) ?? [] }
     /// Shows `new` in the tab that shows `old` there (for an untitled file saved under a name).
     package func replace(_ old: String, with new: String) { editor?.replace(old, with: new) }
-    /// Gives the keyboard back to the tab in front there.
-    package func focusTab() { editor?.focusSelected() }
+    /// Gives the keyboard back to what is in front: the tab there, or a web page.
+    package func focusTab() { if placeInFront { place?.focus() } else { editor?.focusSelected() } }
     /// Opens a new terminal beside the focused pane, or as the first tab in an empty workspace. With no direction,
     /// along the pane's long side.
     package func splitTerminal(_ direction: SplitDirection?) {
@@ -62,7 +63,7 @@ extension Workbench {
     }
     /// Puts agents side by side, or every tab in one pane (⌃⌘T). It beeps when no workspace is on screen.
     package func toggleSideBySide() {
-        guard let editor else { return NSSound.beep() }
+        guard let editor = editorInSight else { return NSSound.beep() }
         editor.toggleSideBySide()
     }
 
@@ -71,7 +72,7 @@ extension Workbench {
     private func show(workspace id: String, remember: Bool) {
         revealMain()
         let own = inOwnWindow(id)
-        if !own { leavePlace() }
+        showChats(of: id)
         guard workspaceId != id || page != nil && !own || window?.editors.current?.workspaceId != id else { return }
         let left = workspaceId
         if !own { page = nil }
@@ -140,7 +141,7 @@ extension Workbench {
     ) {
         if TabURI.scheme(uri) == "settings" { return SettingsWindow.show(app, section: TabURI.body(uri)) }
         if raiseOwnWindow(uri) || raiseMini(uri) { return }
-        leavePlace()
+        showChats(of: workspace, keys: focus)
         if app.extensions.ownScreen(uri) != nil { return show(page: uri) }
         if let session {
             area(workspace)?.open(uri, split: split, rightOf: session)
@@ -176,7 +177,6 @@ extension Workbench {
     /// one on screen (Restart from the sidebar).
     func replace(session old: String, with new: String, workspace: String?) {
         let oldURI = TabURI.session(old), newURI = TabURI.session(new)
-        place?.replace(oldURI, with: newURI)
         if let workspace, workspace != workspaceId {
             window?.editors.replaceInBackground(oldURI, with: newURI, workspace: workspace)
             return
@@ -195,7 +195,7 @@ extension Workbench {
 
     package func focus(session id: String) {
         guard let session = app.session(id) else { return }
-        if !inOwnWindow(session.worktreeId) { leavePlace() }
+        showChats(of: session.worktreeId)
         if session.role == .overview { return show(overviewChat: id) }
         // A chore's chat has no group on the list to go to, so it opens where you are, and the list stays as it is.
         if app.isChore(session) {
@@ -256,7 +256,6 @@ extension Workbench {
     /// Closes the tab of `uri`: in the workspace on screen, or on screen `workspace` where that screen is, without
     /// bringing it on screen. A screen not loaded since launch is shown first, because its tabs are made only then.
     package func closeTab(uri: String, remember: Bool = true, workspace: String? = nil) {
-        if placeInFront { place?.replace(uri, with: nil) }
         let area = workspace.map { window?.editors.area($0) ?? area($0) } ?? window?.editors.current
         guard let area, let tab = area.layout.tab(uri: uri) else { return }
         area.closeTab(tab.id, remember: remember)

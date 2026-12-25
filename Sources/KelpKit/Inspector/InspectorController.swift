@@ -7,7 +7,8 @@ import SwiftUI
 /// bar like Mail's and Finder's: plain icons, with the selected icon on the same grey as a chosen row, in a capsule.
 /// The row is the first line of the panel's card (level with the tabs, under the panel's name), or its last.
 /// Icons can be dragged into order, and a right-click on the row hides icons and moves the row.
-/// Icons that don't fit go into a » menu, as a toolbar's do.
+/// Icons that don't fit go into a » menu, as a toolbar's do. In a column at the window's edge the icons can stand
+/// alone, with the panel closed.
 @MainActor
 final class InspectorController: NSViewController {
     let app: AppModel
@@ -16,17 +17,17 @@ final class InspectorController: NSViewController {
         super.init(nibName: nil, bundle: nil)
     }
     required init?(coder: NSCoder) { fatalError() }
-    let selector = CapsuleStack()
+    let selector = CapsuleStack(), sites = SiteColumn(), room = SiteRoom()
     /// The view the row's constraints place: the row itself, bare on the window's grey.
     private var bar: NSView { selector }
     var buttons: [NSButton] = []
-    private var counts: [CountBadge] = []   // one per button
+    var counts: [CountBadge] = []   // one per button
     let more = PanelIcon("chevron.right.2", String(localized: "More Panels"))
-    private let moreBadge = CountBadge()
+    let moreBadge = CountBadge()
     /// The panels whose icons went into the » menu for lack of room (not those hidden through the row's menu).
     var folded: [Int] = []
     /// For each panel, the key of the dot it had when the user saw the panel. The dot stays off until that key changes.
-    private var seen: [String: String] = [:]
+    var seen: [String: String] = [:]
     private var polls: [Task<Void, Never>] = []
     let host = NSView()   // clips the panel (see showSelected)
     /// What holds the shown panel, for the picture of it a switch leaves (`MainWindowController.showWorkspace`).
@@ -46,8 +47,25 @@ final class InspectorController: NSViewController {
     /// The panel's name in the inspector's top band, level with the traffic lights, because the icons alone don't say
     /// which panel is open.
     private let panelTitle = NSTextField(labelWithString: "")
-    private let empty = EmptyStateView()
+    private let empty = EmptyStateView(), card = SidebarCard()
     private var hostLeading: NSLayoutConstraint?
+    private lazy var hostWide = host.widthAnchor.constraint(equalToConstant: 0)
+    private lazy var narrowest = view.widthAnchor.constraint(greaterThanOrEqualToConstant: Metrics.inspectorNarrowest)
+    /// Whether only the icons show (`Workbench.iconsAlone`). The panel keeps its width out of sight, so nothing in it
+    /// is laid out anew.
+    var isClosed = false {
+        didSet {
+            guard isClosed != oldValue else { return }
+            hostWide.constant = host.frame.width
+            NSLayoutConstraint.deactivate(isClosed ? [hostLeading, narrowest].compactMap(\.self) : [hostWide])
+            NSLayoutConstraint.activate(isClosed ? [hostWide] : [hostLeading, narrowest].compactMap(\.self))
+            showSelected()
+        }
+    }
+    /// The panel chosen last. Before that, the first one of the project's: the web pages' tabs open when asked for.
+    var shown: PanelSpec? {
+        panels.first { $0.id == app.workbench.inspectorPanel } ?? panels.first { $0.role != .pages } ?? panels.first
+    }
     /// Room on the left that belongs to the inspector itself: the floating inspector's margin inside its border, as
     /// the sidebar has on its right (`SidebarController.gutter`), or 0 when docked, where the editor card's gap is it.
     var gutter: CGFloat {
@@ -79,7 +97,6 @@ final class InspectorController: NSViewController {
         sep.boxType = .separator
         rowSep.boxType = .separator
         // The panel sits on a card like the sidebar's, set in from the window's edges.
-        let card = SidebarCard()
         for part in [card, bar, sep, rowSep, panelTitle] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(part)
@@ -88,7 +105,7 @@ final class InspectorController: NSViewController {
         card.addSubview(host)
         track(owner: self) { [app] in
             app.themes.look
-        } changed: { look in
+        } changed: { [card] look in
             card.look = look
         }
         // Like the sidebar, the inspector runs the window's full height. Its top band, as tall as the title bar, holds
@@ -151,7 +168,9 @@ final class InspectorController: NSViewController {
             bar.trailingAnchor.constraint(lessThanOrEqualTo: root.trailingAnchor, constant: -Metrics.insetTrailing)
                 .withPriority(Self.yields),
             panelTitle.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Metrics.inset),
-            panelTitle.trailingAnchor.constraint(lessThanOrEqualTo: root.trailingAnchor, constant: -Metrics.toggleRoom),
+            // The icons alone are narrower than that.
+            panelTitle.trailingAnchor.constraint(lessThanOrEqualTo: root.trailingAnchor, constant: -Metrics.toggleRoom)
+                .withPriority(NSLayoutConstraint.Priority.defaultHigh.rawValue),
             panelTitle.centerYAnchor.constraint(equalTo: root.topAnchor, constant: WindowBar.height / 2),
             band[3],
             sep.leadingAnchor.constraint(equalTo: root.leadingAnchor),
@@ -160,14 +179,15 @@ final class InspectorController: NSViewController {
             rowSep.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             hostLeading,
             card.leadingAnchor.constraint(equalTo: host.leadingAnchor),
-            card.trailingAnchor.constraint(equalTo: host.trailingAnchor),
-            root.widthAnchor.constraint(greaterThanOrEqualToConstant: Metrics.inspectorNarrowest)
+            card.trailingAnchor.constraint(equalTo: host.trailingAnchor)
         ])
         empty.place(in: root, under: sep)
         root.onShow = { [weak self] in self?.showSelected() }
         root.onLayout = { [weak self] in self?.fold() }
         view = root
+        narrowest.isActive = true
         side.append(columnEdge)
+        addSites(to: root)
         followModel(sep)
     }
 
@@ -196,15 +216,10 @@ final class InspectorController: NSViewController {
         } changed: { [weak self] in
             self?.place(at: $0[0], align: $0[1], sep)
         }
-        track(owner: self) { [app] in
-            app.workbench.inspectorPanel
+        track(owner: self) { [app, weak self] in
+            Values(app.workbench.inspectorPanel, app.workbench.workspaceId == nil, self?.projectAbout)
         } changed: { [weak self] _ in
             self?.showSelected()
-        }
-        track(owner: self) { [app] in
-            app.workbench.workspaceId == nil
-        } changed: { [weak self] _ in
-            self?.showEmpty()
         }
         track(owner: self) { [app] in
             app.extensions.all.panels.map { $0.badge?() }
@@ -271,7 +286,6 @@ final class InspectorController: NSViewController {
         }
         selector.addArrangedSubview(more)
         bar.isHidden = panels.isEmpty
-        showEmpty()
         folded = []
         fold()
         showCounts()
@@ -279,10 +293,12 @@ final class InspectorController: NSViewController {
     }
 
     /// Whether there is nothing to show: no panels, or no project for them to show (a blank column looked broken).
-    /// Activity isn't a project's panel, but it waits for a project too, since without one nothing is running.
+    /// Activity isn't a project's panel, but it waits for a project too, since without one nothing is running. The web
+    /// pages' tabs are no project's.
     private func showEmpty() {
-        let none = !panels.isEmpty && app.workbench.workspaceId == nil
-        host.isHidden = none
+        let none = !isClosed && !panels.isEmpty && app.workbench.workspaceId == nil && shown?.role != .pages
+        for part in [card, panelTitle] as [NSView] { part.isHidden = isClosed }
+        host.isHidden = none || isClosed
         if panels.isEmpty {
             empty.show(
                 String(localized: "No Panels"), symbol: "sidebar.right",
@@ -308,35 +324,12 @@ final class InspectorController: NSViewController {
         made[id] = nil
     }
 
-    func showCounts() {
-        let onScreen = view.window != nil && !view.isHiddenOrHasHiddenAncestor
-        var folds: [PanelBadge] = []
-        for (index, panel) in panels.enumerated() where counts.indices.contains(index) {
-            var badge = panel.badge?()
-            if let dot = badge, dot.count == 0 {
-                if onScreen, panel.id == app.workbench.inspectorPanel { seen[panel.id] = dot.key }
-                if seen[panel.id] == dot.key { badge = nil }
-            }
-            counts[index].badge = badge
-            if let badge, folded.contains(index) { folds.append(badge) }
-            // The tooltip and VoiceOver say the badge with the name: its words, its number, or that the panel has
-            // something new.
-            let said = badge.map { $0.words ?? ($0.count > 0 ? "\($0.count)" : String(localized: "Has changes")) }
-            buttons[index].toolTip =
-                badge.map {
-                    $0.count > 0 && $0.words == nil
-                        ? "\(loc(panel.title)) (\($0.count))" : "\(loc(panel.title)) — \(said ?? "")"
-                } ?? loc(panel.title)
-            buttons[index].setAccessibilityLabel([loc(panel.title), said].compactMap(\.self).joined(separator: ", "))
-        }
-        // The » shows a dot when a folded panel has a badge, and the dot is red if any of those badges is an alert.
-        moreBadge.badge = folds.isEmpty ? nil : PanelBadge(alert: folds.contains(where: \.alert))
-    }
-
     @objc func selected(_ sender: Any) {
         guard let tag = (sender as? NSButton)?.tag ?? (sender as? NSMenuItem)?.tag, panels.indices.contains(tag) else {
             return
         }
+        // A second click closes the panel, where the icons have a column to stay in.
+        app.workbench.panelClosed = app.workbench.hasIconColumn && !isClosed && shown?.id == panels[tag].id
         app.workbench.inspectorPanel = panels[tag].id
         showSelected()   // a click on the shown panel's icon keeps its state on
     }
@@ -344,6 +337,7 @@ final class InspectorController: NSViewController {
     /// Shows a panel by id (menus and commands use this too). With `keys` its list takes the keys once it is on
     /// screen, as ⌥⌘1–9 ask.
     func show(panel id: String, keys: Bool = false) {
+        app.workbench.panelClosed = false
         app.workbench.inspectorPanel = id
         guard keys else { return }
         takesKeys = true
@@ -356,20 +350,18 @@ final class InspectorController: NSViewController {
     func built(_ id: String) -> NSViewController? { made[id] }
 
     func showSelected() {
-        guard !panels.isEmpty else {
-            host.subviews.forEach { $0.removeFromSuperview() }
-            return
-        }
-        let index = panels.firstIndex { $0.id == app.workbench.inspectorPanel } ?? 0
-        for (j, b) in buttons.enumerated() { b.state = j == index ? .on : .off }
-        selector.chosen = buttons[index]
-        let panel = panels[index]
-        if panelTitle.stringValue != loc(panel.title), view.window != nil { panelTitle.crossfade() }   // as the panel
-        panelTitle.stringValue = loc(panel.title)
+        showEmpty()
+        guard let panel = shown else { return host.subviews.forEach { $0.removeFromSuperview() } }
+        let chosen = isClosed ? nil : zip(panels, buttons).first { $0.0.id == panel.id }?.1
+        buttons.forEach { $0.state = $0 === chosen ? .on : .off }
+        selector.chosen = chosen
+        let title = [loc(panel.title), projectAbout].compactMap(\.self).joined(separator: " · ")
+        if panelTitle.stringValue != title, view.window != nil { panelTitle.crossfade() }   // as the panel
+        panelTitle.stringValue = title
         fold()
         showCounts()   // marks the shown panel's dot seen (fold put its icon in the row)
         // A collapsed inspector builds nothing: a panel is made when it shows, so a hidden Source Control runs no git.
-        guard view.window != nil, !view.isHiddenOrHasHiddenAncestor else { return }
+        guard !isClosed, view.window != nil, !view.isHiddenOrHasHiddenAncestor else { return }
         let vc = made[panel.id] ?? panel.make()
         if made[panel.id] == nil {
             made[panel.id] = vc

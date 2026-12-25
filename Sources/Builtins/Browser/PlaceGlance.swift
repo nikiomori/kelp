@@ -8,7 +8,7 @@ import WebKit
 final class PlaceGlance: NSView {
     enum Way { case close, tab, split }
     let page: BrowserTab
-    private let ground = FillStack(), card: NSView, name = NSTextField(labelWithString: "")
+    private let ground = FillStack(), card: Card, name = NSTextField(labelWithString: "")
     private let buttons: [IconButton]
     private let onWay: (Way) -> Void
 
@@ -29,6 +29,7 @@ final class PlaceGlance: NSView {
         name.font = .ui(TextSize.row)
         name.textColor = .secondaryLabelColor
         page.view.translatesAutoresizingMaskIntoConstraints = true
+        page.placeBar.isFlat = true   // its card is this one
         for part in [ground, card] as [NSView] { addSubview(part) }
         for part in [name, page.view] + buttons { card.addSubview(part) }
         track(owner: self) { [weak page] in
@@ -93,7 +94,7 @@ extension BrowserPlace {
         let page = BrowserTab(uri: address, app: app, workspace: all.current, home: self)
         let glance = PlaceGlance(page, in: self) { [weak self] in self?.glance(goes: $0) }
         self.glance = glance
-        side.cover(with: glance)
+        half.cover(with: glance)
         if view.window != nil { page.focus() }
     }
 
@@ -112,6 +113,7 @@ extension BrowserPlace {
         }
         glance?.removeFromSuperview()
         glance = nil
+        page.placeBar.isFlat = false
         keep(page, from: front, beside: way == .split)
     }
 }

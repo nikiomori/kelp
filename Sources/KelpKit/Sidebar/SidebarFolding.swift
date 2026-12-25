@@ -26,6 +26,7 @@ extension SidebarController {
         if !changed.isEmpty { outline.noteHeightOfRows(withIndexesChanged: IndexSet(changed)) }
         outline.enumerateAvailableRowViews { v, row in self.place(v, row) }
         placeCards()
+        onRows()
     }
 
     /// A double click renames the row. A single click only opens it.

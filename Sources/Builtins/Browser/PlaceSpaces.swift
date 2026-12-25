@@ -17,8 +17,7 @@ struct PlaceSpaces: Codable, Equatable {
     }
     var spaces: [Space], current: String
     /// How wide the side is, and whether it's hidden. nil: as it comes.
-    var sideWidth: Double?, sideHidden: Bool?
-    /// How wide what is beside a page is. nil: as it comes.
+    /// How wide the note beside a page is. nil: as it comes.
     var besideWidth: Double?
     /// After how many hours a tab not looked at closes. nil: a week; 0: never.
     var unusedHours: Int?

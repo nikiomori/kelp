@@ -7,7 +7,7 @@ import WorkbenchKit
 extension Workbench {
     /// Shows a page in place of the workspace (`page`).
     func show(page uri: String) {
-        leavePlace()
+        showChats()
         guard !raiseOwnWindow(uri), page != uri, window?.showPage(uri) == true else { return }
         page = uri
         open(screen: uri)
@@ -48,17 +48,14 @@ extension Workbench {
     }
     /// Whether the agent's tab is the one in use in the window in front.
     func shows(session id: String) -> Bool {
-        if placeInFront { return place?.chat == id }
+        guard chatsInSight else { return false }
         if page == TabURI.overview { return chatBeside == id }
-        return editor?.layout.focusedGroup?.selectedTab?.uri == TabURI.session(id)
+        return editorInSight?.layout.focusedGroup?.selectedTab?.uri == TabURI.session(id)
     }
 
     /// The chats being looked at in the window in front, or nil when it shows none.
     func attendedInFront() -> [String]? {
-        if placeInFront {
-            let front = activeWindow.map { $0.isKeyWindow && $0.occlusionState.contains(.visible) } == true
-            return front ? place?.chat.map { [$0] } : nil
-        }
+        guard chatsInSight else { return nil }
         if let editor = editorInFront() { return editor.attendedSessions }
         guard page == TabURI.overview, let chatBeside, let front = activeWindow, front.isKeyWindow,
             front.occlusionState.contains(.visible)

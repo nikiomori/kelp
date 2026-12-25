@@ -294,7 +294,21 @@ extension BrowserTab {
 
     nonisolated static func isLocal(_ url: URL) -> Bool { BrowserWords.isLoopback(host: url.host) }
 
-    /// In the browser the address is at its side (`PlaceSidebar`), so the page has no bar.
+    var ownTitle: String {
+        previewFile.map { ($0 as NSString).lastPathComponent } ?? page.title.flatMap { $0.isEmpty ? nil : $0 } ?? page
+            .url?.host
+            ?? String(localized: "New Page")
+    }
+    var icon: NSImage? { .symbol(previewFile == nil ? "safari" : "eye") }
+    var toolTip: String? {
+        page.url.map {
+            agent
+                ? String(localized: "\($0.absoluteString)\nAn agent’s page: cookies and storage of its own")
+                : $0.absoluteString
+        }
+    }
+
+    /// An empty page waits for its address.
     func focus() {
         if web.url == nil { view.window?.makeFirstResponder(address) } else { view.window?.makeFirstResponder(web) }
     }

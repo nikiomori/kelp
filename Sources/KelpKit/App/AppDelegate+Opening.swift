@@ -40,6 +40,7 @@ extension AppDelegate {
         if app.workbench.workspaceId == nil, let workspace = pick ?? last ?? first {
             app.workbench.show(workspace: workspace.id)
         }
+        app.workbench.restoreHalves()
         app.workbench.reopenOwnWindows()
         await UnsavedBackups.reopen(app, in: app.workbench.editors)
         WorkspaceActions(app).closeIdle()   // after the unsaved tabs are back in their groups

@@ -1,4 +1,4 @@
-// The list on the browser's side: the tiles, the pinned tabs and the folders, and the other tabs under New Tab. Where
+// The list of the browser's tabs: the tiles, the pinned tabs and the folders, and the other tabs under New Tab. Where
 // each stands: PlaceLayout.swift.
 import AppKit
 import DesignKit
@@ -42,7 +42,7 @@ extension PlaceSidebar {
         tab.ending = place.ending(page.id)
         tab.picked = place.picked.contains(place.tabs.unit(page.id)[0])
         tab.show(
-            page, selected: page.id == place.tabs.front, icon: icon(page),
+            page, selected: page.id == place.tabs.front && app.workbench.inPlace, icon: icon(page),
             live: place.live[page.id], mark: place.folders.mark(page))
         tab.show(
             agent: by.flatMap { _ in app.catalog.icon(kind, size: Metrics.iconSlot) },
@@ -113,14 +113,14 @@ extension PlaceSidebar {
     /// Where everything on the list stands now.
     var places: PlaceLayout {
         PlaceLayout(
-            listed, width: scroll.contentSize.width - Metrics.gapWide - Metrics.gapTight,
+            listed, width: scroll.contentSize.width - 2 * Metrics.gapWide,
             isPrivate: place.all.isPrivate, lifted: lift?.id, others: lift?.others ?? [])
     }
 
     /// Puts each view in its place. What has none now (a dragged folder's tabs) isn't seen, and nor is the row whose
     /// copy goes with the pointer.
     func arrange(animated: Bool) {
-        guard scroll.contentSize.width > Metrics.gapWide + Metrics.gapTight else { return }
+        guard scroll.contentSize.width > 2 * Metrics.gapWide else { return }
         let layout = places, held = Set(lift?.ids.flatMap { [$0] + place.tabs.unit($0) } ?? [])
         var views: [(view: NSView, part: PlaceLayout.Part)] = [
             (line, .line), (heading, .heading), (newTab, .newTab), (firstTile, .firstTile), (landing, .landing)

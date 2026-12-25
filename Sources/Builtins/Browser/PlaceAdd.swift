@@ -11,7 +11,7 @@ struct AddView: View {
         /// Words for a chat, and whether it gets the page itself.
         case ask(String, AskChoices.Target, uses: Bool)
         case page, newNote
-        /// A chat or a note there is, by its address.
+        /// A note there is, by its address.
         case show(String)
     }
     /// The page in front: the site an agent would get with it, if it can be given, and the chat that has it.
@@ -43,13 +43,13 @@ struct AddView: View {
                 row("rectangle.split.2x1", String(localized: "Page Beside This One")) { onPick(.page) }
                 row("note.text.badge.plus", String(localized: "New Note")) { onPick(.newNote) }
             }
-            if !recent.isEmpty {
+            if !notes.isEmpty {
                 Divider()
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Recent").font(.ui(TextSize.caption)).foregroundStyle(.secondary)
                         .padding(.horizontal, Metrics.gapWide).padding(.bottom, Metrics.gapTight)
-                    ForEach(recent, id: \.uri) { item in
-                        AddRow(icon: item.icon, name: item.name, detail: item.detail) { onPick(.show(item.uri)) }
+                    ForEach(notes, id: \.path) { note in
+                        row("note.text", note.name) { onPick(.show(TabURI.file(note.path))) }
                     }
                 }
             }
@@ -102,21 +102,8 @@ struct AddView: View {
         .padding(.horizontal, Metrics.gapWide)
     }
 
-    private struct Recent { let uri: String, icon: NSImage?, name: String, detail: String }
-    /// The chats talked to last and the notes written in last.
-    private var recent: [Recent] {
-        choices.chats.prefix(3).compactMap { item in
-            guard case .chat(let id, let title) = item.target else { return nil }
-            return Recent(
-                uri: TabURI.session(id), icon: app.catalog.icon(app.session(id)?.agent), name: title,
-                detail: item.project)
-        }
-            + notes.map {
-                Recent(uri: TabURI.file($0.path), icon: .symbol("note.text"), name: $0.name, detail: "")
-            }
-    }
     private func row(_ symbol: String, _ name: String, act: @escaping () -> Void) -> some View {
-        AddRow(icon: .symbol(symbol), name: name, detail: "", act: act)
+        AddRow(icon: .symbol(symbol), name: name, act: act)
     }
 
     private var givesPage: Bool { uses && about?.gives != nil && target?.isHere(app) == true }
@@ -140,17 +127,16 @@ struct AddView: View {
 }
 
 private struct AddRow: View {
-    let icon: NSImage?, name: String, detail: String, act: () -> Void
+    let icon: NSImage, name: String, act: () -> Void
     @State private var hovered = false
 
     var body: some View {
         Button(action: act) {
             HStack(spacing: Metrics.gapWide) {
-                Image(nsImage: icon ?? .symbol("bubble.left")).resizable().scaledToFit()
+                Image(nsImage: icon).resizable().scaledToFit()
                     .frame(width: Metrics.iconSlot, height: Metrics.iconSlot)
                 Text(verbatim: name).font(.ui(TextSize.row)).lineLimit(1)
-                Spacer(minLength: Metrics.gapWide)
-                Text(verbatim: detail).font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(1)
+                Spacer(minLength: 0)
             }
             .padding(.horizontal, Metrics.gapWide)
             .frame(height: Metrics.rowSection)

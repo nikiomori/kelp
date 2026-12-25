@@ -8,7 +8,9 @@ package enum Help {
     static func guide(_ keys: ExtensionRegistry) -> String {
         // A command's key as the menus show it, or "no key" once it was unbound.
         func k(_ id: String) -> String { keys.keyText(id) ?? String(localized: "no key") }
-        return [projects(k), sidebar(k), middle(k), inspector(k), shortcuts(keys)].joined(separator: "\n\n")
+        let pages = keys.all.place == nil ? [] : [pages(k)]
+        return ([projects(k), sidebar(k), middle(k)] + pages + [inspector(k), shortcuts(keys)]).joined(
+            separator: "\n\n")
     }
 
     private static func projects(_ k: (String) -> String) -> String {
@@ -90,6 +92,19 @@ package enum Help {
                 \(k("view.biggerText")) / \(k("view.smallerText")) change the text size.
                 In the code editor, \(k("editor.addNextOccurrence")) selects the word at the cursor or adds the next \
                 occurrence.
+                """)
+    }
+
+    /// The page beside the chats (`Halves`), while something brings one.
+    private static func pages(_ k: (String) -> String) -> String {
+        String(
+            localized: """
+                ## A web page beside your chats
+                **With a Page** over the chats (\(k("browser.switch"))) puts a web page beside them; the same key then \
+                goes from one side to the other. \(k("terminal.new")) opens a terminal on the chats’ side and a tab on \
+                the page’s. Drag the line between the two: pulled to an end, one side goes, and a double-click puts \
+                the line in the middle. Your tabs are a panel of the inspector, which stays beside either side. Where \
+                the page needs the room, the sidebar narrows to a strip and opens under the pointer.
                 """)
     }
 

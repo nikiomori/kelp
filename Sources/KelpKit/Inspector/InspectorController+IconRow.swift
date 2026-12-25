@@ -6,11 +6,12 @@ import SwiftUI
 
 extension InspectorController {
     /// The registry's panels in the icon row's order: as the user dragged them, and the ones the saved order doesn't
-    /// name yet after those, in the registry's order.
+    /// name yet after those, in the registry's order. The web pages' tabs come first until they are dragged.
     static func ordered(_ app: AppModel) -> [PanelSpec] {
         let order = app.settings[SettingKeys.panelOrder]
         func rank(_ entry: (offset: Int, element: PanelSpec)) -> (Int, Int) {
-            (order.firstIndex(of: entry.element.id) ?? .max, entry.offset)
+            let unnamed = entry.element.role == .pages ? -1 : Int.max
+            return (order.firstIndex(of: entry.element.id) ?? unnamed, entry.offset)
         }
         return app.extensions.all.panels.enumerated().sorted { rank($0) < rank($1) }.map(\.element)
     }
@@ -87,7 +88,7 @@ extension InspectorController {
     /// shows which panel is open.
     func fold() {
         let hidden = Set(app.settings[SettingKeys.hiddenPanels] ?? [])
-        let current = panels.firstIndex { $0.id == app.workbench.inspectorPanel } ?? 0   // as showSelected picks it
+        let current = panels.firstIndex { $0.id == shown?.id }
         let order = selector.arrangedSubviews.compactMap { v in buttons.firstIndex { $0 === v } }
             .filter { !hidden.contains(panels[$0].id) }
         let column = selector.orientation == .vertical
@@ -97,7 +98,7 @@ extension InspectorController {
         var shown = order
         if order.count > fits {
             shown = Array(order.prefix(fits - 1))   // the last slot goes to the »
-            if !shown.contains(current) {
+            if let current, !shown.contains(current) {
                 if shown.isEmpty { shown = [current] } else { shown[shown.count - 1] = current }
             }
         }
@@ -114,6 +115,33 @@ extension InspectorController {
                 ? nil : String(localized: "More Panels: \(next.map { loc(panels[$0].title) }.joined(separator: ", "))")
             showCounts()
         }
+        measureSites()
+    }
+
+    /// Shows each panel's mark on its icon, and says it in the icon's tooltip.
+    func showCounts() {
+        let onScreen = view.window != nil && !view.isHiddenOrHasHiddenAncestor
+        var folds: [PanelBadge] = []
+        for (index, panel) in panels.enumerated() where counts.indices.contains(index) {
+            var badge = panel.badge?()
+            if let dot = badge, dot.count == 0 {
+                if onScreen, !isClosed, panel.id == app.workbench.inspectorPanel { seen[panel.id] = dot.key }
+                if seen[panel.id] == dot.key { badge = nil }
+            }
+            counts[index].badge = badge
+            if let badge, folded.contains(index) { folds.append(badge) }
+            // The tooltip and VoiceOver say the badge with the name: its words, its number, or that the panel has
+            // something new.
+            let said = badge.map { $0.words ?? ($0.count > 0 ? "\($0.count)" : String(localized: "Has changes")) }
+            buttons[index].toolTip =
+                badge.map {
+                    $0.count > 0 && $0.words == nil
+                        ? "\(loc(panel.title)) (\($0.count))" : "\(loc(panel.title)) — \(said ?? "")"
+                } ?? loc(panel.title)
+            buttons[index].setAccessibilityLabel([loc(panel.title), said].compactMap(\.self).joined(separator: ", "))
+        }
+        // The » shows a dot when a folded panel has a badge, and the dot is red if any of those badges is an alert.
+        moreBadge.badge = folds.isEmpty ? nil : PanelBadge(alert: folds.contains(where: \.alert))
     }
 
     @objc func showMore(_ button: NSButton) { showMore(byHover: false) }

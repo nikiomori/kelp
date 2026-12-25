@@ -18,8 +18,7 @@ import WorkbenchKit
     app.repos = [Repo(id: "r1", name: "Atlas", path: "/tmp/atlas")]
     app.worktrees = [Worktree(id: "a", repoId: "r1", branch: "a", path: "/tmp/atlas/a")]
     app.workbench.show(workspace: "a")
-    app.workbench.switchPlace()
-    let place = try #require(app.workbench.place as? BrowserPlace)
+    let place = try app.workbench.openBrowser()
     place.restore()
     return (app, main, place)
 }
@@ -28,7 +27,7 @@ import WorkbenchKit
 
 @MainActor @Test func aLinkFromAnotherAppOpensInTheBrowser() throws {
     let (app, main, place) = try browser()
-    app.workbench.leavePlace()
+    app.workbench.see(.chats)
     app.workbench.open(fromApp: "about:blank#one")
     #expect(app.workbench.inPlace && place.tabs.pages.count == 1)   // the empty tab takes it
     let home = place.all.current

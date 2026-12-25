@@ -45,7 +45,7 @@ enum ExtensionStores {
 
     /// Opens a store in the browser.
     @MainActor static func open(_ address: String, _ app: AppModel) {
-        if !app.workbench.inPlace { app.workbench.switchPlace() }
+        app.workbench.showWeb()
         BrowserPlace.current(app)?.open(fromApp: address)
         app.workbench.bringToFront()
     }

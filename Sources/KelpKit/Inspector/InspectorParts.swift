@@ -114,11 +114,15 @@ final class PanelIcon: NSButton {
     private var hover = false { didSet { needsDisplay = true } }
 
     convenience init(_ symbol: String, _ label: String) {
+        self.init(.symbol(symbol, label, size: Metrics.segmentPoint), label)
+    }
+    convenience init(_ picture: NSImage, _ label: String) {
         self.init(frame: .zero)
-        image = .symbol(symbol, label, size: Metrics.segmentPoint)
+        image = picture
         imagePosition = .imageOnly
         title = ""
         toolTip = label
+        setAccessibilityLabel(label)
         isBordered = false
         setButtonType(.pushOnPushOff)
         wantsLayer = true

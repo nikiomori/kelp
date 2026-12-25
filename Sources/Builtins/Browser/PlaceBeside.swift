@@ -1,5 +1,4 @@
-// What stands beside a page in the browser: a chat with an agent, or a note. It belongs to the page's tab, and comes
-// and goes with it.
+// The note beside a page in the browser. It belongs to the page's tab, and comes and goes with it.
 import AppKit
 import DesignKit
 import KelpKit
@@ -8,20 +7,26 @@ import WorkbenchKit
 @MainActor
 final class PlaceBeside {
     private unowned let place: BrowserPlace
-    let card: NSView
-    let grip = SideGrip()
-    private(set) var panel: BesidePanel?
+    let box = NSView(), grip = SideGrip()
+    private(set) var panel: NotePanel?
     /// Those of other tabs, as they were left.
-    private var kept: [String: BesidePanel] = [:]
+    private var kept: [String: NotePanel] = [:]
     private var room = NSRect.zero
+    /// How wide it is pulled to now. It is kept once the edge is let go.
+    private var pulled: CGFloat?
     static let narrowest = Metrics.settingField, usual = Metrics.codeCardWidth
 
     init(_ place: BrowserPlace) {
         self.place = place
-        card = place.app.workbench.placeCard()
         grip.onDrag = { [weak self] at in
             guard let self else { return }
-            self.place.all.besideWidth = Double(max(room.maxX - at.x, Self.narrowest))
+            pulled = max(room.maxX - at.x - Metrics.gapWide / 2, Self.narrowest)
+            box.superview?.needsLayout = true
+        }
+        grip.onEnd = { [weak self] in
+            guard let self, let pulled else { return }
+            self.pulled = nil
+            self.place.all.besideWidth = Double(pulled)
         }
         track(owner: self) { [weak self] in
             Values(self?.wanted, self?.panel?.content.uri)
@@ -30,12 +35,10 @@ final class PlaceBeside {
         }
     }
 
-    /// What the tab in front has beside it, or the one it's shown side by side with. A chat that ended for good, or
-    /// that isn't known yet, isn't there.
+    /// The note of the tab in front, or of one it's shown side by side with.
     private var wanted: String? {
         let tabs = place.tabs, pair = tabs.front.map(tabs.unit) ?? []
-        guard let uri = pair.compactMap({ tabs[$0]?.beside }).first else { return nil }
-        return TabURI.scheme(uri) != "session" || place.app.session(TabURI.body(uri)) != nil ? uri : nil
+        return pair.compactMap { tabs[$0]?.beside }.first { TabURI.scheme($0) == "file" }
     }
 
     func follow() {
@@ -44,88 +47,79 @@ final class PlaceBeside {
         guard uri != panel?.content.uri else { return }
         panel?.removeFromSuperview()
         panel = uri.flatMap { uri in
-            kept[uri] ?? BesidePanel(uri, app: place.app) { [weak self] in self?.place.closeBeside() }
+            kept[uri] ?? NotePanel(uri, app: place.app) { [weak self] in self?.place.closeBeside() }
         }
         if let uri, let panel {
             kept[uri] = panel
-            card.pin(panel)
+            box.pin(panel)
         }
-        card.superview?.needsLayout = true   // not `place.side`: this runs while the side is being made
+        box.superview?.needsLayout = true   // not `place.half`: this runs while that is being made
     }
 
     var held: [TabContent] { kept.values.map(\.content) }
 
-    /// Shares the room between the page and what is beside it.
-    func lay(in room: NSRect) {
+    /// Shares the room between the pages and the note, whose bars keep clear of the window's own buttons.
+    func lay(in room: NSRect, clear: (start: CGFloat, end: CGFloat)) {
         self.room = room
-        for part in [card, grip] as [NSView] { part.isHidden = panel == nil }
-        guard panel != nil else { return place.pane.frame = room }
+        for part in [box, grip] as [NSView] { part.isHidden = panel == nil }
+        place.pages.clear = (clear.start, panel == nil ? clear.end : 0)
+        guard let panel else { return place.pane.frame = room }
         let gap = Metrics.gapWide, most = max(room.width - gap - Self.narrowest, room.width / 2)
-        let width = min(place.all.besideWidth.map { CGFloat($0) } ?? Self.usual, most).rounded()
+        let width = min(pulled ?? place.all.besideWidth.map { CGFloat($0) } ?? Self.usual, most).rounded()
         let left = max(room.width - gap - width, 0)
         place.pane.frame = NSRect(x: room.minX, y: room.minY, width: left, height: room.height)
-        card.frame = NSRect(x: room.minX + left + gap, y: room.minY, width: width, height: room.height)
+        box.frame = NSRect(x: room.minX + left + gap, y: room.minY, width: width, height: room.height)
         grip.frame = NSRect(x: room.minX + left, y: room.minY, width: gap, height: room.height)
+        panel.end = max(clear.end - gap, 0)
     }
 
     /// Whether the user types there: what the keys do is for it then.
-    var hasFocus: Bool { (card.window?.firstResponder as? NSView)?.isDescendant(of: card) == true }
+    var hasFocus: Bool { (box.window?.firstResponder as? NSView)?.isDescendant(of: box) == true }
 }
 
-/// A chat or a note with its bar: what it is, a chat's own control, and the ways to the agents and away.
+/// A note under its bar: what it is about, and the ways to the chats' tabs and away.
 @MainActor
-final class BesidePanel: NSView {
+final class NotePanel: NSView {
     let content: TabContent
-    private let icon = NSImageView(), name = NSTextField(labelWithString: ""), ring = EdgeGlow.pane()
-    private var control: TabControl? { (content as? SwitchingTab)?.control }
-    /// Under this width a chat's control is its one icon, so the name keeps its room.
-    private static let narrow = Metrics.codeCardWidth
+    private let trail = NSView()
+    private lazy var trailing = trail.widthAnchor.constraint(equalToConstant: 0)
+    /// Room at the bar's end for the window's own buttons.
+    var end: CGFloat = 0 {
+        didSet {
+            guard end != oldValue else { return }
+            trailing.constant = end
+            trail.isHidden = end == 0
+        }
+    }
 
     init?(_ uri: String, app: AppModel, onClose: @escaping () -> Void) {
         guard let content = app.workbench.content(of: uri) else { return nil }
         self.content = content
         super.init(frame: .zero)
+        let icon = NSImageView(image: .symbol("note.text")), name = NSTextField(labelWithString: "")
         name.font = .ui(TextSize.body, weight: .medium)
         name.lineBreakMode = .byTruncatingTail
         name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let go = IconButton(.symbol("arrow.up.forward.app"), tip: String(localized: "Show with the Agents")) {
-            if TabURI.scheme(uri) == "session" { return app.workbench.focus(session: TabURI.body(uri)) }
-            app.workbench.leavePlace()
+            app.workbench.showChats()
             app.workbench.open(uri)
         }
         let close = IconButton(.symbol("xmark"), tip: String(localized: "Close (⌘W)")) { onClose() }
-        let bar = Bar.content([icon, name], (control.map { [$0.wide, $0.narrow] } ?? []) + [go, close])
-        let line = NSBox()
-        line.boxType = .separator
-        let column = NSStackView(views: [bar, line, content.view])
-        (column.orientation, column.spacing, column.alignment) = (.vertical, 0, .width)
-        pin(column)
-        pin(ring)
+        trail.isHidden = true
+        let card = app.workbench.placeCard()
+        card.pin(content.view)
+        pin(stacked(Bar.title([icon, name], [go, close, trail]), card))
         NSLayoutConstraint.activate([
             icon.widthAnchor.constraint(equalToConstant: Metrics.iconSlot),
-            icon.heightAnchor.constraint(equalToConstant: Metrics.iconSlot)
+            icon.heightAnchor.constraint(equalToConstant: Metrics.iconSlot), trailing
         ])
         track(owner: self) { [content] in
-            Values(content.title, content.badge)
-        } changed: { [weak self] _ in
-            self?.show()
+            (content.title as NSString).deletingPathExtension
+        } changed: { [weak name] in
+            name?.stringValue = $0
         }
     }
     required init?(coder: NSCoder) { fatalError() }
-
-    private func show() {
-        let asks = content.badge?.attention
-        // The only files that stand here are notes: one is called what it's about.
-        let isNote = TabURI.scheme(content.uri) == "file"
-        icon.image = isNote ? .symbol("note.text") : content.icon
-        name.stringValue = isNote ? (content.title as NSString).deletingPathExtension : content.title
-        name.textColor = asks == .needsYou ? .textOrange : .labelColor
-        ring.show(asks, breathing: asks == .needsYou)
-    }
-    override func layout() {
-        control?.fit(small: bounds.width < Self.narrow)
-        super.layout()
-    }
 }
 
 extension BrowserPlace {
@@ -139,13 +133,27 @@ extension BrowserPlace {
     }
     func show(_ tab: String) { if tabs[tab] != nil { tabs.front = tab } }
 
-    /// The chat on screen beside the page.
+    /// The one in front comes first, then the pinned ones, then the few seen last: the rest is in the list.
+    func sites(_ most: Int) -> [PageSite] {
+        let all = tabs.leads { $0.address != PlaceTabs.blank }, loose = Set(all.filter { !$0.pinned }.map(\.id))
+        let first = tabs.front.map { [tabs.unit($0)[0]] } ?? []
+        let last = tabs.recent.map { tabs.unit($0.id)[0] }.filter(loose.contains).prefix(4)
+        var picked: Set<String> = []
+        for id in first + all.filter(\.pinned).map(\.id) + last where picked.count < most { picked.insert(id) }
+        return all.filter { picked.contains($0.id) }.map { page in
+            let name = tabs.unit(page.id).compactMap { tabs[$0]?.called }.joined(separator: " + ")
+            return PageSite(
+                id: page.id, name: name, icon: side.icon(page), isOn: app.workbench.inPlace && page.id == first.first)
+        }
+    }
+    func menu(for tab: String) -> NSMenu? { side.menu(for: tab) }
+
+    /// The chat in sight beside the pages.
     var chat: String? {
-        guard let uri = beside.panel?.content.uri, TabURI.scheme(uri) == "session" else { return nil }
-        return TabURI.body(uri)
+        app.workbench.focusedTab.flatMap { TabURI.scheme($0) == "session" ? TabURI.body($0) : nil }
     }
 
-    /// Shows a chat or a note beside a tab, the one in front if none is named.
+    /// Shows a note beside a tab, the one in front if none is named.
     func show(beside uri: String, on id: String? = nil) {
         guard let id = id ?? tabs.front else { return }
         tabs.set(beside: uri, on: id)
@@ -153,12 +161,16 @@ extension BrowserPlace {
         if id == tabs.front { beside.panel?.content.focus() }
     }
 
-    /// The chat goes on with the other agents, and the note is kept.
+    /// The note's file is kept.
     func closeBeside() {
         guard let content = beside.panel?.content else { return }
         Task {
             if let note = content as? SavableTab, await !note.close() { return }
-            replace(content.uri, with: nil)
+            for space in all.spaces.indices {
+                for page in all.spaces[space].tabs.pages where page.beside == content.uri {
+                    all.spaces[space].tabs.set(beside: nil, on: page.id)
+                }
+            }
             beside.follow()
             focus()
         }
@@ -166,14 +178,11 @@ extension BrowserPlace {
 
     var held: [TabContent] { beside.held }
 
-    func away(_ gone: Bool) { pages.pages.forEach { $0.floatWatched(gone) } }
-
-    func replace(_ uri: String, with new: String?) {
-        for space in all.spaces.indices {
-            for page in all.spaces[space].tabs.pages where page.beside == uri {
-                all.spaces[space].tabs.set(beside: new, on: page.id)
-            }
-        }
+    /// Its page waits while the half is out of sight: a list of tabs alone loads none.
+    func away(_ gone: Bool) {
+        isAway = gone
+        if !gone { showFront() }
+        pages.pages.forEach { $0.floatWatched(gone) }
     }
 
     /// An empty page beside the one in front, its address to be typed.

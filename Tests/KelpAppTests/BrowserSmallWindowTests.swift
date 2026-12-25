@@ -20,7 +20,7 @@ extension OneAtATime {
             let rig = try AskRig()
             rig.place.tabs.pages[0].address = "https://mail.example/"
             rig.app.settings.set(SettingKeys.smallWindow, true)
-            rig.app.workbench.leavePlace()
+            rig.app.workbench.see(.chats)
             return (rig, rig.place.tabs)
         }
         private func end(_ rig: AskRig) {
@@ -60,7 +60,7 @@ extension OneAtATime {
             #expect(!page.isPrivate && page.placeBar.add.isHidden && !page.placeBar.keep.isHidden)
             #expect(try press(31, "o", in: window))
             #expect(rig.app.workbench.inPlace && place.all.current == home && place.small.isEmpty)
-            #expect(!page.placeBar.add.isHidden && page.placeBar.keep.isHidden && page.placeBar.room == 0)
+            #expect(!page.placeBar.add.isHidden && page.placeBar.keep.isHidden && !page.placeBar.isFlat)
             #expect(place.frontPage === page && place.tabs[place.tabs.front]?.address == "about:blank#news")
             #expect(page.view.window === rig.window)
         }
@@ -117,7 +117,7 @@ extension OneAtATime {
             let window = try #require(place.small.first)
             for shown in ["Work", nil] {
                 if let shown { place.all.add(shown) } else { place.all.openPrivate() }
-                rig.app.workbench.leavePlace()
+                rig.app.workbench.see(.chats)
                 let front = place.all.current, count = place.all.space(home)?.tabs.pages.count ?? 0
                 place.follow("https://behind.example/", from: window.page, inFront: false)
                 #expect(place.all.space(home)?.tabs.pages.count == count + 1 && place.all.current == front)
@@ -125,7 +125,7 @@ extension OneAtATime {
                 #expect(place.all.current == home && place.front?.uri == "about:blank#popup")
                 #expect(rig.app.workbench.inPlace)   // and is seen
             }
-            rig.app.workbench.leavePlace()
+            rig.app.workbench.see(.chats)
             place.open(private: "about:blank#secret", from: window.page)
             #expect(rig.app.workbench.inPlace && place.all.isPrivate)
         }

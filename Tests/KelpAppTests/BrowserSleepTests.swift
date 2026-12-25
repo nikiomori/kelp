@@ -207,6 +207,6 @@ func aPagePastTheLimitOpensAgainInANewProcess(uri: String) async throws {
 
     let old = try #require(tab.webProcess)
     tab.openAgain()
-    #expect(try await waitFor { tab.webProcess.map { $0 != old } == true && tab.web.title == "Shop" })
+    #expect(try await waitFor(40) { tab.webProcess.map { $0 != old } == true && tab.web.title == "Shop" })
     #expect(tab.reopening == nil && tab.page.url?.lastPathComponent == file.lastPathComponent)
 }

@@ -164,8 +164,7 @@ func aDragOfSeveralFindsItsPlace(over part: PlaceLayout.Part, down: Double, want
     app.extensions.reload()
     let main = MainWindowController(app: app)
     main.window?.setContentSize(NSSize(width: 1000, height: 700))
-    app.workbench.switchPlace()
-    let place = try #require(app.workbench.place as? BrowserPlace)
+    let place = try app.workbench.openBrowser()
     place.restore()
     place.tabs = tabs
     #expect(try await waitFor(40) { place.side.row("z") != nil && place.live["x"] != nil })
@@ -293,21 +292,22 @@ func aDragOfSeveralFindsItsPlace(over part: PlaceLayout.Part, down: Double, want
     #expect(place.all.current == home && place.tabs.pages.count == 10)
 }
 
-/// What is out of sight isn't picked: in a folder that folds, or with the side hidden.
+/// What is out of sight isn't picked: in a folder that folds, or with another panel open, or none.
 @MainActor @Test func tabsOutOfSightAreNotPicked() async throws {
     let (main, place) = try await browser(list())
     defer { main.window?.orderOut(nil) }
     for id in ["d", "e", "v"] { place.pick(id, range: false) }
     place.tabs.change(group: "g") { $0.folded = true }
     #expect(place.picked == ["v", "x"])
-    place.toggleSide()
+    let panel = try #require(place.side.superview)
+    panel.isHidden = true
     #expect(place.picked.isEmpty)
-    place.side.peek(true)
+    panel.isHidden = false
     place.pick("v", range: false)
     #expect(place.picked == ["v", "x"])
-    place.side.peek(false)
+    place.app.workbench.showPanel("files")
+    #expect(try await waitFor { place.side.window == nil })
     #expect(place.picked.isEmpty)
-    place.toggleSide()
 }
 
 /// ⌘ held or not, New Tab opens one.

@@ -54,7 +54,8 @@ final class PageChip: ChipCapsule, WindowBarItem {
 
     /// When the bar is short of room, the page's address comes down to its port. The choice uses the bar's own width,
     /// so it can't feed back on itself.
-    func fit(barWidth: CGFloat) { compact = barWidth < 900 }
+    func fit(barWidth: CGFloat, short: Bool) { compact = barWidth < 900 }
+    var widest: CGFloat { fittingSize.width }
 
     private var look: Look? {
         guard let wid = app.workbench.workspaceId else { return nil }

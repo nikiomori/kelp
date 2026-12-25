@@ -30,8 +30,7 @@ extension OneAtATime {
                 app.extensions.reload()
                 main = MainWindowController(app: app)
                 main.window?.setContentSize(NSSize(width: 1180, height: 740))
-                app.workbench.switchPlace()
-                place = try #require(app.workbench.place as? BrowserPlace)
+                place = try app.workbench.openBrowser()
                 place.restore()
                 hand = Hand(window: try #require(main.window))
                 func page(_ id: String, kept: Bool = false, tile: Bool = false, in group: String? = nil)
@@ -161,21 +160,6 @@ extension OneAtATime {
             let last = try #require(pages.pages.last)
             #expect(rig.hand.click(last.placeBar.close.spot()) === last.placeBar.close)
             #expect(rig.tabs.split("x")?.all.count == 2)
-        }
-
-        @Test(.timeLimit(minutes: 1)) func theHiddenSideComesToThePointer() async throws {
-            let rig = try await Rig(), side = rig.side
-            defer { rig.end() }
-            rig.place.toggleSide()
-            rig.lay()
-            let edge = NSPoint(x: 1, y: 300), page = NSPoint(x: 800, y: 300)
-            rig.hand.point(edge)
-            rig.lay()
-            #expect(side.peeking)
-            rig.hand.click(try rig.row("p"))
-            #expect(rig.tabs.front == "p" && side.peeking)
-            rig.hand.point(page, from: edge)
-            #expect(!side.peeking)
         }
 
         /// A click on the address chooses it whole, and a drag moves the window it is at the top of.

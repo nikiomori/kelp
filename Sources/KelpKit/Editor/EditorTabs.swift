@@ -173,7 +173,7 @@ extension EditorArea {
         }
         arrange()
         render()
-        focusSelected()
+        if !app.workbench.placeInFront { focusSelected() }   // one that ends by itself leaves the web page its keys
     }
 
     /// The sessions being looked at. A finished agent counts as read after a second on screen among these (`Glances`).

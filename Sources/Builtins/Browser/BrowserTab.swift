@@ -163,20 +163,6 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     /// The page this tab shows now: its own, or a subagent's (`pageSet`).
     var shownPage: BrowserTab { agent ? pageSet.shownTab : self }
 
-    var ownTitle: String {
-        previewFile.map { ($0 as NSString).lastPathComponent } ?? page.title.flatMap { $0.isEmpty ? nil : $0 } ?? page
-            .url?.host
-            ?? String(localized: "New Page")
-    }
-    var icon: NSImage? { .symbol(previewFile == nil ? "safari" : "eye") }
-    var toolTip: String? {
-        page.url.map {
-            agent
-                ? String(localized: "\($0.absoluteString)\nAn agent’s page: cookies and storage of its own")
-                : $0.absoluteString
-        }
-    }
-
     /// `workspace` is the one whose editor area holds the tab: a page there keeps the logins of its project's profile.
     /// For a tab of the browser's own (`home`) it is the space.
     /// `asleep` is what a page kept while it slept.
@@ -223,7 +209,9 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         let bar =
             home == nil
             ? Bar.content([back, forward, reload, hostChip, address], tools, stretching: address)
-            : placeBar.bar([back, forward, reload], address, [recordButton, reader.button, translation.button, more])
+            : placeBar.bar(
+                [back, forward, reload], address, [recordButton, reader.button, translation.button, more],
+                sight: app.workbench.sightButton(over: .web))
         let body = NSView(), stage = PageStage(for: web, in: body)
         body.pin(ports)
         progress.fill = .themeAccent
@@ -233,7 +221,8 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         let box = BrowserBox()
         view = box
         super.init()
-        ownContent = stacked(bar, agentSlot, changed, growth, body)
+        let under = stacked(agentSlot, changed, growth, body)
+        ownContent = home == nil ? stacked(bar, under) : placeBar.stack(bar, over: under, on: app.workbench.placeCard())
         pageArea.pin(ownContent)
         box.pin(stacked(switchSlot, pageArea))
         agentSlotHeight.isActive = true

@@ -22,9 +22,19 @@ final class WindowBar: NSView {
     let folder = WindowBar.chip(nil), branch = WindowBar.chip("arrow.triangle.branch"),
         pr = WindowBar.chip("arrow.triangle.pull")
     let search: SearchPill
-    /// The tools to the right of the search: the run parts (`ProjectRuns.bar`), the cup, and side by side.
-    private let tools = NSStackView()
-    private var runParts: [any WindowBarItem] = []
+    /// The tools to the right of the search: the run parts (`ProjectRuns.bar`), the cup and side by side (`extras`),
+    /// and what shows a page beside the chats.
+    let tools = NSStackView(), extras = NSStackView()
+    private(set) lazy var sight = app.workbench.sightButton(over: .chats)
+    /// The tools' end, clear of the inspector's button, and the search's widths (`stands(besidePage:)`, `fitHalf`).
+    private(set) lazy var toolsEnd = tools.trailingAnchor.constraint(
+        equalTo: trailingAnchor, constant: -Metrics.toggleRoom)
+    private(set) lazy var searchWide = search.widthAnchor.constraint(equalToConstant: Self.searchWidest)
+    private(set) lazy var searchLeast = search.widthAnchor.constraint(
+        greaterThanOrEqualToConstant: Self.searchNarrowest)
+    private(set) var runParts: [any WindowBarItem] = []
+    /// Whether it is over a half of the window, beside a page.
+    var isHalf = false
     let app: AppModel
     let back = NSButton.titlebar("chevron.left", String(localized: "Back"), tip: "")
     let forward = NSButton.titlebar("chevron.right", String(localized: "Forward"), tip: "")
@@ -64,8 +74,8 @@ final class WindowBar: NSView {
         equalTo: branch.trailingAnchor, constant: -(Self.chipPadding + CIMarkSlot.side / 2))
     static let chipPadding = Metrics.gap
     /// How firmly the search keeps to the window's centre: over the names' hold on their width and the search's on its
-    /// own, under the window's size.
-    static let centred: Float = 490
+    /// own, under the hold of the columns beside the bar on theirs (`MainWindowController.columnHold`).
+    static let centred: Float = 470
     /// The CI mark and its place, from the CI built-in (`FolderCI`). Without that built-in the chip shows no CI.
     private var ci: (state: CIRuns.State, atEnd: Bool)? { badgeFolder.flatMap { app.extensions.all.ci?.chip($0.id) } }
     /// The branch's pull request, from the CI built-in (`FolderCI`). Without that built-in there is no PR chip.
@@ -128,19 +138,19 @@ final class WindowBar: NSView {
         nav.spacing = Metrics.iconGap   // two squares, as icon buttons stand side by side in every bar
         // At the bar's end go what runs here (gone while the project offers nothing), the page it serves, the
         // cup, and side by side (with two agents or more).
-        for button in [awake, sideBySide, app.workbench.placeButton()] { tools.addArrangedSubview(button) }
-        tools.spacing = Metrics.iconGap
-        tools.detachesHiddenViews = true
+        for button in [awake, sideBySide] { extras.addArrangedSubview(button) }
+        for part in [extras, sight] { tools.addArrangedSubview(part) }
+        for row in [tools, extras] { (row.spacing, row.detachesHiddenViews) = (Metrics.iconGap, true) }
+        tools.setCustomSpacing(Metrics.gap, after: extras)
         for part in [context, search, tools] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
             addSubview(part)
         }
-        // The search stays at the window's centre (`centred`, which the window holds it to; the bar's own centre
-        // until then). When room is short, the path shortens first, then the branch, then the name; only then does
-        // the search narrow, and it leaves the centre last. All of these sit below the window's own size (500), so a
-        // long path or name truncates instead of widening the window.
-        let wide = search.widthAnchor.constraint(equalToConstant: Self.searchWidest)
-        wide.priority = .init(480)
+        // The search stays at the window's centre (`centred`, which the window holds it to; the bar's own centre until
+        // then). When room is short, the path shortens first, then the branch, then the name; only then does the search
+        // narrow, before what runs is cut, and it leaves the centre last. All of these sit below the columns' hold on
+        // their width and the window's on its size (500), so a long path or name truncates instead of pushing them.
+        searchWide.priority = .init(460)
         let center = search.centerXAnchor.constraint(equalTo: centerXAnchor)
         center.priority = .init(200)
         NSLayoutConstraint.activate([
@@ -148,13 +158,11 @@ final class WindowBar: NSView {
             icon.heightAnchor.constraint(equalToConstant: Metrics.iconSlot),
             context.centerYAnchor.constraint(equalTo: centerYAnchor),
             search.centerYAnchor.constraint(equalTo: centerYAnchor),
-            wide, center,
-            search.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.searchNarrowest),
+            searchWide, center, searchLeast,
             search.widthAnchor.constraint(lessThanOrEqualToConstant: Self.searchWidest),
             search.leadingAnchor.constraint(greaterThanOrEqualTo: context.trailingAnchor, constant: Self.nameRoom),
             tools.leadingAnchor.constraint(greaterThanOrEqualTo: search.trailingAnchor, constant: Metrics.gap),
-            tools.centerYAnchor.constraint(equalTo: centerYAnchor),
-            tools.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Metrics.toggleRoom)
+            tools.centerYAnchor.constraint(equalTo: centerYAnchor), toolsEnd
         ])
         followModel()
         placeProfile()
@@ -214,10 +222,11 @@ final class WindowBar: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    /// When room is short, the parts that can shorten themselves do (the page's address comes down to its port).
+    /// When room is short, the parts that can shorten themselves do (the page's address comes down to its port). They
+    /// do it before they are placed, so the bar is right at each step of a wall that is pulled.
     override func layout() {
+        fitHalf()
         super.layout()
-        for part in runParts { part.fit(barWidth: bounds.width) }
     }
 
     /// Places the run parts as the extensions have them now. There are none while the built-in that has them is off.
@@ -276,21 +285,6 @@ final class WindowBar: NSView {
     private func hasNews(_ info: BranchInfo) -> Bool {
         (info.ahead ?? 0) > 0 || info.upstream != nil && (info.behind ?? 0) > 0 || syncing != nil
             || fetchTrouble != nil || ci != nil
-    }
-
-    @objc private func folderMenu() {
-        guard let path = worktree?.path else { return }
-        let menu = NSMenu()
-        WorkspaceActions.addOpenIn(to: menu, path: { path })
-        if !menu.items.isEmpty { menu.addItem(.separator()) }
-        let host = WorkspaceActions.onHost(path)
-        if host == nil {   // a remote project's local folder holds only its marker, so it has no Finder item
-            menu.add(String(localized: "Reveal in Finder")) {
-                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-            }
-        }
-        menu.add(String(localized: "Copy Path")) { WorkspaceActions.copyPath(path) }
-        folder.popUpMenuBelow(menu)
     }
 
     /// Shows the branch, what is left to pull (in the text's colour: news, not a call) and to push (in the accent: what

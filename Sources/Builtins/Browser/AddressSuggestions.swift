@@ -214,8 +214,9 @@ struct SuggestionsView: View {
 extension BrowserPlace {
     func startPage(isPrivate: Bool) -> NSView { PlaceStart.view(self, isPrivate: isPrivate) }
 
-    /// Goes to an address from the tab in front.
+    /// Goes to an address from the tab in front, which comes in sight: out of sight it may have no page to go from.
     func go(_ address: String) {
+        app.workbench.showWeb()
         guard let tab = frontPage else { return closeSuggestions() }
         go(address, in: tab)
     }

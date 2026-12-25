@@ -207,7 +207,8 @@ struct BrowserImport: Sendable, Equatable {
         else { return }
         found.keep(as: name, in: app)
         // The user sees what came, wherever they asked for it (Settings, while the agents are in front).
-        if !app.workbench.inPlace { app.workbench.switchPlace() }
+        app.workbench.showWeb()
+        app.workbench.showPanel(BrowserPlace.panel)
         app.workbench.bringToFront()
         Banner.show(
             found.bookmarks > 0

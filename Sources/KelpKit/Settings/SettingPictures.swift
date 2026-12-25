@@ -298,14 +298,7 @@ struct InspectorPanelsRow: View {
     var body: some View {
         let settings = app.settings
         let hidden = Set(settings[SettingKeys.hiddenPanels] ?? [])
-        let order = settings[SettingKeys.panelOrder]
-        let panels = app.extensions.all.panels.enumerated()
-            .sorted {
-                (order.firstIndex(of: $0.element.id) ?? .max, $0.offset) < (
-                    order.firstIndex(of: $1.element.id) ?? .max, $1.offset
-                )
-            }
-            .map(\.element)
+        let panels = InspectorController.ordered(app)
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
             title
             ForEach(panels, id: \.id) { panel in

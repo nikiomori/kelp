@@ -38,7 +38,7 @@ class SmallWindow: NSWindow, NSWindowDelegate {
         room.addSubview(page.view)
         contentView = room
         page.placeBar.isAlone = true
-        page.placeBar.room = (standardWindowButton(.zoomButton)?.frame.maxX ?? 0) + Metrics.gap
+        page.placeBar.room.start = (standardWindowButton(.zoomButton)?.frame.maxX ?? 0) + Metrics.gap
         page.placeBar.keep.toolTip = "⌘O"
         page.placeBar.keep.onClick = { [weak self] in self.map { $0.place?.keep($0) } }
         center()
@@ -132,7 +132,7 @@ extension BrowserPlace {
     func adopt(_ window: SmallWindow, in spaces: [String]) -> String {
         let page = window.page, store = page.web.configuration.websiteDataStore.identifier
         page.view.removeFromSuperview()
-        (page.placeBar.isAlone, page.placeBar.room) = (false, 0)
+        (page.placeBar.isAlone, page.placeBar.room) = (false, (0, 0))
         letGo(of: window)
         let own = store?.uuidString == window.space ? store : nil
         let fits = spaces.first { all.space($0) != nil && all.logins(of: $0) == own }, there = fits ?? spaces[0]
@@ -153,7 +153,6 @@ extension BrowserPlace {
     /// Shows the browser in the main window. With a page, only if that is in a small one: what it opened is there.
     func comeForward(from page: BrowserTab? = nil) {
         if page != nil, small(of: page) == nil { return }
-        if !app.workbench.inPlace { app.workbench.switchPlace() }
-        view.window?.makeKeyAndOrderFront(nil)
+        app.workbench.showWeb()
     }
 }

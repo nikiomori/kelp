@@ -150,8 +150,7 @@ func aPinnedTabKnowsWhenItWentOn(pinnedAt: String?, now: String, away: Bool) {
     app.repos = [Repo(id: "a", name: "Atlas", path: "/tmp/atlas")]
     let main = MainWindowController(app: app)
     main.window?.setContentSize(NSSize(width: 1000, height: 700))
-    app.workbench.switchPlace()
-    let place = try #require(app.workbench.place as? BrowserPlace)
+    let place = try app.workbench.openBrowser()
     place.restore()
     place.tabs = tabs
     #expect(try await waitFor(40) { place.side.row("y") != nil && place.live["x"] != nil })

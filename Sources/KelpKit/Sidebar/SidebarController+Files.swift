@@ -41,8 +41,11 @@ extension SidebarController {
 
     /// A click on the row of a screen's open files or pages, or of older projects, folds or opens it (the row isn't
     /// picked, as a heading isn't).
-    @objc func clicked() {
-        guard let node = outline.item(atRow: outline.clickedRow) as? Node else { return }
+    @objc func clicked() { chose(row: outline.clickedRow) }
+    func chose(row: Int) {
+        guard let node = outline.item(atRow: row) as? Node else { return }
+        // The row you're on leads back to the chats from a web page.
+        if app.workbench.placeInFront, outline.selectedRowIndexes == [row] { open(row: node) }
         pressed(node)
     }
 

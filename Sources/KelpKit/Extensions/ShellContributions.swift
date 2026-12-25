@@ -346,8 +346,8 @@ package struct Contributions {
     /// What went on in a workspace's project, for the foot of its empty screen, from one built-in (the first that has
     /// it). Nil when there is nothing to count.
     var statistics: (@MainActor (_ workspace: Worktree) async -> NSView?)?
-    /// Makes the main window's other place (`WindowPlace`), the first time it is gone to. It comes from one built-in;
-    /// without it the window has the projects alone.
+    /// Makes what brings the web pages beside the chats (`WindowPlace`), the first time one is shown. It comes from one
+    /// built-in; without it the window has the chats alone.
     var place: (@MainActor () -> WindowPlace)?
 
     /// Merges another extension's contributions after this one's (the registry merges them in load order): a list gets

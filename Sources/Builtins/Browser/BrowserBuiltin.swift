@@ -9,6 +9,13 @@ extension Builtins {
         "kelp.browser", "Browser", "Web pages as tabs, dev servers open automatically, Design Mode.", icon: "safari"
     ) { app in
         return Contributions(
+            panels: [
+                PanelSpec(
+                    id: BrowserPlace.panel, title: "Tabs", icon: "safari", extensionId: "kelp.browser", role: .pages
+                ) {
+                    TabsPanel(.made(app))
+                }
+            ],
             editors: [
                 EditorSpec(
                     id: "browser.new", title: "Browser", icon: "safari",
@@ -22,7 +29,7 @@ extension Builtins {
                     app.workbench.switchPlace()
                 },
                 CommandSpec(id: "browser.newPrivate", title: "New Private Tab") { _ in
-                    if !app.workbench.inPlace { app.workbench.switchPlace() }
+                    app.workbench.showWeb()
                     BrowserPlace.current(app)?.newPrivateTab()
                 },
                 CommandSpec.front(
@@ -113,7 +120,7 @@ extension Builtins {
                     return true
                 }
             ],
-            place: { BrowserPlace(app) }
+            place: { BrowserPlace.made(app) }
         )
     }
 }

@@ -19,8 +19,10 @@ package final class Workbench {
     var mainWindow: NSWindow? { window?.window }
     /// Focus Mode puts the side panels away, and also what a tab adds over its content (breadcrumbs).
     package internal(set) var inFocusMode = false
-    /// Whether the window shows its other place (`WindowPlace`), and that place, once made.
-    package internal(set) var inPlace = false
+    /// What is in sight of the window's two halves, and whether the page's has the keys while both are.
+    package internal(set) var sight = Sight.chats
+    package internal(set) var webHasKeys = false
+    /// What brings the pages, once made (`makePlace`).
     @ObservationIgnored var place: WindowPlace?
     /// The empty groups whose time ran out and that are closing (`WorkspaceActions.closeIdle`). Their rows show the
     /// sand running out before they go.
@@ -39,10 +41,7 @@ package final class Workbench {
     /// The window the workspace on screen is in: a group's own window, or else the main window. Sheets hang off it.
     var activeWindow: NSWindow? { window?.editors.ownWindow(workspaceId) ?? window?.window }
     /// Shows an inspector panel by its id ("files", "ci"…).
-    package func showPanel(_ id: String) {
-        leavePlace()
-        window?.showInspector(panel: id)
-    }
+    package func showPanel(_ id: String) { window?.showInspector(panel: id) }
     /// The panel's controller once the inspector has built it. It is nil before the panel is first shown.
     package func builtPanel(_ id: String) -> NSViewController? { window?.inspector.built(id) }
     /// Shows the panel `id` with `path` lit among its rows (`RevealsPath`): a folder an agent named, in Files. The
@@ -51,9 +50,21 @@ package final class Workbench {
         showPanel(id)
         DispatchQueue.main.async { [self] in (builtPanel(id) as? RevealsPath)?.reveal(path) }
     }
-    /// The id of the inspector panel in its column beside the editors. It is nil while the inspector is hidden or only
-    /// peeking.
-    var panelBeside: String? { inspectorDocked ? inspectorPanel : nil }
+    /// The id of the inspector panel in its column beside the editors. It is nil while the inspector is hidden, only
+    /// peeking, or down to its icons.
+    var panelBeside: String? { inspectorDocked && !iconsAlone ? inspectorPanel : nil }
+    /// Whether a second click on its icon closed the panel, which leaves the column of icons (`iconsAlone`).
+    var panelClosed = UserDefaults.standard.bool(forKey: "inspector.panelClosed") {
+        didSet { UserDefaults.standard.set(panelClosed, forKey: "inspector.panelClosed") }
+    }
+    /// Whether the icons have a column of their own to stay in: not in a row over or under the panel, nor in an
+    /// inspector put away at the window's edge, which comes in whole.
+    var hasIconColumn: Bool {
+        let settings = app.settings
+        return settings[SettingKeys.inspectorIconsPosition] == "side" && !settings[SettingKeys.inspectorAutoHide]
+            && !inFocusMode
+    }
+    var iconsAlone: Bool { panelClosed && hasIconColumn }
     /// True when the inspector is in its column beside the editors, not hidden or only peeking over them (the window
     /// sets this).
     var inspectorDocked = false
@@ -93,9 +104,9 @@ package final class Workbench {
         }
     }
     /// The URI of the tab with focus in the workspace on screen, from its layout. The sidebar marks the row of that
-    /// tab's agent.
+    /// tab's agent. nil while only a page is in sight.
     package var focusedTab: String? {
-        placeInFront ? nil : workspaceId.flatMap { layouts[$0].focusedGroup?.selectedTab?.uri }
+        chatsInSight ? workspaceId.flatMap { layouts[$0].focusedGroup?.selectedTab?.uri } : nil
     }
     /// The id of that tab: two pages can show one address.
     var focusedTabId: String? { workspaceId.flatMap { layouts[$0].focusedGroup?.selectedTab?.id } }

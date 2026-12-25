@@ -54,8 +54,11 @@ final class SidebarOutline: NSOutlineView {
     /// Returns the menu without the outline NSTableView draws around the clicked row, which matched neither the pill
     /// nor the card. Instead the row keeps its hover pill until the menu closes (`menuClosed`).
     override func menu(for event: NSEvent) -> NSMenu? {
-        menuRow = row(at: convert(event.locationInWindow, from: nil))
-        (rowView(atRow: menuRow, makeIfNecessary: false) as? SidebarRowView)?.menuTarget = true
+        menu(forRow: row(at: convert(event.locationInWindow, from: nil)))
+    }
+    func menu(forRow row: Int) -> NSMenu? {
+        menuRow = row
+        (rowView(atRow: row, makeIfNecessary: false) as? SidebarRowView)?.menuTarget = true
         return menu
     }
     func menuClosed() {

@@ -113,10 +113,6 @@ package enum Banner {
     }
 
     static func isStack(_ view: NSView) -> Bool { view === stack }
-    /// Keeps the banners over a place that came over the window (`MainWindowController.show(place:)`).
-    static func keepOver(_ view: NSView, in root: NSView) {
-        if let stack, stack.superview === root { root.addSubview(view, positioned: .below, relativeTo: stack) }
-    }
 
     /// The column banners stack in. It is made once per window, in the corner of the editor area (or of the window,
     /// when there is no editor area).

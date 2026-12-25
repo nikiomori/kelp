@@ -1,4 +1,4 @@
-// Where the browser shows its page, or several at once, each on a card of its own.
+// Where the browser shows its page, or several at once, each under its own bar.
 import AppKit
 import DesignKit
 import KelpKit
@@ -9,15 +9,20 @@ final class PlacePane: NSView {
     /// Where a dragged tab would go: to a side of one of the pages, or with no side in its place.
     struct Drop: Equatable { let page: Int, side: PlaceTabs.Side? }
 
-    /// The page the user clicked in, and where an edge between two is dragged, as a part of the whole.
+    /// The page the user clicked in, and where an edge between two was put, as a part of the whole.
     var onPick: (BrowserTab) -> Void = { _ in }, onResize: (Split.Edge, Double) -> Void = { _, _ in }
     private(set) var pages: [BrowserTab] = []
+    /// How much of the first row the window's own buttons stand over, at its start and its end.
+    var clear: (start: CGFloat, end: CGFloat) = (0, 0) { didSet { if clear != oldValue { needsLayout = true } } }
+    /// Whether what the keys do is for the page. Without them its bar is dimmed, as a pane's tabs are.
+    var hasKeys = true { didSet { if hasKeys != oldValue { dim() } } }
     private var split: Split?, front = 0
-    private let makeCard: () -> NSView, lit = FillStack()
-    private var cards: [NSView] = [], grips: [Split.Edge: SideGrip] = [:], clicks: Any?
+    /// Where an edge is pulled to now. It is kept once it's let go: that takes longer than the pointer's next move.
+    private var pulled: (edge: Split.Edge, to: Double)?
+    private let lit = FillStack()
+    private var grips: [Split.Edge: SideGrip] = [:], clicks: Any?
 
-    init(card: @escaping () -> NSView) {
-        makeCard = card
+    init() {
         super.init(frame: .zero)
         lit.fill = .fillPressed
         lit.layer?.cornerCurve = .continuous
@@ -28,37 +33,34 @@ final class PlacePane: NSView {
     isolated deinit { clicks.map(NSEvent.removeMonitor) }
     override var isFlipped: Bool { true }
 
-    /// `split` has the pages in their order; none for one page. A page stays on the card it is on: moved to another,
-    /// it would draw itself anew.
+    /// `split` has the pages in their order; none for one page.
     func show(_ pages: [BrowserTab], in split: Split?, front: BrowserTab) {
-        for old in self.pages where !pages.contains(where: { $0 === old }) && card(of: old) != nil {
+        for old in self.pages where !pages.contains(where: { $0 === old }) && old.view.superview === self {
             old.view.removeFromSuperview()
-            old.stands(aside: false, half: false)
+            old.placeBar.isDimmed = false
         }
-        for page in pages where card(of: page) == nil {
+        for page in pages where page.view.superview !== self {
             page.view.translatesAutoresizingMaskIntoConstraints = true
-            freeCard(for: pages).addSubview(page.view)
+            addSubview(page.view, positioned: .below, relativeTo: lit)
         }
-        (self.pages, self.split) = (pages, pages.count > 1 ? split : nil)
+        let split = pages.count > 1 ? split : nil
+        if split != self.split { pulled = nil }
+        (self.pages, self.split) = (pages, split)
         self.front = pages.firstIndex { $0 === front } ?? 0
-        for card in cards { card.isHidden = !pages.contains { self.card(of: $0) === card } }
-        let half = (self.split?.columns.count ?? 1) > 1
-        for page in pages { page.stands(aside: pages.count > 1 && page !== front, half: half) }
+        dim()
         putGrips()
         watchClicks(pages.count > 1)
         needsLayout = true
     }
-    private func card(of page: BrowserTab) -> NSView? { cards.first { $0 === page.view.superview } }
-    private func freeCard(for pages: [BrowserTab]) -> NSView {
-        if let free = cards.first(where: { card in !pages.contains { self.card(of: $0) === card } }) { return free }
-        let card = makeCard()
-        cards.append(card)
-        addSubview(card, positioned: .below, relativeTo: lit)
-        return card
+
+    private func dim() {
+        for (index, page) in pages.enumerated() { page.placeBar.isDimmed = !hasKeys || index != front }
     }
 
     private var frames: (pages: [NSRect], edges: [Split.Edge: NSRect]) {
-        split?.frames(in: bounds, gap: Metrics.gapWide) ?? ([bounds], [:])
+        var split = split
+        if let pulled { split?.move(pulled.edge, to: pulled.to) }
+        return split?.frames(in: bounds, gap: Metrics.gapWide) ?? ([bounds], [:])
     }
 
     private func putGrips() {
@@ -74,7 +76,13 @@ final class PlacePane: NSView {
             grip.isLevel = isLevel
             grip.onDrag = { [weak self, isLevel] at in
                 guard let self, bounds.width > 0, bounds.height > 0 else { return }
-                onResize(edge, Double(isLevel ? at.y / bounds.height : at.x / bounds.width))
+                pulled = (edge, Double(isLevel ? at.y / bounds.height : at.x / bounds.width))
+                needsLayout = true
+            }
+            grip.onEnd = { [weak self] in
+                guard let self, let pulled else { return }
+                self.pulled = nil
+                onResize(pulled.edge, pulled.to)
             }
             grips[edge] = grip
             addSubview(grip, positioned: .below, relativeTo: lit)
@@ -101,7 +109,7 @@ final class PlacePane: NSView {
     func light(_ drop: Drop?) {
         lit.isHidden = drop == nil
         guard let drop, frames.pages.indices.contains(drop.page) else { return }
-        lit.layer?.cornerRadius = cards.first?.layer?.cornerRadius ?? 0
+        lit.layer?.cornerRadius = pages.first?.placeBar.card?.layer?.cornerRadius ?? 0
         let page = frames.pages[drop.page]
         guard let side = drop.side else { return lit.frame = page }
         let halves = Split("", with: "", at: side).frames(in: page, gap: Metrics.gapWide).pages
@@ -112,9 +120,8 @@ final class PlacePane: NSView {
         super.layout()
         let frames = frames
         for (page, place) in zip(pages, frames.pages) {
-            guard let card = card(of: page) else { continue }
-            card.frame = place
-            page.view.frame = card.bounds
+            page.view.frame = place
+            page.placeBar.fit(place, in: bounds, clear: clear)
         }
         for (edge, grip) in grips {
             grip.frame = frames.edges[edge] ?? .zero
@@ -144,40 +151,5 @@ final class PlacePane: NSView {
 extension NSRect {
     fileprivate func distance(to point: NSPoint) -> CGFloat {
         hypot(max(minX - point.x, 0, point.x - maxX), max(minY - point.y, 0, point.y - maxY))
-    }
-}
-
-/// The window's edge while the side is hidden: the pointer there brings the side out, and leaving it takes it back.
-final class EdgeWatch: NSView {
-    var onEnter: () -> Void = {}, onLeave: () -> Void = {}
-    override func updateTrackingAreas() {
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(
-            NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInActiveApp], owner: self))
-        super.updateTrackingAreas()
-    }
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    override func mouseEntered(with event: NSEvent) { onEnter() }
-    /// Its area is made anew as the side comes out, so the pointer is asked where it is.
-    override func mouseExited(with event: NSEvent) {
-        if let superview, !frame.contains(superview.convert(event.locationInWindow, from: nil)) { onLeave() }
-    }
-}
-
-/// An edge dragged to make what is beside it wider or narrower, or a level one, taller or lower.
-final class SideGrip: NSView {
-    /// Where the pointer is, in the view the edge is on.
-    var onDrag: (NSPoint) -> Void = { _ in }, isLevel = false
-    override func resetCursorRects() { addCursorRect(bounds, cursor: isLevel ? .resizeUpDown : .resizeLeftRight) }
-    override var mouseDownCanMoveWindow: Bool { false }
-    override func mouseDragged(with event: NSEvent) {
-        if let superview { onDrag(superview.convert(event.locationInWindow, from: nil)) }
-    }
-}
-
-extension BrowserTab {
-    /// How it stands among the pages on screen: not the one in front, and with less than the whole width.
-    fileprivate func stands(aside: Bool, half: Bool) {
-        (placeBar.isDimmed, placeBar.isHalf) = (aside, half)
     }
 }

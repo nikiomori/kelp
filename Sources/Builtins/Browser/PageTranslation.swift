@@ -194,7 +194,6 @@ final class PageTranslation: NSObject, WKScriptMessageHandler {
         button.isOn = on
         button.toolTip = name
         button.setAccessibilityLabel(name)
-        tab?.home?.side.needsLayout = true
     }
 
     // MARK: the page

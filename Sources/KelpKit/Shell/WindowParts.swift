@@ -50,7 +50,7 @@ final class Floater: NSView {
     private var slides = 0
     /// Where the floater's width is kept between launches. The column it took the width from starts collapsed when the
     /// panel hides.
-    private let autosave: String
+    let autosave: String
     var width: CGFloat {
         didSet {
             widthC?.constant = width
@@ -173,35 +173,37 @@ final class Floater: NSView {
 /// The editor area's card: what you work in, rounded, with a hairline round it, on the ground the panels and the window
 /// bar share.
 @MainActor
-final class Card: NSView {
-    static let gap: CGFloat = 8
+package final class Card: NSView {
+    package static let gap: CGFloat = 8
     var look = WindowLook() { didSet { needsDisplay = true } }
+    /// Without its edge and its corners, where what holds it has them (another card, a window of its own).
+    package var isFlat = false { didSet { needsDisplay = true } }
     /// The desktop in dots under the editors, in a `halftone` theme.
     private var halftone: Halftone?
     /// Watches the window move, change screens and come back to the front, for the dots to line up with the desktop
     /// (and take a new picture). The observers are removed with the window or the view.
     private var observers: [NSObjectProtocol] = []
-    override init(frame: NSRect) {
+    override package init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
         layer?.cornerCurve = .continuous
         layer?.masksToBounds = true
     }
-    required init?(coder: NSCoder) { fatalError() }
+    required package init?(coder: NSCoder) { fatalError() }
     isolated deinit { observers.forEach(NotificationCenter.default.removeObserver) }
-    override var wantsUpdateLayer: Bool { true }
-    override func updateLayer() {
+    override package var wantsUpdateLayer: Bool { true }
+    override package func updateLayer() {
         layer?.backgroundColor = (look.card ?? .windowBackgroundColor).cgColor
         layer?.borderColor = (look.border ?? .separatorColor).cgColor
-        layer?.borderWidth = look.borderWidth
-        layer?.cornerRadius = look.radius
+        layer?.borderWidth = isFlat ? 0 : look.borderWidth
+        layer?.cornerRadius = isFlat ? 0 : look.radius
         showHalftone()
     }
-    override func layout() {
+    override package func layout() {
         super.layout()
         halftone?.place(in: self, base: look.card ?? .black)
     }
-    override func viewDidMoveToWindow() {
+    override package func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []

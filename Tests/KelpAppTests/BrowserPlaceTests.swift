@@ -165,16 +165,15 @@ func aSiteIsCalledAsItCallsItself(site: String, titles: [String], name: String) 
     return (app, main)
 }
 
-@MainActor @Test func theWindowGoesToTheBrowserAndBackAsItWas() throws {
+@MainActor @Test func aPageComesBesideTheChatsAndGoesAsItWas() throws {
     let (app, main) = window()
-    let bench = app.workbench, root = try #require(main.window?.contentView)
-    let before = root.subviews.map(\.isHidden)
+    defer { main.window?.orderOut(nil) }
+    let bench = app.workbench, halves = main.halves
     bench.switchPlace()
     let place = try #require(bench.place as? BrowserPlace)
     place.restore()
-    #expect(bench.inPlace && place.view.superview === root)
-    #expect(bench.editor == nil && bench.focusedTab == nil)
-    #expect(bench.focusedContent is BrowserTab)
+    #expect(bench.sight == .both && place.view.superview === halves.view && !main.editors.view.isHidden)
+    #expect(bench.editor == nil && bench.focusedContent is BrowserTab)   // the page has the keys
     #expect(bench.placeAllows("terminal.new") == true && bench.placeAllows("scripts.stop") == false)
     #expect(bench.placeAllows("workspace.new") == nil && bench.placeAllows("editor.save") == nil)
     place.run("terminal.new")
@@ -185,25 +184,34 @@ func aSiteIsCalledAsItCallsItself(site: String, titles: [String], name: String) 
     #expect(place.tabs.pages.count == 2)
     #expect(bench.layouts["a"].allTabs.isEmpty)   // the projects' tabs are not the browser's
 
+    bench.switchPlace()   // only the keys go back to the chats
+    #expect(bench.sight == .both && bench.editor != nil && bench.placeAllows("terminal.new") == nil)
     bench.switchPlace()
+    #expect(bench.sight == .both && bench.editor == nil)
+    bench.see(.web)
+    #expect(main.editors.view.isHidden && place.view.superview === halves.view)
+    bench.switchPlace()   // the chats come back beside it
+    #expect(bench.sight == .both && bench.editor != nil)
+    bench.see(.chats)
     #expect(!bench.inPlace && place.view.superview == nil && bench.editor != nil)
-    #expect(root.subviews.map(\.isHidden) == before)
     bench.switchPlace()
     #expect(bench.place === place && place.tabs.pages.count == 2)   // as it was left
-    main.window?.orderOut(nil)
 }
 
-@MainActor @Test(arguments: ["workspace", "tab", "panel"])
-func whatIsAskedOfTheProjectsLeavesTheBrowser(what: String) {
+/// What is asked of the chats brings them back beside a page that is alone, and leaves the page where it is. A panel
+/// stands beside either.
+@MainActor @Test(arguments: [("workspace", Sight.both), ("tab", .both), ("page", .both), ("panel", .web)])
+func whatIsAskedOfTheChatsBringsThemBack(what: String, sight: Sight) {
     let (app, main) = window()
-    app.workbench.switchPlace()
+    defer { main.window?.orderOut(nil) }
+    app.workbench.see(.web)
     switch what {
-    case "workspace": app.workbench.show(workspace: "a")   // the very one behind the browser
+    case "workspace": app.workbench.show(workspace: "a")   // the very one out of sight
     case "tab": app.workbench.open("about:blank#x")
+    case "page": app.workbench.show(page: TabURI.overview)
     default: app.workbench.showPanel("files")
     }
-    #expect(!app.workbench.inPlace)
-    main.window?.orderOut(nil)
+    #expect(app.workbench.sight == sight && app.workbench.webHasKeys == (sight == .web))
 }
 
 @Test(arguments: [(1, 1, 1.15), (1, -1, 0.85), (1.3, 0, 1), (3, 1, 3), (0.5, -1, 0.5), (1.3, 1, 1.5)])
@@ -219,48 +227,40 @@ func aPinnedTabsLinkToAnotherSiteLeavesIt(pin: String, link: String, leaves: Boo
     #expect(BrowserPlace.leaves(pin, for: try #require(URL(string: link))) == leaves)
 }
 
-/// A chat that asks is answered over the page (`answerHere`); one the card can't answer is gone to.
+/// A chat that asks is answered over the page (`answerHere`); one the card can't answer is gone to, beside the page.
 @MainActor @Test(arguments: [true, false])
 func aChatThatAsksIsAnsweredOverThePage(onCard: Bool) throws {
     let (app, main) = window()
+    defer { main.window?.orderOut(nil) }
     let bench = app.workbench
     app.sessions = [
         Session(id: "s1", worktreeId: "b", cwd: "/tmp", command: "claude", agent: "claude", status: .waiting)
     ]
-    bench.switchPlace()
+    bench.see(.web)
     var over: NSRect?
     bench.answerHere = { _, pane in
         over = pane
         return onCard
     }
+    let pane = try #require(bench.place).pane.bounds.size
     bench.showNextNeedingAttention()
-    let place = try #require(bench.place)
-    #expect(over?.size == place.pane.bounds.size)
-    #expect(bench.inPlace == onCard)
-    main.window?.orderOut(nil)
+    #expect(over?.size == pane)
+    #expect(bench.sight == (onCard ? .web : .both))
 }
 
-/// The side as a person uses it: hidden, the page's bar makes room for the window's buttons; a tab
-/// dragged over the pinned sites is pinned, and one dragged out of them is a tab again.
-@MainActor @Test func theSideHidesAndTabsAreDraggedAboutIt() async throws {
+/// A tab dragged over the pinned sites is pinned, and one dragged out of them is a tab again.
+@MainActor @Test func tabsAreDraggedAboutTheList() async throws {
     let (app, main) = window()
-    app.workbench.switchPlace()
-    let place = try #require(app.workbench.place as? BrowserPlace), side = place.side
+    defer { main.window?.orderOut(nil) }
+    let place = try app.workbench.openBrowser(), side = place.side
     place.restore()
     var tabs = strip()
     for (index, page) in tabs.pages.enumerated() { tabs.pages[index].address = "about:blank#" + page.id }
     place.tabs = tabs
     #expect(try await waitFor { side.row("f") != nil && side.row("d") != nil })
-    side.layoutSubtreeIfNeeded()
+    main.window?.contentView?.layoutSubtreeIfNeeded()
     let page = try #require(place.front as? BrowserTab)
-    #expect(page.address.isDescendant(of: place.pane) && page.placeBar.room == 0)
-    let before = place.pane.frame
-    place.run("workbench.toggleSidebar")
-    side.layoutSubtreeIfNeeded()
-    #expect(place.pane.frame.width > before.width && place.pane.frame.minY <= before.minY)
-    #expect(place.pane.frame.minX + page.placeBar.room >= side.agents.frame.maxX)
-    place.run("workbench.toggleSidebar")
-    side.layoutSubtreeIfNeeded()
+    #expect(page.address.isDescendant(of: place.pane))
 
     func drag(_ id: String, to other: String) throws {
         let from = try #require(side.row(id)), to = try #require(side.row(other))
@@ -281,15 +281,13 @@ func aChatThatAsksIsAnsweredOverThePage(onCard: Bool) throws {
     #expect(place.tabs["f"]?.tile == true && place.tabs.front == "f")
     try drag("f", to: "d")
     #expect(place.tabs["f"]?.tile == false && place.tabs["f"]?.group == "g")
-    main.window?.orderOut(nil)
 }
 
 /// A link dropped on the list opens in a tab, and on a folder in it. Nothing else dropped does.
 @MainActor @Test func aLinkDroppedOnTheListOpens() async throws {
     let (app, main) = window()
     defer { main.window?.orderOut(nil) }
-    app.workbench.switchPlace()
-    let place = try #require(app.workbench.place as? BrowserPlace), side = place.side
+    let place = try app.workbench.openBrowser(), side = place.side
     place.restore()
     var tabs = strip()
     for index in tabs.pages.indices { tabs.pages[index].address = PlaceTabs.blank }   // nothing loads
@@ -376,8 +374,7 @@ func whatIsTypedIsAnAddressOrASearch(typed: String, address: String?) {
 /// Two pages at once, spaces that keep their own, and a tab found from another space.
 @MainActor @Test func theBrowserShowsSplitsAndSpaces() throws {
     let (app, main) = window()
-    app.workbench.switchPlace()
-    let place = try #require(app.workbench.place as? BrowserPlace)
+    let place = try app.workbench.openBrowser()
     place.restore()
     let first = try #require(place.tabs.front), left = try #require(place.front as? BrowserTab)
     place.open(PlaceTabs.blank)
@@ -398,27 +395,6 @@ func whatIsTypedIsAnAddressOrASearch(typed: String, address: String?) {
     #expect(place.name(of: "workspace.select.1") == "Home" && place.name(of: "workspace.select.3") == nil)
     place.openNew(.tab(try #require(place.all.pages.first { $0.id == second })))
     #expect(place.all.spaces[0].id == place.all.current && place.front === right)
-    main.window?.orderOut(nil)
-}
-
-/// Hidden, the side comes out over the page without moving it, and showing it for good ends that.
-@MainActor @Test func theHiddenSideSlidesOutOverThePage() throws {
-    let (app, main) = window()
-    app.workbench.switchPlace()
-    let place = try #require(app.workbench.place as? BrowserPlace)
-    place.restore()
-    place.side.peek(true)
-    #expect(!place.side.peeking)   // it's there already
-    place.toggleSide()
-    place.side.layoutSubtreeIfNeeded()
-    let page = place.pane.frame
-    place.side.peek(true)
-    place.side.layoutSubtreeIfNeeded()
-    #expect(place.side.peeking && place.pane.frame == page)
-    place.toggleSide()
-    place.side.needsLayout = true
-    place.side.layoutSubtreeIfNeeded()
-    #expect(!place.side.peeking)
     main.window?.orderOut(nil)
 }
 
@@ -460,8 +436,7 @@ func whatIsTypedIsAnAddressOrASearch(typed: String, address: String?) {
 /// The page looked at takes the commands, closes with ⌘W before the tab under it, and becomes a tab as it is.
 @MainActor @Test func aLinkIsLookedAtOverThePage() throws {
     let (app, main) = window()
-    app.workbench.switchPlace()
-    let place = try #require(app.workbench.place as? BrowserPlace)
+    let place = try app.workbench.openBrowser()
     place.restore()
     let first = try #require(place.tabs.front), under = place.front
     place.look(at: "about:blank#look")
@@ -505,8 +480,7 @@ final class LinkClick: WKNavigationAction {
     ] as [(NSEvent.ModifierFlags, Bool, Int, Bool)])
 func aLinkGoesByTheKeysHeld(keys: NSEvent.ModifierFlags, looks: Bool, tabs: Int, inFront: Bool) throws {
     let (app, main) = window()
-    app.workbench.switchPlace()
-    let place = try #require(app.workbench.place as? BrowserPlace)
+    let place = try app.workbench.openBrowser()
     place.restore()
     let first = try #require(place.tabs.front), page = try #require(place.front as? BrowserTab)
     let click = try LinkClick("http://localhost:1/next", keys)
@@ -559,8 +533,7 @@ func aPagesNameLeavesOutItsSites(title: String, site: String?, name: String?) {
 /// fits has nowhere to go.
 @MainActor @Test func aListOfTabsThatFitsStandsAtItsTop() async throws {
     let (app, main) = window()
-    app.workbench.switchPlace()
-    let place = try #require(app.workbench.place as? BrowserPlace)
+    let place = try app.workbench.openBrowser()
     place.restore()
     main.window?.setContentSize(NSSize(width: 1200, height: 800))   // it comes as the last test's window was left
     let first = try #require(place.tabs.front)
@@ -582,8 +555,7 @@ func aPagesNameLeavesOutItsSites(title: String, site: String?, name: String?) {
 
 @MainActor @Test func aLinkOpensTheWayItsMenuSaid() throws {
     let (app, main) = window()
-    app.workbench.switchPlace()
-    let place = try #require(app.workbench.place as? BrowserPlace)
+    let place = try app.workbench.openBrowser()
     place.restore()
     let first = try #require(place.tabs.front), page = try #require(place.front as? BrowserTab)
     place.open("about:blank#1", as: .behind, from: page)

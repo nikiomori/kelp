@@ -45,7 +45,6 @@ final class PageReader: NSObject, WKScriptMessageHandler {
         button.isOn = on
         button.toolTip = tab?.app.extensions.hint(name, "workspace.revealInFinder") ?? name   // its key, in the browser
         button.setAccessibilityLabel(name)
-        tab?.home?.side.needsLayout = true
     }
 
     /// Without what says where the visitor came from, too: sites take it off their address a little later.

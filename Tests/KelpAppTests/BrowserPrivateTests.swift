@@ -52,8 +52,7 @@ extension OneAtATime {
             asked.withLock { $0.append(url.host ?? "") }
             return nil
         }
-        app.workbench.switchPlace()
-        let place = try #require(app.workbench.place as? BrowserPlace)
+        let place = try app.workbench.openBrowser()
         place.restore()
         func visit(_ host: String, in tab: BrowserTab) async throws {
             tab.web.loadHTMLString("<title>At \(host)</title><p>Hello</p>", baseURL: URL(string: "https://\(host)/a"))
@@ -101,11 +100,10 @@ extension OneAtATime {
             rig.done()
             rig.main.window?.orderOut(nil)
         }
-        app.workbench.switchPlace()
-        let place = try #require(app.workbench.place as? BrowserPlace)
+        let place = try app.workbench.openBrowser()
         place.restore()
         let home = place.all.current
-        app.workbench.leavePlace()
+        app.workbench.see(.chats)
         app.extensions.run("browser.newPrivate")   // from the projects
         #expect(app.workbench.inPlace)
         let hidden = place.all.current, tab = try #require(place.frontPage), id = try #require(place.tabs.front)
@@ -143,8 +141,7 @@ extension OneAtATime {
             rig.done()
             rig.main.window?.orderOut(nil)
         }
-        app.workbench.switchPlace()
-        let place = try #require(app.workbench.place as? BrowserPlace)
+        let place = try app.workbench.openBrowser()
         place.restore()
         let usual = try #require(place.frontPage), all = WebExtensions.of(app)
         #expect(usual.web.configuration.webExtensionController != nil)

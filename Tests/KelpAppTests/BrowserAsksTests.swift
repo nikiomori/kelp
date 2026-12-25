@@ -21,8 +21,7 @@ import WebKit
         app.repos = [Repo(id: "r1", name: "Atlas", path: "/tmp/atlas")]
         app.worktrees = [Worktree(id: "a", repoId: "r1", branch: "a", path: "/tmp/atlas/a")]
         app.workbench.show(workspace: "a")
-        app.workbench.switchPlace()
-        place = try #require(app.workbench.place as? BrowserPlace)
+        place = try app.workbench.openBrowser()
         place.restore()
         tab = try #require(place.frontPage)
         window = try #require(main.window)
@@ -180,7 +179,7 @@ extension OneAtATime {
                 """)
             #expect(try await waitFor { try await rig.read("said") == "shown " && notifier.opens.count == 1 })
             rig.place.newTab()
-            rig.app.workbench.switchPlace()   // the agents show
+            rig.app.workbench.see(.chats)
             notifier.opens.values.first?()
             #expect(rig.app.workbench.inPlace && rig.place.frontPage === tab)
             #expect(try await waitFor { try await rig.read("said") == "shown clicked" })

@@ -137,7 +137,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     /// The rows by key and by the workspace they stand for, made again with the tree, so finding a session's rows
     /// doesn't walk the whole tree for each session that changed.
     private(set) var index = NodeIndex([])
-    var shape: [String] = []
+    var shape: [String] = [], onRows: () -> Void = {}   // the strip follows the rows (`AgentsStrip`)
     /// Project id → the host the project is on. A host's header and its projects share one hatched card
     /// (`placeCards`).
     var projectHosts: [String: String] = [:]

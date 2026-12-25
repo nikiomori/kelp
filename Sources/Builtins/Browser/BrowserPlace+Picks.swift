@@ -19,10 +19,11 @@ extension BrowserPlace {
         }
         tidyPicks()
     }
-    /// Shows a tab, and nothing is picked any more.
+    /// Shows a tab the user clicked in the list, with its page in sight, and nothing is picked any more.
     func choose(_ id: String) {
         picked = []
         show(id)
+        app.workbench.showWeb()
     }
     /// A tab that goes, or out of sight in a folded folder, is no longer picked, and none is once a tab that isn't one
     /// comes in front.

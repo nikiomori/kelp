@@ -262,8 +262,10 @@ import Testing
     // +1: clearing the pages visited.
     // +2: when each page was visited, beside its address and name.
     // +2: how a site looks: what of it is hidden, and whether it's always dark.
-    #expect(app.count <= 96, "names a workspace, session or project? UIState. A per-Mac preference: raise this")
-    #expect(app.count >= 96, "\(app.count) now: lower this")
+    // +9: which of the window's halves show and where the wall between them is, that the panels are down to their
+    // icons, and that a column stood folded, whose narrow width the split view saved.
+    #expect(app.count <= 105, "names a workspace, session or project? UIState. A per-Mac preference: raise this")
+    #expect(app.count >= 105, "\(app.count) now: lower this")
     #expect(all.count == app.count, "defaults under the app: \(all.filter { !app.contains($0) })")
 }
 

@@ -8,7 +8,10 @@ extension Workbench {
     }
 
     /// Brings a web page's tab to the front (a click on its row), with the keys in the page.
-    func showPage(_ tab: String, workspace: String) { area(workspace)?.select(tab) }
+    func showPage(_ tab: String, workspace: String) {
+        showChats(of: workspace)
+        area(workspace)?.select(tab)
+    }
 
     /// Mutes or unmutes a web page from its row.
     func toggleSound(page tab: String, workspace: String) {

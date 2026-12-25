@@ -8,7 +8,8 @@ extension SidebarCell {
     /// The colour a chat's name says its state in: orange while it asks, red when it failed, blue when it has answered
     /// and its work still runs, grey while it is paused or waits for its limit's reset to go on, and the ink otherwise.
     /// Work is the light (`paint`), and news without a mark on the logo is a step heavier.
-    func nameColor(_ session: Session) -> NSColor {
+    func nameColor(_ session: Session) -> NSColor { Self.nameColor(session, ink) }
+    static func nameColor(_ session: Session, _ ink: SidebarInk) -> NSColor {
         switch session.shownStatus {
         case .waiting: SidebarInk.asks
         case .error: SidebarInk.failed

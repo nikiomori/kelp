@@ -123,13 +123,13 @@ extension Workbench {
         app.setAway(!places.contains { $0.map(seen) ?? false })
     }
 
-    /// The editor area someone can be reading: the one with the keyboard, while its window (the main one, or the
-    /// group's own) is the key window and seen. `front` lets a test say which window is in front (its windows never
-    /// are).
+    /// The editor area someone can be reading: the one with the keyboard, or beside the page that has it, while its
+    /// window (the main one, or the group's own) is the key window and seen. `front` lets a test say which window is in
+    /// front (its windows never are).
     func editorInFront(
         _ front: (NSWindow) -> Bool = { $0.isKeyWindow && $0.occlusionState.contains(.visible) }
     ) -> EditorArea? {
-        activeWindow.map(front) == true ? editor : nil
+        activeWindow.map(front) == true ? editorInSight : nil
     }
 
     private static let pageWindowsKey = "workbench.pageWindows"

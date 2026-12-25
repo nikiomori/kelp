@@ -120,8 +120,7 @@ private func feed(_ numbers: Int...) -> Feed {
     let app = AppModel(builtins: Builtins.all)
     app.extensions.reload()
     let main = MainWindowController(app: app)
-    app.workbench.switchPlace()
-    let place = try #require(app.workbench.place as? BrowserPlace)
+    let place = try app.workbench.openBrowser()
     place.restore()
     return (main, place)
 }

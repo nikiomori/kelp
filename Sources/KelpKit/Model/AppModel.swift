@@ -248,7 +248,7 @@ package final class AppModel {
                 ShownUI.Workspace(id: $0.id, name: $0.displayName, path: $0.path, branch: $0.branch)
             },
             focusedSession: workbench.lastSession, focusedFile: workbench.focusedFile,
-            editor: workbench.editor?.stateForAgents,
+            editor: workbench.editorInSight?.stateForAgents,
             extensions: reg.extensions.map {
                 ShownUI.Extension(
                     id: $0.id, name: $0.name, enabled: $0.enabled, builtin: $0.builtin, path: $0.path?.path,

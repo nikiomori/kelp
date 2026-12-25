@@ -306,10 +306,9 @@ extension OneAtATime {
             rig.done()
             window.orderOut(nil)
         }
-        app.workbench.switchPlace()
-        let place = try #require(app.workbench.place as? BrowserPlace)
+        let place = try app.workbench.openBrowser()
         place.restore()
-        if !browserInFront { app.workbench.leavePlace() }
+        if !browserInFront { app.workbench.see(.chats) }
         let folder = tmp()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }

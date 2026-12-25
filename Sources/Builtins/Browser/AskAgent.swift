@@ -1,4 +1,4 @@
-// ⌘J in the browser: words about the page, sent with it to a chat that then stands beside it.
+// ⌘J in the browser: words about the page, sent with it to a chat, which then stands beside it.
 import AppKit
 import Core
 import DesignKit
@@ -28,7 +28,7 @@ struct AskChoices {
     }
     let chats: [(target: Target, project: String)], projects: [Target], first: Target?
 
-    /// The chat beside the page is asked on; without one, whoever was asked last.
+    /// The chat beside the pages is asked on; without one, whoever was asked last.
     init(_ app: AppModel, beside: String? = nil) {
         // A chat that asks something isn't here: the words would be typed into its question.
         let open = app.sessions.filter {
@@ -145,7 +145,7 @@ extension BrowserPlace {
             Task { await send(words, page: page, to: target, uses: uses) }
         case .page: openBeside()
         case .newNote: newNote(page)
-        case .show(let uri): show(beside: uri)
+        case .show(let note): show(beside: note)
         }
     }
 
@@ -195,17 +195,10 @@ extension BrowserPlace {
         return words + "\n\nMy notes on this page are in \(note) (its heading is the page's own title)."
     }
 
-    /// The chat stands beside the page it was asked about. Gone on to another tab, the user is told instead.
+    /// The chat comes in sight beside the page it was asked about. Gone on to another tab, the user is told instead.
     func told(_ words: String, _ chat: String, on tab: String?) {
-        guard let tab, tabs[tab] != nil else { return }
-        show(beside: TabURI.session(chat), on: tab)
-        guard tab != tabs.front else { return }
-        Banner.show(words, style: .done, action: (String(localized: "Show"), { [weak self] in self?.tabs.front = tab }))
-    }
-
-    /// Opens the page beside the agents, for watching one work on it.
-    func showBesideAgents(_ id: String) {
-        guard let address = tabs[id]?.address, address != PlaceTabs.blank else { return NSSound.beep() }
-        app.workbench.open(address)
+        let show: @MainActor @Sendable () -> Void = { [app] in app.workbench.focus(session: chat) }
+        if tab == tabs.front { return show() }
+        Banner.show(words, style: .done, action: (String(localized: "Show"), show))
     }
 }

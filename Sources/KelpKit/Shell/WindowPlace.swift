@@ -1,13 +1,22 @@
-// The main window has two places: the projects with their agents, and one a built-in brings (the browser). One key goes
-// between them (`Workbench.switchPlace`), and each stays as it was left.
+// Web pages in the main window: a half of it beside the chats (`Halves`), with the pages' tabs among the panels. A
+// built-in brings them (the browser), and one key goes from one half to the other.
 import AppKit
 import Core
 import DesignKit
 import WorkbenchKit
 
-/// A place that fills the main window instead of the projects.
+/// A web page that is one click away, by its site's icon.
+package struct PageSite: Equatable {
+    package let id: String, name: String, icon: NSImage, isOn: Bool
+    package init(id: String, name: String, icon: NSImage, isOn: Bool) {
+        (self.id, self.name, self.icon, self.isOn) = (id, name, icon, isOn)
+    }
+}
+
+/// What brings the web pages.
 @MainActor
 package protocol WindowPlace: AnyObject {
+    /// The pages' half of the window.
     var view: NSView { get }
     /// What is in front there, which a tab's commands act on.
     var front: TabContent? { get }
@@ -15,8 +24,14 @@ package protocol WindowPlace: AnyObject {
     var hasKeys: Bool { get }
     /// Where a card over what is in front shows.
     var pane: NSView { get }
+    /// The pinned pages and those used last, in their list's order: as many as there is room for.
+    func sites(_ most: Int) -> [PageSite]
+    /// The menu of one of its tabs.
+    func menu(for tab: String) -> NSMenu?
     func focus()
-    /// What a command of the shell's does in this place ("New Tab" for ⌘T), or nil when it does nothing here.
+    /// Asks what goes in a new tab.
+    func newTab()
+    /// What a command of the shell's does in this half ("New Tab" for ⌘T), or nil when it does nothing here.
     func name(of command: String) -> String?
     func run(_ command: String)
     /// Its tabs for ⌃Tab: the one in front, then the others from the one seen last.
@@ -27,66 +42,107 @@ package protocol WindowPlace: AnyObject {
     func open(fromApp address: String)
     /// Opens it in a window of its own instead, when the user chose that. Returns whether it did.
     func openAlone(_ address: String) -> Bool
-    /// The chat it shows beside what is in front: the user sees it, so nothing has to say it's news.
-    var chat: String? { get }
     /// The shell's tabs it holds: an unsaved file among them is saved before Kelp quits.
     var held: [TabContent] { get }
-    /// A tab of the shell's that it may show has another address now (a chat that started over), or none: it closed.
-    func replace(_ uri: String, with new: String?)
-    /// The user goes to the projects now, before the place leaves the window, or is back.
+    /// Its half went out of sight, or is back.
     func away(_ gone: Bool)
+    /// How much of its first row's start and end the window's own buttons stand over.
+    var clear: (start: CGFloat, end: CGFloat) { get set }
 }
 
 @MainActor
 extension Workbench {
-    /// Whether what the user does now is for the place, not for the projects or a window of its own.
-    var placeInFront: Bool { inPlace && keyMini == nil && keyPageWindow == nil && !inOwnWindow(workspaceId) }
+    /// Whether a page is in sight.
+    package var inPlace: Bool { sight != .chats }
 
-    /// Whether a command is for the place: it is in front, or a window of its own has the keys.
+    /// Whether the chats are, or a group's own window has the keys.
+    var chatsInSight: Bool { sight != .web || inOwnWindow(workspaceId) }
+
+    /// Whether what the user does now is for the page, not for the chats or a window of its own.
+    var placeInFront: Bool {
+        (sight == .web || sight == .both && webHasKeys) && keyMini == nil && keyPageWindow == nil
+            && !inOwnWindow(workspaceId)
+    }
+
+    /// Whether a command is for the page: it is in front, or a window of its own has the keys.
     var placeHasKeys: Bool { place?.hasKeys == true || placeInFront }
 
-    /// Makes what the address of one of the shell's tabs shows (a chat, a file), for a place to show too.
+    /// Makes what the address of one of the shell's tabs shows (a file), for the pages' half to show too.
     package func content(of uri: String) -> TabContent? { app.extensions.tabProvider(for: uri)?.make(uri) }
 
-    /// Goes to the other place.
-    package func switchPlace() {
-        if inPlace { return leavePlace() }
-        guard let made = place ?? app.extensions.all.place?(), let window else { return NSSound.beep() }
-        place = made
-        inPlace = true
-        window.show(place: made)
-        made.away(false)
-        window.window?.makeKeyAndOrderFront(nil)
+    /// What brings the pages, made when it's first needed. nil while its built-in is off.
+    @discardableResult func makePlace() -> WindowPlace? {
+        if place == nil { place = app.extensions.all.place?() }
+        return app.extensions.all.place == nil ? nil : place
+    }
+
+    /// Shows the window's halves as they were left.
+    func restoreHalves() { window?.restoreHalves() }
+
+    /// Shows the chats, a page, or both.
+    package func see(_ next: Sight) {
+        guard next != sight else { return }
+        guard let window, next == .chats || makePlace() != nil else { return NSSound.beep() }
+        sight = next
+        if next != .both { webHasKeys = next == .web }
+        // Alone, a page has its tabs beside it, unless another panel is open.
+        if next == .web, iconsAlone, let tabs = app.extensions.all.panels.first(where: { $0.role == .pages }) {
+            showPanel(tabs.id)
+        }
+        window.show(next)
+        place?.away(next == .chats)
         app.publishUIState()
+    }
+
+    /// Brings the page's half in sight, with the keys in it.
+    package func showWeb() {
+        if !inPlace { see(.both) }
+        guard inPlace else { return }
+        webHasKeys = true
+        window?.window?.makeKeyAndOrderFront(nil)
+        place?.focus()
+    }
+
+    /// Brings the chats' half in sight, with the keys in it. Without `keys` they stay where they are.
+    package func showChats(keys: Bool = true) {
+        if sight == .web { see(.both) }
+        guard keys, webHasKeys else { return }
+        webHasKeys = false
+        // What is opened there now takes the keys by itself. When nothing did, the tab in front gets them.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !webHasKeys, window?.webHoldsKeys == true else { return }
+            focusChats()
+        }
+    }
+    /// The same for a tab of `workspace`, unless that has a window of its own.
+    func showChats(of workspace: String?, keys: Bool = true) {
+        if !inOwnWindow(workspace ?? workspaceId) { showChats(keys: keys) }
+    }
+    /// Gives the keys to what the chats' half shows.
+    func focusChats() { if page == nil { focusTab() } else { window?.editors.page?.focus() } }
+
+    /// Goes to the other half, also from a panel's list.
+    package func switchPlace() {
+        guard placeInFront else { return showWeb() }
+        showChats()
+        focusChats()
     }
 
     /// Opens a web page another app sent: in the browser, or as a tab while no built-in brings one.
     func open(fromApp address: String) {
         revealMain()
-        if let make = app.extensions.all.place {   // none while the built-in that brings it is off
-            let there = place ?? make()
-            place = there
-            if there.openAlone(address) { return }
-            if !inPlace { switchPlace() }
+        if let place = makePlace() {
+            if place.openAlone(address) { return }
+            place.open(fromApp: address)
+            showWeb()
+        } else {
+            open(address)
         }
-        if inPlace, let place { place.open(fromApp: address) } else { open(address) }
         window?.window?.makeKeyAndOrderFront(nil)
     }
 
-    /// Goes back to the projects, as they were left.
-    package func leavePlace() {
-        guard inPlace else { return }
-        inPlace = false
-        place?.away(true)
-        window?.show(place: nil)
-        app.publishUIState()
-    }
-
-    /// How far from the window's left edge a place's first row starts: after the traffic lights.
-    package var titleBarStart: CGFloat { (window?.lightsEnd ?? 0) + Metrics.inset }
-
-    /// The card a place shows its content on, as the projects' tabs stand on theirs.
-    package func placeCard() -> NSView {
+    /// The card a page stands on, as the chats' tabs stand on theirs.
+    package func placeCard() -> Card {
         let card = Card()
         track(owner: card) { [app] in
             app.themes.look
@@ -96,31 +152,46 @@ extension Workbench {
         return card
     }
 
-    /// Whether the menu item of `command` can be chosen in the place; nil leaves it to the command.
+    /// Whether the menu item of `command` can be chosen while the page has the keys; nil leaves it to the command.
     func placeAllows(_ command: String) -> Bool? {
         guard placeInFront else { return nil }
         if place?.name(of: command) != nil { return true }
         // Save hands its key, ⌘S, on to the sidebar where nothing saves.
         if ["view.switchAppearance", "editor.save"].contains(command) { return nil }
-        let projects = [
-            "editor.", "view.", "terminal.", "markdown.", "files.", "scripts.", "workbench.toggle", "agents.sideBySide"
-        ]
-        return projects.contains(where: command.hasPrefix) ? false : nil
+        let chats = ["editor.", "view.", "terminal.", "markdown.", "files.", "scripts."]
+        return chats.contains(where: command.hasPrefix) ? false : nil
     }
 
-    /// The window bar's way to the place, while a built-in brings one.
-    func placeButton() -> NSButton {
-        let button = NSButton.titlebar("safari", String(localized: "Browser"), tip: "")
-        button.onClick = { [weak self] in self?.switchPlace() }
-        track(owner: button) { [app] in
-            Values(app.extensions.all.place != nil, app.extensions.keyText("browser.switch"))
-        } changed: { [weak self, weak button] _ in
+    /// A button over a half that leaves it alone in sight, or brings the other one back. It is there while a built-in
+    /// brings pages.
+    package func sightButton(over half: Sight) -> TextButton {
+        let button = TextButton("", symbol: "rectangle.split.2x1") {}
+        button.onClick = { [weak self] in
             guard let self else { return }
-            button?.isHidden = app.extensions.all.place == nil
-            button?.toolTip = app.extensions.hint(String(localized: "Browser"), "browser.switch")
-            if app.extensions.all.place == nil { leavePlace() }
+            if sight == .both { return see(half) }
+            switchPlace()
+        }
+        track(owner: button) { [weak self, app] in
+            Values(self?.sight, app.extensions.all.place != nil, app.extensions.keyText("browser.switch"))
+        } changed: { [weak self, weak button] _ in
+            if let self, let button { show(button, over: half) }
         }
         return button
+    }
+    private func show(_ button: TextButton, over half: Sight) {
+        let brings = app.extensions.all.place != nil, isWeb = half == .web
+        if !isWeb { button.isHidden = !brings }
+        guard brings else { return see(.chats) }
+        let look =
+            sight == .both
+            ? isWeb
+                ? (String(localized: "Only the Page"), "rectangle.righthalf.filled")
+                : (String(localized: "Only the Chat"), "rectangle.lefthalf.filled")
+            : (isWeb ? String(localized: "With the Chat") : String(localized: "With a Page"), "rectangle.split.2x1")
+        button.title = look.0
+        button.image = .symbol(look.1, size: Metrics.iconSmall)
+        button.setAccessibilityLabel(look.0)
+        button.toolTip = sight == .both ? look.0 : app.extensions.hint(look.0, "browser.switch")
     }
 
     /// Starts a chat on a project's own screen with its first prompt, and stays where the user is.
@@ -134,33 +205,5 @@ extension Workbench {
         let chat = await app.call(create)
         if let chat { app.upsert(chat) }
         return chat
-    }
-}
-
-extension MainWindowController {
-    /// Puts `place` over the window's surface, or takes it away. The projects are only hidden meanwhile: nothing in
-    /// them moves, and the keys go back to what had them.
-    func show(place: WindowPlace?) {
-        guard let window, let root = window.contentView else { return }
-        guard let place else {
-            shownPlace?.removeFromSuperview()
-            shownPlace = nil
-            behindPlace.forEach { $0.isHidden = false }
-            behindPlace = []
-            followLights()
-            if let keysBefore, keysBefore.window === window, window.makeFirstResponder(keysBefore) { return }
-            return app.workbench.focusTab()
-        }
-        if peeking != nil { endPeek(animated: false) }
-        keysBefore = window.firstResponder as? NSView
-        behindPlace = root.subviews.filter { !$0.isHidden && !($0 is Backdrop) && !Banner.isStack($0) }
-        behindPlace.forEach { $0.isHidden = true }
-        shownPlace = place.view
-        root.addSubview(place.view)
-        Banner.keepOver(place.view, in: root)
-        place.view.frame = root.bounds
-        place.view.autoresizingMask = [.width, .height]
-        followLights()
-        place.focus()
     }
 }

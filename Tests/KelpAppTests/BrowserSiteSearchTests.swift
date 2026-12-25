@@ -74,8 +74,7 @@ extension OneAtATime {
         let main = MainWindowController(app: app), window = try #require(main.window)
         defer { window.orderOut(nil) }
         window.setContentSize(NSSize(width: 1100, height: 800))
-        app.workbench.switchPlace()
-        let place = try #require(app.workbench.place as? BrowserPlace)
+        let place = try app.workbench.openBrowser()
         place.restore()
         place.showCommand()
         func field() -> NSTextView? {

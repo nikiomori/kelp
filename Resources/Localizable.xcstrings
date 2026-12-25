@@ -637,6 +637,40 @@
         }
       }
     },
+    "A phone also reads your browser tabs and opens links here. Private tabs and locked spaces stay on this Mac.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Телефон также видит вкладки вашего браузера и открывает здесь ссылки. Приватные вкладки и заблокированные пространства остаются на этом Mac."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Telefon liest auch deine Browser-Tabs und öffnet hier Links. Private Tabs und gesperrte Bereiche bleiben auf diesem Mac."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El teléfono también ve las pestañas de tu navegador y abre enlaces aquí. Las pestañas privadas y los espacios bloqueados se quedan en este Mac."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スマートフォンからはブラウザのタブも見え、ここでリンクを開けます。プライベートタブとロックしたスペースはこのMacにとどまります。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手机还能查看你的浏览器标签页，并在这里打开链接。私密标签页和锁定的空间会留在这台 Mac 上。"
+          }
+        }
+      }
+    },
     "Answered by": {
       "localizations": {
         "ru": {
@@ -111664,6 +111698,40 @@
         }
       }
     },
+    "## A web page beside your chats\n**With a Page** over the chats (%@) puts a web page beside them; the same key then goes from one side to the other. %@ opens a terminal on the chats’ side and a tab on the page’s. Drag the line between the two: pulled to an end, one side goes, and a double-click puts the line in the middle. Your tabs are a panel of the inspector, which stays beside either side. Where the page needs the room, the sidebar narrows to a strip and opens under the pointer.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "## Веб-страница рядом с чатами\n**Вместе со страницей** над чатами (%1$@) ставит рядом с ними веб-страницу; та же клавиша потом переходит с одной стороны на другую. %2$@ открывает терминал на стороне чатов и вкладку на стороне страницы. Границу между ними можно тянуть: у края одна из сторон уходит, а двойной щелчок ставит границу посередине. Ваши вкладки — панель инспектора, она остаётся рядом с любой из сторон. Когда странице нужно место, сайдбар сужается до полоски и раскрывается под указателем."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "## Eine Webseite neben den Chats\n**Mit einer Seite** über den Chats (%1$@) stellt eine Webseite daneben; dieselbe Taste wechselt danach zwischen den beiden Hälften. %2$@ öffnet bei den Chats ein Terminal und bei der Webseite einen Tab. Die Trennlinie dazwischen lässt sich ziehen: Ganz am Rand verschwindet eine Hälfte, ein Doppelklick setzt die Linie in die Mitte. Ihre Tabs sind ein Panel des Inspektors, das neben beiden Hälften stehen bleibt. Braucht die Webseite den Platz, wird die Seitenleiste zu einem schmalen Streifen und öffnet sich unter dem Zeiger."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "## Una página web junto a tus chats\n**Con una página**, sobre los chats (%1$@), pone una página web a su lado; después, la misma tecla pasa de un lado al otro. %2$@ abre un terminal en el lado de los chats y una pestaña en el de la página. Arrastra el separador entre los dos: llevado a un extremo, uno de los lados se va, y un doble clic lo deja en el centro. Tus pestañas son un panel del inspector, que se queda junto a cualquiera de los dos. Cuando la página necesita espacio, la barra lateral se estrecha hasta ser una tira y se abre bajo el puntero."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "## チャットの横のWebページ\nチャットの上の**ページと並べる**（%1$@）で、横にWebページを表示します。その後は同じキーで、片側からもう片側へ移ります。%2$@は、チャット側ではターミナルを、ページ側ではタブを開きます。間の境界はドラッグできます。端まで引くと片側が消え、ダブルクリックで中央に戻ります。タブはインスペクタのパネルの1つで、どちらの側でも横に残ります。ページに幅が必要なときは、サイドバーが細い帯になり、ポインタを置くと開きます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "## 对话旁边的网页\n对话上方的**与网页并排**（%1$@）会在旁边显示网页；之后用同一个键在两侧之间切换。%2$@ 在对话一侧打开终端，在网页一侧打开标签页。可以拖动两侧之间的分隔线：拖到尽头，一侧就会收起；双击则让分隔线回到中间。你的标签页是检查器中的一个面板，在哪一侧旁边都会保留。网页需要空间时，边栏会收窄成一条，指针移上去就会展开。"
+          }
+        }
+      }
+    },
     "## The inspector\nFiles, Source Control — changes, staging, commit, history graph; click a file for its diff — Issues & Pull Requests, and panels from extensions. ⌥⌘1–9 show a panel by its icon’s place in the row and put the keys in its list: ↑ ↓ move, Return does what a click does, Esc goes back to the tab.\n\n## Extensions and agents\nEverything above is an extension; turn them off in Settings › Extensions. To add one, ask Claude Code in a tab: *\"make a Kelp panel that lists my Docker containers\"*. It knows how through Kelp’s **skills** (Settings › Agents), which also let it change settings for you: *\"switch Kelp to the Dracula theme\"*.\n\n## Settings\nKelp › Settings… (%@) — or ~/.kelp/settings.json, or `kelp settings set <key> <value>` from any terminal.\n\n## Adding projects\nFile › Add Project… (%@), or drop a folder on the sidebar or on Kelp’s Dock icon, or run `open -a Kelp .` in a folder. A folder that isn’t a Git repository asks first: Initialize Git, or Open Without Git (files, terminals and agents work; Source Control waits for `git init`). File › Clone Repository… and Open over SSH… are the other ways in.": {
       "localizations": {
         "ru": {
@@ -167055,40 +167123,6 @@
         }
       }
     },
-    "Show Beside Agents": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Показать рядом с агентами"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neben den Agenten zeigen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mostrar junto a los agentes"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "エージェントの横に表示"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在智能体旁显示"
-          }
-        }
-      }
-    },
     "Show All History…": {
       "localizations": {
         "ru": {
@@ -167187,142 +167221,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "清除浏览器的历史记录？"
-          }
-        }
-      }
-    },
-    "1 needs you": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 ждёт вас"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 braucht Sie"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 te necesita"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1件が対応待ち"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 个需要你"
-          }
-        }
-      }
-    },
-    "Ask an agent about this page": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Спросить агента об этой странице"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agent zu dieser Seite fragen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Preguntar a un agente sobre esta página"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このページについてエージェントに質問"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "就此页面询问智能体"
-          }
-        }
-      }
-    },
-    "Back to the agents": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Вернуться к агентам"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zurück zu den Agenten"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Volver a los agentes"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "エージェントに戻る"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "返回智能体"
-          }
-        }
-      }
-    },
-    "Show or Hide the Sidebar": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Показать или скрыть боковую панель"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Seitenleiste ein- oder ausblenden"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mostrar u ocultar la barra lateral"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "サイドバーを表示/非表示"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "显示或隐藏边栏"
           }
         }
       }
@@ -169567,6 +169465,210 @@
           "stringUnit": {
             "state": "translated",
             "value": "在智能体中显示"
+          }
+        }
+      }
+    },
+    "Only the Page": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только страница"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur die Seite"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo la página"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ページのみ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅网页"
+          }
+        }
+      }
+    },
+    "Only the Chat": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только чат"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur der Chat"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo el chat"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チャットのみ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅对话"
+          }
+        }
+      }
+    },
+    "With the Chat": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вместе с чатом"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit dem Chat"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con el chat"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チャットと並べる"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与对话并排"
+          }
+        }
+      }
+    },
+    "With a Page": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вместе со страницей"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit einer Seite"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con una página"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ページと並べる"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与网页并排"
+          }
+        }
+      }
+    },
+    "Wall between the chats and the page": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Граница между чатами и страницей"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trennlinie zwischen Chats und Seite"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separador entre los chats y la página"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チャットとページの境界"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对话与网页之间的分隔线"
+          }
+        }
+      }
+    },
+    "Web Page": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Веб-страница"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Webseite"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Página web"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Webページ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网页"
           }
         }
       }

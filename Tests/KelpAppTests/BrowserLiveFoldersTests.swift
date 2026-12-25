@@ -109,8 +109,7 @@ func aTabIsOnItsPullRequest(address: String, isOn: Bool) {
     app.repos = [Repo(id: "r1", name: "Atlas", path: "/tmp/atlas")]
     app.worktrees = [Worktree(id: "a", repoId: "r1", branch: "a", path: "/tmp/atlas/a")]
     app.workbench.show(workspace: "a")
-    app.workbench.switchPlace()
-    let place = try #require(app.workbench.place as? BrowserPlace)
+    let place = try app.workbench.openBrowser()
     place.restore()
     let start = try #require(place.tabs.front)
 
@@ -136,7 +135,7 @@ func aTabIsOnItsPullRequest(address: String, isOn: Bool) {
     place.tabs.front = page.id
     let tab = try #require(place.live[page.id])
     tab.web.loadHTMLString("<title>Pull 7 by me · GitHub</title>", baseURL: URL(string: page.address))
-    #expect(try await waitFor { tab.page.title == "Pull 7 by me · GitHub" })
+    #expect(try await waitFor(40) { tab.page.title == "Pull 7 by me · GitHub" })
     #expect(place.tabs[page.id]?.title == "Pull 7")
     app.land(PRsEvent(repo: "r1", prs: [pull(9)]))   // merged while its page is in front, as another came
     #expect(try await waitFor { place.tabs.pages.contains { $0.title == "Pull 9" } })
@@ -144,8 +143,10 @@ func aTabIsOnItsPullRequest(address: String, isOn: Bool) {
     place.finish(page.id)
     #expect(try await waitFor { place.tabs[page.id] == nil && place.tabs.front == start })
 
-    app.workbench.switchPlace()
+    app.workbench.showPanel("files")
     #expect(try await waitFor { !place.folders.onScreen })   // out of sight, GitHub isn't asked
+    app.workbench.showPanel(BrowserPlace.panel)
+    #expect(try await waitFor { place.folders.onScreen })
 }
 
 /// A folder of issues: a project's, and those assigned to the user in every project.

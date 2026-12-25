@@ -1,4 +1,4 @@
-// A folder's row on the browser's side.
+// A folder's row in the browser's list of tabs.
 import AppKit
 import DesignKit
 import KelpKit

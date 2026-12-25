@@ -1,6 +1,7 @@
 // The browser's command bar (⌘T): one field over the page for an address, a search, a tab in any space, or a question
 // to an agent.
 import AppKit
+import Core
 import DesignKit
 import KelpKit
 import SwiftUI
@@ -38,6 +39,12 @@ final class PlaceCommand: NSView {
             x: ((bounds.width - width) / 2).rounded(), y: (bounds.height / 5).rounded(), width: width,
             height: bounds.height * 4 / 5)
     }
+    /// Gives the keys to its field again, once they were elsewhere (in a chat, to copy from).
+    func focus() { window?.makeFirstResponder(Self.field(in: host)) }
+    private static func field(in view: NSView) -> NSView? {
+        view is NSTextField ? view : view.subviews.lazy.compactMap(field).first
+    }
+
     /// A click beside the bar closes it.
     override func mouseDown(with event: NSEvent) { onClose() }
 }
@@ -134,6 +141,36 @@ private struct CommandView: View {
 }
 
 extension BrowserPlace {
+    /// ⌘T: the command bar over the page. The tab opens once it's said what goes in it.
+    func newTab() { showCommand() }
+    /// Shows the command bar, or closes the one in sight.
+    func showCommand(history: Bool = false) {
+        let closes = command != nil && app.workbench.inPlace
+        app.workbench.showWeb()
+        if command != nil { closeCommand() }
+        if closes { return }
+        closeSuggestions()
+        let bar = PlaceCommand(self, history: history) { [weak self] in self?.closeCommand() }
+        command = bar
+        half.cover(with: bar)
+    }
+    func closeCommand() {
+        command?.removeFromSuperview()
+        command = nil
+        focus()
+    }
+    /// Does what was chosen in the command bar: a page or a search opens in a tab of its own.
+    func openNew(_ row: AddressSuggestions.Row) {
+        switch row {
+        case .tab(let page): all.show(page.id)
+        case .visited(let address, _): opens(address)
+        case .search(let words): opens(BrowserHistory.address(for: words))
+        case .suggested(let words): opens(BrowserTab.search(words, with: app.settings[SettingKeys.search]))
+        case .site(let search, let words): opens(BrowserTab.query(words, at: search.address))
+        case .ask(let words): ask(words)
+        }
+    }
+
     func commandRows(_ typed: String, _ suggested: [String] = []) -> [AddressSuggestions.Row] {
         // After what was visited here, the tabs of the user's other Macs.
         let there = typed.isEmpty || all.isPrivate ? [] : OtherMacs.of(app).pages

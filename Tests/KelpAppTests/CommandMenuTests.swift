@@ -362,10 +362,10 @@ extension OneAtATime {
         #expect(try await waitFor { palette.rows.contains(where: \.isItem) && !headings().contains("No matches") })
     }
 
-    /// ⌥⌘1–9 are the icons of the inspector's row, in its order: a panel dragged to the front is ⌥⌘1, and one hidden
-    /// from the row has no number. A panel's key gives its list the keys, where Return does what a click on the
-    /// selected row does; the same command without the menu's word leaves the keys where they were. VoiceOver hears
-    /// the number on a panel's icon with the panel's name.
+    /// ⌥⌘1–9 are the icons of the inspector's row, in its order: the web pages' tabs lead until another panel is
+    /// dragged to the front, which is ⌥⌘1 then, and one hidden from the row has no number. A panel's key gives its list
+    /// the keys, where Return does what a click on the selected row does; the same command without the menu's word
+    /// leaves the keys where they were. VoiceOver hears the number on a panel's icon with the panel's name.
     @Test func aPanelsKeyIsItsIconsPlaceAndGivesItsListTheKeys() async throws {
         _ = testHome
         _ = NSApplication.shared
@@ -392,9 +392,11 @@ extension OneAtATime {
             }
         }
         let registered = app.extensions.all.panels
-        #expect(try numbered() == registered.prefix(9).map { loc($0.title) })
-        let first = try #require(registered.first)
-        app.settings.set(SettingKeys.panelOrder, ["test.list"])
+        let tabs = registered.filter { $0.role == .pages }, others = registered.filter { $0.role != .pages }
+        #expect(tabs.count == 1)
+        #expect(try numbered() == (tabs + others).prefix(9).map { loc($0.title) })
+        let first = try #require(others.first)
+        app.settings.set(SettingKeys.panelOrder, ["test.list"] + tabs.map(\.id))
         app.settings.set(SettingKeys.hiddenPanels, [first.id])
         defer {
             app.settings.set(SettingKeys.panelOrder, nil)

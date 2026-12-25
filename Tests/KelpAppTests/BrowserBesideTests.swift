@@ -11,7 +11,7 @@ import WorkbenchKit
 @testable import KelpApp
 @testable import KelpKit
 
-// What stands beside a page in the browser: a chat or a note of the tab's own, and the bar over the page.
+// What stands beside a page in the browser: the chat it's asked about, or a note of the tab's own, and the bar over it.
 
 /// The browser in a window never put on screen, with two empty tabs (the second in front) and two chats.
 @MainActor private func browser() throws -> (AppModel, MainWindowController, BrowserPlace, [String]) {
@@ -23,56 +23,73 @@ import WorkbenchKit
     app.worktrees = [Worktree(id: "a", repoId: "r1", branch: "a", path: "/tmp/atlas/a")]
     app.sessions = ["s1", "s2"].map { Session(id: $0, worktreeId: "a", cwd: "/", command: "claude", agent: "claude") }
     app.workbench.show(workspace: "a")
-    app.workbench.switchPlace()
-    let place = try #require(app.workbench.place as? BrowserPlace)
+    let place = try app.workbench.openBrowser()
     place.restore()
     let first = place.tabs.front
     place.open(PlaceTabs.blank)
     return (app, main, place, [first, place.tabs.front].compactMap { $0 })
 }
 
-@MainActor @Test func aChatStandsBesideItsOwnTab() async throws {
-    let (app, main, place, ids) = try browser()
-    defer { main.window?.orderOut(nil) }
-    place.side.layoutSubtreeIfNeeded()
-    var edge: CGFloat { place.side.bounds.maxX - Metrics.gapWide }   // the window's own size may change meanwhile
-    #expect(place.chat == nil && place.beside.card.isHidden && place.pane.frame.maxX == edge)
+private var note: String { TabURI.file(Paths.notes.path + "/Whale.md") }
 
-    place.show(beside: TabURI.session("s1"))
-    place.side.layoutSubtreeIfNeeded()
+@MainActor @Test func aNoteStandsBesideItsOwnTab() async throws {
+    let (_, main, place, ids) = try browser()
+    defer { main.window?.orderOut(nil) }
+    let root = try #require(main.window?.contentView), box = place.beside.box, edge = place.half
+    func lay() {
+        place.half.needsLayout = true
+        root.layoutSubtreeIfNeeded()
+    }
+    lay()
+    #expect(box.isHidden && place.pane.frame.maxX == edge.bounds.maxX)
+
+    place.show(beside: note)
+    lay()
     let panel = try #require(place.beside.panel)
-    #expect(place.chat == "s1" && !place.beside.card.isHidden)
-    #expect(place.pane.frame.maxX < place.beside.card.frame.minX && place.beside.card.frame.maxX == edge)
-    #expect(app.workbench.shows(session: "s1"))   // so no notification says what the user sees
-    #expect(!app.workbench.shows(session: "s2"))
+    #expect(!box.isHidden && place.pane.frame.maxX < box.frame.minX && box.frame.maxX == edge.bounds.maxX)
 
     place.tabs.front = ids[0]
-    #expect(try await waitFor { place.chat == nil })
-    place.side.layoutSubtreeIfNeeded()
-    #expect(place.pane.frame.maxX == edge)
-    #expect(!app.workbench.shows(session: "s1"))
+    #expect(try await waitFor { place.beside.panel == nil })
+    lay()
+    #expect(place.pane.frame.maxX == edge.bounds.maxX)
     place.tabs.front = ids[1]
     #expect(try await waitFor { place.beside.panel === panel })   // as it was left
 
-    app.workbench.replace(session: "s1", with: "s2", workspace: "a")   // it started over
-    #expect(try await waitFor { place.chat == "s2" })
-    app.workbench.closeTab(uri: TabURI.session("s2"))
-    #expect(try await waitFor { place.chat == nil })
-
-    place.show(beside: TabURI.session("s1"))
-    app.sessions = []
+    place.tabs.set(beside: TabURI.session("s1"), on: ids[1])   // from before the chats had a half of their own
     #expect(try await waitFor { place.beside.panel == nil })
 }
 
-@MainActor @Test func aQuestionsChatComesBesideThePageItWasAskedOn() throws {
-    let (_, main, place, ids) = try browser()
+/// Pulled, the edge goes with the pointer, and where it's let go is kept.
+@MainActor @Test func theNotesEdgeIsKeptOnceItIsLetGo() throws {
+    let (_, main, place, _) = try browser()
     defer { main.window?.orderOut(nil) }
-    place.told("Sent", "s1", on: ids[0])   // the user went on to the other tab meanwhile
-    #expect(place.tabs[ids[0]]?.beside == TabURI.session("s1") && place.chat == nil && place.tabs.front == ids[1])
+    main.window?.setContentSize(NSSize(width: 1500, height: 800))
+    place.show(beside: note)
+    let hand = Hand(window: try #require(main.window)), box = place.beside.box
+    main.window?.contentView?.layoutSubtreeIfNeeded()
+    let from = place.beside.grip.spot(), wide = box.frame.width
+    #expect(hand.hit(from) === place.beside.grip)
+    let grip = place.beside.grip
+    grip.mouseDown(with: hand.event(.leftMouseDown, from))
+    grip.mouseDragged(with: hand.event(.leftMouseDragged, NSPoint(x: from.x + 60, y: from.y)))
+    main.window?.contentView?.layoutSubtreeIfNeeded()
+    #expect(box.frame.width == wide - 60 && place.all.besideWidth == nil)
+    grip.mouseUp(with: hand.event(.leftMouseUp, NSPoint(x: from.x + 60, y: from.y)))
+    #expect(place.all.besideWidth == Double(wide - 60))
+}
+
+/// The chat asked about a page comes beside it. When the user went on to another tab, a banner says where it is.
+@MainActor @Test func aQuestionsChatComesBesideThePageItWasAskedOn() throws {
+    let (app, main, place, ids) = try browser()
+    defer { main.window?.orderOut(nil) }
+    place.told("Sent", "s1", on: ids[0])
+    #expect(app.workbench.sight == .web && place.chat == nil && place.tabs.front == ids[1])
     place.told("Sent", "s2", on: ids[1])
-    #expect(place.chat == "s2")
-    place.told("Sent", "s1", on: "closed")
-    #expect(place.chat == "s2")
+    #expect(app.workbench.sight == .both && place.chat == "s2" && place.tabs.front == ids[1])
+    #expect(app.workbench.shows(session: "s2"))   // so no notification says what the user sees
+    #expect(!app.workbench.shows(session: "s1"))
+    app.workbench.see(.web)
+    #expect(place.chat == nil && !app.workbench.shows(session: "s2"))
 }
 
 /// The chat beside the page is asked on, unless the words would land in its own question.
@@ -85,13 +102,13 @@ import WorkbenchKit
     #expect(AskChoices(app, beside: "s1").first?.id == "new:r1")
 }
 
-/// ⌘W closes what the user types in: the panel, and then the tab.
-@MainActor @Test func closingTakesThePanelTheUserIsIn() async throws {
+/// ⌘W closes what the user types in: the note, and then the tab.
+@MainActor @Test func closingTakesTheNoteTheUserIsIn() async throws {
     let (_, main, place, ids) = try browser()
     defer { main.window?.orderOut(nil) }
-    place.show(beside: TabURI.session("s1"))
+    place.show(beside: note)
     let field = NSTextView()
-    place.beside.card.addSubview(field)
+    place.beside.box.addSubview(field)
     main.window?.makeFirstResponder(field)
     #expect(place.beside.hasFocus && place.front === place.beside.panel?.content)
     place.run("editor.closeTab")
@@ -117,12 +134,12 @@ import WorkbenchKit
     #expect(try await waitFor { place.pages.pages.map(\.placeBar.close.isHidden) == [true] })
 }
 
-@Test func twoPagesSideBySideHaveOnePanel() {
+@Test func twoPagesSideBySideHaveOneNote() {
     var tabs = PlaceTabs()
     tabs.pages = ["a", "b", "c"].map { .init(id: $0, address: "https://\($0).example") }
     tabs.split("a", with: "b")
-    for (uri, id) in [("session:1", "a"), ("session:2", "b"), ("session:3", "c")] { tabs.set(beside: uri, on: id) }
-    #expect(tabs.pages.map(\.beside) == [nil, "session:2", "session:3"])
+    for (uri, id) in [("file:///1", "a"), ("file:///2", "b"), ("file:///3", "c")] { tabs.set(beside: uri, on: id) }
+    #expect(tabs.pages.map(\.beside) == [nil, "file:///2", "file:///3"])
 }
 
 @Test(arguments: [

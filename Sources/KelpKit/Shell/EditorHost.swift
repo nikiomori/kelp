@@ -43,7 +43,6 @@ final class EditorHost: NSViewController {
         let app = self.app
         view = NSView()
         view.pin(card, inset: NSEdgeInsets(top: WindowBar.height, left: Card.gap, bottom: Card.gap, right: Card.gap))
-        card.identifier = Banner.anchor   // banners sit in the card's corner
         showWelcome()
         // Follow the daemon's state: workspaces that are gone leave, and sessions' tabs come and show their status and
         // context ring.

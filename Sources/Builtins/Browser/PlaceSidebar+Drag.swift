@@ -1,4 +1,4 @@
-// A tab or a folder dragged on the browser's side. A copy of its row goes with the pointer, over the page too, and its
+// A tab or a folder dragged in the browser's list. A copy of its row goes with the pointer, over the page too, and its
 // place in the list stays open where it would stand. Over the page, the part it would take is lit.
 import AppKit
 import DesignKit
@@ -59,7 +59,7 @@ extension PlaceSidebar {
         if unit.count > 1 { parts.insert(pairPlate(), at: 0) }
         let held = FlippedView(), card = FloatingCard(held, radius: Metrics.radiusMD)
         parts.forEach(held.addSubview)
-        addSubview(card)
+        window?.contentView?.addSubview(card)   // the page is beside the panel
         let ids = place.together(id)
         if ids.count > 1 {
             let count = CountCapsule(.badge)
@@ -85,8 +85,8 @@ extension PlaceSidebar {
         guard let lift, let place = places.place(of: lift.id) else { return }
         let grip = NSPoint(
             x: lift.grip.x < place.width ? lift.grip.x : place.width / 2, y: min(lift.grip.y, place.height))
-        lift.card.frame = NSRect(
-            origin: convert(NSPoint(x: at.x - grip.x, y: at.y - grip.y), from: list), size: place.size)
+        let there = NSRect(origin: NSPoint(x: at.x - grip.x, y: at.y - grip.y), size: place.size)
+        lift.card.frame = lift.card.superview?.convert(there, from: list) ?? there
         let whole = NSRect(origin: .zero, size: place.size)
         let rows = lift.parts.filter { !($0 is CountCapsule) }
         let frames = rows.count > 1 ? [whole] + PlaceLayout.parts(rows.count - 1, of: whole) : [whole]
@@ -105,7 +105,7 @@ extension PlaceSidebar {
         // The row goes to its place from where it was let go.
         let rows = [names[id]].compactMap { $0 } + tabs.unit(id).compactMap { self.tabs[$0] }
         for (row, part) in zip(rows, gone.parts.filter { $0 is PlaceRow }) {
-            row.frame = list.convert(part.convert(part.bounds, to: self), from: self)
+            row.frame = list.convert(part.bounds, from: part)
         }
         endDrag()
         if let drop, let over = gone.over {
@@ -121,8 +121,8 @@ extension PlaceSidebar {
     /// front there: the page before, or the one seen last when the tab in front is dragged.
     private func drop(under event: NSEvent) -> PlacePane.Drop? {
         let at = place.pages.convert(event.locationInWindow, from: nil)
-        guard let lift, let tab = place.tabs[lift.id], !peeking, place.tabs.unit(tab.id).count == 1,
-            lift.others.isEmpty,
+        guard let lift, let tab = place.tabs[lift.id], place.pages.window === window,
+            place.tabs.unit(tab.id).count == 1, lift.others.isEmpty,
             place.pages.bounds.contains(at)
         else { return nil }
         let other = lift.over ?? (pressedOver == tab.id ? place.tabs.seenLast(but: [tab.id]) : pressedOver)

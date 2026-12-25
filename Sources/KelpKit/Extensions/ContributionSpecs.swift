@@ -20,9 +20,9 @@ package struct IDEContext {
 }
 
 /// A role the shell uses to find a panel by what it shows, not by which extension owns it: "show the changes" after a
-/// pull, "show the checks" from a row's CI mark. A built-in says which of its panels has which role; when no panel has
-/// the role, nothing is shown.
-package enum PanelRole: Sendable { case changes, checks }
+/// pull, "show the checks" from a row's CI mark. The panel of the web pages' tabs leads the others and shows with no
+/// project open too. A built-in says which of its panels has which role; when no panel has the role, nothing is shown.
+package enum PanelRole: Sendable { case changes, checks, pages }
 
 /// A right-inspector panel.
 package struct PanelSpec: Identifiable {

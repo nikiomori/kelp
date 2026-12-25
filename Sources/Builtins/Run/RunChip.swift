@@ -19,6 +19,8 @@ final class RunChip: ChipCapsule, WindowBarItem {
         self.runs = runs
         super.init()
         hold([go, name], font: .ui(TextSize.row))
+        // Over the search's hold on its width (460): it has room to give, and a short name has none.
+        name.setContentCompressionResistancePriority(.init(465), for: .horizontal)
         go.imagePosition = .imageOnly
         go.contentTintColor = .labelColor
         go.symbolConfiguration = .chrome(Metrics.iconSmall)
@@ -51,8 +53,14 @@ final class RunChip: ChipCapsule, WindowBarItem {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    /// The chip keeps its width however short the bar is; its name truncates.
-    func fit(barWidth: CGFloat) {}
+    /// The chip keeps its width however short the bar is; its name truncates. In a narrow half of the window it is ▶
+    /// alone, and the Run list opens under that.
+    func fit(barWidth: CGFloat, short: Bool) {
+        guard name.isHidden != short else { return }
+        name.isHidden = short
+        runs.anchor = short ? go : name
+    }
+    var widest: CGFloat { go.fittingSize.width + name.fittingSize.width }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()

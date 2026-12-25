@@ -18,7 +18,7 @@ struct PlaceTabs: Codable, Equatable {
         var pinnedAt: String?
         /// The project whose pull request it stands for in a live folder, or the address of the feed its article is in.
         var project: String?
-        /// What is shown beside it, by the address it has as one of the shell's tabs: a chat or a note.
+        /// The note shown beside it, by the address it has as one of the shell's tabs.
         var beside: String?
         /// When it was last in front, or nil: never, or its page was let go of.
         var seen: Date?
@@ -201,7 +201,7 @@ struct PlaceTabs: Codable, Equatable {
         if number == 9 { front = row.last?.id ?? front } else if number <= row.count { front = row[number - 1].id }
     }
 
-    /// Puts a chat or a note beside a tab. Two shown side by side have one between them.
+    /// Puts a note beside a tab. Two shown side by side have one between them.
     mutating func set(beside uri: String?, on id: String) {
         let pair = unit(id)
         for index in pages.indices where pair.contains(pages[index].id) {

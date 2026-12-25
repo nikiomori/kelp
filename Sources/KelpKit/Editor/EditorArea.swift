@@ -92,9 +92,9 @@ final class EditorArea: NSViewController {
         } changed: { [weak self] _ in
             self?.groupViews.keys.forEach { self?.refreshGroup($0) }
         }
-        // A muted agent's tab shows the bell its row does (`runLook`).
+        // A muted agent's tab shows the bell its row does (`runLook`), and no pane has the keys while a page has them.
         track(owner: self, now: false) {
-            app.arrangement.mutes
+            Values(app.arrangement.mutes, app.workbench.webHasKeys)
         } changed: { [weak self] _ in
             self?.groupViews.keys.forEach { self?.refreshGroup($0) }
         }
@@ -384,7 +384,11 @@ final class EditorArea: NSViewController {
     /// status change.
     func refreshGroup(_ gid: String) {
         guard let group = groupViews[gid], let model = layout.groups[gid] else { return }
-        group.strip.focused = layout.focused == gid || (layout.focused == nil && layout.root?.sessions.first == gid)
+        // While the page beside the chats has the keys, no pane there has them.
+        let away = app.workbench.webHasKeys && !app.workbench.inOwnWindow(workspaceId)
+        group.strip.focused =
+            !away
+            && (layout.focused == gid || layout.focused == nil && layout.root?.sessions.first == gid)
         group.strip.zoomed = zoomed == gid
         group.strip.canZoom = (layout.root?.sessions.count ?? 0) > 1
         let agent = app.catalog.startable.map { _ in app.catalog.defaultAgent(in: worktree) }
@@ -517,7 +521,7 @@ final class EditorArea: NSViewController {
         startView.onInstall = { [weak self] m in if let self { app.catalog.install(m, in: self.starter) } }
         start = startView
         view.pin(startView)
-        DispatchQueue.main.async { startView.focus() }
+        focusSelected()
     }
 }
 

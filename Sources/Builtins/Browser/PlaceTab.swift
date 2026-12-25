@@ -1,4 +1,4 @@
-// The rows of the browser's side: a tab, as a line or a tile. A folder's: PlaceFolder.swift.
+// The rows of the browser's list: a tab, as a line or a tile. A folder's: PlaceFolder.swift.
 import AppKit
 import DesignKit
 import KelpKit

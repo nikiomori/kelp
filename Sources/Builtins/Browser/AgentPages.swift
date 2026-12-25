@@ -168,8 +168,8 @@ final class AgentPages {
     func show(_ id: String) {
         guard let page = pages[id] else { return }
         if let place = handle(id)?.home {
-            if !app.workbench.inPlace { app.workbench.switchPlace() }
-            return place.all.show(page.tab)
+            place.all.show(page.tab)
+            return app.workbench.showWeb()
         }
         app.workbench.show(workspace: page.workspace)
         app.workbench.selectTab(page.tab, in: page.workspace)

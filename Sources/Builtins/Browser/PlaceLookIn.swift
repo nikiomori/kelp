@@ -31,8 +31,8 @@ final class PlaceLookIn {
                 picture: picture, name: page.called, site: SiteIcons.site(tab.uri).map(BrowserHistory.bare) ?? "")
             // Beside the list: next to its icon it would cover the other icons.
             var beside = place.side.convert(row.bounds, from: row)
-            beside.size.width = place.side.scroll.frame.maxX - beside.minX
-            card.show(Popover.host(view), relativeTo: beside, of: place.side, edge: .maxX)
+            (beside.origin.x, beside.size.width) = (0, beside.maxX)
+            card.show(Popover.host(view), relativeTo: beside, of: place.side, edge: .minX)
         }
     }
 

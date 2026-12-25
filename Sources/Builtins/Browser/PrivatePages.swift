@@ -44,7 +44,7 @@ extension BrowserPlace {
     func newPrivateTab() {
         closeGlance()
         all.openPrivate()
-        focus()
+        app.workbench.showWeb()
     }
     /// Opens a link among the private tabs, in front.
     func open(private link: String, from page: BrowserTab? = nil) {

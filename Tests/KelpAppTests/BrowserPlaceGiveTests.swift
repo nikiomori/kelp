@@ -21,8 +21,7 @@ extension OneAtATime {
         // The chat's own screen was never shown, so none of its tabs are loaded.
         app.worktrees.append(Worktree(id: "w2", repoId: "p", branch: "side", path: "/tmp/side"))
         app.sessions[0].worktreeId = "w2"
-        app.workbench.switchPlace()
-        let place = try #require(app.workbench.place as? BrowserPlace)
+        let place = try app.workbench.openBrowser()
         place.restore()
         let tab = try #require(place.frontPage), id = try #require(place.tabs.front)
         try await rig.show("<button>Pay</button>", at: "https://shop.example/checkout", in: tab)
@@ -45,7 +44,7 @@ extension OneAtATime {
         place.open(PlaceTabs.blank)   // the user goes on to another tab, and to the projects
         let other = try #require(place.tabs.front)
         #expect(try await waitFor { place.side.row(other)?.agent.isHidden == true })
-        app.workbench.leavePlace()
+        app.workbench.see(.chats)
         #expect(try await rig.run(.eval, in: "w2", ["js": "document.querySelector('button').textContent"]) == "Pay")
         rig.pages.show(tab.pageId)   // the page's mark on the agent's row
         #expect(app.workbench.inPlace && place.tabs.front == id)
@@ -76,7 +75,10 @@ extension AppOfItsOwn {
         let chat = try await rig.client.call(
             SessionCreate(worktreeId: rig.workspace.id, command: "stty -echo; exec cat > \(heard)"))
         app.upsert(chat)
-        let place = BrowserPlace(app)
+        let main = MainWindowController(app: app)
+        defer { main.window?.orderOut(nil) }
+        app.workbench.show(workspace: rig.workspace.id)
+        let place = try app.workbench.openBrowser()
         place.restore()
         let tab = try #require(place.frontPage)
         tab.web.loadHTMLString("<p>Baker Beach</p>", baseURL: URL(string: "https://tide.example/beaches"))

@@ -248,6 +248,11 @@ extension SidebarController {
         guard !syncing, outline.selectedRowIndexes.count == 1,
             let node = outline.item(atRow: outline.selectedRow) as? Node
         else { return }
+        open(row: node)
+    }
+
+    /// Opens what a row stands for.
+    func open(row node: Node) {
         switch node.kind {
         case .workspace(let id):
             revealed = id   // a screen picked from a folded project leaves the project folded
@@ -266,7 +271,7 @@ extension SidebarController {
             guard let id = node.workspace else { break }
             // When the project's screen is already showing, the pill stays with the tab.
             revealed = id
-            if id == app.workbench.workspaceId, app.workbench.page == nil {
+            if id == app.workbench.workspaceId, app.workbench.page == nil, !app.workbench.placeInFront {
                 syncSelection()
             } else {
                 app.workbench.show(workspace: id)

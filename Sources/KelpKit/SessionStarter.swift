@@ -100,6 +100,7 @@ package struct SessionStarter {
         var create = sized(create, split: split)
         let app = app
         if create.kelpProfile == nil { create.kelpProfile = app.arrangement.chatProfile(in: create.worktreeId) }
+        if focus { app.workbench.showChats(of: workspaceId) }
         Task {
             guard let session = await app.call(create) else { return }
             app.upsert(session)

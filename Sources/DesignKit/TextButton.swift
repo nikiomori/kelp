@@ -30,6 +30,16 @@ public final class TextButton: PointerButton {
     }
     required public init?(coder: NSCoder) { fatalError("not from a nib") }
 
+    /// Its glyph alone, where there's no room for the words.
+    public var isGlyph = false { didSet { imagePosition = isGlyph ? .imageOnly : .imageLeading } }
+    /// AppKit lays a title set later over the glyph.
+    override public var title: String { didSet { if isGlyph { imagePosition = .imageOnly } } }
+    /// How wide it is with its words, and as its glyph alone, whichever of them shows.
+    public var widths: (words: CGFloat, glyph: CGFloat) {
+        let glyph = (image?.size.width ?? 0) + 2 * padding
+        return (glyph + Metrics.gapTight + attributedTitle.size().width.rounded(.up), glyph)
+    }
+
     /// The bar's one main action (Commit, Run, Merge): the same plate in the accent, its words and glyph white, so it
     /// stands as tall and as round as the buttons beside it.
     public var isMain = false {
