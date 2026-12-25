@@ -285,3 +285,13 @@ func whatACommandPrintsIsItsAnswer(lines: [String], shown: [String]) throws {
     #expect(chat.turns.map(\.text) == ["Hi", "Hello.", "/context", table, "More."])
     #expect(chat.turns.map(\.printed) == [nil, nil, nil, .markdown, nil])
 }
+
+/// A long message is cut to its start and ends in "…"; a bigger read has it whole, under the same id.
+@Test func aLongMessageIsWholeInABiggerRead() throws {
+    let long = String(repeating: "word ", count: 5000) + "end"
+    let lines = try data([said("user", long, 1), said("assistant", [["type": "text", "text": "Done."]], 2)])
+    let short = try #require(ConversationTurns.chat(inTail: lines, cut: false).turns.first)
+    let whole = try #require(ConversationTurns.chat(inTail: lines, cut: false, limit: 4 << 20).turns.first)
+    #expect(short.text.hasSuffix("…") && short.text.utf8.count < long.utf8.count)
+    #expect(whole.text == long && whole.id == short.id)
+}

@@ -9,8 +9,8 @@ struct ChatEdit: Equatable {
     /// Where the new chat starts: with nothing said, or after an answer.
     enum Place: Equatable { case start, after(ChatAnswer) }
     var turn: String, place: Place
-    /// The message's words, and the review comments that went with them.
-    var draft: ChatDraft, comments: String?
+    /// The message's words, and what went with them (the review comments), as it was sent.
+    var draft: ChatDraft, rest: String?
     /// What was typed before, which comes back.
     var former: ChatDraft
 
@@ -42,10 +42,18 @@ extension ChatModel {
         return ChatEdit.places(turns, answers, more: conversation?.more == true)
     }
 
-    func edit(_ turn: Turn, at place: ChatEdit.Place) {
-        let (words, comments) = PromptBand.split(turn.text)
+    func edit(_ turn: Turn, at place: ChatEdit.Place) async {
+        var text = turn.text
+        // The chat holds only the start of a long message (`ConversationTurns.fitting`): the rest is read first.
+        if text.hasSuffix("…") {
+            let read = await app.call(SessionConversation(id: id, limit: Self.longest)) ?? nil
+            guard let whole = read?.turns.first(where: { $0.id == turn.id }) else { return }
+            text = whole.text
+        }
+        let words = PromptBand.split(text).words
+        let rest = text.range(of: words).map { text[$0.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines) }
         editing = ChatEdit(
-            turn: turn.id, place: place, draft: ChatDraft(text: words), comments: comments,
+            turn: turn.id, place: place, draft: ChatDraft(text: words), rest: rest.flatMap { $0.isEmpty ? nil : $0 },
             former: editing?.former ?? draft)
     }
 
@@ -60,7 +68,7 @@ extension ChatModel {
                 return false
             }
         }
-        let prompt = [text, edit.comments].compactMap(\.self).joined(separator: "\n\n")
+        let prompt = [text, edit.rest].compactMap(\.self).joined(separator: "\n\n")
         guard await AgentActions(app).ask(prompt, forking: id, after: point) else { return false }
         if editing?.turn == edit.turn { editing = nil }
         return true
@@ -81,7 +89,7 @@ struct ChatEditRow: View {
                     .foregroundStyle(.secondary)
             }
             Button {
-                model.edit(turn, at: place)
+                Task { await model.edit(turn, at: place) }
             } label: {
                 Label(String(localized: "Edit"), systemImage: "pencil").font(.ui(TextSize.row, weight: .medium))
                     .padding(.horizontal, Metrics.gapWide).frame(height: TextSize.of(Metrics.row))

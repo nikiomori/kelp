@@ -1,3 +1,4 @@
+import AppKit
 import Core
 import Foundation
 import Testing
@@ -49,18 +50,28 @@ func theMessagesThatCanBeAskedAnotherWay(kinds: String, more: Bool, places: [Str
 }
 
 /// The words go to the field, what was typed waits, and × brings it back. Only what was typed is kept for a restart.
-@MainActor @Test func editingAMessageKeepsWhatWasTyped() throws {
+@MainActor @Test func editingAMessageKeepsWhatWasTyped() async throws {
     let app = AppModel(builtins: [])
     app.sessions = [Session(id: "s", cwd: "/tmp", command: "claude", agent: "claude")]
     let model = ChatModel(id: "s", app: app)
     model.draft = ChatDraft(text: "half a thought")
     let comments = CommentSend.heading + "\n- a.swift:1"
-    model.edit(Turn(id: "u", role: .user, text: "Fix it\n\n" + comments), at: .start)
+    await model.edit(Turn(id: "u", role: .user, text: "Fix it\n\n" + comments), at: .start)
     let edit = try #require(model.editing)
-    #expect(edit.draft.text == "Fix it" && edit.comments == comments && edit.former.text == "half a thought")
+    #expect(edit.draft.text == "Fix it" && edit.rest == comments && edit.former.text == "half a thought")
     model.draft = edit.draft
     model.keepDraft()
     #expect(ChatDraft.kept("s", in: app).text == "half a thought")
-    model.edit(Turn(id: "v", role: .user, text: "Another"), at: .start)
+    await model.edit(Turn(id: "v", role: .user, text: "Another"), at: .start)
     #expect(model.editing?.former.text == "half a thought", "not the words of the first one edited")
+}
+
+/// The chat holds only the start of a long message, which isn't what was asked: unread, it can't be edited.
+@MainActor @Test func aMessageThatCantBeReadWholeIsNotEdited() async {
+    _ = NSApplication.shared   // the banner that says why looks for a window
+    let app = AppModel(builtins: [])
+    app.sessions = [Session(id: "s", cwd: "/tmp", command: "claude", agent: "claude")]
+    let model = ChatModel(id: "s", app: app)   // no daemon answers
+    await model.edit(Turn(id: "u", role: .user, text: "The start of a long…"), at: .start)
+    #expect(model.editing == nil)
 }
