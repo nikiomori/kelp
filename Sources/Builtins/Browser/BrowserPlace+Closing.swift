@@ -44,11 +44,15 @@ extension BrowserPlace {
             guard await letGo(kept + gone), let space = (kept + gone).first.flatMap(all.space(of:)) else { return }
             var tabs = all.spaces[space].tabs   // in one change: no tab that goes comes in front on the way
             let id = all.spaces[space].id, wasFront = gone.contains { $0 == tabs.front }
-            // Of those beside it, the page used last gets the keys.
-            if wasFront, let next = byUse(tabs.front.map(tabs.unit) ?? []).first(where: { !gone.contains($0) }) {
-                tabs.front = next
+            // The page it stood in for gets the keys, or of those beside it the one used last.
+            if wasFront, let front = tabs.front {
+                let opener = tabs.opener(of: front), all = [tabs.waiting(for: front)].compactMap(\.self)
+                if let next = (all + byUse(tabs.unit(front))).first(where: { !gone.contains($0) }) { tabs.front = next }
+                tabs.close(gone)
+                if opener != nil, tabs.front == opener { zoomed = nil }   // it's as alone as this one was
+            } else {
+                tabs.close(gone)
             }
-            tabs.close(gone)
             tabs.rest(kept)   // after, or the tab that opened one of the others would come in front
             let back = tabs.closed.map(\.id).filter(gone.contains)
             all.spaces[space].tabs = tabs   // a private space goes with its last tab

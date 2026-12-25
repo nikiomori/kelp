@@ -120,7 +120,8 @@ package enum Help {
                 sidebar opens under the pointer. \(k("view.maximizePane")) leaves the page you’re in alone in the \
                 window, as the arrows on its bar do; once more, and everything is back. \(k("workspace.switch")) goes \
                 back to what you used before, a page or a chat; held, it lists them all. \(k("view.paneLeft")) and \
-                \(k("view.paneRight")) go to the page or chat beside.
+                \(k("view.paneRight")) go to the page or chat beside. A link that wants a new tab opens in its page’s \
+                place, and Back brings the page back.
                 """)
     }
 

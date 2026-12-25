@@ -357,7 +357,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     }
 
     func showButtons() {
-        back.isEnabled = canGoBack && signInCover == nil
+        back.isEnabled = (canGoBack || home?.opener(of: self) != nil) && signInCover == nil
         forward.isEnabled = web.canGoForward && signInCover == nil
         reload.image = .symbol(web.isLoading ? "xmark" : "arrow.clockwise")
         reload.toolTip = web.isLoading ? String(localized: "Stop Loading") : String(localized: "Reload (⌘R)")

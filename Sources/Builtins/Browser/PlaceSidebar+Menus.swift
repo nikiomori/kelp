@@ -27,7 +27,7 @@ extension PlaceSidebar {
         menu.add(String(localized: "Reload Tab")) { place.live[id]?.reloadPage() }.isEnabled =
             place.live[id] != nil && !isBlank
         menu.add(String(localized: "Copy Address")) { BrowserTab.copy(page.address) }.isEnabled = !isBlank
-        menu.add(String(localized: "Duplicate Tab")) { place.open(page.address, from: place.live[id]) }
+        menu.add(String(localized: "Duplicate Tab")) { place.tabs.open(page.address, from: id) }
         if let tab = place.live[id], let sound = tab.sound { menu.add(sound.action) { tab.toggleSound() } }
         menu.addItem(.separator())
         if place.ending(id) == .sleep { menu.add(String(localized: "Put to Sleep")) { place.finish(id) } }

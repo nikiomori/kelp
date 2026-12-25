@@ -24,7 +24,13 @@ extension BrowserTab: NSMenuDelegate {
     }
     var canGoBack: Bool { web.canGoBack || beforeFailed != nil }
     @objc func goBack() {
-        if let beforeFailed { web.go(to: beforeFailed) } else { web.goBack() }
+        if let beforeFailed {
+            web.go(to: beforeFailed)
+        } else if web.canGoBack {
+            web.goBack()
+        } else if home?.opener(of: self) != nil {
+            home?.close(self)   // as in Safari: the page its link was on is back
+        }
     }
 
     /// The nearest page first.

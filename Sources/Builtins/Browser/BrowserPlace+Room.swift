@@ -63,7 +63,7 @@ extension BrowserPlace {
     /// Follows what the window gives the pages: one of them alone, or as many open as there is room for.
     func follow(from old: PageRoom) {
         if room.isZoomed != old.isZoomed {
-            zoomed = together
+            zoomed = nil
             showFront()
         }
         fold()

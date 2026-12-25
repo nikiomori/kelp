@@ -13,6 +13,8 @@ struct PlaceTabs: Codable, Equatable {
         var group: String?
         /// The tab a link opened this one from.
         var opener: String?
+        /// The same tab, while this one stands in its place among those shown together (`swap`).
+        var instead: String?
         /// Where it was pinned or put in a folder, or the pull request or article a live folder has it for. Closed, the
         /// tab goes back there.
         var pinnedAt: String?
@@ -31,9 +33,8 @@ struct PlaceTabs: Codable, Equatable {
 
         /// `tile` was kept as `pinned` when every pinned tab was one.
         enum CodingKeys: String, CodingKey {
-            case id, address, title, name, tile = "pinned", group, opener, pinnedAt, project, beside, seen, came, out,
-                at,
-                half, left
+            case id, address, title, name, tile = "pinned", group, opener, instead, pinnedAt, project, beside, seen,
+                came, out, at, half, left
         }
 
         /// Whether closing it only lets go of its page: it's pinned, or kept in a folder.

@@ -16,8 +16,8 @@ final class BrowserPlace: WindowPlace {
     @ObservationIgnored var clear: (start: CGFloat, end: CGFloat) = (0, 0) { didSet { half.needsLayout = true } }
     /// What the window gives the pages (BrowserPlace+Room.swift), and what was asked for last.
     @ObservationIgnored var room = PageRoom() { didSet { if room != oldValue { follow(from: oldValue) } } }
-    /// What stood together when one page got the window to itself.
-    @ObservationIgnored var zoomed: [String] = []
+    /// What stands together while one page has the window to itself. nil: whatever comes next, in its place.
+    @ObservationIgnored var zoomed: [String]?
     @ObservationIgnored var asked: (pages: Int, columns: Int, note: CGFloat) = (1, 1, 0)
     /// When tabs were used last since Kelp started, and a chat's page (`chatPage`), and the pages that stood open last.
     @ObservationIgnored var used: [String: Date] = [:]
@@ -159,7 +159,8 @@ final class BrowserPlace: WindowPlace {
     func showFront() {
         guard !isAway, let page = tabs[tabs.front] else { return }
         // Others in sight end it, and it comes back here.
-        if room.isZoomed, zoomed != together { return app.workbench.toggleZoom() }
+        if room.isZoomed, let zoomed, zoomed != together { return app.workbench.toggleZoom() }
+        zoomed = together
         let tab = guest ?? live[page.id] ?? made(page), split = row
         let all = split?.all.compactMap { tabs[$0] } ?? [page]
         // One that is back only because the chats went from a page of theirs isn't used by that.
@@ -175,6 +176,7 @@ final class BrowserPlace: WindowPlace {
         askRoom()   // after all is in its place, so it's laid out once
         followSight()
         guard tab !== shown else { return }
+        tab.showButtons()
         closeSuggestions()
         closeGlance()
         shown = tab
@@ -224,7 +226,13 @@ final class BrowserPlace: WindowPlace {
         let from = named == nil ? opener.flatMap(id(of:)) : nil, space = named == nil ? self.space(of: opener) : nil
         let current = named ?? (inPrivate ? all.current : all.kept.current)
         let here = space ?? all.spaces.firstIndex { $0.id == current } ?? 0
-        let id = all.spaces[here].tabs.open(address, from: from, inFront: inFront)
+        var next = all.spaces[here].tabs
+        let id = next.open(address, from: from, inFront: inFront)
+        if inFront, let from {
+            next.swap(from, for: id)
+            if from == tabs.front { zoomed = nil }
+        }
+        all.spaces[here].tabs = next
         if inFront, !inPrivate || named != nil || small(of: opener) != nil { all.current = all.spaces[here].id }
         if inFront { comeForward(from: opener) }
         if !inFront, live[id] == nil, let page = all.spaces[here].tabs[id] { _ = made(page) }   // it loads behind
@@ -246,8 +254,15 @@ final class BrowserPlace: WindowPlace {
     func keep(_ page: BrowserTab, from front: String, beside: Bool) {
         let id = tabs.open(page.uri, from: front, inFront: false)
         live[id] = page
-        if beside { split(front, with: id) } else { tabs.front = id }
+        if beside { return split(front, with: id) }
+        var next = tabs
+        next.swap(front, for: id)
+        next.front = id
+        zoomed = nil
+        tabs = next
     }
+    /// The tab Back goes to from the start of this one's own pages.
+    func opener(of tab: BrowserTab) -> String? { tabs.opener(of: id(of: tab)) }
 
     /// Closes the tabs left unused. One whose page is loaded stays: it plays, or holds something typed.
     func closeUnused() {

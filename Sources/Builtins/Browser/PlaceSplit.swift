@@ -197,6 +197,24 @@ extension PlaceTabs {
         made[id] = nil
         return made
     }
+    /// Puts a tab that a link of `id` opened in its place among those beside it. `id` waits in the list, and is back
+    /// there once the new one closes. Kept tabs stay as they are: a loose one among them would take them apart.
+    mutating func swap(_ id: String, for new: String) {
+        guard self[id]?.loose == true, split(id) != nil else { return }
+        let waits = self[id]?.instead   // for that one's place, in turn
+        split(id, takenBy: new)
+        for (tab, old) in [(new, id), (id, waits)] { index(tab).map { pages[$0].instead = old } }
+    }
+    /// The tab whose link opened this one, while it's there and not beside it.
+    func opener(of id: String?) -> String? {
+        guard let id, let opener = self[self[id]?.opener]?.id, !unit(id).contains(opener) else { return nil }
+        return opener
+    }
+    /// The tab that is back in the place of `id` once that closes.
+    func waiting(for id: String) -> String? {
+        guard split(id) != nil, let old = self[self[id]?.instead], old.loose, split(old.id) == nil else { return nil }
+        return old.id
+    }
     /// Takes a split in the place of the one `lead` stood for, or of that tab alone.
     private mutating func keep(_ split: Split, for lead: String) {
         order = shelf.filter { $0 == lead || !split.all.contains($0) }.map { $0 == lead ? split.lead : $0 }
@@ -228,6 +246,7 @@ extension PlaceTabs {
     mutating func unsplit(_ id: String) {
         guard let split = split(id), let near = split.all.first(where: { $0 != id }) else { return }
         let at = shelf.firstIndex(of: split.lead), left = split.only { $0 != id }
+        index(id).map { pages[$0].instead = nil }
         splits?.removeAll { $0 == split }
         if let left { splits?.append(left) }
         if let at { place(split.lead == id ? [id, near] : [split.lead, id], at: at) }

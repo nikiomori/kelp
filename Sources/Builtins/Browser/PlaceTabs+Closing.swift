@@ -11,8 +11,9 @@ extension PlaceTabs {
         var left: Date
     }
 
-    /// Closes a tab. From the one in front it goes back to the tab that opened it, else to the next one of its kind,
-    /// else to the one seen last: never to a page nobody opened, which would load.
+    /// Closes a tab. The one it stood in for is back in its place. From the one in front it goes there, to one beside
+    /// it, or to the tab that opened it, else to the next one of its kind, else to the one seen last: never to a page
+    /// nobody opened, which would load.
     mutating func close(_ id: String) { close([id]) }
     /// Closes several, which Reopen Closed Tab brings back together. The one in front goes last, so that none of them
     /// comes there after it.
@@ -35,14 +36,14 @@ extension PlaceTabs {
     }
     private mutating func close(_ id: String, at now: Date, most: Int) {
         guard var page = self[id], let index = index(id) else { return }
-        let beside = unit(id).first { $0 != id }
+        let waiting = waiting(for: id), beside = waiting ?? unit(id).first { $0 != id }
         let news = groups.firstIndex { $0.id == page.group && $0.live?.feed != nil }
         if let news, let article = page.pinnedAt {   // it doesn't come back with the next reading
             let gone = groups[news].live?.feed?.gone ?? []
             groups[news].live?.feed?.gone = (gone + [article]).suffix(Feed.Source.mostGone)
         }
         (page.at, page.half, page.left) = (place(of: page), split(id), now)
-        unsplit(id)
+        if let waiting { split(id, takenBy: waiting) } else { unsplit(id) }
         pages.removeAll { $0.id == id }
         if page.address != Self.blank, page.project == nil || page.seen != nil || news != nil {
             closed = Array((closed + [page]).suffix(most))
