@@ -72,6 +72,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         } changed: { [weak self] _ in
             self?.lookedAt()
         }
+        followPage()
         activated = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -94,7 +95,9 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     // MARK: Held while you type (TypingHold)
 
     private var lastKey: Date?
-    private var held: [Session] = []   // finished or failed agents, each with its latest status
+    var held: [Session] = []   // finished or failed agents, each with its latest status
+    /// Whether anyone is at the Mac: tests say.
+    var isAnyoneHere: @MainActor () -> Bool = Presence.here
     private var heldAlerts: [(id: String, post: () -> Void)] = []   // limit warnings, posted as they were made
     private var quietWait: Task<Void, Never>?
 
@@ -133,12 +136,12 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         let alerts = heldAlerts
         heldAlerts = []
         alerts.forEach { $0.post() }
-        // A held agent the user looked at, or one that moved on (answered, working again), needs no banner.
-        let ready = held.filter { session in
-            app.session(session.id)?.status == session.status
-                && !(NSApp.isActive && app.workbench.isViewing(session: session.id))
-                && !Mutes.isMuted(session, in: app)
-        }
+        if !app.workbench.isAtPage { postNews() }   // there they wait for a pause (`pause`)
+    }
+
+    /// Posts what the held agents did, in one banner.
+    func postNews() {
+        let ready = stillNews()
         held = []
         if ready.count == 1 { post(ready[0], holding: false) } else if ready.count > 1 { postHeld(ready) }
     }
@@ -350,6 +353,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             held.removeAll { $0.id == s.id }
             held.append(s)
             waitForQuiet()
+            return
+        }
+        if saidBesidePage(s, holding: holding) {
+            if !again { remind(of: s) }
             return
         }
         let content = UNMutableNotificationContent()

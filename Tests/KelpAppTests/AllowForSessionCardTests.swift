@@ -33,7 +33,7 @@ extension OneAtATime {
         _ = NSApplication.shared
         let app = rig.app, here = AnswerHere(app), w = rig.workspace.id
         app.sessions = [chat("a", in: w, at: 1)]
-        #expect(here.open(app.sessions[0], in: .zero))
+        #expect(here.open(app.sessions[0], at: .pane(.zero)))
         let card = try #require(here.card)
         let kept = try #require(card.thisSession)
         #expect(!kept.isEnabled)
@@ -53,7 +53,7 @@ extension OneAtATime {
         try await waitFor { here.card == nil }   // answered
 
         app.sessions = [chat("c", in: w, at: 3), chat("d", in: w, at: 4)]   // a was answered
-        #expect(here.open(app.sessions[0], in: .zero))
+        #expect(here.open(app.sessions[0], at: .pane(.zero)))
         let group = try #require(here.card)
         #expect(group.isGroup && group.thisSession == nil && group.forSession == nil)
         try await goAway(here)

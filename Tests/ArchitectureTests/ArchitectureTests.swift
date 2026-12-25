@@ -138,7 +138,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // page's icon among the panels (`PageSite`).
     // +2: a chat's page in the browser's half: closing it, and going back to the user's own tab.
     // +1: a new chat that starts with its first task, which the browser's line gives it (`newChat`).
-    #expect(declared == 660, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +6: an agent's card beside a page: where its chat's icon is (`AnswerPlace`), whether the user is at the page, news
+    // told at a pause, and saying it aloud.
+    #expect(declared == 666, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's

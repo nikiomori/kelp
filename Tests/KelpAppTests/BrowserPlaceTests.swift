@@ -238,8 +238,8 @@ func aChatThatAsksIsAnsweredOverThePage(onCard: Bool) throws {
     ]
     bench.see(.web)
     var over: NSRect?
-    bench.answerHere = { _, pane in
-        over = pane
+    bench.answerHere = { _, place in
+        if case .pane(let pane) = place { over = pane }
         return onCard
     }
     let pane = try #require(bench.place).pane.bounds.size

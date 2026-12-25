@@ -2,6 +2,14 @@ import AppKit
 import Core
 import WorkbenchKit
 
+/// Where a chat that asks is answered without going to it, on screen.
+package enum AnswerPlace {
+    /// Over the pane in front, with the keys: the user asked for it.
+    case pane(NSRect)
+    /// Beside the chat's icon at the window's side. It comes by itself, so the keys stay where they are.
+    case icon(NSRect)
+}
+
 /// ⇧⌘U: the next agent that needs you, or when none does, back to the agent you last prompted.
 @MainActor
 extension Workbench {
@@ -13,13 +21,31 @@ extension Workbench {
             NSSound.beep()
             return
         }
-        if !target.back, let place = paneInFront, answerHere?(target.session, place) == true { return }
+        if !target.back, let place = paneInFront, answerHere?(target.session, .pane(place)) == true { return }
         focus(session: target.session.id)
     }
 
     /// Whether the user sees what the chat asks, in its pane or on the card over the window (`answering`): no macOS
     /// notification repeats it then.
     func seesQuestion(of id: String) -> Bool { isViewing(session: id) || answering == id }
+
+    /// Whether the user is at a web page, or at its video that fills the screen. What finishes then waits for a pause
+    /// (`Notifier.saidBesidePage`).
+    package var isAtPage: Bool { placeInFront && windowInFront() != nil }
+    /// Whether the main window is before the user. It isn't while a video fills the screen, which has a Space of its
+    /// own.
+    var isBeforeUser: Bool { mainWindow.map { windowInFront() === $0 && $0.isOnActiveSpace } == true }
+    /// Shows what the chat asks beside its icon. False where the user wouldn't see it.
+    func asksBeside(_ session: Session) -> Bool {
+        guard isBeforeUser, let icon = iconOnScreen(session.id) else { return false }
+        return answerHere?(session, .icon(icon)) == true
+    }
+    /// Where a chat stands at the main window's side, on screen: its icon in the agents' strip, its row in the list, or
+    /// that of what it is folded in. With the list put away, the edge where it would be.
+    package func iconOnScreen(_ id: String) -> NSRect? {
+        guard let main = window, let frame = main.window else { return nil }
+        return frame.convertToScreen(main.sideRow(of: id) ?? main.sideEdge)
+    }
 
     /// Where the pane in front shows its tab on screen, under its tabs. Nil while no workspace is on screen.
     var paneInFront: NSRect? {

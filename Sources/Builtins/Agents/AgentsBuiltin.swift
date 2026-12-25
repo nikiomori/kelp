@@ -22,8 +22,10 @@ extension Builtins {
         icon: "sparkles", essential: true
     ) { app in
         let addons: LiveAddons = app.part { LiveAddons() }   // the one the panel on screen was built with
-        // ⇧⌘U answers a chat that asks over the pane in front; the card is made the first time it's needed.
-        app.workbench.answerHere = { session, pane in app.part { AnswerHere(app) }.open(session, in: pane) }
+        // A chat that asks is answered where the user is, and at a web page finished work is told at a pause. Each card
+        // is made the first time it's needed.
+        app.workbench.answerHere = { session, place in app.part { AnswerHere(app) }.open(session, at: place) }
+        app.workbench.tellNews = { chats, watched in app.part { NewsCard(app) }.tell(chats, watched: watched) }
         return Contributions(
             panels: [
                 PanelSpec(id: "addons", title: "Skills & MCP", icon: "powerplug", extensionId: "kelp.agents") {

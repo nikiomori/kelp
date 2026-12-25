@@ -35,6 +35,7 @@ extension BrowserPlace {
         let gone = ids.filter { ending($0) == .close }, loose = gone.filter { tabs[$0]?.stays != true }
         let all = gone.contains(id) && !loose.contains(id) || loose.isEmpty && awake.isEmpty
         end(awake, close: all ? gone : loose)
+        Notifications.pause(app)
     }
     /// Puts kept tabs to sleep, with those beside them, and closes others.
     func end(_ awake: [String], close gone: [String] = []) {

@@ -178,3 +178,34 @@ extension MainWindowController {
         }
     }
 }
+
+// MARK: where a chat stands at the window's side
+
+extension MainWindowController {
+    /// The place of a chat's icon in the strip or of its row in the list, or of what it is folded in. Nil while neither
+    /// shows it.
+    func sideRow(of chat: String) -> NSRect? {
+        if let strip {
+            return strip.rows.first { $0.node?.stands(for: chat) == true }.map { $0.convert($0.bounds, to: nil) }
+        }
+        guard sidebarShown else { return nil }
+        for list in [sidebar, sidebar.chats].compactMap({ $0 }) where !list.outline.isHiddenOrHasHiddenAncestor {
+            if let row = list.shownRow("a:" + chat) {
+                return list.outline.convert(list.outline.rect(ofRow: row), to: nil)
+            }
+        }
+        return nil
+    }
+    /// The window's edge under its bar.
+    var sideEdge: NSRect {
+        let tall = window?.contentView?.bounds.height ?? 0
+        return NSRect(x: 0, y: tall - WindowBar.height - Metrics.inset, width: 0, height: 0)
+    }
+}
+
+extension SidebarController.Node {
+    /// Whether this is the row of the chat, or the one it is folded in.
+    fileprivate func stands(for chat: String) -> Bool {
+        if case .agent(chat) = kind { true } else { hidden.contains(chat) }
+    }
+}

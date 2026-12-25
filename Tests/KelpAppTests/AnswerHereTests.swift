@@ -21,16 +21,18 @@ private func chat(
 
 /// The card over the pane in front answers a chat that waits on a permission or on answers to click, and not the chat
 /// on screen, finished work, a question in words, or a question it already answered while its agent hasn't moved on.
-@MainActor @Test(arguments: [
-    (chat("q", asks: "Allow npm test?"), nil, [:], true),
-    (chat("q", asks: "Which layout?", choices: ["Grid", "List"]), nil, [:], true),
-    (chat("q", asks: "Which layout?"), nil, [:], false),   // a question in words: its chat takes the answer
-    (chat("q", .done, asks: "Release notes updated"), nil, [:], false),
-    (chat("q", .error, asks: "Build failed"), nil, [:], false),
-    (chat("q", asks: "Allow npm test?"), TabURI.session("q"), [:], false),   // its pane is on screen
-    (chat("q", asks: "Allow npm test?"), nil, ["q": "Allow npm test?"], false),
-    (chat("q", asks: "Allow git push?"), nil, ["q": "Allow npm test?"], true)   // asked again
-] as [(Session, String?, [String: String], Bool)])
+@MainActor
+@Test(
+    arguments: [
+        (chat("q", asks: "Allow npm test?"), nil, [:], true),
+        (chat("q", asks: "Which layout?", choices: ["Grid", "List"]), nil, [:], true),
+        (chat("q", asks: "Which layout?"), nil, [:], false),   // a question in words: its chat takes the answer
+        (chat("q", .done, asks: "Release notes updated"), nil, [:], false),
+        (chat("q", .error, asks: "Build failed"), nil, [:], false),
+        (chat("q", asks: "Allow npm test?"), TabURI.session("q"), [:], false),   // its pane is on screen
+        (chat("q", asks: "Allow npm test?"), nil, ["q": "Allow npm test?"], false),
+        (chat("q", asks: "Allow git push?"), nil, ["q": "Allow npm test?"], true)   // asked again
+    ] as [(Session, String?, [String: String], Bool)])
 func theCardAnswersAChatThatAsks(s: Session, onScreen: String?, answered: [String: String], takes: Bool) {
     #expect(AnswerHere.asking([s], onScreen: onScreen, answered: answered).map(\.id) == (takes ? ["q"] : []))
 }
@@ -54,13 +56,13 @@ extension OneAtATime {
             chat("a", asks: "Allow npm test?", in: w, at: 1), chat("b", asks: "Allow rm -rf build?", in: w, at: 2),
             chat("c", .done, asks: "Release notes updated", in: w, at: 0)
         ]
-        #expect(!here.open(app.sessions[2], in: pane))   // finished work is gone to
-        #expect(here.open(app.sessions[0], in: pane) && here.card?.session == "a")
+        #expect(!here.open(app.sessions[2], at: .pane(pane)))   // finished work is gone to
+        #expect(here.open(app.sessions[0], at: .pane(pane)) && here.card?.session == "a")
         #expect(app.workbench.answering == "a" && app.workbench.seesQuestion(of: "a"))
         #expect(!app.workbench.seesQuestion(of: "b"))
         here.card?.step?(1)
         #expect(here.card?.session == "b" && app.workbench.answering == "b")
-        #expect(here.open(app.sessions[2], in: pane) && here.card?.session == "a")   // ⇧⌘U again: the next, round
+        #expect(here.open(app.sessions[2], at: .pane(pane)) && here.card?.session == "a")   // ⇧⌘U again: the next, round
         here.card?.onEnd(.answered)
         #expect(here.card?.session == "b")   // though a's agent hasn't moved on yet
         app.sessions[1].status = .working   // b answered in its terminal
@@ -68,7 +70,7 @@ extension OneAtATime {
         #expect(app.workbench.answering == nil)
 
         app.sessions[0].summary = "Allow git push?"   // a asks again
-        #expect(here.open(app.sessions[0], in: pane) && here.card?.question == "Allow git push?")
+        #expect(here.open(app.sessions[0], at: .pane(pane)) && here.card?.question == "Allow git push?")
         app.sessions[0].summary = "Allow git push --force?"   // and again, with the card up: it shows the new one
         try await waitFor { here.card?.question == "Allow git push --force?" }
         here.card?.onEnd(.later)
@@ -99,9 +101,9 @@ extension OneAtATime {
         let area = try #require(main.editors.current)
         let file = area.layout.add(TabURI.file(rig.repo + "/f.txt"))
         var offered: [String] = [], places: [NSRect] = [], takes = true
-        bench.answerHere = { s, pane in
+        bench.answerHere = { s, place in
             offered.append(s.id)
-            places.append(pane)
+            if case .pane(let pane) = place { places.append(pane) }
             return takes
         }
         app.upsert(chat("q", asks: "Allow npm test?", in: rig.workspace.id))
