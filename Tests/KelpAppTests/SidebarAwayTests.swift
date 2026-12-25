@@ -154,3 +154,19 @@ extension StripPlaceTests {
         #expect(try await waitFor(5) { main.inspector.view.isDescendant(of: split) })
     }
 }
+
+/// The room the sidebar's parts can't do without never moves the edge of its column, which closes to nothing.
+@Test(arguments: [(0, true), (10, false), (72, false)] as [(CGFloat, Bool)])
+@MainActor func theSidebarNeverHoldsItsColumnOpen(column: CGFloat, hidden: Bool) {
+    let root = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 300)), middle = NSView(), panel = NSView()
+    middle.translatesAutoresizingMaskIntoConstraints = false
+    root.addSubview(middle)
+    let dock = SideDock()
+    dock.attach(panel, to: root, edge: middle.leadingAnchor)
+    NSLayoutConstraint.activate([
+        panel.widthAnchor.constraint(greaterThanOrEqualToConstant: 26),
+        middle.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: column).withPriority(999.5)
+    ])
+    root.layoutSubtreeIfNeeded()
+    #expect(dock.frame.width == column && dock.isHidden == hidden)
+}

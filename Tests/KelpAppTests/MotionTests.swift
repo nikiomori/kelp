@@ -123,6 +123,11 @@ private final class LongRows: NSObject, NSOutlineViewDataSource, NSOutlineViewDe
     area.layoutSubtreeIfNeeded()
     let frame = button.convert(button.bounds, to: empty)
     #expect(abs(frame.midX - empty.bounds.midX) < 1)
+    // Fading out it takes no clicks: they are for the list that comes.
+    let middle = button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: area.superview)
+    #expect(area.hitTest(middle) === button)
+    empty.show(nil)
+    #expect(!empty.isHidden && area.hitTest(middle)?.isDescendant(of: empty) != true)
 }
 
 /// A closed tab's picture stands where the tab stood, flipped parent or not, and goes by itself. It is a layer over the
