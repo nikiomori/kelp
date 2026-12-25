@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/screenshots/hero.webp" alt="Kelp, a native macOS IDE for coding agents. “Real artists ship.” Steve Jobs. Kelp plants growing into agents reach for the light beside the Kelp window" />
+<img src="docs/screenshots/hero.webp" alt="Kelp, a native macOS IDE for coding agents. “Real artists ship.” Steve Jobs. The Kelp window stands between two large braces of smoked glass, a lit text cursor behind it" />
 
 **Run Claude Code, Codex, Antigravity or any other CLI agent side by side in a native Mac app.**<br/>
 See who needs you at a glance, and read every change right beside the agent that made it.<br/>
