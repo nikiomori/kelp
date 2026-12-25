@@ -43,8 +43,11 @@ struct AskCard: View {
 
     @ViewBuilder private var permission: some View {
         let asked = StripModel.permission(session.summary)
-        title(asked.title)
-        if let routine = RoutineAsk(session.summary) {
+        // A question that names only the tool, or was read off the screen, has no file under it.
+        title(model.asking != nil && asked.detail == nil ? String(localized: "Allow editing?") : asked.title)
+        if let change = model.asking {
+            AskedLines(model: model, change: change)
+        } else if let routine = RoutineAsk(session.summary) {
             RoutineAsked(ask: routine).padding(.horizontal, Metrics.inset)
         } else if let detail = asked.detail {
             Text(verbatim: detail).font(.uiMono(TextSize.row)).textSelection(.enabled)

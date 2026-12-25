@@ -133,11 +133,14 @@ package struct AgentActions {
 
     /// Starts the chat `method` makes and opens its tab in its workspace.
     private func open<M: RPCMethod>(_ method: M, split: SplitDirection? = nil) where M.Result == Session {
-        Task {
-            guard let session = await app.call(method) else { return }
-            app.upsert(session)
-            app.workbench.open(TabURI.session(session.id), split: split, workspace: session.worktreeId)
-        }
+        Task { await start(method, split: split) }
+    }
+    @discardableResult
+    private func start<M: RPCMethod>(_ method: M, split: SplitDirection?) async -> Bool where M.Result == Session {
+        guard let session = await app.call(method) else { return false }
+        app.upsert(session)
+        app.workbench.open(TabURI.session(session.id), split: split, workspace: session.worktreeId)
+        return true
     }
 
     /// Adds "Fork Chat" for an agent that can fork. It opens a new chat beside this one that goes on from a copy of its
@@ -200,6 +203,14 @@ package struct AgentActions {
     package func fork(_ sid: String, after point: String? = nil) {
         if point != nil { Banner.show(String(localized: "Forking the chat…")) }   // the copy takes a moment
         open(SessionFork(id: sid, after: point), split: .right)
+    }
+
+    /// Asks `prompt` in a new chat beside this one that knows what was said up to the turn `point` names, or nothing
+    /// when that is nil. Returns whether it started.
+    package func ask(_ prompt: String, forking sid: String, after point: String?) async -> Bool {
+        Banner.show(String(localized: "Starting a new chat…"))
+        let fork = SessionFork(id: sid, after: point, fromStart: point == nil ? true : nil, prompt: prompt)
+        return await start(fork, split: .right)
     }
 
     /// Marks a chat unread by hand, so its row asks for a look again.

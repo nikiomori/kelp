@@ -12,10 +12,22 @@ extension SessionForkPoints: Handled {
     }
 }
 
+extension AgentManifest {
+    /// Returns `argv` naming no conversation, so it starts a new one with the same settings.
+    func afresh(_ argv: [String]) -> [String] {
+        if transcript == .codex { return Array(argv.prefix { $0 != "resume" && $0 != "fork" }) }
+        var fresh = argv.filter { $0 != "--fork-session" && !resumeArgs.contains($0) }
+        for flag in [sessionIdFlag, resumeIdFlag].compactMap({ $0 }) {
+            guard let index = fresh.firstIndex(of: flag) else { continue }
+            fresh.removeSubrange(index...min(index + 1, fresh.count - 1))
+        }
+        return fresh
+    }
+}
+
 /// A copy of a chat's conversation that ends with an earlier turn, made by the agent's own program, for a fork to go
 /// on from.
-/// Limit: not for a chat on a server, and a Codex fork offers its own turns only: the ones before it are in the file of
-/// the chat it came from.
+/// Limit: not for a chat on a server.
 struct ForkCopy {
     let old: Session, live: LiveSession?, manifest: AgentManifest, setup: SessionSetup
 
@@ -50,7 +62,7 @@ struct ForkCopy {
         let name = file.deletingPathExtension().lastPathComponent
         if manifest.transcript == .codex {
             let copy = try codexCopy(thread: String(name.suffix(36)), after: after)
-            return old.argv.prefix { $0 != "resume" && $0 != "fork" } + ["resume", copy]
+            return manifest.afresh(old.argv) + ["resume", copy]
         }
         let copy = try claudeCopy(conversation: name, after: after)
         var argv = try forking()
@@ -64,7 +76,8 @@ struct ForkCopy {
 
     /// Claude Code cuts a conversation (`--resume-session-at`) only under `-p`: its terminal ignores the flag and keeps
     /// every turn. /rename is a command it answers itself, so the copy costs no turn, and its title is the fork's.
-    /// Limit: the copy stays in Claude Code's folder (Kelp doesn't write in ~/.claude), and the fork shows the /rename.
+    /// Limit: the copy stays in Claude Code's folder (Kelp doesn't write in ~/.claude), and the fork's terminal shows
+    /// the /rename.
     static func claudeArguments(_ claude: String, conversation: String, after: String, title: String) -> [String] {
         let title = title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         return [
@@ -82,7 +95,7 @@ struct ForkCopy {
         env.merge(old.env ?? [:]) { $1 }
         if let account { env[account.key] = account.dir }
         env["PATH"] = Sessions.childPath
-        let title = (old.title.isEmpty ? manifest.name : old.title) + " (fork)"
+        let title = (old.title.isEmpty ? manifest.name : old.title) + " " + ForkPoints.mark
         let out = try Subprocess.run(
             Self.claudeArguments(
                 try LoginPath.resolve(manifest.command), conversation: conversation, after: after, title: title),

@@ -1,6 +1,7 @@
 import Agents
 import AppKit
 import Core
+import TestSupport
 import Testing
 
 @testable import BuiltinAgents
@@ -30,4 +31,32 @@ import Testing
         card.show(other)
         #expect(card.isHidden, "\(other)")
     }
+}
+
+/// An agent's first question makes the cards that lie hidden over its pane. The pane beside another keeps its width, in
+/// the terminal and in the chat, and the two still share what the window gives them.
+@MainActor @Test(arguments: [false, true]) func anAgentsQuestionLeavesItsPaneAsWideAsItWas(chat: Bool) async throws {
+    _ = testHome
+    let app = AppModel()
+    var s = Session(id: "ask\(chat)", worktreeId: "w", cwd: "/", command: "claude", agent: "claude", status: .working)
+    app.upsert(s)
+    let pane = PaneView(session: s, app: app)
+    let split = EqualizingSplitView(frame: NSRect(x: 0, y: 0, width: 1001, height: 600))
+    (split.isVertical, split.dividerStyle) = (true, .thin)
+    let window = NSWindow(contentRect: split.frame, styleMask: [.titled], backing: .buffered, defer: true)
+    window.contentView = split
+    for half in [pane, NSView()] {
+        half.frame.size = NSSize(width: 500, height: 600)
+        split.addArrangedSubview(half)
+    }
+    if chat { pane.showChat(true) }
+    window.layoutIfNeeded()
+    (s.status, s.summary) = (.waiting, "Allow editing Sources/App.swift?")
+    app.upsert(s)
+    #expect(try await waitFor { pane.askCard != nil })
+    window.layoutIfNeeded()
+    #expect(pane.frame.width == 500)
+    window.setContentSize(NSSize(width: 801, height: 600))
+    window.layoutIfNeeded()
+    #expect(pane.frame.width == 400)
 }

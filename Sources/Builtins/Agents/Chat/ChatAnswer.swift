@@ -59,13 +59,20 @@ struct ChatAnswer: Equatable {
     }
 }
 
-/// Under an answer: copy it, go on from it in another chat, put the files back as they were before it.
+/// Under an answer: copy it, read it in another language, go on from it in another chat, put the files back as they
+/// were before it.
 struct ChatActs: View {
     let text: String, answer: ChatAnswer, model: ChatModel
+    /// Set when it can be translated: whether it is, and what the button does.
+    var translate: (on: Bool, toggle: () -> Void)?
 
     var body: some View {
         HStack(spacing: Metrics.iconGap) {
             act("doc.on.doc", String(localized: "Copy Answer")) { copyText(text) }
+            if let translate {
+                Button(action: translate.toggle) { Image(systemName: "translate") }
+                    .buttonStyle(IconButtonStyle(String(localized: "Translate"), size: .row, isOn: translate.on))
+            }
             if model.canGoBack, AgentActions(model.app).canFork(model.id) {
                 act("arrow.triangle.branch", String(localized: "Fork After This Answer")) {
                     Task { await model.fork(after: answer) }

@@ -25,26 +25,36 @@ public enum ConversationTurns {
         public var role: Role, text: String
         /// When the user asked, as the file has it (ISO 8601).
         public var at: String?
-        public init(role: Role, text: String, at: String? = nil) {
+        /// The calls of a run of tools, where they were asked for.
+        public var steps: [SessionConversation.Step]?
+        public init(role: Role, text: String, at: String? = nil, steps: [SessionConversation.Step]? = nil) {
             self.role = role
             self.text = text
             self.at = at
+            self.steps = steps
         }
     }
 
     /// Returns the last turns of the conversation in `url` that fit in `limit` bytes of text, oldest first. Only the
     /// last megabytes of a long file are read. A turn longer than a quarter of the limit is cut: what the agent said
-    /// keeps its end, and what the user asked keeps its start.
-    public static func last(in url: URL, limit: Int = 256 << 10) -> [Turn] {
-        ChatLines.read(url, count: 4 << 20).map { last(inTail: $0.data, limit: limit) } ?? []
+    /// keeps its end, and what the user asked keeps its start. `steps` reads the calls of each run of tools as well.
+    public static func last(in url: URL, limit: Int = 256 << 10, steps: Bool = false) -> [Turn] {
+        ChatLines.read(url, count: 4 << 20).map { last(inTail: $0.data, limit: limit, steps: steps) } ?? []
     }
 
     /// Does the same with the last bytes of a conversation file that were read elsewhere (for a remote project, on its
     /// host).
-    public static func last(inTail data: Data, limit: Int = 256 << 10) -> [Turn] {
+    public static func last(inTail data: Data, limit: Int = 256 << 10, steps: Bool = false) -> [Turn] {
         var reader = Reader()
         for line in JSONL.lines(data) { if let entry = JSONL.object(line) { reader.read(entry) } }
         reader.endRun()
+        if steps {
+            let calls = calls(in: data)
+            for (index, source) in reader.sources.enumerated() where reader.turns[index].role == .did {
+                let made = source.calls.compactMap { calls[$0] }.map(step)
+                reader.turns[index].steps = made.isEmpty ? nil : made
+            }
+        }
         return fitting(reader.turns.filter { !$0.text.isEmpty }, limit: limit)
     }
 
@@ -88,6 +98,9 @@ public enum ConversationTurns {
         /// Whether any entry was one of a conversation's, said by someone or not.
         var known = false
         private var run = Run()
+        /// The calls nothing came of yet, and the run without its edits among them.
+        var waiting: Set<String> = []
+        private var settled = Run()
         private var at: String?   // the entry's being read
         private var before: String?   // the entry's before it
         private var thought: SessionConversation.Thought?   // not followed by a step or words yet
@@ -103,6 +116,8 @@ public enum ConversationTurns {
             var ended: String?, pictures = 0
             var thought: SessionConversation.Thought?
             var printed: SessionConversation.Turn.Printed?
+            /// The run's line while its edits wait to be allowed.
+            var asking: String?
         }
 
         /// Reads a Claude Code transcript entry, a pi/oh-my-pi session message, or a Codex response item.
@@ -127,8 +142,9 @@ public enum ConversationTurns {
             case ("response_item", let kind?) where kind.hasSuffix("_call"):
                 let sent = payload?["arguments"] ?? payload?["input"] ?? payload?["action"]
                 let name = payload?["name"] as? String ?? (kind == "local_shell_call" ? "shell" : nil)
-                run.used(name, (sent as? String).flatMap { JSONL.object(Data($0.utf8)) } ?? sent)
-                run.note(call: payload?["call_id"] ?? payload?["id"], at: at)
+                called(payload?["call_id"] ?? payload?["id"], at: at) {
+                    $0.used(name, (sent as? String).flatMap { JSONL.object(Data($0.utf8)) } ?? sent)
+                }
             default: break
             }
         }
@@ -150,7 +166,8 @@ public enum ConversationTurns {
                 if text.hasPrefix("<command-message>") {
                     add(line, role: .user, at: at)
                 } else if let (name, rest) = ClaudeCommands.parse(line), !ClaudeCommands.choices.contains(name),
-                    name != "clear", !rest.isEmpty || !ClaudeCommands.opensScreen(name)
+                    name != "clear", !rest.isEmpty || !ClaudeCommands.opensScreen(name),
+                    name != "rename" || !rest.hasSuffix(ForkPoints.mark)   // Kelp's own, as it made the copy
                 {
                     command = line
                 }
@@ -199,8 +216,7 @@ public enum ConversationTurns {
                     case "text":
                         if let raw = item["text"] as? String, let text = Self.said(raw) { add(text, role: .agent) }
                     case "toolCall":
-                        run.usedPi(item["name"] as? String, item["arguments"])
-                        run.note(call: item["id"], at: at)
+                        called(item["id"], at: at) { $0.usedPi(item["name"] as? String, item["arguments"]) }
                     default: break
                     }
                 }
@@ -218,8 +234,19 @@ public enum ConversationTurns {
                 text, role: role == "user" ? .user : .agent, at: role == "user" ? at : nil,
                 pictures: role == "user" ? WorkLog.pictures(items) : 0)
             for item in items where item["type"] as? String == "tool_use" {
-                run.used(item["name"] as? String, item["input"])
-                run.note(call: item["id"], at: at)
+                called(item["id"], at: at) { $0.used(item["name"] as? String, item["input"]) }
+            }
+        }
+
+        private mutating func called(_ id: Any?, at: String?, _ use: (inout Run) -> Void) {
+            use(&run)
+            run.note(call: id, at: at)
+            var one = Run()
+            use(&one)
+            if let id = id as? String, waiting.contains(id), !one.edited.isEmpty {
+                settled.wanted += one.edited.filter { !settled.wanted.contains($0) }
+            } else {
+                use(&settled)
             }
         }
 
@@ -257,10 +284,13 @@ public enum ConversationTurns {
         mutating func endRun() {
             if let line = run.line {
                 turns.append(Turn(role: .did, text: line))
-                sources.append(Source(at: run.at, calls: run.calls, edited: run.edited, thought: thought))
+                sources.append(
+                    Source(
+                        at: run.at, calls: run.calls, edited: run.edited, thought: thought,
+                        asking: settled.wanted.isEmpty ? nil : settled.line))
                 thought = nil
             }
-            run = Run()
+            (run, settled) = (Run(), Run())
         }
 
         private static func said(_ raw: String) -> String? {
@@ -273,6 +303,8 @@ public enum ConversationTurns {
     struct Run {
         var patterns = 0, commands = 0, others = 0
         var read: [String] = [], edited: [String] = [], artifacts: [String] = []
+        /// The files it waits to be allowed to edit.
+        var wanted: [String] = []
         /// The ids of the calls, and when the first was made.
         var calls: [String] = [], at: String?
 
@@ -326,17 +358,21 @@ public enum ConversationTurns {
             func count(_ number: Int, _ one: String, _ many: String) -> String? {
                 number == 0 ? nil : "\(number) \(number == 1 ? one : many)"
             }
+            func names(_ files: [String]) -> String {
+                files.map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
+            }
             var parts = [
                 count(patterns, "pattern", "patterns").map { "searched for " + $0 },
                 count(read.count, "file", "files").map { "read " + $0 },
                 count(edited.count, "file", "files").map { "edited " + $0 },
                 count(commands, "command", "commands").map { "ran " + $0 },
                 count(artifacts.count, "artifact", "artifacts").map { "used " + $0 },
-                count(others, "tool", "tools").map { "used " + $0 }
+                count(others, "tool", "tools").map { "used " + $0 },
+                wanted.isEmpty ? nil : "wants to edit " + names(wanted)
             ].compactMap { $0 }
             // When a few files changed and nothing else happened, their names say more than their number.
             if parts.count == 1, (1...3).contains(edited.count) {
-                parts = ["edited " + edited.map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")]
+                parts = ["edited " + names(edited)]
             }
             guard let first = parts.first else { return nil }
             return ([first.prefix(1).uppercased() + first.dropFirst()] + parts.dropFirst()).joined(separator: ", ")

@@ -12,6 +12,11 @@ extension Forges {
     /// Returns the forge that the folder's origin is on, which the folder's PRs, issues and CI go through.
     func forge(_ path: String) -> Forge { Forge.of(cwd: path, remotes: remotes) }
 
+    /// `prs` with the agent whose chat made each (`Store.credited`), or as they are when that can't be read.
+    func credited(_ prs: [GitHub.PullRequest], in repo: Repo) -> [GitHub.PullRequest] {
+        Log.store.attempt("reading who made the pull requests") { try store.credited(prs, in: repo) } ?? prs
+    }
+
     static let bitbucketNeedsCredentials = RPCError.invalidParams(
         "This repo is on Bitbucket — add credentials in Settings › Integrations")
 
@@ -239,7 +244,10 @@ extension GitHubPRView: Handled {
     static let agents = AgentAccess.reads
     static var onRemote: RemoteForge? { .refused }
     func handle(_ work: ForgeWork) throws -> GitHub.PRView {
-        try GitHub.pullRequestView(cwd: work.workspaces.store.repoPath(worktreeId: nil, repoId: repoId).1, number: pr)
+        let store = work.workspaces.store, (repo, path) = try store.repoPath(worktreeId: nil, repoId: repoId)
+        var view = try GitHub.pullRequestView(cwd: path, number: pr)
+        view.pr = work.forges.credited([view.pr], in: repo).first ?? view.pr
+        return view
     }
 }
 extension GitHubIssueView: Handled {
@@ -305,7 +313,13 @@ extension GitHubPRs: AsyncHandled {
     static let agents = AgentAccess.reads
     static var onRemote: RemoteForge? { .refused }
     func handle(_ forges: Forges) async throws -> [GitHub.PullRequest] {
-        let (_, path) = try forges.store.repoPath(worktreeId: worktreeId, repoId: repoId), filter = filter
+        let (repo, path) = try forges.store.repoPath(worktreeId: worktreeId, repoId: repoId)
+        let prs = try await read(forges, path)
+        return try await forges.offloads.run { forges.credited(prs, in: repo) }
+    }
+
+    private func read(_ forges: Forges, _ path: String) async throws -> [GitHub.PullRequest] {
+        let filter = filter
         let mergedSince = mergedSince
         switch try await forges.offloads.run({ forges.forge(path) }) {
         case .bitbucket where mergedSince != nil, .gitlab where mergedSince != nil: return []

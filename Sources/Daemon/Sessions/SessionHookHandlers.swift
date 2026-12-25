@@ -21,7 +21,12 @@ extension SessionHook: Handled {
         }
         // Before the status its report goes out on.
         if let reply, ls.snapshot.parent != nil || ls.snapshot.origin != nil { sessions.reports.said(reply, by: id) }
-        if let cwd, ls.workIn(cwd) != nil { sessions.publish(ls) }
+        if let cwd, let chat = ls.workIn(cwd) {
+            sessions.publish(ls)
+            // Noted now as well as at the turn's end, when the agent may be on its next branch, or done with this one.
+            let began = ls.turnStarted ?? Date(), turns = sessions.turns
+            ls.turnWork.async { turns.noteBranch(of: chat, since: began) }
+        }
         if let notification, Hooks.isInformational(notification) {
             ls.trail.add("\(trailLine): asks nothing")
             if Hooks.atPrompt(notification), ls.newest(at, says: true) { ls.atPrompt() }

@@ -150,14 +150,16 @@ extension Sessions {
     }
 
     /// The session that hears how `session` is doing: the agent whose child it is, while the setting is on, or Agents
-    /// Overview's, for a chat it started. That chat is an ordinary one, so its end is the user's doing and no news.
+    /// Overview's, for a chat it started, or the one that answers there since. That chat is an ordinary one, so its end
+    /// is the user's doing and no news.
     private func listener(of session: Session) -> String? {
         if let parent = session.parent { return settings[SettingKeys.childReports] ? parent : nil }
         guard session.status != .exited, session.isAgent, let origin = session.origin, !Caller.isMark(origin),
             settings[SettingKeys.overviewTalk] != "off",
-            store.look("who started \(session.id)", { try $0.session(origin) })?.role == .overview
+            let first = store.look("who started \(session.id)", { try $0.session(origin) }), first.role == .overview
         else { return nil }
-        return origin
+        guard first.status == .exited else { return origin }
+        return store.look("who answers in Agents Overview", { try $0.overviewSession() })?.id
     }
 
     /// Whether the session asked a question it has since moved on from. What came next reports itself, and a "needs

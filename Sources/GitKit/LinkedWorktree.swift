@@ -23,6 +23,18 @@ extension Git {
         return String(head.dropFirst("ref: refs/heads/".count))
     }
 
+    /// When `branch` was made in the repository `folder` is in, from the first entry of its log; nil without one. Read
+    /// off the file, no git run.
+    public static func branchMade(_ branch: String, in folder: String) -> Date? {
+        guard let top = checkout(folder)?.top, let common = commonDir(top),
+            let log = String(contentsIfAny: common.appendingPathComponent("logs/refs/heads/" + branch)),
+            // "<old> <new> <name> <email> <seconds> <zone>\t<what happened>"
+            let who = log.prefix(while: { !$0.isNewline }).split(separator: "\t").first,
+            let seconds = who.split(separator: " ").dropLast().last.flatMap({ TimeInterval($0) })
+        else { return nil }
+        return Date(timeIntervalSince1970: seconds)
+    }
+
     /// The repositories directly inside `folder`, by folder name and in name order, when `folder` itself isn't in one:
     /// a project made of several repositories side by side (`RepoKey`). A folder that links to a repository counts.
     /// Hidden folders don't. A branch's folder of them (`addWorktrees`) holds a worktree of each and links to the rest

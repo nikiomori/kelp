@@ -14,14 +14,18 @@ import Testing
 @Test(
     arguments: [
         ("/", 1, ChatPick.Kind.command, "", 0), ("/comp", 5, .command, "comp", 0), ("/comp", 3, .command, "co", 0),
-        ("see @Sou", 8, .file, "Sou", 4), ("a\n@b/c", 6, .file, "b/c", 2), ("@", 1, .file, "", 0)
+        ("see @Sou", 8, .file, "Sou", 4), ("a\n@b/c", 6, .file, "b/c", 2), ("@", 1, .file, "", 0),
+        ("Fix #21", 7, .item, "21", 4), ("#", 1, .item, "", 0)
     ] as [(String, Int, ChatPick.Kind, String, Int)])
 func theWordAtTheCaretOpensAList(text: String, caret: Int, kind: ChatPick.Kind, query: String, start: Int) {
     let range = NSRange(location: start, length: caret - start)
     #expect(ChatPick.at(caret, in: text) == ChatPick(kind: kind, query: query, range: range))
 }
 
-@Test(arguments: [("", 0), ("a /comp", 7), ("/Users/me", 9), ("me@home", 7), ("/comp now", 9), ("@a ", 3), ("@a", 9)])
+@Test(arguments: [
+    ("", 0), ("a /comp", 7), ("/Users/me", 9), ("me@home", 7), ("/comp now", 9), ("@a ", 3), ("@a", 9), ("C#", 2),
+    ("# Title", 7)
+])
 func otherWordsOpenNone(text: String, caret: Int) { #expect(ChatPick.at(caret, in: text) == nil) }
 
 @Test(arguments: [
@@ -35,10 +39,33 @@ func commandsThatStartWithTheWordComeFirst(query: String, found: [String]) {
     #expect(ChatPick.commands(all, query).map(\.title) == found)
 }
 
+/// An agent that doesn't list its commands offers its own that work in the chat, and its skills as it calls them: not
+/// another agent's, and none that is off.
+@Test(
+    arguments: [
+        ("codex", ["/compact", "/init", "$tidy"]), ("copilot", ["/compact", "/init", "/tidy"]),
+        ("grok", ["/compact", "/tidy"]), ("opencode", ["/compact", "/init"]), ("pi", ["/compact", "/skill:tidy"]),
+        ("qwen", ["/compress", "/init"]), ("kilo", ["/compact"]),
+        ("droid", ["/compact"]), ("cursor", ["/summarize", "/tidy"])
+    ] as [(String, [String])])
+@MainActor func eachAgentOffersItsOwnCommands(agent: String, offered: [String]) {
+    let readers = ["codex", "copilot", "cursor", "grok", "opencode", "pi"]
+    let addons = [
+        Addon(kind: .skill, name: "tidy", source: .yours, about: "Tidies", agents: readers),
+        Addon(kind: .skill, name: "resting", source: .yours, agents: readers, off: true),
+        Addon(kind: .skill, name: "another's", source: .yours, agents: ["claude"]),
+        Addon(kind: .server, name: "docs", source: .yours, agents: readers)
+    ]
+    let rows = ChatModel.commands(of: agent, addons)
+    #expect(rows.map(\.title) == offered && rows.allSatisfy { $0.insert == $0.title + " " && !$0.note.isEmpty })
+}
+
 @Test func theBestFileComesFirst() {
     let paths = ["docs/changes.md", "Sources/Chat/ChatFoot.swift", "Sources/My Files/chat.txt"]
     let rows = ChatPick.files(paths, paths.map(ProjectFiles.FuzzyPath.init), "chat.txt", to: "claude")
-    #expect(rows.first == .init(title: "chat.txt", note: "Sources/My Files", insert: "@\"Sources/My Files/chat.txt\" "))
+    let best = ChatPick.Row(
+        title: "chat.txt", note: "Sources/My Files", insert: "@\"Sources/My Files/chat.txt\" ", section: .files)
+    #expect(rows.first == best)
     let plain = ChatPick.files(paths, paths.map(ProjectFiles.FuzzyPath.init), "chatfoot", to: "codex")
     #expect(plain.map(\.insert) == ["Sources/Chat/ChatFoot.swift "])
 }
@@ -79,7 +106,7 @@ extension OneAtATime {
         let app = BareApp().app
         app.sessions = [session("a"), session("b", cwd: "/q")]
         let known = SessionOffers.Offers(commands: [.init(name: "compact", about: "", skill: false)])
-        app.part { ChatOffers() }.byPlace[["/p", ""]] = known
+        app.part { ChatOffers() }.byPlace[["claude", "/p", ""]] = known
         #expect(await ChatModel(id: "a", app: app).offers() == known)
         #expect(await ChatModel(id: "b", app: app).offers() == .init())
     }
@@ -116,12 +143,31 @@ extension OneAtATime {
         #expect(line.models(.init()).isEmpty && line.efforts(.init()).isEmpty)
     }
 
-    /// Only a Claude Code on this Mac has its model, effort and mode changed from the chat.
-    @Test func onlyAClaudeHereCanBeChanged() {
+    /// Another agent's menus have its own words and models, marked though its file leaves the provider out. While the
+    /// chat is opened again, they say the choice already.
+    @Test func anotherAgentsMenusAreItsOwn() {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app)
+        app.sessions = [session("a", "copilot")]
+        let offers = SessionOffers.Offers(
+            models: [.init(id: "x/gpt-6", name: "x/gpt-6", efforts: ["off", "high"])], modes: [.manual, .auto])
+        let line = ChatSetupLine(model: model, setup: ChatSetup(model: "gpt-6", effort: "off", mode: .auto))
+        #expect(line.models(offers).map(\.now) == [true])
+        #expect(line.efforts(offers).map(\.title) == ["Off", "High"])
+        #expect(line.modes(offers).map(\.title) == ["Interactive", "Autopilot"])
+
+        model.show(.init(turns: [], more: false, known: true, setup: ChatSetup(model: "gpt-6", mode: .manual)))
+        line.modes(offers)[1].act()
+        #expect(model.changing?.name == "Autopilot" && model.setup == ChatSetup(model: "gpt-6", mode: .auto))
+        #expect(!model.canChoose)
+    }
+
+    /// Only an agent on this Mac that Kelp knows how to change has menus.
+    @Test func onlyAnAgentHereCanBeChanged() {
         let app = BareApp().app
-        app.sessions = [session("a"), session("b", "codex"), session("c")]
+        app.sessions = [session("a"), session("b", "codex"), session("c"), session("d", "kilo")]
         app.sessions[2].tmux = "main"
-        #expect(["a", "b", "c", "none"].map { ChatModel(id: $0, app: app).canTune } == [true, false, false, false])
+        let can = ["a", "b", "c", "d", "none"].map { ChatModel(id: $0, app: app).canTune }
+        #expect(can == [true, true, false, false, false])
     }
 
     /// Keys in the field while a list is open are the list's: ↓ and ↩ take its second row, and nothing is sent.
@@ -220,7 +266,7 @@ extension OneAtATime {
     private func claudeField() -> (AppModel, ChatModel, ChatField.Handle, NSTextView) {
         let app = BareApp().app
         app.sessions = [session("a")]
-        app.part { ChatOffers() }.byPlace[["/p", ""]] = .init(
+        app.part { ChatOffers() }.byPlace[["claude", "/p", ""]] = .init(
             models: [.init(id: "opus", name: "Opus 5.6", efforts: ["low", "high"])],
             commands: [
                 .init(name: "model", about: "About", hint: "<model>"), .init(name: "context", about: "About"),

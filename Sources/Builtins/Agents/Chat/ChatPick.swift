@@ -3,10 +3,10 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// The word at the caret that a list over the field completes: a slash command at the start of the message, or a file
-/// after "@".
+/// The word at the caret that a list over the field completes: a slash command at the start of the message, after "@" a
+/// file, a symbol, a chat, the problems, the changes or a terminal, or after "#" an issue or a pull request.
 struct ChatPick: Equatable {
-    enum Kind { case command, file }
+    enum Kind { case command, file, item }
     var kind: Kind, query: String
     /// The word with its sign, in UTF-16 units.
     var range: NSRange
@@ -23,6 +23,7 @@ struct ChatPick: Equatable {
         case "/" where start == 0 && !word.dropFirst().contains("/"):   // "/Users/me" is a path
             return ChatPick(kind: .command, query: String(word.dropFirst()), range: range)
         case "@": return ChatPick(kind: .file, query: String(word.dropFirst()), range: range)
+        case "#": return ChatPick(kind: .item, query: String(word.dropFirst()), range: range)
         default: return nil
         }
     }
@@ -32,7 +33,10 @@ struct ChatPick: Equatable {
         var title: String, note: String, insert: String
         /// ↩ sends it as it is: nothing has to follow it.
         var runs = false
-        var id: String { insert }
+        var section: Section?, symbol = "doc"
+        /// The chat it links to, and the text it stands for.
+        var chat: String?, extra: ChatExtra?
+        var id: String { (extra?.terminal ?? extra?.kind?.rawValue ?? "") + insert }
     }
     static let most = 50
 
@@ -63,7 +67,7 @@ struct ChatPick: Equatable {
             let path = paths[found.place] as NSString
             return Row(
                 title: path.lastPathComponent, note: path.deletingLastPathComponent,
-                insert: ChatDraft.mention(path as String, to: agent) + " ")
+                insert: ChatDraft.mention(path as String, to: agent) + " ", section: .files)
         }
     }
 }
@@ -80,6 +84,8 @@ final class ChatPicker {
     @ObservationIgnored private var closed: Int?
     @ObservationIgnored private var search: Task<Void, Never>?
     @ObservationIgnored private var files: (paths: [String], fuzzy: [ProjectFiles.FuzzyPath])?
+    /// The symbols last found. While the next letter's are looked for, those of them that match stay in the list.
+    @ObservationIgnored private var symbols: [ChatPick.Row] = []
 
     init(model: ChatModel) { self.model = model }
     var isOpen: Bool { !rows.isEmpty }
@@ -89,13 +95,23 @@ final class ChatPicker {
         if next?.range.location != closed { closed = nil }
         guard let next, closed == nil, !model.waitsForAnswer else { return hide() }
         guard next != pick else { return }
-        if pick?.kind != next.kind { files = nil }   // read again for each "@": the agent makes files as it goes
+        // Read again for each "@": the agent makes files as it goes.
+        if pick?.kind != next.kind { (files, symbols) = (nil, []) }
         pick = next
         search?.cancel()
         search = Task {
             let found = await rows(for: next)
             guard !Task.isCancelled else { return }
             (rows, chosen) = (found, 0)
+            guard next.kind == .file else { return }
+            // They come after the rest, because a language server may take its time.
+            let symbols = await model.symbolsToMention(next.query)
+            guard !Task.isCancelled, symbols != self.symbols else { return }
+            self.symbols = symbols
+            let all = await rows(for: next)
+            guard !Task.isCancelled else { return }
+            let taken = rows.indices.contains(chosen) ? rows[chosen].id : nil
+            (rows, chosen) = (all, all.firstIndex { $0.id == taken } ?? 0)
         }
     }
 
@@ -109,14 +125,22 @@ final class ChatPicker {
                 let all = paths
                 files = (all, await Task.detached { all.map(ProjectFiles.FuzzyPath.init) }.value)
             }
-            guard let files else { return [] }
-            let agent = model.session?.agent
-            return await Task.detached { ChatPick.files(files.paths, files.fuzzy, pick.query, to: agent) }.value
+            let agent = model.session?.agent, (paths, fuzzy) = files ?? ([], [])
+            let found = await Task.detached { ChatPick.files(paths, fuzzy, pick.query, to: agent) }.value
+            return ChatPick.mentions(
+                files: found, symbols: symbols, chats: model.chatsToMention(), project: model.projectToMention(),
+                pick.query)
+        case .item: return model.itemsToMention(pick.query)
         }
     }
 
     /// Moves the chosen row, round at the ends.
     func move(_ by: Int) { chosen = (chosen + by + rows.count) % max(1, rows.count) }
+    /// A row was put in the field.
+    func took(_ row: ChatPick.Row) {
+        close()
+        model.mentioned(row)
+    }
     /// Closes the list for the word it's about.
     func close() {
         closed = pick?.range.location
@@ -133,14 +157,20 @@ final class ChatPicker {
 struct ChatPickList: View {
     let picker: ChatPicker
     let take: (ChatPick.Row) -> Void
-    private static let shown: CGFloat = 8
+    private static let shown: CGFloat = 8, shownInSections: CGFloat = 13
 
     var body: some View {
-        let height = min(CGFloat(picker.rows.count), Self.shown) * Metrics.rowSection + 2 * Metrics.gapTight
+        let titled = Set(picker.rows.map(\.section)).count > 1 ? titled : [:]
+        let shown = titled.isEmpty ? Self.shown : Self.shownInSections
+        let height = min(CGFloat(picker.rows.count + titled.count), shown) * Metrics.rowSection + 2 * Metrics.gapTight
         ScrollViewReader { scroll in
             ScrollView {
                 VStack(spacing: 0) {
                     ForEach(Array(picker.rows.enumerated()), id: \.element.id) { place, row in
+                        if let title = titled[place] {
+                            Text(verbatim: title).sectionTitle().padding(.horizontal, Metrics.gapWide)
+                                .frame(maxWidth: .infinity, minHeight: Metrics.rowSection, alignment: .leading)
+                        }
                         line(row, chosen: place == picker.chosen)
                             .contentShape(Rectangle())
                             .onHover { if $0 { picker.chosen = place } }
@@ -158,13 +188,42 @@ struct ChatPickList: View {
         .floatingCard()
     }
 
-    private func line(_ row: ChatPick.Row, chosen: Bool) -> some View {
+    /// The sections' titles, by the place of the row each stands over.
+    private var titled: [Int: String] {
+        let rows = picker.rows
+        return rows.indices.reduce(into: [:]) { titles, place in
+            if place == 0 || rows[place].section != rows[place - 1].section {
+                titles[place] = rows[place].section?.title
+            }
+        }
+    }
+
+    private func title(_ row: ChatPick.Row) -> some View {
+        Text(verbatim: row.title).font(.ui(TextSize.row, weight: .medium)).lineLimit(1)
+    }
+
+    private func words(_ row: ChatPick.Row) -> some View {
         HStack(spacing: Metrics.gapWide) {
-            if picker.pick?.kind == .file { Image(systemName: "doc").foregroundStyle(.secondary) }
-            Text(verbatim: row.title).font(.ui(TextSize.row, weight: .medium)).lineLimit(1).layoutPriority(1)
+            title(row).layoutPriority(1)
             Spacer(minLength: Metrics.inset)
             Text(verbatim: row.note).foregroundStyle(.secondary).lineLimit(1)
-                .truncationMode(picker.pick?.kind == .file ? .head : .tail)
+                .truncationMode(row.section == .files || row.section == .symbols ? .head : .tail)
+        }
+    }
+
+    private func line(_ row: ChatPick.Row, chosen: Bool) -> some View {
+        HStack(spacing: Metrics.gapWide) {
+            if picker.pick?.kind != .command {
+                SymbolIcon(row.symbol).foregroundStyle(.secondary).frame(width: Metrics.iconSlot)
+            }
+            if row.extra?.number == nil {
+                words(row)
+            } else {   // a long title takes the whole line in a narrow pane, rather than leave its note one letter
+                ViewThatFits(in: .horizontal) {
+                    words(row)
+                    title(row).frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
         }
         .font(.ui(TextSize.row))
         .padding(.horizontal, Metrics.gapWide).frame(height: Metrics.rowSection)

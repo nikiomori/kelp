@@ -43,6 +43,16 @@ final class StripCard {
     static var choose: @MainActor (AppModel, SessionChoose) async -> Bool = { app, choose in
         await app.call(choose) ?? false
     }
+    /// Sends words to an agent, and returns what kept them from it: tests say.
+    static var deliver: @MainActor (AppModel, SessionSend) async -> Error? = { app, send in
+        do { _ = try await app.get(send) } catch { return error }
+        return nil
+    }
+    private var sending = false, closed = false
+    /// Why the reply wasn't sent, under it.
+    private(set) var unsent: NSTextField?
+    /// Called when a card in a strip behind an edge has grown or shrunk.
+    var onResize: (() -> Void)?
     private var panel: StripPanel?
     /// Builds what a card in a strip behind an edge has for a header: the strip's projects (`StripHeads`). Such a card
     /// has no panel of its own: the strip shows its `content`, and says when it goes.
@@ -204,7 +214,8 @@ final class StripCard {
     }
 
     func say(_ text: String) {
-        guard !text.isEmpty else { return }
+        guard !text.isEmpty, !sending else { return }
+        guard heads == nil else { return sayHere(text) }
         let id = session, app = app
         Task {
             if await app.call(SessionSend(id: id, text: text, enter: true)) == nil {
@@ -213,6 +224,58 @@ final class StripCard {
             }
         }
         onEnd(.answered)
+    }
+
+    /// Sends words from a card behind an edge, which stays until the agent has them. If they can't be sent, they stay
+    /// in the card with the reason under them, and Kelp stays behind.
+    private func sayHere(_ text: String) {
+        sending = true
+        Task {
+            let error = await Self.deliver(app, SessionSend(id: session, text: text, enter: true))
+            sending = false
+            guard let error else { return onEnd(.answered) }
+            let place = app.worktree(shown.worktreeId).flatMap { app.groupName($0) ?? app.projectName($0.repoId) } ?? ""
+            let why =
+                (error as? RPCError)?.isHalfTyped == true
+                ? String(localized: "Not sent: \(place) has a line you typed and haven’t sent.")
+                : String(localized: "Not sent: \(AppModel.message(error))")
+            // The card went back meanwhile: the strip keeps the words, and Kelp says why when it is next looked at.
+            guard !closed else { return Banner.show(why, style: .error) }
+            tell(why)
+        }
+    }
+
+    private func tell(_ why: String) {
+        if let unsent {
+            unsent.stringValue = why
+        } else if let stack = reply.superview as? NSStackView, let at = stack.arrangedSubviews.firstIndex(of: reply) {
+            let label = NSTextField(wrappingLabelWithString: why)
+            label.font = .ui(TextSize.row)
+            label.textColor = .textRed
+            label.preferredMaxLayoutWidth = width - 2 * inset
+            stack.insertArrangedSubview(label, at: at + 1)
+            label.widthAnchor.constraint(equalToConstant: width - 2 * inset).isActive = true
+            unsent = label
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(edited), name: NSControl.textDidChangeNotification, object: reply)
+        }
+        // ⏎ selects the whole reply, and the next key would replace it.
+        reply.currentEditor()?.selectedRange = NSRange(location: (reply.stringValue as NSString).length, length: 0)
+        onResize?()
+        guard let window = reply.window else { return }
+        NSAccessibility.post(
+            element: window, notification: .announcementRequested,
+            userInfo: [.announcement: why, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+    }
+
+    /// The reply is being changed, so what was wrong with the last one goes.
+    @objc private func edited() {
+        guard let unsent else { return }
+        NotificationCenter.default.removeObserver(
+            self, name: NSControl.textDidChangeNotification, object: reply)
+        unsent.removeFromSuperview()
+        self.unsent = nil
+        onResize?()
     }
 
     /// Shows the card above the strip, or below it when the strip is at the top of a screen, lined up with the strip's
@@ -263,6 +326,7 @@ final class StripCard {
     }
 
     func close() {
+        closed = true
         arm?.cancel()
         watchers.forEach(NSEvent.removeMonitor)
         watchers = []

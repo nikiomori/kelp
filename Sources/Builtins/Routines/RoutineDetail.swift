@@ -13,10 +13,10 @@ struct RoutineDetail: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.inset) {
             HStack(spacing: Metrics.gapWide) {
-                if let icon = app.catalog.icon(routine.agent, size: 28) { Image(nsImage: icon) }
+                if let icon = app.catalog.icon(agent, size: 28) { Image(nsImage: icon) }
                 VStack(alignment: .leading, spacing: Metrics.lineGap) {
                     Text(routine.name).font(.ui(TextSize.body, weight: .semibold))
-                    Text([app.catalog.name(routine.agent), routine.model].compactMap { $0 }.joined(separator: " · "))
+                    Text([app.catalog.name(agent), routine.model].compactMap { $0 }.joined(separator: " · "))
                         .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -39,6 +39,11 @@ struct RoutineDetail: View {
             if let run = runs.first(where: { $0.id == picked }) ?? runs.first { RunResult(app: app, run: run) }
         }
         .padding(.horizontal, Metrics.pageInset).padding(.vertical, Metrics.pageTop)
+    }
+
+    /// What Agents Overview comes back to is answered by whoever answers there now.
+    private var agent: String {
+        routine.chore == .overview ? app.settings[SettingKeys.overviewAgent] : routine.agent
     }
 
     /// The command that says whether the agent starts, whole: Edit… changes it.

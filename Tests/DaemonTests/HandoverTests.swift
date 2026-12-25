@@ -30,6 +30,7 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         "againTyped",   // Run Again's line typed just before an update shows as typed, its way back unkept: rare
         "resumeTimes",   // a report replayed within the minute over an update may replace a later one: rare, harmless
         "commandDue",   // made again from the record's `shellCommand`
+        "drewAt",   // made again from the history (`settled`)
         "shellFolder",   // read again at the shell's next prompt; the name it gave stays in the record's title
         "ranSinceLine",   // a line pending over an update ends at the prompt after the next command: rare
         "heldKeys", "promptReady",   // a shell taken over is past its first prompt; keys held in those seconds are lost

@@ -212,12 +212,18 @@ struct Turns: Sendable {
         }
     }
 
-    /// Keeps how a turn left its folder, so its diff ends where the turn stopped.
+    /// Keeps how a turn left its folder, so its diff ends where the turn stopped, and whose branch it worked on.
     func stopped(_ turn: String, tree: String) {
         Log.store.attempt("keeping a turn's end") {
             guard let mark = try store.endTurn(turn, tree: tree) else { return }
+            if let chat = try store.session(mark.session) { noteBranch(of: chat, since: mark.at) }
             try Git.deleteRefs([], setting: [(Self.endRef(turn), tree)], cwd: mark.folder, remotes: remotes)
         }
+    }
+
+    /// Keeps the chat's agent as the maker of the branch it works on, in a turn that began at `since`.
+    func noteBranch(of chat: Session, since: Date) {
+        Log.store.attempt("keeping who made \(chat.id)'s branch") { try store.noteBranch(of: chat, since: since) }
     }
 
     /// Drops the refs of a session that is going: its turns' snapshots and its last undone state needn't be kept any

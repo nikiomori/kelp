@@ -35,6 +35,13 @@ final class EqualizingSplitView: NSSplitView {
     /// Whether the divider being dragged is at the middle (nil before the drag's first move).
     private var snapped: Bool?
 
+    /// Holds each pane a little stronger than what is in it hugs its content (both are 250 by default), so nothing that
+    /// comes into a pane moves the dividers: a hidden card with an empty label made its pane the narrowest.
+    override func addArrangedSubview(_ view: NSView) {
+        super.addArrangedSubview(view)
+        setHoldingPriority(.defaultLow + 1, forSubviewAt: arrangedSubviews.count - 1)
+    }
+
     /// Returns where a dragged divider goes (the split view's delegate asks): to the middle of the two panes beside it
     /// once it comes within `snapDistance`, with one tick as it gets there.
     func snap(_ proposed: CGFloat, ofDividerAt index: Int) -> CGFloat {

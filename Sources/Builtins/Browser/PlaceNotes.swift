@@ -11,7 +11,7 @@ enum PlaceNotes {
         try Paths.ensure(folder)
         let words = title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         let plain = String(words.map { "/:\\".contains($0) ? "-" : $0 }.prefix(60)).trimmingCharacters(in: [" ", "."])
-        let name = plain.isEmpty ? String(localized: "Note") : plain
+        let name = plain.isEmpty ? String(localized: "Note (page)", defaultValue: "Note") : plain
         let text = "# " + (words.isEmpty ? name : words) + "\n\n" + (address.isEmpty ? "" : "<\(address)>\n\n")
         for number in 1... {
             let file = folder.appendingPathComponent(number == 1 ? name + ".md" : "\(name) \(number).md")

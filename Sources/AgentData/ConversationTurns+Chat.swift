@@ -9,16 +9,16 @@ extension ConversationTurns {
         inTail data: Data, cut: Bool, limit: Int = 64 << 10,
         page: (SessionHook.PageTouch) -> SessionConversation.Page? = { _ in nil }
     ) -> SessionConversation.Conversation {
-        var reader = Reader(), log = WorkLog(), setup = ChatSetupReader()
+        var reader = Reader(), setup = ChatSetupReader()
+        let calls = calls(in: data)
         reader.commands = true
+        reader.waiting = Set(calls.values.filter { $0.done == nil }.map(\.id))
         for line in JSONL.lines(data) {
             guard let entry = JSONL.object(line) else { continue }
             reader.read(entry)
             setup.read(entry)
         }
         reader.endRun()
-        log.read(data)
-        let calls = Dictionary(log.calls.map { ($0.id, $0) }) { first, _ in first }
         let kept = fitting(reader.turns, limit: limit), dropped = reader.turns.count - kept.count
         var seen: [String: Int] = [:]
         let turns = zip(kept, reader.sources.dropFirst(dropped)).map { turn, source in
@@ -35,6 +35,7 @@ extension ConversationTurns {
             made.ended = turn.role == .agent ? JSONL.date(source.ended) : nil
             made.thought = source.thought
             made.printed = source.printed
+            made.asking = source.asking
             if source.pictures > 0 {
                 made.steps = source.at.map { [.init(tool: "", detail: "", id: $0, pictures: source.pictures)] }
             }
@@ -45,13 +46,20 @@ extension ConversationTurns {
         return .init(turns: turns, more: cut || !whole, known: reader.known, setup: setup.setup)
     }
 
-    private static func step(_ call: WorkLog.Call) -> SessionConversation.Step {
+    /// The tool calls in the last bytes of a conversation's file, by id.
+    static func calls(in data: Data) -> [String: WorkLog.Call] {
+        var log = WorkLog()
+        log.read(data)
+        return Dictionary(log.calls.map { ($0.id, $0) }) { first, _ in first }
+    }
+
+    static func step(_ call: WorkLog.Call) -> SessionConversation.Step {
         let detail = call.command ?? call.path ?? call.pattern ?? call.query ?? call.url ?? call.task
         let patched = call.patch.map { WorkMap.Builder.patchFiles($0).map(\.0).joined(separator: ", ") }
         let line = (detail ?? patched ?? "").split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
         return .init(
             tool: call.tool, detail: String(line.prefix(300)), failed: call.failed ? true : nil, id: call.id,
-            pictures: call.pictures > 0 ? call.pictures : nil)
+            pictures: call.pictures > 0 ? call.pictures : nil, waits: call.done == nil ? true : nil)
     }
 
     /// The pages a run used, each once with what was last done on it. A failed call used none.
@@ -75,15 +83,18 @@ extension ConversationTurns {
     }
 
     /// The files a run changed, in the order it reached them, with the lines its calls added and removed. A failed
-    /// call changed nothing.
+    /// call changed nothing, and neither did one that still waits.
     private static func files(_ edited: [String], _ calls: [WorkLog.Call]) -> [SessionTurn.Turn.File] {
         var lines: [String: (added: Int, removed: Int)] = [:], failed: Set<String> = [], worked: Set<String> = []
         for call in calls {
             let parts =
                 call.patch.map(WorkMap.Builder.patchFiles) ?? call.path.map { [($0, call.added, call.removed)] } ?? []
             for (path, added, removed) in parts {
-                if call.failed { failed.insert(path) } else { worked.insert(path) }
-                guard !call.failed else { continue }
+                guard !call.failed, call.done != nil else {
+                    failed.insert(path)
+                    continue
+                }
+                worked.insert(path)
                 lines[path, default: (0, 0)].added += added
                 lines[path, default: (0, 0)].removed += removed
             }

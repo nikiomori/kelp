@@ -72,6 +72,10 @@ extension AgentStrip {
     /// Called when the pointer enters or leaves the strip. Resting on it, it opens; away from it, it goes back.
     func hoverSide(_ on: Bool) {
         side.view.pointerOn = on
+        if isShowing {   // it answers at once, by coming out a little further
+            side.settle(over: animates ? Motion.fast : 0)
+            put(appearing: false, over: Motion.fast)
+        }
         side.hovering?.invalidate()
         if on {
             side.lasting?.invalidate()   // a line under the pointer stays
@@ -158,7 +162,13 @@ extension AgentStrip {
             session, app: app, fullScreen: state.fullScreen, group: group(of: item.session),
             heads: { [weak self] in self?.heads(over: session) ?? NSView() }
         ) { [weak self] end in self?.ended(end, session) }
-        if let draft = side.drafts.removeValue(forKey: session.id) { made.reply.stringValue = draft }
+        if made.reply.superview != nil, let draft = side.drafts.removeValue(forKey: session.id) {
+            made.reply.stringValue = draft
+        }
+        made.onResize = { [weak self, weak made] in
+            guard let self, let made, made === card else { return }
+            turn(side.face, made.content)
+        }
         card = made
         turn(.card(session.id), made.content)
         if panel?.isKeyWindow == true, made.reply.superview != nil {
@@ -185,9 +195,11 @@ extension AgentStrip {
     /// card shows, and one answered elsewhere gives way to the next.
     private func followCard() {
         guard let card else { return fold() }   // put off with Later
-        guard let now = app.session(card.session),
-            state.items.contains(where: { $0.workspace == now.worktreeId })
-        else { return next() }
+        guard let now = app.session(card.session) else { return next() }
+        // A card that changed under the words would send the rest of them to another agent, or ⏎ to an Allow. The
+        // daemon holds a reply back while its agent asks something.
+        if isTyping, !card.reply.stringValue.isEmpty { return updateHeads(now) }
+        guard state.items.contains(where: { $0.workspace == now.worktreeId }) else { return next() }
         if now.status != card.status || (now.status == .waiting && now.summary != card.question) {
             let cell = StripModel.cell(now, now: Date())
             guard let cell, cell <= .failed, var item = state.items.first(where: { $0.workspace == now.worktreeId })
@@ -208,6 +220,10 @@ extension AgentStrip {
             guard let item = state.items.first(where: { $0.workspace == session.worktreeId }) else { return fold() }
             takeApart(item)
         case .answered:
+            guard card?.session == session.id else {   // it went back before the agent had the words
+                side.drafts[session.id] = nil
+                return
+            }
             for s in card?.members ?? [] { side.answered.insert(StripModel.key(s)) }
             card?.reply.stringValue = ""
             next()

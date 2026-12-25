@@ -83,16 +83,3 @@ final class NewItems {
         app.uiState[list.key] = arrivals.json
     }
 }
-
-extension IssuesEvent {
-    /// Returns a project's open issues as `PRsEvent.open` does its pull requests: as the project's watch last read
-    /// them, asked for again with `again`, or read once from the forge before any reading has landed.
-    @MainActor static func open(_ repo: String, in app: AppModel, again: Bool) async throws -> [GitHub.Issue] {
-        guard let read = app.latest(IssuesEvent.self, repo) else {
-            return try await app.get(GitHubIssues(repoId: repo, filter: "open"))
-        }
-        if again { app.watchAgain(.issues, repo) }
-        if let error = read.error { throw RPCError.internalError(error) }
-        return read.issues ?? []
-    }
-}

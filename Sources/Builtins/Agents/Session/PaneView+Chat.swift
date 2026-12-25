@@ -24,6 +24,22 @@ final class ChatHost: NSHostingView<ChatView> {
         guard (window?.firstResponder as? NSView)?.isDescendant(of: self) != true else { return }
         rootView.field.focus()
     }
+
+    /// A right-click on words opens the message's menu. SwiftUI's selectable text would take it and open its own, which
+    /// it still does with some of it selected: that one's Copy takes the selection.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point), event = Builtins.currentEvent()
+        guard let hit, !(hit is NSText), let event,
+            event.type == .rightMouseDown || event.type == .leftMouseDown && event.modifierFlags.contains(.control),
+            // The one way it says what is selected: to the Services menu.
+            let text = hit.validRequestor(forSendType: .string, returnType: nil) as? NSServicesMenuRequestor,
+            text === hit
+        else { return hit }
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        if text.writeSelection?(to: board, types: [.string]) == true { return hit }
+        return menu(for: event) == nil ? hit : self   // words with no menu of the chat's keep their own
+    }
 }
 
 /// Showing a chat as Kelp draws it. It lies over the terminal, which stays attached and keeps its size, so the agent
@@ -40,6 +56,7 @@ extension PaneView {
             let model = ChatModel(id: sessionId, app: app), field = ChatField.Handle()
             model.askedElsewhere = askCard?.isHidden == false
             model.showTerminal = { [weak self] in self?.chooseChat(false) }
+            model.reopened = { [weak self] in self?.attachAnew() }
             field.paste = { [weak self] in self?.pasteInChat($0) ?? false }
             field.attach = { [weak self] in Task { await self?.attachFiles() } }
             let view = ChatHost(

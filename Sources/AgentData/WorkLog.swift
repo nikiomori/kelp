@@ -229,6 +229,13 @@ public struct WorkLog: Sendable {
         }
     }
 
+    /// The patch a script holds, whole.
+    static func patch(inScript script: String) -> String? {
+        var call = Call(id: "", tool: "", at: .distantPast)
+        read(script: script, into: &call)
+        return call.patch
+    }
+
     /// Codex runs `["bash", "-lc", "<script>"]`; the script is the command.
     private static func unwrapShell(_ argv: [String]) -> String {
         if argv.count == 3, ["bash", "sh", "zsh"].contains((argv[0] as NSString).lastPathComponent),

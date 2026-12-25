@@ -53,6 +53,7 @@ public enum GitLab {
         struct Pipeline: Decodable { var status: String }
         var iid: Int, title: String, web_url: String, author: User, source_branch: String, state: String
         var draft: Bool?, work_in_progress: Bool?, head_pipeline: Pipeline?
+        var description: String?, created_at: String?
     }
 
     static func pr(_ request: RawMR) -> GitHub.PullRequest {
@@ -65,10 +66,13 @@ public enum GitLab {
         }
         let state =
             ["opened": "OPEN", "merged": "MERGED", "closed": "CLOSED"][request.state] ?? request.state.uppercased()
-        return GitHub.PullRequest(
+        var pr = GitHub.PullRequest(
             number: request.iid, title: request.title, url: request.web_url, author: request.author.username,
             headRefName: request.source_branch, isDraft: request.draft ?? request.work_in_progress ?? false,
             state: state, reviewDecision: nil, checks: checks)
+        pr.createdAt = request.created_at
+        pr.agent = PRAgent.named(body: request.description, branch: request.source_branch)
+        return pr
     }
 
     public static func mergeRequests(cwd: String, mine: Bool) throws -> [GitHub.PullRequest] {

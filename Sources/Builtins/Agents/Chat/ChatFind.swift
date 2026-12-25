@@ -13,17 +13,21 @@ struct ChatFound: Equatable {
     var steps = 0
     var spot: ChatSpot? { spots.indices.contains(at) ? spots[at] : nil }
 
-    /// The blocks of `turns` with `needle` in the words they show.
+    /// The blocks of `turns` with `needle` in the words they show, which for a translated one are its translation's.
     /// Limit: what the tools printed, and an agent's thinking, aren't looked through.
-    static func spots(_ turns: [SessionConversation.Turn], _ needle: String) -> [ChatSpot] {
+    static func spots(
+        _ turns: [SessionConversation.Turn], _ needle: String, translated: [String: [ChatMarkdown.Block]] = [:]
+    ) -> [ChatSpot] {
         guard !needle.isEmpty else { return [] }
         func has(_ text: String) -> Bool { text.range(of: needle, options: .caseInsensitive) != nil }
+        func spots(_ blocks: [ChatMarkdown.Block], in turn: String) -> [ChatSpot] {
+            blocks.enumerated().filter { has($1.words) }.map { ChatSpot(turn: turn, block: $0.offset) }
+        }
         return turns.flatMap { turn -> [ChatSpot] in
+            if let blocks = translated[turn.id] { return spots(blocks, in: turn.id) }
             guard turn.role != .did, has(turn.text) || turn.role == .agent && turn.printed != .plain else { return [] }
             if turn.role == .user || turn.printed == .plain { return [ChatSpot(turn: turn.id, block: 0)] }
-            return ChatMarkdown.blocks(turn.text).enumerated().filter { has($1.words) }.map {
-                ChatSpot(turn: turn.id, block: $0.offset)
-            }
+            return spots(ChatMarkdown.blocks(turn.text), in: turn.id)
         }.reversed()
     }
 }
@@ -38,7 +42,9 @@ extension ChatModel {
         if canLoadEarlier, let whole = await app.quiet(SessionConversation(id: id, limit: Self.longest)) ?? nil {
             all = whole.turns
         }
-        let spots = await Task.detached { [all] in ChatFound.spots(all, needle) }.value
+        let translated = Dictionary(
+            uniqueKeysWithValues: all.compactMap { turn in translation(of: turn)?.blocks.map { (turn.id, $0) } })
+        let spots = await Task.detached { [all] in ChatFound.spots(all, needle, translated: translated) }.value
         guard found.needle == needle, !Task.isCancelled else { return }
         found.spots = spots
         if !spots.isEmpty { await stepFind(next: true) }

@@ -164,11 +164,17 @@ extension SessionFork: Handled {
         var launch = Sessions.Launch()
         let whole = { try Self.argv(old, manifest, sessions) }
         let copy = ForkCopy(old: old, live: sessions.existing(id), manifest: manifest, setup: sessions.setup)
-        launch.argv = try after.map { try copy.argv(after: $0, forking: whole) } ?? whole()
-        launch.title = (old.title.isEmpty ? manifest.name : old.title) + " (fork)"
+        if fromStart == true {
+            guard manifest.forks else { throw RPCError.invalidParams("\(manifest.name)'s chats can't be forked.") }
+            launch.argv = manifest.afresh(old.argv)   // named after what it is asked, as any new chat
+        } else {
+            launch.argv = try after.map { try copy.argv(after: $0, forking: whole) } ?? whole()
+            launch.title = (old.title.isEmpty ? manifest.name : old.title) + " " + ForkPoints.mark
+        }
+        launch.prompt = prompt
         launch.profile = old.profile   // the same account: its conversations are there
         launch.env = old.env   // the same server
-        launch.pages = try sessions.pagesUsed(by: old)
+        if fromStart != true { launch.pages = try sessions.pagesUsed(by: old) }
         launch.kelpProfile = old.kelpProfile
         if let cols, let rows, cols > 0, rows > 0 { (launch.cols, launch.rows) = (UInt16(cols), UInt16(rows)) }
         return try sessions.spawn(cwd: old.cwd, manifest: manifest, worktreeId: old.worktreeId, launch)
@@ -188,7 +194,7 @@ extension SessionFork: Handled {
             if let id = file.map({ String($0.deletingPathExtension().lastPathComponent.suffix(36)) }),
                 UUID(uuidString: id) != nil
             {
-                return old.argv.prefix { $0 != "resume" && $0 != "fork" } + ["fork", id]
+                return manifest.afresh(old.argv) + ["fork", id]
             }
         default: break
         }

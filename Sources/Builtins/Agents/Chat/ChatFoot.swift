@@ -30,6 +30,9 @@ struct ChatFoot: View {
         }
         .padding(.horizontal, Metrics.chatInset).padding(.bottom, Metrics.chatInset)
         .task(id: model.session?.status) { await model.readComments() }
+        .onChange(of: model.editing) { before, now in
+            if let draft = now?.draft ?? before?.former { field.put(draft, in: model) }
+        }
         .onAppear { model.app.reviewComments.fields[model.id] = model.session?.worktreeId }
         .onDisappear { model.app.reviewComments.fields[model.id] = nil }
     }
@@ -45,6 +48,7 @@ struct ChatFoot: View {
                     ScrollView { card }
                 }
             }
+            if model.editing != nil { ChatEditNote(model: model) }
             if !model.comments.isEmpty || !model.draft.files.isEmpty {
                 HStack(spacing: Metrics.gapWide) {
                     if !model.comments.isEmpty { ChatComments(model: model) }
@@ -57,6 +61,10 @@ struct ChatFoot: View {
                     .font(.ui(TextSize.body)).foregroundStyle(.secondary)
                     .padding(.horizontal, model.asks == nil ? Metrics.gapWide : Metrics.inset)
             }
+            if let changing = model.changing, model.tuned != nil {
+                Text("Reopening this chat with \(changing.name)…")
+                    .font(.ui(TextSize.body)).foregroundStyle(.secondary).padding(.horizontal, Metrics.gapWide)
+            }
             ChatField(model: model, handle: field, picker: picker, placeholder: placeholder)
                 .padding(.horizontal, model.asks == nil ? Metrics.gapWide : Metrics.inset)
             foot.padding(.leading, Metrics.gapTight)
@@ -68,7 +76,7 @@ struct ChatFoot: View {
 
     /// The + and Send, with the chat's settings between them, on two lines in a pane too narrow for one.
     @ViewBuilder private var foot: some View {
-        if let setup = model.conversation?.setup, setup != ChatSetup() {
+        if let setup = model.setup, setup != ChatSetup() {
             let settings = ChatSetupLine(model: model, setup: setup)
             ViewThatFits(in: .horizontal) {
                 if waits { line(ChatSetupLine(model: model, setup: setup, when: when)) }
@@ -94,7 +102,9 @@ struct ChatFoot: View {
     }
 
     /// What is typed waits for the turn's end, unless ⌘↩ sends it.
-    private var waits: Bool { model.holdsMessages && model.asks == nil && !model.draft.isEmpty }
+    private var waits: Bool {
+        model.holdsMessages && model.asks == nil && !model.draft.isEmpty && model.editing == nil
+    }
     private var when: Text {
         Text(
             "↩ after this turn  ⌘↩ now", comment: "Under a message typed while the agent works: when each key sends it"
@@ -187,6 +197,12 @@ struct ChatField: NSViewRepresentable {
             prompt.value = [text, prompt.value].filter { !$0.isEmpty }.joined(separator: "\n")
             prompt.focus()
         }
+        /// Puts `draft` in the place of what is typed.
+        func put(_ draft: ChatDraft, in model: ChatModel) {
+            prompt?.value = draft.text
+            model.draft = draft
+            prompt?.focus()
+        }
         func send() { if let prompt { prompt.onReturn?(prompt.value) } }
         fileprivate var now = false   // ⌘↩, while it sends
         /// Puts a row of the list in the place of the word it completes, and sends one that needs no more words.
@@ -194,7 +210,7 @@ struct ChatField: NSViewRepresentable {
             guard let prompt, let list, let pick = list.pick else { return }
             let alone = pick.range.length == (prompt.value as NSString).length
             prompt.replace(pick.range, with: row.insert)
-            list.close()
+            list.took(row)
             if run, row.runs, alone { send() }
         }
     }
@@ -226,17 +242,17 @@ struct ChatField: NSViewRepresentable {
             guard !draft.isEmpty || !model.comments.isEmpty else {
                 return model.sheet == nil ? model.pick(model.chosen) : model.nextQuestion()
             }
-            if draft.files.isEmpty, model.catches(draft.text) { return }
-            let now = handle.now, words = model.misspelt != nil,
-                here = draft.files.isEmpty && model.answersHere(draft.text)
+            let asksHere = draft.files.isEmpty && model.editing == nil
+            if asksHere, model.catches(draft.text) { return }
+            let now = handle.now, words = model.misspelt != nil, here = asksHere && model.answersHere(draft.text)
             prompt?.value = ""
             model.draft = ChatDraft()
             guard !here else { return }
             Task {
                 // Not taken: the banner says why, and the words are back to send again.
-                if await !model.send(draft.message(to: model.session?.agent), words: words, now: now),
-                    model.draft.isEmpty
-                {
+                var taken = false
+                if let text = await model.written(draft) { taken = await model.send(text, words: words, now: now) }
+                if !taken, model.draft.isEmpty {
                     prompt?.value = draft.text
                     model.draft = draft
                 }
@@ -252,6 +268,9 @@ struct ChatField: NSViewRepresentable {
             guard let prompt else { return false }
             if picker.isOpen, Self.steer(picker, command, handle) { return true }
             switch command {
+            case #selector(NSResponder.cancelOperation(_:)) where model.editing != nil:
+                model.editing = nil
+                return true
             case #selector(NSResponder.cancelOperation(_:)) where model.working || model.asks != nil:
                 Task { await model.stop() }
                 return true

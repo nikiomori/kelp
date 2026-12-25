@@ -40,12 +40,14 @@ enum ForgeRows {
     /// given; a PR GitHub would merge now shows that button under the pointer.
     static func pr(
         _ pr: GitHub.PullRequest, worktree: Bool, unseen: Bool, new: Bool = false, task: String? = nil,
-        chat: NSView? = nil,
+        chat: NSView? = nil, maker: NSAttributedString? = nil,
         merge: ((NSView) -> Void)? = nil
     ) -> ForgeRowCell {
-        // What stands out comes right after the number, so a narrow panel cuts who and when before it.
+        // What stands out comes right after the number, then the agent that made it, so a narrow panel cuts who and
+        // when before them.
         var said = [word("#\(pr.number)")]
         if let state = state(pr) { said.append(state) }
+        if let maker { said.append(maker) }
         said.append(word(pr.author))
         if let updated = pr.updatedAt.map(CIRunLook.ago), !updated.isEmpty { said.append(word(updated)) }
         // The checks in one mark (`CheckMark`): passed and running are quiet grey; only a failure has a colour.

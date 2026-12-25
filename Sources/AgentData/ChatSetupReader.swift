@@ -4,6 +4,8 @@ import Foundation
 /// Reads what a chat runs with from the lines of its file, oldest first: the last one that says so counts.
 struct ChatSetupReader {
     private(set) var setup = ChatSetup()
+    /// How many tokens a provider's model takes, for pi, whose chats don't say.
+    var window: (_ provider: String, _ model: String) -> Int? = { ModelWindows.pi($0, $1) }
     // Claude Code's own words after /model and /effort. A model set between two turns is in no reply yet.
     private static let modelSet = HeldRegex(
         #/
@@ -29,17 +31,34 @@ struct ChatSetupReader {
             let message = entry["message"] as? [String: Any]
             if message?["role"] as? String == "assistant", let model = message?["model"] as? String {
                 setup.model = model
+                // A turn that failed or was stopped has nothing counted.
+                let used = (message?["usage"] as? [String: Any])?["totalTokens"] as? Int ?? 0
+                if used > 0, let provider = message?["provider"] as? String {
+                    setup.context = window(provider, model).map { .init(used: used, window: $0) }
+                }
             }
+        case "compaction": setup.context = nil   // pi's: how much is left shows with the next answer
         case "model_change":
             if let model = (entry["modelId"] ?? entry["model"]) as? String { setup.model = model }
         case "thinking_level_change":
             setup.effort = entry["thinkingLevel"] as? String
+        case "context":   // of the agents `ChatLines` rewrites
+            if let used = entry["used"] as? Int, let window = entry["window"] as? Int, window > 0 {
+                setup.context = .init(used: used, window: window)
+            }
         case "user", "system":
             let said = (entry["message"] as? [String: Any])?["content"] as? String ?? entry["content"] as? String
             if let said, said.hasPrefix("<local-command-stdout>Set ") { readSet(said) }
         case "turn_context":
             if let model = payload?["model"] as? String { setup.model = model }
             if let effort = payload?["effort"] as? String { setup.effort = effort }
+            // Codex: who is asked before a command runs: the person, a reviewer of its own, or nobody.
+            if let asks = payload?["approval_policy"] as? String {
+                let reviewer = payload?["approvals_reviewer"] as? String ?? "user"
+                let free = (payload?["sandbox_policy"] as? [String: Any])?["type"] as? String == "danger-full-access"
+                setup.mode =
+                    asks == "never" ? free ? .bypassPermissions : .dontAsk : reviewer == "user" ? .manual : .auto
+            }
         case "event_msg" where payload?["type"] as? String == "token_count":
             let info = payload?["info"] as? [String: Any], last = info?["last_token_usage"] as? [String: Any]
             if let used = last?["total_tokens"] as? Int,

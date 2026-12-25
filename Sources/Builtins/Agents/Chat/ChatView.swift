@@ -12,9 +12,12 @@ struct ChatView: View {
 
     /// What triggers a new read: the file grew, or the daemon came back.
     private struct Change: Equatable { var version: String?, connections: Int }
+    /// Whether the conversation is scrolled up from its end, its height, and the height it shows in.
+    private struct Place: Equatable { var away: Bool, height: CGFloat, pane: CGFloat }
     @State private var slow = false
     @State private var reading = false   // more of the start
     @State private var away = false   // scrolled up from the end
+    @State private var places = ChatPlaces()
 
     /// The column of text, as wide as reads well.
     static let column: CGFloat = 720
@@ -29,6 +32,7 @@ struct ChatView: View {
                     .layoutPriority(1)   // a long question takes the room of the talk over it
             }
         }
+        .background { ChatLanguages(model: model) }
         .background(Color(nsColor: model.app.themes.terminalBackground))
         .onAppear { watched.key = model.id }
         .onDisappear { watched.key = nil }
@@ -46,6 +50,8 @@ struct ChatView: View {
         .task(id: model.asks == nil ? nil : model.session?.summary) {
             await model.arm(model.asks == nil ? nil : model.session?.summary)
         }
+        .task(id: model.wanted?.id) { await model.readChange() }
+        .onGeometryChange(for: CGFloat.self, of: \.size.height) { model.height = $0 }
         .environment(
             \.openURL,
             OpenURLAction { url in
@@ -94,27 +100,35 @@ struct ChatView: View {
     }
 
     private var conversation: some View {
-        let answers = model.answers, stopped = model.stopped
+        let answers = model.answers, stopped = model.stopped, edits = model.editable(answers)
         let items = ChatItem.all(stopped.map { model.turns(without: $0) } ?? model.turns, answers)
         let folded = Set(items.compactMap { if case .fold(let fold) = $0 { fold.id } else { nil } })
+        let prompts = model.marked
+        let edited = model.editing.flatMap { edit in items.firstIndex { $0.id == edit.turn } } ?? items.endIndex
+        let pale = edited < items.endIndex ? InkShade.other.rawValue : 1
         return GeometryReader { pane in
             ScrollViewReader { scroll in
                 ScrollView {
                     VStack(alignment: .leading, spacing: Metrics.chatGap) {
                         if model.conversation?.more == true { earlier(scroll) }
-                        ForEach(items) { item in
+                        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                             switch item {
                             case .turn(let turn):
                                 TurnView(
                                     turn: turn, model: model, code: model.app.themes.codeInk,
                                     page: turn.id == model.turns.last?.id ? model.pageNow : nil,
                                     answer: answers[turn.id]?.timed(!folded.contains(ChatFold.id(of: turn.id))),
-                                    needle: model.found.needle
+                                    needle: model.found.needle, place: edits[turn.id]
                                 ).equatable().id(turn.id)
+                                    .background { if turn.role == .user { place(of: turn.id) } }
+                                    .opacity(index > edited ? pale : 1)
+                                    .padding(.bottom, keepsRoom(edits, items, index) ? ChatEditRow.room : 0)
+                                    .zIndex(edits[turn.id] == nil ? 0 : 1)   // Edit lies over what is under it
                             case .fold(let fold):
                                 ChatFoldView(
                                     fold: fold, model: model, code: model.app.themes.codeInk,
-                                    needle: model.found.needle)
+                                    needle: model.found.needle
+                                ).opacity(index > edited ? pale : 1)
                             }
                         }
                         if let stopped, let session = model.session {
@@ -133,8 +147,18 @@ struct ChatView: View {
                     .background {
                         GeometryReader { place in
                             let below = place.frame(in: .scrollView).maxY - pane.size.height
-                            Color.clear.onChange(of: below > Metrics.pageInset, initial: true) {
-                                away = $1
+                            let now = Place(
+                                away: below > Metrics.pageInset, height: place.size.height, pane: pane.size.height)
+                            Color.clear.onChange(of: now, initial: true) { before, now in
+                                // Not scrolled by hand: more was said, or a question took room. The end stays in sight,
+                                // asked for once it is laid out: until then the view says it is there already.
+                                if !away, !model.holds, now.height != before.height || now.pane != before.pane {
+                                    if now.pane != before.pane {
+                                        Task { scroll.scrollTo(Self.end, anchor: .bottom) }
+                                    }
+                                    return
+                                }
+                                away = now.away
                                 if !away { model.holds = false }
                             }
                         }
@@ -149,11 +173,56 @@ struct ChatView: View {
                     }
                 }
                 .animation(.easeOut(duration: Motion.duration(Motion.fast)), value: away)
+                .overlay(alignment: .trailing) {
+                    if !prompts.isEmpty {
+                        ChatMarks(
+                            prompts: prompts, turns: model.turns, now: places.now(prompts.map(\.id), atEnd: !away)
+                        ) { go(to: $0, scroll) }
+                        .frame(width: Metrics.chatInset + Metrics.cardWidth)
+                        .padding(.vertical, Metrics.pageInset).padding(.trailing, Self.edge)
+                    }
+                }
+                .onChange(of: model.goes) { _, step in
+                    guard let step else { return }
+                    model.goes = nil
+                    go(to: places.next(prompts.map(\.id), by: step), scroll)
+                }
                 .onChange(of: model.found.steps) {
                     if let spot = model.found.spot { scroll.scrollTo(spot, anchor: .center) }
                 }
             }
         }
+    }
+
+    /// The marks stand clear of a scroll bar that always shows.
+    private static var edge: CGFloat {
+        let style = NSScroller.preferredScrollerStyle
+        return Metrics.gap + (style == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: style) : 0)
+    }
+
+    /// Follows where a message stands while the page scrolls.
+    private func place(of turn: String) -> some View {
+        GeometryReader { spot in
+            Color.clear.onChange(of: ChatPlaces.place(spot.frame(in: .scrollView).minY), initial: true) {
+                places.places[turn] = $1
+            }
+        }
+    }
+
+    /// Goes to a message, or to the chat's end without one.
+    private func go(to turn: String?, _ scroll: ScrollViewProxy) {
+        model.holds = turn != nil
+        withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) {
+            if let turn { scroll.scrollTo(turn, anchor: .top) } else { scroll.scrollTo(Self.end, anchor: .bottom) }
+        }
+    }
+
+    /// Whether what follows the message at `index` would lie under its Edit: anything but the line of finished work.
+    private func keepsRoom(_ edits: [String: ChatEdit.Place], _ items: [ChatItem], _ index: Int) -> Bool {
+        guard edits[items[index].id] != nil, index + 1 < items.count, case .turn = items[index + 1] else {
+            return false
+        }
+        return true
     }
 
     /// The conversation's start isn't read yet: scrolling up to here reads more, and what was at the top stays there.

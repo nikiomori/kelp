@@ -24,13 +24,7 @@ enum OverviewMenu {
         }
         menu.addItem(.separator())
         if talk != "off" {
-            menu.addItem(.sectionHeader(title: String(localized: "Answered by")))
-            for agent in app.catalog.installed {
-                menu.add(agent.name) { app.settings.set(SettingKeys.overviewAgent, agent.id) }.state =
-                    agent.id == app.settings[SettingKeys.overviewAgent] ? .on : .off
-            }
-            menu.addItem(.separator())
-            menu.add(String(localized: "What It Should Know…")) { openNotes(app) }
+            addAnswers(menu, app)
         }
         menu.add(String(localized: "Settings…")) {
             app.extensions.run(
@@ -38,6 +32,36 @@ enum OverviewMenu {
                 ["section": .string("agents"), "group": .string(Builtins.overviewGroup)])
         }
         return menu
+    }
+
+    /// The menu of the name in the field: who answers, with what is used of each plan, and what they should know.
+    static func answers(_ app: AppModel) -> NSMenu {
+        let menu = NSMenu()
+        addAnswers(menu, app)
+        return menu
+    }
+
+    private static func addAnswers(_ menu: NSMenu, _ app: AppModel) {
+        menu.addItem(.sectionHeader(title: String(localized: "Answered by")))
+        let plans = Dictionary(UsageView.rows(app).map { ($0.id, $0.lines) }, uniquingKeysWith: { a, _ in a })
+        for agent in app.catalog.installed where Session.isAgent(agent.id) {
+            let item = menu.add(agent.name) { app.settings.set(SettingKeys.overviewAgent, agent.id) }
+            item.show(app.catalog.icon(agent.id))
+            item.state = agent.id == app.settings[SettingKeys.overviewAgent] ? .on : .off
+            item.badge = used(plans[agent.id] ?? []).map(NSMenuItemBadge.init(string:))
+        }
+        menu.addItem(.separator())
+        menu.add(String(localized: "What It Should Know…")) { openNotes(app) }
+    }
+
+    /// "23 % of the week", or of the month for a plan counted by it.
+    static func used(_ plan: [UsageView.Line]) -> String? {
+        if let week = plan.first(where: { $0.kind == "week" }) {
+            return String(localized: "\(OverviewSpent.percent(week.used)) of the week")
+        }
+        return plan.first { $0.kind == "month" }.map {
+            String(localized: "\(OverviewSpent.percent($0.used)) of the month")
+        }
     }
 
     /// Opens the file the user writes for Overview's agent, made when it isn't there.

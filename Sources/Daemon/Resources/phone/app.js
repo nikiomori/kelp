@@ -59,7 +59,6 @@ const EN = {
   answer: 'Answer', orType: 'Or type an answer',
   ofQuestions: (n, all) => `${n} of ${all} · `, previous: 'Back', nextOne: 'Next',
   held: 'Goes in when this turn ends', heldOver: 'Not sent yet', sendNow: 'Send Now', takeBack: 'Take Back',
-  answerTo: name => `Your answer goes to ${name || 'the agent'}`,
   quiet: { hibernated: 'paused', exited: 'ended', idle: 'idle', done: 'done' },
   more: (n, kinds) => `${n} more: ${kinds}`,
   fewer: 'Show Fewer',
@@ -78,7 +77,6 @@ const EN = {
   closeAsk: (name, working) => `Close “${name}”?${working ? ' It is working: what it does now stops.' : ''}`,
   showTerminal: 'Show Terminal', showTalk: 'Show Conversation', screenFailed: "Couldn't read its terminal.",
   keyNames: { up: 'Up', down: 'Down', enter: 'Return' },
-  emptyProjects: n => `${n} projects with no chats`,
   tabs: 'Browser Tabs', tabsOn: mac => `Tabs on ${mac || 'Your Mac'}`, noTabs: 'No Tabs Open',
   openLink: mac => `Open a link on ${mac || 'your Mac'}`, pasteLink: 'Paste', goLink: 'Open', noLink: "This isn't a web address.",
   openedOn: mac => `Opened on ${mac || 'your Mac'}`, spaceTabs: { pinned: 'Pinned', open: 'Open' },
@@ -86,7 +84,10 @@ const EN = {
   running: "Running the list's command…", firstRows: (n, all) => `The first ${n} of ${all}`,
   doTo: (action, row) => `${action} ${row}?`, runsOnMac: command => `Runs on your Mac: ${command}`,
   stillRunning: 'Still running on your Mac.',
-  whileWorking: 'Message, read when it stops',
+  messageTo: name => `Message ${name}`,
+  recommended: 'Recommended',
+  planCount: (n, all) => `${n} of ${all}`,
+  stepFailed: 'Failed', stepWords: { read: 'Read', edited: 'Edited', ran: 'Ran', searched: 'Searched', opened: 'Opened' },
   connected: 'Connected, sealed end to end',
   outOfReach: "Can't reach it. Trying again…",
   failedLead: 'Failed:',
@@ -109,7 +110,7 @@ const EN = {
   away: time => `While you were away · ${time}`,
   oneByOne: 'One by One', denyAll: 'Deny All', allowAll: 'Allow All',
   planMore: n => `${n} more`,
-  newIn: project => `New agent in ${project}`, agentKind: 'Agent', whatToDo: 'What should it do?', startIt: 'Start',
+  newChat: 'New Chat', project: 'Project', agentKind: 'Agent', whatToDo: 'What should it do?', startIt: 'Start',
   notStarted: "The Mac didn't start it.",
   addTask: 'Add to Tasks', taskAdded: 'Added to the inbox.', openTasks: 'Tasks', runTask: name => `Do with ${name}`,
   taskStates: { working: 'working', waiting: 'asks you', done: 'to review', idle: 'to review', error: 'failed', paused: 'paused' },
@@ -184,7 +185,6 @@ const RU = {
   answer: 'Ответить', orType: 'Или напишите ответ',
   ofQuestions: (n, all) => `${n} из ${all} · `, previous: 'Назад', nextOne: 'Далее',
   held: 'Уйдёт, когда агент закончит', heldOver: 'Ещё не отправлено', sendNow: 'Отправить сейчас', takeBack: 'Вернуть',
-  answerTo: name => `Ваш ответ получит ${name || 'агент'}`,
   quiet: { hibernated: 'на паузе', exited: 'завершён', idle: 'свободен', done: 'готово' },
   more: (n, kinds) => `Ещё ${n}: ${kinds}`,
   fewer: 'Свернуть',
@@ -203,7 +203,6 @@ const RU = {
   closeAsk: (name, working) => `Закрыть «${name}»?${working ? ' Агент работает: то, что он делает сейчас, прервётся.' : ''}`,
   showTerminal: 'Показать терминал', showTalk: 'Показать переписку', screenFailed: 'Не удалось прочитать терминал.',
   keyNames: { up: 'Вверх', down: 'Вниз', enter: 'Ввод' },
-  emptyProjects: n => `Проекты без чатов: ${n}`,
   tabs: 'Вкладки браузера', tabsOn: mac => `Вкладки: ${mac || 'ваш Mac'}`, noTabs: 'Нет открытых вкладок',
   openLink: mac => `Открыть ссылку: ${mac || 'ваш Mac'}`, pasteLink: 'Вставить', goLink: 'Открыть', noLink: 'Это не адрес сайта.',
   openedOn: mac => `Открыто: ${mac || 'ваш Mac'}`, spaceTabs: { pinned: 'Закреплённые', open: 'Открытые' },
@@ -211,7 +210,10 @@ const RU = {
   running: 'Выполняю команду списка…', firstRows: (n, all) => `Первые ${n} из ${all}`,
   doTo: (action, row) => `${action}: ${row}?`, runsOnMac: command => `Выполнится на вашем Mac: ${command}`,
   stillRunning: 'Ещё выполняется на вашем Mac.',
-  whileWorking: 'Сообщение, прочитает, когда остановится',
+  messageTo: name => `Сообщение для ${name}`,
+  recommended: 'Рекомендуется',
+  planCount: (n, all) => `${n} из ${all}`,
+  stepFailed: 'Ошибка', stepWords: { read: 'Прочитал', edited: 'Изменил', ran: 'Выполнил', searched: 'Искал', opened: 'Открыл' },
   connected: 'Подключено, зашифровано от начала до конца',
   outOfReach: 'Нет связи. Пробую ещё раз…',
   failedLead: 'Ошибка:',
@@ -232,7 +234,7 @@ const RU = {
   away: time => `Пока вас не было · ${time}`,
   oneByOne: 'По одному', denyAll: 'Запретить все', allowAll: 'Разрешить все',
   planMore: n => `Ещё ${n}`,
-  newIn: project => `Новый агент в ${project}`, agentKind: 'Агент', whatToDo: 'Что ему сделать?', startIt: 'Запустить',
+  newChat: 'Новый чат', project: 'Проект', agentKind: 'Агент', whatToDo: 'Что ему сделать?', startIt: 'Запустить',
   notStarted: 'Mac не запустил агента.',
   addTask: 'В задачи', taskAdded: 'Записано во «Входящие».', openTasks: 'Задачи', runTask: name => `Сделать с ${name}`,
   taskStates: { working: 'работает', waiting: 'спрашивает', done: 'на проверку', idle: 'на проверку', error: 'упал', paused: 'пауза' },
@@ -821,6 +823,7 @@ async function send(text, fromField) {
     // The pictures first, as the Mac's chat sends them, but after a slash command.
     const message = !names ? text : text.startsWith('/') ? `${text} ${names}` : `${names} ${text}`.trim();
     if (message.trim()) await kelp.reply(id, message);
+    sentAt = performance.now();
     for (const picture of pictures) URL.revokeObjectURL(picture.address);
     photos.delete(id);
     if (sending.clearDraft) {
@@ -884,7 +887,7 @@ async function moveHeld(id, words, now) {
   renderAgent();
 }
 
-let stopping = false;
+let stopping = false, sentAt = -Infinity;
 async function stop() {
   const id = open?.id;
   if (!id || stopping) return;
@@ -947,12 +950,13 @@ function row(a) {
   li.sig = sig;
 
   const ink = inkOf(a), asked = permit(a.ask), name = a.title || a.agentName || '';
+  const needs = a.status === 'waiting';
   const link = el('a', 'open',
     logoNode(a.agent, a.agentName, ink, planOf(a)),
     el('span', 'name', name),
     el('span', 'time', time),
-    lineOf(a),
-    a.ask?.kind === 'question' && el('span', 'go', S.answer));
+    needs && a.project && el('span', 'from', a.project),
+    lineOf(a));
   link.href = '#' + encodeURIComponent(a.id);
   link.setAttribute('aria-label', [name, a.limit ? S.limitWord(a.limit.kind) : S.status[a.status], a.project,
     a.unread && S.unread].filter(Boolean).join(', '));
@@ -967,7 +971,15 @@ function row(a) {
         a.ask.session && answerButton(a, 'session', S.session, 'session'), answerButton(a, 'allow', allowWord(asked), 'primary')),
       a.ask.session && el('p', 'hint', S.sessionHint(a.ask.session)),
       note && el('p', 'note', note)));
-  } else if (note) li.append(el('p', 'note', note));
+  } else {
+    if (needs) {
+      const answer = el('button', '', S.answer);
+      answer.type = 'button';
+      answer.onclick = () => link.click();
+      li.append(el('div', 'answer', answer));
+    }
+    if (note) li.append(el('p', 'note', note));
+  }
   return li;
 }
 
@@ -995,8 +1007,9 @@ function sameCard(key, its) {
   apartButton.type = 'button';
   apartButton.disabled = off;
   apartButton.onclick = () => { apart.add(key); renderList(); };
-  li.replaceChildren(
+  li.replaceChildren(...[
     el('p', 'lead', S.same(its.length, S.verbs[asked[2]])),
+    its[0].project && el('p', 'from', its[0].project),
     asked[1] && el('code', 'command', asked[1]),
     el('ul', '', ...its.map(a => {
       const link = el('a', '', logoNode(a.agent, a.agentName), el('span', '', a.title || a.agentName || ''));
@@ -1004,7 +1017,7 @@ function sameCard(key, its) {
       return el('li', '', link);
     })),
     el('div', 'answer', apartButton, all('deny', S.denyAll), all('allow', S.allowAll, 'primary')),
-    ...(note ? [el('p', 'note', note)] : []));
+    note && el('p', 'note', note)].filter(Boolean));
   return li;
 }
 const sameEls = new Map();   // question → its card
@@ -1038,45 +1051,29 @@ function renderList() {
   renderAway(listed);
   renderLimits();
 
-  // Each project with its chats, the one whose chat needs you first; then the projects with none, to start one in;
-  // then the chats of no project.
-  const sorted = listed.sort((a, b) => rank(a) - rank(b) || Date.parse(b.statusAt) - Date.parse(a.statusAt));
   for (const [id, li] of rowEls) if (!agents.has(id)) { li.remove(); rowEls.delete(id); }
-  const known = new Map(projects.map(p => [p.id, p])), busyOnes = new Map();
-  for (const a of sorted) {
-    const key = a.projectId ?? (a.project ? 'named:' + a.project : 'chats');
-    if (!busyOnes.has(key)) busyOnes.set(key, { key, name: a.project ?? '', project: known.get(a.projectId), its: [] });
-    busyOnes.get(key).its.push(a);
+  const needs = listed.filter(a => a.status === 'waiting').sort((a, b) => Date.parse(a.statusAt) - Date.parse(b.statusAt));
+  renderNeeds(needs);
+  // Each project with its other chats, what failed or finished first; then the chats of no project. A project whose
+  // chats all need you stays for its panels.
+  const rest = listed.filter(a => a.status !== 'waiting')
+    .sort((a, b) => rank(a) - rank(b) || Date.parse(b.statusAt) - Date.parse(a.statusAt));
+  const known = new Map(projects.map(p => [p.id, p])), byProject = new Map();
+  for (const a of [...rest, ...needs]) {
+    const key = projectKey(a);
+    if (!byProject.has(key)) byProject.set(key, { key, name: a.project ?? '', project: known.get(a.projectId), its: [] });
+    if (a.status !== 'waiting') byProject.get(key).its.push(a);
   }
-  const chats = busyOnes.get('chats');
-  busyOnes.delete('chats');
-  const empty = projects.filter(p => !busyOnes.has(p.id)).map(p => ({ key: p.id, name: p.name, project: p, its: [] }));
-  // Two empty projects or more fold into one line at the list's end, unless there is nothing else to show.
-  const folds = empty.length > 1 && listed.length > 0;
-  const shown = folds ? [...busyOnes.values(), ...(chats ? [chats] : []), ...(emptyShown ? empty : [])]
-    : [...busyOnes.values(), ...empty, ...(chats ? [chats] : [])];
+  const chats = byProject.get('chats');
+  byProject.delete('chats');
+  const shown = [...byProject.values(), ...(chats ? [chats] : [])].filter(one => one.its.length || (one.project && panels.length));
   for (const [key, group] of groupEls) if (!shown.some(one => one.key === key)) { group.li.remove(); groupEls.delete(key); }
-  const same = (parent, nodes) => nodes.length === parent.children.length && nodes.every((node, i) => node === parent.children[i]);
-  const focused = document.activeElement, list = $('rows'), cards = new Set();
-  const groups = shown.map(one => {
+  place($('rows'), shown.map(one => {
     const group = groupOf(one);
-    // Two chats or more asking the same: their card where the first of them would be, and not their rows.
-    const asking = new Map();
-    for (const a of one.its) {
-      const words = sameWords(a), key = words && one.key + '\n' + words;
-      if (key && !apart.has(key)) asking.set(key, [...(asking.get(key) ?? []), a]);
-    }
-    for (const [key, its] of asking) if (its.length < 2) asking.delete(key);
-    const carded = new Map([...asking].flatMap(([key, its]) => its.map(a => [a.id, key])));
     // The quiet ones (paused, ended, idle, done and seen) fold into one line once there are two of them.
-    const quiet = one.its.filter(a => rank(a) === 4 && a.status !== 'working');
+    const quiet = one.its.filter(a => rank(a) === 4);
     const folded = quiet.length > 1 && !unfolded.has(one.key);
-    const rows = [];
-    for (const a of folded ? one.its.filter(a => !quiet.includes(a)) : one.its) {
-      const key = carded.get(a.id);
-      if (!key) rows.push(row(a));
-      else if (!cards.has(key)) { cards.add(key); rows.push(sameCard(key, asking.get(key))); }
-    }
+    const rows = (folded ? one.its.filter(a => !quiet.includes(a)) : one.its).map(row);
     if (quiet.length > 1) {
       const tally = {};
       for (const a of quiet) tally[S.quiet[a.status] ?? S.quiet.idle] = (tally[S.quiet[a.status] ?? S.quiet.idle] ?? 0) + 1;
@@ -1085,24 +1082,49 @@ function renderList() {
       group.fold.firstChild.setAttribute('aria-expanded', String(!folded));
       rows.push(group.fold);
     }
-    if (one.project && one.its.length) rows.push(...panelLinks(group, one.project));
-    group.li.classList.toggle('idle', !one.its.length);
-    group.add.hidden = !(one.project && kinds.length);
-    group.add.disabled = !online;
-    if (!same(group.ul, rows)) group.ul.replaceChildren(...rows);
+    if (one.project) rows.push(...panelLinks(group, one.project));
+    place(group.ul, rows);
     return group.li;
-  });
-  if (folds) {
-    const button = emptyFold.firstChild;
-    set(button.lastChild, emptyShown ? S.fewer : S.emptyProjects(empty.length));
-    button.setAttribute('aria-expanded', String(emptyShown));
-    groups.push(emptyFold);
+  }));
+  $('new-chat').hidden = !(kinds.length && projects.length);
+  $('new-chat').disabled = !online;
+}
+/** Puts `nodes` in `parent` in place of what it has, unless they are there already; the focus stays where it was. */
+function place(parent, nodes) {
+  if (nodes.length === parent.children.length && nodes.every((node, i) => node === parent.children[i])) return;
+  const focused = document.activeElement;
+  parent.replaceChildren(...nodes);
+  if (parent.contains(focused) && document.activeElement !== focused) focused.focus({ preventScroll: true });
+}
+const projectKey = a => a.projectId ?? (a.project ? 'named:' + a.project : 'chats');
+
+/** The chats that need you, together at the top. Two of a project or more that ask the same share one card, where the
+    first of them would be. */
+function renderNeeds(needs) {
+  const asking = new Map(), cards = new Set(), nodes = [];
+  const keyOf = a => { const words = sameWords(a); return words && projectKey(a) + '\n' + words; };
+  for (const key of apart) if (!needs.some(a => keyOf(a) === key)) apart.delete(key);
+  for (const a of needs) { const key = keyOf(a); if (key && !apart.has(key)) asking.set(key, [...(asking.get(key) ?? []), a]); }
+  for (const a of needs) {
+    const key = keyOf(a), its = asking.get(key) ?? [];
+    if (its.length < 2) nodes.push(row(a));
+    else if (!cards.has(key)) { cards.add(key); nodes.push(sameCard(key, its)); }
   }
   for (const [key, li] of sameEls) if (!cards.has(key)) { li.remove(); sameEls.delete(key); }
-  for (const key of apart) if (![...agents.values()].some(a => key.endsWith('\n' + sameWords(a)))) apart.delete(key);
-  if (!same(list, groups)) list.replaceChildren(...groups);
-  if (list.contains(focused) && document.activeElement !== focused) focused.focus({ preventScroll: true });
+  const box = $('needs');
+  if (!needsWere.every((node, i) => node === nodes[i])) needsMoved = performance.now();
+  needsWere = nodes;
+  place(box, nodes);
+  box.hidden = !nodes.length;
 }
+// A card that is answered goes, and the next one takes its place: the second tap of a double tap, or a tap on its way
+// just then, would answer another chat's question.
+let needsWere = [], needsMoved = -Infinity;
+$('needs').addEventListener('click', e => {
+  if (performance.now() - needsMoved > 600) return;
+  e.preventDefault();
+  e.stopPropagation();
+}, true);
 
 /** The time you were last away for 30 minutes or more: its start, its end and how long, until closed or the next one.
     Limit: a chat's times are the Mac's clock and these the phone's, so clocks apart shift what counts as finished then. */
@@ -1178,45 +1200,44 @@ $('ask').onsubmit = async e => {
   renderAsk(overviewChat());
 };
 
-/** The plans' limits at the foot, as Kelp's sidebar shows them, one line an agent: its logo and name, the window, a
-    thin meter and the share, in the text's shades at 70% and 90%. */
+/** The plans' limits at the foot, each agent's logo, share and meter on one line, in the text's shades at 70% and 90%.
+    A tap opens them as Kelp's sidebar shows them, a line an agent with its name and window. */
+let limitsOpen = false;
+$('limits').onclick = () => { limitsOpen = !limitsOpen; renderLimits(); };
 function renderLimits() {
   const foot = $('limits'), sig = JSON.stringify(limits);
   foot.hidden = !limits.length;
+  $('tail').classList.toggle('spread', limitsOpen);
+  foot.setAttribute('aria-expanded', String(limitsOpen));
   if (foot.sig === sig) return;
   foot.sig = sig;
   foot.replaceChildren(...limits.map(({ agent, name, share, window }) => {
     const meter = el('span');
     meter.style.width = `${Math.max(0, Math.min(100, share))}%`;
-    return el('div', 'limit' + (share >= 90 ? ' full' : share >= 70 ? ' high' : ''),
+    return el('span', 'limit' + (share >= 90 ? ' full' : share >= 70 ? ' high' : ''),
       logoNode(agent, name), el('span', 'named', name), S.windows[window] && el('span', 'window', S.windows[window]),
       el('span', 'meter', meter), el('span', 'share', `${share}%`));
   }));
 }
 
-const groupEls = new Map();   // project → {li, ul, add, fold}
+const groupEls = new Map();   // project → {li, ul, fold}
 const unfolded = new Set();   // projects whose quiet agents are shown
-let emptyShown = false;       // whether the projects with no chats are shown
-/** The line a fold ends in, a tap on which opens and closes it. */
-function foldLine(cls, flip) {
+/** The line a project's quiet chats fold into, a tap on which opens and closes it. */
+function foldLine(flip) {
   const toggle = el('button', 'fold', iconNode('back'), el('span'));
   toggle.type = 'button';
   toggle.onclick = () => { flip(); renderList(); };
-  return el('li', cls, toggle);
+  return el('li', 'more', toggle);
 }
-const emptyFold = foldLine('more end', () => { emptyShown = !emptyShown; });
 function groupOf({ key, name, project }) {
   let group = groupEls.get(key);
   const appearance = JSON.stringify([name, project?.icon, project?.color]);
   if (group?.appearance !== appearance) {
-    const ul = el('ul'), add = el('button', 'icon', iconNode('plus'));
-    add.type = 'button';
-    add.setAttribute('aria-label', S.newIn(name));
-    add.onclick = () => openStart(project);
+    const ul = el('ul');
     const head = key === 'chats'
-      ? el('h2', 'project', iconNode('chats'), el('span', 'label', S.chats), add)
-      : el('h2', 'project', tileNode(name, project), el('span', 'label', name), add);
-    groupEls.set(key, group = { appearance, ul, add, fold: foldLine('more', () => { unfolded.has(key) ? unfolded.delete(key) : unfolded.add(key); }), li: el('li', 'group', head, ul) });
+      ? el('h2', 'project', iconNode('chats'), el('span', 'label', S.chats))
+      : el('h2', 'project', tileNode(name, project), el('span', 'label', name));
+    groupEls.set(key, group = { appearance, ul, fold: foldLine(() => { unfolded.has(key) ? unfolded.delete(key) : unfolded.add(key); }), li: el('li', 'group', head, ul) });
   }
   return group;
 }
@@ -1682,18 +1703,34 @@ $('w-send').onsubmit = e => {
 // ---- starting an agent in a project
 
 let startIn = null;
-function openStart(project) {
-  startIn = project;
-  set($('start-title'), S.newIn(project.name));
+/** The sheet, in the project this phone last started a chat in; another is one more tap. */
+function openStart() {
+  const last = localStorage.getItem('project');
+  startIn = projects.find(project => project.id === last) ?? projects[0];
+  $('start-project').replaceChildren(...projects.map(project => { const option = el('option', '', project.name); option.value = project.id; return option; }));
+  $('start-project').value = startIn.id;
   $('start-kind').replaceChildren(...kinds.map(kind => { const option = el('option', '', kind.name); option.value = kind.id; return option; }));
   // The agent this phone started last, else the one Kelp starts by default (claude, unless the Mac names another).
   const usual = [localStorage.getItem('kind'), kinds.find(kind => kind.default)?.id, 'claude'].find(id => kinds.some(kind => kind.id === id));
   if (usual) $('start-kind').value = usual;
   $('start-error').textContent = '';
   $('start-task').textContent = S.addTask;
-  showTasks(project);
+  showTasks(startIn);
   $('start').showModal();
   $('start-text').focus();
+}
+$('new-chat').onclick = openStart;
+$('start-project').onchange = () => {
+  startIn = projects.find(project => project.id === $('start-project').value) ?? startIn;
+  $('start-error').textContent = '';
+  showTasks(startIn);
+};
+/** Its chat is on its way: the next one starts from the same project and agent. */
+function started(id) {
+  localStorage.setItem('project', startIn.id);
+  localStorage.setItem('kind', $('start-kind').value);
+  $('start').close();
+  location.hash = encodeURIComponent(id);
 }
 
 /** The project's open tasks under the field, each with ▶ to start the chosen agent on it, as in Kelp. */
@@ -1720,9 +1757,7 @@ async function showTasks(project) {
         run.disabled = true;
         try {
           const { id } = await kelp.runTask(project.id, task, $('start-kind').value);
-          localStorage.setItem('kind', $('start-kind').value);
-          $('start').close();
-          location.hash = encodeURIComponent(id);
+          started(id);
         } catch (error) {
           $('start-error').textContent = error.message || S.notStarted;
           run.disabled = false;
@@ -1755,10 +1790,8 @@ $('start-form').onsubmit = async e => {
   $('start-yes').disabled = true;
   try {
     const { id } = await kelp.start(startIn.id, $('start-kind').value, text);
-    localStorage.setItem('kind', $('start-kind').value);
     $('start-text').value = '';
-    $('start').close();
-    location.hash = encodeURIComponent(id);
+    started(id);
   } catch (error) {
     $('start-error').textContent = error.message || S.notStarted;
   }
@@ -1767,10 +1800,33 @@ $('start-form').onsubmit = async e => {
 
 /** A conversation's turns: what you asked, what the agent did, what it said. */
 function talk(turns) {
-  return turns.map(turn =>
-    turn.role === 'user' ? el('p', 'asked', withoutPaths(String(turn.text ?? '')))
-    : turn.role === 'did' ? el('p', 'did', String(turn.text ?? ''))
-    : el('div', 'said', ...said(turn.text)));
+  let asked = '', runs = 0;
+  return turns.map(turn => {
+    if (turn.role === 'did') return didNode(turn, `${asked} ${runs++}`);
+    if (turn.role !== 'user') return el('div', 'said', ...said(turn.text));
+    [asked, runs] = [turn.at ?? turn.text, 0];
+    return el('p', 'asked', withoutPaths(String(turn.text ?? '')));
+  });
+}
+const STEPS = {
+  read: 'read', view: 'read', notebookread: 'read',
+  edit: 'edited', multiedit: 'edited', write: 'edited', notebookedit: 'edited', apply_patch: 'edited',
+  bash: 'ran', shell: 'ran', shell_command: 'ran', exec_command: 'ran', local_shell: 'ran', exec: 'ran',
+  grep: 'searched', glob: 'searched', find: 'searched', ls: 'searched', websearch: 'searched', webfetch: 'opened',
+};
+/** What a step did, else its tool's name; a connector's as the Mac names it ("github: create_issue"). */
+const stepWord = tool => S.stepWords[STEPS[tool.toLowerCase()]] ?? tool.replace(/^mcp__/, '').replaceAll('__', ': ');
+/** What it did between its words, on one line; a tap opens the steps, where the Mac sends them. `key` is the run's place
+    after your message: an open one stays open when the conversation is drawn again. */
+function didNode(turn, key) {
+  const words = el('span', '', String(turn.text ?? ''));
+  if (!turn.steps?.length) return el('p', 'did', words);
+  const node = el('details', 'did', el('summary', '', words, iconNode('back')), el('ul', '', ...turn.steps.map(step =>
+    el('li', '', el('b', '', stepWord(step.tool)), el('span', '', step.detail), step.failed && el('i', '', S.stepFailed)))));
+  const unfolded = open.unfolded ??= new Set();
+  node.open = unfolded.has(key);
+  node.ontoggle = () => { if (node.open) unfolded.add(key); else unfolded.delete(key); };
+  return node;
 }
 
 /** The chats that words of Overview's name, as rows under the paragraph that names them, each once a turn. Where they
@@ -1858,7 +1914,7 @@ function renderAgent() {
   const content = overview && open.turns
     ? open.content + JSON.stringify(chats.map(other => [other.id, other.title, other.origin === a.id])) : open.content;
   const changed = open.shown !== content;
-  const followTurns = changed && open.turns && nearEnd(body);
+  const followTurns = open.turns && nearEnd(body);   // asked before anything here changes the room it has
   const ended = open.gone || a?.status === 'exited';
   const off = !online || busy.has(open.id);
 
@@ -1882,10 +1938,8 @@ function renderAgent() {
       ...(a?.workspace ? [iconNode('branch'), el('span', '', a.workspace)] : []));
   }
   const calls = !!a?.ask && !ended;
-  $('agent').classList.toggle('calls', calls);
   const working = a?.status === 'working' && !ended;
-  $('stop').hidden = !(stops && working);
-  $('stop').disabled = stopping || !online;
+  sendOrStop();
   $('a-more').hidden = !manages || !a || overview;
   const terminal = inTerminal();
   $('agent').classList.toggle('terminal', terminal);
@@ -1905,23 +1959,13 @@ function renderAgent() {
     set($('a-limit'), S.limit(a.limit.kind, a.limit.resets) + (at ? S.continues(at) : ''));
   }
 
-  // A permission: what it would do, whole, with Allow and Deny. A question: the terminal's last line, the prompt answers.
+  // A permission: what it would do, whole, with Allow and Deny. A question: its answers, or your own words.
   const asked = permit(a?.ask), question = calls && a.ask.kind === 'question';
   $('a-ask').hidden = !calls || question;
-  // Whose question, as the Mac's card heads it: the project's tile and name, then the agent.
-  const from = JSON.stringify([a?.project, a?.projectId, a?.agentName]);
-  if (calls && $('a-ask-from').sig !== from) {
-    $('a-ask-from').sig = from;
-    const project = projects.find(p => p.id === a.projectId);
-    $('a-ask-tile').replaceChildren(...(a.project ? [tileNode(a.project, project)] : []));
-    set($('a-ask-project'), a.project ?? '');
-    set($('a-ask-agent'), a.agentName ?? '');
-  }
   set($('a-ask-lead'), asked ? asked[0] : a?.ask?.text ?? '');
   set($('a-ask-text'), asked?.[1] ?? '');
-  $('a-ask-text').parentNode.hidden = !asked?.[1];
+  $('a-ask-text').hidden = !asked?.[1];
   $('a-ask-buttons').hidden = a?.ask?.kind !== 'permission';
-  $('a-ask-copy').hidden = !asked?.[1];
   set($('a-allow'), allowWord(asked));
   set($('a-deny'), denyWord(a?.ask));
   $('a-allow').onclick = () => a && choose(a, 'allow');
@@ -1934,17 +1978,15 @@ function renderAgent() {
   const sheet = question && a.ask.questions ? sheetOf(a) : null;
   renderSheet(sheet && a, sheet, off);
   $('a-question').hidden = !question || !!sheet;
-  set($('a-question-text'), question ? a.ask.text : '');
+  set($('a-question'), question ? a.ask.text : '');
   renderChoices(question ? a : null, off);
-  $('answer-lead').hidden = !question || !!sheet;
-  set($('answer-lead-text'), question ? S.answerTo(overview ? S.overview : a.agentName) : '');
-  $('composer').classList.toggle('answering', question);
-  text.placeholder = question ? (a.ask.choices || sheet ? S.orType : S.answer) : working ? S.whileWorking : overview ? S.askOrStart : S.message;
+  text.placeholder = question ? (a.ask.choices || sheet ? S.orType : S.answer) : overview ? S.askOrStart : a?.agentName ? S.messageTo(a.agentName) : S.message;
   renderLive(working ? a : null);
   renderNext(ended ? null : a);
   const { count = 0, added: plus, removed: minus } = open.changes ?? {};
   $('a-changes').hidden = !count;
   set($('a-changes-files'), S.filesChanged(count));
+  $('a-changes').setAttribute('aria-label', `${S.filesChanged(count)}, +${plus ?? 0} −${minus ?? 0}`);   // the plan leaves no room for the words
   countsIn($('a-changes'), plus, minus);
   renderPhotos();
   $('a-allow').disabled = $('a-deny').disabled = $('a-session').disabled = off;
@@ -1971,19 +2013,20 @@ function renderAgent() {
   if (followTurns) body.scrollTop = body.scrollHeight;
 }
 
-/** A question's answers as buttons, the first in the accent, as Kelp's banner offers them; typing still answers. */
+/** A question's answers as rows, numbered, each with what it means; typing still answers. An agent marks the one it
+    would pick in its label ("Redis (Recommended)"): the mark stands apart, and the label goes back whole. */
 function renderChoices(a, off) {
   const box = $('a-choices'), choices = a?.ask.choices ?? [], note = a && notes.get(a.id);
   const notesOf = a?.ask.notes ?? [], sig = JSON.stringify([a?.id, a?.ask.text, choices, notesOf, off, note]);
   box.hidden = !choices.length;
   if (box.sig === sig) return;
   box.sig = sig;
-  const said = note ? [el('p', 'note', note)] : [];
   box.replaceChildren(...choices.map((label, i) => {
-    const button = answerButton(a, label, label, i === 0 ? 'primary' : '');
-    if (notesOf[i]) button.append(el('small', '', notesOf[i]));
+    const words = label.replace(/\s*\(recommended\)$/i, ''), button = answerButton(a, label, '');
+    button.append(...[el('b', '', String(i + 1)), el('span', '', words), words !== label && el('i', '', S.recommended),
+      notesOf[i] && el('small', '', notesOf[i])].filter(Boolean));
     return button;
-  }), ...said);
+  }), ...(note ? [el('p', 'note', note)] : []));
 }
 
 /** The answers so far to a dialog of several questions, kept while it stands: the options ticked in each, or your own
@@ -2093,41 +2136,35 @@ function renderPhotos() {
   }));
 }
 
-/** While it works, at the foot: its plan (the share done, the step under way, its steps, what it runs now), else what
-    it runs or says; with how long it has worked. */
+/** While it works: its plan over the field (how much is done and the step under way, the steps after a tap), and what it
+    runs or does now as the conversation's last line, with how long it has worked. */
 function renderLive(a) {
   const plan = planOf(a), box = $('a-live');
-  box.hidden = !a;
-  if (!a) return;
-  box.classList.toggle('plan', !!plan);
-  box.classList.toggle('running', !!a.running);
-  const pie = plan ? JSON.stringify(plan.map(step => step.state)) : '';
-  if ($('a-pie').sig !== pie) {
-    $('a-pie').sig = pie;
-    $('a-pie').replaceChildren(...(plan ? [pieNode(plan.filter(step => step.state === 'done').length, plan.length)] : []));
-  }
-  set($('a-live-text'), plan ? planLine(plan) : a.running || a.summary || S.status.working);
-  const steps = plan ? JSON.stringify(plan) : '';
-  if ($('a-steps').sig !== steps) {
-    $('a-steps').sig = steps;
-    // Six lines at most: five steps around the one under way, then how many more.
-    const now = Math.max(0, plan?.findIndex(step => step.state === 'now') ?? 0);
-    const from = plan && plan.length > 6 ? Math.max(0, Math.min(now - 3, plan.length - 5)) : 0;
-    const shown = plan ? plan.slice(from, plan.length > 6 ? from + 5 : undefined) : [];
-    const rest = plan ? plan.length - from - shown.length : 0;
-    $('a-steps').replaceChildren(...shown.map(step => el('li', step.state, el('span', '', step.text))),
-      ...(rest > 0 ? [el('li', 'rest', el('span', '', S.planMore(rest)))] : []));
-  }
-  $('a-steps').hidden = !plan;
-  $('a-run').hidden = !(plan && a.running);
-  set($('a-run'), plan && a.running ? a.running : '');
+  $('a-run').hidden = !a;
+  if (a) set($('a-run').firstChild, a.running || a.summary || S.status.working);
   tick();
+  box.hidden = !plan;
+  if (!plan) return;
+  box.classList.toggle('spread', !!open.spread);
+  $('a-live-head').setAttribute('aria-expanded', !!open.spread);
+  $('a-steps').hidden = !open.spread;
+  const steps = JSON.stringify(plan);
+  if (box.sig === steps) return;
+  box.sig = steps;
+  const now = plan.findIndex(step => step.state === 'now');
+  $('a-live-text').replaceChildren(el('b', '', S.planCount(plan.filter(step => step.state === 'done').length, plan.length)),
+    ...(now < 0 ? [] : [plan[now].text]));
+  // Six lines at most: five steps around the one under way, then how many more.
+  const from = plan.length > 6 ? Math.max(0, Math.min(now - 3, plan.length - 5)) : 0;
+  const shown = plan.slice(from, plan.length > 6 ? from + 5 : undefined), rest = plan.length - from - shown.length;
+  $('a-steps').replaceChildren(...shown.map(step => el('li', step.state, el('span', '', step.text))),
+    ...(rest > 0 ? [el('li', 'rest', el('span', '', S.planMore(rest)))] : []));
 }
 
 /** How long it has been working, as m:ss: the one thing on screen that moves each second. */
 function tick() {
   const a = open && agents.get(open.id);
-  if (!a || a.status !== 'working' || $('a-live').hidden) return;
+  if (!a || $('a-run').hidden) return;
   const s = Math.max(0, (Date.now() - Date.parse(a.statusAt)) / 1000 | 0);
   set($('a-live-time'), s >= 3600 ? `${s / 3600 | 0}h ${(s / 60 | 0) % 60}m` : `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`);
 }
@@ -2153,9 +2190,17 @@ function grow() {
   text.style.height = 'auto';
   text.style.height = text.scrollHeight + 'px';
 }
+/** Stop stands in Send's place while the agent works and there is nothing to send. */
+function sendOrStop() {
+  const a = agents.get(open.id), halts = stops && a?.status === 'working' && !open.gone && !text.value && !photos.has(a.id);
+  $('stop').hidden = !halts;
+  $('send').hidden = halts;
+  $('stop').disabled = stopping || !online;
+}
 text.addEventListener('input', () => {
   grow();
   if (!open) return;
+  sendOrStop();
   if (sending?.id === open.id) sending.clearDraft = false;
   // Kept on the phone, not for this visit only: a draft survives iOS closing the app.
   if (text.value) localStorage.setItem('draft:' + open.id, text.value);
@@ -2183,7 +2228,6 @@ $('quick-good').onclick = () => send(S.quickGood[1]);
 $('back').onclick = () => { location.hash = ''; };
 $('offline-retry').onclick = again;   // at once, rather than when the wait between tries runs out
 $('a-retry').onclick = () => loadOpen(true);
-$('a-ask-copy').onclick = () => navigator.clipboard?.writeText($('a-ask-text').textContent).catch(() => {});
 $('a-new').onclick = () => {
   const body = $('a-body');
   body.scrollTo({ top: body.scrollHeight, behavior: reduceMotion.matches ? 'auto' : 'smooth' });
@@ -2192,7 +2236,9 @@ $('a-new').onclick = () => {
 $('a-body').addEventListener('scroll', () => {
   if (open?.unseen && nearEnd($('a-body'))) { open.unseen = 0; $('a-new').hidden = true; }
 }, { passive: true });
-$('stop').onclick = stop;
+// The second tap of a double tap on Send lands on Stop, which has just taken its place.
+$('stop').onclick = () => { if (performance.now() - sentAt > 700) stop(); };
+$('a-live-head').onclick = () => { open.spread = !open.spread; renderAgent(); };
 $('photo').onclick = () => $('photo-file').click();
 $('photo-file').onchange = () => {
   const files = [...$('photo-file').files];
@@ -2210,7 +2256,9 @@ function fit() {
 // The foot grows (a plan, a question, a longer message): a reader at the end stays there.
 let following = false;
 $('a-body').addEventListener('scroll', () => { following = !!open?.turns && nearEnd($('a-body')); }, { passive: true });
-new ResizeObserver(() => { if (following) $('a-body').scrollTop = $('a-body').scrollHeight; }).observe($('a-body'));
+const follows = new ResizeObserver(() => { if (following) $('a-body').scrollTop = $('a-body').scrollHeight; });
+follows.observe($('a-body'));
+follows.observe($('a-run'));   // the last line, which comes and goes with the agent's work
 seen?.addEventListener('resize', fit);
 seen?.addEventListener('scroll', fit);
 
@@ -2388,12 +2436,12 @@ $('disconnect').onclick = () => {
 
 for (const [id, words] of Object.entries({
   'a-allow': S.allow, 'a-deny': S.deny, 'a-session': S.session, 'a-ended': S.ended,
-  'a-retry': S.retry, 'a-ask-copy': S.copy, 'offline-retry': S.retry,
+  'a-retry': S.retry, 'offline-retry': S.retry,
   'quick-continue': S.quickContinue[0], 'quick-good': S.quickGood[0],
   'menu-title': S.thisPhone, 'push-title': S.pushAsks, 'finish-title': S.pushFinishes, 'finish-state': S.finishWhen,
   'chat-rename': S.rename, 'chat-unread': S.markUnread, 'chat-close': S.closeChat, 'rename-title': S.renameChat, 'disconnect': S.disconnect,
   'confirm-no': S.cancel, 'act-no': S.cancel, 'c-title': S.changes, 'c-merge': S.mergeAsk, 'c-retry': S.retry, 'home-hint-text': S.addToHome, 'w-empty': S.noTabs,
-  'start-kind-label': S.agentKind, 'start-text-label': S.whatToDo,
+  'start-title': S.newChat, 'start-project-label': S.project, 'start-kind-label': S.agentKind, 'start-text-label': S.whatToDo,
   'pair-copy': S.copyLink, 'pair-here': S.here, 'pair-paste': S.paste, 'pair-go': S.connect, 'pick': S.pick,
 })) $(id).textContent = words;
 for (const [id, words] of Object.entries({
@@ -2401,6 +2449,7 @@ for (const [id, words] of Object.entries({
   'a-more': S.menu, 'rename-no': S.cancel, 'rename-yes': S.done, 'start-yes': S.startIt, 'start-no': S.cancel,
 })) $(id).setAttribute('aria-label', words);
 text.placeholder = S.message;
+$('new-chat').lastChild.textContent = S.newChat;
 $('pair-steps').replaceChildren(...S.steps.map(step => el('li', '', step)));
 
 // ---- start

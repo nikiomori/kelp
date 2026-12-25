@@ -50,5 +50,14 @@ extension Store {
                 t.add(column: "allProjects", .boolean)
             }
         }
+        migrator.registerMigration("branchMaker") { db in   // the agent each branch was made by (`BranchMaker`)
+            try db.create(table: "branchMaker") { t in
+                t.column("repoId", .text).notNull().references("repo", onDelete: .cascade)
+                t.column("branch", .text).notNull()
+                t.column("agent", .text).notNull()
+                t.column("at", .datetime).notNull()
+                t.primaryKey(["repoId", "branch"])
+            }
+        }
     }
 }

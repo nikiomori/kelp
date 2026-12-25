@@ -144,7 +144,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +2: a page alone in the window for a time, and back (`toggleZoom`, `PageRoom.isZoomed`).
     // +1: the main window, which the agents' card at a page hangs on.
     // +5: a chat's web link beside it, at the words it leads to (`Workbench.takes(link:)`, `follow`).
-    #expect(declared == 679, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +1: asking a message another way in a new chat (`AgentActions.ask`).
+    // +7: what a chat's message can name: a project's open issues, whose they are (`Viewer`) and the open files' problems.
+    #expect(declared == 685, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -666,6 +668,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Agents/Chat/ChatPictures.swift": (
             2, "a picture from a chat, in the temporary folder, for Quick Look to show"
         ),
+        "Builtins/Agents/Chat/ChatBlock.swift": (2, "a picture an answer names, shown: its date, and an SVG's bytes"),
         "Builtins/Browser/BrowserTab+Navigation.swift": (1, "a local page, shown: it reloads as its folder changes"),
         "Builtins/Browser/BrowserDownloads.swift": (
             2, "a download's folder (~/Downloads, or Kelp's temporary one) and a name not taken there"

@@ -46,6 +46,9 @@ private var claude: [[String: Any]] {
     #expect(did.steps?.map(\.failed) == [nil, nil, nil, true])
     #expect(did.files == [.init(path: "/p/kelp.swift", added: 2, removed: 1)])
     #expect(chat.turns[0].at == JSONL.date(at(1)))
+    // The phone's turns have the same steps, only where they are asked for.
+    #expect(ConversationTurns.last(inTail: try data(claude), steps: true).map(\.steps) == [nil, did.steps, nil])
+    #expect(ConversationTurns.last(inTail: try data(claude)).allSatisfy { $0.steps == nil })
 }
 
 /// Codex's patch names several files, each with its own lines.
@@ -76,11 +79,18 @@ private var claude: [[String: Any]] {
             "payload": ["type": "custom_tool_call", "call_id": id, "name": "exec", "input": script]
         ]
     }
+    func came(_ id: String, _ second: Int) -> [String: Any] {
+        [
+            "type": "response_item", "timestamp": at(second),
+            "payload": ["type": "custom_tool_call_output", "call_id": id, "output": "Done"]
+        ]
+    }
     let patch = #"*** Begin Patch\n*** Update File: /p/notes.txt\n@@\n one\n+say \"hi\"\n*** End Patch"#
     let chat = ConversationTurns.chat(
         inTail: try data([
             call("a", #"const r = await tools.exec_command({"cmd":"rg -g '*.txt' \"a b\"","workdir":"/p"});"#, 1),
-            call("b", "const patch = \"\(patch)\";\nawait tools.apply_patch(patch);", 2)
+            came("a", 2),
+            call("b", "const patch = \"\(patch)\";\nawait tools.apply_patch(patch);", 3), came("b", 4)
         ]), cut: false)
     #expect(
         chat.turns.first?.steps == [
@@ -137,6 +147,31 @@ func whatAChatRunsWithIsRead(then: [String: String], model: String, effort: Stri
     #expect(setup == ChatSetup(model: model, effort: effort, mode: mode))
 }
 
+/// How full Pi's context is, by its own list of models. A failed answer counts nothing, and after a compaction the
+/// next answer says.
+@Test func aPiChatSaysHowFullItIs() throws {
+    let list = try chatScratch("agent/models-store.json")
+    try Data(#"{"zai":{"models":[{"id":"glm-5","contextWindow":200000},{"id":"old"}]}}"#.utf8).write(to: list)
+    #expect(ModelWindows.pi("zai", "glm-5", in: list) == 200_000 && ModelWindows.pi("zai", "old", in: list) == nil)
+    var reader = ChatSetupReader()
+    reader.window = { ModelWindows.pi($0, $1, in: list) }
+    func answer(_ model: String, _ used: Int) {
+        reader.read([
+            "type": "message",
+            "message": ["role": "assistant", "provider": "zai", "model": model, "usage": ["totalTokens": used]]
+        ])
+    }
+    answer("glm-5", 4084)
+    answer("glm-5", 0)
+    #expect(reader.setup.context == .init(used: 4084, window: 200_000))
+    reader.read(["type": "compaction"])
+    #expect(reader.setup.context == nil)
+    answer("glm-5", 900)
+    #expect(reader.setup.context?.used == 900)
+    answer("mine", 950)
+    #expect(reader.setup.context == nil)
+}
+
 @Test func whatACodexChatRunsWithIsRead() throws {
     let usage: [String: Any] = ["last_token_usage": ["total_tokens": 50], "model_context_window": 200]
     let lines: [[String: Any]] = [
@@ -145,6 +180,20 @@ func whatAChatRunsWithIsRead(then: [String: String], model: String, effort: Stri
     ]
     let setup = ConversationTurns.chat(inTail: try data(lines), cut: false).setup
     #expect(setup == ChatSetup(model: "gpt-5", effort: "medium", context: .init(used: 50, window: 200)))
+}
+
+@Test(arguments: [
+    ("on-request", "user", "workspace-write", ChatSetup.Mode.manual),
+    ("on-request", "auto_review", "workspace-write", .auto),
+    ("never", "user", "danger-full-access", .bypassPermissions), ("never", "user", "workspace-write", .dontAsk)
+])
+func whoACodexAsksIsRead(approval: String, reviewer: String, sandbox: String, mode: ChatSetup.Mode) throws {
+    let payload: [String: Any] = [
+        "model": "gpt-5", "approval_policy": approval, "approvals_reviewer": reviewer,
+        "sandbox_policy": ["type": sandbox]
+    ]
+    let chat = ConversationTurns.chat(inTail: try data([["type": "turn_context", "payload": payload]]), cut: false)
+    #expect(chat.setup == ChatSetup(model: "gpt-5", mode: mode))
 }
 
 /// A run names each artifact page once, with what was last done there. A failed call, and a page Kelp doesn't know,
@@ -242,6 +291,8 @@ private func printed(_ text: String) -> String { "<local-command-stdout>\(text)<
         ([command("model"), printed("Set model to Opus")], []),
         ([command("effort", "high"), printed("Set effort")], []),
         ([command("resume"), printed("Resume cancelled")], []), ([command("clear")], []),
+        ([command("rename", "Retries"), printed("Renamed")], ["/rename Retries", "Renamed"]),
+        ([command("rename", "Retries (fork)"), printed("Renamed")], []),   // Kelp's own, as it copied the chat
         ([command("clear"), printed("")], []), ([command("color", "red")], []),
         (["<command-message>init</command-message>\n<command-name>/init</command-name>"], ["/init"])
     ] as [([String], [String])])
@@ -282,4 +333,14 @@ func whatACommandPrintsIsItsAnswer(lines: [String], shown: [String]) throws {
     let table = "**51.6k of 400k tokens used**\n\n| Category | Tokens |\n|---|---|\n| Skills | 9.4k |"
     #expect(chat.turns.map(\.text) == ["Hi", "Hello.", "/context", table, "More."])
     #expect(chat.turns.map(\.printed) == [nil, nil, nil, .markdown, nil])
+}
+
+/// A long message is cut to its start and ends in "…"; a bigger read has it whole, under the same id.
+@Test func aLongMessageIsWholeInABiggerRead() throws {
+    let long = String(repeating: "word ", count: 5000) + "end"
+    let lines = try data([said("user", long, 1), said("assistant", [["type": "text", "text": "Done."]], 2)])
+    let short = try #require(ConversationTurns.chat(inTail: lines, cut: false).turns.first)
+    let whole = try #require(ConversationTurns.chat(inTail: lines, cut: false, limit: 4 << 20).turns.first)
+    #expect(short.text.hasSuffix("…") && short.text.utf8.count < long.utf8.count)
+    #expect(whole.text == long && whole.id == short.id)
 }
