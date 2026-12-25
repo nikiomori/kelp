@@ -280,9 +280,9 @@ extension BrowserPlace {
         let made = change(&tabs)
         for (old, new) in made {
             (live[new], live[old], asleep[new], asleep[old]) = (live[old], nil, asleep[old], nil)
+            (used[new], used[old]) = (used[old], nil)
             AgentPages.of(app).move(tab: old, to: new)
         }
-        used = used.map { made[$0] ?? $0 }
         tabs.front = made[front] ?? front
         self.tabs = tabs
     }

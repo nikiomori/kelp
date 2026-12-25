@@ -80,10 +80,10 @@ extension Builtins {
             cmd("view.nextPane", "Next Pane", "cmd+]") { editor(app)?.focusGroup(1) },
             cmd("view.previousPane", "Previous Pane", "cmd+[") { editor(app)?.focusGroup(-1) },
             // ⌥⌘ arrows, as Ghostty moves between splits
-            cmd("view.paneLeft", "Pane on the Left", "opt+cmd+left") { editor(app)?.focusGroup(toward: .minX) },
-            cmd("view.paneRight", "Pane on the Right", "opt+cmd+right") { editor(app)?.focusGroup(toward: .maxX) },
-            cmd("view.paneAbove", "Pane Above", "opt+cmd+up") { editor(app)?.focusGroup(toward: .maxY) },
-            cmd("view.paneBelow", "Pane Below", "opt+cmd+down") { editor(app)?.focusGroup(toward: .minY) },
+            cmd("view.paneLeft", "Pane on the Left", "opt+cmd+left") { app.workbench.go(toward: .minX) },
+            cmd("view.paneRight", "Pane on the Right", "opt+cmd+right") { app.workbench.go(toward: .maxX) },
+            cmd("view.paneAbove", "Pane Above", "opt+cmd+up") { app.workbench.go(toward: .maxY) },
+            cmd("view.paneBelow", "Pane Below", "opt+cmd+down") { app.workbench.go(toward: .minY) },
             cmd("editor.nextTab", "Next Tab", "shift+cmd+]") { editor(app)?.cycleTab(1) },
             cmd("editor.previousTab", "Previous Tab", "shift+cmd+[") { editor(app)?.cycleTab(-1) },
             // ⌘W closes the focused tab. In a workspace with nothing open, it closes the workspace itself. In a

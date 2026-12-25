@@ -125,14 +125,24 @@ final class NotePanel: NSView {
 }
 
 extension BrowserPlace {
-    var recent: [(id: String, name: String, site: String, icon: NSImage)] {
-        let own = tabs.recent.map { page in
-            let pair = tabs.unit(page.id).compactMap { tabs[$0] }
-            let site = pair.count > 1 ? nil : SiteIcons.site(page.address)
-            return (page.id, pair.map(\.called).joined(separator: " + "), site ?? "", side.icon(page))
+    /// Those shown with the one in front are each their own, and others shown together are one.
+    var recent: [(id: String, name: String, site: String, icon: NSImage, at: Date)] {
+        let front = tabs.front, here = front.map(tabs.unit) ?? []
+        var known: Set<String> = []
+        let others = byUse(tabs.pages.filter { $0.seen != nil && $0.id != front }.map(\.id))
+        let own = ([front].compactMap(\.self) + others).filter {
+            here.contains($0) || known.insert(tabs.unit($0)[0]).inserted
+        }.compactMap { tabs[$0] }.map { page in
+            let all = here.contains(page.id) ? [page] : tabs.unit(page.id).compactMap { tabs[$0] }
+            let site = all.count > 1 ? nil : SiteIcons.site(page.address)
+            let name = all.map(\.called).joined(separator: " + ")
+            return (page.id, name, site ?? "", side.icon(page), lastUse(page.id))
         }
         // A chat's page is in front of them, and none of them itself.
-        let page = guest.map { [("", $0.title, SiteIcons.site(TabURI.pageURL($0.uri)) ?? "", $0.icon ?? NSImage())] }
+        let page = guest.map { page in
+            let site = SiteIcons.site(TabURI.pageURL(page.uri)) ?? ""
+            return [(Self.chatPage, page.title, site, page.icon ?? NSImage(), lastUse(Self.chatPage))]
+        }
         return Array(((page ?? []) + own).prefix(10))   // the one in front, and those the keys 1 to 9 pick
     }
     func show(_ tab: String) { if tabs[tab] != nil { bring(tab) } }

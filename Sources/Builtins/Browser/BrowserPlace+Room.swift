@@ -21,23 +21,26 @@ extension BrowserPlace {
     }
 
     /// Notes that a page was used just now.
-    func use(_ id: String) {
-        if used.first != id { used = [id] + used.filter { $0 != id }.prefix(Self.mostUsed) }
-    }
-    private static let mostUsed = 50
-    /// How long ago a page was used, for comparing. Of those not used since Kelp started: when they were in front.
-    private func age(_ id: String) -> (Int, Double) {
-        (used.firstIndex(of: id) ?? .max, -(tabs[id]?.seen?.timeIntervalSince1970 ?? 0))
-    }
+    func use(_ id: String) { used[id] = .now }
+    /// What a chat's page goes by here: it's none of the tabs.
+    static let chatPage = ""
+    /// When a page was used last. Of those not used since Kelp started: when they were in front.
+    func lastUse(_ id: String) -> Date { used[id] ?? tabs[id]?.seen ?? .distantPast }
     /// The same pages, the one used last first.
-    func byUse(_ ids: [String]) -> [String] { ids.sorted { age($0) < age($1) } }
+    func byUse(_ ids: [String]) -> [String] { ids.sorted { lastUse($0) > lastUse($1) } }
+
+    var spots: [(id: String, place: NSRect)] {
+        let all = zip(pages.pages, pages.spots).map { (id: id(of: $0) ?? Self.chatPage, place: $1) }
+        let front = shownTab ?? Self.chatPage
+        return all.filter { $0.id == front } + all.filter { $0.id != front }
+    }
 
     /// The columns of a split that stand open. nil: all of them.
     func opens(_ split: PlaceTabs.Split) -> Set<Int>? {
         guard room.open < split.columns.count else { return nil }
         func open() -> Set<Int> {
-            let ages = split.columns.map { $0.cells.map { age($0.tab) }.min { $0 < $1 } ?? (.max, 0) }
-            return Set(split.columns.indices.sorted { ages[$0] < ages[$1] }.prefix(max(room.open, 1)))
+            let last = split.columns.map { $0.cells.map { lastUse($0.tab) }.max() ?? .distantPast }
+            return Set(split.columns.indices.sorted { last[$0] > last[$1] }.prefix(max(room.open, 1)))
         }
         // The one in front stands open, even if the user has only scrolled in others since. It counts as used then, or
         // a click in another open one would fold it.

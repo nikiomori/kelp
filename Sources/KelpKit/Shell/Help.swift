@@ -118,7 +118,9 @@ package enum Help {
                 stay open as there is room for, the ones you used last. The others fold to strips in their places, and \
                 a click opens one. Before a page folds, the sidebar and the inspector narrow to their icons; the \
                 sidebar opens under the pointer. \(k("view.maximizePane")) leaves the page you’re in alone in the \
-                window, as the arrows on its bar do; once more, and everything is back.
+                window, as the arrows on its bar do; once more, and everything is back. \(k("workspace.switch")) goes \
+                back to what you used before, a page or a chat; held, it lists them all. \(k("view.paneLeft")) and \
+                \(k("view.paneRight")) go to the page or chat beside.
                 """)
     }
 

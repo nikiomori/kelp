@@ -47,10 +47,12 @@ package protocol WindowPlace: AnyObject {
     /// What a command of the shell's does in this half ("New Tab" for ⌘T), or nil when it does nothing here.
     func name(of command: String) -> String?
     func run(_ command: String)
-    /// Its tabs for ⌃Tab: the one in front, then the others from the one seen last.
-    var recent: [(id: String, name: String, site: String, icon: NSImage)] { get }
+    /// Its tabs for ⌃Tab, and when they were used last: the one in front, then the others from the last.
+    var recent: [(id: String, name: String, site: String, icon: NSImage, at: Date)] { get }
     /// Brings one of them in front.
     func show(_ tab: String)
+    /// The pages in sight and where in the window they stand, those that are strips too. The one in front comes first.
+    var spots: [(id: String, place: NSRect)] { get }
     /// The same by a click on its site's icon: its page has the window to itself, or with `beside` it comes beside what
     /// is in sight.
     func choose(_ tab: String, beside: Bool)
@@ -226,10 +228,59 @@ extension Workbench {
     func placeAllows(_ command: String) -> Bool? {
         guard placeInFront else { return nil }
         if place?.name(of: command) != nil { return true }
+        if let edge = Self.arrows[command] { return way(toward: edge) != nil }
         // Save hands its key, ⌘S, on to the sidebar where nothing saves.
         if ["view.switchAppearance", "editor.save"].contains(command) { return nil }
         let chats = ["editor.", "view.", "terminal.", "markdown.", "files.", "scripts."]
         return chats.contains(where: command.hasPrefix) ? false : nil
+    }
+
+    private static let arrows: [String: NSRectEdge] = [
+        "view.paneLeft": .minX, "view.paneRight": .maxX, "view.paneAbove": .maxY, "view.paneBelow": .minY
+    ]
+    /// ⌥⌘ with an arrow gives the keys to what stands on that side of what has them.
+    func go(toward edge: NSRectEdge) { if let way = way(toward: edge) { way() } else { NSSound.beep() } }
+    /// The way to the nearest pane or page there, or round to the other end (`nearestPane`): the chats' panes and the
+    /// pages beside them are one row. nil when there is none.
+    private func way(toward edge: NSRectEdge) -> (() -> Void)? {
+        var spots: [String: (place: NSRect, go: () -> Void)] = [:], here: String?
+        if let area = editorInSight, !area.spots.isEmpty {
+            for (pane, place) in area.spots {
+                spots[pane] = (
+                    place,
+                    { [self] in
+                        showChats()
+                        area.layout.groups[pane]?.selectedTab.map { area.select($0.id) }
+                    }
+                )
+            }
+            here = area.layout.focusedGroup?.id
+        } else if chatsInSight, let chats = window?.editors.view {   // a screen of its own, or a group with no tabs
+            here = ""
+            spots[""] = (
+                chats.convert(chats.bounds, to: nil),
+                { [self] in
+                    showChats()
+                    focusChats()
+                }
+            )
+        }
+        if inPlace, !hasOwnWindowInFront, let place {
+            for (at, page) in place.spots.enumerated() {
+                let key = "page " + page.id
+                spots[key] = (
+                    page.place,
+                    { [self] in
+                        place.show(page.id)
+                        showWeb()
+                    }
+                )
+                if at == 0, placeInFront { here = key }
+            }
+        }
+        guard let from = here.flatMap({ spots.removeValue(forKey: $0) }) else { return nil }
+        let next = WorkspaceLayout.nearestPane(from: from.place, among: spots.mapValues(\.place), toward: edge)
+        return next.flatMap { spots[$0]?.go }
     }
 
     /// A button over a half that leaves it alone in sight, or puts the other one beside it. It is there while a

@@ -22,8 +22,18 @@ package final class Workbench {
     /// What is in sight of the window's two halves, and whether the page's has the keys while both are.
     package internal(set) var sight = Sight.chats
     package internal(set) var webHasKeys = false {
-        didSet { if webHasKeys, chatPage == nil { following.isOn = false } }   // the user is at a tab of their own
+        didSet {
+            if webHasKeys, chatPage == nil { following.isOn = false }   // the user is at a tab of their own
+            guard webHasKeys != oldValue else { return }
+            // The chats were used until now. Back at them it's noted a turn later: the user may be on their way to
+            // another screen.
+            if webHasKeys { return noteUsed() }
+            DispatchQueue.main.async { [weak self] in if self?.webHasKeys == false { self?.noteUsed() } }
+        }
     }
+    /// When each screen was used last since Kelp started, for ⌃Tab: it came on screen, or the keys came or went.
+    @ObservationIgnored private(set) var used: [String: Date] = [:]
+    private func noteUsed() { if let id = page ?? workspaceId { used[id] = .now } }
     /// The chat's page that shows in the pages' half in place of the user's own tab (ChatPages.swift).
     var chatPage: ChatPage?
     @ObservationIgnored var following = PageFollowing()
@@ -101,6 +111,7 @@ package final class Workbench {
     /// or else the workspace.
     func noteShown() {
         guard let id = page ?? workspaceId else { return }
+        if !webHasKeys { noteUsed() }
         app.uiState["workbench.recentWorkspaces"] = .array(
             ([id] + recentWorkspaces.filter { $0 != id }).prefix(50).map(JSONValue.string))
         if let project = app.worktree(id)?.repoId { ProjectsOpened(app).note(project) }

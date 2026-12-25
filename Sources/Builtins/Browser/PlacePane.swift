@@ -82,6 +82,8 @@ final class PlacePane: NSView {
     private var places: Split.Places {
         (pulled ?? split)?.places(in: room) ?? .init(pages: [bounds], open: [true])
     }
+    /// Where each page or its strip stands in the window.
+    var spots: [NSRect] { places.pages.map { convert($0, to: nil) } }
     /// The pages that stand open.
     var inSight: [BrowserTab] { zip(pages, places.open).filter(\.1).map(\.0) }
 

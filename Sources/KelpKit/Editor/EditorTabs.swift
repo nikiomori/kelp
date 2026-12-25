@@ -207,22 +207,9 @@ extension EditorArea {
         zoomed = nil
         if let id = layout.tabInGroup(cycling: offset) { select(id) }
     }
-    /// ⌥⌘ arrows: focuses the pane on that side of the focused one, the nearest by center (Ghostty's goto_split).
-    func focusGroup(toward edge: NSRectEdge) {
-        guard let cur = layout.focusedGroup?.id, let from = groupViews[cur], from.window != nil else { return }
-        var others: [String: CGRect] = [:]
-        for (id, pane) in groupViews where id != cur && pane.window != nil {
-            others[id] = pane.convert(pane.bounds, to: nil)
-        }
-        guard
-            let gid = WorkspaceLayout.nearestPane(
-                from: from.convert(from.bounds, to: nil), among: others, toward: edge),
-            let tab = layout.groups[gid]?.selectedTab
-        else {
-            NSSound.beep()
-            return
-        }
-        select(tab.id)
+    /// Its panes on screen, by id, and where they stand in the window.
+    var spots: [String: NSRect] {
+        groupViews.filter { $1.window != nil }.mapValues { $0.convert($0.bounds, to: nil) }
     }
 
     /// Moves the tab into a new group to the right / below when another tab can stay behind.

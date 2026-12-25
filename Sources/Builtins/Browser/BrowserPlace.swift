@@ -19,8 +19,8 @@ final class BrowserPlace: WindowPlace {
     /// What stood together when one page got the window to itself.
     @ObservationIgnored var zoomed: [String] = []
     @ObservationIgnored var asked: (pages: Int, columns: Int, note: CGFloat) = (1, 1, 0)
-    /// The tabs by when they were used, the last one first, and the pages that stood open last.
-    @ObservationIgnored var used: [String] = []
+    /// When tabs were used last since Kelp started, and a chat's page (`chatPage`), and the pages that stood open last.
+    @ObservationIgnored var used: [String: Date] = [:]
     @ObservationIgnored var inSight: [BrowserTab] = []
     /// Read once the daemon's state is there, and kept there from then on.
     var all = PlaceSpaces() { didSet { if all != oldValue { changed(from: oldValue) } } }
@@ -85,6 +85,11 @@ final class BrowserPlace: WindowPlace {
             self?.pagesHaveKeys ?? false
         } changed: { [weak self] in
             self?.pages.hasKeys = $0
+        }
+        track(owner: self, now: false) {
+            app.workbench.webHasKeys
+        } changed: { [weak self] in
+            if $0, let self { use(shownTab ?? Self.chatPage) }
         }
         track(owner: self, now: false) { [weak self] in
             self?.live.mapValues { [$0.uri, $0.page.title ?? ""] } ?? [:]
@@ -157,7 +162,10 @@ final class BrowserPlace: WindowPlace {
         if room.isZoomed, zoomed != together { return app.workbench.toggleZoom() }
         let tab = guest ?? live[page.id] ?? made(page), split = row
         let all = split?.all.compactMap { tabs[$0] } ?? [page]
-        if guest == nil, tab !== shown { use(page.id) }
+        // One that is back only because the chats went from a page of theirs isn't used by that.
+        if tab !== shown, app.workbench.webHasKeys || guest == nil && shown?.home != nil {
+            use(shownTab ?? Self.chatPage)
+        }
         pages.show(
             guest.map { [$0] } ?? all.map { live[$0.id] ?? made($0) }, in: split, open: split.flatMap(opens), front: tab
         )
@@ -288,7 +296,7 @@ final class BrowserPlace: WindowPlace {
         case "editor.reopenTab": return String(localized: "Reopen Closed Tab")
         case "editor.nextTab": return String(localized: "Next Tab")
         case "editor.previousTab": return String(localized: "Previous Tab")
-        case "workspace.switch": return String(localized: "Recent Tabs")
+        case "workspace.switch": return String(localized: "Recent Screens")
         case "editor.goToLine": return String(localized: "Open Location…")
         case "view.previousPane": return String(localized: "Back")
         case "view.nextPane": return String(localized: "Forward")
