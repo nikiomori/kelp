@@ -111,15 +111,18 @@ final class AgentIcons {
 
     /// Returns the logo Kelp ships for the agent (Resources/AgentLogos, from Lobe Icons). It is the same mark
     /// everywhere, in its own colours and on no tile. A one-colour logo (`<id>-mono.svg`) is drawn in the text colour
-    /// of the current appearance.
-    static func logo(_ id: String) -> NSImage? {
+    /// of the current appearance, or see-through as the secondary one is when `quiet`.
+    static func logo(_ id: String, quiet: Bool = false) -> NSImage? {
         let mono = Bundle.module.image(forResource: "\(id)-mono")
         guard let svg = mono ?? Bundle.module.image(forResource: id) else { return nil }
         let img = NSImage(size: NSSize(width: 32, height: 32), flipped: false) { rect in
             // AppKit sometimes asks an image view to draw with no context (for a view a stack has set aside). Nothing
             // can be drawn then, and `fill(using:)` traps without a context.
             guard NSGraphicsContext.current != nil else { return false }
-            svg.draw(in: rect.insetBy(dx: 2, dy: 2))   // the marks fill their square, unlike a tile's art
+            let grey = NSColor.secondaryLabelColor.usingColorSpace(.sRGB)?.alphaComponent ?? 1
+            svg.draw(
+                in: rect.insetBy(dx: 2, dy: 2),   // the marks fill their square, unlike a tile's art
+                from: .zero, operation: .sourceOver, fraction: quiet && mono != nil ? grey : 1)
             if mono != nil {
                 NSColor.labelColor.set()
                 rect.fill(using: .sourceAtop)

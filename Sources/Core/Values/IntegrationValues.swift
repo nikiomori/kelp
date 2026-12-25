@@ -39,6 +39,11 @@ public enum GitHub {
         public var reviewRequests: [String]?
         /// When it was merged, in ISO 8601. Only a list of merged pull requests (`GitHubPRs.mergedSince`) says.
         public var mergedAt: String?
+        /// When it was opened, in ISO 8601.
+        public var createdAt: String?
+        /// The coding agent that made it, by its id (`claude`): the agent of the chat its branch was made in, else the
+        /// one its description or its branch's name says. nil when nothing says, which a person's pull request is too.
+        public var agent: String?
         public init(
             number: Int, title: String, url: String, author: String, headRefName: String, isDraft: Bool, state: String,
             reviewDecision: String? = nil, checks: Checks, headRefOid: String? = nil

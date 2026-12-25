@@ -90,10 +90,11 @@ final class ForgeItemTab: KelpKit.TabContent {   // not SwiftUI's
                 guard let view = read.value else { return failed(read.error) }
                 prView = view
                 title = "#\(number) \(view.pr.title)"
-                show(ForgePage.pr(view, checks: nil, block: PRWork.mergeBlock(view.pr)))
+                let maker = PRMaker.html(view.pr.agent, app)
+                show(ForgePage.pr(view, checks: nil, block: PRWork.mergeBlock(view.pr), maker: maker))
                 // When the checks can't be read, the page says none were read.
                 let checks = await app.quiet(GitHubChecks(repoId: repoId, pr: number))
-                show(ForgePage.pr(view, checks: checks ?? [], block: PRWork.mergeBlock(view.pr)))
+                show(ForgePage.pr(view, checks: checks ?? [], block: PRWork.mergeBlock(view.pr), maker: maker))
             case .issue:
                 let read = await app.tryCall(GitHubIssueView(repoId: repoId, issue: number))
                 slow?.cancel()

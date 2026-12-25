@@ -92,7 +92,8 @@ extension TasksViewController {
             return ForgeRows.pr(
                 pr, worktree: work?.worktree != nil, unseen: unseen.contains(pr.number), new: isNew(row),
                 task: task(branch: pr.headRefName)?.task.title,
-                chat: PRChats.view(chats(on: pr), app, size: TextSize.caption), merge: merge)
+                chat: PRChats.view(chats(on: pr), app, size: TextSize.caption),
+                maker: PRMaker.words(pr.agent, app), merge: merge)
         case .issue(let issue):
             let working = app.worktrees.contains {
                 $0.repoId == repoId && $0.issue == "#\(issue.number)" && !$0.archived

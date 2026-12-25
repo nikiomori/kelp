@@ -19,6 +19,20 @@ import Testing
     #expect(Git.headBranch(fix) == "fix" && Git.headBranch(repo) == "main")
 }
 
+/// When a branch was made is read off its log, from its worktree and from the main checkout, and commits don't move it.
+@Test func aBranchSaysWhenItWasMade() throws {
+    let repo = try tempRepo(), fix = repo + "/.claude/worktrees/fix"
+    let before = Date().addingTimeInterval(-1)   // the log keeps whole seconds
+    try Git.run(["worktree", "add", "-q", "-b", "me/fix", fix], cwd: repo, remotes: .none)
+    let made = try #require(Git.branchMade("me/fix", in: fix))
+    #expect(made >= before && made <= Date())
+    try Git.run(
+        ["-c", "user.name=Ada L", "commit", "-q", "--allow-empty", "-m", "Later", "--date=2030-01-01T00:00:00Z"],
+        cwd: fix, remotes: .none)
+    #expect(Git.branchMade("me/fix", in: repo) == made)
+    #expect(Git.branchMade("nope", in: repo) == nil && Git.branchMade("main", in: "/") == nil)
+}
+
 /// `git push` goes to the project's origin: its host read from the repository's config, a worktree's followed to it.
 @Test func aProjectsRemoteIsItsOriginsHost() throws {
     let repo = try tempRepo(), tree = repo + "-tree"
