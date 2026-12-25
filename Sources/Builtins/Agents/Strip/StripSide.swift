@@ -24,12 +24,28 @@ final class StripSide {
     let view = StripRow()
     private(set) lazy var ground = FloatingCard.ground(view, radius: Metrics.radiusLG)
     private let glint = StripGlint()
-    private var glintSide: [NSLayoutConstraint] = []
+    private var glintSide: NSLayoutConstraint?, stood: StripEdge?
+    private lazy var glintUp = glint.centerYAnchor.constraint(
+        equalTo: view.bottomAnchor, constant: -Self.tab.height / 2)
 
     private(set) var face = Face.tab
     private(set) var page: NSView?
-    /// How much of the strip is out of the edge.
-    private(set) var size = StripSide.tab
+    /// The size of what the strip shows.
+    private var size = StripSide.tab
+    /// How much further the strip comes out as the pointer touches it, before it opens.
+    private static let reach = Metrics.gap
+    /// How much of the strip is out of the edge: a little more while the pointer is on its tab or its line, so the
+    /// strip answers at once and not only when it opens.
+    var out: NSSize {
+        guard view.pointerOn else { return size }
+        switch face {
+        case .tab: return NSSize(width: size.width + Self.reach, height: size.height + Self.reach)
+        case .line: return NSSize(width: size.width + Self.reach, height: size.height)
+        case .list, .card: return size
+        }
+    }
+    /// How far under its place the strip stands, as a touched tab grows both up and down.
+    var drop: CGFloat { (out.height - size.height) / 2 }
     /// Where the strip was last sent, so a refresh in the middle of a move doesn't start the move again.
     var goal: NSRect?
 
@@ -50,7 +66,7 @@ final class StripSide {
 
     init() {
         view.addSubview(glint)
-        glint.centerYAnchor.constraint(equalTo: view.bottomAnchor, constant: -Self.tab.height / 2).isActive = true
+        glintUp.isActive = true
     }
 
     /// Shows the loudest state on the tab, with two bars when more than one project asks.
@@ -76,14 +92,33 @@ final class StripSide {
         }
         page?.layoutSubtreeIfNeeded()
         size = page?.fittingSize ?? Self.tab
+        settle(over: animated ? Motion.fold : 0)
+        glint.layer?.animate("opacity", to: Float(page == nil ? 1 : 0), duration: animated ? Motion.fast : 0)
+    }
+
+    /// Rounds the shape for its size, and keeps the mark in the middle of the tab as the pointer's touch grows it.
+    func settle(over duration: TimeInterval) {
         let radius: CGFloat =
             switch face {
-            case .tab: Metrics.radiusLG
+            case .tab: Metrics.radiusLG + drop
             case .line: size.height / 2
             case .list, .card: Metrics.radiusXL + Metrics.gap
             }
-        ground.layer?.animate("cornerRadius", to: radius, duration: animated ? Motion.fold : 0)
-        glint.layer?.animate("opacity", to: Float(page == nil ? 1 : 0), duration: animated ? Motion.fast : 0)
+        ground.layer?.animate("cornerRadius", to: radius, duration: duration)
+        guard page == nil, let glintSide else { return }   // out of sight otherwise
+        let inset = (out.width - StripGlint.size.width) / 2
+        let to = (side: stood == .left ? -inset : inset, up: -out.height / 2)
+        let duration = Motion.duration(duration)
+        guard duration > 0 else {   // an animator sets it only at the next turn of the run loop
+            (glintSide.constant, glintUp.constant) = (to.side, to.up)
+            return
+        }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = duration
+            context.timingFunction = Motion.soft   // as the window's, which moves with it
+            glintSide.animator().constant = to.side
+            glintUp.animator().constant = to.up
+        }
     }
 
     /// The tab again at once, with nothing waiting, for a strip that just came up or moved.
@@ -97,17 +132,18 @@ final class StripSide {
 
     /// Rounds the corners away from the edge only, and puts the mark on that side of the tab.
     private func stand(at edge: StripEdge) {
+        guard edge != stood else { return }
+        stood = edge
         ground.layer?.maskedCorners =
             edge == .left
             ? [.layerMaxXMinYCorner, .layerMaxXMaxYCorner] : [.layerMinXMinYCorner, .layerMinXMaxYCorner]
-        NSLayoutConstraint.deactivate(glintSide)
+        glintSide?.isActive = false
         let inset = (Self.tab.width - StripGlint.size.width) / 2
-        glintSide = [
+        glintSide =
             edge == .left
-                ? glint.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -inset)
-                : glint.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: inset)
-        ]
-        NSLayoutConstraint.activate(glintSide)
+            ? glint.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -inset)
+            : glint.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: inset)
+        glintSide?.isActive = true
     }
 
     private func come(_ page: NSView, at edge: StripEdge, animated: Bool) {

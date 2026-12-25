@@ -273,7 +273,7 @@ extension LiveSession {
     func submit(_ text: String, enter: Bool) throws {
         try state.withLock { state in
             if enter, !state.kept.typing.isEmpty {
-                throw RPCError.invalidParams(
+                throw RPCError.halfTyped(
                     "Not sent: the prompt has text you typed and haven't sent. Send it or clear it (⌃U), then try again."
                 )
             }

@@ -37,6 +37,12 @@ public struct RPCError: Codable, Error, Sendable, Equatable {
         .init(code: -32602, message: message, data: .string("refused"))
     }
     public var isRefusal: Bool { data == .string("refused") }
+    /// The error for text to send while the user has typed part of a line in the agent's prompt. Its `data` tells the
+    /// app which it is, so it can say so in its own words.
+    public static func halfTyped(_ message: String) -> RPCError {
+        .init(code: -32602, message: message, data: .string("halfTyped"))
+    }
+    public var isHalfTyped: Bool { data == .string("halfTyped") }
     public static let methodNotFound = RPCError(code: -32601, message: "method not found")
     /// The error from a kelpd that is being replaced. The next kelpd will answer.
     public static let updating = internalError("Kelp's background service is updating; try again in a moment.")

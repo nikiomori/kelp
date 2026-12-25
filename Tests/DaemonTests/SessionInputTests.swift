@@ -586,6 +586,24 @@ func aRedrawReachesTheProgramInFront(sleep: String, terminalSends: [String]) asy
         try await waitFor(10) { try await w.c.call(SessionRead(id: s.id)).contains(#"033[?7u033[?62;22"#) })
 }
 
+/// Text to send beside a line the user typed and left is refused, and the error tells the app which it is, across the
+/// socket too. Once the line is cleared, the text goes in.
+@Test func whatIsSentBesideAHalfTypedLineIsRefused() async throws {
+    let w = try daemon()
+    defer { w.d.stop() }
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, command: "stty raw -echo; echo ready; exec cat"))
+    #expect(try await waitFor(10) { try await w.c.call(SessionRead(id: s.id)).contains("ready") })
+    let ls = try #require(w.d.sessions.existing(s.id))
+    ls.userInput(Data("also check the".utf8))
+    let error = await #expect(throws: RPCError.self) {
+        try await w.c.call(SessionSend(id: s.id, text: "use the guide"))
+    }
+    #expect(error?.isHalfTyped == true && error?.isRefusal == false)
+    ls.userInput(Data("\u{15}".utf8))   // ⌃U
+    _ = try await w.c.call(SessionSend(id: s.id, text: "use the guide"))
+    #expect(try await waitFor(10) { try await w.c.call(SessionRead(id: s.id)).contains("use the guide") })
+}
+
 /// The mouse moving over an agent leaves its box as it was, so a child's report is still typed and a draft stays a
 /// draft; a click does too, and a key doesn't.
 @Test func theMouseOverAnAgentTypesNothing() async throws {
