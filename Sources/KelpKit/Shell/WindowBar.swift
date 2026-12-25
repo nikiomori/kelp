@@ -190,10 +190,10 @@ final class WindowBar: NSView {
         } changed: { [weak self] in
             self?.showAwake($0)
         }
-        track(owner: self) {
-            app.workbench.sideBySide
+        track(owner: self) { [bench = app.workbench] in
+            [bench.sideBySide, bench.workspaceId.map(bench.hasOnePane) ?? false]
         } changed: { [weak self] in
-            self?.showSideBySide($0)
+            self?.showSideBySide($0[0], alone: $0[1])
         }
         track(owner: self) { [app] in
             app.settings[SettingKeys.sideBySideButton]

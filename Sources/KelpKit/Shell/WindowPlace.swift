@@ -58,6 +58,13 @@ extension Workbench {
     /// Whether the chats are, or a group's own window has the keys.
     var chatsInSight: Bool { sight != .web || inOwnWindow(workspaceId) }
 
+    /// Whether a web page stands beside panes that Kelp put side by side, each of which would be too narrow there. The
+    /// one in use shows alone then (`hasOnePane`), unless the user asked for all of them.
+    func isTight(_ workspace: String) -> Bool {
+        inPlace && !inOwnWindow(workspace) && layouts[workspace].manual != true
+    }
+    func hasOnePane(_ workspace: String) -> Bool { isTight(workspace) && layouts[workspace].allBesidePage != true }
+
     /// Whether what the user does now is for the page, not for the chats or a window of its own.
     var placeInFront: Bool {
         (sight == .web || sight == .both && webHasKeys) && keyMini == nil && keyPageWindow == nil

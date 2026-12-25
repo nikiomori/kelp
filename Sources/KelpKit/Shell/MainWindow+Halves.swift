@@ -78,6 +78,7 @@ extension MainWindowController {
         if halves.pulled == nil { editors.letWidthGo() }
         middle.minimumThickness = sight == .both ? Wall.least - Wall.foldsWeb / 2 : Self.leastMiddle
         halves.show(sight, page: page)
+        if sight != .web { editors.mainArea?.reshape() }   // out of sight nothing there is drawn anew
         for part in [bar, bar.nav] as [NSView] { part.isHidden = sight == .web }
         searchCentred.isActive = sight == .chats
         bar.stands(besidePage: sight == .both)

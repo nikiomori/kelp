@@ -210,13 +210,15 @@ extension WindowBar {
     /// (Settings › Appearance › Window brings it back).
     /// When on, it is the filled symbol, as the Keep Mac Awake cup shows it, with no colour: nothing waits for you
     /// there (the cup alone is orange when on, as it never ends by itself). When off, it is only the outline.
-    func showSideBySide(_ on: Bool) {
+    func showSideBySide(_ on: Bool, alone: Bool) {
         sideBySide.image = NSImage.symbol(
             on ? "rectangle.split.3x1.fill" : "rectangle.split.3x1", String(localized: "Agents Side by Side"))
         sideBySide.toolTip = app.extensions.hint(
             on
                 ? String(localized: "Agents side by side. Click to show them as tabs")
-                : String(localized: "Agents as tabs. Click to put them side by side"), "agents.sideBySide")
+                : alone
+                    ? String(localized: "Show All Panes")
+                    : String(localized: "Agents as tabs. Click to put them side by side"), "agents.sideBySide")
     }
     @objc func toggleSideBySide() { app.extensions.command("agents.sideBySide")?.run([:]) }
 

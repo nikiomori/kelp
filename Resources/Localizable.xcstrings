@@ -111698,36 +111698,36 @@
         }
       }
     },
-    "## A web page beside your chats\n**With a Page** over the chats (%@) puts a web page beside them; the same key then goes from one side to the other. %@ opens a terminal on the chats’ side and a tab on the page’s. Drag the line between the two: pulled to an end, one side goes, and a double-click puts the line in the middle. Your tabs are a panel of the inspector, which stays beside either side. Where the page needs the room, the sidebar narrows to a strip and opens under the pointer.": {
+    "## A web page beside your chats\n**With a Page** over the chats (%@) puts a web page beside them; the same key then goes from one side to the other. %@ opens a terminal on the chats’ side and a tab on the page’s. Drag the line between the two: pulled to an end, one side goes, and a double-click puts the line in the middle. If your agents stand side by side, only the one you’re in shows there; **Show All Panes** at the end of its tabs brings the others back. Your tabs are a panel of the inspector, which stays beside either side. Where the page needs the room, the sidebar narrows to a strip and opens under the pointer.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "## Веб-страница рядом с чатами\n**Вместе со страницей** над чатами (%1$@) ставит рядом с ними веб-страницу; та же клавиша потом переходит с одной стороны на другую. %2$@ открывает терминал на стороне чатов и вкладку на стороне страницы. Границу между ними можно тянуть: у края одна из сторон уходит, а двойной щелчок ставит границу посередине. Ваши вкладки — панель инспектора, она остаётся рядом с любой из сторон. Когда странице нужно место, сайдбар сужается до полоски и раскрывается под указателем."
+            "value": "## Веб-страница рядом с чатами\n**Вместе со страницей** над чатами (%1$@) ставит рядом с ними веб-страницу; та же клавиша потом переходит с одной стороны на другую. %2$@ открывает терминал на стороне чатов и вкладку на стороне страницы. Границу между ними можно тянуть: у края одна из сторон уходит, а двойной щелчок ставит границу посередине. Если агенты стоят рядом, на стороне чатов виден только тот, с которым вы работаете; кнопка **Показать все панели** в конце его вкладок возвращает остальных. Ваши вкладки — панель инспектора, она остаётся рядом с любой из сторон. Когда странице нужно место, сайдбар сужается до полоски и раскрывается под указателем."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "## Eine Webseite neben den Chats\n**Mit einer Seite** über den Chats (%1$@) stellt eine Webseite daneben; dieselbe Taste wechselt danach zwischen den beiden Hälften. %2$@ öffnet bei den Chats ein Terminal und bei der Webseite einen Tab. Die Trennlinie dazwischen lässt sich ziehen: Ganz am Rand verschwindet eine Hälfte, ein Doppelklick setzt die Linie in die Mitte. Ihre Tabs sind ein Panel des Inspektors, das neben beiden Hälften stehen bleibt. Braucht die Webseite den Platz, wird die Seitenleiste zu einem schmalen Streifen und öffnet sich unter dem Zeiger."
+            "value": "## Eine Webseite neben den Chats\n**Mit einer Seite** über den Chats (%1$@) stellt eine Webseite daneben; dieselbe Taste wechselt danach zwischen den beiden Hälften. %2$@ öffnet bei den Chats ein Terminal und bei der Webseite einen Tab. Die Trennlinie dazwischen lässt sich ziehen: Ganz am Rand verschwindet eine Hälfte, ein Doppelklick setzt die Linie in die Mitte. Stehen Agenten nebeneinander, ist dort nur der zu sehen, bei dem Sie gerade sind; **Alle Bereiche zeigen** am Ende seiner Tabs bringt die anderen zurück. Ihre Tabs sind ein Panel des Inspektors, das neben beiden Hälften stehen bleibt. Braucht die Webseite den Platz, wird die Seitenleiste zu einem schmalen Streifen und öffnet sich unter dem Zeiger."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "## Una página web junto a tus chats\n**Con una página**, sobre los chats (%1$@), pone una página web a su lado; después, la misma tecla pasa de un lado al otro. %2$@ abre un terminal en el lado de los chats y una pestaña en el de la página. Arrastra el separador entre los dos: llevado a un extremo, uno de los lados se va, y un doble clic lo deja en el centro. Tus pestañas son un panel del inspector, que se queda junto a cualquiera de los dos. Cuando la página necesita espacio, la barra lateral se estrecha hasta ser una tira y se abre bajo el puntero."
+            "value": "## Una página web junto a tus chats\n**Con una página**, sobre los chats (%1$@), pone una página web a su lado; después, la misma tecla pasa de un lado al otro. %2$@ abre un terminal en el lado de los chats y una pestaña en el de la página. Arrastra el separador entre los dos: llevado a un extremo, uno de los lados se va, y un doble clic lo deja en el centro. Si tus agentes están uno junto a otro, allí solo se ve el que estás usando; **Mostrar todos los paneles**, al final de sus pestañas, trae de vuelta los demás. Tus pestañas son un panel del inspector, que se queda junto a cualquiera de los dos. Cuando la página necesita espacio, la barra lateral se estrecha hasta ser una tira y se abre bajo el puntero."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "## チャットの横のWebページ\nチャットの上の**ページと並べる**（%1$@）で、横にWebページを表示します。その後は同じキーで、片側からもう片側へ移ります。%2$@は、チャット側ではターミナルを、ページ側ではタブを開きます。間の境界はドラッグできます。端まで引くと片側が消え、ダブルクリックで中央に戻ります。タブはインスペクタのパネルの1つで、どちらの側でも横に残ります。ページに幅が必要なときは、サイドバーが細い帯になり、ポインタを置くと開きます。"
+            "value": "## チャットの横のWebページ\nチャットの上の**ページと並べる**（%1$@）で、横にWebページを表示します。その後は同じキーで、片側からもう片側へ移ります。%2$@は、チャット側ではターミナルを、ページ側ではタブを開きます。間の境界はドラッグできます。端まで引くと片側が消え、ダブルクリックで中央に戻ります。エージェントを並べているときは、使用中のものだけが表示されます。タブの端にある**すべてのペインを表示**で、残りも戻ります。タブはインスペクタのパネルの1つで、どちらの側でも横に残ります。ページに幅が必要なときは、サイドバーが細い帯になり、ポインタを置くと開きます。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "## 对话旁边的网页\n对话上方的**与网页并排**（%1$@）会在旁边显示网页；之后用同一个键在两侧之间切换。%2$@ 在对话一侧打开终端，在网页一侧打开标签页。可以拖动两侧之间的分隔线：拖到尽头，一侧就会收起；双击则让分隔线回到中间。你的标签页是检查器中的一个面板，在哪一侧旁边都会保留。网页需要空间时，边栏会收窄成一条，指针移上去就会展开。"
+            "value": "## 对话旁边的网页\n对话上方的**与网页并排**（%1$@）会在旁边显示网页；之后用同一个键在两侧之间切换。%2$@ 在对话一侧打开终端，在网页一侧打开标签页。可以拖动两侧之间的分隔线：拖到尽头，一侧就会收起；双击则让分隔线回到中间。智能体并排时，那里只显示你正在用的那个；点按其标签页末尾的**显示所有窗格**，其余的就会回来。你的标签页是检查器中的一个面板，在哪一侧旁边都会保留。网页需要空间时，边栏会收窄成一条，指针移上去就会展开。"
           }
         }
       }

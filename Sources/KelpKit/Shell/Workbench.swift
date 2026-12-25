@@ -120,7 +120,7 @@ package final class Workbench {
     /// What builds each sleeping page again, by tab id (`SleepingTab`).
     @ObservationIgnored var asleep: [String: @MainActor () -> TabContent] = [:]
     /// Whether the workspace on screen puts its agents side by side as they open (the title bar's button, ⌃⌘T).
-    var sideBySide: Bool { workspaceId.map { layouts[$0].manual != true } ?? true }
+    var sideBySide: Bool { workspaceId.map { layouts[$0].manual != true && !hasOnePane($0) } ?? true }
     /// The session last looked at in the workspace on screen, or else its newest chat. "Send to agent" and the diff's
     /// review go to it. It stays while a file or a page has the focus.
     package var lastSession: String?

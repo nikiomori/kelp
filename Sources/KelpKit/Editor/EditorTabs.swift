@@ -12,6 +12,8 @@ extension EditorArea {
     func select(_ tab: String, focus: Bool = true) {
         let old = layout.focused
         layout.select(tab)
+        if zoomed != nil, staying == nil { zoomed = layout.focusedGroup?.id }   // the pane of what was chosen
+        reshape()
         if let old, old != layout.focused { refreshGroup(old) }
         if let gid = layout.group(of: tab) {
             refreshGroup(gid)
@@ -110,14 +112,20 @@ extension EditorArea {
 
     /// Shows what an agent or a script asks for (`kelp open` without `--focus`). The pane you're in stays yours, and so
     /// do the keys. Only a tab that lands on top of what you were looking at takes the keys, because nothing else is
-    /// left to type in.
+    /// left to type in. In the one pane beside a web page, so does what is `forYou` to see, and an agent's commands and
+    /// pages stay behind your chat.
     @discardableResult
-    func showAside(_ uri: String, split: SplitDirection? = nil, reuse: Bool = true) -> TabRef? {
+    func showAside(_ uri: String, split: SplitDirection? = nil, reuse: Bool = true, forYou: Bool = false) -> TabRef? {
         let typing = (view.window?.firstResponder as? NSView)?.isDescendant(of: view) == true
         let yours = layout.focusedGroup?.selectedTab?.id
         let noted = app.workbench.history
+        let onTop = forYou && zoomed == nil && app.workbench.hasOnePane(workspaceId)
+        staying = onTop ? nil : yours
+        defer { staying = nil }
         let tab = open(uri, split: split, focus: false, reuse: reuse)
-        if let yours, let gid = layout.group(of: yours), layout.groups[gid]?.selected == yours, gid != layout.focused {
+        if !onTop, let yours, let gid = layout.group(of: yours), layout.groups[gid]?.selected == yours,
+            gid != layout.focused
+        {
             app.workbench.history = noted   // you didn't choose the tab beside yours: Back doesn't go to it
             let shown = layout.focused
             layout.focused = gid
@@ -178,7 +186,7 @@ extension EditorArea {
 
     /// The sessions being looked at. A finished agent counts as read after a second on screen among these (`Glances`).
     var attendedSessions: [String] {
-        layout.attendedTabs(zoomed: zoomed).map(\.uri).filter { TabURI.scheme($0) == "session" }.map(TabURI.body)
+        layout.attendedTabs(zoomed: alone).map(\.uri).filter { TabURI.scheme($0) == "session" }.map(TabURI.body)
     }
 
     var focusedContent: TabContent? { layout.focusedGroup?.selectedTab.flatMap { contents[$0.id] } }
@@ -190,22 +198,6 @@ extension EditorArea {
         select(group.tabs[index].id)
     }
     func cycleTab(_ offset: Int) { if let id = layout.tab(cycling: offset) { select(id) } }
-    /// ⇧⌘↩ or a pane's zoom button: that pane (for the key, the focused one) takes the focus and fills the editor
-    /// area, growing out of its place, or every pane comes back (like zooming a split in Terminal or Ghostty).
-    func toggleZoom(_ gid: String? = nil) {
-        guard let group = gid.flatMap({ layout.groups[$0] }) ?? layout.focusedGroup,
-            (layout.root?.sessions.count ?? 0) > 1
-        else {
-            NSSound.beep()
-            return
-        }
-        layout.focused = group.id
-        let move = zoomMove(of: group.id, growing: zoomed == nil)
-        zoomed = zoomed == nil ? group.id : nil
-        render()
-        move.map(run)
-        focusSelected()
-    }
 
     func focusGroup(_ offset: Int) {
         zoomed = nil
@@ -259,9 +251,11 @@ extension EditorArea {
     /// The title bar's button and ⌃⌘T: puts agents side by side, or every tab back in one pane, which is then arranged
     /// by hand.
     func toggleSideBySide() {
+        let on = layout.manual == true || app.workbench.hasOnePane(workspaceId)
         zoomed = nil
-        layout.manual = layout.manual == true ? nil : true
-        if layout.manual == true { layout.tile([]) } else { arrange() }
+        layout.manual = on ? nil : true
+        layout.allBesidePage = on && app.workbench.isTight(workspaceId) ? true : nil
+        if on { arrange() } else { layout.tile([]) }
         render()
         focusSelected()
     }

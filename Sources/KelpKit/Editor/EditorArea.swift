@@ -44,8 +44,10 @@ final class EditorArea: NSViewController {
     var closing: Set<String> = []
     /// What's typed in the empty workspace's field.
     var startDraft = ""
-    /// The group shown alone (⇧⌘↩), not saved: a relaunch shows every pane.
+    /// The group the user zoomed (⇧⌘↩), not saved: a relaunch shows every pane. `alone` says which one shows alone.
     var zoomed: String?
+    /// Your tab while something opens aside: its pane stays the one that shows alone (`showAside`).
+    var staying: String?
     /// The tabs of the chat in the light (`followLight`), for strips made after it changed.
     var litTabs: Set<String> = []
     /// The chats whose page asks the user in front of a pane here (`pagesAsking`), as the panes were last drawn.
@@ -200,24 +202,25 @@ final class EditorArea: NSViewController {
     private var shownPanes: Set<String>?
     /// The pane tree on show (`render`).
     private var shownRoot: LayoutNode?
+    /// The one to show: every pane, or the one that shows alone.
+    private var shape: LayoutNode? { alone.map { .pane($0) } ?? layout.root }
+    /// Draws the panes anew when others are to show than do: a web page came beside them or went, or the tab chosen is
+    /// in a pane out of sight.
+    func reshape() { if let shownRoot, shownRoot != shape { render() } }
     func render() {
+        if let pane = zoomed, layout.groups[pane] == nil || layout.root?.sessions.count == 1 { zoomed = nil }
         // A pane opened or closed: everything in the area changes place at once, so it fades into its new shape. A
         // zoomed pane moves instead (`ZoomMove`).
-        let panes = Set(layout.allTabs.isEmpty ? [] : layout.root?.sessions ?? []).union(zoomed.map { [$0] } ?? [])
-        if let shownPanes, shownPanes != panes, view.window != nil { view.crossfade(Motion.base) }
+        let panes = alone == nil ? Set(layout.allTabs.isEmpty ? [] : layout.root?.sessions ?? []) : nil
+        if let shownPanes, let panes, shownPanes != panes, view.window != nil { view.crossfade(Motion.base) }
         shownPanes = panes
-        guard var root = layout.root, !layout.allTabs.isEmpty else {
+        guard let root = shape, !layout.allTabs.isEmpty else {
             view.subviews.forEach { $0.removeFromSuperview() }
             shownRoot = nil
             showStart()
             return
         }
-        if let zoomedGroup = zoomed, layout.groups[zoomedGroup] != nil, root.sessions.count > 1 {
-            root = .pane(zoomedGroup)
-        } else {
-            zoomed = nil
-        }
-        if zoomed == nil, let sizes = layout.sizes { layout.sizes = sizes.filter { root.splitKeys.contains($0.key) } }
+        if alone == nil, let sizes = layout.sizes { layout.sizes = sizes.filter { root.splitKeys.contains($0.key) } }
         // The same panes are refreshed where they stand. Building them again moved every pane into new split views,
         // and AppKit keeps what each view worked out from its old parents: each tab opened or closed left entries.
         if root != shownRoot || start != nil {
@@ -389,7 +392,7 @@ final class EditorArea: NSViewController {
         group.strip.focused =
             !away
             && (layout.focused == gid || layout.focused == nil && layout.root?.sessions.first == gid)
-        group.strip.zoomed = zoomed == gid
+        group.strip.zoomed = alone == gid
         group.strip.canZoom = (layout.root?.sessions.count ?? 0) > 1
         let agent = app.catalog.startable.map { _ in app.catalog.defaultAgent(in: worktree) }
         let agentIcon = agent.flatMap { app.catalog.icon($0) }
@@ -482,6 +485,7 @@ final class EditorArea: NSViewController {
         refreshGroup(gid)
     }
     private func refreshUnshown() {
+        reshape()
         let stale = unshown
         unshown = []
         stale.forEach(refreshGroup)

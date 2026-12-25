@@ -28,9 +28,8 @@ extension SidebarController {
     /// others, and they keep their lines.
     func followPanes() {
         track(owner: self) { [app] in
-            Set(
-                app.workbench.workspaceId.map { app.workbench.layouts[$0].shownBeside.map(\.uri) } ?? []
-            ).filter { TabURI.scheme($0) == "session" }
+            guard let shown = app.workbench.workspaceId, !app.workbench.hasOnePane(shown) else { return Set<String>() }
+            return Set(app.workbench.layouts[shown].shownBeside.map(\.uri)).filter { TabURI.scheme($0) == "session" }
         } changed: { [weak self] uris in
             guard let self else { return }
             onScreen = Set(uris.map(TabURI.body))

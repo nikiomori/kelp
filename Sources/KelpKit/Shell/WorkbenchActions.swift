@@ -164,7 +164,7 @@ extension Workbench {
     /// what the user has on screen stays.
     func showAside(_ uri: String, split: SplitDirection? = nil, workspace: String? = nil) {
         if open(screen: uri) { return }
-        area(workspace)?.showAside(uri, split: split)
+        area(workspace)?.showAside(uri, split: split, forYou: true)
     }
 
     func area(_ workspace: String?) -> EditorArea? {

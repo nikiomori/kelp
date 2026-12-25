@@ -103,8 +103,10 @@ package enum Help {
                 **With a Page** over the chats (\(k("browser.switch"))) puts a web page beside them; the same key then \
                 goes from one side to the other. \(k("terminal.new")) opens a terminal on the chats’ side and a tab on \
                 the page’s. Drag the line between the two: pulled to an end, one side goes, and a double-click puts \
-                the line in the middle. Your tabs are a panel of the inspector, which stays beside either side. Where \
-                the page needs the room, the sidebar narrows to a strip and opens under the pointer.
+                the line in the middle. If your agents stand side by side, only the one you’re in shows there; **Show \
+                All Panes** at the end of its tabs brings the others back. Your tabs are a panel of the inspector, \
+                which stays beside either side. Where the page needs the room, the sidebar narrows to a strip and \
+                opens under the pointer.
                 """)
     }
 

@@ -105,7 +105,7 @@ extension EditorArea {
 
     /// The chats whose page asks the user from the front of a pane here: the page lights up for them (`HoldOutline`).
     func pagesAsking() -> Set<String> {
-        let shown = zoomed.map { [$0] } ?? layout.root?.sessions ?? []
+        let shown = alone.map { [$0] } ?? layout.root?.sessions ?? []
         let driven = app.extensions.all.tabs.compactMap(\.driven).reduce(into: [:]) { all, driven in
             all.merge(driven(workspaceId)) { first, _ in first }
         }

@@ -15,6 +15,36 @@ extension EditorArea {
         let place: NSRect
     }
 
+    /// The pane that shows alone: the one zoomed, or beside a web page the one in use (`Workbench.hasOnePane`).
+    var alone: String? {
+        guard (layout.root?.sessions.count ?? 0) > 1 else { return nil }
+        if let zoomed { return zoomed }
+        guard app.workbench.hasOnePane(workspaceId) else { return nil }
+        return staying.flatMap(layout.group(of:)) ?? layout.focusedGroup?.id
+    }
+
+    /// ⇧⌘↩ or a pane's zoom button: that pane (for the key, the focused one) takes the focus and fills the editor
+    /// area, growing out of its place, or every pane comes back (like zooming a split in Terminal or Ghostty).
+    func toggleZoom(_ gid: String? = nil) {
+        guard let group = gid.flatMap({ layout.groups[$0] }) ?? layout.focusedGroup,
+            (layout.root?.sessions.count ?? 0) > 1
+        else {
+            NSSound.beep()
+            return
+        }
+        let growing = alone == nil
+        layout.focused = group.id
+        let move = zoomMove(of: group.id, growing: growing)
+        if app.workbench.isTight(workspaceId) {   // one pane is the start there, and all of them are asked for
+            (layout.allBesidePage, zoomed) = (growing ? nil : true, nil)
+        } else {
+            zoomed = growing ? group.id : nil
+        }
+        render()
+        move.map(run)
+        focusSelected()
+    }
+
     /// The name of the picture a move lays in the area.
     static let zoomPicture = "kelp.zoom"
 
