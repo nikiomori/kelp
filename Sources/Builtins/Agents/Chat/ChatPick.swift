@@ -3,10 +3,10 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// The word at the caret that a list over the field completes: a slash command at the start of the message, or after
-/// "@" a file, a chat, the changes or a terminal.
+/// The word at the caret that a list over the field completes: a slash command at the start of the message, after "@" a
+/// file, a symbol, a chat, the problems, the changes or a terminal, or after "#" an issue or a pull request.
 struct ChatPick: Equatable {
-    enum Kind { case command, file }
+    enum Kind { case command, file, item }
     var kind: Kind, query: String
     /// The word with its sign, in UTF-16 units.
     var range: NSRange
@@ -23,6 +23,7 @@ struct ChatPick: Equatable {
         case "/" where start == 0 && !word.dropFirst().contains("/"):   // "/Users/me" is a path
             return ChatPick(kind: .command, query: String(word.dropFirst()), range: range)
         case "@": return ChatPick(kind: .file, query: String(word.dropFirst()), range: range)
+        case "#": return ChatPick(kind: .item, query: String(word.dropFirst()), range: range)
         default: return nil
         }
     }
@@ -35,7 +36,7 @@ struct ChatPick: Equatable {
         var section: Section?, symbol = "doc"
         /// The chat it links to, and the text it stands for.
         var chat: String?, extra: ChatExtra?
-        var id: String { (extra?.terminal ?? "") + insert }
+        var id: String { (extra?.terminal ?? extra?.kind?.rawValue ?? "") + insert }
     }
     static let most = 50
 
@@ -83,6 +84,8 @@ final class ChatPicker {
     @ObservationIgnored private var closed: Int?
     @ObservationIgnored private var search: Task<Void, Never>?
     @ObservationIgnored private var files: (paths: [String], fuzzy: [ProjectFiles.FuzzyPath])?
+    /// The symbols last found. While the next letter's are looked for, those of them that match stay in the list.
+    @ObservationIgnored private var symbols: [ChatPick.Row] = []
 
     init(model: ChatModel) { self.model = model }
     var isOpen: Bool { !rows.isEmpty }
@@ -92,13 +95,23 @@ final class ChatPicker {
         if next?.range.location != closed { closed = nil }
         guard let next, closed == nil, !model.waitsForAnswer else { return hide() }
         guard next != pick else { return }
-        if pick?.kind != next.kind { files = nil }   // read again for each "@": the agent makes files as it goes
+        // Read again for each "@": the agent makes files as it goes.
+        if pick?.kind != next.kind { (files, symbols) = (nil, []) }
         pick = next
         search?.cancel()
         search = Task {
             let found = await rows(for: next)
             guard !Task.isCancelled else { return }
             (rows, chosen) = (found, 0)
+            guard next.kind == .file else { return }
+            // They come after the rest, because a language server may take its time.
+            let symbols = await model.symbolsToMention(next.query)
+            guard !Task.isCancelled, symbols != self.symbols else { return }
+            self.symbols = symbols
+            let all = await rows(for: next)
+            guard !Task.isCancelled else { return }
+            let taken = rows.indices.contains(chosen) ? rows[chosen].id : nil
+            (rows, chosen) = (all, all.firstIndex { $0.id == taken } ?? 0)
         }
     }
 
@@ -115,7 +128,9 @@ final class ChatPicker {
             let agent = model.session?.agent, (paths, fuzzy) = files ?? ([], [])
             let found = await Task.detached { ChatPick.files(paths, fuzzy, pick.query, to: agent) }.value
             return ChatPick.mentions(
-                files: found, chats: model.chatsToMention(), project: model.projectToMention(), pick.query)
+                files: found, symbols: symbols, chats: model.chatsToMention(), project: model.projectToMention(),
+                pick.query)
+        case .item: return await model.itemsToMention(pick.query)
         }
     }
 
@@ -185,7 +200,7 @@ struct ChatPickList: View {
 
     private func line(_ row: ChatPick.Row, chosen: Bool) -> some View {
         HStack(spacing: Metrics.gapWide) {
-            if picker.pick?.kind == .file {
+            if picker.pick?.kind != .command {
                 Image(systemName: row.symbol).foregroundStyle(.secondary).frame(width: Metrics.iconSlot)
             }
             Text(verbatim: row.title).font(.ui(TextSize.row, weight: .medium)).lineLimit(1).layoutPriority(1)

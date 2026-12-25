@@ -167,7 +167,6 @@ import Testing
         "Sources/Builtins/Agents/Addons/AddonTexts.swift": "an item's path against folders built from the same root",
         "Sources/Builtins/Browser/BrowserHistory.swift": "addresses, not paths",
         "Sources/Builtins/Files/FilesPanel+Outline.swift": "the file tree's keys, all spelled from its root",
-        "Sources/Builtins/Files/FilesSearch.swift": "the search's keys, spelled from its root",
         "Sources/Builtins/Files/FileNode.swift": "the file tree's keys, all spelled from its root",
         "Sources/Daemon/Databases/DatabaseCopy.swift": "both sides resolved first, after `Paths.inside`",
         "Sources/Daemon/Hosts/HostFiles.swift": "a host's path, which this Mac can't resolve",

@@ -137,26 +137,11 @@ extension FilesPanel {
     /// Shows what the language servers report about the project's open files, in place of search results, errors
     /// first.
     func showProblems() {
-        let found = Self.problems(in: app.latest(FileEvent.self).byKey.mapValues { $0.problems ?? [] }, root: root)
+        let found = FileEvent.problems(in: app.latest(FileEvent.self).byKey.mapValues { $0.problems ?? [] }, root: root)
         show(references: found.map(\.match), errors: found.map(\.isError))
         noResults.show(
             found.isEmpty ? String(localized: "No Problems in Open Files") : nil, symbol: "checkmark.circle",
             buttons: [clearButton()])
-    }
-
-    /// The project's problems, errors first, each with whether it is an error (the list draws its sign).
-    static func problems(in files: [String: [CodeProblem]], root: String) -> [(isError: Bool, match: SearchMatch)] {
-        let all = files.filter { $0.key.hasPrefix(root + "/") }.sorted { $0.key < $1.key }.flatMap { path, found in
-            found.sorted { $0.line < $1.line }.map {
-                (
-                    isError: $0.isError,
-                    match: SearchMatch(
-                        path: String(path.dropFirst(root.count + 1)), line: $0.line + 1,
-                        text: $0.message)
-                )
-            }
-        }
-        return all.filter(\.isError) + all.filter { !$0.isError }
     }
 
     /// Shows the replace field only while there are content matches for it to replace.

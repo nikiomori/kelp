@@ -2,12 +2,21 @@ import Core
 import Foundation
 import KelpKit
 
-/// A word typed after "@" that stands for text: what isn't committed, or what a terminal printed. The word stays in the
-/// sentence, and its text goes after the message.
+/// A word that stands for text: after "@" what isn't committed, what a terminal printed or the problems of the open
+/// files, after "#" an issue or a pull request. The word stays in the sentence, and its text goes after the message.
 struct ChatExtra: Equatable {
+    enum Kind: String { case problems, issue, pull }
     var word: String
-    /// The terminal. nil for the changes.
+    /// The terminal. nil for the changes and for a `kind`.
     var terminal: String?
+    var kind: Kind?
+    /// The number of an issue or a pull request, which its word is: "#212".
+    var number: Int? { kind == .issue || kind == .pull ? Int(word.dropFirst()) : nil }
+
+    /// Whether `text` holds the word: "#21" isn't in "#212".
+    func isIn(_ text: String) -> Bool {
+        text.ranges(of: word).contains { $0.upperBound == text.endIndex || !text[$0.upperBound].isNumber }
+    }
 
     /// The line the texts start with, by which a chat tells them from the words before them. The words follow on it,
     /// because a chat shows only the start of a long message.
@@ -18,8 +27,13 @@ struct ChatExtra: Equatable {
     /// The message with the text of each of its words after it.
     static func message(_ text: String, _ texts: [(word: String, text: String)]) -> String {
         guard !texts.isEmpty else { return text }
-        // Four: a diff of a Markdown page has fences of three.
-        let blocks = texts.map { "\($0.word)\n````\n\($0.text)\n````" }
+        let blocks = texts.map { word, text in
+            // Four: a diff of a Markdown page has fences of three. Longer than any in the text, which anybody may have
+            // written (an issue), so nothing in it reads as the message's own words.
+            let longest = text.split { $0 != "`" }.map(\.count).max() ?? 0
+            let fence = String(repeating: "`", count: max(4, longest + 1))
+            return "\(word)\n\(fence)\n\(text)\n\(fence)"
+        }
         let words = texts.map(\.word).joined(separator: ", ")
         return ([text, heading + " " + words] + blocks).joined(separator: "\n\n")
     }
@@ -31,49 +45,60 @@ struct ChatExtra: Equatable {
 
     /// The changes as `git diff` prints them, whole lines up to `longest`.
     static func patch(_ files: [FileDiff], longest: Int = longest) -> String {
-        var left = longest, out: [String] = []
-        for file in files {
+        let lines = files.lazy.flatMap { file in
             var lines = file.header.components(separatedBy: "\n")
             for hunk in file.hunks {
                 lines.append(hunk.header)
                 lines += hunk.lines.map { ($0.kind == .add ? "+" : $0.kind == .del ? "-" : " ") + $0.text }
             }
             if file.tooLarge == true { lines.append("(too long to show)") }
-            for line in lines {
-                left -= line.utf8.count + 1
-                guard left >= 0 else { return (out + ["(cut here: git diff shows the rest)"]).joined(separator: "\n") }
-                out.append(line)
-            }
+            return lines
+        }
+        return cut(lines, longest: longest, "(cut here: git diff shows the rest)")
+    }
+
+    /// Whole lines up to `longest`, and `rest` where there were more.
+    static func cut(_ lines: some Sequence<String>, longest: Int = longest, _ rest: String) -> String {
+        var left = longest, out: [String] = []
+        for line in lines {
+            left -= line.utf8.count + 1
+            guard left >= 0 else { return (out + [rest]).joined(separator: "\n") }
+            out.append(line)
         }
         return out.joined(separator: "\n")
     }
 }
 
 extension ChatPick {
-    /// The sections of the list after "@", in order.
+    /// The sections of the list after "@", in order, and then of the one after "#".
     enum Section: CaseIterable {
-        case files, chats, project
+        case files, symbols, chats, project, issues, pulls
         var title: String {
             switch self {
             case .files: String(localized: "Files")
+            case .symbols: String(localized: "Symbols")
             case .chats: String(localized: "Chats")
             case .project: String(localized: "This project")
+            case .issues: String(localized: "Issues")
+            case .pulls: String(localized: "Pull requests")
             }
         }
     }
     /// The files and the chats shown when there is more than files: letters typed find the rest.
-    static let fewFiles = 5, fewChats = 3, fewTerminals = 5
+    static let fewFiles = 5, fewSymbols = 3, fewChats = 3, fewTerminals = 5
 
-    /// What the list after "@" shows: a few of the files and chats that match, and under them this project's own, which
-    /// are always there while anything matches; those that match stand first, so ↩ takes one of them.
-    static func mentions(files: [Row], chats: [Row], project: [Row], _ query: String) -> [Row] {
+    /// What the list after "@" shows: a few of the files, symbols and chats that match, and under them this project's
+    /// own, which are always there while anything matches; those that match stand first, so ↩ takes one of them.
+    static func mentions(
+        files: [Row], symbols: [Row] = [], chats: [Row], project: [Row], _ query: String
+    ) -> [Row] {
         let words = ProjectFiles.fuzzyQuery(query)
         func matches(_ row: Row) -> Bool { ProjectFiles.fuzzyScore(.init(row.title), words) != nil }
-        let chats = chats.filter(matches).prefix(fewChats)
-        guard !(chats.isEmpty && project.isEmpty) else { return files }
+        let chats = chats.filter(matches).prefix(fewChats), symbols = best(symbols, query)
+        guard !(chats.isEmpty && symbols.isEmpty && project.isEmpty) else { return files }
         let named = project.filter(matches)
-        guard !files.isEmpty || !chats.isEmpty || !named.isEmpty else { return [] }
-        return files.prefix(fewFiles) + chats + named + project.filter { !matches($0) }
+        guard !(files.isEmpty && symbols.isEmpty && chats.isEmpty && named.isEmpty) else { return [] }
+        return files.prefix(fewFiles) + symbols + chats + named + project.filter { !matches($0) }
     }
 }
 
@@ -103,21 +128,32 @@ extension ChatModel {
     /// What isn't committed here, and the terminals and commands of this workspace, the newest of each name.
     func projectToMention() -> [ChatPick.Row] {
         guard let workspace = session?.worktreeId else { return [] }
-        func row(_ title: String, _ note: String, _ symbol: String, terminal: String? = nil) -> ChatPick.Row {
-            let extra = ChatExtra(word: "@" + title.plainLine, terminal: terminal)
+        func row(
+            _ title: String, _ note: String, _ symbol: String, terminal: String? = nil, kind: ChatExtra.Kind? = nil
+        ) -> ChatPick.Row {
+            let extra = ChatExtra(word: "@" + title.plainLine, terminal: terminal, kind: kind)
             return .init(
                 title: title, note: note, insert: extra.word + " ", section: .project, symbol: symbol, extra: extra)
         }
         let changed = app.latest(GitEvent.self, workspace)?.changes?.count ?? 0
         let changes = row(
             String(localized: "Changes"), String(localized: "\(changed) files, not committed"), "plusminus")
+        let wrong = problems()
+        let problems =
+            wrong.isEmpty
+            ? []
+            : [
+                row(
+                    String(localized: "Problems"), ChatPick.count(wrong.map(\.isError)), "exclamationmark.triangle",
+                    kind: .problems)
+            ]
         var names: Set<String> = []
         let terminals = app.sessions.filter { !$0.isAgent && $0.worktreeId == workspace }.sorted(by: Self.newer)
             .filter { names.insert($0.displayTitle).inserted }.prefix(ChatPick.fewTerminals)
             .map {
                 row($0.displayTitle, String(localized: "What this terminal printed last"), "terminal", terminal: $0.id)
             }
-        return (changed > 0 ? [changes] : []) + terminals
+        return problems + (changed > 0 ? [changes] : []) + terminals
     }
 
     /// A row of the list was put in the field.
@@ -133,7 +169,7 @@ extension ChatModel {
     /// read; the banner says why.
     func written(_ draft: ChatDraft) async -> String? {
         var texts: [(word: String, text: String)] = []
-        for extra in draft.extras where draft.text.contains(extra.word) {
+        for extra in draft.extras where extra.isIn(draft.text) {
             guard let text = await text(of: extra) else { return nil }
             texts.append((extra.word, text))
         }
@@ -144,6 +180,13 @@ extension ChatModel {
         if let terminal = extra.terminal {
             return await app.call(SessionRead(id: terminal))?.trimmingCharacters(in: .whitespacesAndNewlines)
         }
+        if extra.kind == .problems {
+            let lines = problems().map {
+                "\($0.match.path):\($0.match.line): \($0.isError ? "error" : "warning"): \($0.match.text)"
+            }
+            return lines.isEmpty ? "(no problems any more)" : ChatExtra.cut(lines, "(cut here: there are more)")
+        }
+        if let number = extra.number { return await text(of: number, extra.kind == .pull) }
         guard let workspace = session?.worktreeId, let files = await app.call(GitDiff(id: workspace)) else {
             return nil
         }
