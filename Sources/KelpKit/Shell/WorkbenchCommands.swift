@@ -71,7 +71,11 @@ extension Builtins {
                 zoomText(app, nil)
             },
             switchAppearance(app),
-            cmd("view.maximizePane", "Maximize Pane", "shift+cmd+return") { editor(app)?.toggleZoom() },
+            // One pane beside a page has the window to itself, as a page does.
+            cmd("view.maximizePane", "Maximize Pane", "shift+cmd+return") {
+                let bench = app.workbench, area = bench.isZoomed ? nil : bench.editor
+                if let area, area.canZoom { area.toggleZoom() } else { bench.toggleZoom() }
+            },
             cmd("view.equalizePanes", "Equalize Panes") { editor(app)?.equalizePanes() },
             cmd("view.nextPane", "Next Pane", "cmd+]") { editor(app)?.focusGroup(1) },
             cmd("view.previousPane", "Previous Pane", "cmd+[") { editor(app)?.focusGroup(-1) },

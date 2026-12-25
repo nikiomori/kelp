@@ -58,9 +58,11 @@ final class PlaceBeside {
 
     var held: [TabContent] { kept.values.map(\.content) }
 
-    /// Shares the room between the pages and the note, whose bars keep clear of the window's own buttons.
+    /// Shares the room between the pages and the note, whose bars keep clear of the window's own buttons. A page alone
+    /// in the window has all of it.
     func lay(in room: NSRect, clear: (start: CGFloat, end: CGFloat)) {
         self.room = room
+        let panel = place.room.isZoomed ? nil : panel
         for part in [box, grip] as [NSView] { part.isHidden = panel == nil }
         place.pages.clear = (clear.start, panel == nil ? clear.end : 0)
         guard let panel else { return place.pane.frame = room }

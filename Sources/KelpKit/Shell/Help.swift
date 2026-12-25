@@ -117,7 +117,8 @@ package enum Help {
                 To see several pages at once, drag a tab to an edge of a page, or ⌥-click a tab or a link. As many \
                 stay open as there is room for, the ones you used last. The others fold to strips in their places, and \
                 a click opens one. Before a page folds, the sidebar and the inspector narrow to their icons; the \
-                sidebar opens under the pointer.
+                sidebar opens under the pointer. \(k("view.maximizePane")) leaves the page you’re in alone in the \
+                window, as the arrows on its bar do; once more, and everything is back.
                 """)
     }
 

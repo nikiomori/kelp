@@ -292,6 +292,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
             placeBar.add.toolTip = app.extensions.hint(
                 String(localized: "Ask an agent, or put a page or a note beside this one"), "browser.ask")
             placeBar.close.onClick = { [weak self, weak home] in self.map { home?.closeHalf($0) } }
+            placeBar.zoom.onClick = { [weak self, weak home] in self.map { home?.toggleZoom($0) } }
             followLinks()
             translation.follow(self)
             if #available(macOS 15.4, *) {

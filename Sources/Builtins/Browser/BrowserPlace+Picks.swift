@@ -22,11 +22,13 @@ extension BrowserPlace {
     /// A click on a tab, in the list or on its site's icon: its page has the window to itself, or with ⌥ (`beside`)
     /// comes beside what is in sight. Nothing is picked any more.
     func choose(_ id: String, beside: Bool = false) { if beside { putBeside(id) } else { come(id, in: .web) } }
-    /// Brings a tab in front with the keys in its page. Without a `sight`, what stands beside it stays.
+    /// Brings a tab in front with the keys in its page. Without a `sight`, what stands beside it stays. One of those
+    /// that stood together with a page alone in the window is alone in its turn.
     func come(_ id: String, in sight: Sight? = nil) {
         picked = []
         show(id)
-        if let sight { app.workbench.see(sight) }
+        let isAlone = room.isZoomed && app.workbench.sight == .web
+        if let sight, !isAlone { app.workbench.see(sight) }
         app.workbench.showWeb()
     }
     /// A tab that goes, or out of sight in a folded folder, is no longer picked, and none is once a tab that isn't one

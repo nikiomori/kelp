@@ -14,6 +14,9 @@ final class Halves: NSViewController {
     var last = Wall.Edge.panel, isHeld = false
     /// Whether the panels stepped aside, icons and all.
     var isAside = false
+    /// Set while one half has the window to itself for a time (`Workbench.toggleZoom`): what was in sight before, and
+    /// which side column was held open.
+    private(set) var zoom: (sight: Sight, last: Wall.Edge, isHeld: Bool)?
     /// How wide the user made the chats, by how many columns of pages stood open, and how wide they are pulled now.
     var own: [Int: CGFloat] = [:], pulled: CGFloat?
     /// Waits for a pulled wall to rest.
@@ -21,6 +24,8 @@ final class Halves: NSViewController {
     private(set) var page: NSView?
     /// Runs once the halves have their places.
     var onLayout: () -> Void = {}
+    /// Where the cards started in the window before the change of this turn. The turn's last layout says where they go.
+    private var before: [(card: NSView, x: CGFloat)]?
 
     init(_ editors: EditorHost) {
         self.editors = editors
@@ -55,8 +60,18 @@ final class Halves: NSViewController {
         grip.setAccessibilityLabel(String(localized: "Wall between the chats and the page"))
     }
 
+    /// Leaves a half alone from now on, with nothing at its sides held open, until `endZoom`.
+    func startZoom() {
+        zoom = (sight, last, isHeld)
+        isHeld = false
+    }
+    func endZoom() {
+        if let zoom { (last, isHeld, self.zoom) = (zoom.last, zoom.isHeld, nil) }
+    }
+
     /// Shows one half, the other, or both.
     func show(_ sight: Sight, page: NSView?) {
+        if sight != self.sight { if sight == .both || self.sight == .both { noteStarts() } else { before = nil } }
         self.sight = sight
         editors.view.isHidden = sight == .web
         grip.isHidden = sight == .chats
@@ -69,7 +84,9 @@ final class Halves: NSViewController {
         view.needsLayout = true
     }
 
-    func follow(_ rules: Wall, _ stand: Wall.Stand) {
+    /// With `travels` false nothing slides: one half takes the other's place.
+    func follow(_ rules: Wall, _ stand: Wall.Stand, travels: Bool) {
+        if travels, stand != self.stand { noteStarts() }
         (self.rules, self.stand) = (rules, stand)
         view.needsLayout = true
     }
@@ -93,11 +110,19 @@ final class Halves: NSViewController {
             ($0, $0.convert($0.bounds, to: nil).minX)
         }
     }
-    /// Shows the cards going from where they started to where they stand now, each at its new size from the first.
-    func travel(from starts: [(card: NSView, x: CGFloat)]) {
-        guard pulled == nil, view.window?.isVisible == true else { return }
-        for now in self.starts {
-            guard let was = starts.first(where: { $0.card === now.card }) else { continue }
+    private func noteStarts() {
+        guard before == nil, pulled == nil, view.window?.isVisible == true else { return }
+        before = starts
+        DispatchQueue.main.async { [weak self] in
+            self?.view.window?.layoutIfNeeded()
+            self?.before = nil
+        }
+    }
+    /// Shows the cards going to where they stand now, each at its new size from the first.
+    private func travel() {
+        guard let before else { return }
+        for now in starts {
+            guard let was = before.first(where: { $0.card === now.card }) else { continue }
             let place = now.card.placeInWindow
             now.card.slide(from: NSPoint(x: place.x + was.x - now.x, y: place.y), duration: Motion.base)
         }
@@ -116,6 +141,7 @@ final class Halves: NSViewController {
         grip.frame = NSRect(
             x: left - Card.gap, y: WindowBar.height, width: Card.gap, height: max(room.height - WindowBar.height, 0))
         view.window?.invalidateCursorRects(for: grip)
+        travel()
         onLayout()
     }
 }

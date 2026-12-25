@@ -18,12 +18,13 @@ extension EditorArea {
     /// Whether there are more panes than show: one is zoomed, or a web page beside them has folded them into one.
     var hidesPanes: Bool { zoomed != nil || layout.folded != nil }
 
+    /// Whether there are several panes, on show or folded into one.
+    var canZoom: Bool { (layout.root?.sessions.count ?? 0) > 1 || layout.folded != nil }
+
     /// ⇧⌘↩ or a pane's zoom button: that pane (for the key, the focused one) takes the focus and fills the editor
     /// area, growing out of its place, or every pane comes back (like zooming a split in Terminal or Ghostty).
     func toggleZoom(_ gid: String? = nil) {
-        guard let group = gid.flatMap({ layout.groups[$0] }) ?? layout.focusedGroup,
-            (layout.root?.sessions.count ?? 0) > 1 || layout.folded != nil
-        else {
+        guard let group = gid.flatMap({ layout.groups[$0] }) ?? layout.focusedGroup, canZoom else {
             NSSound.beep()
             return
         }

@@ -22,13 +22,15 @@ extension MainWindowController {
                 ? .init() : .init(whole: side.unfolded, folded: folded, isWanted: isWanted)
         }
         let bench = app.workbench, asks = bench.place?.asks, hasIcons = bench.hasIconColumn
+        // Pulled away from its end, the wall brings everything back.
+        let isZoomed = halves.zoom != nil && halves.sight == .web && halves.pulled == nil
         return Wall(
             window: window?.frame.width ?? 0, list: column(left, folded: AgentsStrip.width, isWanted: true),
             panel: column(
                 right, folded: hasIcons ? InspectorController.iconColumn : 0,
                 isWanted: !(hasIcons && bench.panelClosed)),
-            sight: halves.sight, columns: max(asks?.columns ?? 1, 1), note: asks?.note ?? 0, last: halves.last,
-            isHeld: halves.isHeld)
+            sight: halves.sight, isZoomed: isZoomed, columns: isZoomed ? 1 : max(asks?.columns ?? 1, 1),
+            note: isZoomed ? 0 : asks?.note ?? 0, last: halves.last, isHeld: halves.isHeld)
     }
 
     /// By how much the chats' half will have changed once the columns stand as the rules have them. Out of sight it
@@ -77,7 +79,7 @@ extension MainWindowController {
         searchCentred.isActive = sight == .chats
         bar.stands(besidePage: sight == .both)
         followWall(resized: true, travels: stays)   // nothing moves when one takes the other's place
-        UserDefaults.standard.set(sight.rawValue, forKey: Self.sightKey)
+        UserDefaults.standard.set((halves.zoom?.sight ?? sight).rawValue, forKey: Self.sightKey)
         if sight == .web, !hadKeys { app.workbench.place?.focus() }
         if sight == .chats, hadKeys { app.workbench.focusChats() }
     }
@@ -92,13 +94,15 @@ extension MainWindowController {
         if halves.sight == .chats, !resized, !halves.isAside, stand.panel == .away {
             stand.panel = isWanted ? .whole : .folded
         }
-        halves.follow(rules, stand)
-        if halves.sight != .chats {   // first: what folds below lays the window out
-            app.workbench.place?.room.open = stand.pages < rules.columns ? stand.pages : .max
+        halves.follow(rules, stand, travels: travels)
+        if halves.sight != .chats, let place = app.workbench.place {   // first: what folds below lays the window out
+            var room = place.room
+            (room.open, room.isZoomed) = (stand.pages < rules.columns ? stand.pages : .max, rules.isZoomed)
+            place.room = room
         }
         // A column on its way out leaves its room to the others once it's gone.
         guard !isSliding, !moves.contains(where: \.collapsed) else { return }
-        let isStrip = rules.list.whole > 0 && !stand.list, starts = halves.starts
+        let isStrip = rules.list.whole > 0 && !stand.list
         let folds = isStrip != (left.folded != nil) || !isStanding(stand.panel)
         if folds { GhosttyTerminalView.holdSize(true) }
         if isStrip { showStrip(true) }
@@ -116,7 +120,6 @@ extension MainWindowController {
         guard folds else { return }
         window?.contentView?.layoutSubtreeIfNeeded()
         GhosttyTerminalView.holdSize(false)
-        if travels { halves.travel(from: starts) }
     }
     /// Whether the panels stand so already.
     private func isStanding(_ panel: Wall.Stand.Panel) -> Bool {
@@ -199,7 +202,10 @@ extension MainWindowController {
     /// The wall goes with the pointer. What the chats' half shows is laid out for its new width once the wall rests, or
     /// is let go: a long chat takes longer to lay out than the pointer's next move.
     private func pull(to x: CGFloat) {
-        if halves.pulled == nil { editors.holdWidth(trailing: false) }
+        if halves.pulled == nil {
+            editors.holdWidth(trailing: false)
+            halves.pulled = 0
+        }
         let next = rules().pulled(to: x)
         halves.pulled = next.chat
         halves.view.needsLayout = true

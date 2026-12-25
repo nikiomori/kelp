@@ -19,6 +19,8 @@ package struct PageRoom: Equatable, Sendable {
     package static let strip: CGFloat = 36, least: CGFloat = 300
     /// How many of their columns can stand open, and how far the wall is pulled into the first of those that do.
     package internal(set) var open = Int.max, pull: CGFloat = 0
+    /// The page in front has the window to itself (`Workbench.toggleZoom`).
+    package internal(set) var isZoomed = false
     package init() {}
 }
 
@@ -84,10 +86,9 @@ extension Workbench {
     func hasOnePane(_ workspace: String) -> Bool { isTight(workspace) && layouts[workspace].allBesidePage != true }
 
     /// Whether what the user does now is for the page, not for the chats or a window of its own.
-    var placeInFront: Bool {
-        (sight == .web || sight == .both && webHasKeys) && keyMini == nil && keyPageWindow == nil
-            && !inOwnWindow(workspaceId)
-    }
+    var placeInFront: Bool { (sight == .web || sight == .both && webHasKeys) && !hasOwnWindowInFront }
+    /// Whether a window of its own has the keys: a file's, a server's, or that of the group on screen.
+    private var hasOwnWindowInFront: Bool { keyMini != nil || keyPageWindow != nil || inOwnWindow(workspaceId) }
 
     /// Whether a command is for the page: it is in front, or a window of its own has the keys.
     var placeHasKeys: Bool { place?.hasKeys == true || placeInFront }
@@ -106,11 +107,31 @@ extension Workbench {
 
     /// Shows the chats, a page, or both.
     package func see(_ next: Sight) {
-        guard next != sight else { return }
+        guard next != sight || isZoomed else { return }
         guard let window, next == .chats || makePlace() != nil else { return NSSound.beep() }
+        window.halves.endZoom()
+        show(next, in: window)
+    }
+
+    /// Whether a page or the chats have the window to themselves for a time.
+    var isZoomed: Bool { window?.halves.zoom != nil }
+
+    /// Leaves the page in front alone in the window, the lists down to their icons, or the chats when the keys are
+    /// there. The same again puts everything back, and so does anything else that comes in sight.
+    package func toggleZoom(page: Bool? = nil) {
+        if let zoom = window?.halves.zoom { return see(zoom.sight) }
+        let isPage = page ?? placeInFront
+        guard let window, isPage || sight == .both && !hasOwnWindowInFront else { return NSSound.beep() }
+        window.halves.startZoom()
+        show(isPage ? .web : .chats, in: window)
+    }
+
+    private func show(_ next: Sight, in window: MainWindowController) {
         let wasAway = !inPlace
-        sight = next
-        changePanel()
+        if next != sight {
+            sight = next
+            changePanel()
+        }
         if !inPlace { letGoOfPage() }   // it goes back to its pane
         window.show(next)
         if wasAway { bringPage() }   // before the user's own tab loads
@@ -120,9 +141,10 @@ extension Workbench {
     }
 
     /// Alone, a page has its tabs beside it, open or closed as they were left there. The chats get back the panel they
-    /// had, unless another one was opened beside the page. While the wall is still pulled, either may come back.
+    /// had, unless another one was opened beside the page. While the wall is still pulled, either may come back. One
+    /// that is alone only for a time leaves the panel as it is.
     func changePanel() {
-        guard window?.halves.pulled == nil else { return }
+        guard window?.halves.pulled == nil, !isZoomed else { return }
         if sight == .web, let tabs = app.extensions.all.panels.first(where: { $0.role == .pages }) {
             if panelOfChats == nil || hasOtherPanel {
                 panelOfChats = [inspectorPanel] + (panelClosed ? ["closed"] : [])

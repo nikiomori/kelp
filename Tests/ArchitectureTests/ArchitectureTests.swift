@@ -141,7 +141,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +6: an agent's card beside a page: where its chat's icon is (`AnswerPlace`), whether the user is at the page, news
     // told at a pause, and saying it aloud.
     // +5: the room the window gives the pages in sight (`PageRoom`), and asking for it anew.
-    #expect(declared == 671, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +2: a page alone in the window for a time, and back (`toggleZoom`, `PageRoom.isZoomed`).
+    #expect(declared == 673, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's

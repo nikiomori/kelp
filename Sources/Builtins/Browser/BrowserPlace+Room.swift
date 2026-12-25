@@ -49,11 +49,31 @@ extension BrowserPlace {
         return open()
     }
 
+    /// The pages shown together now, unless one of them has the window to itself.
+    var row: PlaceTabs.Split? { guest == nil && !room.isZoomed ? tabs.split(tabs.front) : nil }
+
+    /// All that stands together with the page in front, a note too. A chat's page stands alone.
+    var together: [String] {
+        shownTab.map { tabs.unit($0) + [beside.wanted].compactMap(\.self) } ?? []
+    }
+
+    /// Follows what the window gives the pages: one of them alone, or as many open as there is room for.
+    func follow(from old: PageRoom) {
+        if room.isZoomed != old.isZoomed {
+            zoomed = together
+            showFront()
+        }
+        fold()
+    }
     /// Folds the pages there is no room for now, and opens those there is room for again.
     func fold() {
-        let split = guest == nil ? tabs.split(tabs.front) : nil
-        (pages.open, pages.pull) = (split.flatMap(opens), room.pull)
+        pages.fold(to: row.flatMap(opens), pull: room.pull)
         followSight()
+    }
+    /// Leaves a page alone in the window, or puts back all that was there.
+    func toggleZoom(_ tab: BrowserTab) {
+        if !room.isZoomed, let id = id(of: tab) { tabs.front = id }
+        app.workbench.toggleZoom(page: true)
     }
     /// A video the user watched goes on over the window once its page is out of sight, and comes back with it.
     func followSight() {

@@ -15,7 +15,9 @@ final class BrowserPlace: WindowPlace {
     static let panel = "browser.tabs"
     @ObservationIgnored var clear: (start: CGFloat, end: CGFloat) = (0, 0) { didSet { half.needsLayout = true } }
     /// What the window gives the pages (BrowserPlace+Room.swift), and what was asked for last.
-    @ObservationIgnored var room = PageRoom() { didSet { if room != oldValue { fold() } } }
+    @ObservationIgnored var room = PageRoom() { didSet { if room != oldValue { follow(from: oldValue) } } }
+    /// What stood together when one page got the window to itself.
+    @ObservationIgnored var zoomed: [String] = []
     @ObservationIgnored var asked: (pages: Int, columns: Int, note: CGFloat) = (1, 1, 0)
     /// The tabs by when they were used, the last one first, and the pages that stood open last.
     @ObservationIgnored var used: [String] = []
@@ -151,13 +153,16 @@ final class BrowserPlace: WindowPlace {
     /// Shows the tab in front, whose page loads now if it hasn't.
     func showFront() {
         guard !isAway, let page = tabs[tabs.front] else { return }
-        let tab = guest ?? live[page.id] ?? made(page), split = guest == nil ? tabs.split(page.id) : nil
+        // Others in sight end it, and it comes back here.
+        if room.isZoomed, zoomed != together { return app.workbench.toggleZoom() }
+        let tab = guest ?? live[page.id] ?? made(page), split = row
         let all = split?.all.compactMap { tabs[$0] } ?? [page]
         if guest == nil, tab !== shown { use(page.id) }
         pages.show(
             guest.map { [$0] } ?? all.map { live[$0.id] ?? made($0) }, in: split, open: split.flatMap(opens), front: tab
         )
-        for page in pages.pages { page.placeBar.close.isHidden = all.count < 2 }
+        let zoom = app.extensions.hint(PlaceBar.zoomName(room.isZoomed), "view.maximizePane")
+        for page in pages.pages { page.placeBar.stands(alone: room.isZoomed, inRow: all.count > 1, zoom: zoom) }
         half.needsLayout = true
         askRoom()   // after all is in its place, so it's laid out once
         followSight()
@@ -256,7 +261,10 @@ final class BrowserPlace: WindowPlace {
 
     /// Lets go of a hidden page; its tab stays, and opens it as it was.
     func sleep(_ tab: BrowserTab) {
-        guard let id = id(of: tab), view.window == nil || !pages.pages.contains(where: { $0 === tab }) else { return }
+        // Those of the row in front keep going while one of them has the window to itself.
+        guard let id = id(of: tab), view.window == nil || !(tabs.front.map(tabs.unit) ?? []).contains(id) else {
+            return
+        }
         asleep[id] = tab.waking()
         if tab === shown { shown = nil }
         tab.view.removeFromSuperview()
@@ -288,6 +296,7 @@ final class BrowserPlace: WindowPlace {
         case "files.quickOpen": return String(localized: "Print Page…")
         case "scripts.run": return String(localized: "Reload Page")
         case "workspace.revealInFinder": return pageAtHand?.reader.name
+        case "view.maximizePane": return smallWithKeys == nil ? PlaceBar.zoomName(room.isZoomed) : nil
         case "view.biggerText": return String(localized: "Zoom In")
         case "view.smallerText": return String(localized: "Zoom Out")
         case "view.defaultTextSize": return String(localized: "Actual Size")
@@ -342,6 +351,7 @@ final class BrowserPlace: WindowPlace {
         case "files.quickOpen": page?.printPage()
         case "scripts.run": page?.reloadPage()
         case "workspace.revealInFinder": page?.reader.toggle()
+        case "view.maximizePane": app.workbench.toggleZoom()
         case "view.biggerText": page?.zoom(1)
         case "view.smallerText": page?.zoom(-1)
         case "view.defaultTextSize": page?.zoom(0)

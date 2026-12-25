@@ -35,6 +35,8 @@ struct Wall {
 
     let window: CGFloat
     var list = Column(), panel = Column(), sight = Sight.both
+    /// Whether one page has the window to itself: the side columns fold for it, unless they are opened again.
+    var isZoomed = false
     /// How many columns of pages there are, and what a note beside them takes.
     var columns = 1, note: CGFloat = 0
     /// The side column opened last, and whether it stays, since the user opened it again.
@@ -64,7 +66,7 @@ struct Wall {
         }
         // Limit: in a window too narrow for it, one opened by hand gives way all the same.
         let held = all.filter { (last == .list ? $0.list : $0.panel == .whole) && middle($0) >= Self.tightest }
-        let states = isHeld && !held.isEmpty ? held : all
+        let states = isHeld && !held.isEmpty ? held : isZoomed ? [all[2]] : all
         let fits = states.map { state in (1...columns).last { spare(state, $0) >= 0 } ?? 0 }, most = fits.max() ?? 0
         // Where not even one page has its width, all that can give way does.
         var best = states[most == 0 ? states.count - 1 : fits.firstIndex(of: most) ?? 0]

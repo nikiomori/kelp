@@ -30,6 +30,9 @@ final class PlaceBar {
     /// it a tab of the user's.
     let keep = TextButton(String(localized: "Open as a Tab"), symbol: "arrow.up.left.and.arrow.down.right") {}
     var isAlone = false { didSet { (keep.isHidden, add.isHidden, isFlat) = (!isAlone, isAlone, isAlone) } }
+    /// Only on pages shown together: leaves this one alone in the window, and then puts everything back.
+    let zoom = IconButton(nil, tip: "", target: nil, action: nil)
+    private var isZoomed = false
     /// Only on pages shown together: puts this one back among the tabs.
     let close = IconButton(.symbol("xmark"), tip: String(localized: "Close Split View"), target: nil, action: nil)
     /// Says that the page is a private one.
@@ -69,6 +72,18 @@ final class PlaceBar {
         }
     }
 
+    /// `alone`: the page has the window to itself. `inRow`: others stand beside it. `zoom` says what its button does.
+    func stands(alone: Bool, inRow: Bool, zoom tip: String) {
+        isZoomed = alone
+        zoom.image = .symbol(alone ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+        zoom.toolTip = tip
+        zoom.setAccessibilityLabel(tip)
+        (zoom.isHidden, close.isHidden) = (!alone && !inRow, !inRow)
+    }
+    static func zoomName(_ isZoomed: Bool) -> String {
+        isZoomed ? String(localized: "Everything Back") : String(localized: "Alone in the Window")
+    }
+
     /// Fits the bar to its page's place in `whole`, whose first row the window's buttons stand over at both ends.
     /// `isLast`: no open page stands after it in that row.
     func fit(_ place: NSRect, in whole: NSRect, clear: (start: CGFloat, end: CGFloat), isLast: Bool) {
@@ -76,7 +91,9 @@ final class PlaceBar {
         let start = clear.start - (place.minX - whole.minX), end = clear.end - (whole.maxX - place.maxX)
         // Its own inset is a part of that room.
         room = (isTop ? max(start - Metrics.inset, 0) : 0, isTop ? max(end - Metrics.gapWide, 0) : 0)
-        if let sight, sight.isHidden == isLast { sight.isHidden = !isLast }
+        // A chat's page (`whose`) has no other button to bring the chats back.
+        let hidesSight = !isLast || isZoomed && whose == nil
+        if let sight, sight.isHidden != hidesSight { sight.isHidden = hidesSight }
         (isNarrow, isLeast) = (place.width < Self.narrow, place.width < Self.least)
     }
 
@@ -89,7 +106,9 @@ final class PlaceBar {
 
     func bar(_ leading: [NSView], _ address: AddressField, _ trailing: [NSView], sight: TextButton) -> Bar {
         self.sight = sight
-        for part in [lead, trail, close, get, keep, capture, blocked, float, sight] as [NSView] { part.isHidden = true }
+        for part in [lead, trail, zoom, close, get, keep, capture, blocked, float, sight] as [NSView] {
+            part.isHidden = true
+        }
         NSLayoutConstraint.activate(widths)
         address.isPlain = true
         seal.contentTintColor = .secondaryLabelColor
@@ -97,7 +116,7 @@ final class PlaceBar {
         seal.setAccessibilityLabel(seal.toolTip)
         let bar = Bar.title(
             [lead] + leading + [seal, address],
-            [blocked, capture, float, extensions] + trailing + [get, add, keep, close, sight, trail],
+            [blocked, capture, float, extensions] + trailing + [get, add, keep, zoom, close, sight, trail],
             stretching: address)
         row = bar
         return bar

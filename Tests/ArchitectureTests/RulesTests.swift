@@ -264,8 +264,9 @@ import Testing
     // +2: how a site looks: what of it is hidden, and whether it's always dark.
     // +9: which of the window's halves show and where the wall between them is, that the panels are down to their
     // icons, and that a column stood folded, whose narrow width the split view saved.
-    #expect(app.count <= 105, "names a workspace, session or project? UIState. A per-Mac preference: raise this")
-    #expect(app.count >= 105, "\(app.count) now: lower this")
+    // +4: the panel that was open beside the chats, and that the one beside a page was closed.
+    #expect(app.count <= 109, "names a workspace, session or project? UIState. A per-Mac preference: raise this")
+    #expect(app.count >= 109, "\(app.count) now: lower this")
     #expect(all.count == app.count, "defaults under the app: \(all.filter { !app.contains($0) })")
 }
 

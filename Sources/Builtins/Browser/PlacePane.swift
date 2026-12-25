@@ -22,15 +22,16 @@ final class PlacePane: NSView {
     /// Whether what the keys do is for the page. Without them its bar is dimmed, as a pane's tabs are.
     var hasKeys = true { didSet { if hasKeys != oldValue { dim() } } }
     /// The columns of pages that stand open, nil for all of them, and how far the wall is pulled into the first.
-    var open: Set<Int>? { didSet { if open != oldValue { putParts() } } }
-    var pull: CGFloat = 0 { didSet { if pull != oldValue { needsLayout = true } } }
+    private(set) var open: Set<Int>?, pull: CGFloat = 0
     private var split: Split?, front = 0
     /// The same with an edge where it's pulled to now. It is kept once it's let go: that takes longer than the
     /// pointer's next move.
     private var pulled: Split?
     private let lit = FillStack()
     private(set) var strips: [ObjectIdentifier: NSView] = [:]
-    private var grips: [Split.Edge: SideGrip] = [:], events: Any?, turns = 0
+    private var grips: [Split.Edge: SideGrip] = [:], events: Any?
+    /// Where each page or its strip stood before the change of this turn. The turn's last layout says where it goes.
+    private var before: [(page: BrowserTab, x: CGFloat, isOpen: Bool)]?, slides = 0
 
     init() {
         super.init(frame: .zero)
@@ -46,24 +47,31 @@ final class PlacePane: NSView {
 
     /// `split` has the pages in their order; none for one page. `open` are the columns of it that stand open.
     func show(_ pages: [BrowserTab], in split: Split?, open: Set<Int>? = nil, front: BrowserTab?) {
-        for old in self.pages where !pages.contains(where: { $0 === old }) && old.view.superview === self {
-            old.view.removeFromSuperview()
-            old.view.isHidden = false
-            old.view.layer?.zPosition = 0
-            old.placeBar.isDimmed = false
-        }
-        for page in pages where page.view.superview !== self {
-            page.view.translatesAutoresizingMaskIntoConstraints = true
-            addSubview(page.view, positioned: .below, relativeTo: lit)
-        }
         let split = pages.count > 1 ? split : nil
-        if split != self.split { pulled = nil }
-        let isSame = split == self.split && pages.elementsEqual(self.pages, by: ===)
-        (self.pages, self.split) = (pages, split)
+        let areHere = pages.elementsEqual(self.pages, by: ===) && pages.allSatisfy { $0.view.superview === self }
+        if !areHere || split != self.split || open != self.open {
+            change {
+                for old in self.pages where !pages.contains(where: { $0 === old }) && old.view.superview === self {
+                    old.view.removeFromSuperview()
+                    old.view.isHidden = false
+                    old.view.layer?.zPosition = 0
+                    old.placeBar.isDimmed = false
+                }
+                for page in pages where page.view.superview !== self {
+                    page.view.translatesAutoresizingMaskIntoConstraints = true
+                    addSubview(page.view, positioned: .below, relativeTo: lit)
+                }
+                (self.pages, self.split, self.open, pulled) = (pages, split, open, nil)
+            }
+        }
         self.front = pages.firstIndex { $0 === front } ?? 0
         dim()
-        if self.open == open { putParts() } else if isSame { turn(to: open) } else { self.open = open }
         watchUse(pages.count > 1)
+    }
+    /// The same pages with others of them open, and the wall pulled so far.
+    func fold(to open: Set<Int>?, pull: CGFloat) {
+        if pull != self.pull { (self.pull, needsLayout) = (pull, true) }
+        if open != self.open { change { self.open = open } }
     }
 
     private func dim() {
@@ -112,27 +120,39 @@ final class PlacePane: NSView {
         }
         needsLayout = true
     }
-    /// Others of the same pages stand open from now on. What moves slides to its new place as it is, at its full width,
-    /// so nothing is laid out on the way. A page that folds stays under it until it's covered.
-    private func turn(to next: Set<Int>?) {
-        let was = places.pages, leaving = inSight
-        open = next
-        guard !Motion.reduced, window?.isVisible == true else { return }
-        layoutSubtreeIfNeeded()
-        turns += 1
-        let now = places.pages, turn = turns
+    /// Changes what stands here. On screen the row slides to it with the layout that ends this turn: until then the
+    /// window may give the pages other room for it.
+    private func change(_ make: () -> Void) {
+        if before == nil, !Motion.reduced, window?.isVisible == true {
+            let places = places
+            before = pages.indices.map { (pages[$0], places.pages[$0].minX, places.open[$0]) }
+            DispatchQueue.main.async { [weak self] in
+                self?.window?.layoutIfNeeded()
+                self?.before = nil
+            }
+        }
+        make()
+        putParts()
+    }
+    /// What stays here slides to its new place as it is, at its full width, so nothing is laid out on the way. A page
+    /// that folds stays under it until it's covered.
+    private func slide(from before: [(page: BrowserTab, x: CGFloat, isOpen: Bool)]) {
+        slides += 1
+        let places = places, slide = slides
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self] in
-            MainActor.assumeIsolated { if self?.turns == turn { self?.putParts() } }   // on the main thread
+            MainActor.assumeIsolated { if self?.slides == slide { self?.putParts() } }   // on the main thread
         }
         for (at, page) in pages.enumerated() {
-            if page.view.isHidden, leaving.contains(where: { $0 === page }) {
+            guard let old = before.first(where: { $0.page === page }) else { continue }
+            let place = places.pages[at]
+            if old.isOpen, !places.open[at] {
                 page.view.isHidden = false
-                page.view.setFrameOrigin(now[at].origin)
+                page.view.setFrameOrigin(place.origin)
             }
             for part in [page.view, strips[ObjectIdentifier(page)]].compactMap(\.self) where !part.isHidden {
-                let place = part.placeInWindow
-                part.slide(from: NSPoint(x: place.x + was[at].minX - now[at].minX, y: place.y), duration: Motion.base)
+                let here = part.placeInWindow
+                part.slide(from: NSPoint(x: here.x + old.x - place.minX, y: here.y), duration: Motion.base)
             }
         }
         CATransaction.commit()
@@ -148,7 +168,7 @@ final class PlacePane: NSView {
         }
         grip.onEnd = { [weak self] in
             guard let self, let pulled else { return }
-            self.pulled = nil
+            (split, self.pulled) = (pulled, nil)   // it stands there already
             onShare(pulled)
         }
         grip.onDouble = { [weak self] in
@@ -209,6 +229,7 @@ final class PlacePane: NSView {
             grip.frame = places.edges[edge] ?? .zero
             window?.invalidateCursorRects(for: grip)
         }
+        before.map(slide)
     }
 
     /// Notes what the user does in the open pages. A web page takes its own clicks, keys and scrolling, so they are
