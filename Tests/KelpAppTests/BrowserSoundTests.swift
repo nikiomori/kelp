@@ -80,7 +80,7 @@ func aPagesSpeaker(agent: Bool, plays: Bool, choice: Bool?, shows: TabSound?) {
 }
 
 /// A page with a player that only says what it was told: a real one would put a window on the screen.
-private func playerPage(_ first: String = "") -> String {
+func playerPage(_ first: String = "") -> String {
     """
     <title>Tides</title><video id=v width=640 height=360></video><script>
     let mode = 'inline';

@@ -36,7 +36,7 @@ final class PlaceBeside {
     }
 
     /// The note of the tab in front, or of one it's shown side by side with.
-    private var wanted: String? {
+    var wanted: String? {
         let tabs = place.tabs, pair = place.shownTab.map(tabs.unit) ?? []
         return pair.compactMap { tabs[$0]?.beside }.first { TabURI.scheme($0) == "file" }
     }
@@ -185,7 +185,7 @@ extension BrowserPlace {
     func away(_ gone: Bool) {
         isAway = gone
         if gone { closeCommand() } else { showFront() }
-        pages.pages.forEach { $0.floatWatched(gone) }
+        pages.inSight.forEach { $0.floatWatched(gone) }
     }
 
     /// An empty page beside the one in front, its address to be typed.
@@ -203,11 +203,14 @@ extension BrowserPlace {
         go(home)
     }
 
-    /// Puts one of the pages shown together back among the tabs. An empty one just goes.
+    /// Puts one of the pages shown together back among the tabs, and the keys go to the one used last. An empty one
+    /// just goes.
     func closeHalf(_ tab: BrowserTab) {
-        guard let id = id(of: tab), let other = tabs.unit(id).first(where: { $0 != id }) else { return }
+        guard let id = id(of: tab), let other = byUse(tabs.unit(id).filter { $0 != id }).first else { return }
+        var tabs = tabs
         tabs.unsplit(id)
-        tabs.front = other
+        if tabs.front == id { tabs.front = other }
+        self.tabs = tabs
         if tabs[id]?.address == PlaceTabs.blank { close(id) }
     }
 }

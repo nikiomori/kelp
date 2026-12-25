@@ -11,25 +11,6 @@ import WorkbenchKit
 
 // A web page beside the chats: the wall between them, and the chats' list as a strip.
 
-@Test(arguments: [(1800, 862, true), (1440, 682, true), (1180, 481, false)] as [(CGFloat, CGFloat, Bool)])
-@MainActor func bothHalvesAreAsWideAtFirst(window: CGFloat, middle: CGFloat, opens: Bool) {
-    let wall = Wall(window: window, list: 220, strip: 78, panels: 296)
-    #expect(wall.middle == middle && wall.opensList(middle) == opens)
-    let left = middle - (opens ? 220 : 78), right = window - 296 - middle
-    #expect(left == right)
-}
-
-/// Pulled too far, a half goes. Until then it keeps its least, and the list turns into a strip before the chats do.
-@Test(
-    arguments: [
-        (327, .web, 424, false), (328, .both, 424, false), (619, .both, 619, false), (620, .both, 620, true),
-        (836, .both, 836, true), (914, .both, 836, true), (915, .chats, 836, true)
-    ] as [(CGFloat, Sight, CGFloat, Bool)])
-@MainActor func theWallsPlaceSaysWhatIsInSight(x: CGFloat, sight: Sight, stands: CGFloat, opens: Bool) {
-    let wall = Wall(window: 1440, list: 220, strip: 78, panels: 296)
-    #expect(wall.sight(at: x) == sight && wall.stands(x) == stands && wall.opensList(x) == opens)
-}
-
 extension OneAtATime {
     @MainActor @Suite(.serialized) struct TwoHalves {
         @Test func theWallGoesWithThePointerAndStaysWhereItIsLetGo() throws {
@@ -37,7 +18,7 @@ extension OneAtATime {
             defer { rig.end() }
             rig.see(.both)
             let start = rig.wall
-            #expect(abs(rig.page.width - (rig.main.editors.view.frame.width - Card.gap)) <= 1)
+            #expect(rig.page.width == rig.main.editors.view.frame.width - 2 * Card.gap)   // their cards are alike
             #expect(rig.hand.hit(grip.spot()) === grip && grip.accessibilityRole() == .splitter)
 
             let from = grip.spot(), to = NSPoint(x: from.x + 100, y: from.y),
@@ -65,7 +46,7 @@ extension OneAtATime {
             grip.mouseDragged(with: rig.hand.event(.leftMouseDragged, shaken))
             grip.mouseUp(with: rig.hand.event(.leftMouseUp, shaken, clicks: 2))
             rig.lay()
-            #expect(rig.wall == start && rig.main.halves.place == nil)
+            #expect(rig.wall == start && rig.main.halves.own.isEmpty)
         }
 
         /// Pulled to an end, a half goes, and pulled on in the same go it is back. A step from an end comes back too.
@@ -91,8 +72,7 @@ extension OneAtATime {
             #expect(rig.wall == start)
         }
 
-        /// The window keeps its size whatever shows in it, down to where both halves have just their least (1032: a
-        /// strip of 78, halves of 346 and 308, and a panel of 300).
+        /// The window keeps its size whatever shows in it, and both halves have their least in a small one too.
         @Test(arguments: [1800, 1440, 1032] as [CGFloat]) func theWindowStaysAsItIs(width: CGFloat) throws {
             let rig = try HalvesRig(width: width)
             defer { rig.end() }
@@ -102,12 +82,13 @@ extension OneAtATime {
                 #expect(rig.window.frame == frame, "\(sight)")
                 let corner = try #require(
                     rig.main.halves.view.subviews.first { $0.identifier == Banner.anchor })
-                let end = rig.main.right.column.convert(rig.main.right.column.bounds, to: nil).minX - Card.gap
+                let panels = rig.main.right.item.isCollapsed ? 0 : rig.main.right.column.frame.width
+                let end = width - panels - Card.gap
                 #expect(!corner.isHiddenOrHasHiddenAncestor)   // banners come over what shows, at its end
                 #expect(abs(corner.convert(corner.bounds, to: nil).maxX - end) <= 1)
                 guard sight == .both else { continue }
-                #expect(rig.main.editors.view.frame.width >= Wall.leastChats)
-                #expect(rig.page.width >= Wall.leastWeb - Card.gap)
+                #expect(rig.main.editors.view.frame.width >= Wall.leastChat + 2 * Card.gap)
+                #expect(rig.page.width >= PageRoom.least)
             }
         }
 
@@ -124,6 +105,31 @@ extension OneAtATime {
                 rig.see(sight)
                 #expect(rig.window.frame == frame, "\(sight)")
             }
+        }
+
+        /// Beside the chats alone, a list pulled wider leaves the panels where they are. The next change of the window
+        /// has them step aside.
+        @Test func panelsDontStepAsideUnderTheHand() throws {
+            let rig = try HalvesRig(width: 1250), main = rig.main
+            defer { rig.end() }
+            main.split.splitView.setPosition(390, ofDividerAt: 0)
+            rig.lay()
+            main.split.onDivider()
+            #expect(rig.bench.sight == .chats && main.editors.view.frame.width < Wall.leastAlone)
+            #expect(!main.right.item.isCollapsed)
+            rig.window.setContentSize(NSSize(width: 1240, height: 900))
+            #expect(main.right.item.isCollapsed)
+        }
+
+        /// Where nothing is left for the panels, their key changes nothing: a column would be gone again at once.
+        @Test func panelsWithNoRoomDontOpen() throws {
+            let rig = try HalvesRig(width: 1100), main = rig.main
+            defer { rig.end() }
+            rig.window.setContentSize(NSSize(width: 700, height: 700))
+            rig.see(.both)
+            #expect(main.halves.isAside)
+            main.toggleInspectorPanel()
+            #expect(main.halves.isAside && main.right.item.isCollapsed && !main.isSliding)
         }
 
         /// The window's own buttons move over for an update that is ready, and the page's bar with them.
@@ -246,8 +252,8 @@ extension OneAtATime {
             }
         }
 
-        /// A window that changes in one step (tiled, zoomed) takes the room from the halves, not from the panels, and
-        /// the wall comes back to where it was put.
+        /// A window that changes in one step (tiled, zoomed) takes the room from the halves and then from the list,
+        /// which comes back as wide as it was, and so does the wall to where it was put.
         @Test(arguments: [nil, 900] as [CGFloat?]) func thePanelsKeepTheirWidths(wall: CGFloat?) throws {
             let rig = try HalvesRig(), sides = rig.main.sides, grip = rig.main.halves.grip
             defer { rig.end() }
@@ -261,10 +267,10 @@ extension OneAtATime {
             }
             let wide = sides.map(\.column.frame.width), start = rig.wall
             #expect(wall == nil || start == wall)
-            for width in [1440, 1800] as [CGFloat] {
+            for (width, list) in [(1440, AgentsStrip.width), (1800, wide[0])] as [(CGFloat, CGFloat)] {
                 rig.window.setContentSize(NSSize(width: width, height: 900))
                 rig.lay()
-                #expect(sides.map(\.column.frame.width) == wide)
+                #expect(sides.map(\.column.frame.width) == [list, wide[1]])
             }
             #expect(rig.wall == start)
         }
@@ -327,7 +333,10 @@ extension OneAtATime {
         /// A sidebar put away stays away: no strip takes its place until it's back. The list is as wide then as it was.
         @Test(arguments: [false, true]) func aSidebarPutAwayHasNoStrip(focusMode: Bool) async throws {
             let rig = try HalvesRig(width: 1100)
-            func away() { if focusMode { rig.main.toggleFocusMode() } else { rig.main.toggleSidebarPanel() } }
+            func away() {
+                if focusMode { return rig.main.toggleFocusMode() }
+                rig.app.settings.set(SettingKeys.sidebarAutoHide, !rig.main.left.autoHide)
+            }
             defer {
                 rig.app.settings.set(SettingKeys.sidebarAutoHide, false)
                 rig.end()

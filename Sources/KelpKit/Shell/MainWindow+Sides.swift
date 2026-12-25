@@ -37,18 +37,10 @@ extension MainWindowController {
         track(owner: self) {
             Values(app.workbench.iconsAlone, app.themes.chromeText)   // the icons' column grows with the text
         } changed: { [weak self] _ in
-            self?.foldIcons()
+            self?.followWall()
         }
     }
-    private func foldIcons() {
-        guard !isSliding, !hides(right), !app.settings[SettingKeys.inspectorAutoHide] else { return }
-        GhosttyTerminalView.holdSize(true)
-        foldInspector()
-        window?.contentView?.layoutSubtreeIfNeeded()
-        GhosttyTerminalView.holdSize(false)
-        followWall()
-    }
-    private func foldInspector() {
+    func foldInspector() {
         let alone = app.workbench.iconsAlone
         inspector.isClosed = alone
         right.fold(to: alone ? InspectorController.iconColumn : nil)
@@ -100,7 +92,7 @@ extension MainWindowController {
     /// them take their new size once, as the columns start (`EditorHost.holdWidth`), because a program in one would
     /// redraw for every width on the way.
     /// `then` runs once the columns stand, or at once when nothing moves.
-    func slide(_ columns: [(side: Side, collapsed: Bool)], then: (@MainActor () -> Void)? = nil) {
+    func slide(_ columns: Moves, then: (@MainActor () -> Void)? = nil) {
         let moves = columns.filter { $0.side.item.isCollapsed != $0.collapsed }
         guard !moves.isEmpty else {
             then?()
@@ -110,7 +102,7 @@ extension MainWindowController {
         if moves.contains(where: { $0.side === left && $0.collapsed }) {
             for list in [sidebar, sidebar.chats].compactMap({ $0 }) { list.card.close() }
         }
-        if moves.contains(where: { $0.side === left && !$0.collapsed }) { followWall(withList: true) }
+        followWall(after: moves)
         guard !Motion.reduced else {
             moves.forEach { $0.side.item.isCollapsed = $0.collapsed }
             then?()
@@ -129,7 +121,7 @@ extension MainWindowController {
         // side takes the new width once the columns stand. When it stood still while the column came over it, the
         // column covered its first tabs and they all jumped over at the end. With both moving, it travels with the
         // left.
-        editors.holdWidth(trailing: !moves.contains { $0.side === left }, by: chatsChange(moves))
+        editors.holdWidth(trailing: !moves.contains { $0.side === left }, by: chatsChange)
         // Its terminals take that width now, laid out while their size is held and then given it in one step, which
         // doesn't show the "120 × 40" badge that a resize by hand does.
         GhosttyTerminalView.holdSize(true)
@@ -157,8 +149,7 @@ extension MainWindowController {
         editors.letWidthGo()
         sides.forEach { $0.letWidthGo() }
         window?.contentView?.layoutSubtreeIfNeeded()
-        foldIcons()   // clicked meanwhile
-        followWall()
+        followWall()   // an icon may have been clicked meanwhile
     }
 
     func hides(_ side: Side) -> Bool { inFocusMode || side.autoHide }
@@ -304,7 +295,7 @@ extension MainWindowController {
     /// floater (inset, border, shadow) into the column, the two motions and the jump read as lag. Moving the panel
     /// takes the main thread some 40 ms before the motion starts. A panel peeking stays in its floater over the opening
     /// column, and goes into the column once the column stands.
-    func land(_ columns: [(side: Side, collapsed: Bool)]) {
+    func land(_ columns: Moves) {
         for (side, collapsed) in columns where !collapsed && !hides(side) {
             guard side.panel.superview === side.floater.box else { continue }
             // The column opens as wide as the floater, because the split would reopen a collapsed column at the width

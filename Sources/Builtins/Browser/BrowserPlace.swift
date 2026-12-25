@@ -14,6 +14,12 @@ final class BrowserPlace: WindowPlace {
     var pane: NSView { pages }
     static let panel = "browser.tabs"
     @ObservationIgnored var clear: (start: CGFloat, end: CGFloat) = (0, 0) { didSet { half.needsLayout = true } }
+    /// What the window gives the pages (BrowserPlace+Room.swift), and what was asked for last.
+    @ObservationIgnored var room = PageRoom() { didSet { if room != oldValue { fold() } } }
+    @ObservationIgnored var asked: (pages: Int, columns: Int, note: CGFloat) = (1, 1, 0)
+    /// The tabs by when they were used, the last one first, and the pages that stood open last.
+    @ObservationIgnored var used: [String] = []
+    @ObservationIgnored var inSight: [BrowserTab] = []
     /// Read once the daemon's state is there, and kept there from then on.
     var all = PlaceSpaces() { didSet { if all != oldValue { changed(from: oldValue) } } }
     var tabs: PlaceTabs {
@@ -64,7 +70,9 @@ final class BrowserPlace: WindowPlace {
         isAway = away
         app.part { Opened() }.place = self
         pages.onPick = { [weak self] tab in self?.id(of: tab).map { self?.tabs.front = $0 } }
-        pages.onResize = { [weak self] edge, to in self?.tabs.front.map { self?.tabs.resize($0, edge, to: to) } }
+        pages.onUse = { [weak self] tab in self?.id(of: tab).map { self?.use($0) } }
+        pages.onShare = { [weak self] in self?.tabs.share($0) }
+        pages.strip = { [weak self] in self?.strip(for: $0) ?? NSView() }
         track(owner: self) {
             app.uiState.loaded
         } changed: { [weak self] in
@@ -145,14 +153,14 @@ final class BrowserPlace: WindowPlace {
         guard !isAway, let page = tabs[tabs.front] else { return }
         let tab = guest ?? live[page.id] ?? made(page), split = guest == nil ? tabs.split(page.id) : nil
         let all = split?.all.compactMap { tabs[$0] } ?? [page]
-        let old = pages.pages
-        pages.show(guest.map { [$0] } ?? all.map { live[$0.id] ?? made($0) }, in: split, front: tab)
-        for page in old where !pages.pages.contains(where: { $0 === page }) && id(of: page) != nil {
-            page.floatWatched(true)
-        }
-        for page in pages.pages where !old.contains(where: { $0 === page }) { page.floatWatched(false) }
+        if guest == nil, tab !== shown { use(page.id) }
+        pages.show(
+            guest.map { [$0] } ?? all.map { live[$0.id] ?? made($0) }, in: split, open: split.flatMap(opens), front: tab
+        )
         for page in pages.pages { page.placeBar.close.isHidden = all.count < 2 }
         half.needsLayout = true
+        askRoom()   // after all is in its place, so it's laid out once
+        followSight()
         guard tab !== shown else { return }
         closeSuggestions()
         closeGlance()
@@ -253,44 +261,6 @@ final class BrowserPlace: WindowPlace {
         if tab === shown { shown = nil }
         tab.view.removeFromSuperview()
         live[id] = nil
-    }
-
-    /// Opens a link in a tab of its own: one clicked with ⌘ or the middle button, behind this one (⇧ brings it in
-    /// front). One clicked with ⇧, and one to another site from a tab that stays, shows over the page.
-    func takes(_ action: WKNavigationAction, from tab: BrowserTab) -> Bool {
-        guard let url = action.request.url, ["http", "https"].contains(url.scheme?.lowercased()),
-            action.navigationType == .linkActivated
-        else { return false }
-        // A page's script and an agent click too: they don't open tabs, nor take the user to another space.
-        guard action.isUsers, !tab.agentAnswers else { return false }
-        let isAlone = small(of: tab) != nil
-        let behind = action.modifierFlags.contains(.command) || action.buttonNumber == 4   // WebKit's middle button
-        let shift = action.modifierFlags.contains(.shift)
-        if !behind {
-            if !shift, !action.isRedirect, action.targetFrame?.isMainFrame != false,
-                ruled(url.absoluteString, tab) != nil
-            {
-                follow(url.absoluteString, from: tab)
-                return true
-            }
-            let leaves = tabs[id(of: tab)]?.stays == true && Self.leaves(tab.uri, for: url)
-            if isAlone, shift { follow(url.absoluteString, from: tab) }
-            guard !isAlone, tab !== glance?.page, shift || leaves && action.targetFrame?.isMainFrame == true else {
-                return isAlone && shift
-            }
-            look(at: url.absoluteString)
-            return true
-        }
-        follow(url.absoluteString, from: tab, inFront: shift)
-        return true
-    }
-
-    /// Whether `url` is on another site than `address`, whose subdomains are the same site.
-    nonisolated static func leaves(_ address: String, for url: URL) -> Bool {
-        guard let site = AgentSites.site(of: address), let next = AgentSites.site(of: url.absoluteString) else {
-            return true
-        }
-        return !AgentSites.covers(site, next) && !AgentSites.covers(next, site)
     }
 
     // MARK: commands

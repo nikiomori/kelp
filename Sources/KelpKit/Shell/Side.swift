@@ -24,8 +24,8 @@ final class Side {
     private var lastOpenWidth: CGFloat { openWidth >= widths.least ? openWidth : floater.width }
     /// How wide the column stands, or will once it's open.
     var wide: CGFloat { folded ?? lastOpenWidth }
-    /// How wide the open column is, or was before it was folded.
-    var unfolded: CGFloat { folded == nil && !item.isCollapsed ? column.frame.width : lastOpenWidth }
+    /// How wide the open column is, or was before it was folded, or will be once it has slid open.
+    var unfolded: CGFloat { folded == nil && held == nil && !item.isCollapsed ? column.frame.width : lastOpenWidth }
     private var held: WidthHold?
 
     init(
@@ -60,7 +60,7 @@ final class Side {
             openWidth = column.frame.width
             floater.width = openWidth   // kept between launches
         }
-        if strip != nil, hiding { holdWidth(closing: true) }
+        if strip != nil, hiding { holdWidth(closing: !item.isCollapsed) }
         folded = strip
         UserDefaults.standard.set(strip != nil, forKey: foldedKey)
         if hiding { panel.isHidden = strip != nil }

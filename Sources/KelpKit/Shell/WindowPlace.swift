@@ -13,6 +13,15 @@ package struct PageSite: Equatable {
     }
 }
 
+/// What pages side by side have of the window.
+package struct PageRoom: Equatable, Sendable {
+    /// How wide a folded page's strip is, and an open one at the least.
+    package static let strip: CGFloat = 36, least: CGFloat = 300
+    /// How many of their columns can stand open, and how far the wall is pulled into the first of those that do.
+    package internal(set) var open = Int.max, pull: CGFloat = 0
+    package init() {}
+}
+
 /// What brings the web pages.
 @MainActor
 package protocol WindowPlace: AnyObject {
@@ -52,6 +61,10 @@ package protocol WindowPlace: AnyObject {
     func show(page: TabContent?, of chat: String?)
     /// How much of its first row's start and end the window's own buttons stand over.
     var clear: (start: CGFloat, end: CGFloat) { get set }
+    /// How many pages show, in how many columns, and how much a note beside them takes. The window gives the pages
+    /// their room by that; `Workbench.pagesChanged` asks again.
+    var asks: (pages: Int, columns: Int, note: CGFloat) { get }
+    var room: PageRoom { get set }
 }
 
 @MainActor
@@ -94,10 +107,7 @@ extension Workbench {
         guard let window, next == .chats || makePlace() != nil else { return NSSound.beep() }
         let wasAway = !inPlace
         sight = next
-        // Alone, a page has its tabs beside it, unless another panel is open.
-        if next == .web, iconsAlone, let tabs = app.extensions.all.panels.first(where: { $0.role == .pages }) {
-            showPanel(tabs.id)
-        }
+        bringTabs()
         if !inPlace { letGoOfPage() }   // it goes back to its pane
         window.show(next)
         if wasAway { bringPage() }   // before the user's own tab loads
@@ -105,6 +115,18 @@ extension Workbench {
         place?.away(next == .chats)
         app.publishUIState()
     }
+
+    /// Alone, a page has its tabs beside it, unless another panel is open. While the wall is still pulled, the chats
+    /// may come back.
+    func bringTabs() {
+        guard sight == .web, panelClosed, hasIconColumn, window?.halves.pulled == nil,
+            let tabs = app.extensions.all.panels.first(where: { $0.role == .pages })
+        else { return }
+        (inspectorPanel, panelClosed) = (tabs.id, false)
+    }
+
+    /// The pages in sight are others now, or stand otherwise: they get their room at once, before anything is drawn.
+    package func pagesChanged() { window?.followWall() }
 
     /// Brings the page's half in sight, with the keys in it.
     package func showWeb() {
@@ -184,7 +206,9 @@ extension Workbench {
             switchPlace()
         }
         track(owner: button) { [weak self, app] in
-            Values(self?.sight, app.extensions.all.place != nil, app.extensions.keyText("browser.switch"))
+            Values(
+                self?.sight, app.extensions.all.place != nil, app.extensions.keyText("browser.switch"),
+                self?.place?.asks.pages)
         } changed: { [weak self, weak button] _ in
             if let self, let button { show(button, over: half) }
         }
@@ -194,10 +218,12 @@ extension Workbench {
         let brings = app.extensions.all.place != nil, isWeb = half == .web
         if !isWeb { button.isHidden = !brings }
         guard brings else { return see(.chats) }
+        let alone =
+            (place?.asks.pages ?? 1) > 1 ? String(localized: "Only the Pages") : String(localized: "Only the Page")
         let look =
             sight == .both
             ? isWeb
-                ? (String(localized: "Only the Page"), "rectangle.righthalf.filled")
+                ? (alone, "rectangle.righthalf.filled")
                 : (String(localized: "Only the Chat"), "rectangle.lefthalf.filled")
             : (isWeb ? String(localized: "With the Chat") : String(localized: "With a Page"), "rectangle.split.2x1")
         button.title = look.0

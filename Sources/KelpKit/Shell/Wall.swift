@@ -1,38 +1,108 @@
-// What the main window shows between its lists and its panels: the chats, a web page, or both with a wall between them,
-// and where that wall stands.
+// What the main window shows between its lists and its panels: the chats, web pages, or both with a wall between them;
+// and who gives way when there isn't room for all of it.
 import AppKit
 
 /// What is in sight of the window's two halves.
 package enum Sight: String { case chats, both, web }
 
-/// The wall's rules. Its place is measured from the window's left edge, so the wall stays where it was put while the
-/// list of chats becomes a strip beside it, or a panel opens.
+/// The rules of the room beside web pages. The chats stay in sight and get narrower first, down to a width to read and
+/// write at. As many pages stand open as have a width to read at, and the others are strips. Before a page folds, the
+/// list of chats and the panel fold: first the one opened longer ago, then the other. One opened again by hand stays.
 @MainActor
 struct Wall {
-    /// The least a half keeps, its card's gaps included.
-    static let leastChats: CGFloat = 330 + 2 * Card.gap, leastWeb: CGFloat = 300 + Card.gap
+    enum Edge { case list, panel }
+    /// A column at the window's side: how wide it is whole, and what is left of it folded (the chats' strip, the
+    /// panels' icons, or nothing). `isWanted`: the user has it whole.
+    struct Column {
+        var whole: CGFloat = 0, folded: CGFloat = 0, isWanted = false
+    }
+    /// What comes of the rules: whether the list is whole, how the panel is, and how many columns of pages stand open.
+    struct Stand: Equatable {
+        enum Panel { case whole, folded, away }
+        var list = true, panel = Panel.whole, pages = 1
+    }
+
+    /// The least the chats and a page have by the rules, a gap beside each counted in: 440 and 560. And the least the
+    /// chats keep when the wall is pulled by hand (a page: `PageRoom.least`).
+    static let chat = 440 - Card.gap, page = 560 - Card.gap, leastChat: CGFloat = 330
     /// Pulled under this, a half goes, and the other has the window.
     static let foldsChats: CGFloat = 250, foldsWeb: CGFloat = 230
-    /// The least the chats have beside their open list. With less, the list is a strip.
-    static let listFrom: CGFloat = 400
-    /// The least the middle of the window needs for both halves.
-    static let least = leastChats + leastWeb
+    /// The least the middle of the window needs for both halves, and for the chats alone beside the panels: their tabs
+    /// need that much.
+    static let least = leastChat + PageRoom.least + 3 * Card.gap, leastAlone: CGFloat = 640
+    /// The least it has all the same, in a narrower window or once the user opened a column by hand.
+    static let tightest = least - foldsWeb / 2
 
-    /// How wide the window is, the chats' list open and as a strip, and the panels.
-    let window: CGFloat, list: CGFloat, strip: CGFloat, panels: CGFloat
-    private var end: CGFloat { window - panels }
+    let window: CGFloat
+    var list = Column(), panel = Column(), sight = Sight.both
+    /// How many columns of pages there are, and what a note beside them takes.
+    var columns = 1, note: CGFloat = 0
+    /// The side column opened last, and whether it stays, since the user opened it again.
+    var last = Edge.panel, isHeld = false
 
-    /// Where both halves are as wide.
-    var middle: CGFloat {
-        let half = (end - list) / 2
-        return (half >= Self.listFrom ? list + half : strip + (end - strip) / 2).rounded()
+    /// How wide the middle of the window is then.
+    func middle(_ stand: Stand) -> CGFloat {
+        let panels = stand.panel == .whole ? panel.whole : stand.panel == .folded ? panel.folded : 0
+        return window - (stand.list ? list.whole : list.folded) - panels
     }
-    /// What the wall pulled to `x` leaves in sight.
-    func sight(at x: CGFloat) -> Sight {
-        x < strip + Self.foldsChats ? .web : end - x < Self.foldsWeb ? .chats : .both
+    /// What the chats and the open pages have to share in a middle so wide.
+    private func free(in middle: CGFloat, _ open: Int) -> CGFloat {
+        middle - note - Card.gap * CGFloat((sight == .both ? 3 : 2) + columns - 1)
+            - PageRoom.strip * CGFloat(columns - open)
     }
-    /// Where a wall put at `x` stands: each half keeps its least, the chats first in a window too narrow for both.
-    func stands(_ x: CGFloat) -> CGFloat { max(min(x, end - Self.leastWeb), strip + Self.leastChats) }
-    /// Whether the chats' list is open beside a wall put at `x`.
-    func opensList(_ x: CGFloat) -> Bool { stands(x) - list >= Self.listFrom }
+    /// How much more that is than so many open pages need.
+    func spare(_ stand: Stand, _ open: Int) -> CGFloat {
+        free(in: middle(stand), open) - (sight == .both ? Self.chat : 0) - Self.page * CGFloat(open)
+    }
+
+    var stand: Stand {
+        if sight == .chats { return alone }
+        let all = [(true, true), (last == .list, last == .panel), (false, false)].map { list, panel in
+            Stand(
+                list: list && self.list.isWanted && sight == .both,
+                panel: panel && self.panel.isWanted ? .whole : .folded)
+        }
+        // Limit: in a window too narrow for it, one opened by hand gives way all the same.
+        let held = all.filter { (last == .list ? $0.list : $0.panel == .whole) && middle($0) >= Self.tightest }
+        let states = isHeld && !held.isEmpty ? held : all
+        let fits = states.map { state in (1...columns).last { spare(state, $0) >= 0 } ?? 0 }, most = fits.max() ?? 0
+        // Where not even one page has its width, all that can give way does.
+        var best = states[most == 0 ? states.count - 1 : fits.firstIndex(of: most) ?? 0]
+        best.pages = max(most, 1)
+        if best.panel == .folded, panel.folded == 0 || middle(best) < Self.least { best.panel = .away }
+        return best
+    }
+    /// Alone in sight, the chats have their list whole. In a narrow window the panels step aside, icons and all.
+    private var alone: Stand {
+        let all = Stand(panel: panel.isWanted ? .whole : .folded), stays = isHeld && last == .panel
+        return middle(all) < (stays ? MainWindowController.leastMiddle : Self.leastAlone) ? Stand(panel: .away) : all
+    }
+
+    /// How wide the chats and each open page are in a middle so wide. The pages have whole points, all as many: one
+    /// that stays open while others open and fold keeps its width.
+    func widths(in middle: CGFloat, pages open: Int) -> (chat: CGFloat, page: CGFloat) {
+        let free = free(in: middle, open), pages = CGFloat(open)
+        guard sight == .both else { return (0, free / pages) }
+        let chat =
+            columns == 1
+            ? max(min(free / 2, free - Self.page), Self.chat)
+            : Self.chat + max(free - Self.chat - Self.page * pages, 0) / (pages + 1)
+        let page = ((free - chat) / pages).rounded(.down)
+        return (free - page * pages, page)
+    }
+    /// The chats' width with the wall where the user put it (`own`), as far as the page beside it keeps its least. In a
+    /// middle too narrow for both, the chats keep theirs first.
+    func chat(in middle: CGFloat, pages open: Int, own: CGFloat? = nil) -> CGFloat {
+        let (chat, page) = widths(in: middle, pages: open)
+        return max(min(own ?? chat, chat + page - PageRoom.least), Self.leastChat)
+    }
+
+    /// What the wall pulled to `x`, from the window's left edge, leaves in sight, and how wide the chats are then.
+    func pulled(to x: CGFloat) -> (sight: Sight, chat: CGFloat) {
+        var both = self
+        both.sight = .both   // a half that goes takes a column with it, and the wall would swing between the two
+        let stand = both.stand, start = stand.list ? list.whole : list.folded, end = start + both.middle(stand) - note
+        let sight = x - start < Self.foldsChats ? Sight.web : end - x < Self.foldsWeb ? .chats : .both
+        return (sight, (x - start - 2 * Card.gap).rounded())
+    }
 }

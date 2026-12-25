@@ -102,15 +102,18 @@ class PlaceRow: PointerControl {
 /// One tab.
 @MainActor
 final class PlaceTab: PlaceRow {
-    /// A tab comes forward as the mouse goes down, as in other browsers. With ⌘ or ⇧ it is picked, and letting go
-    /// isn't a click.
+    /// A tab comes forward as the mouse goes down, as in other browsers. With ⌘ or ⇧ it is picked, with ⌥ put beside
+    /// the page in sight, and letting go isn't a click.
     var onPress: ((NSEvent.ModifierFlags) -> Void)?
     private var picks = false
     var onSound: () -> Void = {}, onBack: () -> Void = {}
     /// Whether it stands on a plate with the tabs shown beside it, and is rounded to fit.
     var paired = false { didSet { layer?.cornerRadius = paired ? Metrics.radiusSM : Metrics.radiusMD } }
+    /// Whether it stands for its folded page beside the open ones: a strip with the icon at its top and the name
+    /// running down from it.
+    var isUpright = false { didSet { setAccessibilityRole(.button) } }
     /// Too narrow for its name, one of three or four on a plate shows only its icon, as a tile does.
-    var bare: Bool { tile || paired && bounds.width < Metrics.iconSlot * 5 }
+    var bare: Bool { !isUpright && (tile || paired && bounds.width < Metrics.iconSlot * 5) }
     private let icon = NSImageView(), label = LitLabel(labelWithString: "")
     /// The logo of the agent that has its page.
     let agent = NSImageView()
@@ -120,7 +123,7 @@ final class PlaceTab: PlaceRow {
         target: nil, action: nil)
     private let speaker = IconButton(nil, tip: "", target: nil, action: nil)
     private let spinner = NSProgressIndicator()
-    private var tile = false, away = false, isPlaying = false
+    private var tile = false, away = false, isPlaying = false, isLit = false, hold: PageHold?
 
     init() {
         super.init(frame: .zero)
@@ -168,7 +171,8 @@ final class PlaceTab: PlaceRow {
         if loading { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
         if naming == nil { label.stringValue = name }
         label.font = .ui(TextSize.row)
-        label.ink = selected || picked ? .labelColor : .secondaryLabelColor
+        isLit = selected || picked
+        paint()
         label.isHidden = bare
         restFill = selected ? .fillSelected : picked && !paired ? .fillHover : tile && !paired ? .fillRest : nil
         isPlaying = sound != nil
@@ -187,12 +191,21 @@ final class PlaceTab: PlaceRow {
     func show(agent logo: NSImage?, named who: String?, hold: PageHold?) {
         agent.image = logo
         agent.isHidden = logo == nil
+        self.hold = hold
         label.working = hold == .acting
-        if hold == .asks { label.ink = .textOrange }
-        if hold == .asks, tile { restFill = .fillTint(.needsYou) }
+        paint()
+        if hold == .asks, tile, !isUpright { restFill = .fillTint(.needsYou) }
         guard let who else { return }
         toolTip = [who, toolTip].compactMap { $0 }.joined(separator: "\n")
         setAccessibilityLabel([accessibilityLabel(), who].compactMap { $0 }.joined(separator: ", "))
+    }
+
+    private func paint() {
+        label.ink = hold == .asks ? .textOrange : isLit || isUpright && hovering ? .labelColor : .secondaryLabelColor
+    }
+    override func showPointer(hovering: Bool, pressed: Bool) {
+        super.showPointer(hovering: hovering, pressed: pressed)
+        if isUpright { paint() }
     }
 
     /// Types over its name where it stands; an empty one is its page's again.
@@ -200,6 +213,7 @@ final class PlaceTab: PlaceRow {
 
     override func layout() {
         super.layout()
+        if isUpright { return layUpright() }
         let slot = Metrics.iconSlot, inset = Metrics.gapWide, middle = (bounds.height - slot) / 2, bare = bare
         label.isHidden = bare
         speaker.isHidden = !isPlaying || bare
@@ -213,9 +227,7 @@ final class PlaceTab: PlaceRow {
             end -= slot + Metrics.iconGap
         }
         if bare {
-            let small = Metrics.iconSmall
-            agent.frame = NSRect(
-                x: icon.frame.maxX - small / 2, y: icon.frame.maxY - small / 2, width: small, height: small)
+            layCorner()
         } else if !agent.isHidden {
             agent.frame = NSRect(x: end - slot, y: middle, width: slot, height: slot)
             end -= slot + Metrics.iconGap
@@ -224,11 +236,33 @@ final class PlaceTab: PlaceRow {
         label.frame = NSRect(
             x: start, y: (bounds.height - high) / 2, width: max(end - start - Metrics.gapTight, 0), height: high)
     }
+    /// The logo of the agent on its icon's corner, as on a tile.
+    private func layCorner() {
+        let small = Metrics.iconSmall
+        agent.frame = NSRect(
+            x: icon.frame.maxX - small / 2, y: icon.frame.maxY - small / 2, width: small, height: small)
+    }
+    private func layUpright() {
+        let slot = Metrics.iconSlot, gap = Metrics.gapWide, left = (bounds.width - slot) / 2
+        var top = bounds.maxY - gap
+        speaker.isHidden = !isPlaying
+        (close.isHidden, back.isHidden) = (true, true)
+        for part in [icon, speaker] as [NSView] where !part.isHidden || part === icon {
+            part.frame = NSRect(x: left, y: top - slot, width: slot, height: slot)
+            top -= slot + gap
+        }
+        spinner.frame = icon.frame
+        layCorner()
+        let high = label.intrinsicContentSize.height, long = max(top - gap, 0)
+        label.frameCenterRotation = 0
+        label.frame = NSRect(x: (bounds.width - long) / 2, y: gap + (long - high) / 2, width: long, height: high)
+        label.frameCenterRotation = -90
+    }
 
     /// A tile has no room for the way back to its page: a double click is that.
     override func mouseDown(with event: NSEvent) {
         super.mouseDown(with: event)
-        picks = onPress != nil && !event.modifierFlags.isDisjoint(with: [.command, .shift])
+        picks = onPress != nil && !event.modifierFlags.isDisjoint(with: [.command, .shift, .option])
         if tile, away, event.clickCount == 2, !picks { onBack() } else { onPress?(event.modifierFlags) }
     }
     override func mouseUp(with event: NSEvent) {

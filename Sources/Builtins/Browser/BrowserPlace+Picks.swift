@@ -49,10 +49,13 @@ extension BrowserPlace {
 }
 
 extension PlaceSidebar {
-    /// A tab is pressed. One of several picked waits for the click: a drag moves them all.
+    /// A tab is pressed. With ⌥ it goes beside the pages in sight. One of several picked waits for the click: a drag
+    /// moves them all.
     func press(_ id: String, _ keys: NSEvent.ModifierFlags) {
         pressedOver = place.tabs.front
-        if !keys.isDisjoint(with: [.command, .shift]) {
+        if keys.contains(.option) {
+            place.putBeside(id)
+        } else if !keys.isDisjoint(with: [.command, .shift]) {
             place.pick(id, range: keys.contains(.shift))
         } else if place.together(id).count == 1 {
             place.choose(id)

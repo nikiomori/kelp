@@ -98,8 +98,10 @@ func aTabJoinsThoseShown(split: String, id: String, side: PlaceTabs.Side, want: 
 /// A tab closed from among others comes back where it was, as long as they are still there.
 @Test func aClosedPageComesBackToItsPlace() {
     var all = tabs("abcx", "a b/c")
-    all.resize("a", .cell(1, 0), to: 0.7)
+    all.splits?[0].move(
+        .cell(1, 0), to: NSPoint(x: 0, y: 70), in: .init(frame: NSRect(x: 0, y: 0, width: 900, height: 100)))
     let was = all.split("a")
+    #expect(was?.columns[1].cells.map(\.part) == [0.7, 0.3])
     all.front = "b"
     all.close("b")
     #expect(words(all.split("a")) == "a c" && all.front == "a")
@@ -118,10 +120,11 @@ func aTabJoinsThoseShown(split: String, id: String, side: PlaceTabs.Side, want: 
 
 @Test func aTabTakesThePlaceOfAnother() {
     var all = tabs("abcx", "a b/c")
-    all.resize("a", .column(0), to: 0.3)
+    all.splits?[0].columns[0].part = 0.6
+    all.splits?[0].columns[1].part = 0.4
     all.split("c", takenBy: "x")
     #expect(words(all.split("a")) == "a b/x" && all.split("c") == nil)
-    #expect(all.split("a")?.frames(in: NSRect(x: 0, y: 0, width: 110, height: 50), gap: 10).pages[0].width == 30)
+    #expect(all.split("a")?.columns.map(\.part) == [0.6, 0.4])   // they stand as they did
     all.split("a", takenBy: "c")
     #expect(words(all.split("b")) == "c b/x")
     all.split("b", takenBy: "x")   // it is there already
@@ -160,35 +163,16 @@ func pagesAreArranged(ids: String, way: PlaceTabs.Arrangement, want: String) {
     #expect(words(all.split("c")) == "a c b" && all.shelf == ["a"])
 }
 
-/// The pages and the edges between them fill the room, and an edge goes where it is dragged.
-@Test func pagesFillTheRoom() {
-    let room = NSRect(x: 0, y: 0, width: 1001, height: 700)
-    for layout in ["a b", "a/b", "a b/c", "a b c", "a/c b/d", "a b/c/d"] {
-        let split = read(layout), frames = split.frames(in: room, gap: 10)
-        #expect(frames.pages.count == split.all.count)
-        let covered = (frames.pages + frames.edges.values).reduce(0) { $0 + $1.width * $1.height }
-        #expect(Int(covered) == Int(room.width * room.height), "\(layout)")
-        for (at, page) in frames.pages.enumerated() {
-            #expect(room.contains(page) && frames.pages[(at + 1)...].allSatisfy { !$0.intersects(page) }, "\(layout)")
-        }
-    }
-    var split = read("a b c")
-    split.move(.column(1), to: 0.5)
-    let widths = split.frames(in: NSRect(x: 0, y: 0, width: 920, height: 100), gap: 10).pages.map(\.width)
-    #expect(widths == [300, 150, 450])   // the first one keeps its width
-    split.move(.column(0), to: 5)
-    #expect(split.frames(in: NSRect(x: 0, y: 0, width: 920, height: 100), gap: 10).pages[1].width == 90)
-}
-
 /// The two halves an earlier Kelp kept are read, and it can read what is kept now.
 @Test func splitsAreKept() throws {
-    let split = read("a b/c")
+    var split = read("a b/c d")
+    (split.sized, split.columns[1].part) = ([0, 1], 0.6)
     let data = try JSONEncoder().encode(split)
     #expect(try JSONDecoder().decode(Split.self, from: data) == split)
     let earlier = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
     #expect(earlier["left"] as? String == "a" && earlier["right"] as? String == "b" && earlier["share"] != nil)
     let bare = #"{"columns":[{"cells":[{"tab":"a"},{"tab":"a"}]},{"cells":[]},{"cells":[{"tab":"b"}]}]}"#
-    #expect(try JSONDecoder().decode(Split.self, from: Data(bare.utf8)) == read("a b"))   // damaged, it's still two
+    #expect(words(try JSONDecoder().decode(Split.self, from: Data(bare.utf8))) == "a b")   // damaged, it's still two
     let old = #"{"left":"a","right":"b","share":0.3}"#
     #expect(try JSONDecoder().decode(Split.self, from: Data(old.utf8)) == .init(left: "a", right: "b", share: 0.3))
 }

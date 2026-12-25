@@ -326,8 +326,6 @@ func aChatThatAsksIsAnsweredOverThePage(onCard: Bool) throws {
     var tabs = strip()
     tabs.split("c", with: "f")
     #expect(order(tabs) == "a* b* dg eg c f")
-    tabs.resize("f", .column(0), to: 0.05)
-    #expect(tabs.split("c") == .init(left: "c", right: "f", share: 0.2))   // neither side is squeezed away
     tabs.unsplit("c")
     let new = tabs.open("https://new.example")
     tabs.split("f", with: new, at: .left)

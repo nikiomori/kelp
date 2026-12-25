@@ -93,7 +93,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         Self.hideTitle(of: created)
         left.widths = (220, Self.widestList)
         middle.minimumThickness = Self.leastMiddle
-        right.widths = (250, 520)
+        right.widths = (250, Self.widestPanel)
         right.item.isCollapsed = UserDefaults.standard.bool(forKey: "inspector.collapsed")
         [left.item, middle, right.item].forEach(split.addSplitViewItem)
         split.splitView.autosaveName = "main.split"
@@ -287,11 +287,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         editors.current?.showEdited()   // a workspace with unsaved files keeps saying so after a switch
     }
 
-    /// When the window is narrowed until the editor would have less than 640 pt, the inspector steps aside, and it
-    /// comes back once the window has room again, as Mail's sidebar does (at 1000 pt the two side columns had half the
-    /// window). This isn't saved, but opening or closing the inspector yourself is (`inspector.collapsed`). The split's
-    /// own collapse-on-resize only acts on live resizes.
-    private var narrowedAt: CGFloat?
     /// Whether a screen that belongs to no project is shown (`TabProvider.ownScreen`), and whether the inspector, which
     /// is about the project, was open when it came (`setOwnScreen`).
     var onOwnScreen = false, inspectorWaits = false
@@ -308,46 +303,36 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     /// True once the pointer has been over the panel since the panel came in (at once when it came from the edge, and
     /// after ⌘S once the pointer gets there).
     var peekReached = false
-    func windowDidResize(_ notification: Notification) {
-        defer { followWall() }
-        guard !inFocusMode, !right.autoHide, !onOwnScreen, let width = window?.frame.width else { return }
-        if let at = narrowedAt {
-            if width >= at + 20 {
-                narrowedAt = nil
-                right.item.isCollapsed = false
-            }   // back only 20 pt past where it stepped aside, or it flaps
-        } else if !right.item.isCollapsed, roomLeft(in: width) < roomBesidePanels {
-            narrowedAt = width
-            right.openWidth = right.column.frame.width
-            right.item.isCollapsed = true
-        }
-    }
+    /// In a window made so narrow that the chats would have less than 640 pt, the inspector steps aside, and it comes
+    /// back once there is room again, as Mail's sidebar does (at 1000 pt the two side columns had half the window).
+    /// This isn't saved, but opening or closing the inspector yourself is (`inspector.collapsed`). The split's own
+    /// collapse-on-resize only acts on live resizes.
+    func windowDidResize(_ notification: Notification) { followWall(resized: true) }
 
     /// The inspector's button and ⌘E do as the sidebar's do (`toggleSidebarPanel`): a panel is either in its column or
-    /// away at the window's edge, where it comes in under the pointer. One closed by an older Kelp, or by a narrow
-    /// window, opens first.
+    /// away at the window's edge, where it comes in under the pointer. One that gave way to the pages, or to a narrow
+    /// window, opens first, and so does one closed by an older Kelp.
     @objc func toggleInspectorPanel() {
-        guard !onOwnScreen else { return NSSound.beep() }
-        narrowedAt = nil
-        if inFocusMode { return togglePeek(right) }
-        if !right.autoHide, right.item.isCollapsed {
-            UserDefaults.standard.set(false, forKey: "inspector.collapsed")   // as an older Kelp left it
-            return slide([(right, false)])
-        }
-        app.settings.set(SettingKeys.inspectorAutoHide, !right.autoHide)
+        if onOwnScreen { return NSSound.beep() }
+        toggle(right, SettingKeys.inspectorAutoHide)
     }
     /// The sidebar button and ⌘S put the sidebar away so that it still comes in at the window's left edge, as Dia's
     /// does (decision 109): hidden and auto-hide are one state, the setting, not two ways to the same thing. A sidebar
     /// left collapsed by an older Kelp opens first. The inspector does the same at the right edge.
-    @objc func toggleSidebarPanel() {
-        if inFocusMode { return togglePeek(left) }
-        if !left.autoHide, left.item.isCollapsed { return slide([(left, false)]) }
-        app.settings.set(SettingKeys.sidebarAutoHide, !left.autoHide)
+    @objc func toggleSidebarPanel() { toggle(left, SettingKeys.sidebarAutoHide) }
+    private func toggle(_ side: Side, _ setting: Setting<Bool>) {
+        if inFocusMode { return togglePeek(side) }
+        if side.autoHide { opened(side) } else if side.item.isCollapsed || gaveWay(side) { return open(side) }
+        if !side.autoHide, letGo(side) { return }
+        app.settings.set(setting, !side.autoHide)
     }
     /// Whether View's item hides the sidebar, by what choosing it does: a sidebar put away that peeks gets docked by
     /// it, so it says Show (`toggleSidebarPanel`).
-    var sidebarShown: Bool { inFocusMode ? peeking === left : !left.autoHide && !left.item.isCollapsed }
-    var inspectorShown: Bool { inFocusMode ? peeking === right : !right.autoHide && !right.item.isCollapsed }
+    var sidebarShown: Bool { shows(left) }
+    var inspectorShown: Bool { shows(right) }
+    private func shows(_ side: Side) -> Bool {
+        inFocusMode ? peeking === side : !side.autoHide && !side.item.isCollapsed && !gaveWay(side)
+    }
 
     /// Leaves focus mode when quitting, or a screen with no inspector, so the panels come back first. Otherwise the
     /// split's autosave would start the next launch wrong.

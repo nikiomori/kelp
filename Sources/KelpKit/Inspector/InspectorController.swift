@@ -329,16 +329,17 @@ final class InspectorController: NSViewController {
             return
         }
         // A second click closes the panel, where the icons have a column to stay in.
-        app.workbench.panelClosed = app.workbench.hasIconColumn && !isClosed && shown?.id == panels[tag].id
+        let closes = app.workbench.hasIconColumn && !isClosed && shown?.id == panels[tag].id
         app.workbench.inspectorPanel = panels[tag].id
+        app.workbench.setPanel(open: !closes)
         showSelected()   // a click on the shown panel's icon keeps its state on
     }
 
     /// Shows a panel by id (menus and commands use this too). With `keys` its list takes the keys once it is on
     /// screen, as ⌥⌘1–9 ask.
     func show(panel id: String, keys: Bool = false) {
-        app.workbench.panelClosed = false
         app.workbench.inspectorPanel = id
+        app.workbench.setPanel(open: true)
         guard keys else { return }
         takesKeys = true
         showSelected()   // now, not when the change is heard: an inspector that is sliding in shows it on arrival

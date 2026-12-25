@@ -70,13 +70,12 @@ final class PlaceBar {
     }
 
     /// Fits the bar to its page's place in `whole`, whose first row the window's buttons stand over at both ends.
-    func fit(_ place: NSRect, in whole: NSRect, clear: (start: CGFloat, end: CGFloat)) {
-        let isTop = place.minY <= whole.minY, isLast = isTop && place.maxX >= whole.maxX - 1
+    /// `isLast`: no open page stands after it in that row.
+    func fit(_ place: NSRect, in whole: NSRect, clear: (start: CGFloat, end: CGFloat), isLast: Bool) {
+        let isTop = place.minY <= whole.minY
+        let start = clear.start - (place.minX - whole.minX), end = clear.end - (whole.maxX - place.maxX)
         // Its own inset is a part of that room.
-        room = (
-            isTop && place.minX <= whole.minX ? max(clear.start - Metrics.inset, 0) : 0,
-            isLast ? max(clear.end - Metrics.gapWide, 0) : 0
-        )
+        room = (isTop ? max(start - Metrics.inset, 0) : 0, isTop ? max(end - Metrics.gapWide, 0) : 0)
         if let sight, sight.isHidden == isLast { sight.isHidden = !isLast }
         (isNarrow, isLeast) = (place.width < Self.narrow, place.width < Self.least)
     }

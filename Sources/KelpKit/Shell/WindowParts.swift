@@ -7,9 +7,13 @@ import SwiftUI
 /// and each divider can be dragged across that gap too, not only at the panel's edge.
 @MainActor
 final class ShellSplit: NSSplitViewController {
+    /// Runs once a dragged divider is let go.
+    var onDivider: () -> Void = {}
+
     init() {
         super.init(nibName: nil, bundle: nil)
         let seamless = Seamless()
+        seamless.onDivider = { [weak self] in self?.onDivider() }
         seamless.isVertical = true
         seamless.dividerStyle = .thin
         splitView = seamless
@@ -26,8 +30,14 @@ final class ShellSplit: NSSplitViewController {
     /// Its dividers take no room either: the editor card's own gap is the room between it and a panel, as wide as at
     /// the window's edges (a 1 pt divider made it wider).
     private final class Seamless: NSSplitView {
+        var onDivider: () -> Void = {}
         override var dividerColor: NSColor { .clear }
         override var dividerThickness: CGFloat { 0 }
+        /// It follows the pointer in here until the divider is let go.
+        override func mouseDown(with event: NSEvent) {
+            super.mouseDown(with: event)
+            onDivider()
+        }
     }
 }
 

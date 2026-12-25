@@ -13,8 +13,8 @@ import WorkbenchKit
 @MainActor extension Workbench {
     /// Shows a page alone, with the panel of its tabs, in a window with the room for both: it comes as another test
     /// left it, smaller or with its panels put away.
-    @discardableResult func openBrowser() throws -> BrowserPlace {
-        mainWindow?.setContentSize(NSSize(width: 1440, height: 900))
+    @discardableResult func openBrowser(width: CGFloat = 1440) throws -> BrowserPlace {
+        mainWindow?.setContentSize(NSSize(width: width, height: 900))
         window?.right.item.isCollapsed = false   // open at once: the slide that opens it takes its time
         see(.web)
         showPanel(BrowserPlace.panel)

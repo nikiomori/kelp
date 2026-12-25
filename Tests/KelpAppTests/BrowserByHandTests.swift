@@ -143,6 +143,8 @@ extension OneAtATime {
         @Test(.timeLimit(minutes: 1)) func pagesStandWhereTabsAreDropped() async throws {
             let rig = try await Rig(), pages = rig.place.pages
             defer { rig.end() }
+            rig.main.window?.setContentSize(NSSize(width: 1800, height: 900))   // both stand open beside the list
+            rig.lay()
             try rig.drag("y", rig.page(0.95, 0.5))
             #expect(rig.tabs.split("x")?.columns.map { $0.cells.map(\.tab) } == [["x"], ["y"]])
             try rig.drag("z", rig.page(0.75, 0.05))

@@ -1,55 +1,47 @@
 // The main window's halves: which show, the wall between them, and what gives way beside it (the chats' list, the
-// bars).
+// panels, the bars).
 import AppKit
 import Core
 import DesignKit
+import TerminalKit
 
 extension MainWindowController {
-    static let leastMiddle: CGFloat = 420, widestList: CGFloat = 400
+    static let leastMiddle: CGFloat = 420, widestList: CGFloat = 400, widestPanel: CGFloat = 520
     /// How firmly the columns keep their width: a resized window widens what is between them, and what the title bar
     /// shows doesn't push them. A dragged divider does (`dragThatCannotResizeWindow`, 490).
     static let columnHold = NSLayoutConstraint.Priority(480)
-    private static let sightKey = "window.sight", wallKey = "window.wall"
+    private static let sightKey = "window.sight", ownKey = "window.chats"
 
-    /// How wide the window's middle is at least before the panels step aside: the chats' tabs need that much, and both
-    /// halves their least.
-    var roomBesidePanels: CGFloat { halves.sight == .both ? Wall.least : 640 }
-
-    /// How wide the middle is in a window so wide. The panels keep their widths, and the middle isn't laid out yet when
-    /// the window has just taken another size.
-    func roomLeft(in width: CGFloat) -> CGFloat {
-        sides.filter { !$0.item.isCollapsed }.reduce(width) { $0 - $1.column.frame.width }
-    }
-
-    /// The wall's rules in the window as it is. The list of chats put away takes no room, nor does its strip.
-    /// `withList`: it is about to come back.
-    private func wall(withList: Bool = false, panels: CGFloat? = nil) -> Wall {
-        let away = hides(left) || left.item.isCollapsed && !withList
-        return Wall(
-            window: window?.frame.width ?? 0, list: away ? 0 : left.unfolded, strip: away ? 0 : AgentsStrip.width,
-            panels: panels ?? (right.item.isCollapsed ? 0 : right.column.frame.width))
-    }
-    /// Where the wall stands: where it's pulled to or was put, as far as the rules let it, or else in the middle.
-    private func stands(_ wall: Wall) -> CGFloat { wall.stands(halves.pulled ?? halves.place ?? wall.middle) }
-
-    /// By how much the chats' half will have changed once these columns stand. Beside a page the wall has its say, and
-    /// out of sight the half keeps its size.
-    func chatsChange(_ moves: [(side: Side, collapsed: Bool)]) -> CGFloat {
-        guard halves.sight != .web else { return 0 }
-        func wide(_ side: Side) -> CGFloat {
+    typealias Moves = [(side: Side, collapsed: Bool)]
+    /// The rules of the room in the window as it is, or as it will be after `moves`. A side put away takes none.
+    private func rules(after moves: Moves = []) -> Wall {
+        func column(_ side: Side, folded: CGFloat, isWanted: Bool) -> Wall.Column {
             let goes = moves.first { $0.side === side }?.collapsed ?? side.item.isCollapsed
-            return goes ? 0 : side.column.frame.width
+            let isAside = side === right && halves.isAside && !onOwnScreen
+            return hides(side) || goes && !isAside
+                ? .init() : .init(whole: side.unfolded, folded: folded, isWanted: isWanted)
         }
-        let wall = wall(withList: wide(left) > 0, panels: wide(right))
-        let edge = halves.sight == .both ? stands(wall) : wall.window - wide(right)
-        return edge - wide(left) - editors.view.frame.width
+        let bench = app.workbench, asks = bench.place?.asks, hasIcons = bench.hasIconColumn
+        return Wall(
+            window: window?.frame.width ?? 0, list: column(left, folded: AgentsStrip.width, isWanted: true),
+            panel: column(
+                right, folded: hasIcons ? InspectorController.iconColumn : 0,
+                isWanted: !(hasIcons && bench.panelClosed)),
+            sight: halves.sight, columns: max(asks?.columns ?? 1, 1), note: asks?.note ?? 0, last: halves.last,
+            isHeld: halves.isHeld)
+    }
+
+    /// By how much the chats' half will have changed once the columns stand as the rules have them. Out of sight it
+    /// keeps its size.
+    var chatsChange: CGFloat {
+        guard halves.sight != .web else { return 0 }
+        return halves.wall(in: halves.rules.middle(halves.stand)) - editors.view.frame.width
     }
 
     /// Follows what the halves show, the wall, and which of them has the keys.
     func followHalves(_ app: AppModel) {
         sides.forEach { $0.comeBack() }
         followIcons(app)
-        halves.wall = { [weak self] in self.map { $0.stands($0.wall()) } ?? 0 }
         halves.onLayout = { [weak self] in self?.clearBars() }
         let grip = halves.grip
         grip.onDrag = { [weak self] at in
@@ -57,7 +49,8 @@ extension MainWindowController {
             pull(to: halves.view.convert(at, to: nil).x + Card.gap / 2)
         }
         grip.onEnd = { [weak self] in self?.endPull() }
-        grip.onDouble = { [weak self] in self?.put(wall: nil) }
+        grip.onDouble = { [weak self] in self?.put(chats: nil) }
+        split.onDivider = { [weak self] in self?.followWall() }
         grip.onStep = { [weak self] in self?.step($0) }
         keysWatch = window?.observe(\.firstResponder, options: [.new]) { [weak self] window, _ in
             MainActor.assumeIsolated { self?.keysMoved(to: window.firstResponder) }   // it changes on the main thread
@@ -66,7 +59,8 @@ extension MainWindowController {
 
     /// Shows the halves as they were left, once there is something to bring the pages.
     func restoreHalves() {
-        halves.place = UserDefaults.standard.object(forKey: Self.wallKey).flatMap { $0 as? Double }.map { CGFloat($0) }
+        let own = UserDefaults.standard.dictionary(forKey: Self.ownKey) as? [String: Double] ?? [:]
+        for (pages, wide) in own { Int(pages).map { halves.own[$0] = CGFloat(wide) } }
         let sight = UserDefaults.standard.string(forKey: Self.sightKey).flatMap(Sight.init) ?? .chats
         app.workbench.see(sight)
     }
@@ -76,32 +70,74 @@ extension MainWindowController {
         if peeking === left { endPeek(animated: false) }
         let hadKeys = webHoldsKeys, page = app.workbench.place?.view
         if halves.pulled == nil { editors.letWidthGo() }
-        middle.minimumThickness = sight == .both ? Wall.least - Wall.foldsWeb / 2 : Self.leastMiddle
+        middle.minimumThickness = sight == .both ? Wall.tightest : Self.leastMiddle
         halves.show(sight, page: page)
         if sight != .web { editors.mainArea?.reshape() }   // out of sight nothing there is drawn anew
         for part in [bar, bar.nav] as [NSView] { part.isHidden = sight == .web }
         searchCentred.isActive = sight == .chats
         bar.stands(besidePage: sight == .both)
-        followWall()
+        followWall(resized: true)
         UserDefaults.standard.set(sight.rawValue, forKey: Self.sightKey)
         if sight == .web, !hadKeys { app.workbench.place?.focus() }
         if sight == .chats, hadKeys { app.workbench.focusChats() }
     }
 
-    /// Puts the wall where it belongs now, with the list of chats open beside it while they have the room.
-    func followWall(withList: Bool = false) {
-        let wall = wall(withList: withList), at = stands(wall)
-        halves.view.needsLayout = true
-        let isStrip =
-            wall.strip > 0 && (halves.sight == .web || halves.sight == .both && !wall.opensList(at))
-        if !isStrip {   // dragged wider than this, the list would turn into its strip under the pointer
-            let most = halves.sight == .both ? at - Wall.listFrom : Self.widestList
-            left.widths.most = max(min(most, Self.widestList), left.widths.least)
+    /// Gives everything its place by the rules: the side columns that give way fold, those with room again open, and as
+    /// many pages stand open as then fit. Alone in sight, the chats have the panels step aside, or come back, only as
+    /// the window is `resized`: not while a column's edge is pulled over them. `moves`: the columns about to go or
+    /// come.
+    func followWall(after moves: Moves = [], resized: Bool = false) {
+        let rules = rules(after: moves), isWanted = rules.panel.isWanted
+        var stand = rules.stand
+        if halves.sight == .chats, !resized, !halves.isAside, stand.panel == .away {
+            stand.panel = isWanted ? .whole : .folded
         }
-        guard isStrip != (left.folded != nil), !isSliding else { return }
-        left.fold(to: isStrip ? AgentsStrip.width : nil, hiding: true)
+        halves.follow(rules, stand)
+        if halves.sight != .chats {   // first: what folds below lays the window out
+            app.workbench.place?.room.open = stand.pages < rules.columns ? stand.pages : .max
+        }
+        // A column on its way out leaves its room to the others once it's gone.
+        guard !isSliding, !moves.contains(where: \.collapsed) else { return }
+        let isStrip = rules.list.whole > 0 && !stand.list, starts = halves.starts
+        let folds = isStrip != (left.folded != nil) || !isStanding(stand.panel)
+        if folds { GhosttyTerminalView.holdSize(true) }
+        if isStrip { showStrip(true) }
+        app.workbench.panelGivesWay = isWanted && stand.panel != .whole
+        if rules.panel.whole > 0, !app.settings[SettingKeys.inspectorAutoHide] { stepAside(stand.panel == .away) }
+        if !isStrip { showStrip(false) }
+        // Pulled wider than this, a column would fold another, or itself, under the pointer.
+        let spare = halves.sight == .chats ? .infinity : max(rules.spare(stand, stand.pages), 0)
+        if left.folded == nil {
+            left.widths.most = max(min(left.unfolded + spare, Self.widestList), left.widths.least)
+        }
+        if right.folded == nil {
+            right.widths.most = max(min(right.unfolded + spare, Self.widestPanel), right.widths.least)
+        }
+        guard folds else { return }
+        window?.contentView?.layoutSubtreeIfNeeded()
+        GhosttyTerminalView.holdSize(false)
+        halves.travel(from: starts)
+    }
+    /// Whether the panels stand so already.
+    private func isStanding(_ panel: Wall.Stand.Panel) -> Bool {
+        panel == .away ? right.item.isCollapsed : !halves.isAside && (panel == .folded) == (right.folded != nil)
+    }
+    /// The panels go out of the window's room, icons and all, or stand in their column again, whole or folded.
+    private func stepAside(_ goes: Bool) {
+        if goes, !right.item.isCollapsed {
+            if right.folded == nil { right.openWidth = right.column.frame.width }
+            (halves.isAside, right.item.isCollapsed) = (true, true)
+        } else if !goes {
+            if halves.isAside { (halves.isAside, right.item.isCollapsed) = (false, false) }
+            foldInspector()
+        }
+    }
+    /// The chats' list as a strip, or whole.
+    private func showStrip(_ on: Bool) {
+        guard on != (left.folded != nil) else { return }
+        left.fold(to: on ? AgentsStrip.width : nil, hiding: true)
         strip?.removeFromSuperview()
-        strip = isStrip ? AgentsStrip(sidebar) : nil
+        strip = on ? AgentsStrip(sidebar) : nil
         guard let strip, let root = window?.contentView else { return }
         strip.opens = left.unfolded
         strip.translatesAutoresizingMaskIntoConstraints = false
@@ -115,6 +151,37 @@ extension MainWindowController {
         ])
     }
 
+    /// Whether a side column is folded, or gone, only for want of room.
+    func gaveWay(_ side: Side) -> Bool {
+        side === left
+            ? left.folded != nil && halves.sight == .both
+            : halves.isAside || right.folded != nil && app.workbench.panelGivesWay
+    }
+    /// The user opened a side column by hand. Beside a page it stays from then on, and so does one that gave way.
+    func opened(_ side: Side) {
+        halves.isHeld = halves.sight != .chats || gaveWay(side)
+        halves.last = side === left ? .list : .panel
+    }
+    /// Opens a side column that gave way, or that an older Kelp left closed.
+    func open(_ side: Side) {
+        opened(side)
+        if side === right { UserDefaults.standard.set(false, forKey: "inspector.collapsed") }
+        guard side.item.isCollapsed else { return followWall() }
+        let moves = [(side: side, collapsed: false)]
+        guard side === left || halves.sight == .chats || rules(after: moves).stand.panel != .away else {
+            return NSSound.beep()   // it would be gone again at once
+        }
+        halves.isAside = false
+        slide(moves)
+    }
+    /// Lets a column that was opened by hand give way again, as it had before. False when there is room for it.
+    func letGo(_ side: Side) -> Bool {
+        guard halves.isHeld, halves.last == (side === left ? .list : .panel) else { return false }
+        (halves.isHeld, halves.last) = (false, side === left ? .panel : .list)
+        followWall()
+        return gaveWay(side)
+    }
+
     /// The page's first row starts after the window's own buttons while it is under them, and ends before the panels'.
     private func clearBars() {
         guard halves.sight != .chats, let page = halves.page, let place = app.workbench.place else { return }
@@ -124,6 +191,7 @@ extension MainWindowController {
         let end = over(inspectorToggle).map { shown.maxX - $0.minX + Metrics.gap } ?? 0
         let clear = (start: halves.sight == .web ? max(start, 0) : 0, end: max(end, 0))
         if place.clear != clear { place.clear = clear }
+        place.room.pull = halves.pull
     }
 
     // MARK: the wall
@@ -132,9 +200,10 @@ extension MainWindowController {
     /// is let go: a long chat takes longer to lay out than the pointer's next move.
     private func pull(to x: CGFloat) {
         if halves.pulled == nil { editors.holdWidth(trailing: false) }
-        halves.pulled = x
-        let next = wall().sight(at: x)
-        if next == halves.sight { followWall() } else { app.workbench.see(next) }
+        let next = rules().pulled(to: x)
+        halves.pulled = next.chat
+        halves.view.needsLayout = true
+        if next.sight != halves.sight { app.workbench.see(next.sight) }
         halves.rest.after(Motion.base) { [weak self] in
             self?.editors.letWidthGo()
             self?.window?.contentView?.layoutSubtreeIfNeeded()
@@ -142,23 +211,28 @@ extension MainWindowController {
         }
     }
     private func endPull() {
-        guard let x = halves.pulled else { return }
+        guard let wide = halves.pulled else { return }
         halves.pulled = nil
         halves.rest.cancel()
         editors.letWidthGo()
-        if halves.sight == .both { put(wall: x) } else { followWall() }
+        if halves.sight == .both { return put(chats: wide) }
+        app.workbench.bringTabs()
+        followWall()
     }
-    /// Leaves the wall at `x`, or in the middle without one.
-    private func put(wall x: CGFloat?) {
-        halves.place = x.map { wall().stands($0).rounded() }
-        UserDefaults.standard.set(halves.place.map { Double($0) }, forKey: Self.wallKey)
+    /// Leaves the chats so wide beside as many pages as stand open now, or as the rules have them without a width.
+    private func put(chats wide: CGFloat?) {
+        let pages = halves.stand.pages, middle = halves.view.bounds.width
+        halves.own[pages] = wide.map { halves.rules.chat(in: middle, pages: pages, own: $0).rounded() }
+        let own = halves.own.map { (String($0), Double($1)) }
+        UserDefaults.standard.set(Dictionary(uniqueKeysWithValues: own), forKey: Self.ownKey)
         followWall()
     }
     /// An arrow key moves the wall a step. From an end it comes back to its last place.
     private func step(_ way: Int) {
         guard halves.sight == .both else { return app.workbench.see(.both) }
-        let wall = wall(), x = stands(wall) + CGFloat(way) * 120, next = wall.sight(at: x)
-        if next == .both { put(wall: x) } else { app.workbench.see(next) }
+        let at = halves.view.convert(NSPoint(x: halves.wall(in: halves.view.bounds.width), y: 0), to: nil).x
+        let next = rules().pulled(to: at + CGFloat(way) * 120)
+        if next.sight == .both { put(chats: next.chat) } else { app.workbench.see(next.sight) }
     }
 
     // MARK: the keys

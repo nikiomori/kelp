@@ -1,4 +1,5 @@
-// Tabs shown together: side by side, one above another, or both. In the list they are one thing.
+// Tabs shown together: side by side, one above another, or both. In the list they are one thing. How they share the
+// room: SplitRoom.swift.
 import AppKit
 import KelpKit
 
@@ -15,6 +16,8 @@ extension PlaceTabs {
         enum Edge: Hashable { case column(Int), cell(Int, Int) }
         static let most = 4
         var columns: [Column]
+        /// The columns that stood open when their edges were put. nil: all of them.
+        var sized: [Int]?
 
         var all: [String] { columns.flatMap { $0.cells.map(\.tab) } }
         /// The one that stands for them in the list.
@@ -52,7 +55,7 @@ extension PlaceTabs.Split {
             let after = side == .right || side == .bottom ? 1 : 0
             if side == .left || side == .right {
                 columns.insert(Column(cells: [Cell(tab: new)]), at: at + after)
-                for index in columns.indices { columns[index].part = 1 / Double(columns.count) }
+                level()
             } else {
                 columns[at].cells.insert(Cell(tab: new), at: row + after)
                 let part = 1 / Double(columns[at].cells.count)
@@ -61,11 +64,17 @@ extension PlaceTabs.Split {
             return
         }
     }
+    /// Gives all columns the same room.
+    private mutating func level() {
+        for index in columns.indices { columns[index].part = 1 / Double(columns.count) }
+        sized = nil
+    }
     /// Those of them that `holds`; nil when fewer than two are left.
     func only(_ holds: (String) -> Bool) -> Self? {
         var left = self
         for at in left.columns.indices { left.columns[at].cells.removeAll { !holds($0.tab) } }
         left.columns.removeAll(where: \.cells.isEmpty)
+        if left.columns.count < columns.count { left.level() }
         return left.all.count > 1 ? left : nil
     }
     func named(_ names: [String: String]) -> Self {
@@ -77,66 +86,17 @@ extension PlaceTabs.Split {
         }
         return new
     }
-
-    /// Moves an edge to a part of the whole width or height. Neither side is squeezed away.
-    mutating func move(_ edge: Edge, to place: Double) {
-        func moved(_ parts: [Double], _ at: Int) -> [Double] {
-            guard parts.indices.contains(at + 1) else { return parts }
-            let both = parts[at] + parts[at + 1], before = parts[..<at].reduce(0, +)
-            var new = parts
-            new[at] = min(max(place * parts.reduce(0, +) - before, both * 0.2), both * 0.8)
-            new[at + 1] = both - new[at]
-            return new
-        }
-        switch edge {
-        case .column(let at):
-            for (index, part) in moved(columns.map(\.part), at).enumerated() { columns[index].part = part }
-        case .cell(let column, let at):
-            guard columns.indices.contains(column) else { return }
-            let parts = moved(columns[column].cells.map(\.part), at)
-            for (index, part) in parts.enumerated() { columns[column].cells[index].part = part }
-        }
-    }
-
-    /// Where each page stands, in the order of `all`, and the edges between them.
-    func frames(in room: NSRect, gap: CGFloat) -> (pages: [NSRect], edges: [Edge: NSRect]) {
-        func spans(_ parts: [Double], _ length: CGFloat) -> [(at: CGFloat, size: CGFloat)] {
-            let free = max(length - gap * CGFloat(parts.count - 1), 0), whole = max(parts.reduce(0, +), 0.001)
-            var at: CGFloat = 0
-            return parts.enumerated().map { index, part in
-                let isLast = index == parts.count - 1
-                let size = isLast ? max(length - at, 0) : (free * part / whole).rounded()
-                defer { at += size + gap }
-                return (at, size)
-            }
-        }
-        var pages: [NSRect] = [], edges: [Edge: NSRect] = [:]
-        for (at, across) in spans(columns.map(\.part), room.width).enumerated() {
-            let x = room.minX + across.at
-            if at < columns.count - 1 {
-                edges[.column(at)] = NSRect(x: x + across.size, y: room.minY, width: gap, height: room.height)
-            }
-            let cells = columns[at].cells
-            for (row, down) in spans(cells.map(\.part), room.height).enumerated() {
-                let page = NSRect(x: x, y: room.minY + down.at, width: across.size, height: down.size)
-                pages.append(page)
-                if row < cells.count - 1 {
-                    edges[.cell(at, row)] = NSRect(x: x, y: page.maxY, width: across.size, height: gap)
-                }
-            }
-        }
-        return (pages, edges)
-    }
 }
 
 extension PlaceTabs.Split: Codable {
-    private enum Keys: String, CodingKey { case columns, left, right, share }
+    private enum Keys: String, CodingKey { case columns, sized, left, right, share }
     /// Kept as two halves before there could be more. Those are still written, for an earlier Kelp to read.
     init(from decoder: Decoder) throws {
         let kept = try decoder.container(keyedBy: Keys.self)
         if let columns = try kept.decodeIfPresent([Column].self, forKey: .columns) {
             var seen: Set<String> = []
-            if let split = Self(columns: columns).only({ seen.insert($0).inserted }) {
+            let sized = try kept.decodeIfPresent([Int].self, forKey: .sized)
+            if let split = Self(columns: columns, sized: sized).only({ seen.insert($0).inserted }) {
                 self = split
                 return
             }
@@ -148,6 +108,7 @@ extension PlaceTabs.Split: Codable {
     func encode(to encoder: Encoder) throws {
         var kept = encoder.container(keyedBy: Keys.self)
         try kept.encode(columns, forKey: .columns)
+        try kept.encodeIfPresent(sized, forKey: .sized)
         try kept.encode(all[0], forKey: .left)
         try kept.encode(all[1], forKey: .right)
         try kept.encode(0.5, forKey: .share)
@@ -275,9 +236,9 @@ extension PlaceTabs {
     /// Takes all of them from each other.
     mutating func unsplitAll(_ id: String) { for one in unit(id).dropFirst().reversed() { unsplit(one) } }
 
-    mutating func resize(_ id: String, _ edge: Split.Edge, to place: Double) {
-        guard let at = splits?.firstIndex(where: { $0.all.contains(id) }) else { return }
-        splits?[at].move(edge, to: place)
+    /// Takes how those shown together share their room now.
+    mutating func share(_ split: Split) {
+        if let at = splits?.firstIndex(where: { $0.all == split.all }) { splits?[at] = split }
     }
     mutating func arrange(_ id: String, as way: Arrangement) {
         guard let at = splits?.firstIndex(where: { $0.all.contains(id) }) else { return }
@@ -302,6 +263,7 @@ extension BrowserPlace {
     /// Shows a tab at a side of another, in front. A tab made for a kept one's page takes the page as it is, and the
     /// chat that has it.
     func split(_ id: String, with other: String, at side: PlaceTabs.Side = .right) {
+        use(id)   // so the two stand open
         show(other) { $0.split(id, with: other, at: side) }
     }
     /// Shows several beside a tab: two or three in a row, four in a grid.
@@ -320,6 +282,7 @@ extension BrowserPlace {
             (live[new], live[old], asleep[new], asleep[old]) = (live[old], nil, asleep[old], nil)
             AgentPages.of(app).move(tab: old, to: new)
         }
+        used = used.map { made[$0] ?? $0 }
         tabs.front = made[front] ?? front
         self.tabs = tabs
     }

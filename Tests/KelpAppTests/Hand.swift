@@ -53,7 +53,9 @@ import AppKit
         for view in root.map(all) ?? [] {
             view.updateTrackingAreas()   // which only a window that is drawn does by itself
             for area in view.trackingAreas {
-                let rect = area.options.contains(.inVisibleRect) ? view.visibleRect : area.rect
+                // What a view that doesn't clip says it shows runs on past its edges, but the pointer has to be in it.
+                let rect =
+                    area.options.contains(.inVisibleRect) ? view.visibleRect.intersection(view.bounds) : area.rect
                 let isIn = rect.contains(view.convert(at, from: nil)), was = rect.contains(view.convert(old, from: nil))
                 guard isIn != was, let owner = area.owner as? NSResponder else { continue }
                 let event = NSEvent.enterExitEvent(

@@ -104,13 +104,18 @@ package enum Help {
                 goes from one side to the other. \(k("terminal.new")) opens a terminal on the chats’ side and a tab on \
                 the page’s. The tab starts in one field, as a new chat does with \(k("workspace.new")) beside a page: \
                 type an address, a search, the name of an open tab or chat, or a task for an agent. Drag the line \
-                between the two: pulled to an end, one side goes, and a double-click puts the line in the middle. If \
-                your agents stand side by side, only the one you’re in shows there; **Show All Panes** at the end of \
-                its tabs brings the others back. The pages an agent opens stand in a row under its tab and show beside \
-                it; **Keep in My Tabs** makes one a tab of yours. A chat that asks something while you’re at the page \
-                shows its question beside its icon, to answer there. Finished work waits until your video ends, you \
-                close a tab or go back to the chats. Your tabs are a panel of the inspector, which stays beside either \
-                side. Where the page needs the room, the sidebar narrows to a strip and opens under the pointer.
+                between the two: pulled to an end, one side goes, and a double-click gives the line its own place \
+                back. If your agents stand side by side, only the one you’re in shows there; **Show All Panes** at \
+                the end of its tabs brings the others back. The pages an agent opens stand in a row under its tab and \
+                show beside it; **Keep in My Tabs** makes one a tab of yours. A chat that asks something while you’re \
+                at the page shows its question beside its icon, to answer there. Finished work waits until your video \
+                ends, you close a tab or go back to the chats. Your tabs are a panel of the inspector, which stays \
+                beside either side.
+
+                To see several pages at once, drag a tab to an edge of a page, or ⌥-click a tab or a link. As many \
+                stay open as there is room for, the ones you used last. The others fold to strips in their places, and \
+                a click opens one. Before a page folds, the sidebar and the inspector narrow to their icons; the \
+                sidebar opens under the pointer.
                 """)
     }
 

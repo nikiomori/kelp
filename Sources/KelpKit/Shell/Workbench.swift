@@ -69,7 +69,15 @@ package final class Workbench {
         return settings[SettingKeys.inspectorIconsPosition] == "side" && !settings[SettingKeys.inspectorAutoHide]
             && !inFocusMode
     }
-    var iconsAlone: Bool { panelClosed && hasIconColumn }
+    var iconsAlone: Bool { (panelClosed || panelGivesWay) && hasIconColumn }
+    /// Whether the panel has its icons alone, or nothing, because the pages need its room (the window's rules say).
+    var panelGivesWay = false
+    /// The user opens the panel, or closes it by a second click on its icon.
+    func setPanel(open: Bool) {
+        if open, iconsAlone { window.map { $0.opened($0.right) } }
+        panelClosed = !open
+        window?.followWall()
+    }
     /// True when the inspector is in its column beside the editors, not hidden or only peeking over them (the window
     /// sets this).
     var inspectorDocked = false

@@ -8,14 +8,17 @@ final class Halves: NSViewController {
     /// The wall, in the gap between the two cards.
     let grip = SideGrip()
     private(set) var sight = Sight.chats
-    /// Where the wall was put, and where it is pulled to now, from the window's left edge. nil: in the middle.
-    var place: CGFloat?, pulled: CGFloat?
+    /// The rules of the room, and what came of them when they were asked last (`MainWindowController.followWall`).
+    private(set) var rules = Wall(window: 0), stand = Wall.Stand()
+    /// The side column the user opened last, and whether it stays (`Wall`).
+    var last = Wall.Edge.panel, isHeld = false
+    /// Whether the panels stepped aside, icons and all.
+    var isAside = false
+    /// How wide the user made the chats, by how many columns of pages stood open, and how wide they are pulled now.
+    var own: [Int: CGFloat] = [:], pulled: CGFloat?
     /// Waits for a pulled wall to rest.
     let rest = Debounce()
     private(set) var page: NSView?
-    /// Where the wall stands, from the window's left edge. Asked as the halves are laid out, when the columns beside
-    /// them stand already.
-    var wall: () -> CGFloat = { 0 }
     /// Runs once the halves have their places.
     var onLayout: () -> Void = {}
 
@@ -36,6 +39,7 @@ final class Halves: NSViewController {
 
     override func loadView() {
         let root = Root()
+        root.clipsToBounds = true   // a card on its way (`travel`) goes under the columns beside it
         root.onLayout = { [weak self] in self?.lay() }
         view = root
         addChild(editors)
@@ -65,11 +69,44 @@ final class Halves: NSViewController {
         view.needsLayout = true
     }
 
+    func follow(_ rules: Wall, _ stand: Wall.Stand) {
+        (self.rules, self.stand) = (rules, stand)
+        view.needsLayout = true
+    }
+    /// How wide the chats' card is in a middle so wide: pulled so, or put so, or by the rules.
+    func chats(in middle: CGFloat) -> CGFloat {
+        rules.chat(in: middle, pages: stand.pages, own: pulled ?? own[stand.pages])
+    }
+    /// Where the wall stands in a middle so wide.
+    func wall(in middle: CGFloat) -> CGFloat {
+        sight == .chats ? middle : min(chats(in: middle) + 2 * Card.gap, max(middle - Card.gap, 0))
+    }
+    /// How far it stands from its place by the rules.
+    var pull: CGFloat {
+        let middle = view.bounds.width
+        return sight == .both ? chats(in: middle) - rules.widths(in: middle, pages: stand.pages).chat : 0
+    }
+
+    /// The two cards, and where each starts in the window.
+    var starts: [(card: NSView, x: CGFloat)] {
+        [editors.view, page].compactMap(\.self).filter { !$0.isHidden }.map {
+            ($0, $0.convert($0.bounds, to: nil).minX)
+        }
+    }
+    /// Shows the cards going from where they started to where they stand now, each at its new size from the first.
+    func travel(from starts: [(card: NSView, x: CGFloat)]) {
+        guard pulled == nil, view.window?.isVisible == true else { return }
+        for now in self.starts {
+            guard let was = starts.first(where: { $0.card === now.card }) else { continue }
+            let place = now.card.placeInWindow
+            now.card.slide(from: NSPoint(x: place.x + was.x - now.x, y: place.y), duration: Motion.base)
+        }
+    }
+
     /// Gives the halves their places. These are frames, not constraints: nothing inside a half pushes the wall, and the
     /// wall takes no room from the panels beside it.
     private func lay() {
-        let room = view.bounds, start = view.convert(NSPoint.zero, to: nil).x, end = max(room.width - Card.gap, 0)
-        let edge = sight == .chats ? room.width : min(max(wall() - start, 0), end)
+        let room = view.bounds, end = max(room.width - Card.gap, 0), edge = wall(in: room.width)
         // Out of sight the chats' half keeps its size, so nothing in it is drawn anew.
         if sight != .web || editors.view.frame.isEmpty {
             editors.view.frame = NSRect(x: 0, y: 0, width: edge, height: room.height)

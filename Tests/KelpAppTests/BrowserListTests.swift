@@ -228,13 +228,15 @@ func aDragFindsItsPlace(id: String, over part: PlaceLayout.Part, down: Double, w
     }
 }
 
-@MainActor private func browser(_ tabs: PlaceTabs) async throws -> (MainWindowController, BrowserPlace) {
+@MainActor private func browser(
+    _ tabs: PlaceTabs, width: CGFloat = 1440
+) async throws -> (MainWindowController, BrowserPlace) {
     _ = testHome
     let app = AppModel(builtins: Builtins.all)
     app.extensions.reload()
     let main = MainWindowController(app: app)
     main.window?.setContentSize(NSSize(width: 1000, height: 700))   // the list is in sight, whatever ran before
-    let place = try app.workbench.openBrowser()
+    let place = try app.workbench.openBrowser(width: width)
     place.restore()
     var tabs = tabs
     for index in tabs.pages.indices { tabs.pages[index].address = "about:blank#" + tabs.pages[index].id }
@@ -368,7 +370,7 @@ func aTabDroppedOnThePageIsBesideTheOneThere(
 func aTabDroppedOnTwoPages(across: Double, want: [String]) async throws {
     var tabs = list()
     tabs.split("x", with: "y")
-    let (main, place) = try await browser(tabs)
+    let (main, place) = try await browser(tabs, width: 1800)   // both stand open beside the list
     defer { main.window?.orderOut(nil) }
     let mouse = Mouse(row: try #require(place.side.row("z"))), end = place.onPage(across)
     try mouse.press()
