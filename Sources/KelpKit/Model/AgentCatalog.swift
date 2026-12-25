@@ -140,8 +140,11 @@ package struct AgentCatalog {
     /// The agent's real icon when there is one (AgentIcons), else its initial on a tile of the same shape; for a
     /// terminal, a terminal symbol. It returns the same image object each time, because a tab's look is compared with
     /// its last look on every change of every session, and a new image never equals the last one. `agentIcons` is still
-    /// read, so whoever shows the icon hears when the real icon arrives.
-    package func icon(_ id: String?, size: CGFloat = Metrics.tileRow, grey: Bool = false) -> NSImage? {
+    /// read, so whoever shows the icon hears when the real icon arrives. A `quiet` one stands in a line of grey words:
+    /// a one-colour logo is drawn in their grey, and the others keep their colours.
+    package func icon(_ id: String?, size: CGFloat = Metrics.tileRow, grey: Bool = false, quiet: Bool = false)
+        -> NSImage?
+    {
         if grey { return icon(id, size: size).map(app.agentIcons.grey) }
         guard let id, Session.isAgent(id) else {
             let name = "terminal"
@@ -152,10 +155,11 @@ package struct AgentCatalog {
         }
         let agent = manifest(id)
         let real = app.agentIcons.image(id, apps: agent?.apps ?? [], site: agent?.site)
-        let title = name(id), key = "\(id) \(size) \(title)"
+        let title = name(id), key = "\(id) \(size) \(title) \(quiet)"
         if let known = app.agentIcons.made[key], known.source === real { return known.image }
         let image: NSImage
-        if let copy = real?.copy() as? NSImage {
+        let logo = quiet ? AgentIcons.logo(id, quiet: true) ?? real : real
+        if let copy = logo?.copy() as? NSImage {
             copy.size = NSSize(width: size, height: size)
             image = copy
         } else {

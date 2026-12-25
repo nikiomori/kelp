@@ -3444,11 +3444,19 @@
       },
       "GitHub.PullRequest" : {
         "properties" : {
+          "agent" : {
+            "description" : "The coding agent that made it, by its id (`claude`): the agent of the chat its branch was made in, else the one its description or its branch's name says. nil when nothing says, which a person's pull request is too.",
+            "type" : "string"
+          },
           "author" : {
             "type" : "string"
           },
           "checks" : {
             "$ref" : "#/components/schemas/GitHub.PullRequest.Checks"
+          },
+          "createdAt" : {
+            "description" : "When it was opened, in ISO 8601.",
+            "type" : "string"
           },
           "headRefName" : {
             "type" : "string"
