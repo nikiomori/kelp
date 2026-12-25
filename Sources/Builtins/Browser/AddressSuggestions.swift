@@ -10,8 +10,13 @@ final class AddressSuggestions {
     enum Row: Hashable {
         case tab(PlaceTabs.Page), visited(String, title: String), search(String), suggested(String), ask(String)
         case site(SiteSearch, String)
+        /// On the one line (`PlaceCommand`): an open chat, the words for the chat in use, and a new chat with them.
+        case chat(ListedChat), tell(ListedChat, String), start(repo: String, name: String, String)
+        var isTab: Bool { if case .tab = self { true } else { false } }
     }
     private(set) var rows: [Row] = []
+    /// What the one line lists first.
+    var first = PlaceCommand.First.pages
     /// The row the arrows are on. nil: Return takes what is typed.
     var chosen: Int?
     /// What the search engine suggests. Until it answers for the words now, what still fits of its last answer.
@@ -54,6 +59,14 @@ final class AddressSuggestions {
 
     /// The site's own icon, or nil while none is known.
     func icon(_ address: String) -> NSImage? { place.flatMap { SiteIcons.of($0.app).icon(address) } }
+    /// An agent's logo, that of the one new chats start with if none is named.
+    func logo(_ agent: String?) -> NSImage? {
+        place.flatMap { $0.app.catalog.icon(agent ?? $0.app.catalog.defaultAgent, size: Metrics.appIcon) }
+    }
+    /// The chat of a row, while its state has a mark: as in Quick Open, one with nothing to say has none.
+    func marked(_ chat: ListedChat) -> Session? {
+        place?.app.session(chat.id).flatMap { $0.cornerStatus != nil || $0.shownStatus == .working ? $0 : nil }
+    }
 
     /// Asks the search engine about the words typed, once the typing pauses for a moment.
     func ask(_ typed: String) {
@@ -102,7 +115,7 @@ final class AddressSuggestions {
         card.show(relativeTo: .zero, of: field, preferredEdge: field.isFlipped ? .maxY : .minY)
     }
 
-    /// The rows of the command bar, which has no card of its own here: its first row is chosen.
+    /// The rows of the one line, which has no card of its own here: its first row is chosen.
     func fill(_ rows: [Row], again: Bool = false) { take(rows, again: again, first: rows.isEmpty ? nil : 0) }
     func move(_ by: Int) {
         rested = pointer()   // the list may scroll under it
@@ -168,6 +181,12 @@ struct SuggestionsView: View {
             Image(systemName: symbol).foregroundStyle(.secondary).frame(width: Metrics.iconSlot)
         }
     }
+    @ViewBuilder private func logo(_ agent: String?) -> some View {
+        if let logo = list.logo(agent) {
+            Image(nsImage: logo).resizable().scaledToFit().frame(width: Metrics.appIcon, height: Metrics.appIcon)
+                .frame(width: Metrics.iconSlot)
+        }
+    }
 
     private func line(_ row: AddressSuggestions.Row) -> some View {
         HStack(spacing: Metrics.gapWide) {
@@ -205,6 +224,21 @@ struct SuggestionsView: View {
                 Text("Ask an agent “\(words)”")
                 Spacer(minLength: Metrics.gapWide)
                 Text("About This Page").foregroundStyle(.secondary)
+            case .chat(let chat):
+                logo(chat.agent)
+                Text(verbatim: chat.title).layoutPriority(1)
+                Text(verbatim: chat.project).foregroundStyle(.secondary)
+                Spacer(minLength: Metrics.gapWide)
+                if let session = list.marked(chat) { StatusIcon(status: session.shownStatus, of: session).fixedSize() }
+                Text("Go to Chat").foregroundStyle(.secondary)
+            case .tell(let chat, let words):
+                logo(chat.agent)
+                Text("Ask \(chat.title) “\(words)”")
+                Spacer(minLength: 0)
+            case .start(_, let name, let words):
+                logo(nil)
+                Text(words.isEmpty ? "New chat in \(name)" : "New chat in \(name) “\(words)”")
+                Spacer(minLength: 0)
             }
         }
         .font(.ui(TextSize.row)).lineLimit(1)
@@ -260,6 +294,7 @@ extension BrowserPlace {
         case .suggested(let words): go(BrowserTab.search(words, with: app.settings[SettingKeys.search]))
         case .site(let search, let words): go(BrowserTab.query(words, at: search.address))
         case .ask(let words): ask(words)
+        case .chat, .tell, .start: openNew(row)   // only the one line has them
         }
     }
 }

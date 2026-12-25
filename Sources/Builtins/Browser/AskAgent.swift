@@ -31,10 +31,7 @@ struct AskChoices {
     /// The chat beside the pages is asked on; without one, whoever was asked last.
     init(_ app: AppModel, beside: String? = nil) {
         // A chat that asks something isn't here: the words would be typed into its question.
-        let open = app.sessions.filter {
-            $0.isAgent && $0.isChat && $0.status != .exited && $0.status != .waiting && $0.parent == nil
-                && app.worktree($0.worktreeId).map { !$0.archived } == true
-        }.sorted { ($0.statusAt ?? $0.createdAt) > ($1.statusAt ?? $1.createdAt) }.prefix(12)
+        let open = Self.open(app).filter { $0.status != .waiting }.prefix(12)
         chats = open.map {
             (.chat($0.id, title: $0.displayTitle), app.projectName(app.worktree($0.worktreeId)?.repoId) ?? "")
         }
@@ -44,6 +41,13 @@ struct AskChoices {
         first =
             (chats.map(\.target) + projects).first { $0.id == last }
             ?? projects.first { $0.id == "new:" + (here ?? "") } ?? projects.first ?? chats.first?.target
+    }
+    /// The open chats with an agent, the one something happened in last first.
+    static func open(_ app: AppModel) -> [Session] {
+        app.sessions.filter {
+            $0.isAgent && $0.isChat && $0.status != .exited && $0.parent == nil
+                && app.worktree($0.worktreeId).map { !$0.archived } == true
+        }.sorted { ($0.statusAt ?? $0.createdAt) > ($1.statusAt ?? $1.createdAt) }
     }
 }
 

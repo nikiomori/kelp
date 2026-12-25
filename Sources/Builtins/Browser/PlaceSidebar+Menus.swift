@@ -151,7 +151,7 @@ extension PlaceSidebar {
         if closed.isEmpty { menu.add(String(localized: "None Yet")) {}.isEnabled = false }
         menu.addItem(.separator())
         OtherMacs.of(place.app).add(to: menu, place)
-        menu.add(String(localized: "Show All History…")) { place.showCommand(history: true) }
+        menu.add(String(localized: "Show All History…")) { place.showCommand(.history) }
         menu.add(String(localized: "Clear History…")) {
             Task { await BrowserHistory.askToClear(place.app) }
         }

@@ -387,6 +387,7 @@ extension OneAtATime {
             rig.delegate.runCommand(item)
             // It asks what goes in the tab, or has one.
             #expect((place.command != nil) != (place.tabs.pages.count > tabs))
+            place.closeCommand()
             rig.bench.showChats()
             #expect(title() == here)
         }

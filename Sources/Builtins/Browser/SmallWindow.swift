@@ -106,7 +106,7 @@ extension BrowserPlace {
         Task { _ = await window.page.close() }
     }
 
-    var hasKeys: Bool { smallWithKeys != nil }
+    var hasKeys: Bool { smallWithKeys != nil || command != nil }
     /// The one the user types in now.
     var smallWithKeys: SmallWindow? { small.first(where: \.isKeyWindow) }
     /// The page the user is at: a small window's, one looked at, or the one in front.

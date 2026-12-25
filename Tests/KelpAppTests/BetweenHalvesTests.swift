@@ -57,7 +57,7 @@ extension OneAtATime {
             case "other Mac": place.opens(address)
             case "new tab": place.newTab()
             case "private tab": place.newPrivateTab()
-            case "history": place.showCommand(history: true)
+            case "history": place.showCommand(.history)
             case "floating video":   // the button of its window that goes back to the page
                 rig.see(.both)
                 place.tabs.open(address)
@@ -72,7 +72,7 @@ extension OneAtATime {
             }
             #expect(rig.bench.sight == .both && rig.bench.placeInFront)
             switch what {
-            case "new tab", "history": #expect(place.command?.window != nil)
+            case "new tab", "history": #expect(place.command?.isVisible == true)
             case "private tab": #expect(place.all.isPrivate && place.frontPage != nil)
             default: #expect(place.frontPage?.address.stringValue == address)
             }
@@ -177,20 +177,20 @@ extension OneAtATime {
             }
         }
 
-        /// The command bar left open over the page has the keys again on the way back, not the page under it.
-        @Test func theCommandBarHasTheKeysAgain() async throws {
+        /// The line has the keys, whatever the halves do, until ⌃` closes it on the way to the other one.
+        @Test func theOtherHalfsKeyClosesTheLine() async throws {
             let (rig, place, _) = try await onThePage(.both)
             defer { end(rig) }
-            func types() -> Bool {
-                guard let editor = rig.window.firstResponder as? NSText, let bar = place.command else { return false }
-                return (editor.delegate as? NSView)?.isDescendant(of: bar) == true
-            }
             place.newTab()
-            #expect(try await waitFor { types() })
-            rig.bench.switchPlace()
+            let line = try #require(place.command)
+            #expect(try await waitFor { line.firstResponder is NSTextView })
+            rig.bench.showChats()
             #expect(try await waitFor { chatsHoldKeys(rig) })
-            rig.bench.switchPlace()
-            #expect(try await waitFor { types() })
+            #expect(place.command === line && line.firstResponder is NSTextView)
+            rig.bench.showWeb()
+            rig.app.extensions.run("browser.switch")
+            #expect(place.command == nil)
+            #expect(try await waitFor { chatsHoldKeys(rig) })
         }
 
         /// A click on a row of the list leads to what it stands for, also when the chats' half has it in front already.

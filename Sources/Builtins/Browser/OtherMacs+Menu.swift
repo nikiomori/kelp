@@ -1,4 +1,4 @@
-// The other Macs' tabs as the user sees them: in the menu of closed tabs, in the command bar, and a space of theirs
+// The other Macs' tabs as the user sees them: in the menu of closed tabs, on the one line (⌘T), and a space of theirs
 // copied here.
 import AppKit
 import Core
@@ -17,7 +17,7 @@ extension OtherMacs {
             return mac
         }
     }
-    /// The addresses there, for the command bar.
+    /// The addresses there, for the one line.
     var pages: [PlaceTabs.Page] { shown.flatMap(\.spaces).flatMap(\.tabs.pages) }
 
     /// Each Mac with its tabs, and its spaces to copy.

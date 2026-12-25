@@ -31,6 +31,8 @@ package protocol WindowPlace: AnyObject {
     func focus()
     /// Asks what goes in a new tab.
     func newTab()
+    /// Asks the same with a new chat first: what is typed is its task.
+    func newChat()
     /// What a command of the shell's does in this half ("New Tab" for ⌘T), or nil when it does nothing here.
     func name(of command: String) -> String?
     func run(_ command: String)

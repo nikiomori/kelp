@@ -1,5 +1,5 @@
-// The pages' half of the window: the page in front with the note beside it, and over them the command bar or a link's
-// page. The tabs are a panel of the inspector (`PlaceSidebar`).
+// The pages' half of the window: the page in front with the note beside it, and over it a link's page. The tabs are a
+// panel of the inspector (`PlaceSidebar`).
 import AppKit
 import DesignKit
 import KelpKit
@@ -21,13 +21,12 @@ final class PlaceHalf: NSView {
     override func layout() {
         super.layout()
         place.beside.lay(in: bounds, clear: place.clear)
-        place.command?.frame = bounds
         // Over the page's card, not over the bar that says which page it is.
         let page = place.pane.frame, bar = Metrics.titleBar
         place.glance?.frame = NSRect(x: page.minX, y: bar, width: page.width, height: max(page.height - bar, 0))
     }
 
-    /// Lays the command bar over the half, or a link's page over the one in front.
+    /// Lays a link's page over the one in front.
     func cover(with view: NSView) {
         addSubview(view)
         needsLayout = true

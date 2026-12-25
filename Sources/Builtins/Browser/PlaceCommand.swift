@@ -1,58 +1,76 @@
-// The browser's command bar (⌘T): one field over the page for an address, a search, a tab in any space, or a question
-// to an agent.
+// The one line that starts everything (⌘T, ⌘N): an address, a search, an open tab or chat, or a task for an agent.
 import AppKit
 import Core
 import DesignKit
 import KelpKit
 import SwiftUI
 
+/// It is a window of its own over the main one, as Quick Open is: whatever opens below meanwhile, the keys stay in it.
 @MainActor
-final class PlaceCommand: NSView {
+final class PlaceCommand: NSPanel {
+    /// What it lists first. The history is a list of its own.
+    enum First { case pages, chats, history }
     let list: AddressSuggestions
-    private let host: NSHostingView<CommandView>
     private let onClose: () -> Void
 
-    init(_ place: BrowserPlace, history: Bool = false, onClose: @escaping () -> Void) {
+    init(_ place: BrowserPlace, _ first: First, onClose: @escaping () -> Void) {
         let list = AddressSuggestions(place)
         (self.list, self.onClose) = (list, onClose)
-        host = NSHostingView(
+        super.init(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        list.first = first
+        title = String(localized: "Address, search, or a task for an agent")   // VoiceOver reads it
+        isReleasedWhenClosed = false
+        (isOpaque, backgroundColor, hasShadow) = (false, .clear, false)   // the card in it casts its own
+        animationBehavior = .none
+        contentView = NSHostingView(
             rootView: CommandView(
-                list: list, history: history,
-                rows: { [weak place] typed, suggested, site in
-                    if let site { return place?.siteRows(typed, on: site) ?? [] }
-                    return (history ? place?.historyRows(typed) : place?.commandRows(typed, suggested)) ?? []
+                list: list,
+                rows: { [weak place, unowned list] typed, suggested, site in
+                    guard let place else { return [] }
+                    if let site { return place.siteRows(typed, on: site) }
+                    if list.first == .history { return place.historyRows(typed) }
+                    return place.commandRows(typed, suggested, chats: list.first == .chats)
                 },
                 onPick: { [weak place] row in
                     onClose()
                     place?.openNew(row)
                 }, onClose: onClose))
-        super.init(frame: .zero)
-        addSubview(host)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(keysMoved), name: NSWindow.didBecomeKeyNotification, object: nil)
     }
-    required init?(coder: NSCoder) { fatalError() }
-    override var isFlipped: Bool { true }
+    override var canBecomeKey: Bool { true }
+    override func cancelOperation(_ sender: Any?) { onClose() }
 
-    override func layout() {
-        super.layout()
-        let width = min(Metrics.quickOpenWidth, bounds.width - 2 * Metrics.sheetInset)
-        host.frame = NSRect(
-            x: ((bounds.width - width) / 2).rounded(), y: (bounds.height / 5).rounded(), width: width,
-            height: bounds.height * 4 / 5)
+    /// It goes once another window of Kelp's has the keys. While another app does it stays, for an address to be copied
+    /// there.
+    @objc private func keysMoved(_ note: Notification) {
+        if !isLeaving, note.object as? NSWindow !== self { onClose() }
     }
-    /// Gives the keys to its field again, once they were elsewhere (in a chat, to copy from).
-    func focus() { window?.makeFirstResponder(Self.field(in: host)) }
-    private static func field(in view: NSView) -> NSView? {
-        view is NSTextField ? view : view.subviews.lazy.compactMap(field).first
-    }
+    private var isLeaving = false
 
-    /// A click beside the bar closes it.
-    override func mouseDown(with event: NSEvent) { onClose() }
+    func show(over window: NSWindow) {
+        let room = window.frame, margin = Metrics.blockGap   // round the card, for its shadow
+        let width = min(Metrics.quickOpenWidth, room.width - 2 * Metrics.sheetInset) + 2 * margin
+        let top = room.maxY - (room.height / 5).rounded() + margin
+        let frame = NSRect(x: (room.midX - width / 2).rounded(), y: room.minY, width: width, height: top - room.minY)
+        setFrame(frame, display: false)
+        floatIn()
+        window.addChildWindow(self, ordered: .above)
+        makeKeyAndOrderFront(nil)
+    }
+    /// The keys go back to what had them, unless another window took them.
+    func goAway() {
+        isLeaving = true
+        if isKeyWindow { parent?.makeKey() }
+        floatAway()
+    }
 }
 
 private struct CommandView: View {
-    let list: AddressSuggestions, history: Bool
+    let list: AddressSuggestions
     let rows: (_ typed: String, _ suggested: [String], _ site: SiteSearch?) -> [AddressSuggestions.Row]
     let onPick: (AddressSuggestions.Row) -> Void, onClose: () -> Void
+    private var history: Bool { list.first == .history }
     @State private var words = ""
     /// The site that is searched, and the one Tab would search.
     @State private var site: SiteSearch?
@@ -62,7 +80,7 @@ private struct CommandView: View {
     private var asks: String {
         if let site { return String(localized: "Search \(site.name)") }
         return history
-            ? String(localized: "Search history") : String(localized: "Search, enter an address, or find a tab")
+            ? String(localized: "Search history") : String(localized: "Address, search, or a task for an agent")
     }
     @FocusState private var typing: Bool
 
@@ -108,7 +126,7 @@ private struct CommandView: View {
             }
         }
         .floatingCard(radius: Metrics.radiusXL)
-        .padding(.bottom, Metrics.blockGap)   // its shadow's room; a long history ends inside the window
+        .padding(Metrics.blockGap)   // its shadow's room; a long history ends inside the window
         .frame(maxHeight: .infinity, alignment: .top)
         .onExitCommand(perform: onClose)
         .onAppear {
@@ -116,6 +134,10 @@ private struct CommandView: View {
             typing = true
         }
         .onChange(of: words) { fill() }
+        .onChange(of: list.first) {
+            site = nil
+            fill()
+        }
         .onChange(of: list.suggested) { if site == nil { list.fill(rows(typed, list.suggested, nil), again: true) } }
     }
 
@@ -141,25 +163,32 @@ private struct CommandView: View {
 }
 
 extension BrowserPlace {
-    /// ⌘T: the command bar over the page. The tab opens once it's said what goes in it.
+    /// ⌘T: the line over the window. The tab opens once it's said what goes in it.
     func newTab() { showCommand() }
-    /// Shows the command bar, or closes the one in sight.
-    func showCommand(history: Bool = false) {
-        let closes = command != nil && app.workbench.inPlace
-        app.workbench.showWeb()
-        if command != nil { closeCommand() }
-        if closes { return }
+    /// ⌘N beside a page: the same line, with a new chat first.
+    func newChat() {
+        if smallWithKeys != nil { comeForward() }
+        showCommand(.chats)
+    }
+    /// Shows the line, or closes it with the key that opened it. The other key only changes what comes first.
+    func showCommand(_ first: PlaceCommand.First = .pages) {
+        if let command {
+            if command.list.first == first { closeCommand() } else { command.list.first = first }
+            return
+        }
+        if first != .chats { app.workbench.showWeb() }
+        guard let window = view.window else { return }
         closeSuggestions()
-        let bar = PlaceCommand(self, history: history) { [weak self] in self?.closeCommand() }
-        command = bar
-        half.cover(with: bar)
+        let line = PlaceCommand(self, first) { [weak self] in self?.closeCommand() }
+        command = line
+        line.show(over: window)
     }
     func closeCommand() {
-        command?.removeFromSuperview()
+        let line = command
         command = nil
-        focus()
+        line?.goAway()
     }
-    /// Does what was chosen in the command bar: a page or a search opens in a tab of its own.
+    /// Does what was chosen on the line: a page or a search opens in a tab of its own.
     func openNew(_ row: AddressSuggestions.Row) {
         switch row {
         case .tab(let page): bring(page.id)
@@ -168,24 +197,37 @@ extension BrowserPlace {
         case .suggested(let words): opens(BrowserTab.search(words, with: app.settings[SettingKeys.search]))
         case .site(let search, let words): opens(BrowserTab.query(words, at: search.address))
         case .ask(let words): ask(words)
+        case .chat(let chat): app.workbench.focus(session: chat.id)
+        case .tell(let chat, let words): tell(chat, words)
+        case .start(let repo, _, let words): app.workbench.newChat(repo: repo, prompt: words.isEmpty ? nil : words)
         }
     }
 
-    func commandRows(_ typed: String, _ suggested: [String] = []) -> [AddressSuggestions.Row] {
+    /// What the line finds for the words typed, as much as is read at a glance. Its key says what comes first, pages or
+    /// `chats`.
+    func commandRows(_ typed: String, _ suggested: [String] = [], chats: Bool = false) -> [AddressSuggestions.Row] {
         // After what was visited here, the tabs of the user's other Macs.
         let there = typed.isEmpty || all.isPrivate ? [] : OtherMacs.of(app).pages
         let visited = BrowserHistory.urls + there.map(\.address)
         let titles = BrowserHistory.titles.merging(there.map { ($0.address, $0.title) }) { here, _ in here }
         let open = (openPages + (all.isPrivate ? tabs.pages : [])).filter { $0.id != shownTab }
+        let tasks = tasks(typed), talks = openChats
         guard !typed.isEmpty else {
-            return AddressSuggestions.last(visited, tabs: open, titles: titles, but: tabs[shownTab ?? ""]?.address)
+            let pages = AddressSuggestions.last(visited, tabs: open, titles: titles, but: tabs[shownTab ?? ""]?.address)
+            let others = talks.filter { $0.id != chat }.map(AddressSuggestions.Row.chat)
+            return chats ? tasks + others.prefix(4) + pages.prefix(3) : pages + others.prefix(2)
         }
         let found = AddressSuggestions.rows(typed, tabs: open, visited: visited, titles: titles)
+        let goes = [Self.top(typed, tabs: open, visited: visited), .search(typed)].compactMap { $0 }
+        let first = chats ? tasks.reversed() + goes : goes + tasks
+        let others = found.filter { !goes.contains($0) }, pages = others.filter(\.isTab)
+        let named = ListedChat.matching(typed, talks).map(AddressSuggestions.Row.chat)
+        let known = first + (chats ? named + pages : pages + named).prefix(4)
         let asks: [AddressSuggestions.Row] = guest != nil || frontPage?.page.url == nil ? [] : [.ask(typed)]
-        let first = Self.top(typed, tabs: open, visited: visited)
-        let all = first.map { [$0, .search(typed)] } ?? [.search(typed)]
-        return all + found.filter { !all.contains($0) } + suggested.map { .suggested($0) } + asks
+        let more = others.filter { !$0.isTab }.prefix(4) + suggested.map { .suggested($0) }
+        return known + more.prefix(Self.mostRows - known.count - asks.count) + asks
     }
+    private static let mostRows = 12
     /// The site the first letters are of, as other browsers go there: its tab if it's open, else its address.
     nonisolated static func top(
         _ typed: String, tabs: [PlaceTabs.Page], visited: [String]

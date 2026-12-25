@@ -1,0 +1,181 @@
+import Agents
+import AppKit
+import Core
+import TestSupport
+import Testing
+import WorkbenchKit
+
+@testable import BuiltinBrowser
+@testable import KelpApp
+@testable import KelpKit
+
+// The one line over the window (⌘T, ⌘N): it finds pages and chats, and gives an agent what is typed as its task.
+
+/// Agents that are installed as far as the app knows, and no pages visited, until it's gone.
+@MainActor private final class Known {
+    private let kept = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+    init(_ agents: [String]) {
+        UserDefaults.standard.setVolatileDomain(
+            kept.merging(["agents.available": agents, BrowserHistory.key: [String]()]) { $1 },
+            forName: UserDefaults.argumentDomain)
+    }
+    func end() { UserDefaults.standard.setVolatileDomain(kept, forName: UserDefaults.argumentDomain) }
+}
+
+/// The window with two chats, and a page beside them.
+@MainActor private final class LineRig {
+    let known = Known(["claude"]), halves: HalvesRig, place: BrowserPlace
+    var app: AppModel { halves.app }
+    init(sight: Sight = .both) throws {
+        halves = try HalvesRig()
+        for (index, title) in ["Dark mode", "Share a tide"].enumerated() { halves.app.sessions[index].title = title }
+        place = BrowserPlace.made(halves.app)
+        place.restore()
+        halves.see(sight)
+    }
+    func end() {
+        place.closeCommand()
+        halves.see(.chats)
+        halves.end()
+        known.end()
+    }
+    func press(_ command: String) throws {
+        halves.delegate.runCommand(halves.delegate.item(try #require(app.extensions.command(command))))
+    }
+    func chat(_ index: Int) -> ListedChat { place.openChats.first { $0.id == app.sessions[index].id }! }
+}
+
+extension OneAtATime {
+    @MainActor @Suite(.serialized) struct OneLine {
+        /// The words typed can be a search, or a task for the chat in use or a new one. The key says which is first.
+        @Test func itsKeySaysWhatComesFirst() async throws {
+            let rig = try LineRig(), place = rig.place
+            defer { rig.end() }
+            rig.halves.bench.focus(session: "s1")
+            #expect(try await waitFor { rig.halves.bench.agentInFront?.id == "s1" })
+            let ask = AddressSuggestions.Row.tell(rig.chat(0), "low water"),
+                search = AddressSuggestions.Row.search("low water")
+            let new = AddressSuggestions.Row.start(repo: "r1", name: "Atlas", "low water")
+            #expect(place.commandRows("low water") == [search, ask, new])
+            #expect(place.commandRows("low water", chats: true) == [new, ask, search])
+
+            rig.app.sessions[0].status = .waiting   // the words would be typed into its question
+            #expect(place.commandRows("low water") == [search, new])
+        }
+
+        /// Open chats are found by any longer word of theirs that is typed, beside the open tabs.
+        @Test func itFindsChatsByTheirNames() throws {
+            let rig = try LineRig(), place = rig.place
+            defer { rig.end() }
+            let id = place.tabs.open("https://guide.example/dark", inFront: false), tab = try #require(place.tabs[id])
+            func found(_ typed: String, chats: Bool = false) -> [AddressSuggestions.Row] {
+                place.commandRows(typed, chats: chats).filter {
+                    switch $0 {
+                    case .chat, .tab: true
+                    default: false
+                    }
+                }
+            }
+            #expect(found("dark") == [.tab(tab), .chat(rig.chat(0))])
+            #expect(found("dark", chats: true) == [.chat(rig.chat(0)), .tab(tab)])
+            #expect(found("make the tide dark").count == 2)   // a task names the chats it may be for
+            #expect(found("a").isEmpty == false && found("make a list").isEmpty)
+        }
+
+        /// Without words ⌘T lists the pages seen last, and ⌘N a new chat, then the chats. The one in sight isn't there.
+        @Test func withoutWordsItListsWhatWasUsedLast() async throws {
+            let rig = try LineRig(), place = rig.place
+            defer { rig.end() }
+            rig.halves.bench.focus(session: "s1")
+            #expect(try await waitFor { place.chat == "s1" })
+            #expect(place.commandRows("") == [.chat(rig.chat(1))])
+            #expect(
+                place.commandRows("", chats: true) == [.start(repo: "r1", name: "Atlas", ""), .chat(rig.chat(1))])
+        }
+
+        /// Beside a page ⌘N asks for the task. With only the chats there it doesn't (`theWordsReachTheAgent`).
+        @Test(arguments: [(Sight.both, true), (.web, true), (.chats, false)])
+        func aNewChatIsAskedForBesideAPage(sight: Sight, asks: Bool) throws {
+            let rig = try LineRig(sight: sight)
+            defer { rig.end() }
+            try rig.press("workspace.new")
+            #expect(rig.place.command.map { $0.list.first } == (asks ? .chats : nil))
+            #expect(rig.halves.bench.sight == sight)
+        }
+
+        /// The key that opened the line closes it, the other one only changes what comes first, and ⌘W closes no tab.
+        @Test func theKeysWhileItIsOpen() async throws {
+            let rig = try LineRig(), place = rig.place, front = try #require(place.tabs.front)
+            defer { rig.end() }
+            rig.halves.bench.showChats()
+            try rig.press("workspace.new")
+            let line = try #require(place.command)
+            #expect(line.isVisible && line.parent === rig.halves.window)
+            try rig.press("terminal.new")   // for a page, although the chats had the keys
+            #expect(place.command === line && line.list.first == .pages)
+            try rig.press("editor.closeTab")
+            await Task {}.value   // a tab closes a turn later
+            #expect(place.command == nil && place.tabs[front] != nil)
+            try rig.press("workspace.new")
+            try rig.press("workspace.new")
+            #expect(place.command == nil)
+        }
+
+        /// Another window of Kelp's that takes the keys closes the line, and so does its half going away.
+        @Test func itGoesWhenTheUserGoesOn() throws {
+            let rig = try LineRig(), place = rig.place, other = NSWindow()
+            defer { rig.end() }
+            place.showCommand()
+            NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: place.command)
+            #expect(place.command != nil)
+            NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: other)
+            #expect(place.command == nil)
+            place.showCommand()
+            NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: place.command)
+            #expect(place.command != nil)   // the first one, on its way out, says nothing any more
+            rig.halves.see(.chats)
+            #expect(place.command == nil)
+        }
+
+        /// A new chat starts with the words, and the chat in use gets them as a message. With only the chats there ⌘N
+        /// starts one at once.
+        @Test(.timeLimit(minutes: 1)) func theWordsReachTheAgent() async throws {
+            let known = Known(["standin"])
+            defer { known.end() }
+            let rig = try await AppRig(), app = rig.app, heard = rig.root.appendingPathComponent("heard.txt").path
+            defer { rig.done() }
+            let agents = rig.root.appendingPathComponent("agents")
+            try FileManager.default.createDirectory(at: agents, withIntermediateDirectories: true)
+            let standIn = AgentManifest(
+                id: "standin", name: "Stand-in", command: "/bin/sh",
+                args: ["-c", "stty -echo; echo \"$1\" > '\(heard)'; exec cat >> '\(heard)'", "sh"])
+            try JSONEncoder().encode(standIn).write(to: agents.appendingPathComponent("standin.json"))
+            app.agents = [standIn]
+            app.settings.apply([SettingKeys.defaultAgent.key: .string("standin")])
+            app.extensions.reload()
+            let main = MainWindowController(app: app)
+            defer { main.window?.orderOut(nil) }
+            app.workbench.show(workspace: rig.workspace.id)
+            let place = try app.workbench.openBrowser()
+            place.restore()
+            func text() -> String { (try? String(contentsOfFile: heard, encoding: .utf8)) ?? "" }
+
+            let new = place.commandRows("Count the tides", chats: true).first
+            #expect(new == .start(repo: rig.project.id, name: rig.project.name, "Count the tides"))
+            place.openNew(try #require(new))
+            #expect(try await waitFor(20) { text().contains("Count the tides") })
+            #expect(try await waitFor { place.chat != nil && app.workbench.sight == .both })   // beside the page
+
+            let ask = try #require(
+                place.commandRows("And the boats").first { if case .tell = $0 { true } else { false } })
+            place.openNew(ask)
+            #expect(try await waitFor(20) { text().contains("And the boats") })
+            #expect(app.sessions.count == 1)
+
+            app.workbench.see(.chats)
+            app.workbench.askNewChat()
+            #expect(try await waitFor(20) { app.sessions.count == 2 })
+            #expect(place.command == nil)
+        }
+    }
+}

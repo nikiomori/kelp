@@ -9,7 +9,7 @@ import WorkbenchKit
 @testable import KelpApp
 @testable import KelpKit
 
-// Searching a site from the command bar: which site the letters are of, where its search is, and Tab in the bar.
+// Searching a site from the one line: which site the letters are of, where its search is, and Tab there.
 
 @Test(
     arguments: [
@@ -77,21 +77,18 @@ extension OneAtATime {
         let place = try app.workbench.openBrowser()
         place.restore()
         place.showCommand()
-        func field() -> NSTextView? {
-            (window.firstResponder as? NSTextView).flatMap {
-                $0.isDescendant(of: place.command ?? NSView()) ? $0 : nil
-            }
-        }
+        let line = try #require(place.command)
+        func field() -> NSTextView? { line.firstResponder as? NSTextView }
         func type(_ text: String) {
             field()?.string = text
             field()?.didChangeText()
         }
         func press(_ code: UInt16, _ text: String) throws {
-            window.sendEvent(
+            line.sendEvent(
                 try #require(
                     NSEvent.keyEvent(
                         with: .keyDown, location: .zero, modifierFlags: [],
-                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: line.windowNumber,
                         context: nil,
                         characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code)))
         }

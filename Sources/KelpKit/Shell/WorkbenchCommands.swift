@@ -101,7 +101,7 @@ extension Builtins {
             cmd("editor.reopenTab", "Reopen Closed Tab", "shift+cmd+t", keywords: ["undo close", "last tab"]) {
                 WorkspaceActions(app).reopenClosed()
             },
-            cmd("workspace.new", "New Chat", "cmd+n") { app.workbench.newChat() },
+            cmd("workspace.new", "New Chat", "cmd+n") { app.workbench.askNewChat() },
             cmd("workspace.newChatInGroup", "New Chat in New Group") { app.workbench.newChatInGroup() },
             cmd("workspace.newGroup", "New Group", "shift+cmd+n") { app.workbench.newGroup() },
             cmd("workspace.newBranch", "New Group on Branch", "ctrl+cmd+n") { app.workbench.newBranch() },

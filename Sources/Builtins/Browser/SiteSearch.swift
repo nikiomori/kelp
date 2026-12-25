@@ -1,4 +1,4 @@
-// Searching a site from the command bar: its name typed, then Tab, then the words. Sites everyone searches are known,
+// Searching a site from the one line (⌘T): its name typed, then Tab, then the words. Sites everyone searches are known,
 // and any other is once the user searched it.
 import Foundation
 

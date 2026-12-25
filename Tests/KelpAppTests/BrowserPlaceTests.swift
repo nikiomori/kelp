@@ -177,7 +177,7 @@ func aSiteIsCalledAsItCallsItself(site: String, titles: [String], name: String) 
     #expect(bench.placeAllows("terminal.new") == true && bench.placeAllows("scripts.stop") == false)
     #expect(bench.placeAllows("workspace.new") == nil && bench.placeAllows("editor.save") == nil)
     place.run("terminal.new")
-    #expect(place.command?.superview === place.view && place.tabs.pages.count == 1)   // it asks what to open first
+    #expect(place.command?.parent === main.window && place.tabs.pages.count == 1)   // it asks what to open first
     place.run("terminal.new")
     #expect(place.command == nil)
     place.open(PlaceTabs.blank)

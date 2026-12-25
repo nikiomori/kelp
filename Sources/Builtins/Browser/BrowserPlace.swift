@@ -87,7 +87,7 @@ final class BrowserPlace: WindowPlace {
     var frontPage: BrowserTab? { guest ?? tabs.front.flatMap { live[$0] } }
     /// Whether what the keys do is for the pages, as far as the window's halves say.
     private var pagesHaveKeys: Bool { app.workbench.sight != .both || app.workbench.webHasKeys }
-    func focus() { if let command { command.focus() } else { (glance?.page ?? frontPage)?.focus() } }
+    func focus() { (glance?.page ?? frontPage)?.focus() }
 
     // MARK: tabs
 
@@ -330,6 +330,11 @@ final class BrowserPlace: WindowPlace {
     }
 
     func run(_ command: String) {
+        // The line goes before anything else happens. Its own keys are for it, and ⌘W is for it alone.
+        if self.command != nil, !["terminal.new", "browser.new", "terminal.quickLook"].contains(command) {
+            closeCommand()
+            if command == "editor.closeTab" { return }
+        }
         if command.hasPrefix("editor.tab.") {
             tabs.choose(Int(command.suffix(1)) ?? 1)
             return app.workbench.choseOwnTab()
@@ -363,7 +368,7 @@ final class BrowserPlace: WindowPlace {
         case "editor.goToLine": (smallWithKeys?.page ?? frontPage)?.focusAddress()
         case "view.previousPane": page?.goBack()
         case "view.nextPane": page?.web.goForward()
-        case "terminal.quickLook": showCommand(history: true)
+        case "terminal.quickLook": showCommand(.history)
         case "files.quickOpen": page?.printPage()
         case "scripts.run": page?.reloadPage()
         case "workspace.revealInFinder": page?.reader.toggle()

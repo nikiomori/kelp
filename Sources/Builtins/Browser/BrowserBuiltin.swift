@@ -26,6 +26,7 @@ extension Builtins {
                     app.workbench.open(args["url"]?.string ?? "about:blank#\(UUID().uuidString.prefix(6))")
                 },
                 CommandSpec(id: "browser.switch", title: "Browser / Agents", key: "ctrl+`", menu: "View") { _ in
+                    BrowserPlace.current(app)?.closeCommand()
                     app.workbench.switchPlace()
                 },
                 CommandSpec(id: "browser.newPrivate", title: "New Private Tab") { _ in

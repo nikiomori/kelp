@@ -102,11 +102,14 @@ package enum Help {
                 ## A web page beside your chats
                 **With a Page** over the chats (\(k("browser.switch"))) puts a web page beside them; the same key then \
                 goes from one side to the other. \(k("terminal.new")) opens a terminal on the chats’ side and a tab on \
-                the page’s. Drag the line between the two: pulled to an end, one side goes, and a double-click puts \
-                the line in the middle. If your agents stand side by side, only the one you’re in shows there; **Show \
-                All Panes** at the end of its tabs brings the others back. Your tabs are a panel of the inspector, \
-                which stays beside either side. Where the page needs the room, the sidebar narrows to a strip and \
-                opens under the pointer.
+                the page’s. The tab starts in one field, as a new chat does with \(k("workspace.new")) beside a page: \
+                type an address, a search, the name of an open tab or chat, or a task for an agent. Drag the line \
+                between the two: pulled to an end, one side goes, and a double-click puts the line in the middle. If \
+                your agents stand side by side, only the one you’re in shows there; **Show All Panes** at the end of \
+                its tabs brings the others back. The pages an agent opens stand in a row under its tab and show beside \
+                it; **Keep in My Tabs** makes one a tab of yours. Your tabs are a panel of the inspector, which stays \
+                beside either side. Where the page needs the room, the sidebar narrows to a strip and opens under the \
+                pointer.
                 """)
     }
 

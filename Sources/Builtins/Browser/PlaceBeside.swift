@@ -184,7 +184,7 @@ extension BrowserPlace {
     /// Its page waits while the half is out of sight: a list of tabs alone loads none.
     func away(_ gone: Bool) {
         isAway = gone
-        if !gone { showFront() }
+        if gone { closeCommand() } else { showFront() }
         pages.pages.forEach { $0.floatWatched(gone) }
     }
 
