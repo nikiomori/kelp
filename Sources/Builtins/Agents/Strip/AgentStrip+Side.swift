@@ -185,9 +185,11 @@ extension AgentStrip {
     /// card shows, and one answered elsewhere gives way to the next.
     private func followCard() {
         guard let card else { return fold() }   // put off with Later
-        guard let now = app.session(card.session),
-            state.items.contains(where: { $0.workspace == now.worktreeId })
-        else { return next() }
+        guard let now = app.session(card.session) else { return next() }
+        // A card that changed under the words would send the rest of them to another agent, or ⏎ to an Allow. The
+        // daemon holds a reply back while its agent asks something.
+        if isTyping, !card.reply.stringValue.isEmpty { return updateHeads(now) }
+        guard state.items.contains(where: { $0.workspace == now.worktreeId }) else { return next() }
         if now.status != card.status || (now.status == .waiting && now.summary != card.question) {
             let cell = StripModel.cell(now, now: Date())
             guard let cell, cell <= .failed, var item = state.items.first(where: { $0.workspace == now.worktreeId })
