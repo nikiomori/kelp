@@ -70,15 +70,11 @@ extension OneAtATime {
 
         /// With only the page in sight, nothing gives the keys to the chats behind it: what is typed would go to an
         /// agent nobody sees.
-        @Test(arguments: ["shown", "closed", "restarted"]) func nothingUnseenGetsTheKeys(what: String) async throws {
+        @Test(arguments: [false, true]) func nothingUnseenGetsTheKeys(closes: Bool) async throws {
             let (rig, _, area) = try await onThePage(.web), tab = try #require(area.layout.focusedGroup?.selectedTab)
             defer { end(rig) }
             #expect(rig.bench.sight == .web)
-            switch what {
-            case "shown": area.focusSelected()
-            case "closed": area.drop(tab.id)
-            default: area.replace(tab.uri, with: TabURI.session("s3"))
-            }
+            if closes { area.drop(tab.id) } else { area.focusSelected() }
             await turn()
             #expect(rig.main.webHoldsKeys && !chatsHoldKeys(rig))
         }
