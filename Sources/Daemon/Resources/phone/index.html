@@ -82,8 +82,8 @@
   </footer>
 </main>
 
-<!-- An agent, as its pane is on the Mac: its tab in the bar (logo, name in its state's ink, project and branch), its
-     terminal under it, its plan or its question at the foot, the field as the prompt's line. -->
+<!-- An agent's chat, as on the Mac: its bar (logo, name in its state's ink, project and branch), the conversation, its
+     plan over the field, what it asks in the field. -->
 <main id="agent" class="screen">
   <header class="bar">
     <button id="back" class="icon" type="button">
@@ -93,9 +93,6 @@
       <h1><span id="a-logo" class="logo"></span><span id="a-title" class="name"></span><span id="a-word" class="sr" aria-live="polite"></span></h1>
       <p id="a-where"></p>
     </div>
-    <button id="stop" class="icon" type="button" hidden>
-      <svg aria-hidden="true"><use href="/icons/marks.svg#stop"/></svg>
-    </button>
     <button id="a-more" class="icon" type="button" hidden>
       <svg aria-hidden="true"><use href="/icons/marks.svg#more"/></svg>
     </button>
@@ -112,26 +109,44 @@
         <article id="a-reply"></article>
         <!-- Its terminal as text, in place of the conversation: where Kelp can't read one, or asked for in ⋯. -->
         <pre id="a-screen" hidden></pre>
-        <!-- What it asks you, as the last line of the terminal: answered in the prompt below. -->
-        <p id="a-question" hidden><span aria-hidden="true">?</span><span id="a-question-text"></span></p>
-        <div id="a-choices" hidden></div>
+        <!-- What it runs or does now, and for how long: the conversation's last line while it works. -->
+        <p id="a-run" data-ink="working" hidden><span class="name"></span><time id="a-live-time"></time></p>
         <p id="a-ended" class="dim" hidden></p>
       </div>
       <!-- New turns below the place the reader scrolled up to; a tap goes down to them. -->
       <button id="a-new" type="button" hidden></button>
     </section>
     <div id="dock">
-      <!-- While it works: its plan (the share done, the step under way, how long), the steps, what it runs now. -->
+      <!-- While it works: how much of its plan is done and the step under way. A tap opens the steps. -->
       <section id="a-live" hidden>
-        <p id="a-live-head"><span id="a-pie"></span><span id="a-live-text"></span><time id="a-live-time"></time></p>
-        <ul id="a-steps"></ul>
-        <p id="a-run" hidden></p>
+        <button id="a-live-head" type="button" aria-controls="a-steps">
+          <span id="a-live-text"></span><svg aria-hidden="true"><use href="/icons/marks.svg#back"/></svg>
+        </button>
+        <ul id="a-steps" hidden></ul>
       </section>
-      <!-- Its question, as the Mac's card asks it: the project and the agent, what it asks, the command, the answers. -->
+      <!-- How much it changed, once it did; a tap opens the files. -->
+      <button id="a-changes" type="button" hidden><span id="a-changes-files"></span><span class="add"></span><span class="del"></span></button>
+      <!-- What you sent while it works: each goes in when its turn ends, unless sent now or taken back. -->
+      <ul id="a-next" hidden></ul>
+    </div>
+  </div>
+  <footer id="composer">
+    <!-- The keys a phone's keyboard lacks, for the terminal. -->
+    <div id="keys" hidden></div>
+    <div id="quick" hidden>
+      <button id="quick-continue" type="button"></button>
+      <button id="quick-good" type="button"></button>
+    </div>
+    <!-- One box, as on the Mac: what it asks with its answers, the pictures that go with your words, the field. -->
+    <div id="box">
+      <section id="a-answers">
+        <p id="a-question" hidden></p>
+        <div id="a-choices" hidden></div>
+      </section>
+      <!-- A permission: what it asks, the command, This Session's reach, the answers. -->
       <section id="a-ask" hidden>
-        <p id="a-ask-from"><span id="a-ask-tile"></span><span id="a-ask-project"></span><span id="a-ask-agent"></span></p>
         <p id="a-ask-lead"></p>
-        <div class="code"><code id="a-ask-text"></code><button id="a-ask-copy" class="copy" type="button" hidden></button></div>
+        <code id="a-ask-text"></code>
         <p id="a-ask-hint" class="hint" hidden></p>
         <div id="a-ask-buttons" class="answer">
           <button id="a-deny" type="button"></button>
@@ -142,37 +157,23 @@
       </section>
       <!-- Several questions at once, one at a time with Back and Next, as on the Mac. -->
       <section id="a-sheet" aria-live="polite" hidden></section>
-      <!-- What you sent while it works: each goes in when its turn ends, unless sent now or taken back. -->
-      <ul id="a-next" hidden></ul>
-      <!-- How much it changed, once it did; a tap opens the files. -->
-      <button id="a-changes" type="button" hidden><span id="a-changes-files"></span><span class="add"></span><span class="del"></span></button>
+      <div id="photos" hidden></div>
+      <form id="send-form">
+        <!-- Library, Camera and Files, as iOS offers them for a picture. -->
+        <button id="photo" type="button">
+          <svg aria-hidden="true"><use href="/icons/marks.svg#plus"/></svg>
+        </button>
+        <input id="photo-file" type="file" accept="image/*" multiple hidden>
+        <textarea id="text" rows="1" enterkeyhint="enter" autocapitalize="sentences" placeholder=" "></textarea>
+        <button id="send" type="submit" class="primary">
+          <svg aria-hidden="true"><use href="/icons/marks.svg#send"/></svg>
+        </button>
+        <!-- In Send's place while the agent works and there is nothing to send. -->
+        <button id="stop" type="button" hidden>
+          <svg aria-hidden="true"><use href="/icons/marks.svg#stop"/></svg>
+        </button>
+      </form>
     </div>
-  </div>
-  <footer id="composer">
-    <!-- The keys a phone's keyboard lacks, for the terminal. -->
-    <div id="keys" hidden></div>
-    <div id="quick" hidden>
-      <button id="quick-continue" type="button"></button>
-      <button id="quick-good" type="button"></button>
-    </div>
-    <p id="answer-lead" hidden>
-      <svg aria-hidden="true"><use href="/icons/marks.svg#send"/></svg><span id="answer-lead-text"></span>
-    </p>
-    <!-- The pictures that go with your words. -->
-    <div id="photos" hidden></div>
-    <!-- The terminal's prompt line: ❯, what you type, a picture, Send. -->
-    <form id="send-form">
-      <span class="prompt" aria-hidden="true">❯</span>
-      <textarea id="text" rows="1" enterkeyhint="enter" autocapitalize="sentences" placeholder=" "></textarea>
-      <!-- Library, Camera and Files, as iOS offers them for a picture. -->
-      <button id="photo" type="button">
-        <svg aria-hidden="true"><use href="/icons/marks.svg#photo"/></svg>
-      </button>
-      <input id="photo-file" type="file" accept="image/*" multiple hidden>
-      <button id="send" type="submit" class="primary">
-        <svg aria-hidden="true"><use href="/icons/marks.svg#send"/></svg>
-      </button>
-    </form>
     <p id="send-error" class="note" role="alert"></p>
   </footer>
 </main>
