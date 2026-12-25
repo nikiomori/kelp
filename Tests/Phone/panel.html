@@ -67,7 +67,7 @@ async function run() {
   // Under a project's chats, and nowhere else: not under a project without chats, nor under Chats.
   const groups = [...document.querySelectorAll('#rows > .group')];
   const links = group => [...group.querySelectorAll('.to-panel a')];
-  check(groups.map(group => links(group).length).join() === '2,0,0', 'The panels are under the project that has chats');
+  check(groups.map(group => links(group).length).join() === '2,0', 'The panels are under the project that has chats');
   check(groups[0].querySelector('.panels-head').textContent === (ru ? 'Панели' : 'Panels'), 'Under their heading');
   check(links(groups[0]).map(a => a.textContent).join() === 'Containers,Deploys', 'One row a panel');
   check(!reads.length, 'The list runs no panel');

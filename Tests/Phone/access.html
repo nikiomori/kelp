@@ -27,7 +27,7 @@ async function run() {
   const id = encode(crypto.getRandomValues(new Uint8Array(16)));
   const secret = crypto.getRandomValues(new Uint8Array(32)), invite = await importKey(secret);
   const link = id + '.' + encode(secret), devices = new Map(), streams = [], lists = [];
-  const agent = title => ({ id: 'agent', status: 'working', title });
+  const agent = title => ({ id: 'agent', status: 'working', title, project: 'Kelp', projectId: 'p' });
   const project = { id: 'p', name: 'Kelp', color: { light: '#0058b8', dark: '#6cb4ff' } };
   const tile = () => document.querySelector('.project .tile');
   let delayList = false, allowPush = true, registrations = 0;

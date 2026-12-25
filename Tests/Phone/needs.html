@@ -1,0 +1,127 @@
+<!doctype html>
+<!-- Serve the repository root with python3 -m http.server and open /Tests/Phone/needs.html. -->
+<meta charset="utf-8">
+<title>Phone list: the chats that need you, New Chat, the limits' line</title>
+<link rel="stylesheet" href="../../Sources/Daemon/Resources/phone/app.css">
+<script type="text/plain" id="api">
+export const on = {};
+export const recovering = () => false;
+export const agentFrom = agent => agent;
+export const events = () => ({
+  addEventListener(type, listener) { this[type] = listener; },
+  close() {},
+  set onopen(open) { window.stream = this; queueMicrotask(open); },
+});
+export const list = async () => ({ mac: 'Studio', agents: window.rows, projects: window.projects, kinds: window.kinds, panels: window.panels, limits: window.limits });
+export const read = async () => ({});
+export const get = () => new Promise(() => {});
+export const choose = (id, answer) => new Promise(resolve => window.chosen.push({ id, answer, resolve }));
+export const tasks = async id => { window.asked.push(id); return { tasks: [] }; };
+export const start = async (project, kind, text) => { window.started.push([project, kind, text].join()); return { id: 'new' }; };
+export const replyNodes = text => [text || ''];
+export const icon = async () => null;
+</script>
+<script type="module">
+const phone = '../../Sources/Daemon/Resources/phone/';
+const api = new Blob([document.getElementById('api').textContent], { type: 'text/javascript' });
+const imports = document.createElement('script');
+imports.type = 'importmap';
+imports.textContent = JSON.stringify({ imports: { [phone + 'js/api.js']: URL.createObjectURL(api) } });
+document.head.append(imports);
+
+function check(ok, message) { if (!ok) throw Error(message); }
+const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+const ru = /^ru\b/i.test(navigator.language ?? '');
+
+async function run() {
+  localStorage.clear();
+  const html = await fetch(phone + 'index.html').then(r => r.text());
+  document.body.replaceWith(new DOMParser().parseFromString(html, 'text/html').body);
+  let now = 10000;
+  performance.now = () => now;
+  const agent = (id, minutes, fields) => ({ id, agent: 'claude', agentName: 'Claude Code', status: 'waiting', statusAt: new Date(Date.UTC(2026, 0, 1, 0, minutes)).toISOString(), title: id, project: 'webshop', projectId: 'p1', ...fields });
+  const permission = (id, text) => ({ kind: 'permission', id, text });
+  Object.assign(window, {
+    chosen: [], asked: [], started: [], panels: [], projects: [{ id: 'p1', name: 'webshop' }, { id: 'p2', name: 'docs' }],
+    kinds: [{ id: 'claude', name: 'Claude Code' }], limits: [{ agent: 'claude', name: 'Claude', share: 42, window: 604800 }, { agent: 'codex', name: 'Codex', share: 75, window: 18000 }],
+    rows: [agent('newest', 9, { ask: { kind: 'question', text: 'Which one?' } }), agent('works', 1, { status: 'working' }),
+      agent('oldest', 2, { project: 'docs', projectId: 'p2', ask: permission('a', 'Allow npm test?') }), agent('middle', 5, { ask: permission('b', 'Allow rm -rf build?') })],
+  });
+  Object.defineProperty(document, 'hidden', { get: () => false });
+  Object.defineProperty(document, 'visibilityState', { get: () => 'visible' });
+  const $ = id => document.getElementById(id), event = async agent => { window.stream.agent({ data: JSON.stringify(agent) }); await settle(); };
+  history.replaceState(null, '', location.pathname);
+  await import(phone + 'app.js');
+  await settle();
+  await settle();
+
+  // The longest wait first, each with its project, over the others in their projects.
+  const cards = () => [...$('needs').children], ids = () => cards().map(card => card.querySelector('a').hash.slice(1)).join();
+  check(ids() === 'oldest,middle,newest', `The longest wait first: ${ids()}`);
+  check(cards().map(card => card.querySelector('.from').textContent).join() === 'docs,webshop,webshop', 'Each says its project');
+  const listed = () => [...document.querySelectorAll('#rows .label')].map(label => label.textContent).join();
+  check(listed() === 'webshop' && !$('rows').textContent.includes('newest'), `The rest stay in their projects: ${listed()}`);
+
+  // Answered, a card goes and the next takes its place: a tap in that moment doesn't answer the next one.
+  const allow = card => card.querySelector('button.primary').click();
+  allow(cards()[0]);
+  check(chosen.length === 1 && chosen[0].id === 'oldest', 'A tap answers the card');
+  chosen[0].resolve({ ok: true });
+  await event({ ...rows[2], status: 'working', ask: null });
+  check(ids() === 'middle,newest' && listed() === 'docs,webshop', `Answered, it is back in its project: ${ids()} / ${listed()}`);
+  allow(cards()[0]);
+  check(chosen.length === 1, 'The second tap of a double tap does not answer the next card');
+  now += 1000;
+  // One more that asks stands last and moves nothing.
+  await event(agent('later', 20, { ask: permission('c', 'Allow ls?') }));
+  check(ids() === 'middle,newest,later', `A new one comes last: ${ids()}`);
+  allow(cards()[0]);
+  check(chosen.length === 2 && chosen[1].id === 'middle', 'A moment later the next card takes its answer');
+
+  // A project whose chats all need you keeps its panels in the list.
+  window.panels = [{ id: 'docker/containers', title: 'Containers' }];
+  window.rows = [agent('alone', 3, { project: 'docs', projectId: 'p2', ask: permission('d', 'Allow ls?') })];
+  dispatchEvent(new Event('online'));
+  for (let i = 0; i < 5; i++) await settle();
+  check(listed().startsWith('docs') && $('rows').querySelector('.to-panel a'), `Its panels stay: ${listed()}`);
+
+  // A question's Answer opens its chat.
+  now += 1000;
+  await event(agent('asks', 30, { ask: { kind: 'question', text: 'Which one?' } }));
+  now += 1000;
+  cards().at(-1).querySelector('button').click();
+  await settle();
+  check(location.hash === '#asks', 'Answer opens the chat');
+  $('back').click();
+  await settle();
+
+  // New Chat: the project last started in is chosen, and its tasks follow the choice.
+  check(!$('new-chat').hidden && $('new-chat').textContent.trim() === (ru ? 'Новый чат' : 'New Chat'), 'New Chat stands at the foot');
+  $('new-chat').click();
+  await settle();
+  check($('start').open && $('start-project').value === 'p1' && asked.join() === 'p1', 'The first time it is the first project');
+  $('start-project').value = 'p2';
+  $('start-project').dispatchEvent(new Event('change'));
+  await settle();
+  check(asked.join() === 'p1,p2', 'Another project shows its own tasks');
+  $('start-text').value = 'Write the guide';
+  $('start-form').requestSubmit();
+  await settle();
+  check(started.join() === 'p2,claude,Write the guide' && !$('start').open, `Started where it was chosen: ${started.join()}`);
+  $('back').click();
+  await settle();
+  $('new-chat').click();
+  check($('start-project').value === 'p2', 'The next one starts from the same project');
+  $('start').close();
+
+  // The limits are one line; a tap opens the names and windows.
+  const seen = node => node.getBoundingClientRect().width > 1, first = $('limits').querySelector('.limit');
+  check(!seen(first.querySelector('.named')) && seen(first.querySelector('.share')) && $('limits').textContent.includes('Claude'), 'One line: the shares, with the names for VoiceOver');
+  $('limits').click();
+  check(seen(first.querySelector('.named')) && $('limits').getAttribute('aria-expanded') === 'true', 'A tap opens the names');
+  $('limits').click();
+  check(!seen(first.querySelector('.named')), 'Another closes them');
+  localStorage.clear();
+}
+run().then(() => { document.body.textContent = 'PASS'; }, error => { document.body.textContent = 'FAIL: ' + error.message; });
+</script>
