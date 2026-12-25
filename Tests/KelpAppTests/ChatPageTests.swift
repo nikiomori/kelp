@@ -90,6 +90,33 @@ func findGoesFromTheNewestBlockBack(needle: String, found: [String]) {
     #expect(links.map(\.fragment) == ["L12", "L"])
 }
 
+/// A picture an answer names is found from the chat's folder, and drawn again once an agent has made it anew.
+@MainActor @Test func aPictureInAnAnswerIsTheOneInItsFile() async throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("kelp-answer-\(UUID())")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let file = folder.appendingPathComponent("a b.png")
+    func draw(_ width: Int, at time: TimeInterval) throws {
+        let bitmap = try #require(
+            NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: 10, bitsPerSample: 8, samplesPerPixel: 4,
+                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        try #require(bitmap.representation(using: .png, properties: [:])).write(to: file)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSince1970: time)], ofItemAtPath: file.path)
+    }
+    try draw(20, at: 1)
+    let app = BareApp().app, model = ChatModel(id: "a", app: app)
+    app.sessions = [Session(id: "a", worktreeId: "w", cwd: folder.path, command: "claude", agent: "claude")]
+    let found = await model.files(ChatMarkdown.blocks("> ![Waiting](<a b.png>)\n\n![Gone](gone.png)"))
+    #expect(found.mapValues(\.path) == ["a b.png": (file.path as NSString).standardizingPath])
+    #expect(await model.picture(file)?.size.width == 20)
+    try draw(30, at: 2)
+    #expect(await model.picture(file)?.size.width == 30)
+    try FileManager.default.removeItem(at: file)
+    #expect(await model.picture(file) == nil)
+}
+
 @Test func findMarksEveryMatch() {
     let marked = ChatWords.marked(AttributedString("One one ONE two"), "one")
     #expect(marked.runs.filter { $0.backgroundColor != nil }.count == 3)

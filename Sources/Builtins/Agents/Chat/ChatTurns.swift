@@ -117,6 +117,7 @@ struct PromptBand: View {
                 Text(ChatWords.marked(translated ?? ChatWords.typed(words), needle)).font(.ui(TextSize.reading))
                     .lineSpacing(Metrics.readingGap)
                     .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    .reads(as: translated.map { String($0.characters) } ?? words)
             }
             if let extras {
                 Label(ChatExtra.words(in: extras), systemImage: "paperclip")
@@ -225,77 +226,12 @@ struct AnswerText: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                view(block).modifier(FadesIn(on: fades)).id(ChatSpot(turn: turn, block: index))
+                ChatBlock(block: block, files: files, code: code, needle: needle, model: model)
+                    .modifier(FadesIn(on: fades)).id(ChatSpot(turn: turn, block: index))
             }
         }
         .textSelection(.enabled)
         .task(id: blocks) { files = await model.files(blocks) }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    @ViewBuilder private func view(_ block: ChatMarkdown.Block) -> some View {
-        switch block {
-        case .text(let text, let heading):
-            words(text, heading.map { $0 < 3 ? TextSize.heading : TextSize.reading }, bold: heading != nil)
-        case .item(let text, let mark, let depth):
-            HStack(alignment: .firstTextBaseline, spacing: Metrics.gap) {
-                Text(verbatim: mark ?? "").font(.ui(TextSize.reading).monospacedDigit()).foregroundStyle(.secondary)
-                    .frame(minWidth: Metrics.appIcon, alignment: .trailing)
-                words(text)
-            }
-            .padding(.leading, CGFloat(depth - 1) * Metrics.pageInset)
-        case .quote(let text):
-            words(text).foregroundStyle(.secondary).padding(.leading, Metrics.inset)
-                .overlay(alignment: .leading) {
-                    Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: Metrics.strokeBold)
-                }
-        case .code(let text, let language): ChatCode(text: text, language: language, needle: needle, model: model)
-        case .rule: Divider()
-        case .table(let rows): table(rows)
-        }
-    }
-
-    private func words(_ text: AttributedString, _ size: CGFloat? = nil, bold: Bool = false) -> some View {
-        var text = ChatWords.linked(text, files)
-        for run in text.runs where run.inlinePresentationIntent?.contains(.code) == true {
-            if run.link == nil { text[run.range].foregroundColor = code }
-            text[run.range].font = .uiMono(TextSize.row)
-        }
-        return Text(ChatWords.marked(text, needle)).font(
-            .ui(size ?? TextSize.reading, weight: bold ? .semibold : .regular)
-        )
-        .lineSpacing(Metrics.readingGap).fixedSize(horizontal: false, vertical: true)
-    }
-
-    /// Its columns are as wide as their words; a table wider than the chat scrolls.
-    private func table(_ rows: [[AttributedString]]) -> some View {
-        ViewThatFits(in: .horizontal) {
-            grid(rows)
-            ScrollView(.horizontal, showsIndicators: false) { grid(rows) }
-        }
-        .padding(.vertical, Metrics.gap)
-    }
-
-    private func grid(_ rows: [[AttributedString]]) -> some View {
-        Grid(alignment: .topLeading, horizontalSpacing: Metrics.pageInset, verticalSpacing: Metrics.gapWide) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                GridRow {
-                    ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
-                        // A date or a name broken in two is hard to read; a sentence takes more lines.
-                        let short = cell.characters.count <= 24
-                        words(cell, bold: index == 0)
-                            .frame(
-                                idealWidth: short ? nil : Metrics.popoverWidth, maxWidth: short ? nil : .infinity,
-                                alignment: .leading
-                            )
-                            .fixedSize(horizontal: short, vertical: true)
-                    }
-                }
-                if index < rows.count - 1 {   // the one under the head is stronger
-                    Divider().overlay(index == 0 ? Color(nsColor: .tertiaryLabelColor) : .clear)
-                        .gridCellUnsizedAxes(.horizontal)
-                }
-            }
-        }
     }
 }
