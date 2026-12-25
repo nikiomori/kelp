@@ -10,7 +10,8 @@ enum ChatMarkdown {
         /// A list's item: its bullet or number (nil for its second paragraph on) and how deep the list is, from 1.
         case item(AttributedString, mark: String?, depth: Int)
         case quote(AttributedString)
-        case code(String)
+        /// `language` is the word it starts with, if it has one.
+        case code(String, language: String?)
         case rule
         /// Rows of cells, the first the header.
         case table([[AttributedString]])
@@ -19,7 +20,7 @@ enum ChatMarkdown {
         var words: String {
             switch self {
             case .text(let text, _), .item(let text, _, _), .quote(let text): String(text.characters)
-            case .code(let text): text
+            case .code(let text, _): text
             case .rule: ""
             case .table(let rows): rows.joined().map { String($0.characters) }.joined(separator: "\n")
             }
@@ -72,7 +73,8 @@ enum ChatMarkdown {
             var heading: Int?, quoted = false, mark: String?, depth = 0, place: Int?
             for part in parts {   // from the text outwards
                 switch part.kind {
-                case .codeBlock: return .code(Self.plain(piece))
+                case .codeBlock(let hint):
+                    return .code(Self.plain(piece), language: hint?.split(separator: " ").first.map(String.init))
                 case .thematicBreak: return .rule
                 case .header(let level): heading = level
                 case .blockQuote: quoted = true
@@ -126,7 +128,7 @@ enum ChatMarkdown {
             case .text(let text, let heading): .text(text + piece, heading: heading)
             case .item(let text, let mark, let depth): .item(text + piece, mark: mark, depth: depth)
             case .quote(let text): .quote(text + piece)
-            case .code(let text): .code(text + plain(piece))
+            case .code(let text, let language): .code(text + plain(piece), language: language)
             case .rule, .table: block
             }
         }

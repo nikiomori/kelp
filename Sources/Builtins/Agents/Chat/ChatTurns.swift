@@ -28,7 +28,7 @@ struct TurnView: View, Equatable {
                     .id(ChatSpot(turn: turn.id, block: 0))
             case .did: RunOfTools(turn: turn, model: model, page: page)
             case .agent where turn.printed == .plain:
-                ChatCode(text: turn.text, needle: needle).id(ChatSpot(turn: turn.id, block: 0))
+                ChatCode(text: turn.text, needle: needle, model: model).id(ChatSpot(turn: turn.id, block: 0))
             case .agent where turn.printed == .markdown:
                 AnswerText(
                     turn: turn.id, blocks: ChatMarkdown.blocks(turn.text), code: Color(nsColor: code), needle: needle,
@@ -143,7 +143,9 @@ struct ChatMade: View {
                     }
                 }
                 if !files.isEmpty {
-                    VStack(spacing: 0) { ForEach(files, id: \.path) { FileRow(file: $0, turn: turn, model: model) } }
+                    VStack(spacing: 0) {
+                        ForEach(files, id: \.path) { ChatFileRow(file: $0, turn: turn, model: model) }
+                    }
                         .padding(.horizontal, Metrics.chatGap).padding(.vertical, Metrics.gap)
                         .background(
                             Color(nsColor: .fillRest),
@@ -151,29 +153,6 @@ struct ChatMade: View {
                 }
             }
         }
-    }
-}
-
-private struct FileRow: View {
-    let file: SessionTurn.Turn.File, turn: ChatModel.Turn, model: ChatModel
-
-    var body: some View {
-        Button {
-            Task { await model.open(file, of: turn) }
-        } label: {
-            HStack(spacing: Metrics.gapWide) {
-                Text(verbatim: (file.path as NSString).lastPathComponent).lineLimit(1).layoutPriority(1)
-                Text(verbatim: model.folder(of: file.path)).foregroundStyle(.secondary)
-                    .lineLimit(1).truncationMode(.head)
-                Spacer(minLength: 0)
-                if file.added > 0 { Text(verbatim: "+\(file.added)").foregroundStyle(Color.textGreen) }
-                if file.removed > 0 { Text(verbatim: "−\(file.removed)").foregroundStyle(Color.textRed) }
-            }
-            .font(.ui(TextSize.body).monospacedDigit())
-            .frame(minHeight: TextSize.of(Metrics.rowSection))
-        }
-        .buttonStyle(PointerButtonStyle(flush: true))
-        .help(file.path)
     }
 }
 
@@ -213,7 +192,7 @@ struct AnswerText: View {
                 .overlay(alignment: .leading) {
                     Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: Metrics.strokeBold)
                 }
-        case .code(let text): ChatCode(text: text, needle: needle)
+        case .code(let text, let language): ChatCode(text: text, language: language, needle: needle, model: model)
         case .rule: Divider()
         case .table(let rows): table(rows)
         }
@@ -261,34 +240,5 @@ struct AnswerText: View {
                 }
             }
         }
-    }
-}
-
-/// A block of code. Pointing at it shows a button that copies it.
-private struct ChatCode: View {
-    let text: String, needle: String
-    @State private var pointed = false
-
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            Text(ChatWords.marked(AttributedString(text), needle)).font(.uiMono(TextSize.row)).fixedSize()
-                .padding(Metrics.inset)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous)
-        )
-        .overlay(alignment: .topTrailing) {
-            Button {
-                copyText(text)
-            } label: {
-                Image(systemName: "doc.on.doc")
-            }
-            .buttonStyle(IconButtonStyle(String(localized: "Copy Code"), size: .row))
-            .floatingCard(radius: Metrics.radiusSM)
-            .padding(Metrics.gap).opacity(pointed ? 1 : 0)
-        }
-        .onHover { pointed = $0 }
-        .contextMenu { Button(String(localized: "Copy Code")) { copyText(text) } }
     }
 }

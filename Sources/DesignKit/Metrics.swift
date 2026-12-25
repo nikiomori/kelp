@@ -50,6 +50,11 @@ public enum Metrics {
     public static let chatInset: CGFloat = 28
     public static let chatGap: CGFloat = 14
     public static let sendButton: CGFloat = 28
+    // The marks at a chat's edge, one for each of the user's messages: a mark's size, the one read now, and the space
+    // each has.
+    public static let chatMark = CGSize(width: 10, height: 2.5)
+    public static let chatMarkNow: CGFloat = 18
+    public static let chatMarkStep: CGFloat = 12
     public static let readingGap: CGFloat = 5   // between lines of `TextSize.reading`, 22 pt a line
     public static let commentCard: CGFloat = 500   // the widest a comment's card under a line of a diff grows
     public static let diffNumber: CGFloat = 52   // a diff's column of line numbers

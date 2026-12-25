@@ -52,6 +52,8 @@ final class ChatModel {
     /// The menu under the field that is to open: /model or /effort was typed, or its keys pressed.
     var menu: Choice?
     enum Choice: Int { case model, effort }
+    /// Which of the user's messages the page is to go to: the one before (-1) or after (1). Set by its keys.
+    var goes: Int?
     /// A command that doesn't exist, just typed: the next ↩ sends it as words.
     var misspelt: Misspelt?
     struct Misspelt: Equatable { var text: String, name: String, meant: String }
@@ -121,6 +123,11 @@ final class ChatModel {
     var waitsForAnswer: Bool { if case .choices? = asks { true } else { sheet != nil } }
     /// What was sent, oldest first.
     var messages: [String] { turns.filter { $0.role == .user }.map(\.text) }
+    /// The messages with a mark at the edge: none in a short chat.
+    var marked: [Turn] {
+        let asked = turns.filter { $0.role == .user }
+        return asked.count > ChatMarks.few ? asked : []
+    }
 
     /// Whether the agent said something Kelp couldn't read: it had a prompt (its title is made of the first one, and a
     /// turn has ended), yet its file holds nothing known.
@@ -304,22 +311,6 @@ final class ChatModel {
     }
 
     // MARK: Opening
-
-    /// Opens a changed file beside the chat: its diff in the turn it was changed in, or the file itself when Kelp has
-    /// no snapshot of that turn (a project on a host, a turn long past).
-    func open(_ file: SessionTurn.Turn.File, of turn: Turn) async {
-        guard let session, let workspace = session.worktreeId else { return }
-        let path = fullPath(file.path)
-        let marks = await app.quiet(SessionTurns(id: id)) ?? []
-        let mark = marks.first { mark in turn.at.map { mark.at <= $0 } ?? false }   // newest first
-        let uri =
-            mark.flatMap { mark in
-                Paths.relative(path, to: mark.folder).map {
-                    TabURI.diff(workspace, file: $0, source: .turn, session: id, turn: mark.id)
-                }
-            } ?? TabURI.file(path)
-        _ = app.workbench.openBeside(uri, in: workspace)
-    }
 
     /// Opens a link of the agent's as its terminal does.
     func open(_ url: URL) {

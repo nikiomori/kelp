@@ -22,7 +22,7 @@ private func laidOut(_ markdown: String) -> [String] {
         case .text(let text, let heading): heading.map { "h\($0) " + plain(text) } ?? "p " + plain(text)
         case .item(let text, let mark, let depth): "\(depth) \(mark ?? "-") " + plain(text)
         case .quote(let text): "> " + plain(text)
-        case .code(let text): "``` " + text
+        case .code(let text, let language): "```\(language ?? "") " + text
         case .rule: "---"
         case .table(let rows): rows.map { $0.map(plain).joined(separator: "|") }.joined(separator: "/")
         }
@@ -34,7 +34,7 @@ private func laidOut(_ markdown: String) -> [String] {
     ("## Title\ntext", ["h2 Title", "p text"]),
     ("- a\n- b\n  1. c\n  2. d", ["1 • a", "1 • b", "2 1. c", "2 2. d"]),
     ("1. a\n\n   more\n2. b", ["1 1. a", "1 - more", "1 2. b"]),
-    ("```swift\nlet a = 1\n\nlet b = 2\n```", ["``` let a = 1\n\nlet b = 2"]),
+    ("```swift\nlet a = 1\n\nlet b = 2\n```", ["```swift let a = 1\n\nlet b = 2"]),
     ("> said\n\n---\n\nafter", ["> said", "---", "p after"]),
     ("|a|b|c|\n|-|-|-|\n|1||3|", ["a|b|c/1||3"]),   // an empty cell keeps its column
     ("", [])
