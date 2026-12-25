@@ -13,7 +13,8 @@ import WorkbenchKit
 
 /// Tabs named by their address: the tile "t", then "p", the folder "g" with "d e", and "q" over the line, and "x y z"
 /// under it, with "x" in front.
-private func list() -> PlaceTabs {
+/// `but`: with "no tiles", or "nothing kept".
+private func list(_ but: String = "") -> PlaceTabs {
     func page(_ id: String, tile: Bool = false, in group: String? = nil, pinned: Bool = false) -> PlaceTabs.Page {
         let address = "https://\(id).example"
         return .init(
@@ -27,6 +28,11 @@ private func list() -> PlaceTabs {
     ]
     tabs.groups = [.init(id: "g", name: "Work")]
     tabs.order = ["p", "g", "q"]
+    if !but.isEmpty { tabs.pages.removeAll(where: \.tile) }
+    if but == "nothing kept" {
+        tabs.pages.removeAll { !$0.loose }
+        (tabs.groups, tabs.order) = ([], [])
+    }
     tabs.tidy()
     tabs.front = "x"
     return tabs
@@ -191,20 +197,52 @@ func aDragFindsItsPlace(id: String, over part: PlaceLayout.Part, down: Double, w
 }
 
 /// Once put where the drag is, the tab stays there while the pointer does: the list doesn't shake.
-@MainActor @Test(arguments: ["x", "p", "d", "t", "g"]) func aDragDoesNotShakeTheList(id: String) {
+@MainActor
+@Test(arguments: [("x", ""), ("p", ""), ("d", ""), ("t", ""), ("g", ""), ("x", "no tiles"), ("x", "nothing kept")])
+func aDragDoesNotShakeTheList(id: String, but: String) {
+    func spot(_ tabs: PlaceTabs, _ y: CGFloat) -> PlaceTabs.Spot {
+        PlaceLayout(tabs, width: 240, lifted: id, opensTop: !but.isEmpty).spot(at: NSPoint(x: 60, y: y))
+    }
     var y: CGFloat = -10
     while y < 420 {
-        var tabs = list()
+        var tabs = list(but)
         for _ in 0..<6 {
             let was = tabs
-            tabs.move(id, to: PlaceLayout(tabs, width: 240, lifted: id).spot(at: NSPoint(x: 60, y: y)))
+            tabs.move(id, to: spot(tabs, y))
             if tabs == was { break }
         }
         let still = tabs
-        tabs.move(id, to: PlaceLayout(tabs, width: 240, lifted: id).spot(at: NSPoint(x: 60, y: y)))
+        tabs.move(id, to: spot(tabs, y))
         #expect(tabs == still, "\(id) at \(y): \(words(still)) then \(words(tabs))")
         y += 3
     }
+}
+
+/// No row moves as a drag begins, so a tab dragged one row down goes one row down. Where a first tile can go opens once
+/// the drag is at the top.
+@MainActor @Test(arguments: ["no tiles", "nothing kept"]) func theListIsStillAsADragBegins(but: String) async throws {
+    let (main, place) = try await browser(list(but))
+    defer { main.window?.orderOut(nil) }
+    let side = place.side, mouse = Mouse(row: try #require(side.row("y")))
+    place.tabs.index("y").map { place.tabs.pages[$0].address = "http://127.0.0.1:9/y" }   // an empty one can't be kept
+    func others() -> [PlaceLayout.Part: NSRect] {
+        side.places.frames.filter { ![.landing, .tab("y")].contains($0.key) }
+    }
+    let before = others(), next = try place.onList(.tab("z")), first = try place.onList(.tab("x"))
+    try mouse.press()
+    try mouse.move(to: NSPoint(x: first.x, y: next.y + 20))
+    #expect(side.lift?.spot == .loose(1) && others() == before)
+    try mouse.move(to: NSPoint(x: next.x, y: next.y - 4))
+    #expect(side.lift?.spot == .loose(2) && side.places.frames[.firstTile] == nil)
+
+    try mouse.move(to: side.list.convert(NSPoint(x: 60, y: 2), to: nil))
+    #expect(side.lift?.spot == .tile(0) && side.places.frames[.line] != nil)
+    try mouse.move(to: next)
+    #expect(side.places.frames[.firstTile] != nil)   // it stays until the end, so nothing moves back and forth
+    let end = try place.onList(.firstTile)
+    try mouse.move(to: end)
+    try mouse.letGo(at: end)
+    #expect(place.tabs["y"]?.tile == true)
 }
 
 @MainActor @Test func nothingOnTheListStandsOnAnother() {
@@ -351,8 +389,8 @@ func aTabDroppedOnThePageIsBesideTheOneThere(
     #expect(window.contentView?.superview?.hitTest(from) === row)
     let mouse = Mouse(row: row)   // the window itself drops the press while it isn't the key one
     try mouse.press()
-    try mouse.move(to: NSPoint(x: from.x, y: from.y + 10))
-    let end = try place.onList(.firstTile)
+    try mouse.move(to: place.side.list.convert(.zero, to: nil))
+    let end = try place.onList(.tab("y"))   // it's where the first tile goes
     try mouse.move(to: end)
     #expect(place.side.lift?.spot == .tile(0))
     let name = place.side.lift?.parts.first?.subviews.lazy.compactMap { $0 as? LitLabel }.first

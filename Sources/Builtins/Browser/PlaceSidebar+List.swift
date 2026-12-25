@@ -114,7 +114,8 @@ extension PlaceSidebar {
     var places: PlaceLayout {
         PlaceLayout(
             listed, width: scroll.contentSize.width - 2 * Metrics.gapWide,
-            isPrivate: place.all.isPrivate, lifted: lift?.id, others: lift?.others ?? [])
+            isPrivate: place.all.isPrivate, lifted: lift?.id, others: lift?.others ?? [],
+            opensTop: lift?.wasAtTop == true)
     }
 
     /// Puts each view in its place. What has none now (a dragged folder's tabs) isn't seen, and nor is the row whose

@@ -22,13 +22,15 @@ struct PlaceLayout {
     private static let edge = 0.2
 
     /// `lifted` is the tab or the folder that is dragged: its place stays open for it. The `others` dragged with it
-    /// have none until it's let go.
+    /// have none until it's let go. `opensTop`: it was at the top of the list, where the first tile and the first
+    /// pinned row get their room.
     init(
-        _ tabs: PlaceTabs, width: CGFloat, isPrivate: Bool = false, lifted: String? = nil, others: Set<String> = []
+        _ tabs: PlaceTabs, width: CGFloat, isPrivate: Bool = false, lifted: String? = nil, others: Set<String> = [],
+        opensTop: Bool = false
     ) {
         (self.tabs, self.lifted, self.others) = (tabs, lifted, others)
         let shown = Set(tabs.shown(with: lifted).map(\.id))
-        putTiles(width: width)
+        putTiles(width: width, opensTop: opensTop)
         height = tilesEnd == 0 ? 0 : tilesEnd + Metrics.gap
         for id in tabs.shelf where !others.contains(id) {
             guard tabs.group(id) != nil else {
@@ -41,7 +43,7 @@ struct PlaceLayout {
                 put(page.id, in: row(width, step: Metrics.indentStep))
             }
         }
-        if !frames.isEmpty || lifted != nil {
+        if !frames.isEmpty || opensTop {
             height += Metrics.gapTight
             frames[.line] = NSRect(x: 2 * inset, y: height, width: width - 2 * inset, height: Metrics.hairline)
             height += Metrics.hairline + Metrics.gap
@@ -60,10 +62,10 @@ struct PlaceLayout {
         return NSRect(x: inset + step, y: height, width: width - step, height: line)
     }
     /// The tiles share the width of the list, four or so in a row.
-    private mutating func putTiles(width: CGFloat) {
+    private mutating func putTiles(width: CGFloat, opensTop: Bool) {
         let tiles = standing(where: \.tile), gap = Metrics.gap, high = Metrics.rowCard
         guard !tiles.isEmpty else {
-            guard let page = tabs[lifted], page.address != PlaceTabs.blank else { return }
+            guard opensTop, let page = tabs[lifted], page.address != PlaceTabs.blank else { return }
             frames[.firstTile] = NSRect(x: inset, y: 0, width: width, height: high)
             tilesEnd = high + gap
             return
@@ -99,6 +101,9 @@ struct PlaceLayout {
 
     // MARK: dragging
 
+    /// Whether something dragged there is at the top of a list that has no tiles.
+    func isTop(_ point: NSPoint) -> Bool { tilesEnd == 0 && point.y < line / 2 }
+
     /// Where what is dragged goes with its middle at `point`.
     func spot(at point: NSPoint) -> PlaceTabs.Spot {
         let lead = lifted.map { tabs.unit($0)[0] }, page = tabs[lead]
@@ -133,7 +138,7 @@ struct PlaceLayout {
             }
             at += 1
         }
-        guard page != nil, let line = frames[.line], point.y >= line.midY else { return .shelf(at) }
+        guard page != nil, point.y >= frames[.line]?.midY ?? -.infinity else { return .shelf(at) }
         return .loose(over(tabs.leads(where: \.loose).map(\.id)))
     }
 }

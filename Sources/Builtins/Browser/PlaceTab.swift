@@ -272,7 +272,7 @@ final class PlaceTab: PlaceRow {
     override func clicked() { if !picks { super.clicked() } }
 }
 
-/// Where the first tile goes: there while a tab is dragged and there is none.
+/// Where the first tile goes: there once a tab is dragged to the top and there is none.
 @MainActor
 final class PlaceEmptyTile: NSView {
     private let plate = FillStack(), label = NSTextField(labelWithString: String(localized: "Pin as Icon"))

@@ -18,6 +18,9 @@ extension PlaceSidebar {
         var spot: PlaceTabs.Spot?
         /// The tab whose page it is over, or that of one beside it.
         var over: String?
+        /// Whether it was at the top of the list. Until then nothing there makes room, so no row moves under the hand
+        /// as the drag begins.
+        var wasAtTop = false
     }
 
     func drag(_ id: String, _ event: NSEvent, ended: Bool) {
@@ -32,17 +35,19 @@ extension PlaceSidebar {
             update()   // its place opens
         }
         guard let grip = lift?.grip else { return }
-        let drop = drop(under: event), was = lift?.spot
+        let drop = drop(under: event), was = (lift?.spot, lift?.wasAtTop)
         if drop != nil { lift?.spot = nil }   // over the page, the list is as it was
         if ended { return self.drop(id, drop) }
         place.pages.light(drop)
         if drop == nil {
             list.autoscroll(with: event)
             let layout = places, high = layout.place(of: id)?.height ?? 0
-            let spot = layout.spot(at: NSPoint(x: at.x, y: at.y - min(grip.y, high) + high / 2))
+            let middle = NSPoint(x: at.x, y: at.y - min(grip.y, high) + high / 2)
+            if layout.isTop(middle) { lift?.wasAtTop = true }
+            let spot = places.spot(at: middle)
             if place.tabs.takes(id, at: spot) { lift?.spot = spot }
         }
-        if lift?.spot != was { update() }
+        if was != (lift?.spot, lift?.wasAtTop) { update() }
         follow(at)
     }
 
