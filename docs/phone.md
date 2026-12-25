@@ -82,6 +82,10 @@ on the Mac, since a page can run any command, and so do actions that open a term
 toolbar. A panel runs in the project's first workspace, whether Kelp's window is open or not. It refreshes only while
 you look at it, every five seconds at most; its command has 15 seconds to answer.
 
+It can read the tabs of Kelp's browser, by name and address, and open a link there, which comes as a tab behind the one
+in front. A tapped tab opens in the phone's own browser. Private tabs and locked spaces stay on the Mac, and so do pages
+of a server on the Mac and addresses with a password in them. While the Browser extension is off, the phone has no tabs.
+
 The phone can show turns from Claude Code, Codex, pi and oh-my-pi (OMP), including agents in SSH projects. For any
 other agent it shows the terminal's screen as text, read every two seconds while you look, with esc, tab, ↑, ↓ and
 return over the field. Show Terminal in ⋯ does the same for any chat, for a menu its conversation doesn't show.

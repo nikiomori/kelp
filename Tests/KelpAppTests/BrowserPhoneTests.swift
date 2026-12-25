@@ -59,11 +59,14 @@ private func page(_ name: String, _ change: (inout PlaceTabs.Page) -> Void = { _
 }
 
 extension OneAtATime {
-    /// It comes behind the tab in front, also while the browser wasn't opened yet.
-    @MainActor @Test(.timeLimit(minutes: 1), arguments: [true, false])
-    func aPhonesLinkComesBehind(opened: Bool) throws {
-        _ = testHome
-        let app = AppModel(), place = opened ? BrowserPlace(app) : nil
+    /// It comes behind the tab in front, also while the browser wasn't opened yet, or before Kelp has read which tabs
+    /// there are.
+    @MainActor @Test(.timeLimit(minutes: 1), arguments: [(true, true), (false, true), (false, false)])
+    func aPhonesLinkComesBehind(opened: Bool, known: Bool) async throws {
+        let rig = try await AppRig(files: [:]), app = rig.app
+        defer { rig.done() }
+        if known { await app.uiState.load() }
+        let place = opened ? BrowserPlace(app) : nil
         var home = spaces([
             PlaceSpaces.Space(id: "home", name: "Home", icon: "house", tabs: PlaceTabs(pages: [page("front")]))
         ])
@@ -71,11 +74,17 @@ extension OneAtATime {
         if let place {
             place.all = home
         } else {
-            app.uiState[BrowserPlace.key] = try JSONValue.from(home)
+            #expect(try await app.call(StateSet(key: BrowserPlace.key, value: .from(home))) != nil)
+            if known { await app.uiState.load() }
         }
         for address in ["file:///etc/passwd", "https://sent.example/"] {
             BrowserPlace.opened(onPhone: PhoneLinkEvent(url: address), app)
         }
+        if !known {
+            #expect(BrowserPlace.kept(app) == nil)   // written now, it would take the place of all the tabs
+            await app.uiState.load()
+        }
+        #expect(try await waitFor { (place?.all ?? BrowserPlace.kept(app))?.tabs.pages.count == 2 })
         let all = try #require(place?.all ?? BrowserPlace.kept(app))
         #expect(Set(all.tabs.pages.map(\.address)) == ["https://front.example/", "https://sent.example/"])
         #expect(all.tabs.front.map { all.tabs[$0]?.address } != "https://sent.example/")

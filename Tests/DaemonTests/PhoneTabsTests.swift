@@ -34,6 +34,11 @@ private func tab(_ address: String, _ more: [String: JSONValue] = [:]) -> JSONVa
             == .object([
                 "spaces": .array([.object(["name": "Home", "pinned": .array([]), "open": .array([page])])])
             ]))
+    // Turned off, the browser is gone from the phone too.
+    _ = try w.d.settings.set(SettingKeys.disabledExtensions.key, .array(["kelp.browser"]))
+    #expect(await w.d.sessions.phone.answer(list, from: "phone").body?["tabs"] == .bool(false))
+    #expect(await ask(w, "GET").body == .object(["spaces": .array([])]))
+    _ = try w.d.settings.set(SettingKeys.disabledExtensions.key, .array([]))
     try keep(["name": "Home", "locks": "yes", "tabs": .object(["pages": .array([tab("https://a.example/x")])])])
     let unread = await ask(w, "GET")
     #expect(unread.status == 500 && unread.body?["spaces"] == nil)
@@ -55,4 +60,35 @@ private func tab(_ address: String, _ more: [String: JSONValue] = [:]) -> JSONVa
     #expect(await ask(w, "POST", link).status == 204)
     #expect(try await waitFor { window.last(PhoneLinkEvent.name)?["url"] == "https://a.example/x" })
     #expect(outsider.last(PhoneLinkEvent.name) == nil)
+
+    let long = "https://a.example/?q=" + String(repeating: "a", count: 9000)   // as long as a sign-in's can be
+    #expect(await ask(w, "POST", .object(["url": .string(long)])).status == 204)
+    #expect(try await waitFor { window.last(PhoneLinkEvent.name)?["url"]?.string == long })
+    let longer = await ask(w, "POST", .object(["url": .string(long + long + String(repeating: "b", count: 65_536))]))
+    #expect(longer.status == 400 && longer.body?["error"]?.string?.contains("too long") == true)
+    _ = try w.d.settings.set(SettingKeys.disabledExtensions.key, .array(["kelp.browser"]))
+    #expect(await ask(w, "POST", link).status == 503, "nothing opens it")
+}
+
+/// What a phone can't open itself, or mustn't know, isn't in its list. A long address is.
+@Test func aPhoneGetsOnlyWhatItCanOpen() throws {
+    let long = "https://a.example/" + String(repeating: "a", count: 9000)
+    let pages = [
+        "http://localhost:3000/", "http://127.0.0.1:8080/a", "http://app.localhost/", "http://[::1]:5173/",
+        "https://me:secret@a.example/", "https://me@a.example/", long, "http://192.168.1.4/"
+    ].map { tab($0) }
+    let kept = JSONValue.object([
+        "spaces": .array([.object(["name": "Home", "tabs": .object(["pages": .array(pages)])])])
+    ])
+    #expect(try PhoneTabs(kept).spaces.first?.open.map(\.url) == [long, "http://192.168.1.4/"])
+}
+
+/// However many tabs there are, and however long their addresses, what goes to a phone fits through a relay.
+@Test(arguments: [(900, 20), (300, 60_000)]) func aPhonesListFitsThroughARelay(tabs: Int, long: Int) throws {
+    let pages = (0..<tabs).map { tab("https://a.example/\($0)?" + String(repeating: "a", count: long)) }
+    let half = JSONValue.object(["name": "Home", "tabs": .object(["pages": .array(pages)])])
+    let sent = try PhoneTabs(.object(["spaces": .array([half, half])]))
+    let count = sent.spaces.flatMap(\.open).count
+    #expect(count > 0 && count <= 500)
+    #expect(try JSONEncoder().encode(sent).count < 1_500_000)
 }

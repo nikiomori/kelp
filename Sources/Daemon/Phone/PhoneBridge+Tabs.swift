@@ -5,8 +5,12 @@ import Foundation
 // phone sends needs the window.
 
 extension PhoneBridge {
-    /// What the browser keeps, or nil while it was never opened: the phone has no way to its tabs then.
+    /// Turned off, the browser opens no link, and its tabs aren't to be seen on the Mac either.
+    private var hasBrowser: Bool { settings[SettingKeys.disabledExtensions]?.contains("kelp.browser") != true }
+
+    /// What the browser keeps, or nil while it was never opened or is off: the phone has no way to its tabs then.
     var keptTabs: JSONValue? {
+        guard hasBrowser else { return nil }
         let key = StateKeys.browserSpaces
         return Log.store.attempt("the browser's tabs") { try store.uiState(prefix: key)[key] } ?? nil
     }
@@ -23,6 +27,10 @@ extension PhoneBridge {
         guard let url = sent?["url"]?.string.flatMap(PhoneTabs.web) else {
             return .failed(400, "This is not a web address.")
         }
+        guard url.absoluteString.utf8.count <= PhoneTabs.longest else {
+            return .failed(400, "This address is too long.")
+        }
+        guard hasBrowser else { return .failed(503, "Kelp's Browser is turned off in Settings › Extensions.") }
         guard let clients, !clients.apps.isEmpty else { return .failed(503, "Open Kelp on your Mac first.") }
         clients.notify(PhoneLinkEvent(url: url.absoluteString), to: clients.apps)
         return Reply(status: 204)

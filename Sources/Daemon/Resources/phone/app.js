@@ -2173,7 +2173,7 @@ text.addEventListener('keydown', e => {
 });
 // Escape goes back to the list, as the back button does, unless a sheet is open (it closes that itself).
 addEventListener('keydown', e => {
-  if (e.key === 'Escape' && (open || panel) && !document.querySelector('dialog[open]'))
+  if (e.key === 'Escape' && (open || panel || tabs) && !document.querySelector('dialog[open]'))
     location.hash = document.body.dataset.screen === 'changes' ? encodeURIComponent(open.id) : '';
 });
 // The window crossed the width: the list beside the agent, or under it again.

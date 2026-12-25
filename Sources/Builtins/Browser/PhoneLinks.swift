@@ -1,5 +1,6 @@
 // A link sent from the user's phone opens as a tab behind the one in front, without bringing Kelp forward.
 import Core
+import DesignKit
 import KelpKit
 import os
 
@@ -15,6 +16,13 @@ extension PlaceSpaces {
 extension BrowserPlace {
     static func opened(onPhone event: PhoneLinkEvent, _ app: AppModel) {
         guard let address = PhoneTabs.web(event.url)?.absoluteString else { return }
+        guard app.uiState.loaded else {   // Kelp just started, and doesn't know its tabs yet
+            return track(owner: app, now: false) {
+                app.uiState.loaded
+            } changed: { _ in
+                opened(onPhone: event, app)
+            }
+        }
         if let place = current(app) {
             place.open(address, in: place.all.spaceForPhone(address), inFront: false)
         } else {   // not opened since Kelp started: it is there when it opens
