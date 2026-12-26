@@ -1,0 +1,46 @@
+/// One of the user's OpenBot agents (a "bot"), as Kelp shows it: a face at the sidebar's foot and a chat. The bot runs
+/// in OpenBot. Its chat here is a session of the agent `openbot:<id>`, in no workspace, which kelpd drives.
+public struct Bot: Codable, Sendable, Equatable, Identifiable {
+    public struct Routine: Codable, Sendable, Equatable, Identifiable {
+        public var id: String, name: String
+        public init(id: String, name: String) {
+            self.id = id
+            self.name = name
+        }
+    }
+    /// Its id in OpenBot.
+    public var id: String
+    public var name: String
+    /// What it is, in the user's words ("Code reviewer").
+    public var title: String?
+    /// The `#rrggbb` color of its tile. nil takes one from the name.
+    public var color: String?
+    /// The id of the model it runs, which only OpenBot changes.
+    public var model: String?
+    /// What it does on a schedule, and when asked.
+    public var routines: [Routine]?
+    public init(
+        id: String, name: String, title: String? = nil, color: String? = nil, model: String? = nil,
+        routines: [Routine]? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.title = title
+        self.color = color
+        self.model = model
+        self.routines = routines
+    }
+
+    static let scheme = "openbot:"
+    /// The id of the agent its chats run (`Session.agent`).
+    public var agent: String { Self.scheme + id }
+    /// The bot an agent's id stands for. nil for any other agent.
+    public static func id(ofAgent agent: String?) -> String? {
+        agent.flatMap { $0.hasPrefix(scheme) ? String($0.dropFirst(scheme.count)) : nil }
+    }
+}
+
+extension Session {
+    /// The bot that answers in this chat, by its id in OpenBot. nil for any other session.
+    public var bot: String? { Bot.id(ofAgent: agent) }
+}
