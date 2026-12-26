@@ -72,6 +72,11 @@ extension ChatModel {
 
     /// The slash commands and skills of the agent, as the list over the field shows them.
     func commands() async -> [ChatPick.Row] {
+        if isBot {
+            let clear = String(localized: "Start a new chat, in OpenBot too")
+            return session?.isBotChat == true
+                ? [.init(title: "/clear", note: clear, insert: "/clear ", runs: true)] : []
+        }
         if isClaude, canTune {
             let all = await offers().commands
             let screens = ClaudeCommands.screens.filter { name in !all.contains { $0.name == name } }

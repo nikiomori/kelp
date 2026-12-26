@@ -90,7 +90,7 @@ extension Daemon {
     /// - the interval from which its reads back off while nothing changes, for network topics (gh, glab, ssh).
     /// A topic's reads hold the daemon until the watch stops.
     func topic(_ watch: Watches.Key) -> Watches.Topic {
-        let key = watch.key
+        let key = watch.key, bots = sessions.bots
         switch watch.topic {
         case .git:
             let first = FirstRead(), memo = BranchMemo()
@@ -143,7 +143,7 @@ extension Daemon {
             }
         case .work: return Watches.Topic(backsOffFrom: 2) { [self, reader = WorkReader.of(self)] _ in   // see `touched`
                 ((await logged(.work, key) { try await offload { try reader.event(key) } } ?? nil).flatMap(line), 2) }
-        case .phone, .shares: return sessions.phone.topic(watch.topic)
+        case .phone, .shares, .bots: return watch.topic == .bots ? bots.topic : sessions.phone.topic(watch.topic)
         case .limits:
             // Read from memory (the probes read the plans on their own clock), so cheap. Token totals are read again
             // only while Kelp's window is seen; the limits always are, for their notifications and the Dock.

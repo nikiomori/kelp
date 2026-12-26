@@ -2,14 +2,15 @@ import Core
 import Foundation
 
 /// The lines of a conversation as Kelp's readers know them. Grok's updates, Copilot's events, Droid's and Qwen Code's
-/// lines, and Antigravity's, OpenCode's, Kilo's, Crush's and Cursor's rows are rewritten as pi's messages, so whatever
-/// reads a pi chat (the chat view, a step's output, the phone) reads theirs too.
+/// lines, and Antigravity's, OpenCode's, Kilo's, Crush's, Cursor's and OpenBot's rows are rewritten as pi's messages,
+/// so whatever reads a pi chat (the chat view, a step's output, the phone) reads theirs too.
 public enum ChatLines {
     /// Returns the end of the conversation in `url`, and whether that is all of it. A file is read by its last `count`
     /// bytes. nil when there is no such file. `slim` leaves out the pictures' bytes.
     public static func read(_ url: URL, count: Int, slim: Bool = false) -> (data: Data, whole: Bool)? {
         if url.lastPathComponent == CrushChat.file { return CrushChat.read(url, count: count, slim: slim) }
         if url.lastPathComponent == CursorChat.file { return CursorChat.read(url, count: count, slim: slim) }
+        if url.lastPathComponent == OpenBot.file { return OpenBotChat.read(url, count: count) }
         if url.fragment != nil { return OpenCodeChat.read(url, count: count, slim: slim) }
         if url.pathExtension == "db" { return AntigravityChat.read(url, count: count) }
         guard var tail = Data(tail: count, of: url) else { return nil }

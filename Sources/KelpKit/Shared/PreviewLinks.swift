@@ -131,6 +131,8 @@ package final class PreviewLinks: NSObject, WKNavigationDelegate {
         hand(url)
     }
     private static func hand(_ url: URL) { NSWorkspace.shared.open(url) }
+    /// Shows a bot's chat in OpenBot, which a button that says so asks for.
+    package static func openInOpenBot(_ bot: String) { if let link = Bot.link(bot) { hand(link) } }
 
     /// Opens a link to another app (vscode://, linear://), from a terminal's ⌘-click or an agent's `kelp open`, once
     /// the user says so in a sheet naming the app macOS would use. Its Always keeps the answer for that kind of link

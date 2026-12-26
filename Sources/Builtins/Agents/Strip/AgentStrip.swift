@@ -120,7 +120,9 @@ final class AgentStrip {
         }
         let loud = app.sessions.filter { !Mutes.isMuted($0, in: app) && !putOff.contains(StripModel.key($0)) }
         return State(
-            items: StripModel.items(loud, workspaces: shown, keepsRead: !behind).map { ci($0, app) },
+            items: StripModel.items(loud, workspaces: shown + StripModel.bots(app), keepsRead: !behind).map {
+                ci($0, app)
+            },
             mode: app.settings[SettingKeys.dockStrip],
             comesFor: app.settings[SettingKeys.dockStripComesFor],
             fullScreen: app.settings[SettingKeys.dockStripFullScreen])
@@ -309,7 +311,7 @@ final class AgentStrip {
         tip?.hide()
         if item.cell == .working {
             NSApp.activate()
-            app.workbench.show(workspace: item.workspace)
+            StripModel.show(item, app)
             return
         }
         if card?.session == item.session {
@@ -351,7 +353,8 @@ final class AgentStrip {
 
     /// The chats in projects not archived that ask the same as `id`, `id` among them.
     func group(of id: String) -> [Session] {
-        let all = places(app.sessions.filter { app.worktree($0.worktreeId).map { !$0.archived } == true })
+        let all = places(
+            app.sessions.filter { $0.isBotChat || app.worktree($0.worktreeId).map { !$0.archived } == true })
         return SameQuestion.place(of: id, in: all).map { all[$0] } ?? []
     }
 

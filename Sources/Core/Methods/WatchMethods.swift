@@ -55,6 +55,8 @@ public enum WatchTopic: String, Codable, Sendable, CaseIterable {
     case databases
     /// The chats that work with databases now (`AgentDatabasesEvent`), from kelpd's memory. No key.
     case agentDatabases
+    /// The user's OpenBot bots (`BotsEvent`), from kelpd's memory. No key. Agents may not watch it.
+    case bots
     /// The bridge to phones (`PhoneEvent`), read every 2 s while Settings › Phone is shown. No key. Agents may not
     /// watch it.
     case phone

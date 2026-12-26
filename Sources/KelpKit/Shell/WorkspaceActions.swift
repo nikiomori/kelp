@@ -175,7 +175,7 @@ package struct WorkspaceActions {
     private func closeWithUndo(_ worktree: Worktree) async {
         let app = self.app, id = worktree.id, wasOnScreen = app.workbench.workspaceId == id
         let agents = app.sessions.count { $0.worktreeId == id && $0.isAgent && $0.status != .exited }
-        let words = Self.closed(worktree.displayName, tabs: app.workbench.layouts[id].allTabs.count, agents: agents)
+        let words = Self.closed(worktree.displayName, tabs: app.workbench.layouts[id].paneTabs.count, agents: agents)
         stepAway(from: worktree)
         guard await app.call(WorktreeArchive(id: id)) != nil else {
             if wasOnScreen { app.workbench.show(workspace: id, comes: false) }

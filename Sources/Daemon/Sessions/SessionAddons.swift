@@ -54,6 +54,7 @@ extension SessionSetup {
     func equipped(_ argv: [String], _ manifest: inout AgentManifest, _ rec: inout Session, fresh: Bool) throws
         -> [String]
     {
+        guard rec.bot == nil else { return argv }   // OpenBot equips its bots
         var argv = argv
         if manifest.id == Session.claudeAgent { argv = withServers(argv, flag: "--mcp-config") }
         if case .settingsFlag(let flag)? = manifest.hooks {

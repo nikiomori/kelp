@@ -147,8 +147,10 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +1: asking a message another way in a new chat (`AgentActions.ask`).
     // +7: what a chat's message can name: a project's open issues, whose they are (`Viewer`) and the open files' problems.
     // +3: whether a page has the window's keys (`placeInFront`, `placeHasKeys`), and what `kelp shot` paints over.
+    // +3: the user's OpenBot bots (`BotsEvent`), which name and draw their chats, and going to one in OpenBot.
+    // +4: the pages an agent works in, small over its chat: opening one, what stands there, showing it, and the corner.
     // +2: a subagent's journal opened by its id, from its row in the chat (`SubagentWork.open`).
-    #expect(declared == 688, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    #expect(declared == 695, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -505,8 +507,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         sources(["Sources/Daemon"]).first { $0.path == "Sources/Daemon/Sessions/Sessions.swift" })
     let held = property.numberOfMatches(
         in: sessions.text, range: NSRange(sessions.text.startIndex..., in: sessions.text))
-    #expect(held <= 22, "Sessions' stored properties: \(held)")
-    #expect(held >= 22, "fewer now: lower the ceiling")
+    // 23: the user's OpenBot bots (`Bots`), told to their chats as hooks tell an agent's, and typed to through them.
+    #expect(held <= 23, "Sessions' stored properties: \(held)")
+    #expect(held >= 23, "fewer now: lower the ceiling")
     // Nor its methods: a feature gets a type of its own that's handed what it uses, not one more `extension Sessions`.
     let grown = try matches(#"^extension Sessions\b"#, in: ["Sources/Daemon"])
     #expect(grown.count <= 6, "extensions of Sessions: \(grown.count)")

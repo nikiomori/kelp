@@ -277,8 +277,11 @@ extension LiveSession {
                     "Not sent: the prompt has text you typed and haven't sent. Send it or clear it (⌃U), then try again."
                 )
             }
+            if !enter, callbacks.say != nil { throw RPCError.invalidParams("A bot has no prompt to put a draft in.") }
             if enter, state.sentLine() { emit(state.record) }   // `kelp wait --for prompt` waits from here
-            if state.startedUp, state.pendingPrompts.isEmpty, state.readyForText(submits: enter) {
+            if callbacks.say != nil
+                || state.startedUp && state.pendingPrompts.isEmpty && state.readyForText(submits: enter)
+            {
                 type(text, enter: enter, paste: false, &state)
             } else {
                 state.pendingPrompts.append((text, !enter, false))
@@ -344,6 +347,7 @@ extension LiveSession {
         } else {
             locked.kept.draftWaiting = true
         }   // a draft is left for the user to read and send
+        if let say = callbacks.say { return sends.async { say(text) } }
         let takesPastes = locked.kept.pasteMode
         var text = Self.typeable(text)
         // Text not to be sent (a draft, such as an issue's text) goes to a program that takes no pastes as one line,

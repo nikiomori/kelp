@@ -58,9 +58,10 @@ final class ExtensionEvents: Sendable {
         guard let event = event(of: session) else { return }
         queue.asyncAfter(deadline: .now() + eventDelay.withLock { $0 }) { [weak self] in
             guard let self else { return }
-            // When the session is gone since, a result still stands, but a question has nobody left to answer it.
-            let now = live[session.id]?.snapshot.status
-            guard now == session.status || (now == nil && session.status != .waiting) else { return }
+            // When the session ended since, a result still stands, but a question has nobody left to answer it. It is
+            // in the table a moment after its program ended.
+            let now = live[session.id]?.snapshot.status ?? .exited
+            guard now == session.status || (now == .exited && session.status != .waiting) else { return }
             let asks = session.status != .done
             fire(
                 event, cwd: session.currentDir,

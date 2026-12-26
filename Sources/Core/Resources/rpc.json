@@ -1267,6 +1267,77 @@
         ],
         "type" : "object"
       },
+      "Bot" : {
+        "description" : "One of the user's OpenBot agents (a \"bot\"), as Kelp shows it: a face at the sidebar's foot and a chat. The bot runs in OpenBot. Its chat here is a session of the agent `openbot:<id>`, in no workspace, which kelpd drives.",
+        "properties" : {
+          "color" : {
+            "description" : "The `#rrggbb` color of its tile. nil takes one from the name.",
+            "type" : "string"
+          },
+          "id" : {
+            "description" : "Its id in OpenBot.",
+            "type" : "string"
+          },
+          "model" : {
+            "description" : "The id of the model it runs, which only OpenBot changes.",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "routines" : {
+            "description" : "What it does on a schedule, and when asked.",
+            "items" : {
+              "$ref" : "#/components/schemas/Bot.Routine"
+            },
+            "type" : "array"
+          },
+          "title" : {
+            "description" : "What it is, in the user's words (\"Code reviewer\").",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "id",
+          "name"
+        ],
+        "type" : "object"
+      },
+      "Bot.Routine" : {
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "id",
+          "name"
+        ],
+        "type" : "object"
+      },
+      "BotsEvent" : {
+        "description" : "The bots OpenBot lets programs on this Mac talk to, in its order.",
+        "properties" : {
+          "bots" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Bot"
+            },
+            "type" : "array"
+          },
+          "open" : {
+            "description" : "Whether OpenBot runs. While it doesn't, the chats can be read, and a message starts it.",
+            "type" : "boolean"
+          }
+        },
+        "required" : [
+          "bots",
+          "open"
+        ],
+        "type" : "object"
+      },
       "BranchCopy" : {
         "description" : "Says what a database copy is a copy of: the original database's name, the workspace the copy is for, and when it was made.",
         "properties" : {
@@ -9232,6 +9303,7 @@
           "artifacts",
           "databases",
           "agentDatabases",
+          "bots",
           "phone",
           "shares",
           "prs",
@@ -10422,6 +10494,34 @@
           "$ref" : "#/components/schemas/BitbucketStatus.Result"
         }
       }
+    },
+    {
+      "description" : "Has an OpenBot bot do one of its routines now. Starts OpenBot when it is closed.",
+      "name" : "bots.runRoutine",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "bot",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "routine",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
     },
     {
       "description" : "Stops `run`.",
@@ -17186,7 +17286,7 @@
       "x-internal" : true
     },
     {
-      "description" : "Starts a session in `cwd`, or else the folder of `worktreeId`, running `agent` or else the shell command `command`. `tmux` attaches the terminal to that tmux session, started if missing (see `Tmux`). `parent` is the agent session that started this one, if an agent did (see `Session.parent`, `Session.startedBy`). `env` and `args` go on top of the agent's own (Claude Code on a local model's server, say) and stay the session's (`Session.env`). `kelpProfile` is the Kelp profile a chat outside every project (No Project) starts under (`Session.kelpProfile`); a session in a project starts under the project's, whatever is asked. `cwdOf` names a terminal: a new one starts in the folder its shell is in, when that's inside the workspace (a terminal opened from it).",
+      "description" : "Starts a session in `cwd`, or else the folder of `worktreeId`, running `agent` or else the shell command `command`. `tmux` attaches the terminal to that tmux session, started if missing (see `Tmux`). `parent` is the agent session that started this one, if an agent did (see `Session.parent`, `Session.startedBy`). `env` and `args` go on top of the agent's own (Claude Code on a local model's server, say) and stay the session's (`Session.env`). `kelpProfile` is the Kelp profile a chat outside every project (No Project) starts under (`Session.kelpProfile`); a session in a project starts under the project's, whatever is asked. `cwdOf` names a terminal: a new one starts in the folder its shell is in, when that's inside the workspace (a terminal opened from it). An OpenBot bot (`Bot`) has one chat: named as the `agent`, that chat is opened, started if there is none, and no agent may.",
       "name" : "session.create",
       "paramStructure" : "by-name",
       "params" : [
@@ -20613,6 +20713,13 @@
       "name" : "event.autoClean",
       "params" : {
         "$ref" : "#/components/schemas/AutoCleanEvent"
+      }
+    },
+    {
+      "description" : "The bots OpenBot lets programs on this Mac talk to, in its order.",
+      "name" : "event.bots",
+      "params" : {
+        "$ref" : "#/components/schemas/BotsEvent"
       }
     },
     {

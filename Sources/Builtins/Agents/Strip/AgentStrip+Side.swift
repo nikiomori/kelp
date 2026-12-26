@@ -188,7 +188,7 @@ extension AgentStrip {
         let asking = asking()
         let index = asking.count > 1 ? SameQuestion.place(of: session.id, in: asking) : nil
         side.heads?.update(
-            state.items, shown: session.worktreeId ?? "", position: index.map { ($0 + 1, asking.count) }, app: app)
+            state.items, shown: session.place ?? "", position: index.map { ($0 + 1, asking.count) }, app: app)
     }
 
     /// Follows the agent whose card is open: another question from it gets a card of its own, as Allow answers what the
@@ -199,10 +199,10 @@ extension AgentStrip {
         // A card that changed under the words would send the rest of them to another agent, or ⏎ to an Allow. The
         // daemon holds a reply back while its agent asks something.
         if isTyping, !card.reply.stringValue.isEmpty { return updateHeads(now) }
-        guard state.items.contains(where: { $0.workspace == now.worktreeId }) else { return next() }
+        guard state.items.contains(where: { $0.workspace == now.place }) else { return next() }
         if now.status != card.status || (now.status == .waiting && now.summary != card.question) {
             let cell = StripModel.cell(now, now: Date())
-            guard let cell, cell <= .failed, var item = state.items.first(where: { $0.workspace == now.worktreeId })
+            guard let cell, cell <= .failed, var item = state.items.first(where: { $0.workspace == now.place })
             else { return next() }
             item.session = now.id
             return openCard(item)
@@ -217,7 +217,7 @@ extension AgentStrip {
         case .later: later(session.id)
         case .left: fold()
         case .apart:
-            guard let item = state.items.first(where: { $0.workspace == session.worktreeId }) else { return fold() }
+            guard let item = state.items.first(where: { $0.workspace == session.place }) else { return fold() }
             takeApart(item)
         case .answered:
             guard card?.session == session.id else {   // it went back before the agent had the words

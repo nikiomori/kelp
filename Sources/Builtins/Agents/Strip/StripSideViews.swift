@@ -12,7 +12,7 @@ private final class StripTile: NSImageView {
         layer?.cornerRadius = Metrics.radiusXS
         layer?.masksToBounds = true
         imageScaling = .scaleProportionallyUpOrDown
-        if let repo = item.repo { ProjectIcon.show(repo, in: self, app: app) }
+        StripModel.showIcon(item, in: self, app)
         fill()
         widthAnchor.constraint(equalToConstant: Metrics.iconMenu).isActive = true
         heightAnchor.constraint(equalToConstant: Metrics.iconMenu).isActive = true

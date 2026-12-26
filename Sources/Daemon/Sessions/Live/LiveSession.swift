@@ -37,6 +37,8 @@ final class LiveSession: Sendable {
         /// A turn started by this prompt ended, so the pages its agent made keep a version (`Artifacts.keepVersions`).
         /// A turn ended: the prompt that started it, and what was sent while it ran.
         var turnEnded: (@Sendable (String, [String]) -> Void)?
+        /// Takes the text sent to a bot's chat, where it goes to OpenBot and isn't typed (`Bots`).
+        var say: (@Sendable (String) -> Void)?
     }
 
     let pty: PTY

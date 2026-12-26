@@ -93,20 +93,20 @@ extension ChatPick {
 extension ChatModel {
     /// This workspace's files that are open in a tab, by path. Those of a workspace inside its folder aren't its own.
     private func openFiles() -> [String: FileEvent] {
-        guard let workspace = session?.worktreeId else { return [:] }
+        guard let workspace else { return [:] }
         return app.latest(FileEvent.self).byKey.filter { app.worktree(holding: $0.key)?.id == workspace }
     }
 
     /// What the editor underlines in them, errors first.
     func problems() -> [(isError: Bool, match: SearchMatch)] {
         FileEvent.problems(
-            in: openFiles().mapValues { $0.problems ?? [] }, root: app.worktree(session?.worktreeId)?.path ?? "")
+            in: openFiles().mapValues { $0.problems ?? [] }, root: app.worktree(workspace)?.path ?? "")
     }
 
     /// The project's symbols that match. A language server answers through a file open at it, so one open file of each
     /// kind is asked about: a chat starts no server of its own.
     func symbolsToMention(_ query: String) async -> [ChatPick.Row] {
-        guard query.count >= ChatPick.symbolLetters, let root = app.worktree(session?.worktreeId)?.path else {
+        guard !isBot, query.count >= ChatPick.symbolLetters, let root = app.worktree(session?.worktreeId)?.path else {
             return []
         }
         let kinds = Dictionary(grouping: openFiles().keys.sorted()) { ($0 as NSString).pathExtension }
@@ -124,7 +124,7 @@ extension ChatModel {
 
     /// The project's open issues and pull requests that match, as Issues & Pull Requests last read them.
     func itemsToMention(_ query: String) -> [ChatPick.Row] {
-        guard let repo = app.worktree(session?.worktreeId)?.repoId else { return [] }
+        guard let repo = app.worktree(workspace)?.repoId else { return [] }
         let issues = app.latest(IssuesEvent.self, repo)?.issues ?? [], prs = app.latest(PRsEvent.self, repo)?.prs ?? []
         return ChatPick.items(issues, prs, viewer: Viewer.login, query)
     }
@@ -132,7 +132,7 @@ extension ChatModel {
     /// The title, link and description of an issue, or of a pull request with `pull`. nil when it can't be read; the
     /// banner says why.
     func text(of number: Int, _ pull: Bool) async -> String? {
-        guard let repo = app.worktree(session?.worktreeId)?.repoId else { return nil }
+        guard let repo = app.worktree(workspace)?.repoId else { return nil }
         func text(_ title: String, _ url: String, _ body: String) -> String {
             let lines = (title + "\n" + url + "\n\n" + body).trimmingCharacters(in: .whitespacesAndNewlines)
             return ChatExtra.cut(lines.components(separatedBy: "\n"), "(cut here: the link has the rest)")

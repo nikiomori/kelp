@@ -37,6 +37,19 @@ extension View {
     }
 }
 
+extension View {
+    /// The orange edge of a small card that calls for the user, with its light around it.
+    public func callingEdge(_ calls: Bool, radius: CGFloat) -> some View {
+        overlay {
+            if calls {
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(Color.textOrange, lineWidth: Metrics.underline)
+            }
+        }
+        .shadow(color: calls ? .textOrange.opacity(0.55) : .clear, radius: Metrics.iconGlow)
+    }
+}
+
 extension NSShadow {
     /// What floats casts it: a card in a tab, a part of a page under the pointer (shadow-floating-sm: 0 2 6, black 20 %).
     public static var floating: NSShadow {
