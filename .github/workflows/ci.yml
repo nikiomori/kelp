@@ -20,7 +20,7 @@ env:
 jobs:
   app:
     name: ${{ matrix.name }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       matrix:
         include:
@@ -42,7 +42,7 @@ jobs:
               scripts/test-bundles.sh ArchitectureTests || failed=1
               scripts/test-bundles.sh MarkdownTests || failed=1
               node --test Tests/Phone/*.test.mjs || failed=1   # the phone page's own code; this job runs for every change of it
-              LIMIT=900 scripts/test-bundles.sh 'KelpAppTests/3 --no-parallel' || failed=1   # a third takes about 9 min
+              LIMIT=1200 scripts/test-bundles.sh 'KelpAppTests/3 --no-parallel' || failed=1   # a third took 15 min
               exit ${failed:-0}
             smoke: true
     runs-on: xcode-27
