@@ -71,7 +71,6 @@ extension PlaceTabs {
     }
 
     mutating func pin(_ id: String, tile: Bool = false) { move(id, to: tile ? .tile(Spot.last) : .shelf(Spot.last)) }
-    mutating func unpin(_ id: String) { move(id, to: .loose(0)) }
     /// Pins a tab at the page it is on now.
     mutating func pinHere(_ id: String) { index(id).map { pages[$0].pinnedAt = pages[$0].address } }
 

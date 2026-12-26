@@ -165,7 +165,7 @@ private func anExportedFileIsRead(html: String, folders: [BrowserImport.Folder])
     #expect(tabs[two]?.stays == true && tabs[blank]?.stays == false)
     tabs.put(two, in: nil)
     #expect(tabs[two]?.pinned == true && tabs.shelf == [trip, two])   // out of it, it's still kept
-    tabs.unpin(two)
+    tabs.move(two, to: .loose(0))
     #expect(tabs[two]?.stays == false)
     tabs.ungroup(try #require(trip))
     #expect(tabs.shelf == [one] && tabs[one]?.pinned == true && tabs[blank]?.loose == true)

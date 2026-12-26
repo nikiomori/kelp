@@ -116,8 +116,6 @@ package enum Banner {
             .joined(separator: ". ")
     }
 
-    static func isStack(_ view: NSView) -> Bool { view === stack }
-
     /// The column banners stack in. It is made once per window, in the corner of the editor area (or of the window,
     /// when there is no editor area).
     private static func stack(in window: NSWindow) -> NSStackView? {

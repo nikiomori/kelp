@@ -57,6 +57,32 @@ extension OneAtATime {
             #expect(try await waitFor { rig.tab.page.title == "Else" && button.isHidden })
         }
 
+        /// A file the user clicked for comes at once. One a page sends by itself is asked about.
+        @Test(.timeLimit(minutes: 1)) func onlyAFileNobodyClickedForIsAskedAbout() async throws {
+            let (server, address) = try await serving { request in
+                request.contains("GET /file")
+                    ? http("words", more: "Content-Disposition: attachment; filename=words.txt\r\n")
+                    : http("<title>Files</title><script>window.send = () => { location = '/file' }</script>")
+            }
+            defer { server.cancel() }
+            let rig = try AskRig(), all = Downloads.of(rig.app), allowed = BrowserTab.downloadsAllowed
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("down-\(UUID().uuidString)")
+            defer {
+                rig.window.orderOut(nil)
+                BrowserTab.downloadsAllowed = allowed
+                try? FileManager.default.removeItem(at: folder)
+            }
+            BrowserTab.downloadsAllowed = []
+            rig.app.settings.set(SettingKeys.downloads, folder.path)
+            rig.tab.load(address)
+            #expect(try await waitFor { rig.tab.page.title == "Files" && !rig.tab.web.isLoading })
+            _ = try await rig.tab.web.evaluateJavaScript("send(); 0")   // counts as the user's own act
+            #expect(try await waitFor { all.items.first?.state == .done })
+            _ = try await rig.tab.web.evaluateJavaScript("setTimeout(send, 2000); 0")   // the act is over by then
+            #expect(try await rig.answer(false).contains { $0.contains("Allow downloads from") })
+            #expect(all.items.count == 1)
+        }
+
         /// A sign-in opens its window with no address and gives it one after. It knows the page that opened it.
         @Test(.timeLimit(minutes: 1)) func aWindowGetsItsAddressLater() async throws {
             let (server, address) = try await serving { request in

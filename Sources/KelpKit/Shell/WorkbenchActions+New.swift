@@ -34,12 +34,10 @@ extension Workbench {
         }
     }
 
-    /// ⌘N. Beside a web page it asks for the task first, on the line that finds pages and chats too, where Return alone
-    /// starts the chat as ever. With only the chats there, in a window of its own, or with nothing to start, it
-    /// doesn't ask.
+    /// ⌘N. At a web page it asks for the task first, on the line that finds pages and chats too, where Return alone
+    /// starts the chat as ever. With the keys in the chats, or with nothing to start, it doesn't ask.
     func askNewChat() {
-        let alone = hasOwnWindowInFront
-        guard inPlace, !alone, !app.repos.isEmpty, app.catalog.startable != nil, let place else { return newChat() }
+        guard placeInFront, !app.repos.isEmpty, app.catalog.startable != nil, let place else { return newChat() }
         place.newChat()
     }
 

@@ -272,7 +272,6 @@ extension BrowserPlace {
         }
         list.show(rows + list.suggested.map(AddressSuggestions.Row.suggested), under: tab.address, again: again)
     }
-    func suggestionsTake(_ selector: Selector) -> Bool { suggestions?.take(selector) == true }
     func closeSuggestions() {
         suggestions?.close()
         suggestions = nil

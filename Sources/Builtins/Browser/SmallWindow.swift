@@ -125,8 +125,8 @@ extension BrowserPlace {
     var pageAtHand: BrowserTab? { smallWithKeys?.page ?? glance?.page ?? frontPage }
     /// The commands that are for that page. The others are for the tabs.
     static let ofPage: Set = [
-        "editor.goToLine", "view.previousPane", "view.nextPane", "files.quickOpen", "scripts.run", "view.biggerText",
-        "view.smallerText", "view.defaultTextSize", "workspace.revealInFinder"
+        "editor.goToLine", "view.previousPane", "view.nextPane", "files.quickOpen", "scripts.run", "scripts.stop",
+        "view.biggerText", "view.smallerText", "view.defaultTextSize", "workspace.revealInFinder"
     ]
     /// The space a page is in: its tab's, or the one whose logins a small window has.
     func space(of page: BrowserTab?) -> Int? {

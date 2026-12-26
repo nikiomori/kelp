@@ -70,21 +70,25 @@ extension OneAtATime {
             let rig = try AskRig(), tab = rig.tab, button = tab.placeBar.capture
             defer { rig.window.orderOut(nil) }
             tab.web.configuration.preferences.setValue(true, forKey: "mockCaptureDevicesEnabled")   // not the Mac's
-            func go() async throws {
+            func go(_ site: String = UUID().uuidString) async throws {
                 tab.web.loadHTMLString(
-                    "<title>Call</title>", baseURL: URL(string: "https://call\(UUID().uuidString.prefix(4)).example"))
+                    "<title>Call</title>", baseURL: URL(string: "https://call\(site.prefix(4)).example"))
                 #expect(try await waitFor { tab.page.title == "Call" && !tab.web.isLoading })
             }
             let asks = """
                 window.said = ''; navigator.mediaDevices.getUserMedia({ video: true })
                     .then(s => { window.stream = s; said = 'seen' }, e => { said = e.name }); 0
                 """
-            try await go()
+            try await go("zoom")
             #expect(button.isHidden)
             _ = try await tab.web.evaluateJavaScript(asks)
             #expect(try await rig.answer(false).contains { $0.hasSuffix("wants to use the camera") })
             #expect(try await waitFor { try await rig.read("said") == "NotAllowedError" })
             _ = try await tab.web.evaluateJavaScript(asks)   // asked again at once, the page gets the same answer
+            #expect(try await waitFor { try await rig.read("said") == "NotAllowedError" })
+            #expect(rig.window.attachedSheet == nil)
+            try await go("zoom")   // and so does the site's next page
+            _ = try await tab.web.evaluateJavaScript(asks)
             #expect(try await waitFor { try await rig.read("said") == "NotAllowedError" })
             #expect(rig.window.attachedSheet == nil)
 
@@ -108,6 +112,9 @@ extension OneAtATime {
             #expect(try await waitFor { button.isHidden })
             tab.addCapture(to: menu)
             #expect(menu.items.count == 1)   // nothing left to take back
+            #expect(!tab.asked.refused.isEmpty)
+            tab.reloadPage()   // what was refused may be asked again
+            #expect(tab.asked.refused.isEmpty)
         }
 
         /// A frame of a site that may use the camera on its own pages asks in the name of the page it is in.

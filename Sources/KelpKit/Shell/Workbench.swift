@@ -67,9 +67,6 @@ package final class Workbench {
         showPanel(id)
         DispatchQueue.main.async { [self] in (builtPanel(id) as? RevealsPath)?.reveal(path) }
     }
-    /// The id of the inspector panel in its column beside the editors. It is nil while the inspector is hidden, only
-    /// peeking, or down to its icons.
-    var panelBeside: String? { inspectorDocked && !iconsAlone ? inspectorPanel : nil }
     /// Whether a second click on its icon closed the panel, which leaves the column of icons (`iconsAlone`).
     var panelClosed = UserDefaults.standard.bool(forKey: "inspector.panelClosed") {
         didSet { UserDefaults.standard.set(panelClosed, forKey: "inspector.panelClosed") }

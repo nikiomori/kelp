@@ -11,11 +11,11 @@ final class PlaceCommand: NSPanel {
     /// What it lists first. The history is a list of its own.
     enum First { case pages, chats, history }
     let list: AddressSuggestions
-    private let onClose: () -> Void
+    private let onClose: () -> Void, onEscape: () -> Void
 
-    init(_ place: BrowserPlace, _ first: First, onClose: @escaping () -> Void) {
+    init(_ place: BrowserPlace, _ first: First, onClose: @escaping () -> Void, onEscape: @escaping () -> Void) {
         let list = AddressSuggestions(place)
-        (self.list, self.onClose) = (list, onClose)
+        (self.list, self.onClose, self.onEscape) = (list, onClose, onEscape)
         super.init(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
         list.first = first
         title = String(localized: "Address, search, or a task for an agent")   // VoiceOver reads it
@@ -35,12 +35,12 @@ final class PlaceCommand: NSPanel {
                 onPick: { [weak place] row in
                     onClose()
                     place?.openNew(row)
-                }, onClose: onClose))
+                }, onClose: onEscape))
         NotificationCenter.default.addObserver(
             self, selector: #selector(keysMoved), name: NSWindow.didBecomeKeyNotification, object: nil)
     }
     override var canBecomeKey: Bool { true }
-    override func cancelOperation(_ sender: Any?) { onClose() }
+    override func cancelOperation(_ sender: Any?) { onEscape() }
 
     /// It goes once another window of Kelp's has the keys. While another app does it stays, for an address to be copied
     /// there.
@@ -177,10 +177,16 @@ extension BrowserPlace {
             if command.list.first == first { closeCommand() } else { command.list.first = first }
             return
         }
+        let was = app.workbench.sight
         if first != .chats { app.workbench.showWeb() }
         guard let window = view.window else { return }
         closeSuggestions()
-        let line = PlaceCommand(self, first) { [weak self] in self?.closeCommand() }
+        let line = PlaceCommand(self, first) { [weak self] in
+            self?.closeCommand()
+        } onEscape: { [weak self] in   // nothing was chosen: back to what was in sight
+            self?.closeCommand()
+            self?.app.workbench.see(was)
+        }
         command = line
         line.show(over: window)
     }

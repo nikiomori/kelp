@@ -39,8 +39,20 @@ import Testing
     _ = NSApplication.shared
     let rig = try await AppRig(), app = rig.app, newer = JSONValue.object(["spaces": .string("a later format")])
     defer { rig.done() }
-    #expect(try await app.call(StateSet(key: BrowserPlace.key, value: newer)) != nil)
+    #expect(await app.call(StateSet(key: BrowserPlace.key, value: newer)) != nil)
     await app.uiState.load()
     BrowserPlace.change(app) { $0.unusedHours = 5 }
     #expect(app.uiState["browser.spaces.unread"] == newer && BrowserPlace.kept(app)?.unusedHours == 5)
+}
+
+/// Nor by a link from the phone.
+@MainActor @Test(.timeLimit(minutes: 1)) func aPhonesLinkLosesNoTabs() async throws {
+    _ = NSApplication.shared
+    let rig = try await AppRig(), app = rig.app, newer = JSONValue.object(["spaces": .string("a later format")])
+    defer { rig.done() }
+    #expect(await app.call(StateSet(key: BrowserPlace.key, value: newer)) != nil)
+    await app.uiState.load()
+    BrowserPlace.opened(onPhone: PhoneLinkEvent(url: "https://sent.example/"), app)
+    #expect(app.uiState["browser.spaces.unread"] == newer)
+    #expect(BrowserPlace.kept(app)?.pages.map(\.address) == ["https://sent.example/"])
 }

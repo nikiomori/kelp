@@ -49,7 +49,7 @@ extension BrowserTab {
             loadError = nil
             failed = nil
             takeBackNews()
-            (asked.refused, asked.window) = ([], nil)
+            asked.window = nil
             placeBar.blocked.isHidden = true
             serving.key = nil
             readNext()
@@ -192,7 +192,14 @@ extension BrowserTab {
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-        if home?.suggestionsTake(selector) == true { return true }
+        if let home, selector == #selector(NSResponder.cancelOperation(_:)) {   // as it was, and back to the page
+            home.closeSuggestions()
+            address.abortEditing()
+            showPage()
+            view.window?.makeFirstResponder(web)
+            return true
+        }
+        if home?.suggestions?.take(selector) == true { return true }
         deleting = [
             #selector(NSText.delete(_:)), #selector(NSTextView.deleteBackward(_:)),
             #selector(NSTextView.deleteForward(_:)), #selector(NSTextView.deleteWordBackward(_:))
@@ -278,6 +285,7 @@ extension BrowserTab {
     /// Reloads the page, or on the error page tries the failed address again (a dev server may have started since).
     func reloadPage(fromOrigin: Bool = false) {
         guard signInCover == nil else { return }
+        asked.refused = []
         if let failed {
             web.load(URLRequest(url: failed))
         } else if fromOrigin {

@@ -61,7 +61,7 @@ private typealias Read = LiveFolders.Read
     tabs.fill(folder, with: read, open: [])
     let id = try #require(tabs.pages.first?.id)
     #expect(tabs[id]?.stays == true)
-    tabs.unpin(id)
+    tabs.move(id, to: .loose(0))
     #expect(tabs[id]?.stays == false && tabs[id]?.pinnedAt == nil)
     tabs.fill(folder, with: read, open: [])   // the folder has its own again
     #expect(tabs.pages.count == 2 && tabs.pages.filter(\.stays).count == 1)

@@ -239,6 +239,7 @@ extension BrowserPlace {
         change(&all)
         if !taken { all.note(since: old) }
         keep(all, app)
+        if !taken { OtherMacs.of(app).changed() }
     }
     /// Has another Mac's space here too, under the id it has there, and shows it.
     func keepSame(_ space: PlaceSpaces.Space) {

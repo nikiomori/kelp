@@ -319,6 +319,7 @@ final class BrowserPlace: WindowPlace {
         case "terminal.quickLook": return String(localized: "History…")
         case "files.quickOpen": return String(localized: "Print Page…")
         case "scripts.run": return String(localized: "Reload Page")
+        case "scripts.stop": return pageAtHand?.web.isLoading == true ? String(localized: "Stop Loading") : nil
         case "workspace.revealInFinder": return pageAtHand?.reader.name
         case "view.maximizePane": return smallWithKeys == nil ? PlaceBar.zoomName(room.isZoomed) : nil
         case "view.biggerText": return String(localized: "Zoom In")
@@ -338,6 +339,8 @@ final class BrowserPlace: WindowPlace {
             closeCommand()
             if command == "editor.closeTab" { return }
         }
+        if let window = smallWithKeys, command == "editor.closeTab" { return close(window) }
+        if smallWithKeys != nil, !Self.ofPage.contains(command) { comeForward() }   // it's about the tabs
         if command.hasPrefix("editor.tab.") {
             tabs.choose(Int(command.suffix(1)) ?? 1)
             return app.workbench.choseOwnTab()
@@ -347,7 +350,6 @@ final class BrowserPlace: WindowPlace {
             return
         }
         let page = pageAtHand
-        if smallWithKeys != nil, !Self.ofPage.contains(command) { comeForward() }   // it's about the tabs
         switch command {
         case "workspace.next": all.step(1, past: shut)
         case "workspace.previous": all.step(-1, past: shut)
@@ -360,6 +362,8 @@ final class BrowserPlace: WindowPlace {
                 closeBeside()
             } else if guest != nil {
                 app.workbench.closeChatPage()
+            } else if tabs.pages.count == 1, tabs.pages[0].address == PlaceTabs.blank, !all.isPrivate {
+                app.workbench.see(.chats)   // there is nothing left to close
             } else {
                 tabs.front.map(finish)
             }
@@ -374,6 +378,7 @@ final class BrowserPlace: WindowPlace {
         case "terminal.quickLook": showCommand(.history)
         case "files.quickOpen": page?.printPage()
         case "scripts.run": page?.reloadPage()
+        case "scripts.stop": page?.web.stopLoading()
         case "workspace.revealInFinder": page?.reader.toggle()
         case "view.maximizePane": app.workbench.toggleZoom()
         case "view.biggerText": page?.zoom(1)

@@ -18,10 +18,12 @@ extension SiteList {
     }
 }
 
-/// What was asked on a page and answered, until the next page.
+/// What was asked on a tab's pages and answered.
 struct PageAsks {
-    /// What the user refused this page. A page that asks again and again gets the same answer.
+    /// What the user refused. A site that asks again gets the same answer until they reload it or type an address.
     var refused: Set<String> = []
+    /// Whether the user's click or key led to the last load.
+    var usersLoad = false
     /// Whether Kelp's button is in the store's page (StorePage.swift).
     var storeShown = false
     /// The extension whose own page the tab was made for.

@@ -241,7 +241,7 @@ private func twoMacs() throws -> (Mac, Mac, [String: String]) {
     var (one, two, ids) = try twoMacs()
     for name in ["a", "b"] {   // whichever id comes first
         let id = try #require(ids[name])
-        two.change(2) { $0.unpin(id) }
+        two.change(2) { $0.move(id, to: .loose(0)) }
         two.change(3) { $0.pin(id) }
         try one.read(two)
         try two.read(one)
@@ -398,7 +398,7 @@ private func someChange(_ all: inout PlaceSpaces, _ step: Int, _ moves: Bool, _ 
     case 6: tabs.name(page, "Name \(step)")
     case 7: tabs.close(page)
     case 8: folder.map { to < 2 ? tabs.close(folder: $0) : tabs.ungroup($0) }
-    case 9: tabs.unpin(page)
+    case 9: tabs.move(page, to: .loose(0))
     case 10: tabs.reopen()
     case 11: folder.map { id in tabs.change(group: id) { $0.name = "Folder \(step)" } }
     case 12:

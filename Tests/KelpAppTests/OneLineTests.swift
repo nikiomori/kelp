@@ -121,6 +121,33 @@ extension OneAtATime {
             #expect(place.command == nil)
         }
 
+        /// With nothing chosen, the line leaves everything as it was: also what was in sight before it opened.
+        @Test(arguments: [Sight.chats, .both, .web]) func escGoesBackWhereItWas(sight: Sight) throws {
+            let rig = try LineRig(sight: sight), place = rig.place
+            defer { rig.end() }
+            place.showCommand()
+            #expect(place.command != nil && rig.halves.bench.sight != .chats)
+            place.command?.cancelOperation(nil)
+            #expect(place.command == nil && rig.halves.bench.sight == sight)
+        }
+
+        /// ⌘N asks for the task only where the keys are at a page. ⌘W on the last tab, a blank one, ends at the chats.
+        @Test func theKeysSayWhatACommandIsFor() throws {
+            let rig = try LineRig(), place = rig.place, bench = rig.halves.bench
+            defer { rig.end() }
+            bench.focusChats()
+            #expect(bench.sight == .both && !bench.placeInFront)
+            bench.askNewChat()
+            #expect(place.command == nil)
+            bench.showWeb()
+            bench.askNewChat()
+            #expect(place.command != nil)
+            place.closeCommand()
+            place.tabs = PlaceTabs(pages: [.init(id: "blank", address: PlaceTabs.blank)])
+            place.run("editor.closeTab")
+            #expect(place.tabs.pages.map(\.id) == ["blank"] && bench.sight == .chats)
+        }
+
         /// Another window of Kelp's that takes the keys closes the line, and so does its half going away.
         @Test func itGoesWhenTheUserGoesOn() throws {
             let rig = try LineRig(), place = rig.place, other = NSWindow()

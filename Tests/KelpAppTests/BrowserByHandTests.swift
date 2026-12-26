@@ -189,6 +189,11 @@ extension OneAtATime {
             #expect(window.drags == 1 && tab.address.currentEditor() == nil)
             hand.click(at)
             #expect(window.drags == 1 && tab.address.currentEditor()?.selectedRange.length ?? 0 > 0)
+            let shown = PlaceBar.words(try #require(tab.page.url).absoluteString, title: tab.page.title).string
+            let editor = try #require(tab.address.currentEditor() as? NSTextView)
+            editor.string = "somewhere else"
+            editor.doCommand(by: #selector(NSResponder.cancelOperation(_:)))   // Esc
+            #expect(tab.address.stringValue == shown && window.firstResponder === tab.web)
 
             // Lower down, under other bars, it isn't what the window is held by.
             window.makeFirstResponder(nil)

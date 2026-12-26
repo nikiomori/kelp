@@ -143,6 +143,15 @@ extension OneAtATime {
             place.run("browser.new")
             #expect(rig.app.workbench.inPlace)
         }
+        /// So does Close Tab from the menu: the window goes, and no tab of the main one.
+        @Test func closeTabIsForTheWindowWithTheKeys() throws {
+            let (rig, tabs) = try rig()
+            defer { end(rig) }
+            let place = rig.place
+            place.small.append(KeySmallWindow("about:blank#news", in: place))
+            place.run("editor.closeTab")
+            #expect(place.small.isEmpty && place.tabs == tabs && !rig.app.workbench.inPlace)
+        }
 
         /// Its page is a tab as it is only where the logins are those it has.
         @Test func aSmallWindowsPageNeverTakesOtherLoginsAlong() throws {

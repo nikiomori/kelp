@@ -2,7 +2,6 @@
 import Core
 import DesignKit
 import KelpKit
-import os
 
 extension PlaceSpaces {
     /// Where it opens: the space its site has a rule for, else the one that shows. Never a private or a locked one,
@@ -26,11 +25,7 @@ extension BrowserPlace {
         if let place = current(app) {
             place.open(address, in: place.all.spaceForPhone(address), inFront: false)
         } else {   // not opened since Kelp started: it is there when it opens
-            var all = kept(app) ?? PlaceSpaces()
-            guard let space = all.spaces.firstIndex(where: { $0.id == all.spaceForPhone(address) }) else { return }
-            all.spaces[space].tabs.open(address, inFront: false)
-            app.uiState[key] = Logger.kelp("browser").attempt("keeping a phone's link") { try JSONValue.from(all) }
-            OtherMacs.of(app).changed()
+            change(app) { all in all.change(all.spaceForPhone(address)) { $0.tabs.open(address, inFront: false) } }
         }
     }
 }

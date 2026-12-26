@@ -211,3 +211,8 @@ extension OneAtATime {
         }
     }
 }
+
+extension Workbench {
+    /// The panel in its column beside the editors, if one is: not hidden, only peeking, or down to its icons.
+    var panelBeside: String? { inspectorDocked && !iconsAlone ? inspectorPanel : nil }
+}

@@ -50,6 +50,7 @@ extension BrowserTab: WKDownloadDelegate {
         }
         if home?.takes(action, from: self) == true { return (.cancel, preferences) }
         if action.shouldPerformDownload { downloadDecided = Date() }
+        asked.usersLoad = action.isUsers
         if action.targetFrame?.isMainFrame == true { sendsForm = action.request.httpMethod == "POST" }
         return (action.shouldPerformDownload ? .download : .allow, preferences)
     }
@@ -107,8 +108,10 @@ extension BrowserTab: WKDownloadDelegate {
         async -> URL?
     {
         downloadDecided = nil
-        // The user's pages ask once per site, as Safari does, so a page can't fill ~/Downloads unasked.
-        if !agentAnswers, let host = response.url?.host ?? web.url?.host, !Self.downloadsAllowed.contains(host) {
+        // A page can't fill ~/Downloads unasked: a file the user didn't click for is asked about, once per site.
+        if !agentAnswers, !asked.usersLoad, let host = response.url?.host ?? web.url?.host,
+            !Self.downloadsAllowed.contains(host)
+        {
             guard await Self.allowDownloads(from: host, to: Self.downloadsFolder(app)) else { return nil }
             Self.downloadsAllowed.insert(host)
         }

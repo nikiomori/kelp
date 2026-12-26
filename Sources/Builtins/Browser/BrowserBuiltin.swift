@@ -48,8 +48,11 @@ extension Builtins {
                     app.workbench.open((app.workbench.focusedContent as? BrowserTab)?.passwords ?? "passwords:")
                 },
                 // What the browser tab in front does from its bar and its ⋯ menu.
-                pageCommand(app, "browser.readings", "How This Page Runs, Test Conditions") { $0.showReadings() },
-                pageCommand(app, "browser.give", "Give This Page to an Agent", when: { $0.canGive }) {
+                // Their cards hang on buttons that a tab of the browser doesn't have.
+                pageCommand(app, "browser.readings", "How This Page Runs, Test Conditions", when: { $0.home == nil }) {
+                    $0.showReadings()
+                },
+                pageCommand(app, "browser.give", "Give This Page to an Agent", when: { $0.home == nil && $0.canGive }) {
                     $0.showGiveMenu()
                 },
                 pageCommand(app, "browser.design", "Design Mode") { $0.toggleDesign() },

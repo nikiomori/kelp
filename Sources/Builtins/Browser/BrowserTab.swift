@@ -389,6 +389,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
 
     @objc func go() {
         if giving.grant != nil { userTakes() }   // they go somewhere themselves, as with a click in the page
+        asked.refused = []
         let to = BrowserHistory.address(for: address.stringValue)
         if let home { return home.go(to, in: self) }
         load(to)

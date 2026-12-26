@@ -263,7 +263,7 @@ extension OneAtATime {
             let rig = try HalvesRig(width: 1100), main = rig.main
             defer { rig.end() }
             rig.see(.web)
-            let drag = FileDrag(at: .zero, .chatGift, "salt"), list = try #require(main.sidebar.outline)
+            let drag = FileDrag(at: .zero, .chatGift, "salt"), list = main.sidebar.outline
             #expect(!main.left.edge.isHidden && main.left.edge.registeredDraggedTypes.contains(.chatGift))
             #expect(main.left.edge.draggingEntered(drag).isEmpty)
             #expect(try await waitFor { !main.dock.isOut })
