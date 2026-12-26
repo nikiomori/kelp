@@ -4,6 +4,8 @@
 // for is kept beside the window and read back, and the window server always gets 0. AppKit itself is told the real 0:
 // a deferred window takes its alpha from the getter when its window-server window is made. (Load-time code, so it holds
 // for every window, a test's own or one Kelp makes; only where AppKit is loaded.)
+// And each has the size its test gave it: AppKit cuts a window to the screen as it shows it, and CI's screen has
+// 1024 x 768 points, where a test for a wide window would run in a narrow one.
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreGraphics/CGGeometry.h>
 #include <dlfcn.h>
@@ -52,6 +54,8 @@ static id initWindow(id self, SEL cmd, CGRect rect, unsigned long style, unsigne
     return window;
 }
 
+static CGRect asAsked(id self, SEL cmd, CGRect frame, id screen) { return frame; }
+
 static IMP swap(Class window, const char *name, IMP to) {
     Method method = class_getInstanceMethod(window, sel_registerName(name));
     return method ? method_setImplementation(method, to) : NULL;
@@ -63,4 +67,5 @@ __attribute__((constructor)) static void kelp_unseen_windows(void) {
     originalGet = swap(window, "alphaValue", (IMP)alpha);
     originalSet = swap(window, "setAlphaValue:", (IMP)setAlpha);
     originalInit = swap(window, "initWithContentRect:styleMask:backing:defer:", (IMP)initWindow);
+    swap(window, "constrainFrameRect:toScreen:", (IMP)asAsked);
 }
