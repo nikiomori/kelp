@@ -18,6 +18,8 @@ public struct SessionConversation: InternalMethod {
         public var id: String?, pictures: Int?
         /// Nothing came of it yet: it runs, or waits to be allowed.
         public var waits: Bool?
+        /// When it began, while nothing came of it.
+        public var since: Date?
         /// The agents the call started to do a part of the work.
         public var helpers: [Helper]?
         public init(

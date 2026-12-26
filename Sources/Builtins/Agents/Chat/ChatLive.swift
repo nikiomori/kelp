@@ -28,24 +28,25 @@ struct FadesIn: ViewModifier {
     }
 }
 
-/// What the agent does now, with the working light over it: for a command how long it has run and what it prints, and
+/// What the agent does now and for how long, with the working light over it: for a command what it prints as well, and
 /// a row for each of its subagents at work that has none where it was started.
 struct ChatLive: View {
     let model: ChatModel
     @State private var watched: Watched?
-    /// A command this quick shows only its name, so a run of them doesn't flicker.
+    /// A step this quick shows only its name, so a run of them doesn't flicker.
     static let slow: TimeInterval = 2
 
     private var helpers: [Subagent] { model.session?.runningSubagents ?? [] }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
-            if let running = model.running {
-                TimelineView(.periodic(from: running.since, by: 1)) { now in
-                    let ran = now.date.timeIntervalSince(running.since)
+            let running = model.running
+            if let since = running?.since ?? model.stepNow?.since {
+                TimelineView(.periodic(from: since, by: 1)) { now in
+                    let ran = now.date.timeIntervalSince(since)
                     VStack(alignment: .leading, spacing: Metrics.gapWide) {
                         line(since: ran < Self.slow ? nil : ran)
-                        if ran >= Self.slow, let lines = running.lines, !lines.isEmpty { ChatPrinting(lines: lines) }
+                        if ran >= Self.slow, let lines = running?.lines, !lines.isEmpty { ChatPrinting(lines: lines) }
                     }
                 }
             } else if let since = helpers.map(\.started).min(), model.session?.stepWords == nil {
@@ -75,7 +76,9 @@ struct ChatLive: View {
     }
 
     private var words: String {
-        if let step = model.session?.stepWords { return step }
+        if let step = model.session?.stepWords ?? model.stepNow.map({ ChatSteps.words($0.tool, $0.detail) }) {
+            return step
+        }
         return helpers.isEmpty ? String(localized: "Working") : String(localized: "\(helpers.count) agents at work")
     }
 }

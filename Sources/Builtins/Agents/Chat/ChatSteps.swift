@@ -8,6 +8,11 @@ enum ChatSteps {
     static func name(_ tool: String) -> String {
         tool.hasPrefix("mcp__") ? tool.dropFirst(5).replacingOccurrences(of: "__", with: ": ") : tool
     }
+    /// What a step does while it runs: "Running swift test", or the tool's name and what it was given.
+    static func words(_ tool: String, _ detail: String) -> String {
+        SessionStep(tool: tool, detail: detail)?.words
+            ?? [name(tool), detail].filter { !$0.isEmpty }.joined(separator: " ")
+    }
     /// What a run of tools did first: a command, or anything else, which is mostly files.
     static func symbol(_ steps: [SessionConversation.Step]?) -> String {
         ["Bash", "shell", "exec_command", "bash"].contains(steps?.first?.tool) ? "terminal" : "doc.text"

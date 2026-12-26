@@ -190,6 +190,12 @@ final class ChatModel {
 
     /// The command the agent runs now, and what it prints.
     var running: ConversationEvent.Running? { working ? app.latest(ConversationEvent.self, id)?.running : nil }
+    /// The step nothing came of yet, as the conversation has it: what an agent does that has no hooks to say so.
+    /// Agents it started have rows.
+    var stepNow: SessionConversation.Step? {
+        guard working, let last = turns.last(where: { $0.note == nil }) else { return nil }
+        return last.steps?.first { $0.waits == true && $0.helpers == nil }
+    }
 
     // MARK: Reading
 

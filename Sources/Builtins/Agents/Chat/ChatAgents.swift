@@ -198,10 +198,7 @@ extension SubagentWork {
     /// What it does, or that it asks for permission.
     var words: String? {
         if run.asks == true { return String(localized: "Asks for permission") }
-        return step { step in
-            SessionStep(tool: step.tool, detail: step.detail)?.words
-                ?? [ChatSteps.name(step.tool), step.detail].filter { !$0.isEmpty }.joined(separator: " ")
-        }
+        return step { ChatSteps.words($0.tool, $0.detail) }
     }
 }
 
