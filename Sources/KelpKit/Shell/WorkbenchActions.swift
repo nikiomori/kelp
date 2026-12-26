@@ -122,7 +122,7 @@ extension Workbench {
     func visit(_ step: Int) -> Int? {
         history.target(step, current: workspaceId.map { .init($0, tab: frontTab($0)) }) { place in
             app.worktree(place.workspace) != nil
-                && (place.tab.map { layouts[place.workspace].group(of: $0) != nil } ?? true)
+                && (place.tab.map { tab in layouts[place.workspace].allTabs.contains { $0.id == tab } } ?? true)
         }
     }
 
@@ -186,8 +186,9 @@ extension Workbench {
         guard let session = app.session(id) else { return }
         showChats(of: session.worktreeId)
         if session.role == .overview { return show(overviewChat: id) }
-        // A chore's chat has no group on the list to go to, so it opens where you are, and the list stays as it is.
-        if app.isChore(session) {
+        // A chore's chat, or a bot's, has no group on the list to go to, so it opens where you are, and the list stays
+        // as it is.
+        if app.isChore(session) || session.isBotChat {
             open(TabURI.session(id))
         } else {
             if let wid = session.worktreeId, wid != workspaceId || page != nil { show(workspace: wid) }

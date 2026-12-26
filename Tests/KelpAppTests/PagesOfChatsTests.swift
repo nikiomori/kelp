@@ -47,7 +47,11 @@ private let twos = TabURI.agentPage("about:blank#two", session: "s2")
     func tab(_ uri: String) throws -> TabRef { try #require(area.layout.tab(uri: uri)) }
     /// A page an agent opens to work in.
     @discardableResult func opens(_ uri: String) throws -> TabRef {
-        try #require(bench.openBeside(uri, in: "a", forYou: false))
+        try #require(bench.openPage(uri, for: TabURI.agentPageSession(uri), in: "a"))
+    }
+    /// A page an agent opened in a pane for the user (`kelp open`).
+    @discardableResult func shows(_ uri: String) throws -> TabRef {
+        try #require(area.showAside(uri, split: .right))
     }
     func button(_ uri: String) throws -> TabButton {
         let tab = try tab(uri), gid = try #require(area.layout.group(of: tab.id))
@@ -63,9 +67,14 @@ private let twos = TabURI.agentPage("about:blank#two", session: "s2")
     /// The tabs over the chat in use, and its pages in the row under them.
     var strip: [String] { uris(pane?.strip) }
     var pages: [String] { pane?.pages.isHidden == true ? [] : uris(pane?.pages.strip) }
-    /// The user presses a tab over the chats.
+    /// The user presses a tab over the chats, or the small picture of a chat's page.
     func press(_ uri: String) throws {
         halves.lay()
+        let tab = try tab(uri)
+        guard !area.layout.isSmall(tab.id) || pages.contains(uri) else {
+            bench.showSmallPage(tab.id, workspace: "a")
+            return halves.lay()
+        }
         let button = try button(uri),
             at = button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
         button.mouseDown(with: halves.hand.event(.leftMouseDown, at))
@@ -81,7 +90,7 @@ extension OneAtATime {
         @Test func aChatsPageShowsBesideItOnceItIsChosen() async throws {
             let rig = try ChatPagesRig()
             defer { rig.end() }
-            try rig.opens(ones)
+            try rig.shows(ones)
             #expect(rig.chats == [first] && rig.beside == rig.own && !rig.bench.webHasKeys)
             #expect(try rig.button(ones).item?.line == TabButton.Line.none)
 
@@ -168,7 +177,7 @@ extension OneAtATime {
             let rig = try ChatPagesRig()
             defer { rig.end() }
             rig.halves.see(.chats)
-            let page = try rig.opens(ones), web = try #require(rig.area.contents[page.id] as? BrowserTab)
+            let page = try rig.shows(ones), web = try #require(rig.area.contents[page.id] as? BrowserTab)
             #expect(rig.chats == [first, second, ones])
             rig.halves.see(.both)
             #expect(rig.chats == [first] && rig.beside == rig.own)
@@ -268,7 +277,7 @@ extension OneAtATime {
             defer { rig.end() }
             try rig.opens(ones)
             try rig.press(ones)
-            let behind = other(in: rig), page = try #require(rig.bench.openBeside(threes, in: "b", forYou: false))
+            let behind = other(in: rig), page = try #require(rig.bench.openPage(threes, for: "s3", in: "b"))
             #expect(rig.beside == ones && behind.layout.focusedGroup?.selectedTab?.uri == TabURI.session("s3"))
 
             rig.bench.showPage(page.id, workspace: "b")
@@ -285,7 +294,7 @@ extension OneAtATime {
         @Test(arguments: [Sight.both, .web]) func itsRowGivesItTheWindow(sight: Sight) async throws {
             let rig = try ChatPagesRig()
             defer { rig.end() }
-            let page = try rig.opens(ones)
+            let page = try rig.shows(ones)
             rig.halves.see(sight)
             rig.bench.showPage(page.id, workspace: "a")
             #expect(rig.bench.sight == sight && rig.beside == ones && rig.bench.webHasKeys)
@@ -316,6 +325,21 @@ extension OneAtATime {
                 if field < 100 { narrow[rig.place.half.frame.width] = field }
             }
             #expect(narrow == [:])
+        }
+
+        /// A window of its own has no half for pages, so one the user opens there gets a pane beside its chat.
+        @Test func inItsGroupsOwnWindowAPageOpensInAPane() async throws {
+            let rig = try ChatPagesRig()
+            defer { rig.end() }
+            _ = other(in: rig)
+            let page = try rig.opens(ones)
+            rig.bench.moveToOwnWindow("a")
+            #expect(try await waitFor { rig.bench.inOwnWindow("a") })
+            #expect(rig.bench.smallPages(of: "s1") == [page])
+            rig.bench.showSmallPage(page.id, workspace: "a")
+            let layout = try #require(rig.halves.main.editors.area("a")?.layout)
+            #expect(!layout.isSmall(page.id) && layout.group(of: page.id) != nil)
+            #expect(rig.beside != ones && rig.bench.smallPages(of: "s1").isEmpty)
         }
 
         /// A group takes its pages along to a window of its own, and they are back with it.

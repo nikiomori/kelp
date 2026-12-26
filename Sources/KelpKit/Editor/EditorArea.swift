@@ -213,10 +213,10 @@ final class EditorArea: NSViewController {
         if let pane = zoomed, layout.groups[pane] == nil || layout.root?.sessions.count == 1 { zoomed = nil }
         // A pane opened or closed: everything in the area changes place at once, so it fades into its new shape. A
         // zoomed pane moves instead (`ZoomMove`).
-        let panes = hidesPanes ? nil : Set(layout.allTabs.isEmpty ? [] : layout.root?.sessions ?? [])
+        let panes = hidesPanes ? nil : Set(layout.paneTabs.isEmpty ? [] : layout.root?.sessions ?? [])
         if let shownPanes, let panes, shownPanes != panes, view.window != nil { view.crossfade(Motion.base) }
         shownPanes = panes
-        guard let root = shape, !layout.allTabs.isEmpty else {
+        guard let root = shape, !layout.paneTabs.isEmpty else {
             view.subviews.forEach { $0.removeFromSuperview() }
             shownRoot = nil
             showStart()
@@ -468,15 +468,12 @@ final class EditorArea: NSViewController {
         track(owner: content, now: false) { [weak content] in
             content.map(TabLook.init)
         } changed: { [weak self] look in
-            guard let self, let look, let gid = layout.group(of: tab.id) else { return }
+            guard let self, let look, let now = layout.allTabs.first(where: { $0.id == tab.id }) else { return }
             if isPage { app.workbench.pageLooks[tab.id] = look }
-            if var group = layout.groups[gid], let index = group.tabs.firstIndex(where: { $0.id == tab.id }),
-                group.tabs[index].uri != look.uri
-            {
-                group.tabs[index].uri = look.uri
-                layout.groups[gid] = group   // e.g. the browser navigated
-            }
-            refreshShown(gid)
+            if now.uri != look.uri { layout.follow(tab.id, to: look.uri) }   // e.g. the browser navigated
+            // A page that stands small shows in the row under its chat's tab while its half is in sight.
+            let chat = now.by?.last.flatMap { layout.tab(uri: TabURI.session($0))?.id }
+            if let gid = (layout.isSmall(tab.id) ? chat : tab.id).flatMap(layout.group(of:)) { refreshShown(gid) }
             if (look.uri, look.title) != saved {
                 saved = (look.uri, look.title)
                 app.publishUIState()

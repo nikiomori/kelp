@@ -531,3 +531,25 @@ func aShortcutReadsOnlyAsModifiersAndOneKey(spec: String, readable: Bool) {
 func thePaneOnTheRight(layout: LayoutNode, of pane: String, right: String?) {
     #expect(layout.pane(rightOf: pane) == right)
 }
+
+/// A page an agent works in stands in no pane: arranging the panes leaves it alone, it is kept with the layout, and a
+/// restarted chat keeps it.
+@Test func aSmallPageStandsInNoPane() throws {
+    var layout = WorkspaceLayout()
+    let chats = ["a", "b"].map { layout.add(TabURI.session($0)) }
+    let page = layout.addSmall("about:blank#1", by: "a")
+    #expect(layout.paneTabs == chats && layout.allTabs == chats + [page] && layout.group(of: page.id) == nil)
+    layout.tile(chats.map(\.id))
+    let tiled = layout
+    layout.fold(from: tiled)
+    layout.unfold()
+    #expect(layout.paneTabs == chats && layout.smallPages(of: "a") == [page] && layout.smallPages(of: "b").isEmpty)
+
+    layout.follow(page.id, to: "about:blank#2")
+    layout.replace(TabURI.session("a"), with: TabURI.session("c"))
+    let back = try JSONDecoder().decode(WorkspaceLayout.self, from: JSONEncoder().encode(layout))
+    #expect(back.smallPages(of: "c").map(\.uri) == ["about:blank#2"])
+
+    layout.split(page.id, from: try #require(layout.group(of: chats[1].id)), vertical: true, before: false)
+    #expect(!layout.isSmall(page.id) && layout.group(of: page.id) != nil && layout.small == nil)
+}

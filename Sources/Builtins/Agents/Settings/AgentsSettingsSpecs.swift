@@ -68,6 +68,9 @@ extension Builtins {
                         "When an agent starts another with kelp, the other’s result or question comes to it as input."
                 ),
                 s(
+                    SettingKeys.botsInSidebar, "Show OpenBot bots", .boolean,
+                    "Their faces at the bottom of the sidebar, once OpenBot lets Kelp in."),
+                s(
                     SettingKeys.keepAwake, "Keep Mac awake", .enum,
                     "While Agents Work lets the screen sleep; Always keeps it on.",
                     options: ["agents", "always", "off"],

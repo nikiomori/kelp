@@ -20,6 +20,17 @@ struct PageFollowing {
 extension Workbench {
     /// Whether the web pages of a workspace's chats have the pages' half to show in.
     func hasPageBeside(_ workspace: String) -> Bool { inPlace && !inOwnWindow(workspace) }
+    /// The page of a chat's that has the pages' half beside a workspace.
+    func pageBeside(_ workspace: String) -> String? {
+        hasPageBeside(workspace) && chatPage?.workspace == workspace ? chatPage?.tab : nil
+    }
+    /// The pages `chat` works in that nothing on screen shows, for the small picture over it. While one of them has the
+    /// pages' half there is none, and the row under the chat's tab lists them.
+    package func smallPages(of chat: String) -> [TabRef] {
+        guard let workspace = app.session(chat)?.worktreeId else { return [] }
+        let pages = layouts[workspace].smallPages(of: chat)
+        return pages.contains { $0.id == pageBeside(workspace) } ? [] : pages
+    }
     func isPage(_ uri: String) -> Bool { app.extensions.tabProvider(for: uri)?.isPage == true }
 
     /// The chat used last in the workspace on screen, whose helpers count as itself.

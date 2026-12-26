@@ -255,9 +255,8 @@ public final class Daemon: Sendable {
         previous.ticker?.cancel()
         previous.prune?.cancel()
         if previous.accept == nil, previous.listenFD >= 0 { close(previous.listenFD) }
-        // Every program ends with the daemon, as whole process trees (a job in its own process group, an agent that
-        // ignores the hangup). Each is recorded the way pausing records it, so a resumable agent comes back paused, not
-        // as a second copy.
+        // Every program ends with the daemon, its whole process tree. Each is recorded the way pausing records it, so a
+        // resumable agent comes back paused, not as a second copy.
         workspaces.routines.stop()
         let probes = agentUsage.openProbes.endAll()   // half-done usage probes, whose agents would outlive us
         sessions.phone.stop()
@@ -369,11 +368,12 @@ public final class Daemon: Sendable {
     /// record, a revision), so the one read later wins either way.
     func notify(_ event: some RPCEvent, to only: Set<Int>? = nil) { clients.notify(event, to: only) }
 
-    /// Runs one round of the 0.5 s ticker and returns whether it ran. With no session running, only followed PRs
-    /// are looked at and the Mac's keep-awake applied (released with the last session, unless "always"), more slowly.
+    /// Runs one round of the 0.5 s ticker and returns whether it ran. With no session running, only followed PRs and
+    /// bots are looked at and the Mac's keep-awake applied (released with the last session, unless "always"), slower.
     @discardableResult
     func tick() -> Bool {
         follows.tick()
+        sessions.bots.tick(sessions)
         guard !sessions.live.all.isEmpty else {
             sessions.applyKeepAwake()
             pace(busy: false)

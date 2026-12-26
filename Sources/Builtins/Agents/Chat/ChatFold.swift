@@ -168,7 +168,7 @@ struct ChatStopped: View {
             Spacer(minLength: 0)
             if session.agent == Session.claudeAgent, Self.wantsLogin(reason) {
                 Button(String(localized: "Sign In in Terminal")) { Task { await model.send("/login") } }.fixedSize()
-            } else {
+            } else if !model.neverSent {   // the message held over the field has Send Now
                 Button(String(localized: "Try Again")) { Task { await model.send("continue") } }.fixedSize()
             }
         }

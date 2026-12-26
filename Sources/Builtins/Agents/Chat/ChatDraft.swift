@@ -33,7 +33,7 @@ struct ChatDraft: Equatable {
         let extras = kept["extras"]?.array?.compactMap { extra in
             extra["word"]?.string.map {
                 ChatExtra(
-                    word: $0, terminal: extra["terminal"]?.string,
+                    word: $0, terminal: extra["terminal"]?.string, bot: extra["bot"]?.string,
                     kind: extra["kind"]?.string.flatMap(ChatExtra.Kind.init))
             }
         }
@@ -48,6 +48,7 @@ struct ChatDraft: Equatable {
         let extras = extras.map { extra in
             JSONValue.object([
                 "word": .string(extra.word), "terminal": extra.terminal.map(JSONValue.string) ?? .null,
+                "bot": extra.bot.map(JSONValue.string) ?? .null,
                 "kind": extra.kind.map { .string($0.rawValue) } ?? .null
             ])
         }

@@ -62,7 +62,7 @@ package struct AgentCatalog {
     package func name(_ id: String?) -> String {
         guard let id else { return "Terminal" }
         if id == Session.shellAgent { return String(localized: "Terminal") }
-        return all.first { $0.id == id }?.name ?? Self.providers[id] ?? id.capitalized
+        return manifest(id)?.name ?? Self.providers[id] ?? id.capitalized
     }
     /// The providers whose limits stand beside the agents' (OpenRouter's free requests, which several agents share).
     /// Their logos ship with the agents' (Resources/AgentLogos).
@@ -89,8 +89,16 @@ package struct AgentCatalog {
         else { return .systemPurple }
         return color
     }
-    /// The manifest of agent `id`, whether it is a preset, a file or an extension's.
-    func manifest(_ id: String?) -> AgentManifest? { id.flatMap { id in all.first { $0.id == id } } }
+    /// The manifest of agent `id`, whether it is a preset, a file or an extension's. A bot has one too, for its name
+    /// and its face, but isn't among `all`: nothing starts it as an agent.
+    func manifest(_ id: String?) -> AgentManifest? {
+        id.flatMap { id in all.first { $0.id == id } ?? bot(id) }
+    }
+    private func bot(_ agent: String) -> AgentManifest? {
+        guard let id = Bot.id(ofAgent: agent) else { return nil }
+        let bot = app.latest(BotsEvent.self)?.bots.first { $0.id == id }
+        return AgentManifest(id: agent, name: bot?.name ?? "OpenBot", command: "", color: bot?.color)
+    }
     /// Says what an agent is in a few words, shown beside its name in the empty workspace and Settings › Agents.
     package func about(_ id: String) -> String? { manifest(id)?.about.map(loc) }
     /// The agents the empty workspace offers to install when no agent is on this Mac. The rest are in Settings ›
@@ -155,7 +163,7 @@ package struct AgentCatalog {
         }
         let agent = manifest(id)
         let real = app.agentIcons.image(id, apps: agent?.apps ?? [], site: agent?.site)
-        let title = name(id), key = "\(id) \(size) \(title) \(quiet)"
+        let title = name(id), key = "\(id) \(size) \(title) \(agent?.color ?? "") \(quiet)"
         if let known = app.agentIcons.made[key], known.source === real { return known.image }
         let image: NSImage
         let logo = quiet ? AgentIcons.logo(id, quiet: true) ?? real : real

@@ -1,3 +1,4 @@
+import AppKit
 import Core
 import DesignKit
 import KelpKit
@@ -65,6 +66,12 @@ struct ChatPick: Equatable {
         }
         return found.sorted { ($0.score, $1.place) > ($1.score, $0.place) }.prefix(most).map { found in
             let path = paths[found.place] as NSString
+            if Bot.id(ofAgent: agent) != nil {   // it may see no file here, so its text goes along
+                let extra = ChatExtra(word: "@" + (path as String), kind: .file)
+                return Row(
+                    title: path.lastPathComponent, note: path.deletingLastPathComponent, insert: extra.word + " ",
+                    section: .files, extra: extra)
+            }
             return Row(
                 title: path.lastPathComponent, note: path.deletingLastPathComponent,
                 insert: ChatDraft.mention(path as String, to: agent) + " ", section: .files)
@@ -89,6 +96,10 @@ final class ChatPicker {
 
     init(model: ChatModel) { self.model = model }
     var isOpen: Bool { !rows.isEmpty }
+    /// The face of the bot a row names.
+    func face(_ row: ChatPick.Row) -> NSImage? {
+        row.extra?.bot.flatMap { model.app.catalog.icon(Bot(id: $0, name: "").agent, size: Metrics.iconSlot) }
+    }
 
     func typed(_ text: String, caret: Int) {
         let next = ChatPick.at(caret, in: text)
@@ -119,7 +130,7 @@ final class ChatPicker {
         switch pick.kind {
         case .command: return ChatPick.commands(await model.commands(), pick.query)
         case .file:
-            if files == nil, let workspace = model.session?.worktreeId {
+            if files == nil, let workspace = model.workspace {
                 var paths = model.app.latest(FilesEvent.self, workspace)?.paths ?? []
                 if paths.isEmpty { paths = await model.app.quiet(FilesList(id: workspace)) ?? [] }
                 let all = paths
@@ -128,7 +139,8 @@ final class ChatPicker {
             let agent = model.session?.agent, (paths, fuzzy) = files ?? ([], [])
             let found = await Task.detached { ChatPick.files(paths, fuzzy, pick.query, to: agent) }.value
             return ChatPick.mentions(
-                files: found, symbols: symbols, chats: model.chatsToMention(), project: model.projectToMention(),
+                bots: model.botsToMention(), files: found, symbols: symbols, chats: model.chatsToMention(),
+                project: model.projectToMention(),
                 pick.query)
         case .item: return model.itemsToMention(pick.query)
         }
@@ -213,7 +225,9 @@ struct ChatPickList: View {
 
     private func line(_ row: ChatPick.Row, chosen: Bool) -> some View {
         HStack(spacing: Metrics.gapWide) {
-            if picker.pick?.kind != .command {
+            if let face = picker.face(row) {
+                Image(nsImage: face)
+            } else if picker.pick?.kind != .command {
                 SymbolIcon(row.symbol).foregroundStyle(.secondary).frame(width: Metrics.iconSlot)
             }
             if row.extra?.number == nil {

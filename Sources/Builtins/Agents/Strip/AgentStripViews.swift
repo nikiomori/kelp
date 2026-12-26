@@ -273,7 +273,7 @@ final class StripButton: PointerControl {
     }
 
     func update(_ item: StripItem, open: Bool, app: AppModel) {
-        if let repo = item.repo { ProjectIcon.show(repo, in: icon, app: app) }
+        StripModel.showIcon(item, in: icon, app)
         fillIcon()
         // Nothing changed for this tile. Swapping its constraint anyway would lay the strip out again for every agent's
         // news.

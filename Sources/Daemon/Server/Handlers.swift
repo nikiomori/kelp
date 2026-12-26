@@ -96,6 +96,7 @@ extension Sessions: DaemonService { static func of(_ daemon: Daemon) -> Sessions
 extension ChatMoves: DaemonService {
     static func of(_ daemon: Daemon) -> ChatMoves { .init(workspaces: daemon.workspaces, sessions: daemon.sessions) }
 }
+extension BotDoor: DaemonService { static func of(_ d: Daemon) -> Self { .init(d.sessions) } }
 extension ChatReopening: DaemonService { static func of(_ d: Daemon) -> Self { .init(sessions: d.sessions) } }
 extension AgentAddons: DaemonService {
     static func of(_ daemon: Daemon) -> AgentAddons { .init(setup: daemon.sessions.setup, live: daemon.sessions.live) }

@@ -14,4 +14,10 @@ extension LiveSession {
     func keepOwed(in store: Store) {
         Log.session.attempt("keeping what \(snapshot.id) hadn't typed") { try store.owe(takeOwed()) }
     }
+
+    /// Gives the session the input that waited in the store while it didn't run.
+    func giveBackOwed(from store: Store) {
+        let id = snapshot.id
+        giveBack(Log.session.attempt("reading what \(id) hadn't typed") { try store.takeOwed(id) } ?? [])
+    }
 }

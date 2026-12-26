@@ -7,14 +7,20 @@ public struct ClosedTab: Equatable, Sendable {
     /// The tab's pane (which may be gone by the time the tab comes back) and its place among the pane's tabs.
     public let group: String?, index: Int?
     public let at: Date
-    /// The tabs closed together (Close Other Tabs) share one mark: ⇧⌘T brings them back whole.
+    /// The page as it stood small over its chat, which it comes back to.
+    public let page: TabRef?
+    /// The tabs closed together (Close Other Tabs, a chat and its pages) share one mark: ⇧⌘T brings them back whole.
     public internal(set) var together: UUID?
-    public init(uri: String, title: String, workspace: String, group: String?, index: Int?, at: Date = Date()) {
+    public init(
+        uri: String, title: String, workspace: String, group: String?, index: Int?, page: TabRef? = nil,
+        at: Date = Date()
+    ) {
         self.uri = uri
         self.title = title
         self.workspace = workspace
         self.group = group
         self.index = index
+        self.page = page
         self.at = at
     }
     /// A file counts as one tab, whatever line it was open at.

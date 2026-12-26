@@ -21,6 +21,11 @@ struct ChatFoot: View {
         VStack(spacing: Metrics.gapWide) {
             if let plan = model.session?.shownPlan { step(plan) }
             ChatNext(model: model, field: field)
+            if model.botSleeps {
+                Text("OpenBot is closed. Writing starts it in the background.")
+                    .font(.ui(TextSize.body)).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Metrics.gapWide)
+            }
             box
                 .overlay(alignment: .top) {
                     // Its foot over the field's top. The guide is read off the outermost view, so not off the `if`'s.
@@ -132,7 +137,8 @@ struct ChatFoot: View {
 
     /// Sends, or stops the agent while it works and nothing is typed.
     private var button: some View {
-        let empty = model.draft.isEmpty && model.comments.isEmpty, stops = model.working && model.draft.isEmpty
+        let empty = model.draft.isEmpty && model.comments.isEmpty,
+            stops = model.working && model.draft.isEmpty && !model.isBot
         return Button {
             if stops { Task { await model.stop() } } else { field.send() }
         } label: {
@@ -147,9 +153,13 @@ struct ChatFoot: View {
     private var placeholder: String {
         switch model.asks {
         case .permission?: String(localized: "Or tell it what to do instead")
+        case .look? where model.isBot && model.sheet == nil: message
         case .choices?, .look?: String(localized: "Or type another answer")
-        case .reply?, nil: String(localized: "Message \(model.app.catalog.name(model.session?.agent))")
+        case .reply?, nil: message
         }
+    }
+    private var message: String {
+        String(localized: "Message \(model.app.catalog.name(model.session?.agent))")
     }
 }
 

@@ -89,7 +89,9 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   WorkbenchKit holds the shell's model and what two built-ins share; a built-in's own pure logic sits in its folder
   (`DiffRows` in Git, `FileSync` in Files), tested in KelpAppTests.
 - **Browser ownership**: a `kelp browser` page belongs to the chat kelpd says sent the command; its tab keeps that
-  owner in its URI (`agentweb:?session=…&url=…`), so it is found again after a restart. A subagent gets a page of its
+  owner in its URI (`agentweb:?session=…&url=…`), so it is found again after a restart. It stands in no pane
+  (`WorkspaceLayout.small`): a small live picture over its chat, until the user opens it beside. It is closed, moved and
+  reopened with its chat. A subagent gets a page of its
   own on its `open`: Codex says which thread and call it is (`CODEX_THREAD_ID`, `CODEX_TOOL_CALL_ID`), Claude Code's
   is the running `kelp browser` command with those words. The user's login from Kelp's browser goes only to a site the
   user allowed (`browser.agentSites`, which agents can't set): `open --shared` asks on the agent's row, Allow keeps the
@@ -546,6 +548,15 @@ sessions it started (`client:<id>` on their line), and works in the workspaces i
 projects it was let into it also starts sessions and workspaces, and reads and shows any session. What it starts is an
 agent's, as ever (`Store.forAnAgent`). What any agent may read of other projects (their lists, a workspace's diff), it may
 too. `client.revoke` takes the token back and hangs up; what the client started goes on.
+
+**An OpenBot bot's chat is a session of the agent `openbot:<id>` (`Bots`).** The bot runs in OpenBot, so the session runs
+nothing. kelpd reads what the bot does from OpenBot's database, never writing there (`AgentData/OpenBot`), and tells the
+session as an agent's hooks would, so its marks, its card, the strip and the phone follow by themselves. What is typed in
+the chat, and the answers to what the bot asks, go to OpenBot's own door for local programs on 127.0.0.1 (`OpenBotAPI`),
+which starts OpenBot when it is closed. Only bots whose Local scripts switch is on are read. The user's own chat with a bot
+is in no workspace (`Session.isBotChat`). A job an agent gives it (`kelp session new --agent openbot:<id>`) is a child of
+that agent's and follows only what was sent for it; its answer goes back as any child's does. Agents reach the bots only
+that way: running a bot's routine is the user's (`BotsRunRoutine`).
 A program in a session can't sign in (`AgentRules`), and kelpd drops `KELP_CLIENT_TOKEN` from its own environment as it
 starts, so sessions don't inherit the token. Limit: a program that leaves its session behind (a double fork with
 `setsid`) is `detached` like the client itself, so an agent set on it that finds the token signs in with it.

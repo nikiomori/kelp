@@ -11,7 +11,8 @@ const isQuestion = one => typeof one?.question === 'string' && Array.isArray(one
 /** An Agent as the page uses it: an unknown status is idle, an unknown kind of ask is a question (answered by text).
     A question may list `choices`, the labels of its answers, one of which `choose` takes; a permission may say what
     This Session would allow (`session`). A dialog of several questions lists them (`questions`: {question, several,
-    options: [{label, about}]}), and `answer` takes them all. `next` is what waits for the agent's turn to end. */
+    options: [{label, about}]}), and `answer` takes them all. `next` is what waits for the agent's turn to end. `bot`: one of
+    the user's OpenBot bots, which takes only text: it has no terminal, and Kelp can't stop, name or close it. */
 export function agentFrom(raw) {
   const choices = Array.isArray(raw.ask?.choices) && raw.ask.choices.every(c => typeof c === 'string') ? raw.ask.choices : null;
   const permission = raw.ask?.kind === 'permission' && typeof raw.ask.id === 'string' && !!raw.ask.id;
@@ -24,7 +25,7 @@ export function agentFrom(raw) {
         later: permission && raw.ask.later === true }
     : null;
   const next = Array.isArray(raw.next) ? raw.next.filter(text => typeof text === 'string') : [];
-  return { ...raw, status: STATUSES.includes(raw.status) ? raw.status : 'idle', ask, next };
+  return { ...raw, status: STATUSES.includes(raw.status) ? raw.status : 'idle', ask, next, bot: String(raw.agent).startsWith('openbot:') };
 }
 
 /** `GET agents/<id>` may carry `turns`, the conversation's last ones in order: {role: "user", text, at?} what you
