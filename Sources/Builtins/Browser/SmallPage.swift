@@ -23,6 +23,11 @@ struct SmallPages {
             case .agent, .user, nil: nil
             }
         }
+        /// What stands under the picture. The question never gives way to the step.
+        @MainActor func words(pointedAt: Bool) -> String {
+            let step = pointedAt ? page?.steps.last.map { BrowserTab.sentence($0.text) } : nil
+            return question ?? step ?? name
+        }
         var usedAt: Date { page?.steps.last?.at ?? .distantPast }
     }
     let app: AppModel, session: String
@@ -161,7 +166,7 @@ struct SmallPageView: View {
     /// has no room for a picture, opens the page.
     private var line: some View {
         let asks = entry.question != nil, unfolds = pages.isFolded && hasRoom && entry.id != nil && !asks
-        let step = hovering ? entry.page?.steps.last?.text : nil, words = entry.question ?? step ?? entry.name
+        let words = entry.words(pointedAt: hovering)
         return HStack(spacing: Metrics.gap) {
             Button {
                 if unfolds { pages.isFolded = false } else { pages.open(entry) }

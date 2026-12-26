@@ -140,6 +140,8 @@ extension OneAtATime {
             #expect(small.entries.map(\.name) == ["p2", "p1"] && small.entries.allSatisfy { $0.question == nil })
             pages.change("p1") { $0.holder = .asked("Sign in for me?") }
             #expect(small.entries.map(\.question) == ["Sign in for me?", nil])
+            #expect(small.entries.map { $0.words(pointedAt: false) } == ["Sign in for me?", "p2"])
+            #expect(small.entries.map { $0.words(pointedAt: true) } == ["Sign in for me?", "Clicks"])
 
             let other = SmallPages(app: app, session: "s2")
             nonisolated(unsafe) var told = false   // set on main, where the picture is folded
