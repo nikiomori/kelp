@@ -3,9 +3,12 @@ import PackageDescription
 
 /// libghostty: Vendor/GhosttyKit.xcframework, built by scripts/build-ghostty.sh (too big for git), and beside it
 /// libghostty-vt (Vendor/GhosttyVt.xcframework), the terminal without a window, for the daemon's screen reads.
-let ghosttyLinks: [LinkerSetting] = [.linkedFramework("Metal"), .linkedFramework("MetalKit"), .linkedFramework("QuartzCore"), .linkedFramework("CoreText"),
-                                      .linkedFramework("CoreGraphics"), .linkedFramework("IOSurface"), .linkedFramework("Carbon"),
-                                      .linkedFramework("UniformTypeIdentifiers"), .linkedLibrary("c++")]
+let ghosttyLinks: [LinkerSetting] = [
+    .linkedFramework("Metal"), .linkedFramework("MetalKit"), .linkedFramework("QuartzCore"),
+    .linkedFramework("CoreText"),
+    .linkedFramework("CoreGraphics"), .linkedFramework("IOSurface"), .linkedFramework("Carbon"),
+    .linkedFramework("UniformTypeIdentifiers"), .linkedLibrary("c++")
+]
 
 let package = Package(
     name: "Kelp",
@@ -16,7 +19,7 @@ let package = Package(
         .executable(name: "KelpApp", targets: ["KelpApp"]),
         .executable(name: "kelp-vm", targets: ["KelpVM"]),
         .executable(name: "kelp-resume", targets: ["KelpResume"]),
-        .executable(name: "KelpGuest", targets: ["KelpGuest"]),
+        .executable(name: "KelpGuest", targets: ["KelpGuest"])
     ],
     dependencies: [
         .package(url: "https://github.com/groue/GRDB.swift", from: "7.0.0"),
@@ -34,27 +37,38 @@ let package = Package(
         // What their wire code imports itself (postgres-nio's bounds)
         .package(url: "https://github.com/apple/swift-nio.git", from: "2.81.0"),
         .package(url: "https://github.com/apple/swift-nio-ssl.git", from: "2.25.0"),
-        .package(url: "https://github.com/apple/swift-log.git", from: "1.5.3"),
+        .package(url: "https://github.com/apple/swift-log.git", from: "1.5.3")
     ],
     targets: [
-        .target(name: "Core", resources: [.copy("Resources/extensions.md"), .copy("Resources/rpc.json"),   // docs link to both
-                                          // iOS machines' runner, an Xcode project of its own (IOSRunner)
-                                          .copy("Resources/runner-pbxproj.txt"), .copy("Resources/runner-scheme.txt"),
-                                          .copy("Resources/runner-app.txt"), .copy("Resources/runner-runner.txt"),
-                                          // `kelp` on a remote project's host, for `kelp browser` there (HostKelp)
-                                          .copy("Resources/kelp-on-host.sh"),
-                                          // a terminal's shell integration here, which marks its commands (ShellIntegration)
-                                          .copy("Resources/kelp-shell.zsh"), .copy("Resources/kelp-shell.bash"),
-                                          .copy("Resources/kelp-shell.fish")]),
+        .target(
+            name: "Core",
+            resources: [
+                .copy("Resources/extensions.md"), .copy("Resources/rpc.json"),   // docs link to both
+                // iOS machines' runner, an Xcode project of its own (IOSRunner)
+                .copy("Resources/runner-pbxproj.txt"), .copy("Resources/runner-scheme.txt"),
+                .copy("Resources/runner-app.txt"), .copy("Resources/runner-runner.txt"),
+                // `kelp` on a remote project's host, for `kelp browser` there (HostKelp)
+                .copy("Resources/kelp-on-host.sh"),
+                // a terminal's shell integration here, which marks its commands (ShellIntegration)
+                .copy("Resources/kelp-shell.zsh"), .copy("Resources/kelp-shell.bash"),
+                .copy("Resources/kelp-shell.fish")
+            ]),
         .target(name: "GitKit", dependencies: ["Core"]),
         .target(name: "Agents", dependencies: ["Core"]),
         .target(name: "AgentData", dependencies: ["Core"]),
-        .target(name: "Daemon", dependencies: ["Core", "GitKit", "Agents", "Integrations", "AgentData", "LSPKit", .product(name: "GRDB", package: "GRDB.swift"),
-                                               .product(name: "PostgresNIO", package: "postgres-nio"), .product(name: "MySQLNIO", package: "mysql-nio"),
-                                               .product(name: "NIOCore", package: "swift-nio"), .product(name: "NIOPosix", package: "swift-nio"),
-                                               .product(name: "NIOSSL", package: "swift-nio-ssl"), .product(name: "Logging", package: "swift-log"), "GhosttyVt"],
-                resources: [.copy("Resources/phone")],   // the phone's page, which kelpd serves itself (PhoneServer)
-                linkerSettings: [.linkedLibrary("c++")]),   // libghostty-vt's SIMD parts
+        .target(
+            name: "Daemon",
+            dependencies: [
+                "Core", "GitKit", "Agents", "Integrations", "AgentData", "LSPKit",
+                .product(name: "GRDB", package: "GRDB.swift"),
+                .product(name: "PostgresNIO", package: "postgres-nio"),
+                .product(name: "MySQLNIO", package: "mysql-nio"),
+                .product(name: "NIOCore", package: "swift-nio"), .product(name: "NIOPosix", package: "swift-nio"),
+                .product(name: "NIOSSL", package: "swift-nio-ssl"), .product(name: "Logging", package: "swift-log"),
+                "GhosttyVt"
+            ],
+            resources: [.copy("Resources/phone")],   // the phone's page, which kelpd serves itself (PhoneServer)
+            linkerSettings: [.linkedLibrary("c++")]),   // libghostty-vt's SIMD parts
         .target(name: "TerminalKit", dependencies: ["Core", "GhosttyKit"], linkerSettings: ghosttyLinks),
         .executableTarget(name: "kelpd", dependencies: ["Daemon"]),
         .executableTarget(name: "kelp", dependencies: ["Core"]),
@@ -68,46 +82,99 @@ let package = Package(
         .target(name: "LSPKit", dependencies: ["Core"]),
         .target(name: "WorkbenchKit", dependencies: ["Core"]),
         .target(name: "Integrations", dependencies: ["Core", "GitKit"]),
-        .target(name: "Markdown", dependencies: [.product(name: "Markdown", package: "swift-markdown", moduleAliases: ["Markdown": "SwiftMarkdown"])],   // cmark-gfm, as SwiftMarkdown
-                resources: [.copy("Resources/mermaid.min.js"), .copy("Resources/mermaid-LICENSE.txt"),   // mermaid 12.3.0, MIT
-                            // KaTeX 0.19.1, MIT: its woff2 fonts inlined into the CSS as data URLs
-                            .copy("Resources/katex.min.js"), .copy("Resources/katex.min.css"), .copy("Resources/katex-LICENSE.txt")]),
+        .target(
+            name: "Markdown",
+            dependencies: [
+                .product(name: "Markdown", package: "swift-markdown", moduleAliases: ["Markdown": "SwiftMarkdown"])
+            ],   // cmark-gfm, as SwiftMarkdown
+            resources: [
+                .copy("Resources/mermaid.min.js"), .copy("Resources/mermaid-LICENSE.txt"),   // mermaid 12.3.0, MIT
+                // KaTeX 0.19.1, MIT: its woff2 fonts inlined into the CSS as data URLs
+                .copy("Resources/katex.min.js"), .copy("Resources/katex.min.css"), .copy("Resources/katex-LICENSE.txt")
+            ]),
         // The design system's sizes, colours and building blocks (panel bar, icon button, empty state): AppKit only.
         .target(name: "DesignKit"),
         // The grammars Kelp never uses, kept out of the app (left-out.c).
         .target(name: "GrammarsLeftOut"),
-        .target(name: "EditorKit", dependencies: ["Core", "DesignKit", "Markdown", "GrammarsLeftOut",
-                                                 .product(name: "CodeEditLanguages", package: "CodeEditLanguages"),
-                                                 .product(name: "SwiftTreeSitter", package: "SwiftTreeSitter")]),
+        .target(
+            name: "EditorKit",
+            dependencies: [
+                "Core", "DesignKit", "Markdown", "GrammarsLeftOut",
+                .product(name: "CodeEditLanguages", package: "CodeEditLanguages"),
+                .product(name: "SwiftTreeSitter", package: "SwiftTreeSitter")
+            ]),
         // The shell, and what an extension is given (`package` declarations): the window, the editor area, tabs, panels.
-        .target(name: "KelpKit", dependencies: ["Core", "DesignKit", "Agents", "TerminalKit", "EditorKit", "WorkbenchKit",
-                                                .product(name: "Sparkle", package: "Sparkle")],
-                resources: [.process("Resources/AgentLogos"),   // Lobe Icons 1.102.0, MIT (its LICENSE inside)
-                            .copy("Resources/AppIcons"),   // scripts/icon/build.py
-                            .copy("Resources/ProfileIcons")]),   // the licences of the profile icons (Lucide, ISC; Feather, MIT)
+        .target(
+            name: "KelpKit",
+            dependencies: [
+                "Core", "DesignKit", "Agents", "TerminalKit", "EditorKit", "WorkbenchKit",
+                .product(name: "Sparkle", package: "Sparkle")
+            ],
+            resources: [
+                .process("Resources/AgentLogos"),   // Lobe Icons 1.102.0, MIT (its LICENSE inside)
+                .copy("Resources/AppIcons"),   // scripts/icon/build.py
+                .copy("Resources/ProfileIcons")
+            ]),   // the licences of the profile icons (Lucide, ISC; Feather, MIT)
         // The built-in extensions: each sees only what KelpKit declares `package`, never the shell's own parts, nor another.
-        .target(name: "BuiltinAgents", dependencies: ["KelpKit", "DesignKit", "Core", "Agents", "EditorKit", "TerminalKit", "WorkbenchKit"], path: "Sources/Builtins/Agents"),
-        .target(name: "BuiltinFiles", dependencies: ["KelpKit", "DesignKit", "Core", "Agents", "EditorKit", "Markdown", "WorkbenchKit"], path: "Sources/Builtins/Files"),
-        .target(name: "BuiltinGit", dependencies: ["KelpKit", "DesignKit", "Core", "Agents", "EditorKit", "WorkbenchKit"], path: "Sources/Builtins/Git"),
-        .target(name: "BuiltinBrowser", dependencies: ["KelpKit", "DesignKit", "Core", "WorkbenchKit"], path: "Sources/Builtins/Browser"),
-        .target(name: "BuiltinIssues", dependencies: ["KelpKit", "DesignKit", "Core", "Agents", "EditorKit", "Markdown", "WorkbenchKit"], path: "Sources/Builtins/Issues"),
-        .target(name: "BuiltinActivity", dependencies: ["KelpKit", "DesignKit", "Core"], path: "Sources/Builtins/Activity"),
-        .target(name: "BuiltinRoutines", dependencies: ["KelpKit", "DesignKit", "Core", "WorkbenchKit"], path: "Sources/Builtins/Routines"),
-        .target(name: "BuiltinServers", dependencies: ["KelpKit", "DesignKit", "Core", "WorkbenchKit", "EditorKit"], path: "Sources/Builtins/Servers"),
-        .target(name: "BuiltinMachines", dependencies: ["KelpKit", "DesignKit", "Core", "WorkbenchKit"], path: "Sources/Builtins/Machines"),
-        .target(name: "BuiltinDatabases", dependencies: ["KelpKit", "DesignKit", "Core", "WorkbenchKit", "EditorKit"], path: "Sources/Builtins/Databases"),
-        .target(name: "BuiltinRun", dependencies: ["KelpKit", "DesignKit", "Core", "WorkbenchKit"], path: "Sources/Builtins/Run"),
-        .target(name: "BuiltinWork", dependencies: ["KelpKit", "DesignKit", "Core", "WorkbenchKit"], path: "Sources/Builtins/Work"),
-        .target(name: "BuiltinTasks", dependencies: ["KelpKit", "DesignKit", "Core", "WorkbenchKit", "EditorKit"], path: "Sources/Builtins/Tasks"),
+        .target(
+            name: "BuiltinAgents",
+            dependencies: ["KelpKit", "DesignKit", "Core", "Agents", "EditorKit", "TerminalKit", "WorkbenchKit"],
+            path: "Sources/Builtins/Agents"),
+        .target(
+            name: "BuiltinFiles",
+            dependencies: ["KelpKit", "DesignKit", "Core", "Agents", "EditorKit", "Markdown", "WorkbenchKit"],
+            path: "Sources/Builtins/Files"),
+        .target(
+            name: "BuiltinGit", dependencies: ["KelpKit", "DesignKit", "Core", "Agents", "EditorKit", "WorkbenchKit"],
+            path: "Sources/Builtins/Git"),
+        .target(
+            name: "BuiltinBrowser", dependencies: ["KelpKit", "DesignKit", "Core", "WorkbenchKit"],
+            path: "Sources/Builtins/Browser"),
+        .target(
+            name: "BuiltinIssues",
+            dependencies: ["KelpKit", "DesignKit", "Core", "Agents", "EditorKit", "Markdown", "WorkbenchKit"],
+            path: "Sources/Builtins/Issues"),
+        .target(
+            name: "BuiltinActivity", dependencies: ["KelpKit", "DesignKit", "Core"], path: "Sources/Builtins/Activity"),
+        .target(
+            name: "BuiltinRoutines", dependencies: ["KelpKit", "DesignKit", "Core", "WorkbenchKit"],
+            path: "Sources/Builtins/Routines"),
+        .target(
+            name: "BuiltinServers", dependencies: ["KelpKit", "DesignKit", "Core", "WorkbenchKit", "EditorKit"],
+            path: "Sources/Builtins/Servers"),
+        .target(name: "BuiltinBots", dependencies: ["KelpKit", "DesignKit", "Core"], path: "Sources/Builtins/Bots"),
+        .target(
+            name: "BuiltinMachines", dependencies: ["KelpKit", "DesignKit", "Core", "WorkbenchKit"],
+            path: "Sources/Builtins/Machines"),
+        .target(
+            name: "BuiltinDatabases", dependencies: ["KelpKit", "DesignKit", "Core", "WorkbenchKit", "EditorKit"],
+            path: "Sources/Builtins/Databases"),
+        .target(
+            name: "BuiltinRun", dependencies: ["KelpKit", "DesignKit", "Core", "WorkbenchKit"],
+            path: "Sources/Builtins/Run"),
+        .target(
+            name: "BuiltinWork", dependencies: ["KelpKit", "DesignKit", "Core", "WorkbenchKit"],
+            path: "Sources/Builtins/Work"),
+        .target(
+            name: "BuiltinTasks", dependencies: ["KelpKit", "DesignKit", "Core", "WorkbenchKit", "EditorKit"],
+            path: "Sources/Builtins/Tasks"),
         .executableTarget(
             name: "KelpApp",
-            dependencies: ["KelpKit", "BuiltinAgents", "BuiltinFiles", "BuiltinGit", "BuiltinBrowser", "BuiltinIssues", "BuiltinActivity",
-                           "BuiltinRoutines", "BuiltinServers", "BuiltinMachines", "BuiltinRun", "BuiltinDatabases", "BuiltinWork", "BuiltinTasks", "GhosttyKit"],
+            dependencies: [
+                "KelpKit", "BuiltinAgents", "BuiltinFiles", "BuiltinGit", "BuiltinBrowser", "BuiltinIssues",
+                "BuiltinActivity",
+                "BuiltinRoutines", "BuiltinBots", "BuiltinServers", "BuiltinMachines", "BuiltinRun", "BuiltinDatabases",
+                "BuiltinWork", "BuiltinTasks", "GhosttyKit"
+            ],
             // SwiftPM records the deployment target (14.0) as the SDK the app was built with, and AppKit then draws the
             // macOS 14 look (compatibility mode). Naming a current SDK gets the system's own design on macOS 26+.
             // Limit: fixed at 26.0; raise it when a later SDK's look is wanted.
-            linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks",
-                                           "-Xlinker", "-platform_version", "-Xlinker", "macos", "-Xlinker", "14.0", "-Xlinker", "26.0"])]
+            linkerSettings: [
+                .unsafeFlags([
+                    "-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks",
+                    "-Xlinker", "-platform_version", "-Xlinker", "macos", "-Xlinker", "14.0", "-Xlinker", "26.0"
+                ])
+            ]
         ),
         .target(name: "TestSupportC", path: "Tests/TestSupportC"),
         .target(name: "TestSupport", dependencies: ["TestSupportC"], path: "Tests/TestSupport"),
@@ -117,7 +184,9 @@ let package = Package(
         .testTarget(name: "KelpGuestTests", dependencies: ["KelpGuest"]),   // its socket's requests and answers
         .testTarget(name: "AgentsTests", dependencies: ["Agents", "TestSupport"]),
         .testTarget(name: "AgentDataTests", dependencies: ["AgentData", "TestSupport"]),
-        .testTarget(name: "DaemonTests", dependencies: ["Daemon", "Agents", "TestSupport", .product(name: "NIOCore", package: "swift-nio")]),
+        .testTarget(
+            name: "DaemonTests",
+            dependencies: ["Daemon", "Agents", "TestSupport", .product(name: "NIOCore", package: "swift-nio")]),
         .testTarget(name: "LSPKitTests", dependencies: ["LSPKit", "TestSupport"]),
         .testTarget(name: "IntegrationsTests", dependencies: ["Integrations", "TestSupport"]),
         .testTarget(name: "MarkdownTests", dependencies: ["Markdown"]),
@@ -125,10 +194,17 @@ let package = Package(
         .testTarget(name: "TerminalKitTests", dependencies: ["TerminalKit", "TestSupport"]),
         .testTarget(name: "KelpCLITests", dependencies: ["kelp", "Core"]),   // the CLI's parsing and what it prints
         .testTarget(name: "ArchitectureTests", swiftSettings: [.unsafeFlags(["-O"])]),   // reads the sources: the rules in docs/architecture.md
-        .testTarget(name: "KelpAppTests", dependencies: ["KelpApp", "KelpKit", "KelpDockTile", "BuiltinAgents", "BuiltinFiles", "BuiltinGit", "BuiltinBrowser", "BuiltinIssues",
-                                                  "BuiltinActivity", "BuiltinRoutines", "BuiltinRun", "BuiltinMachines", "BuiltinServers", "BuiltinDatabases", "BuiltinWork", "BuiltinTasks", "Core", "Daemon", "GitKit", "WorkbenchKit", "TestSupport"]),
+        .testTarget(
+            name: "KelpAppTests",
+            dependencies: [
+                "KelpApp", "KelpKit", "KelpDockTile", "BuiltinAgents", "BuiltinFiles", "BuiltinGit", "BuiltinBrowser",
+                "BuiltinIssues",
+                "BuiltinActivity", "BuiltinBots", "BuiltinRoutines", "BuiltinRun", "BuiltinMachines", "BuiltinServers",
+                "BuiltinDatabases", "BuiltinWork", "BuiltinTasks", "Core", "Daemon", "GitKit", "WorkbenchKit",
+                "TestSupport"
+            ]),
         .binaryTarget(name: "GhosttyKit", path: "Vendor/GhosttyKit.xcframework"),
-        .binaryTarget(name: "GhosttyVt", path: "Vendor/GhosttyVt.xcframework"),
+        .binaryTarget(name: "GhosttyVt", path: "Vendor/GhosttyVt.xcframework")
     ]
 )
 

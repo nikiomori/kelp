@@ -79,6 +79,10 @@ struct OpenBotAPI: Sendable {
         _ = try await call(bot, "approvals", ask, "respond", body: ["decision": .string(on ? "accept" : "decline")])
     }
 
+    func run(_ routine: String, of bot: String) async throws {
+        _ = try await call(bot, "routines", routine, "run", body: [:])
+    }
+
     /// Starts a new chat: the bot no longer has what was said before.
     func clear(_ bot: String) async throws { _ = try await call(bot, "context", "clear", body: [:]) }
 }

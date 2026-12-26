@@ -85,7 +85,7 @@ extension EditorArea {
     func closeTogether(_ gone: [TabRef]) async -> [ClosedTab] {
         let before = app.workbench.closedTabs.all
         let ids = gone.count < 2 ? [] : gone.map(\.uri).filter { TabURI.scheme($0) == "session" }.map(TabURI.body)
-        let working = ids.compactMap(app.session).filter(\.isMidTurn).map(app.catalog.displayName)
+        let working = ids.compactMap(app.session).filter(\.stopsWhenClosed).map(app.catalog.displayName)
         if let ask = Self.stopQuestion(tabs: gone.count, working: working) {
             guard await confirm(ask.question, detail: ask.detail, action: ask.action, destructive: true) else {
                 return []

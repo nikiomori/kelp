@@ -15,6 +15,7 @@ struct ChatViews {
 
     func isChat(_ session: Session) -> Bool {
         guard Self.draws(session) else { return false }
+        if session.bot != nil { return true }   // there is nothing in its terminal
         return app.uiState[Self.key]?[session.id]?.bool ?? app.uiState[Self.lastKey]?.bool ?? false
     }
 

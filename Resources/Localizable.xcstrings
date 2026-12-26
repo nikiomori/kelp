@@ -1827,6 +1827,210 @@
         }
       }
     },
+    "Bots": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Боты"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bots"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bots"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ボット"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "机器人"
+          }
+        }
+      }
+    },
+    "Connect Your Bots…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключить ботов…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bots verbinden …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectar tus bots…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ボットを接続…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接你的机器人…"
+          }
+        }
+      }
+    },
+    "Connect your OpenBot bots": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключите своих ботов OpenBot"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBot-Bots verbinden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conecta tus bots de OpenBot"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBotのボットを接続"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接你的 OpenBot 机器人"
+          }
+        }
+      }
+    },
+    "Bots are hidden. Settings › Agents brings them back.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Боты скрыты. Вернуть их можно в «Настройки › Агенты»."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bots sind ausgeblendet. Unter „Einstellungen › Agenten“ kommen sie zurück."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los bots están ocultos. Vuelven desde Ajustes › Agentes."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ボットを非表示にしました。「設定」›「エージェント」で元に戻せます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "机器人已隐藏。可在“设置”›“智能体”中恢复显示。"
+          }
+        }
+      }
+    },
+    "Closed “%@”. It goes on in OpenBot.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» закрыт. Работа продолжается в OpenBot."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ geschlossen. Es läuft in OpenBot weiter."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» cerrado. Continúa en OpenBot."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”を閉じました。OpenBotで続行されます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关闭“%@”。它会在 OpenBot 中继续。"
+          }
+        }
+      }
+    },
+    "In OpenBot, open Server Settings › Agent defaults and turn on Local scripts. Your bots then appear here by themselves.\n\nThe switch lets any program on this Mac, your agents too, write to those bots and answer their questions. You can turn it on for single bots instead.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откройте в OpenBot «Server Settings › Agent defaults» и включите «Local scripts». Боты появятся здесь сами.\n\nЭтот переключатель позволяет любой программе на этом Mac, и вашим агентам тоже, писать этим ботам и отвечать на их вопросы. Его можно включить и для отдельных ботов."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnen Sie in OpenBot „Server Settings › Agent defaults“ und schalten Sie „Local scripts“ ein. Ihre Bots erscheinen dann von selbst hier.\n\nDer Schalter lässt jedes Programm auf diesem Mac, auch Ihre Agenten, diesen Bots schreiben und ihre Fragen beantworten. Sie können ihn auch nur für einzelne Bots einschalten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En OpenBot, abre Server Settings › Agent defaults y activa Local scripts. Tus bots aparecerán aquí solos.\n\nEse ajuste permite que cualquier programa de este Mac, también tus agentes, escriba a esos bots y responda a sus preguntas. También puedes activarlo solo para algunos bots."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBotで「Server Settings」›「Agent defaults」を開き、「Local scripts」をオンにしてください。ボットは自動的にここに表示されます。\n\nこのスイッチをオンにすると、エージェントを含むこのMac上のすべてのプログラムが、それらのボットにメッセージを送り、質問に答えられるようになります。ボットごとにオンにすることもできます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 OpenBot 中打开“Server Settings › Agent defaults”，然后开启“Local scripts”。你的机器人会自动显示在这里。\n\n开启后，这台 Mac 上的任何程序（包括你的智能体）都能给这些机器人发消息并回答它们的问题。你也可以只为个别机器人开启。"
+          }
+        }
+      }
+    },
     "Message %@": {
       "localizations": {
         "ru": {
@@ -2099,6 +2303,40 @@
         }
       }
     },
+    "Only OpenBot can take this answer.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этот ответ может принять только OpenBot."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Antwort nimmt nur OpenBot entgegen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo OpenBot puede recibir esta respuesta."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この回答はOpenBotでのみ受け付けられます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只有 OpenBot 能接收这个回答。"
+          }
+        }
+      }
+    },
     "Open Group": {
       "localizations": {
         "ru": {
@@ -2163,6 +2401,108 @@
           "stringUnit": {
             "state": "translated",
             "value": "在标签页中打开"
+          }
+        }
+      }
+    },
+    "Open in OpenBot": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть в OpenBot"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In OpenBot öffnen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir en OpenBot"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBotで開く"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 OpenBot 中打开"
+          }
+        }
+      }
+    },
+    "Open OpenBot": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть OpenBot"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBot öffnen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir OpenBot"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBotを開く"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开 OpenBot"
+          }
+        }
+      }
+    },
+    "OpenBot is closed. Writing starts it in the background.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBot закрыт. Сообщение запустит его в фоне."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBot ist geschlossen. Eine Nachricht startet es im Hintergrund."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBot está cerrado. Al escribir se inicia en segundo plano."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBotは終了しています。メッセージを送るとバックグラウンドで起動します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBot 已关闭。发送消息会在后台启动它。"
           }
         }
       }
@@ -2299,6 +2639,142 @@
           "stringUnit": {
             "state": "translated",
             "value": "关闭而不保存所写内容？"
+          }
+        }
+      }
+    },
+    "Run Routine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить рутину"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Routine ausführen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ejecutar rutina"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ルーティンを実行"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行例行任务"
+          }
+        }
+      }
+    },
+    "Show Hidden Bots": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать скрытых ботов"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgeblendete Bots zeigen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar bots ocultos"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "非表示のボットを表示"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示隐藏的机器人"
+          }
+        }
+      }
+    },
+    "Show OpenBot bots": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показывать ботов OpenBot"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBot-Bots zeigen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar bots de OpenBot"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBotのボットを表示"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示 OpenBot 机器人"
+          }
+        }
+      }
+    },
+    "Start a new chat, in OpenBot too": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Начать новый чат, в OpenBot тоже"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuen Chat beginnen, auch in OpenBot"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empezar un chat nuevo, también en OpenBot"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しいチャットを始める（OpenBotでも）"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始新对话，OpenBot 中也一样"
           }
         }
       }
@@ -3165,6 +3641,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "智能体工作时，本轮的步骤会显示在这里。"
+          }
+        }
+      }
+    },
+    "Their faces at the bottom of the sidebar, once OpenBot lets Kelp in.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Их значки внизу боковой панели, когда OpenBot даст Kelp доступ."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre Symbole unten in der Seitenleiste, sobald OpenBot Kelp Zugriff gibt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sus iconos al final de la barra lateral, cuando OpenBot dé acceso a Kelp."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBotがKelpにアクセスを許可すると、サイドバーの下部にアイコンが表示されます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBot 允许 Kelp 访问后，其图标会显示在边栏底部。"
           }
         }
       }
@@ -8966,6 +9476,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "关闭 %1$lld 个标签页？%2$lld 个智能体正在工作。"
+          }
+        }
+      }
+    },
+    "“%@” can’t go to a bot, which takes only text. %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%1$@» нельзя отправить боту: он принимает только текст. %2$@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%1$@“ kann nicht an einen Bot gehen, er nimmt nur Text an. %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%1$@» no se puede enviar a un bot, que solo acepta texto. %2$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ボットが受け取れるのはテキストだけなので、“%1$@”は送れません。%2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法将“%1$@”发送给机器人，它只接受文本。%2$@"
+          }
+        }
+      }
+    },
+    "Your OpenBot bots: who works, who needs you, and a chat with each.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваши боты OpenBot: кто работает, кому вы нужны, и чат с каждым."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre OpenBot-Bots: wer arbeitet, wer Sie braucht, und ein Chat mit jedem."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tus bots de OpenBot: quién trabaja, quién te necesita y un chat con cada uno."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenBotのボット：作業中のもの、あなたを待っているもの、それぞれとのチャット。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的 OpenBot 机器人：谁在工作、谁需要你，以及与每个机器人的对话。"
           }
         }
       }

@@ -77,6 +77,8 @@ extension Builtins {
         - `kelp wait --children all|any [--timeout 10m]`, only when you can't go on without them.
         - It works in your folder, on your branch. For edits that may collide with yours, give it a branch of its own:
           `kelp worktree create <branch>`, then `--worktree <id>` on `kelp session new`. Reading and reviewing need none.
+        - `--agent openbot:<id>` gives the job to one of the user's OpenBot bots, when the user names one. It may see
+          nothing of the project, so the prompt holds the text it needs. You can't stop it.
         - Children end when you do. `--outlive` starts one that isn't your child: it stays, and tells you nothing.
         - A `[name](kelp://session/…)` link in a prompt is another chat the user gives you: `kelp session read <link>`
           prints its last prompts and answers, `--all` more of them. You can only read it, until either chat is closed.

@@ -137,3 +137,8 @@ extension TasksEvent: Pushed {
         return TaskViews.task(of: session.id, in: app.latest(TasksEvent.self, repo)?.pages ?? [])
     }
 }
+/// The user's OpenBot bots. Every place that shows a bot's chat takes its name and face from here (`AgentCatalog`).
+extension BotsEvent: Pushed {
+    package var key: String { "" }
+    package static var forgottenWith: WatchTopic? { nil }
+}

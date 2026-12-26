@@ -147,7 +147,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +1: asking a message another way in a new chat (`AgentActions.ask`).
     // +7: what a chat's message can name: a project's open issues, whose they are (`Viewer`) and the open files' problems.
     // +3: whether a page has the window's keys (`placeInFront`, `placeHasKeys`), and what `kelp shot` paints over.
-    #expect(declared == 686, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +3: the user's OpenBot bots (`BotsEvent`), which name and draw their chats, and going to one in OpenBot.
+    #expect(declared == 689, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's

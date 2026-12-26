@@ -81,6 +81,11 @@ package struct AgentActions {
             Mutes.addItem(to: menu, [sid], in: app)
             menu.addItem(.separator())
         }
+        if let bot = app.session(sid)?.bot {   // OpenBot names it, stops it and keeps its chat
+            menu.add(String(localized: "Open in OpenBot")) { PreviewLinks.openInOpenBot(bot) }
+            menu.add(String(localized: "Copy Link")) { copyLink(sid) }
+            return
+        }
         menu.add(String(localized: "Rename…")) { rename(sid) }
         if app.session(sid)?.isTerminal != true {   // a terminal has no conversation to copy or hand over
             menu.add(String(localized: "Hand Off to"), submenu: handoffMenu(sid))

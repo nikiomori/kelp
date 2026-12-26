@@ -1,3 +1,5 @@
+import Foundation
+
 /// One of the user's OpenBot agents (a "bot"), as Kelp shows it: a face at the sidebar's foot and a chat. The bot runs
 /// in OpenBot. Its chat here is a session of the agent `openbot:<id>`, in no workspace, which kelpd drives.
 public struct Bot: Codable, Sendable, Equatable, Identifiable {
@@ -34,6 +36,12 @@ public struct Bot: Codable, Sendable, Equatable, Identifiable {
     static let scheme = "openbot:"
     /// The id of the agent its chats run (`Session.agent`).
     public var agent: String { Self.scheme + id }
+    /// Its chat in OpenBot's own window.
+    public static func link(_ id: String) -> URL? {
+        var link = URLComponents()
+        (link.scheme, link.host, link.path) = ("openbot", "chat", "/local/" + id)
+        return link.url
+    }
     /// The bot an agent's id stands for. nil for any other agent.
     public static func id(ofAgent agent: String?) -> String? {
         agent.flatMap { $0.hasPrefix(scheme) ? String($0.dropFirst(scheme.count)) : nil }
@@ -43,6 +51,8 @@ public struct Bot: Codable, Sendable, Equatable, Identifiable {
 extension Session {
     /// The bot that answers in this chat, by its id in OpenBot. nil for any other session.
     public var bot: String? { Bot.id(ofAgent: agent) }
+    /// Whether this is the user's own chat with a bot, which is in no project. A job an agent gave the bot isn't.
+    public var isBotChat: Bool { bot != nil && parent == nil }
 }
 
 /// The bots OpenBot lets programs on this Mac talk to, in its order.

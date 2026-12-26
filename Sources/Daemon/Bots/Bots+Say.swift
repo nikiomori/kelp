@@ -109,7 +109,7 @@ extension Bots {
     }
 
     /// Runs `call`, and again while OpenBot starts, which it is made to when it is closed.
-    private func reached(_ call: () async throws -> Void) async throws {
+    fileprivate func reached(_ call: () async throws -> Void) async throws {
         let end = Date().addingTimeInterval(90)
         var started = false
         while true {
@@ -140,5 +140,23 @@ extension Bots.State {
         sending[bot, default: 1] -= 1
         sends[bot, default: 0] += 1
         (saw, version) = (nil, nil)
+    }
+}
+
+/// What a call to OpenBot itself takes.
+struct BotDoor {
+    let bots: Bots, api: OpenBotAPI
+    init(_ sessions: Sessions) { (bots, api) = (sessions.bots, sessions.bots.api(sessions)) }
+}
+
+extension BotsRunRoutine: AsyncHandled {
+    var fence: Fence { Fence(notForAgents: "The OpenBot bots are the user's.") }
+    func handle(_ door: BotDoor) async throws -> Done {
+        do {
+            try await door.bots.reached { try await door.api.run(routine, of: bot) }
+        } catch let refusal as OpenBotAPI.Refusal {
+            throw RPCError.invalidParams(refusal.description)
+        } catch is OpenBotAPI.Closed { throw RPCError.internalError("OpenBot didn't answer") }
+        return Done()
     }
 }

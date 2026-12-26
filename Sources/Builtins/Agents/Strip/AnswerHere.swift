@@ -51,7 +51,8 @@ final class AnswerHere {
     /// The waiting chats as the card counts them: a group asking the same permission is one place.
     private var places: [[Session]] {
         let shown = app.sessions.filter {
-            app.worktree($0.worktreeId).map { !$0.archived } == true && !(isBeside && Mutes.isMuted($0, in: app))
+            ($0.isBotChat || app.worktree($0.worktreeId).map { !$0.archived } == true)
+                && !(isBeside && Mutes.isMuted($0, in: app))
         }
         let asking = Self.asking(
             shown, onScreen: app.workbench.focusedTab, answered: isBeside ? answered.union(putOff) : answered,

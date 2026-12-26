@@ -27,14 +27,23 @@ struct AskCard: View {
                 if let sheet = model.sheet { QuestionsCard(model: model, sheet: sheet) }
             case .look, .reply:
                 title(session.summary.isEmpty ? String(localized: "Needs your input") : session.summary)
-                Button(String(localized: "Show Terminal")) { model.showTerminal() }
-                    .frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, Metrics.inset)
+                if let bot = session.bot {
+                    Text("Only OpenBot can take this answer.").font(.ui(TextSize.body)).foregroundStyle(.secondary)
+                        .padding(.horizontal, Metrics.inset)
+                    look(String(localized: "Open in OpenBot")) { PreviewLinks.openInOpenBot(bot) }
+                } else {
+                    look(String(localized: "Show Terminal")) { model.showTerminal() }
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func title(_ text: String) -> some View { AskTitle(text: text) }
+    private func look(_ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, Metrics.inset)
+    }
 
     private func note(_ index: Int, of labels: [String]) -> String {
         guard let notes = session.choiceNotes, notes.count == labels.count else { return "" }

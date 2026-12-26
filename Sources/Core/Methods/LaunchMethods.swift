@@ -56,6 +56,17 @@ public struct SessionCreate: RPCMethod, LaunchOptions, StartsSized {
     }
 }
 
+/// Has an OpenBot bot do one of its routines now. Starts OpenBot when it is closed.
+public struct BotsRunRoutine: InternalMethod {
+    public static let name = "bots.runRoutine"
+    public typealias Result = Done
+    public var bot: String, routine: String
+    public init(bot: String, routine: String) {
+        self.bot = bot
+        self.routine = routine
+    }
+}
+
 /// Lists the tmux sessions on the workspace's machine (a remote project's host), most recently used first. The list is
 /// empty while no tmux server runs there.
 public struct TmuxList: InternalMethod {

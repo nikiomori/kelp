@@ -10434,6 +10434,34 @@
       }
     },
     {
+      "description" : "Has an OpenBot bot do one of its routines now. Starts OpenBot when it is closed.",
+      "name" : "bots.runRoutine",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "bot",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "routine",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Stops `run`.",
       "name" : "ci.cancel",
       "paramStructure" : "by-name",

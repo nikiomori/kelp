@@ -226,7 +226,8 @@ final class ChatModel {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if let editing { return await ask(text, inPlaceOf: editing) }
         guard !text.isEmpty || !comments.isEmpty else { return false }
-        let command = !words && ClaudeCommands.parse(text) != nil && !text.contains("\n")
+        let command =
+            !words && ClaudeCommands.parse(text) != nil && !text.contains("\n") && (!isBot || text == "/clear")
         if sheet != nil, !command {
             sheet?.say(text)
             nextQuestion()
@@ -253,7 +254,7 @@ final class ChatModel {
 
     private func deliver(_ text: String, command: Bool) async -> Bool {
         if !command { sent = Sent(text: text, after: turns.last { $0.role == .user }?.id) }
-        switch asks {
+        switch isBot ? nil : asks {   // kelpd takes what is said to a bot as its answer
         case .permission?:
             if await app.call(SessionChoose(id: id, answer: "deny", question: session?.summary)) != true {
                 await stop()
@@ -271,7 +272,11 @@ final class ChatModel {
     }
 
     /// Esc, as typed in the terminal: it stops the turn, or closes the question on screen.
-    func stop() async { _ = await app.call(SessionWrite(id: id, base64: Data([0x1B]).base64EncodedString())) }
+    /// Only OpenBot stops a bot.
+    func stop() async {
+        guard !isBot else { return }
+        _ = await app.call(SessionWrite(id: id, base64: Data([0x1B]).base64EncodedString()))
+    }
 
     // MARK: Answering
 

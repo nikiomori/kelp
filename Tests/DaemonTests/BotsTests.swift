@@ -182,3 +182,15 @@ struct BotRig {
     #expect(try rig.d.store.sessions().isEmpty && rig.d.sessions.bots.event?.bots.isEmpty == true)
     await #expect(throws: RPCError.self) { try await rig.c.call(SessionCreate(agent: "openbot:ada")) }
 }
+
+@Test(.timeLimit(minutes: 1)) func aRoutineRunsWhenAsked() async throws {
+    let rig = try await BotRig()
+    defer { rig.d.stop() }
+    _ = try await rig.c.call(BotsRunRoutine(bot: "ada", routine: "r1"))
+    #expect(rig.door.asked == ["POST ada/routines/r1/run {}"])
+    rig.door.refuse(404, "Routine not found")
+    do {
+        _ = try await rig.c.call(BotsRunRoutine(bot: "ada", routine: "gone"))
+        Issue.record("a routine that is gone ran")
+    } catch { #expect("\(error)".contains("Routine not found")) }
+}
