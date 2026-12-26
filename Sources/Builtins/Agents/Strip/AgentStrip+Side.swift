@@ -69,6 +69,20 @@ extension AgentStrip {
 
     // MARK: The pointer
 
+    /// Called as AppKit says the pointer came or left. The strip grows under the pointer, and an exit that comes with
+    /// the pointer still on it would shrink it, bring it out again and start the wait to open over, on and on. So an
+    /// exit counts only once the pointer is off the strip, which is looked at until then, as another may not come.
+    func pointerSide(_ on: Bool) {
+        side.watching?.invalidate()
+        guard isShowing else { return }
+        let isOn = on || side.goal?.contains(pointer()) == true
+        if isOn != side.view.pointerOn { hoverSide(isOn) }
+        guard isOn, !on else { return }
+        side.watching = Timer.scheduledTimer(withTimeInterval: Motion.settle, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.pointerSide(false) }   // the main run loop's timer
+        }
+    }
+
     /// Called when the pointer enters or leaves the strip. Resting on it, it opens; away from it, it goes back.
     func hoverSide(_ on: Bool) {
         side.view.pointerOn = on

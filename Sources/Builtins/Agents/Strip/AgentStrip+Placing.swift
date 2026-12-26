@@ -152,8 +152,11 @@ extension AgentStrip {
         if window.contentView !== content { window.contentView = content }
         guard let area = screen(appearing: appearing, of: window)?.visibleFrame else { return }
         if let edge = place?.edge {
-            let frame = StripModel.tucked(side.out, in: area, edge: edge, y: place?.y ?? 0)
-            return put(frame.offsetBy(dx: 0, dy: -side.drop), window, appearing, edge, over: duration)
+            let y = place?.y ?? 0
+            var frame = StripModel.tucked(side.out, in: area, edge: edge, y: y)
+            // Touched, it grows round where it rests, at the top of the screen too: it never leaves the pointer.
+            frame.origin.y = StripModel.tucked(side.size, in: area, edge: edge, y: y).minY - side.drop
+            return put(frame, window, appearing, edge, over: duration)
         }
         let size = NSSize(width: width(of: content), height: StripButton.stripHeight)
         let frame = StripModel.frame(size, in: area, at: corner)
@@ -249,7 +252,7 @@ extension AgentStrip {
         let around: CGFloat = 4
         row.edgeInsets = NSEdgeInsets(top: around, left: around, bottom: around, right: around)
         row.onHover = { [weak self] on in self?.hoverStrip(on) }
-        side.view.onHover = { [weak self] on in self?.hoverSide(on) }
+        side.view.onHover = { [weak self] on in self?.pointerSide(on) }
         side.view.onClick = { [weak self] in self?.clickSide() }
         side.view.onMenu = { [weak self] in self?.shownItem.flatMap { self?.menu(for: $0) } }
         for view in [row, side.view] { view.onSwipe = { [weak self] way in self?.swipe(way) } }
