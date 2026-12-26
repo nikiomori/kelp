@@ -110,17 +110,32 @@ extension ChatModel {
         return image
     }
 
-    /// Shows a run's pictures full size, `first` first; the arrow keys go through the others.
+    /// Shows a run's pictures full size; the arrow keys go through them.
     func lookAt(_ pictures: [ChatPicture], from first: ChatPicture) async {
-        var files: [URL] = [], start = 0
-        for picture in pictures {
-            guard let data = await bytes(picture), let file = await Self.write(data, picture, chat: id) else {
-                continue
-            }
-            if picture == first { start = files.count }
-            files.append(file)
+        await Self.look(
+            through: pictures, from: first,
+            file: { [self] picture in
+                guard let data = await bytes(picture) else { return nil }
+                return await Self.write(data, picture, chat: id)
+            },
+            show: {
+                PathQuickLook.show($0, at: $1)
+                return PathQuickLook.looks
+            }, came: { PathQuickLook.came($0, at: $1, of: $2) })
+    }
+
+    /// Shows `first` as soon as it is read. The others come for as long as someone looks: the nearest first, and the
+    /// next one before the last one.
+    static func look(
+        through pictures: [ChatPicture], from first: ChatPicture, file: (ChatPicture) async -> URL?,
+        show: ([URL?], Int) -> Int, came: (URL, Int, Int) -> Bool
+    ) async {
+        guard let start = pictures.firstIndex(of: first), let shown = await file(first) else { return NSSound.beep() }
+        let look = show(pictures.map { $0 == first ? shown : nil }, start)
+        let far = { (index: Int) in index > start ? 2 * (index - start) - 1 : 2 * (start - index) }
+        for index in pictures.indices.sorted(by: { far($0) < far($1) }).dropFirst() {
+            if let next = await file(pictures[index]), !came(next, index, look) { return }
         }
-        if files.isEmpty { NSSound.beep() } else { PathQuickLook.show(files, at: start) }
     }
 
     /// Quick Look shows files, so a picture goes to one in the temporary folder, which macOS empties.
