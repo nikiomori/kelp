@@ -163,18 +163,16 @@ func pagesAreArranged(ids: String, way: PlaceTabs.Arrangement, want: String) {
     #expect(words(all.split("c")) == "a c b" && all.shelf == ["a"])
 }
 
-/// The two halves an earlier Kelp kept are read, and it can read what is kept now.
+/// A split is read as it was kept, and a damaged one as far as it still is one.
 @Test func splitsAreKept() throws {
     var split = read("a b/c d")
     (split.sized, split.columns[1].part) = ([0, 1], 0.6)
     let data = try JSONEncoder().encode(split)
     #expect(try JSONDecoder().decode(Split.self, from: data) == split)
-    let earlier = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
-    #expect(earlier["left"] as? String == "a" && earlier["right"] as? String == "b" && earlier["share"] != nil)
     let bare = #"{"columns":[{"cells":[{"tab":"a"},{"tab":"a"}]},{"cells":[]},{"cells":[{"tab":"b"}]}]}"#
     #expect(words(try JSONDecoder().decode(Split.self, from: Data(bare.utf8))) == "a b")   // damaged, it's still two
-    let old = #"{"left":"a","right":"b","share":0.3}"#
-    #expect(try JSONDecoder().decode(Split.self, from: Data(old.utf8)) == .init(left: "a", right: "b", share: 0.3))
+    let one = #"{"columns":[{"cells":[{"tab":"a"}]}]}"#
+    #expect(throws: DecodingError.self) { try JSONDecoder().decode(Split.self, from: Data(one.utf8)) }
 }
 
 @MainActor private func rig(_ all: PlaceTabs) throws -> (AskRig, BrowserPlace) {

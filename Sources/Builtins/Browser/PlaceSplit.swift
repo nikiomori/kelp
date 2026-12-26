@@ -26,11 +26,6 @@ extension PlaceTabs {
 }
 
 extension PlaceTabs.Split {
-    init(left: String, right: String, share: Double = 0.5) {
-        columns = [
-            Column(cells: [Cell(tab: left)], part: share), Column(cells: [Cell(tab: right)], part: 1 - share)
-        ]
-    }
     init(_ tab: String, with other: String, at side: PlaceTabs.Side) {
         columns = [Column(cells: [Cell(tab: tab)])]
         insert(other, at: side, of: tab)
@@ -89,29 +84,18 @@ extension PlaceTabs.Split {
 }
 
 extension PlaceTabs.Split: Codable {
-    private enum Keys: String, CodingKey { case columns, sized, left, right, share }
-    /// Kept as two halves before there could be more. Those are still written, for an earlier Kelp to read.
+    private enum CodingKeys: String, CodingKey { case columns, sized }
+    /// A tab is in it once, and there are two at the least.
     init(from decoder: Decoder) throws {
-        let kept = try decoder.container(keyedBy: Keys.self)
-        if let columns = try kept.decodeIfPresent([Column].self, forKey: .columns) {
-            var seen: Set<String> = []
-            let sized = try kept.decodeIfPresent([Int].self, forKey: .sized)
-            if let split = Self(columns: columns, sized: sized).only({ seen.insert($0).inserted }) {
-                self = split
-                return
-            }
+        let kept = try decoder.container(keyedBy: CodingKeys.self)
+        var seen: Set<String> = []
+        let all = Self(
+            columns: try kept.decode([Column].self, forKey: .columns),
+            sized: try kept.decodeIfPresent([Int].self, forKey: .sized))
+        guard let split = all.only({ seen.insert($0).inserted }) else {
+            throw DecodingError.dataCorruptedError(forKey: .columns, in: kept, debugDescription: "fewer than two tabs")
         }
-        self.init(
-            left: try kept.decode(String.self, forKey: .left), right: try kept.decode(String.self, forKey: .right),
-            share: try kept.decodeIfPresent(Double.self, forKey: .share) ?? 0.5)
-    }
-    func encode(to encoder: Encoder) throws {
-        var kept = encoder.container(keyedBy: Keys.self)
-        try kept.encode(columns, forKey: .columns)
-        try kept.encodeIfPresent(sized, forKey: .sized)
-        try kept.encode(all[0], forKey: .left)
-        try kept.encode(all[1], forKey: .right)
-        try kept.encode(0.5, forKey: .share)
+        self = split
     }
 }
 

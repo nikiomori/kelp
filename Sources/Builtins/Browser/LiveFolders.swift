@@ -55,7 +55,7 @@ final class LiveFolders {
     private var folders: [PlaceTabs.Group] {
         place.tabs.groups.filter { $0.live != nil && $0.live?.feed == nil }
     }
-    /// What the folders on screen show, for the side to follow.
+    /// What the folders on screen show, for the list to follow.
     var shown: [[Read]] { folders.compactMap { $0.live.map(read) } }
     private func projects(issues: Bool) -> Set<String> {
         guard onScreen else { return [] }

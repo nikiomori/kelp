@@ -191,7 +191,7 @@ extension BrowserPlace {
         app.uiState[AskChoices.key] = .string(target.id)
         let here = target.isHere(app), id = id(of: page) ?? tabs.front
         // The note beside the page is about it too, and an agent on this Mac can read the file.
-        let note = tabs[id]?.beside.flatMap { TabURI.scheme($0) == "file" ? TabURI.filePath($0).path : nil }
+        let note = tabs[id]?.note
         let said = Self.words(words, note: here ? note : nil)
         let given = uses && here ? page.page.url.map { BrowserTab.givenPrompt($0) + said } : nil
         let text = if let given { given } else { await page.handover(said, readsFiles: here) }

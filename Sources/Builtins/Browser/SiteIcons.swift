@@ -84,10 +84,8 @@ final class SiteIcons {
     /// Without the user's cookies, and no more than 1 MB of it.
     nonisolated private static func download(_ url: URL) async -> Data? {
         guard ["http", "https", "data"].contains(url.scheme?.lowercased()) else { return nil }
-        let session = URLSession(configuration: .ephemeral)
-        defer { session.finishTasksAndInvalidate() }
         do {
-            let (data, answer) = try await session.data(from: url)
+            let (data, answer) = try await URLSession.cookieless.data(from: url)
             let code = (answer as? HTTPURLResponse)?.statusCode ?? 200
             return (200..<300).contains(code) && data.count <= 1_000_000 ? data : nil
         } catch {

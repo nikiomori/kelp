@@ -29,15 +29,8 @@ enum SearchSuggestions {
     /// Kelp isn't the app in front there.
     static var fetch: @MainActor (URLRequest) async throws -> Data = { request in
         guard NSApp?.isActive == true else { return Data() }
-        return try await session.data(for: request).0
+        return try await URLSession.cookieless.data(for: request).0
     }
-    private static let session: URLSession = {
-        let setup = URLSessionConfiguration.ephemeral
-        setup.httpCookieAcceptPolicy = .never
-        setup.httpShouldSetCookies = false
-        setup.timeoutIntervalForRequest = 3
-        return URLSession(configuration: setup)
-    }()
 
     /// Whether the words may go out while they are typed.
     nonisolated static func sends(_ typed: String) -> Bool {
@@ -62,7 +55,7 @@ enum SearchSuggestions {
 
     /// Asks as the browser does: Bing, and some sites with a feed, answer no one else.
     static func request(_ url: URL) -> URLRequest {
-        var request = URLRequest(url: url)
+        var request = URLRequest(url: url, timeoutInterval: 3)
         request.setValue(
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) "
                 + BrowserTab.safariName, forHTTPHeaderField: "User-Agent")

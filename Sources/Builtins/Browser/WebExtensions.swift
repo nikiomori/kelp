@@ -344,7 +344,7 @@ extension WebExtensions: WKWebExtensionControllerDelegate {
 }
 
 extension PlaceSidebar {
-    /// Shows the extensions' button at the side's foot, also before there is one: they are added there.
+    /// Shows the extensions' button at the list's foot, also before there is one: they are added there.
     func followExtensions() {
         spaces.show(extensions: false, news: false)
         guard #available(macOS 15.4, *) else { return }

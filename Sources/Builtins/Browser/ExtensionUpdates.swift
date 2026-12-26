@@ -26,9 +26,7 @@ extension ExtensionStores {
 
     /// Takes a file from a store. The caller removes it.
     static func download(_ url: URL) async throws -> URL {
-        let session = URLSession(configuration: .ephemeral)
-        defer { session.finishTasksAndInvalidate() }
-        let (file, answer) = try await session.download(from: url)
+        let (file, answer) = try await URLSession.cookieless.download(from: url)
         guard (answer as? HTTPURLResponse)?.statusCode != 200 else { return file }
         drop(file)
         throw NSError(

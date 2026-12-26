@@ -275,10 +275,18 @@ extension BrowserTab {
         Task { [weak self] in self?.showPage() }
     }
 
+    @objc func go() {
+        if giving.grant != nil { userTakes() }   // they go somewhere themselves, as with a click in the page
+        asked.refused = []
+        let to = BrowserHistory.address(for: address.stringValue)
+        if let home { return home.go(to, in: self) }
+        load(to)
+        view.window?.makeFirstResponder(web)
+    }
+
     func copyAddress() {
         guard let url = page.url, !url.absoluteString.hasPrefix(PlaceTabs.blank) else { return NSSound.beep() }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(url.absoluteString, forType: .string)
+        Self.copy(url.absoluteString)
         Banner.show(String(localized: "Address copied"))
     }
 

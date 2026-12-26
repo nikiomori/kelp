@@ -1,5 +1,5 @@
-// The extensions' own buttons: in the page's bar, as in other browsers, and in the menu of the puzzle at the side's
-// foot, with what they add to the page's menu and its keys.
+// The extensions' own buttons: in the page's bar, as in other browsers, and in the menu of the puzzle at the foot of
+// the tabs' list, with what they add to the page's menu and its keys.
 import AppKit
 import Core
 import DesignKit

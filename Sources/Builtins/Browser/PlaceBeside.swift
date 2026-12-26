@@ -38,7 +38,7 @@ final class PlaceBeside {
     /// The note of the tab in front, or of one it's shown side by side with.
     var wanted: String? {
         let tabs = place.tabs, pair = place.shownTab.map(tabs.unit) ?? []
-        return pair.compactMap { tabs[$0]?.beside }.first { TabURI.scheme($0) == "file" }
+        return pair.compactMap { tabs[$0] }.first { $0.note != nil }?.beside
     }
 
     func follow() {

@@ -77,18 +77,12 @@ struct Feed: Equatable, Sendable {
     @MainActor static var fetch: @MainActor (URL) async throws -> (Data, URL) = { url in
         var request = SearchSuggestions.request(url)
         request.timeoutInterval = 20
-        let (data, answer) = try await session.data(for: request)
+        let (data, answer) = try await URLSession.cookieless.data(for: request)
         if let status = (answer as? HTTPURLResponse)?.statusCode, !(200..<300).contains(status) {
             throw Problem(errorDescription: String(localized: "The site answered with error \(status)."))
         }
         return (data, answer.url ?? url)
     }
-    private static let session: URLSession = {
-        let setup = URLSessionConfiguration.ephemeral
-        setup.httpCookieAcceptPolicy = .never
-        setup.httpShouldSetCookies = false
-        return URLSession(configuration: setup)
-    }()
 
     private final class Reader: NSObject, XMLParserDelegate {
         private let place: URL
@@ -145,4 +139,14 @@ struct Feed: Equatable, Sendable {
             return String(read.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(200))
         }
     }
+}
+
+extension URLSession {
+    /// Asks a site without the user's cookies, and keeps none of its own.
+    static let cookieless: URLSession = {
+        let setup = URLSessionConfiguration.ephemeral
+        setup.httpCookieAcceptPolicy = .never
+        setup.httpShouldSetCookies = false
+        return URLSession(configuration: setup)
+    }()
 }

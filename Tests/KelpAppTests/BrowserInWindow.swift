@@ -9,6 +9,14 @@ import WorkbenchKit
 @testable import KelpApp
 @testable import KelpKit
 
+extension PlaceTabs.Split {
+    /// Two tabs side by side.
+    init(left: String, right: String, share: Double = 0.5) {
+        self.init([left, right], as: .columns)
+        (columns[0].part, columns[1].part) = (share, 1 - share)
+    }
+}
+
 /// The browser as it stands in the main window.
 @MainActor extension Workbench {
     /// Shows a page alone, with the panel of its tabs, in a window with the room for both: it comes as another test

@@ -85,8 +85,7 @@ extension PlaceSidebar {
         }
         let addresses = pages.map(\.address).filter { !$0.hasPrefix(PlaceTabs.blank) }
         menu.add(String(localized: "Copy Addresses")) {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(addresses.joined(separator: "\n"), forType: .string)
+            BrowserTab.copy(addresses.joined(separator: "\n"))
         }.isEnabled = !addresses.isEmpty
         menu.addItem(.separator())
         let awake = all.filter { place.ending($0) == .sleep }, gone = pages.filter { !place.isPull($0) }.map(\.id)

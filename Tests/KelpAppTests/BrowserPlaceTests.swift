@@ -9,7 +9,7 @@ import WorkbenchKit
 @testable import KelpApp
 @testable import KelpKit
 
-// The browser as the window's other place: its tabs as data, going there and back, and what a page is sent with.
+// The browser in the window: its tabs as data, going there and back, and what a page is sent with.
 
 /// Tabs named by their address: the tiles "a b" first, then the folder "[g d e]", and "c f" loose, with "c" in front.
 private func strip() -> PlaceTabs {

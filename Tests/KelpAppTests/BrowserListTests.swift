@@ -140,7 +140,7 @@ func aSplitIsOneThingInTheList(id: String, other: String, right: Bool, want: Str
         {"id":"x","address":"https://x.example","title":"","pinned":false},\
         {"id":"y","address":"https://y.example","title":"","pinned":false},\
         {"id":"z","address":"https://z.example","title":"","pinned":false}],\
-        "groups":[],"front":"x","closed":[],"splits":[{"left":"z","right":"x","share":0.5}]}
+        "groups":[],"front":"x","closed":[],"splits":[{"columns":[{"cells":[{"tab":"z"}]},{"cells":[{"tab":"x"}]}]}]}
         """
     var tabs = try JSONDecoder().decode(PlaceTabs.self, from: Data(kept.utf8))
     tabs.tidy()
@@ -513,7 +513,7 @@ func controlTabIsTheMenusOnAFocusedPage(mods: NSEvent.ModifierFlags) async throw
 
 /// A folder is quiet until the user gives it a colour, and one kept with a colour nobody chose is too.
 @MainActor @Test func aFolderHasNoColourOfItsOwn() throws {
-    let kept = #"{"id":"g","name":"Work","color":3,"folded":true}"#
+    let kept = #"{"id":"g","name":"Work","folded":true}"#
     var folder = try JSONDecoder().decode(PlaceTabs.Group.self, from: Data(kept.utf8))
     #expect(PlaceSidebar.tint(folder) == .secondaryLabelColor && folder.folded)
     folder.tint = 3

@@ -1,6 +1,7 @@
 // The browser's tabs as data: which there are, their folders, and which is in front (where each stands:
 // PlaceTabs+Order.swift).
 import Foundation
+import WorkbenchKit
 
 struct PlaceTabs: Codable, Equatable {
     struct Page: Codable, Hashable, Identifiable {
@@ -22,6 +23,8 @@ struct PlaceTabs: Codable, Equatable {
         var project: String?
         /// The note shown beside it, by the address it has as one of the shell's tabs.
         var beside: String?
+        /// The file of that note.
+        var note: String? { beside.flatMap { TabURI.scheme($0) == "file" ? TabURI.filePath($0).path : nil } }
         /// When it was last in front, or nil: never, or its page was let go of.
         var seen: Date?
         /// When it opened, for closing those left unused.

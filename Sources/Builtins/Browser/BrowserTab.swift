@@ -298,6 +298,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
             placeBar.close.onClick = { [weak self, weak home] in self.map { home?.closeHalf($0) } }
             placeBar.zoom.onClick = { [weak self, weak home] in self.map { home?.toggleZoom($0) } }
             followLinks()
+            reader.follow(self)
             translation.follow(self)
             words.follow(self)
             pageWatch.follow(self)
@@ -310,6 +311,8 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         box.find = { [weak self] in self?.shownPage.finding.perform($0) }
         box.zoom = { [weak self] in self?.shownPage.zoom($0) }
         followSound()
+        followNews()
+        followLook()
         followCapture()
         followHistory()
         followReadings()
@@ -385,14 +388,5 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
 
     @objc private func reloadOrStop() {
         if web.isLoading { web.stopLoading() } else { reloadPage() }
-    }
-
-    @objc func go() {
-        if giving.grant != nil { userTakes() }   // they go somewhere themselves, as with a click in the page
-        asked.refused = []
-        let to = BrowserHistory.address(for: address.stringValue)
-        if let home { return home.go(to, in: self) }
-        load(to)
-        view.window?.makeFirstResponder(web)
     }
 }
