@@ -175,6 +175,9 @@ package final class Workbench {
     /// Answers a chat that asks instead of going to it (the Agents built-in's card). It is handed the chat and where
     /// the card stands, and says whether it took the chat.
     @ObservationIgnored package var answerHere: ((Session, AnswerPlace) -> Bool)?
+    /// Puts what is dropped for a chat in its message without sending it (the Agents built-in's pane). False when it
+    /// couldn't.
+    @ObservationIgnored package var takeDrop: ((_ chat: String, NSPasteboard) -> Bool)?
     /// The window before the user, or nil with another app in front: tests say.
     @ObservationIgnored var windowInFront: @MainActor () -> NSWindow? = { NSApp.isActive ? NSApp.mainWindow : nil }
     /// The chat whose question that card shows: no macOS notification repeats it meanwhile.

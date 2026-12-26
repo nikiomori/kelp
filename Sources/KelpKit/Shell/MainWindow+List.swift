@@ -45,6 +45,7 @@ extension MainWindowController {
     /// Where a chat stands at the window's side: its row in the list, or that of what it is folded in. Nil while the
     /// list is out of sight or doesn't show it.
     func sideRow(of chat: String) -> NSRect? {
+        if !agentTab.isHidden, agentTab.agent?.id == chat { return agentTab.solidInWindow }
         guard sidebarShown || dock.isAside && !dock.isOut, let card = sidebar.listCard else { return nil }
         for list in [sidebar, sidebar.chats].compactMap({ $0 }) where !list.outline.isHiddenOrHasHiddenAncestor {
             if let row = list.shownRow("a:" + chat) {

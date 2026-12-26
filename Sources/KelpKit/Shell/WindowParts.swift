@@ -276,6 +276,8 @@ extension NSView {
 @MainActor
 final class EdgeTrigger: NSView {
     var onEnter: (() -> Void)?
+    /// Whether something else at the edge has the pointer there (the agent's tab).
+    var isTaken: (NSPoint) -> Bool = { _ in false }
     private let rest = Debounce()
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -286,10 +288,21 @@ final class EdgeTrigger: NSView {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
         addTrackingArea(
-            NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self))
+            NSTrackingArea(
+                rect: bounds, options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow], owner: self))
     }
-    override func mouseEntered(with event: NSEvent) { wait() }
-    override func mouseExited(with event: NSEvent) { rest.cancel() }
+    override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
+    override func mouseMoved(with event: NSEvent) {
+        let taken = isTaken(event.locationInWindow)
+        if taken { rest.cancel() } else if isFree != true { wait() }
+        isFree = !taken
+    }
+    /// Whether the pointer is on the strip with nothing else there. nil: it isn't on it.
+    private var isFree: Bool?
+    override func mouseExited(with event: NSEvent) {
+        isFree = nil
+        rest.cancel()
+    }
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
         wait()
         return []

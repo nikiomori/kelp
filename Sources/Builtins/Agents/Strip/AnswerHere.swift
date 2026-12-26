@@ -48,6 +48,9 @@ final class AnswerHere {
     /// A chat's question. The same words asked later are another one.
     static func key(_ s: Session) -> String { "\(StripModel.key(s))|\(s.summary)" }
 
+    /// Whether a page alone in the window hides the chat in front.
+    private var isBehindPage: Bool { app.workbench.sight == .web && app.workbench.inPlace }
+
     /// The waiting chats as the card counts them: a group asking the same permission is one place.
     private var places: [[Session]] {
         let shown = app.sessions.filter {
@@ -55,7 +58,8 @@ final class AnswerHere {
                 && !(isBeside && Mutes.isMuted($0, in: app))
         }
         let asking = Self.asking(
-            shown, onScreen: app.workbench.focusedTab, answered: isBeside ? answered.union(putOff) : answered,
+            shown, onScreen: isBehindPage ? nil : app.workbench.focusedTab,
+            answered: isBeside ? answered.union(putOff) : answered,
             inWords: isBeside)
         return SameQuestion.places(asking, project: { [app] in app.worktree($0.worktreeId)?.repoId }, apart: apart)
     }
