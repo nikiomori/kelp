@@ -195,9 +195,14 @@ extension SessionChoose: Handled {
         // Not Allow, Deny or This Session but one of a question's answers (`Session.choices`): picked in its menu, by
         // its label.
         guard ["allow", "deny", "session"].contains(answer) else {
-            guard ls.choose(answer, to: question) != nil else { return false }
-            sessions.publish(ls)
-            return true
+            // A bot has no menu: its answer goes the way Allow does.
+            let words = try SessionPermissionWait.encoded([ls.snapshot.summary: [answer]])
+            let picked =
+                ls.snapshot.bot == nil
+                ? ls.choose(answer, to: question) != nil
+                : ls.answeredThroughHook(question) { _ in sessions.permissions.answerPermission(id, words) }
+            if picked { sessions.publish(ls) }
+            return picked
         }
         // Kelp's own question (a database change): its command waits on it, whatever the screen says meanwhile. An
         // answer shown for one run's change goes to that change alone.

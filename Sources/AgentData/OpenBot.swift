@@ -5,7 +5,7 @@ import SQLite3
 /// What OpenBot keeps of the user's bots, all in one database: a row per bot in `projection_agents`, with the thread
 /// its chat is. Only bots whose Local scripts switch is on in OpenBot are read.
 public enum OpenBot {
-    static let file = "openbot.db"
+    static let file = "openbot.db", defaults = "openbot-agent-defaults-v1.json"
     /// OpenBot's data folder.
     public static var root: URL {
         ProcessInfo.processInfo.environment["KELP_OPENBOT"].map { URL(fileURLWithPath: $0) }
@@ -30,22 +30,24 @@ public enum OpenBot {
         public var answer: String?, failure: String?
     }
 
-    /// Changes whenever something in the database does.
+    /// Changes whenever something in the database does, or the switch for all bots.
     public static func version(of root: URL) -> String {
-        ["", "-wal"].map { part in
+        [file, file + "-wal", defaults].map { name in
             var info = stat()
-            guard stat(root.appendingPathComponent(file + part).path, &info) == 0 else { return "" }
+            guard stat(root.appendingPathComponent(name).path, &info) == 0 else { return "" }
             return "\(info.st_size) \(info.st_mtimespec.tv_sec).\(info.st_mtimespec.tv_nsec)"
         }.joined(separator: " ")
     }
 
-    /// The bots a local program may talk to, in OpenBot's order. nil when its database can't be read.
+    /// The bots a local program may talk to, in OpenBot's order: none without OpenBot. nil when its files can't be
+    /// read.
     public static func looks(in root: URL) -> [Look]? {
-        let all =
-            JSONL.object(
-                FileManager.default.contents(atPath: root.appendingPathComponent("openbot-agent-defaults-v1.json").path)
-                    ?? Data())?["allowAutomation"] as? Bool ?? false
         let db = root.appendingPathComponent(file)
+        guard FileManager.default.fileExists(atPath: db.path) else { return [] }
+        let kept = FileManager.default.contents(atPath: root.appendingPathComponent(defaults).path)
+        // Never changed there, it has no file. One that is no JSON says nothing of who may.
+        guard let own = JSONL.object(kept ?? Data("{}".utf8)) else { return nil }
+        let all = own["allowAutomation"] as? Bool ?? false
         return AgentDatabases.copied(db) { copy in
             var looks: [Look] = []
             let sql = """

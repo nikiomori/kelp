@@ -6,7 +6,7 @@ import Foundation
 extension Conversations {
     /// The file the chat view and the phone read `session`'s conversation from: `conversationFile`, and the ones only
     /// `ChatLines` can read (Grok's updates, Copilot's events, Droid's and Qwen Code's lines, and the databases of
-    /// Antigravity, OpenCode, Kilo, Crush and Cursor).
+    /// Antigravity, OpenCode, Kilo, Crush, Cursor and OpenBot).
     func chatFile(of session: Session, live: LiveSession?) -> URL? {
         switch session.agent {
         case "grok": Self.grokFile(of: session, root: UsageFormat.grok.defaultRoot)
@@ -24,7 +24,12 @@ extension Conversations {
                 ?? Self.newestChat(of: session, root: Self.chatRoot(session.agent))
         case "crush": Self.crushChat(of: session)
         case "cursor": Self.cursorFile(of: session, open: live.map { _ in Self.openCursorChats(pid: session.pid) })
-        default: conversationFile(of: session, live: live)
+        default:
+            if let bot = session.bot {
+                OpenBot.looks(in: openBot.withLock { $0 })?.first { $0.bot.id == bot }?.chat
+            } else {
+                conversationFile(of: session, live: live)
+            }
         }
     }
 

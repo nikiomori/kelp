@@ -24,6 +24,9 @@ final class Conversations: Sendable {
     /// `~/.claude` is the user's.
     let hostClaude = OSAllocatedUnfairLock(initialState: #""${CLAUDE_CONFIG_DIR:-$HOME/.claude}""#)
 
+    /// OpenBot's folder, with the bots' chats and what they do now (`Bots`).
+    let openBot = OSAllocatedUnfairLock(initialState: OpenBot.root)
+
     init(history: URL, settings: SettingsStore, openProbes: OpenProbes, remotes: Remotes) {
         self.history = history
         self.settings = settings
@@ -122,7 +125,7 @@ final class Conversations: Sendable {
     /// Whether the agent's lines are read as pi's (`ChatLines`).
     private static func rewritten(_ session: Session) -> Bool {
         ["grok", "antigravity", "copilot", "opencode", "kilo", "droid", "qwen", "crush", "cursor"].contains(
-            session.agent)
+            session.agent) || session.bot != nil
     }
 
     /// How much of a conversation's end is read from a host: enough for its last turns, quick over ssh.

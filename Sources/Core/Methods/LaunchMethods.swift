@@ -27,7 +27,8 @@ public protocol LaunchOptions {
 /// the agent's own (Claude Code on a local model's server, say) and stay the session's (`Session.env`).
 /// `kelpProfile` is the Kelp profile a chat outside every project (No Project) starts under (`Session.kelpProfile`);
 /// a session in a project starts under the project's, whatever is asked. `cwdOf` names a terminal: a new one starts in
-/// the folder its shell is in, when that's inside the workspace (a terminal opened from it).
+/// the folder its shell is in, when that's inside the workspace (a terminal opened from it). An OpenBot bot (`Bot`) has
+/// one chat: named as the `agent`, that chat is opened, started if there is none, and no agent may.
 public struct SessionCreate: RPCMethod, LaunchOptions, StartsSized {
     public static let name = "session.create"
     public typealias Result = Session

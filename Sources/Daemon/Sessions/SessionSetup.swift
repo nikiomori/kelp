@@ -327,7 +327,8 @@ final class SessionSetup: Sendable {
 
     /// The agent's manifest: nil for a terminal or a command, or an agent whose file is gone.
     func agent(_ id: String?) -> AgentManifest? {
-        AgentManifest.load(dir: Paths.agents(in: root)).first { $0.id == id }
+        if let id, Bot.id(ofAgent: id) != nil { return .bot(id) }
+        return AgentManifest.load(dir: Paths.agents(in: root)).first { $0.id == id }
     }
 
     /// The conversation `agent` keeps on disk, as its manifest says.

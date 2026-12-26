@@ -44,3 +44,15 @@ extension Session {
     /// The bot that answers in this chat, by its id in OpenBot. nil for any other session.
     public var bot: String? { Bot.id(ofAgent: agent) }
 }
+
+/// The bots OpenBot lets programs on this Mac talk to, in its order.
+public struct BotsEvent: RPCEvent, Equatable {
+    public static let name = "event.bots"
+    public var bots: [Bot]
+    /// Whether OpenBot runs. While it doesn't, the chats can be read, and a message starts it.
+    public var open: Bool
+    public init(bots: [Bot], open: Bool) {
+        self.bots = bots
+        self.open = open
+    }
+}

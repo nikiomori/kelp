@@ -195,6 +195,6 @@ extension Session {
         [
             claudeAgent, codexAgent, "omp", "pi", "grok", "antigravity", "copilot", "opencode", "kilo", "droid", "qwen",
             "crush", "cursor"
-        ].contains(agent)
+        ].contains(agent) || Bot.id(ofAgent: agent) != nil
     }
 }
