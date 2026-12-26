@@ -65411,6 +65411,40 @@
         }
       }
     },
+    "Couldn’t start a chat in %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In %@ konnte kein Chat gestartet werden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo iniciar un chat en %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@でチャットを開始できませんでした"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось начать чат в %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法在 %@ 中开始聊天"
+          }
+        }
+      }
+    },
     "Sent to %@": {
       "localizations": {
         "ru": {
@@ -178801,40 +178835,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "用 %1$@ 搜索“%2$@”"
-          }
-        }
-      }
-    },
-    "Ask an Agent About This…": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Спросить агента об этом…"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agent dazu fragen…"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Preguntar a un agente sobre esto…"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "これについてエージェントに質問…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "就此内容询问智能体…"
           }
         }
       }

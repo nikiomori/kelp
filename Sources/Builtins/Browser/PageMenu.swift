@@ -12,6 +12,8 @@ struct PageSpot: Equatable {
     var pictured = false
     /// Whether the words are what the user typed in a field.
     var typed = false
+    /// Whether it was in a frame, which can't say where that is on the whole page.
+    var isFramed = false
     static let handler = "kelpSpot"
     /// Limit: an address too long to hand over is left out, and so are the items that need it.
     static let script = """
@@ -27,12 +29,13 @@ struct PageSpot: Equatable {
                 pictured: image ? 'yes' : '',
                 words: (field?.type === 'password' ? ''
                     : field ? field.value.slice(field.selectionStart ?? 0, field.selectionEnd ?? 0)
-                    : String(getSelection())).slice(0, 2000),
+                    : String(getSelection())).slice(0, \(BrowserTab.inlineMost)),
                 typed: field ? 'yes' : ''
             });
         }, true)
         """
-    init(_ said: Any? = nil) {
+    init(_ said: Any? = nil, isFramed: Bool = false) {
+        self.isFramed = isFramed
         let said = said as? [String: String] ?? [:]
         words = said["words"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         (link, image, typed) = (Self.web(said["link"]), Self.web(said["image"]), said["typed"] == "yes")

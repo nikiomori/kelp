@@ -25,10 +25,20 @@ final class PageWords: NSObject, WKScriptMessageHandler {
     /// Whether the user asked for the field, or chose whom it is for: it no longer goes along with the chat in sight.
     private var isAsked = false
     private var picture: Task<PagePicture?, Never>?
+    /// What the page the field is about was called, and whether the tab shows another by now.
+    private(set) var page = "", isGone = false
     /// Sends what was typed about a part of the page. Returns whether it arrived.
     lazy var send: @MainActor (_ typed: String, PageBit, AskChoices.Target) async -> Bool = { [weak self] in
         guard let self, let tab, let home = tab.home else { return false }
-        return await home.write($0, about: $1, picture: await picture?.value, on: tab, to: $2)
+        let page = page
+        var said = (selection: "", text: "")
+        switch $1 {
+        case .page, .words: if !isGone { said = await tab.said() }
+        case .link, .picture: break
+        }
+        let text = await tab.handover(
+            $0, about: $1, on: (page, said.selection, said.text), picture: await picture?.value, to: $2)
+        return await home.write(text, to: $2)
     }
 
     func follow(_ tab: BrowserTab) {
@@ -52,7 +62,7 @@ final class PageWords: NSObject, WKScriptMessageHandler {
             return field?.typed.isEmpty == true ? close() : ()
         }
         if let picked = said["words"] as? String, bit != .words(picked) || field == nil {
-            if isAsked {
+            if isAsked || isGone {
                 guard field?.typed.isEmpty != false else { return }
                 close()
             }
@@ -65,12 +75,15 @@ final class PageWords: NSObject, WKScriptMessageHandler {
     }
 
     /// Opens the field under what was clicked at `point` of the web view, with the keys in it.
-    func write(about bit: PageBit, to target: AskChoices.Target, at point: NSPoint) {
+    /// In a frame of the page (`isFramed`) nothing says where that is but the click.
+    func write(about bit: PageBit, to target: AskChoices.Target, at point: NSPoint, isFramed: Bool = false) {
         guard let tab, field?.isSending != true else { return }
         let zoom = tab.web.pageZoom * tab.web.magnification
         let clicked = NSRect(x: point.x / zoom, y: point.y / zoom, width: 0, height: 0)
         Task {
-            let place = await self.place(of: bit, in: tab, clicked: clicked)
+            let place = isFramed ? clicked : await self.place(of: bit, in: tab, clicked: clicked)
+            guard field?.isSending != true else { return }
+            let typed = field?.typed ?? ""
             close()
             (self.bit, self.target, self.place, isAsked) = (bit, target, place, true)
             show()
@@ -78,6 +91,7 @@ final class PageWords: NSObject, WKScriptMessageHandler {
                 let spot = scaled(place, by: zoom)
                 picture = Task { await tab.picture(at: address, standing: spot) }
             }
+            field?.typed = typed   // what was written about something else on the page isn't lost
             field?.takeKeys()
         }
     }
@@ -106,6 +120,7 @@ final class PageWords: NSObject, WKScriptMessageHandler {
             target = .chat(session.id, title: session.displayTitle)
         }
         guard let target else { return }
+        if field == nil { (page, isGone) = (tab.called, false) }
         let field = field ?? made(), there = scaled(place, by: tab.web.pageZoom * tab.web.magnification)
         if case .picture = bit, there.width > 0 {
             let ring = ring ?? PictureRing()
@@ -172,6 +187,13 @@ final class PageWords: NSObject, WKScriptMessageHandler {
         field?.takeKeys()
     }
 
+    /// The tab goes to another page. A field on its way stays, for what is typed in it, until it has arrived.
+    func left() {
+        guard field?.isSending == true else { return close() }
+        isGone = true
+        ring?.removeFromSuperview()
+        ring = nil
+    }
     func close() {
         field?.removeFromSuperview()
         ring?.removeFromSuperview()
@@ -211,17 +233,17 @@ final class PageWords: NSObject, WKScriptMessageHandler {
             const r = s.getRangeAt(0).getBoundingClientRect();
             if (!r.width || !r.height) return gone();
             shown = true;
-            say({ words: words.slice(0, 3000), at: four(r) });
+            say({ words: words.slice(0, \(BrowserTab.inlineMost)), at: four(r) });
           };
           const follow = () => held.isConnected === false ? gone() : say({ at: four(held.getBoundingClientRect()) });
           const again = () => { if (shown) held ? follow() : look() };
           const done = () => { held = null; look() };
           globalThis.kelpHold = (kind, x, y) => {
             const s = getSelection();
-            held = kind === 'words' && s.rangeCount && !s.isCollapsed ? null
+            held = kind === 'words' && s.rangeCount && !s.isCollapsed ? s.getRangeAt(0).cloneRange()
               : globalThis.kelpOn?.[kind] || { getBoundingClientRect: () => new DOMRect(x, y, 0, 0) };
             shown = true;
-            return four((held || s.getRangeAt(0)).getBoundingClientRect());
+            return four(held.getBoundingClientRect());
           };
           addEventListener('mouseup', e => { if (e.isTrusted && e.button === 0) setTimeout(done, 0) }, true);
           document.addEventListener('selectionchange', () => { if (!held && getSelection().isCollapsed) gone() });
@@ -250,7 +272,10 @@ final class WordsField: NSView, NSTextFieldDelegate {
     let name = PointerButton(frame: .zero)
     var onSend: () -> Void = {}, onClose: () -> Void = {}, onName: () -> Void = {}
     private(set) lazy var send = TextButton(String(localized: "Send")) { [weak self] in self?.onSend() }
-    var typed: String { field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var typed: String {
+        get { field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) }
+        set { field.stringValue = newValue }
+    }
     var isSending = false {
         didSet { (send.isEnabled, name.isEnabled, field.isEditable) = (!isSending, !isSending, !isSending) }
     }

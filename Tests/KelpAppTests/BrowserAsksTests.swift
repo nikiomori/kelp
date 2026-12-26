@@ -43,14 +43,18 @@ import WebKit
     }
 }
 
-/// A server on this Mac that answers each path with what `reply` says for the request.
-func serving(_ reply: @escaping @Sendable (String) -> String) async throws -> (NWListener, String) {
+/// A server on this Mac that answers each path with what `reply` says for the request. An answer to a path in `slow`
+/// never ends.
+func serving(slow: String? = nil, _ reply: @escaping @Sendable (String) -> String) async throws -> (NWListener, String)
+{
     let server = try NWListener(using: .tcp, on: .any)
     server.newConnectionHandler = { connection in
         connection.start(queue: .global())
         connection.receive(minimumIncompleteLength: 1, maximumLength: 10_000) { data, _, _, _ in
-            let answer = reply(String(decoding: data ?? Data(), as: UTF8.self))
-            connection.send(content: Data(answer.utf8), completion: .contentProcessed { _ in connection.cancel() })
+            let asked = String(decoding: data ?? Data(), as: UTF8.self), ends = slow.map(asked.contains) != true
+            connection.send(
+                content: Data(reply(asked).utf8),
+                completion: .contentProcessed { _ in if ends { connection.cancel() } })
         }
     }
     server.start(queue: .global())

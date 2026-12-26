@@ -52,7 +52,7 @@ extension BrowserTab {
         }
         if message.name == LinkLine.handler { return linkLine.show(message.body as? String ?? "") }
         if message.name == PageSpot.handler {
-            (web as? BrowserWeb)?.spot = PageSpot(message.body)
+            (web as? BrowserWeb)?.spot = PageSpot(message.body, isFramed: !message.frameInfo.isMainFrame)
             return
         }
         if message.name == SiteLooks.handler { return hide(message.body) }

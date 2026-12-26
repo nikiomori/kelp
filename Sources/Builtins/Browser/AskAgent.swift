@@ -64,11 +64,19 @@ extension BrowserTab {
     /// The user's words, then the page: its address, what is selected on it, and its text. A long page goes in a file
     /// in `texts`, for an agent on this Mac. `picked` is what was selected when it isn't any more.
     func handover(_ words: String, about picked: String? = nil, texts: URL?) async -> String {
-        let said = await said()
+        await handover(words, about: picked, on: called, said: said(), texts: texts)
+    }
+    /// The same about a page that may not be there any more: `page` is what it was called, `said` what it said.
+    func handover(
+        _ words: String, about picked: String?, on page: String, said: (selection: String, text: String), texts: URL?
+    ) -> String {
         let file = said.text.count > Self.inlineMost ? texts.flatMap { Self.keep(said.text, in: $0) } : nil
         return Self.handover(
-            words, on: "\(page.title ?? "") \(Self.shared(page.url))", selection: picked ?? said.selection,
-            text: said.text, file: file)
+            words, on: page, selection: picked ?? said.selection, text: said.text, file: file)
+    }
+    /// The page's title and address. The site wrote the title, and an agent opens the file named after an "@".
+    var called: String {
+        "\(Self.pageText(page.title).replacingOccurrences(of: "@", with: "")) \(Self.shared(page.url))"
     }
 
     /// What is selected on the page, and all of its text: the article alone, in the reading view.
