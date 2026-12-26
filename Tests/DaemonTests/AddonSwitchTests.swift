@@ -1,4 +1,5 @@
 import AgentData
+import Agents
 import Core
 import Foundation
 import Testing
@@ -214,10 +215,14 @@ func droppingAFlagTakesItsValue(argv: [String], left: [String]) {
     #expect(claude.run == claude.argv)
     #expect(try String(contentsOf: copied, encoding: .utf8) == "last week's")
 
-    let pi = try launched("pi", "--skill")
+    // It also gets the extension that brings its words, at each start and not in its record.
+    let pi = try launched("pi", "--skill"), words = w.root.appendingPathComponent("hooks-pi.js")
     #expect(
-        pi.run == ["/bin/sh", "--skill", folder.path + "/kelp-settings", "--skill", skills.path + "/kelp-terminals"]
-            + mine)
+        pi.run == [
+            "/bin/sh", "-e", words.path, "--skill", folder.path + "/kelp-settings", "--skill",
+            skills.path + "/kelp-terminals"
+        ] + mine)
+    #expect(try String(contentsOf: words, encoding: .utf8) == Hooks.extensionJS)
     #expect(try String(contentsOf: copied, encoding: .utf8) == "today's")
     #expect(try fm.contentsOfDirectory(atPath: folder.path) == ["kelp-settings"])
 }

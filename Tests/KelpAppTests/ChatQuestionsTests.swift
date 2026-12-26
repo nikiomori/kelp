@@ -1,7 +1,9 @@
 import Core
+import TestSupport
 import Testing
 
 @testable import BuiltinAgents
+@testable import Daemon
 @testable import KelpApp
 @testable import KelpKit
 
@@ -57,9 +59,12 @@ extension OneAtATime {
         let app = BareApp().app, model = ChatModel(id: "a", app: app)
         var session = Session(id: "a", cwd: "/p", command: "claude", agent: "claude", status: .waiting)
         session.summary = "One?"
+        app.sessions = [session]
+        let first = model.card   // the answers come a moment after the question (oh-my-pi), and set the card up again
         session.questions = [question("One?"), question("Two?")]
         app.sessions = [session]
-        await model.arm("One?")
+        #expect(first?.question == "One?" && first != model.card)
+        await model.arm(model.card?.question)
         #expect(model.asks == .look && model.waitsForAnswer && model.sheet?.index == 0)
         #expect(await model.send("my own answer"))
         #expect(model.sheet?.index == 1)
@@ -81,5 +86,36 @@ extension OneAtATime {
         #expect(model.asks == nil && model.asksFirst)
         app.sessions[0].status = .exited   // it was told No
         #expect(!model.asksFirst)
+    }
+}
+
+extension AppOfItsOwn {
+    /// Words typed to one question are its answer: the hook that waits for it gets them, and nothing goes to the
+    /// terminal, whose Esc would close the question.
+    @Test func typedWordsAnswerOneQuestion() async throws {
+        let rig = try await AppRig()
+        defer { rig.done() }
+        let client = rig.client
+        let id = try await client.call(SessionCreate(cwd: rig.repo, command: "/bin/cat")).id
+        let options = JSONValue.array([.object(["label": "a"]), .object(["label": "b"])])
+        let asked = JSONValue.object(["question": "One?", "options": options])
+        _ = try await client.call(
+            "session.hook",
+            .object([
+                "id": .string(id), "event": "waiting", "hook_event_name": "PermissionRequest",
+                "notification": .object([
+                    "notification_type": "permission_request", "tool_name": "AskUserQuestion",
+                    "tool_input": .object(["questions": .array([asked])])
+                ])
+            ]))
+        let hook = Task { try await client.call(SessionPermissionWait(id: id)) }
+        let permissions = rig.daemon.sessions.permissions
+        #expect(try await waitFor { permissions.waits.withLock { $0[id] != nil } })
+        rig.app.sessions = try await client.call(SessionList())
+        let model = ChatModel(id: id, app: rig.app)
+        #expect(model.waitsForAnswer)
+        #expect(await model.send("my own answer"))
+        try #require(permissions.waits.withLock { $0[id] == nil })   // else its hook waits for minutes
+        #expect(try await hook.value == #"{"One?":"my own answer"}"#)
     }
 }

@@ -98,6 +98,15 @@ func hooklessCodex() throws -> AgentManifest {
     #expect(try JSONDecoder().decode(AgentManifest.self, from: replacement).modelFlag == nil)
 }
 
+/// An agent file from before the extension gets it, unless it runs another program, which may not take one.
+@Test(arguments: [("/opt/bin/omp", "-e"), ("omp-of-mine", nil)] as [(String, String?)])
+func anOverrideOfPisFamilyTakesTheExtension(command: String, flag: String?) throws {
+    let file = Data(#"{"id":"omp","name":"oh-my-pi","command":"\#(command)"}"#.utf8)
+    let read = try JSONDecoder().decode(AgentManifest.self, from: file)
+    #expect(read.extensionFlag == flag)
+    #expect(try JSONDecoder().decode(AgentManifest.self, from: JSONEncoder().encode(read)) == read)
+}
+
 @Test func hooksSettingsIsValidJSON() throws {
     let v = try JSONDecoder().decode(JSONValue.self, from: Data(Hooks.settingsJSON().utf8))
     #expect(v["hooks"]?["Stop"] != nil)

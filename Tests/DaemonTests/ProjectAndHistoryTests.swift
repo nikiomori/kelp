@@ -126,6 +126,10 @@ import Testing
     let ssh = try d.sessions.setup.launchArgv(
         ["/bin/zsh", "-lc", "claude update"], cwd: repo.path, manifest: .custom("claude update"), env: &env)
     #expect(ssh.last?.hasSuffix(ShellQuote.word("'sh' '-c' 'claude update'")) == true)
+    // Pi there loads no file of this Mac's.
+    let pi = try #require(AgentManifest.presets.first { $0.id == "pi" })
+    let onHost = try d.sessions.setup.launchArgv(["pi"], cwd: repo.path, manifest: pi, env: &env)
+    #expect(!onHost.contains { $0.contains("hooks-pi") })
     let other: Session = try await c.call(
         "session.create", .obj(["cwd": .string(repo.path), "command": "pwd -P"]), as: Session.self)
     #expect(

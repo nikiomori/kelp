@@ -132,6 +132,20 @@ func currentRepoID(_ client: RPCClient) async throws -> String {
     fail("no repo here; pass --repo <id> or run `kelp repo add`")
 }
 
+/// Waits for the answer to a permission question, or to an agent's own, and prints it as its hook's decision. So Allow
+/// or Deny given in Kelp needs no keys typed into the menu, which stays on screen meanwhile (Claude Code shows it while
+/// its hook runs). `--no-answer` leaves this out for an agent that shows its menu only after the hook (Codex), which is
+/// answered in that menu. One that opens its menu after `--told`'s line (`Hooks.extensionJS`) lets Kelp know first.
+func printDecision(on payload: JSONValue?, of hook: SessionHook) async throws {
+    if args.contains("--told") { FileHandle.standardOutput.write(Data("\n".utf8)) }
+    guard hook.hookName == "PermissionRequest", !args.contains("--no-answer"),
+        let answer = try await connect().call(SessionPermissionWait(id: hook.id, at: hook.at))
+    else { return }
+    let decision = try SessionPermissionWait.decision(
+        answer, offers: payload?["permission_suggestions"]?.array, input: payload?["tool_input"])
+    print(#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":"# + decision + "}}")
+}
+
 @main struct Main {
     static func main() async {
         if CommandLine.arguments.count > 2, CommandLine.arguments[1] == "__ctty" { ctty() }
@@ -182,8 +196,10 @@ func currentRepoID(_ client: RPCClient) async throws -> String {
                 var hookPayload: JSONValue?
                 // Claude Code hooks pass a JSON payload on stdin (session id, transcript path).
                 if isatty(0) == 0, let data = try? FileHandle.standardInput.readToEnd(),
-                    let payload = try? JSONDecoder().decode(JSONValue.self, from: data)
+                    let said = try? JSONDecoder().decode(JSONValue.self, from: data)
                 {
+                    // A question that only the agent's terminal can show is told by the terminal alone.
+                    guard let payload = AskForm.translated(said) else { return }
                     hookPayload = payload
                     hook.hookName = payload["hook_event_name"]?.string
                     hook.agentId = payload["agent_id"]?.string
@@ -217,18 +233,7 @@ func currentRepoID(_ client: RPCClient) async throws -> String {
                         FileHandle.standardError.write(Data("kelp: the project's pages weren't read: \(error)\n".utf8))
                     }
                 }
-                // For a permission question, Allow or Deny given in Kelp comes back as this hook's decision, not as
-                // keys typed into the menu, which stays on screen meanwhile (Claude Code shows it while its hook runs).
-                // `--no-answer` is for an agent that shows its menu only after the hook (Codex), which is answered in
-                // that menu.
-                if hook.hookName == "PermissionRequest", !args.contains("--no-answer"),
-                    let answer = try await connect().call(SessionPermissionWait(id: id, at: hook.at))
-                {
-                    let decision = try SessionPermissionWait.decision(
-                        answer, offers: hookPayload?["permission_suggestions"]?.array,
-                        input: hookPayload?["tool_input"])
-                    print(#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":"# + decision + "}}")
-                }
+                try await printDecision(on: hookPayload, of: hook)
                 if ev == "command", let payload = hookPayload, let uploaded = Artifacts.uploaded(hook: payload) {
                     await keepUploads(
                         uploaded, cwd: payload["cwd"]?.string ?? FileManager.default.currentDirectoryPath, session: id)
