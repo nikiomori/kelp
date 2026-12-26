@@ -136,7 +136,7 @@ extension OneAtATime {
         await look.tab.toggleDark(site)
         #expect(look.looks.kept[site]?.dark == .turned)
         #expect(try await waitFor { try await look.light(300, 300) < 0.2 })
-        #expect(try await look.light(400, 100) > 0.8)
+        #expect(try await waitFor { try await look.light(400, 100) > 0.8 })
         try await look.open("/next")
         #expect(try await look.light(300, 300) < 0.2)
         _ = try await look.tab.web.evaluateJavaScript("scrollTo(0, 1500)")

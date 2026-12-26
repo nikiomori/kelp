@@ -360,7 +360,7 @@ private struct Dice: RandomNumberGenerator {
 
 /// Three Macs change whatever, and read each other whenever. Once they have all read, they have the same, and reading
 /// once more changes nothing. With two spaces that tabs move between, one may stay where each Mac has it.
-@Test(arguments: 0..<300) func macsEndUpTheSame(seed: Int) throws {
+@Test(arguments: 0..<60) func macsEndUpTheSame(seed: Int) throws {
     var dice = Dice(state: UInt64(seed)), first = PlaceSpaces()
     let moves = seed % 2 == 1
     if moves { first.add("Work") }

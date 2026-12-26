@@ -16,7 +16,8 @@ import Testing
     button.isGlyph = true
     let glyph = button.fittingSize.width
     #expect(glyph < words / 2)
-    #expect(button.widths == widths && (0...3).contains(widths.words - words) && (0...3).contains(widths.glyph - glyph))
+    #expect(button.widths == widths && (0...3).contains(widths.words - words))
+    #expect(abs(widths.glyph - glyph) <= 4)   // a glyph's own size differs by screen, Retina or not
     button.title = "Only the Chat"
     #expect(button.imagePosition == .imageOnly && button.fittingSize.width == glyph)
     button.isGlyph = false
