@@ -83,10 +83,16 @@ extension Bots {
             }
             if let asked, asked.kind == .permission { await give("deny", to: asked, of: bot, api) }
             try await reached {
+                let job = kept(sessions).jobs.contains { $0.session == id }
                 if text == "/clear" {
-                    try await api.clear(bot)
-                } else {
-                    _ = try await api.send(text, id: message, to: bot)
+                    // It would take the user's own talk with the bot too.
+                    if job { throw OpenBotAPI.Refusal(status: 0, description: "only its own chat starts a new one") }
+                    return try await api.clear(bot)
+                }
+                let sent = try await api.send(text, id: message, to: bot)
+                guard job else { return }
+                keep(sessions) { kept in
+                    if let at = kept.jobs.firstIndex(where: { $0.session == id }) { kept.jobs[at].sent += sent }
                 }
             }
         } catch {
@@ -129,10 +135,10 @@ extension Bots {
 extension Bots.State {
     /// Something is on its way to `bot`, and till it is there a look leaves its chat alone.
     mutating func begins(_ bot: String) { sending[bot, default: 0] += 1 }
-    /// It is there, or never will be. A look that began before that is out of date, and the next one comes at once.
+    /// It is there, or never will be. A look that began before that is out of date, and the next one reads it all anew.
     mutating func ends(_ bot: String) {
         sending[bot, default: 1] -= 1
         sends[bot, default: 0] += 1
-        saw = nil
+        (saw, version) = (nil, nil)
     }
 }

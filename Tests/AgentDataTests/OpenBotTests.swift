@@ -163,3 +163,43 @@ private func readBot(_ bot: String, in openbot: Bots) throws -> SessionConversat
     #expect(OpenBotChat.last(job, in: openbot.folder.appendingPathComponent("openbot.db")).turn?.answer == "Job done")
     #expect(OpenBotChat.job(whole, sent: ["d1') --"]) == nil)
 }
+
+/// Whose the turn is that runs, and whose news the one that ended: the bot's own chat has none of a job's.
+@Test func aJobsTurnsAreNoNewsOfTheBots() throws {
+    let openbot = try Bots()
+    try openbot.allowScripts(true)
+    try openbot.add("a", "Ada")
+    func look(_ sent: [String]) throws -> (own: OpenBot.Look, job: OpenBot.Look) {
+        let jobs = [OpenBot.Job(session: "s", bot: "a", sent: sent)]
+        let own = try #require(OpenBot.looks(in: openbot.folder, jobs: jobs)?.first)
+        return (own, try #require(own.jobs.first))
+    }
+    try openbot.turn("t0", of: "a", from: 0, "completed")
+    try openbot.delivery("d1", to: "a", "queued")
+    var now = try look(["d1"])
+    #expect(!now.own.works && now.job.works && !now.job.holds && now.job.last == nil && now.job.job == "s")
+    try openbot.turn("t1", of: "a", from: 1)
+    try openbot.delivery("d1", to: "a", "running", turn: "t1")
+    now = try look(["d1"])
+    #expect(!now.own.works && !now.own.holds && now.job.works && now.job.holds)
+    // What the person wrote meanwhile is taken up in the same turn: it's theirs as well.
+    try openbot.delivery("d2", to: "a", "running", turn: "t1")
+    now = try look(["d1"])
+    #expect(now.own.holds && now.job.works && !now.job.holds)
+    try openbot.run("DELETE FROM projection_deliveries WHERE delivery_id = 'd2'")
+    try openbot.message("m1", in: "a", turn: "t1", "assistant", "agentMessage", "Found it.", at: Bots.at(2))
+    try openbot.delivery("d1", to: "a", "completed", turn: "t1")
+    #expect(try look(["d1"]).job.last == nil)   // the turn's end isn't written yet
+    try openbot.turn("t1", of: "a", from: 1, "completed")
+    now = try look(["d1"])
+    #expect(now.job.last == .init(id: "d1", answer: "Found it.") && !now.job.works)
+    #expect(now.own.last?.id == "t0")
+    // Cancelled before it ran, it has no turn. The one sent last counts.
+    try openbot.delivery("d3", to: "a", "cancelled", error: "The queue was cleared.")
+    #expect(try look(["d1", "d3"]).job.last == .init(id: "d3", failure: "The queue was cleared."))
+    // A closed job is nobody's to look at, and still no news of the bot's.
+    var closed = OpenBot.Job(session: "s", bot: "a", sent: ["d1"])
+    closed.over = true
+    let own = try #require(OpenBot.looks(in: openbot.folder, jobs: [closed])?.first)
+    #expect(own.jobs.isEmpty && own.last?.id == "t0")
+}

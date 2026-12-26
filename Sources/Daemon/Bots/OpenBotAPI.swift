@@ -100,6 +100,8 @@ struct BotAsk: Sendable, Equatable {
     var kind: Kind
     /// The ask as an agent's hook tells it (`Hooks.permissionAsk`, `Hooks.questions`).
     var notification: JSONValue
+    /// The turn that runs waits for the answer. Without it, it's a question the bot went on without.
+    var holds = true
 
     /// The same ask, for the user to answer in OpenBot.
     static func elsewhere(_ id: String, _ name: String) -> BotAsk {
@@ -114,7 +116,11 @@ struct BotAsk: Sendable, Equatable {
         return questions(holding) + (pending["approvals"]?.array ?? []).compactMap { permission($0, of: name) }
             + (pending["browserTakeovers"]?.array ?? []).compactMap { $0["requestId"]?.string }
             .map { elsewhere($0, name) }
-            + questions(left)
+            + questions(left).map { ask in
+                var ask = ask
+                ask.holds = false
+                return ask
+            }
     }
 
     private static func question(_ prompt: JSONValue, of name: String) -> BotAsk? {

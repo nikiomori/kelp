@@ -4,6 +4,14 @@ import Core
 import Foundation
 
 extension Conversations {
+    /// The chat `session` has with the bot. A job's is the part of it that is the job's, once something was sent.
+    private func botChat(_ bot: String, of session: Session) -> URL? {
+        let chat = OpenBot.looks(in: openBot.withLock { $0 })?.first { $0.bot.id == bot }?.chat
+        guard session.parent != nil else { return chat }
+        let sent = botJobs.withLock { $0.first { $0.session == session.id }?.sent } ?? []
+        return sent.isEmpty ? nil : chat.flatMap { OpenBotChat.job($0, sent: sent) }
+    }
+
     /// The file the chat view and the phone read `session`'s conversation from: `conversationFile`, and the ones only
     /// `ChatLines` can read (Grok's updates, Copilot's events, Droid's and Qwen Code's lines, and the databases of
     /// Antigravity, OpenCode, Kilo, Crush, Cursor and OpenBot).
@@ -26,7 +34,7 @@ extension Conversations {
         case "cursor": Self.cursorFile(of: session, open: live.map { _ in Self.openCursorChats(pid: session.pid) })
         default:
             if let bot = session.bot {
-                OpenBot.looks(in: openBot.withLock { $0 })?.first { $0.bot.id == bot }?.chat
+                botChat(bot, of: session)
             } else {
                 conversationFile(of: session, live: live)
             }

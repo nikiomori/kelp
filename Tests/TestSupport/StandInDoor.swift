@@ -8,6 +8,7 @@ import os
 public final class StandInDoor: Sendable {
     private struct State {
         var asked: [String] = [], waits: [String: (kind: String, request: String)] = [:], refusal: (Int, String)?
+        var meanwhile: (@Sendable () -> Void)?
     }
     private let state = OSAllocatedUnfairLock(initialState: State())
     private let server: NWListener, folder: URL, token = UUID().uuidString
@@ -50,6 +51,9 @@ public final class StandInDoor: Sendable {
         state.withLock { $0.refusal = status.map { ($0, words) } }
     }
 
+    /// Does this once, while it is asked what a bot waits for.
+    public func meanwhile(_ act: @escaping @Sendable () -> Void) { state.withLock { $0.meanwhile = act } }
+
     private func read(_ connection: NWConnection, _ had: Data) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { [weak self] more, _, over, _ in
             guard let self else { return connection.cancel() }
@@ -77,6 +81,7 @@ public final class StandInDoor: Sendable {
     /// `line` is the request's first: "GET /v1/agents/ada/pending HTTP/1.1".
     private func answer(_ line: String, _ body: String) -> (Int, String) {
         let words = line.split(separator: " "), path = words[1].split(separator: "/").dropFirst(2).map(String.init)
+        if path.last == "pending" { state.withLock { $0.meanwhile.take() }?() }
         return state.withLock { state in
             if path.last == "pending" {
                 let wait = state.waits[path[0]], kinds = ["prompts", "approvals", "browserTakeovers"]

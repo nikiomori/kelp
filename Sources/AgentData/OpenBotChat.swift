@@ -8,8 +8,11 @@ import SQLite3
 public enum OpenBotChat {
     static func url(_ thread: String, sent: [String] = [], in db: URL) -> URL? {
         let name = ([thread] + (sent.isEmpty ? [] : [sent.joined(separator: ",")])).joined(separator: "/")
-        let plain = name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "-/,".contains($0)) }
-        return thread.isEmpty || !plain ? nil : URL(string: db.absoluteString + "#" + name)
+        return ([thread] + sent).allSatisfy(plain) ? URL(string: db.absoluteString + "#" + name) : nil
+    }
+    /// Whether an id can stand in a URL and a statement as it is.
+    private static func plain(_ id: String) -> Bool {
+        !id.isEmpty && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
     }
     /// The same chat with only what `sent` asked for in it.
     public static func job(_ chat: URL, sent: [String]) -> URL? {
@@ -19,9 +22,51 @@ public enum OpenBotChat {
     /// The rows of `chat`'s thread in a table that has a `turn_id`.
     private static func rows(_ chat: URL) -> String {
         let parts = (chat.fragment ?? "").split(separator: "/")
-        let sent = parts.dropFirst().flatMap { $0.split(separator: ",") }.map { "'\($0)'" }.joined(separator: ",")
-        let job = "(SELECT turn_id FROM projection_deliveries WHERE delivery_id IN (\(sent)))"
+        let sent = parts.dropFirst().flatMap { $0.split(separator: ",") }.map(String.init)
+        let job = "(SELECT turn_id FROM projection_deliveries WHERE delivery_id IN \(list(sent)))"
         return "m.thread_id = '\(parts.first ?? "")'" + (sent.isEmpty ? "" : " AND m.turn_id IN \(job)")
+    }
+
+    /// The ids of deliveries as a statement's list.
+    static func list(_ sent: [String]) -> String {
+        "(\(sent.filter(plain).map { "'\($0)'" }.joined(separator: ",")))"
+    }
+    /// The states of a delivery that hasn't ended.
+    static let going = "('queued', 'starting', 'running')"
+    /// The turns that ran for nothing but the deliveries in `sent`. OpenBot takes up all that waits in one turn.
+    static func turns(only sent: String) -> String {
+        let turns = "SELECT turn_id FROM projection_deliveries WHERE turn_id IS NOT NULL AND delivery_id"
+        return "(\(turns) IN \(sent) EXCEPT \(turns) NOT IN \(sent))"
+    }
+
+    /// What `job` came to, asked of the bot that `whole` is a look at.
+    static func look(at job: OpenBot.Job, of whole: OpenBot.Look, in db: URL) -> OpenBot.Look {
+        var look = OpenBot.Look(bot: whole.bot, chat: whole.chat, folder: whole.folder)
+        look.job = job.session
+        let mine =
+            "FROM projection_deliveries d LEFT JOIN projection_turns t ON t.turn_id = d.turn_id "
+            + "WHERE d.delivery_id IN \(list(job.sent))"
+        let active = "(SELECT active_turn_id FROM projection_threads WHERE thread_id = '\(whole.chat.fragment ?? "")')"
+        AgentDatabases.query(
+            db, "SELECT COALESCE(MAX(d.status IN \(going)), 0), COALESCE(MAX(d.turn_id = \(active)), 0) \(mine)"
+        ) { st in
+            look.works = AgentDatabases.int(st, 0) == 1
+            look.holds = AgentDatabases.int(st, 1) == 1 && !whole.holds
+        }
+        var ended: [String: (ran: Bool, why: String)] = [:]
+        let over = "d.status NOT IN \(going) AND (d.turn_id IS NULL OR t.completed_at IS NOT NULL)"
+        AgentDatabases.query(db, "SELECT d.delivery_id, d.turn_id IS NOT NULL, d.error \(mine) AND \(over)") { st in
+            ended[AgentDatabases.text(st, 0)] = (AgentDatabases.int(st, 1) == 1, AgentDatabases.text(st, 2))
+        }
+        guard let id = job.sent.last(where: { ended[$0] != nil }), let end = ended[id] else { return look }
+        var turn = OpenBot.Turn(id: id)
+        if end.ran, let only = self.job(whole.chat, sent: [id]), let last = last(only, in: db).turn {
+            (turn.answer, turn.failure) = (last.answer, last.failure)
+        } else if !end.why.isEmpty {
+            turn.failure = end.why
+        }
+        look.last = turn
+        return look
     }
 
     /// What it says on its way isn't its answer, and neither is a card in the chat.
@@ -30,8 +75,8 @@ public enum OpenBotChat {
         'routine_quiet_answer')
         """
 
-    /// The last turn that ended, and whether its answer was looked at in OpenBot.
-    static func last(_ chat: URL, in db: URL) -> (turn: OpenBot.Turn?, seen: Bool) {
+    /// The last turn that ended, but for those in `others`, and whether its answer was looked at in OpenBot.
+    static func last(_ chat: URL, but others: String = "()", in db: URL) -> (turn: OpenBot.Turn?, seen: Bool) {
         var turn: OpenBot.Turn?, seen = false
         let sql = """
             SELECT m.turn_id, m.status,
@@ -49,7 +94,7 @@ public enum OpenBotChat {
               WHERE thread_id = m.thread_id AND message_id IN
                (SELECT through_message_id FROM projection_thread_reads WHERE thread_id = m.thread_id)
               ORDER BY created_at DESC LIMIT 1)
-            FROM projection_turns m WHERE \(rows(chat)) AND m.completed_at IS NOT NULL
+            FROM projection_turns m WHERE \(rows(chat)) AND m.completed_at IS NOT NULL AND m.turn_id NOT IN \(others)
             ORDER BY m.completed_at DESC, m.rowid DESC LIMIT 1
             """
         AgentDatabases.query(db, sql) { st in

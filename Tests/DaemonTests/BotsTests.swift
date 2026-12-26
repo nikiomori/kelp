@@ -13,13 +13,13 @@ import os
 struct BotRig {
     let d: Daemon, c: RPCClient, root: URL, openbot: StandInOpenBot, door: StandInDoor
 
-    init(open: Bool = true) async throws {
+    init(open: Bool = true, in world: World? = nil) async throws {
         openbot = try StandInOpenBot()
         try openbot.allowScripts(true)
         try openbot.add("ada", "Ada", ["workspacePath": openbot.folder.path])
         door = try await StandInDoor(openbot)
         if !open { try door.close() }
-        (d, c, root) = try daemon()
+        (d, c, root) = try world.map { ($0.d, $0.c, $0.root) } ?? daemon()
         d.agentUsage.conversations.openBot.withLock { [folder = openbot.folder] in $0 = folder }
         try await look()
     }
@@ -33,7 +33,9 @@ struct BotRig {
         var chat: Session?
         try await waitFor(sourceLocation: sourceLocation) {
             try await look()
-            chat = try d.store.sessions().first { $0.bot == "ada" }.map { d.sessions.existing($0.id)?.snapshot ?? $0 }
+            chat = try d.store.sessions().first { $0.bot == "ada" && $0.parent == nil }.map {
+                d.sessions.existing($0.id)?.snapshot ?? $0
+            }
             return chat.map(holds) == true
         }
         return try #require(chat, sourceLocation: sourceLocation)

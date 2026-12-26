@@ -17,12 +17,28 @@ public enum OpenBot {
         public var bot: Bot
         /// Its chat (`OpenBotChat`), and the folder it works in.
         public var chat: URL, folder: String?
-        /// A turn runs in its chat, or a message waits for one.
+        /// A turn runs in its chat, or a message waits for one. What only a job waits for is that job's.
         public var works = false
+        /// The turn that runs is this one's, and so is what the bot asks to go on with it.
+        public var holds = false
         /// The last turn that ended in its chat.
         public var last: Turn?
         /// Its last answer was looked at in OpenBot.
         public var seen = false
+        /// What agents asked of it, each a look of its own at the same bot, and the session such a job is.
+        public var jobs: [Look] = [], job: String?
+    }
+    /// What an agent asked of a bot: the session it is in Kelp, and the ids of the messages sent for it, oldest first
+    /// (`projection_deliveries`).
+    public struct Job: Codable, Sendable, Equatable {
+        public var session: String, bot: String, sent: [String] = []
+        /// Its chat is closed, so nobody waits for what comes of it.
+        public var over: Bool?
+        public init(session: String, bot: String, sent: [String] = []) {
+            self.session = session
+            self.bot = bot
+            self.sent = sent
+        }
     }
     public struct Turn: Sendable, Equatable {
         public var id: String
@@ -39,9 +55,9 @@ public enum OpenBot {
         }.joined(separator: " ")
     }
 
-    /// The bots a local program may talk to, in OpenBot's order: none without OpenBot. nil when its files can't be
-    /// read.
-    public static func looks(in root: URL) -> [Look]? {
+    /// The bots a local program may talk to, in OpenBot's order, with what `jobs` came to: none without OpenBot. nil
+    /// when its files can't be read.
+    public static func looks(in root: URL, jobs: [Job] = []) -> [Look]? {
         let db = root.appendingPathComponent(file)
         guard FileManager.default.fileExists(atPath: db.path) else { return [] }
         let kept = FileManager.default.contents(atPath: root.appendingPathComponent(defaults).path)
@@ -50,10 +66,12 @@ public enum OpenBot {
         let all = own["allowAutomation"] as? Bool ?? false
         return AgentDatabases.copied(db) { copy in
             var looks: [Look] = []
+            let given = OpenBotChat.list(jobs.flatMap(\.sent)), theirs = OpenBotChat.turns(only: given)
             let sql = """
-                SELECT a.agent_json, a.thread_id, t.active_turn_id IS NOT NULL OR EXISTS (
-                  SELECT 1 FROM projection_deliveries
-                  WHERE recipient_agent_id = a.agent_id AND status IN ('queued', 'starting', 'running')),
+                SELECT a.agent_json, a.thread_id, t.active_turn_id IS NOT NULL AND t.active_turn_id NOT IN \(theirs),
+                 EXISTS (SELECT 1 FROM projection_deliveries
+                  WHERE recipient_agent_id = a.agent_id AND delivery_id NOT IN \(given)
+                   AND status IN \(OpenBotChat.going)),
                  (SELECT json_group_array(json_object('id', routine_id, 'name', name)) FROM projection_agent_routines
                   WHERE agent_id = a.agent_id)
                 FROM projection_agents a LEFT JOIN projection_threads t ON t.thread_id = a.thread_id
@@ -64,20 +82,24 @@ public enum OpenBot {
                     own["allowAutomation"] as? Bool ?? all, let id = own["id"] as? String,
                     let name = own["name"] as? String, let chat = OpenBotChat.url(AgentDatabases.text(st, 1), in: db)
                 else { return }
-                let routines = JSONL.object(Data(#"{"all":\#(AgentDatabases.text(st, 3))}"#.utf8))?["all"]
+                let routines = JSONL.object(Data(#"{"all":\#(AgentDatabases.text(st, 4))}"#.utf8))?["all"]
                 var bot = Bot(id: id, name: name, title: own["title"] as? String, color: color(own))
                 bot.model = own["model"] as? String
                 bot.routines = (routines as? [[String: String]] ?? []).compactMap { one in
                     one["id"].flatMap { id in one["name"].map { .init(id: id, name: $0) } }
                 }
+                let holds = AgentDatabases.int(st, 2) == 1
                 looks.append(
                     Look(
                         bot: bot, chat: chat, folder: own["workspacePath"] as? String,
-                        works: AgentDatabases.int(st, 2) == 1))
+                        works: holds || AgentDatabases.int(st, 3) == 1, holds: holds))
             }
             guard read else { return nil }
             for index in looks.indices {
-                (looks[index].last, looks[index].seen) = OpenBotChat.last(looks[index].chat, in: copy)
+                (looks[index].last, looks[index].seen) = OpenBotChat.last(looks[index].chat, but: theirs, in: copy)
+                looks[index].jobs = jobs.filter { $0.bot == looks[index].bot.id && $0.over != true }.map {
+                    OpenBotChat.look(at: $0, of: looks[index], in: copy)
+                }
             }
             return looks
         } ?? nil

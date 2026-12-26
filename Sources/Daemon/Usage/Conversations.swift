@@ -26,6 +26,8 @@ final class Conversations: Sendable {
 
     /// OpenBot's folder, with the bots' chats and what they do now (`Bots`).
     let openBot = OSAllocatedUnfairLock(initialState: OpenBot.root)
+    /// The jobs agents gave the bots, by which a job's chat shows only its own part.
+    let botJobs = OSAllocatedUnfairLock<[OpenBot.Job]>(initialState: [])
 
     init(history: URL, settings: SettingsStore, openProbes: OpenProbes, remotes: Remotes) {
         self.history = history
