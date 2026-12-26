@@ -1790,6 +1790,65 @@
         ],
         "type" : "string"
       },
+      "ChatAims" : {
+        "description" : "What a chat's agent works toward, as its conversation's file says: the goal it was set and the plan it keeps.",
+        "properties" : {
+          "goal" : {
+            "$ref" : "#/components/schemas/ChatAims.Goal"
+          },
+          "plan" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ChatAims.Phase"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "plan"
+        ],
+        "type" : "object"
+      },
+      "ChatAims.Goal" : {
+        "properties" : {
+          "paused" : {
+            "description" : "How long was worked on it, while it is paused.",
+            "type" : "number"
+          },
+          "since" : {
+            "description" : "When the work on it began, with the time it stood still left out.",
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "text" : {
+            "type" : "string"
+          },
+          "tokens" : {
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "text"
+        ],
+        "type" : "object"
+      },
+      "ChatAims.Phase" : {
+        "description" : "A part of the plan. Only oh-my-pi names its parts; another agent's plan is one part with no name.",
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SessionPlan.Item"
+            },
+            "type" : "array"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "items"
+        ],
+        "type" : "object"
+      },
       "ChatSetup" : {
         "description" : "What an agent's chat runs with now, as far as its file and its screen say.",
         "properties" : {
@@ -6621,6 +6680,10 @@
       },
       "SessionConversation.Conversation" : {
         "properties" : {
+          "aims" : {
+            "$ref" : "#/components/schemas/ChatAims",
+            "description" : "Its goal and its plan."
+          },
           "asksFirst" : {
             "description" : "Nothing is said yet, and the agent asks something in its terminal before it starts (whether to trust the folder, a new MCP server). What is sent waits until that is answered.",
             "type" : "boolean"

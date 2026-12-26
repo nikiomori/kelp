@@ -13,6 +13,7 @@ enum ChatHelperState: Equatable {
     case left
 
     var works: Bool { if case .working = self { true } else { false } }
+    var asks: Bool { if case .working(let run?) = self { run.asks == true } else { false } }
 }
 
 extension ChatModel {
@@ -31,6 +32,13 @@ extension ChatModel {
         let grows = app.latest(SubagentsEvent.self, id)?.steps[helper.id] != nil
         let asked = turns.last { $0.role == .user && $0.amid != true }?.at ?? .distantPast
         return grows || working && helper.started >= asked ? .working(run: nil) : .left
+    }
+
+    /// What an agent at work does now.
+    func does(_ helper: ChatHelper, _ state: ChatHelperState) -> String? {
+        guard case .working(let run) = state else { return nil }
+        let known = run ?? Subagent(id: helper.id, kind: "", task: helper.task, started: helper.started)
+        return SubagentWork(known, of: id, in: app).words
     }
 
     /// The runs with a row where they were started.
@@ -92,6 +100,34 @@ struct ChatAgents: View {
     }
 }
 
+struct ChatHelperMark: View {
+    let state: ChatHelperState
+    var body: some View {
+        switch state {
+        case .working: SpinnerView(mini: true)
+        case .done: mark("checkmark", .textGreen).accessibilityLabel("Done")
+        case .failed: mark("xmark", .textRed).accessibilityLabel("Failed")
+        case .left: mark("minus", .secondary).accessibilityLabel("Didn’t finish")
+        }
+    }
+    private func mark(_ symbol: String, _ color: Color) -> some View {
+        Image(systemName: symbol).font(.symbol(Metrics.iconSmall)).foregroundStyle(color)
+    }
+}
+
+/// How long an agent has worked, or how long it took.
+struct ChatHelperTime: View {
+    let helper: ChatHelper, state: ChatHelperState
+    var body: some View {
+        if case .working(let run) = state {
+            let since = run?.started ?? helper.started
+            TimelineView(.periodic(from: since, by: 1)) { ChatTime(seconds: $0.date.timeIntervalSince(since)) }
+        } else if let ended = helper.ended {
+            ChatTime(seconds: ended.timeIntervalSince(helper.started))
+        }
+    }
+}
+
 /// An agent: its task, what it does now or the first line of its report, and how long it took. A click unfolds what it
 /// was told and what it reported.
 struct ChatAgentRow: View {
@@ -102,7 +138,7 @@ struct ChatAgentRow: View {
         let state = model.state(of: helper)
         HStack(alignment: .top, spacing: Metrics.gapWide) {
             VStack(spacing: Metrics.gapWide) {
-                mark(state).frame(width: Metrics.mark, height: TextSize.of(Metrics.iconSlot))
+                ChatHelperMark(state: state).frame(width: Metrics.mark, height: TextSize.of(Metrics.iconSlot))
                 if open { Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: Metrics.strokeBold) }
             }
             VStack(alignment: .leading, spacing: Metrics.gapWide) {
@@ -126,51 +162,21 @@ struct ChatAgentRow: View {
                 Text(verbatim: helper.task.isEmpty ? helper.kindName : helper.task)
                     .font(.ui(TextSize.body, weight: .medium)).lineLimit(1)
                 Spacer(minLength: 0)
-                time(state)
+                ChatHelperTime(helper: helper, state: state)
                 Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny)).foregroundStyle(.secondary)
                     .rotationEffect(.degrees(open ? 90 : 0))
             }
             if !open, let line = line(state) {
                 Text(line).font(.ui(TextSize.row)).lineLimit(1).truncationMode(.tail)
-                    .foregroundStyle(asks(state) ? Color.textOrange : state == .failed ? .textRed : .secondary)
+                    .foregroundStyle(state.asks ? Color.textOrange : state == .failed ? .textRed : .secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
     }
 
-    @ViewBuilder private func mark(_ state: ChatHelperState) -> some View {
-        switch state {
-        case .working: SpinnerView(mini: true)
-        case .done:
-            Image(systemName: "checkmark").font(.symbol(Metrics.iconSmall)).foregroundStyle(Color.textGreen)
-                .accessibilityLabel("Done")
-        case .failed:
-            Image(systemName: "xmark").font(.symbol(Metrics.iconSmall)).foregroundStyle(Color.textRed)
-                .accessibilityLabel("Failed")
-        case .left:
-            Image(systemName: "minus").font(.symbol(Metrics.iconSmall)).foregroundStyle(.secondary)
-                .accessibilityLabel("Didn’t finish")
-        }
-    }
-
-    @ViewBuilder private func time(_ state: ChatHelperState) -> some View {
-        if case .working(let run) = state {
-            let since = run?.started ?? helper.started
-            TimelineView(.periodic(from: since, by: 1)) { ChatTime(seconds: $0.date.timeIntervalSince(since)) }
-        } else if let ended = helper.ended {
-            ChatTime(seconds: ended.timeIntervalSince(helper.started))
-        }
-    }
-
-    private func asks(_ state: ChatHelperState) -> Bool {
-        if case .working(let run) = state { run?.asks == true } else { false }
-    }
-
     private func line(_ state: ChatHelperState) -> AttributedString? {
         switch state {
-        case .working(let run):
-            let known = run ?? Subagent(id: helper.id, kind: "", task: helper.task, started: helper.started)
-            return SubagentWork(known, of: model.id, in: model.app).words.map { AttributedString($0) }
+        case .working: return model.does(helper, state).map { AttributedString($0) }
         case .left: return AttributedString(String(localized: "Didn’t finish"))
         case .done, .failed:
             // Its Markdown's marks are read, not shown.

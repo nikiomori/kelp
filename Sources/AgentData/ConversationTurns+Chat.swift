@@ -78,6 +78,7 @@ extension ConversationTurns {
 /// the files they changed.
 struct ChatReader: Sendable {
     private var reader = ConversationTurns.Reader(), setup = ChatSetupReader(), log = WorkLog()
+    private var aims = ChatAimsReader()
 
     init() { reader.commands = true }
 
@@ -94,6 +95,7 @@ struct ChatReader: Sendable {
             guard let entry = JSONL.object(line) else { continue }
             reader.read(entry)
             setup.read(entry)
+            aims.read(entry)
         }
     }
 
@@ -128,6 +130,9 @@ struct ChatReader: Sendable {
         }
         // A long answer cut to fit has more of it to read as well.
         let whole = dropped == 0 && zip(kept, reader.turns).allSatisfy { $0.text == $1.text }
-        return .init(turns: turns, more: cut || !whole, known: reader.known, setup: setup.setup)
+        var chat = SessionConversation.Conversation(
+            turns: turns, more: cut || !whole, known: reader.known, setup: setup.setup)
+        chat.aims = aims.aims
+        return chat
     }
 }

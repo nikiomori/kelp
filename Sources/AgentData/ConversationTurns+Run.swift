@@ -47,7 +47,7 @@ extension ConversationTurns {
                 if files.isEmpty, name == "exec" { commands += 1 }
             case "bash", "shell", "shell_command", "exec_command", "local_shell": commands += 1
             case "agent", "task": helpers += (args?["tasks"] as? [Any])?.count ?? 1
-            case "todowrite", "update_plan", "todo", "wait": break
+            case "todowrite", "update_plan", "todo", "wait", "taskcreate", "taskupdate", "tasklist", "taskget": break
             default: others += 1
             }
         }

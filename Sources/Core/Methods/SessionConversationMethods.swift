@@ -116,6 +116,8 @@ public struct SessionConversation: InternalMethod {
         public var asksFirst: Bool?
         /// What the chat runs with.
         public var setup: ChatSetup?
+        /// Its goal and its plan.
+        public var aims: ChatAims?
         public init(
             turns: [Turn], more: Bool, known: Bool, asksFirst: Bool? = nil, setup: ChatSetup? = nil
         ) {

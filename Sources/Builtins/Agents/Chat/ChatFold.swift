@@ -13,6 +13,10 @@ enum ChatItem: Equatable, Identifiable {
         }
     }
 
+    func holds(_ turn: String) -> Bool {
+        if case .fold(let fold) = self { fold.work.contains { $0.id == turn } } else { id == turn }
+    }
+
     /// `turns` with the work before each answer that is over folded. One stopped before an answer stays as it is, and
     /// so does one whose prompt isn't read yet: how long it took can't be told. What the user sent amid the work stays
     /// in sight, between the pieces of it.

@@ -95,6 +95,9 @@ final class ChatModel {
     /// pointer. Back at its end, the page follows new words again.
     var holds = false
 
+    /// The turn to scroll to, asked for from outside the page.
+    var seeks: String?
+
     /// The finished turns whose work is open (`ChatFold`).
     var unfolded: Set<String> = []
     /// Opens the work `turn` is a part of, for find to go there.

@@ -197,6 +197,13 @@ struct ChatView: View {
                     model.goes = nil
                     go(to: places.next(prompts.map(\.id), by: step), scroll)
                 }
+                .onChange(of: model.seeks) { _, turn in
+                    guard let turn else { return }
+                    model.seeks = nil
+                    // Work that is folded has its agents under its line.
+                    let place = ChatItem.all(model.turns, model.answers).first { $0.holds(turn) }
+                    go(to: place?.id ?? turn, scroll)
+                }
                 .onChange(of: model.found.steps) {
                     if let spot = model.found.spot { scroll.scrollTo(spot, anchor: .center) }
                 }
