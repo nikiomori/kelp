@@ -86,6 +86,7 @@ extension PaneView {
         }
         ghostty?.isHidden = on
         overviewCard?.isHidden = on   // the chat asks it itself
+        corner?.isHidden = on   // the chat has its own
         onChatShown?(on)
     }
 

@@ -86,7 +86,8 @@ struct LayoutTemplates {
         }
         // What was opened in the group while its sessions started stays, beside what the template arranges.
         var arranged = template.filled(started, in: .init(workspace: id, folder: worktree.path))
-        for tab in app.workbench.layouts[id].allTabs where arranged.tab(uri: tab.uri) == nil {
+        arranged.small = app.workbench.layouts[id].small
+        for tab in app.workbench.layouts[id].paneTabs where arranged.tab(uri: tab.uri) == nil {
             arranged.add(tab.uri, select: false)
         }
         app.workbench.layouts[id] = arranged

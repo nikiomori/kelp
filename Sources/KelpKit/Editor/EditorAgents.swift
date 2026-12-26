@@ -21,12 +21,13 @@ extension EditorArea {
     func reconcile() {
         let mine = app.sessions.filter { $0.worktreeId == workspaceId }
         let known = Set(app.sessions.map(\.id)), attended = Set(attendedSessions)
-        var changed = false, movedOut = false
+        var changed = false, movedOut = false, moved: [String: [String]] = [:]
         for tab in layout.allTabs where TabURI.scheme(tab.uri) == "session" {
             let sid = TabURI.body(tab.uri)
             let session = app.session(sid)
             // Moved to another workspace, so its tab goes; a chore's chat, which opens where you are, stays.
             if let other = session?.worktreeId, other != workspaceId, !app.choreGroups.contains(other) {
+                moved[other, default: []] += layout.pages(of: sid).map(\.id)
                 contents[tab.id] = nil
                 layout.remove(tab.id)
                 changed = true
@@ -52,11 +53,16 @@ extension EditorArea {
                 || (!reconciledOnce && session?.status == .exited && session?.connectionLost != true
                     && session?.runAgain == nil)
             {
+                for page in layout.pages(of: sid) {
+                    contents[page.id] = nil
+                    layout.remove(page.id)
+                }
                 contents[tab.id] = nil
                 layout.remove(tab.id)
                 changed = true
             }
         }
+        for (other, pages) in moved { app.workbench.editors?.hand(pages, from: workspaceId, to: other) }
         running = Set(mine.filter { $0.status != .exited }.map(\.id))
         if layout.allTabs.isEmpty, layout.root != nil {
             let manual = layout.manual
@@ -76,7 +82,7 @@ extension EditorArea {
         }
         reconciledOnce = true
         if arrange() { changed = true }   // when an agent started, paused, woke or ended, the panes follow
-        if changed || (start == nil && layout.allTabs.isEmpty) || view.subviews.isEmpty {
+        if changed || (start == nil && layout.paneTabs.isEmpty) || view.subviews.isEmpty {
             // Rebuilding the panes takes the keys from the terminal being typed in, so give them back to the focused
             // tab.
             let typing = (view.window?.firstResponder as? NSView)?.isDescendant(of: view) == true
