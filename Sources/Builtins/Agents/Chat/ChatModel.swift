@@ -378,30 +378,4 @@ final class ChatModel {
         chosen = (chosen + by + labels.count) % labels.count
         return true
     }
-
-    // MARK: Opening
-
-    /// Opens a link of the agent's as its terminal does.
-    func open(_ url: URL) {
-        guard let session else { return }
-        if url.isFileURL, let line = url.fragment, line.hasPrefix("L"), let workspace = session.worktreeId {
-            let file = TabURI.file(url.path(percentEncoded: false), line: Int(line.dropFirst()))
-            _ = app.workbench.openBeside(file, in: workspace)
-            return
-        }
-        PaneView.openLink(
-            url, cwd: session.currentDir, elsewhere: app.repos.map(\.path), workspace: session.worktreeId,
-            session: id, in: app)
-    }
-
-    func fullPath(_ path: String) -> String {
-        path.hasPrefix("/") ? path : ((session?.currentDir ?? "/") as NSString).appendingPathComponent(path)
-    }
-
-    /// The folder a file is in, from the chat's own ("" for a file right in it).
-    func folder(of path: String) -> String {
-        let folder = (fullPath(path) as NSString).deletingLastPathComponent
-        guard let session, folder != session.cwd else { return "" }
-        return Paths.relative(folder, to: session.cwd) ?? (folder as NSString).abbreviatingWithTildeInPath
-    }
 }
