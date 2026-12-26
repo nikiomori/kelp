@@ -18,6 +18,8 @@ final class PageWords: NSObject, WKScriptMessageHandler {
     private(set) var field: WordsField?
     /// Round the picture the field is about.
     private(set) var ring: PictureRing?
+    /// Over the page while a part of it is chosen and written about.
+    private(set) var cut: PageCut?
     /// What the field is about, and where that is, in the page's own points.
     private var bit = PageBit.words(""), place = NSRect.zero
     /// Whom the field names, and who gets it.
@@ -34,7 +36,7 @@ final class PageWords: NSObject, WKScriptMessageHandler {
         var said = (selection: "", text: "")
         switch $1 {
         case .page, .words: if !isGone { said = await tab.said() }
-        case .link, .picture: break
+        case .link, .picture, .part: break
         }
         let text = await tab.handover(
             $0, about: $1, on: (page, said.selection, said.text), picture: await picture?.value, to: $2)
@@ -58,6 +60,7 @@ final class PageWords: NSObject, WKScriptMessageHandler {
     /// `said` has the place of what the field is about, with the words when they are selected, or nothing once the user
     /// is done with it on the page. A field with something typed in it stays then, about the same.
     func heard(_ said: [String: Any]) {
+        guard cut == nil else { return }   // the frame stays where it is
         guard let at = said["at"] as? [Double], at.count == 4 else {
             return field?.typed.isEmpty == true ? close() : ()
         }
@@ -94,6 +97,38 @@ final class PageWords: NSObject, WKScriptMessageHandler {
             field?.typed = typed   // what was written about something else on the page isn't lost
             field?.takeKeys()
         }
+    }
+
+    /// Asks for a frame over the page, and opens the field under it. Another one can be dragged in its place.
+    func cut(for target: AskChoices.Target) {
+        guard let tab, let room = tab.web.superview, field?.isSending != true else { return }
+        if cut != nil, field == nil { return leave() }   // the key again
+        let typed = field?.typed ?? ""
+        close()
+        let cut = PageCut(over: tab.web)
+        cut.onCancel = { [weak self] in self?.leave() }
+        cut.canDrag = { [weak self] in self?.field?.isSending != true }
+        cut.onPart = { [weak self, weak tab] part in
+            guard let self, let tab else { return }
+            picture?.cancel()
+            picture = Task { await tab.look(at: part) }
+            let zoom = tab.web.pageZoom * tab.web.magnification, isFirst = field == nil
+            place = scaled(part, by: 1 / zoom)
+            if isFirst { (bit, self.target, isAsked) = (.part, target, true) }
+            show()
+            if isFirst { field?.typed = typed }
+            field?.takeKeys()
+        }
+        cut.translatesAutoresizingMaskIntoConstraints = false
+        room.addSubview(cut)
+        NSLayoutConstraint.activate([
+            cut.leadingAnchor.constraint(equalTo: tab.web.leadingAnchor),
+            cut.trailingAnchor.constraint(equalTo: tab.web.trailingAnchor),
+            cut.topAnchor.constraint(equalTo: tab.web.topAnchor),
+            cut.bottomAnchor.constraint(equalTo: tab.web.bottomAnchor)
+        ])
+        self.cut = cut
+        cut.window?.makeFirstResponder(cut)
     }
 
     /// Where the page says it is, or the click when it can't (a PDF, a frame inside the page).
@@ -192,13 +227,15 @@ final class PageWords: NSObject, WKScriptMessageHandler {
         guard field?.isSending == true else { return close() }
         isGone = true
         ring?.removeFromSuperview()
-        ring = nil
+        cut?.removeFromSuperview()
+        (ring, cut) = (nil, nil)
     }
     func close() {
         field?.removeFromSuperview()
         ring?.removeFromSuperview()
+        cut?.removeFromSuperview()
         picture?.cancel()
-        (field, ring, picture, isAsked) = (nil, nil, nil, false)
+        (field, ring, cut, picture, isAsked) = (nil, nil, nil, nil, false)
     }
     /// The keys go back to the page.
     private func leave() {
@@ -320,6 +357,7 @@ final class WordsField: NSView, NSTextFieldDelegate {
                 )
             case .picture:
                 (String(localized: "Write about the picture"), String(localized: "Send the picture to \(chat)"))
+            case .part: (String(localized: "Write about this part"), String(localized: "Send this part to \(chat)"))
             case .link: (String(localized: "Write about the link"), String(localized: "Send the link to \(chat)"))
             case .page: (String(localized: "Write about the page"), String(localized: "Send the page to \(chat)"))
             }
