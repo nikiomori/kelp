@@ -44,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let app = self.app
         NSApp.setActivationPolicy(.regular)
         Self.watchHangs()
+        FreezeWatch().follow()
         LatinShortcuts.install()
         SideButtons.install(app)
         app.extensions.reload()

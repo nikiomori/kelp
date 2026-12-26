@@ -248,7 +248,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
 
 /// The daemon starts every program (an extension's command, a formatter, a notebook run, an agent's --version:
 /// `process.run`), with its time limits, its process-tree kill and its trust checks; the app starts none. Two exceptions:
-/// the app launching kelpd itself, and DevAids' `sample` of a stuck main thread (a developer's tool). Core's helpers that
+/// the app launching kelpd itself, and FreezeWatch's `sample` of a stuck main thread, which can't ask kelpd. Core's helpers that
 /// start one count too: LoginPath runs the login shell (the app asks the daemon: `process.which`), the library's index and
 /// download run curl and tar.
 /// The daemon runs a program through `offload` (its slots cap how many at once), or VM making's `blocking`: never the
@@ -266,7 +266,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // DaemonLink and ServiceHost start kelpd, which starts everything else.
     let allowed = [
         "Sources/KelpKit/Model/DaemonLink.swift", "Sources/KelpKit/App/ServiceHost.swift",
-        "Sources/KelpKit/DevAids/DevAids.swift"
+        "Sources/KelpKit/App/FreezeWatch.swift"
     ]
     let starter =
         #"\bProcess\(\)|\bProcess\.run\(|\blaunchedProcess\(|posix_spawn|\bNSTask\b|(?<![.\w])(?:popen|system)\("#
@@ -346,6 +346,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         ),
         "DesignKit/LoadingView.swift": (1, "how long the loading note can stay"),
         "KelpKit/App/AppDelegate.swift": (1, "a finished agent counts as read after a second on screen"),
+        "KelpKit/App/FreezeWatch.swift": (1, "whether the main thread answers, while Kelp is in front: asks no daemon"),
         "KelpKit/App/AppDelegate+Opening.swift": (1, "a 30 ms wait for the window at launch"),
         "KelpKit/Sidebar/SidebarController.swift": (1, "relative times on the rows (\"now\" becomes \"1m\")"),
         "KelpKit/Model/AppModel.swift": (1, "things asked for at launch wait for the first connection, up to 5 s"),
@@ -711,6 +712,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         ),
         "Builtins/Files/Artifacts/Overview/ArtifactPictures.swift": (2, "pages' pictures, kept in Kelp's home"),
         "Builtins/Databases/DatabaseTab+Copy.swift": (1, "rows exported to a file the user picked in a save panel"),
+        "KelpKit/App/FreezeWatch.swift": (1, "the reports of Kelp's freezes, in Kelp's home"),
         "KelpKit/App/ServiceHost.swift": (1, "launchd's job for kelpd, in the temporary folder: no kelpd runs yet"),
         "KelpKit/Shell/Halftone.swift": (1, "the desktop's picture macOS shows, read to draw it in dots")
     ]

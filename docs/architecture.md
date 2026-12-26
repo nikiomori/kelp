@@ -381,6 +381,11 @@ seven runs, so a slowdown of half fails the step. A local run under load can rai
 `KELP_SWITCH_BUDGET_MS`). What a time can't hold, ArchitectureTests does: the app doesn't poll the daemon (each clock
 is listed). `KELP_HANG_WATCH=1` logs main-thread stalls when looking for one by hand.
 
+When Kelp in front stops answering for 4 to 6 seconds, it writes where its threads are to `<KELP_HOME>/freezes`, a file
+per freeze, the last five kept (`FreezeWatch`): a force quit leaves no crash report. The files stay on this Mac.
+`log show --predicate 'subsystem == "dev.kelp" && category == "freeze"'` says when each began, and how long it took if
+Kelp came back.
+
 Two interactive paths are sensitive to the amount of data on screen. Browser action replies must not walk back
 through the snapshot for each changed line: find their enclosing lines in linear time, outside the UI thread.
 Rendering a server's projects and agents must not read `.kelp-remote` files or rebuild the set of workspaces

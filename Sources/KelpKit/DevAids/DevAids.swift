@@ -26,13 +26,8 @@ extension AppDelegate {
                 DispatchQueue.main.async { sem.signal() }
                 if sem.wait(timeout: .now() + 1) == .timedOut {   // stuck, so record where the main thread is
                     let out = FileManager.default.temporaryDirectory.appendingPathComponent("kelp-hang-\(getpid()).txt")
-                        .path
-                    let sampler = Process()
-                    sampler.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
-                    sampler.arguments = ["\(getpid())", "1", "-file", out]
-                    try? sampler.run()
-                    sampler.waitUntilExit()
-                    print("HANG-SAMPLE " + out)
+                    try? FreezeWatch.sample(to: out)
+                    print("HANG-SAMPLE " + out.path)
                     sem.wait()
                 }
                 let ms = Date().timeIntervalSince(sent) * 1000
