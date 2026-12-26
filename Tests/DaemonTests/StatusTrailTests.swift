@@ -163,6 +163,7 @@ import Testing
     _ = try await w.c.call(SessionHook(id: s.id, event: "working"))
     _ = try await w.c.call(SessionHook(id: s.id, event: "done"))
     #expect(try await waitFor(10) { try await statuses() == [.working, .done] })
+    _ = try await statuses()   // the read before may have begun before the last line was in the file
     let trail = w.root.appendingPathComponent("history/\(s.id).trail").path
     let fm = FileManager.default
     try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: trail)
