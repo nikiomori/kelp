@@ -230,9 +230,10 @@ private let watch = ["-", "Tell Me When This Changes"]
 
 /// A tab keeps the name the user typed in its row, whatever its page is called. An empty one is the page's again.
 @MainActor @Test func aTabIsNamedInItsRow() async throws {
-    let (_, main, place, _) = try await browser()
+    let (_, main, place, tab) = try await browser()
     defer { main.window?.orderOut(nil) }
     let id = try #require(place.tabs.front)
+    #expect(try await waitFor { !tab.loading })   // its address empties the name, a moment after it comes
     place.tabs.pages[place.tabs.index(id) ?? 0].title = "Its title"
     #expect(try await waitFor { place.side.row(id)?.accessibilityLabel() == "Its title" })
     let row = try #require(place.side.row(id))

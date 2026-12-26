@@ -157,9 +157,10 @@ extension OneAtATime {
         #expect(all.running[id]?.hasAccess(to: try #require(URL(string: "https://more.example/a"))) == true)
 
         let types = WKWebExtensionController.allExtensionDataTypes
+        var record: WKWebExtension.DataRecord?
         func kept() async throws -> Int {
-            let context = try #require(all.running[id])
-            return await all.controller.dataRecord(ofTypes: types, for: context)?.totalSizeInBytes ?? 0
+            record = await all.controller.dataRecord(ofTypes: types, for: try #require(all.running[id]))
+            return record?.totalSizeInBytes ?? 0
         }
         let options = try #require(all.running[id]?.optionsPageURL).absoluteString
         let page = try #require(rig.place.open(options))
@@ -169,11 +170,16 @@ extension OneAtATime {
                 const open = indexedDB.open('vault');
                 open.onsuccess = done; open.onerror = not;
             });
-            chrome.storage.local.set({ kept: 'words' });
+            await chrome.storage.local.set({ kept: 'words' });
             localStorage.kept = 'words';
             """
-        _ = try await page.web.callAsyncJavaScript(own, contentWorld: .page)
-        #expect(try await waitFor { try await kept() > 0 })
+        let isKept = try await waitFor {
+            _ = try await page.web.callAsyncJavaScript(own, contentWorld: .page)
+            if try await kept() > 0 { return true }
+            print("kept \(record.map { "\($0.containedDataTypes) \($0.errors)" } ?? "no record")")
+            return false
+        }
+        #expect(isKept, "\(record.map { "\($0.containedDataTypes) \($0.errors)" } ?? "no record")")
         if !runs {
             all.turn(id, on: false)
             #expect(try await waitFor { all.running.isEmpty })

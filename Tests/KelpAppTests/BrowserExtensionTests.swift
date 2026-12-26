@@ -266,12 +266,18 @@ func anExtensionMadeForAnotherBrowserRuns(kind: String, background: String, brow
     #expect(try await waitFor { all.running[id] != nil || !all.problems.isEmpty })
     #expect(all.problems == [:])
     let tab = try #require(place.frontPage)
-    tab.web.loadHTMLString("<p>hello</p>", baseURL: URL(string: "https://a.example"))
-    #expect(
-        try await waitFor {
-            try await tab.web.evaluateJavaScript("document.documentElement.dataset.said") as? String
-                == "ISOLATED MAIN \(browserName) 1,3"
-        })
+    // WebKit gives a page its scripts a moment after the extension runs: one that was quicker loads again.
+    var said: String?, loaded = Date.distantPast
+    let answered = try await waitFor {
+        if loaded.timeIntervalSinceNow < -4 {
+            if let said { print("the page was told \(said), \(all.running[id]?.errors ?? [])") }
+            tab.web.loadHTMLString("<p>hello</p>", baseURL: URL(string: "https://a.example"))
+            loaded = Date()
+        }
+        said = try await tab.web.evaluateJavaScript("document.documentElement.dataset.said || 'nothing'") as? String
+        return said == "ISOLATED MAIN \(browserName) 1,3"
+    }
+    #expect(answered, "\(said ?? "nothing") \(all.running[id]?.errors ?? [])")
     let row = tab.placeBar.extensions, menu = NSMenu()
     #expect(try await waitFor { row.arrangedSubviews.map(\.toolTip) == ["Made"] && !row.isHidden })
     let press = try #require(
