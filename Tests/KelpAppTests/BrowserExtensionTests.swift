@@ -84,7 +84,7 @@ func extensionFolder() throws -> URL {
     }
     let manifest = folder.appendingPathComponent("manifest.json")
     let words = try String(contentsOf: manifest, encoding: .utf8)
-        .replacingOccurrences(of: "*://*/*", with: "<all_urls>")
+        .replacingOccurrences(of: "*://*/*", with: "<all_urls>\", \"file:///*")
         .replacingOccurrences(of: "\"storage\"", with: "\"nativeMessaging\"")
     try words.write(to: manifest, atomically: true, encoding: .utf8)
     #expect(WebExtensions.can(try await WebExtensions.read(folder)).contains("talk to its app"))

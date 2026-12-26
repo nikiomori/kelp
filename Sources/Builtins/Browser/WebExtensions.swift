@@ -146,9 +146,6 @@ final class WebExtensions: NSObject {
                     context.setPermissionStatus(.grantedExplicitly, for: WKWebExtension.Permission(rawValue: more))
                 }
             }
-            // "All sites" would be the files of this Mac too.
-            let files = try WKWebExtension.MatchPattern(string: "file:///*")
-            context.setPermissionStatus(.deniedExplicitly, for: files)
             guard running[one.id] == nil, added.contains(where: { $0.id == one.id && $0.on }) else { return }
             context.isInspectable = true
             try controller.load(context)
