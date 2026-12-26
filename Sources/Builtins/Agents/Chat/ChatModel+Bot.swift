@@ -10,6 +10,9 @@ extension ChatModel {
     /// OpenBot is closed, and a message starts it.
     var botSleeps: Bool { isBot && app.latest(BotsEvent.self)?.open == false }
 
+    /// OpenBot didn't take the last message, which is held over the field.
+    var neverSent: Bool { isBot && stopped != nil && session?.next?.isEmpty == false }
+
     /// The workspace whose files, changes and terminals "@" lists: the chat's own, or for a bot's chat, which is in
     /// none, the one on screen.
     var workspace: String? { session?.worktreeId ?? (isBot ? app.workbench.workspaceId : nil) }

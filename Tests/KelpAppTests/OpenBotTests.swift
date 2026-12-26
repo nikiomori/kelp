@@ -142,6 +142,18 @@ extension OpenBotTests {
         #expect(sent.hasPrefix(text) && sent.contains("kelp session new --agent openbot:ada") == named)
     }
 
+    /// A message OpenBot didn't take is held over the field, not shown as sent too, and the chat says why.
+    @Test func aMessageThatWasntTakenSaysWhy() {
+        let app = rig([chat("a", ada)]).app, model = ChatModel(id: "a", app: app)
+        model.sending = .init(text: "one more", after: nil)
+        #expect(model.sent?.text == "one more" && !model.neverSent)
+        app.sessions[0].status = .error
+        app.sessions[0].summary = "Not sent: 30 requests in the last hour."
+        app.sessions[0].next = ["one more"]
+        #expect(model.sent == nil && model.neverSent)
+        #expect(model.stopped == "Not sent: 30 requests in the last hour.")
+    }
+
     /// A draft that names a bot keeps it.
     @Test func aDraftKeepsItsBot() {
         let app = rig([chat("a", ada)]).app
