@@ -20,6 +20,7 @@ extension BrowserTab {
     /// The action ended. Once the agent has done nothing for `awakeFor`, the page rests.
     func agentDone() {
         acting -= 1
+        AgentPages.of(app).change(pageId) { $0.seen = Date() }
         guard acting == 0 else { return }
         resting.after(Self.awakeFor) { [weak self] in self?.rest() }
     }

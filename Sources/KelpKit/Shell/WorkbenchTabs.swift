@@ -21,14 +21,26 @@ extension Workbench {
     }
 
     /// Opens `uri` in a new pane to the right and leaves the keys where they are (`kelp open` without `--focus`),
-    /// whether or not the workspace is on screen. A new shared browser page can opt out of reusing an open tab, and
-    /// what an agent opens to work in is not `forYou`: beside a web page it waits behind your chat.
-    package func openBeside(_ uri: String, in workspace: String, reuse: Bool = true, forYou: Bool = true) -> TabRef? {
+    /// whether or not the workspace is on screen. A new shared browser page can opt out of reusing an open tab.
+    package func openBeside(_ uri: String, in workspace: String, reuse: Bool = true) -> TabRef? {
         guard let area = editors?.area(workspace) else { return nil }
         if editors?.current === area {
-            return area.showAside(uri, split: .right, reuse: reuse, forYou: forYou)
+            return area.showAside(uri, split: .right, reuse: reuse, forYou: true)
         }
         return area.open(uri, split: .right, focus: false, reuse: reuse)
+    }
+
+    /// Opens a page for `session` to work in. It stands small over its chat, so no pane moves and the keys stay where
+    /// they are. One that no chat here opened (a script's, a terminal's) comes in a pane, behind what the user does.
+    package func openPage(_ uri: String, for session: String?, in workspace: String, reuse: Bool = true) -> TabRef? {
+        guard let area = editors?.area(workspace) else { return nil }
+        let chat = session.map(ChatTabs(app: app).chat(of:))
+        guard let chat, app.session(chat)?.isAgent == true, area.layout.tab(uri: TabURI.session(chat)) != nil else {
+            return editors?.current === area
+                ? area.showAside(uri, split: .right, reuse: reuse)
+                : area.open(uri, split: .right, focus: false, reuse: reuse)
+        }
+        return area.layout.addSmall(uri, by: chat)
     }
 
     /// Opens a tab in a workspace that isn't on screen, without showing it (for a run started there).
@@ -56,7 +68,7 @@ extension Workbench {
     }
 
     package func selectTab(_ id: String, in workspace: String) {
-        guard let area = editors?.area(workspace), area.layout.group(of: id) != nil else { return }
+        guard let area = editors?.area(workspace), area.layout.allTabs.contains(where: { $0.id == id }) else { return }
         area.select(id, focus: false)
     }
 }

@@ -119,12 +119,13 @@ extension EditorHost {
             let content = source?.contents[id]
             let double = new.fileTab(sameFileAs: tab.uri, real: EditorArea.realPath) != nil
             if double, content?.isEdited == true { continue }
+            let small = old.isSmall(id)
             old.remove(id)
             guard !double else {
                 source?.contents[id] = nil
                 continue
             }
-            new.take(tab)
+            if small { new.keepSmall(tab) } else { new.take(tab) }
             if let content { live.append((tab, content)) }
         }
         guard old != app.workbench.layouts[from] else { return }

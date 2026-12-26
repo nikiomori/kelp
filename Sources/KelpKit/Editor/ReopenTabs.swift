@@ -25,7 +25,8 @@ extension EditorArea {
                 uri: uri,
                 title: name ?? URL(string: uri)?.lastPathComponent ?? uri,
                 workspace: workspaceId,
-                group: group, index: group.flatMap { layout.groups[$0]?.tabs.firstIndex { $0.id == id } }))
+                group: group, index: group.flatMap { layout.groups[$0]?.tabs.firstIndex { $0.id == id } },
+                page: layout.isSmall(id) ? tab : nil))
     }
 
     /// Whether the closed tab is already on screen again: the same file or page, opened again since.
@@ -102,7 +103,7 @@ extension EditorArea {
         if back.count > 1 { back = app.workbench.closedTabs.together(back) }   // ⇧⌘T brings them back whole too
         guard back.contains(where: { sessions.contains(TabURI.body($0.uri)) }) else { return back }
         Banner.show(
-            Self.closedWords(back.reversed().map(\.title)),
+            Self.closedWords(back.reversed().filter { $0.page == nil }.map(\.title)),
             action: (String(localized: "Undo"), { [app] in app.workbench.undoClose(back) }))
         return back
     }
@@ -155,6 +156,10 @@ extension EditorArea {
 
     /// Puts the closed tab back in its old pane and slot, unless that pane closed with its last tab.
     private func place(_ closedTab: ClosedTab) {
+        // A page is small again over its chat, which came back first.
+        if let page = closedTab.page, page.by?.last.flatMap({ layout.tab(uri: TabURI.session($0)) }) != nil {
+            return layout.keepSmall(page)
+        }
         let group = closedTab.group.flatMap { layout.groups[$0] == nil ? nil : $0 }
         let tab = layout.add(closedTab.uri, to: group, at: group == nil ? nil : closedTab.index)
         arrange()
@@ -174,10 +179,23 @@ extension Workbench {
         }
     }
 
+    /// Remembers a chat that closes off screen, and its pages, which go with it.
+    func remember(
+        chat: TabRef, _ title: String, with pages: [TabRef], of layout: WorkspaceLayout, in workspace: String
+    ) {
+        let gone = (pages + [chat]).map { tab in
+            ClosedTab(
+                uri: tab.uri, title: tab == chat ? title : pageLooks[tab.id]?.title ?? tab.uri, workspace: workspace,
+                group: layout.group(of: tab.id), index: nil, page: layout.isSmall(tab.id) ? tab : nil)
+        }
+        gone.forEach { closedTabs.remember($0) }
+        if gone.count > 1 { _ = closedTabs.together(gone) }
+    }
+
     /// Undo on the banner of a closed session's tab: the tab comes back, wherever it was closed.
     package func undoClose(session sid: String) {
         guard let closedTab = reopenableTabs.first(where: { $0.uri == TabURI.session(sid) }) else { return }
-        reopen(closedTab)
+        reopenWhole(closedTab)
     }
 
     /// Undo on the banner of tabs closed together (`EditorArea.closeTogether`): they all come back in their places.
@@ -197,6 +215,11 @@ extension Workbench {
             NSSound.beep()
             return
         }
+        reopenWhole(closedTab)
+    }
+
+    /// Brings a closed tab back with all that closed with it.
+    private func reopenWhole(_ closedTab: ClosedTab) {
         let set = reopenableTabs.filter { $0 == closedTab || ($0.together != nil && $0.together == closedTab.together) }
         if set.count > 1 { undoClose(set) } else { reopen(closedTab) }
     }
