@@ -26,6 +26,8 @@ extension WebExtensions {
         guard let context = running[id] else { return }
         anchor = view
         if let page { context.userGesturePerformed(in: page) }
+        // Its window's page wears the look it will be shown in from the start (see `presentActionPopup`).
+        context.action(for: page)?.popupWebView?.appearance = view.effectiveAppearance
         if context.action(for: page)?.presentsPopup != true, let start = Self.startPage(of: context) {
             place?.open(start.absoluteString, inPrivate: false)
         }
