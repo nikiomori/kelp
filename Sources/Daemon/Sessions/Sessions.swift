@@ -51,7 +51,7 @@ final class Sessions: Sendable, WorkspaceSessions {
         permissions = PermissionWaits(live: live)
         setup = SessionSetup(
             root: root, socketPath: socketPath, store: store, settings: settings, remotes: remotes,
-            agentUsage: agentUsage)
+            agentUsage: agentUsage, bots: bots)
         events = ExtensionEvents(
             root: root, live: live, store: store, settings: settings, clients: clients, setup: setup,
             phone: PhoneBridge(

@@ -93,6 +93,23 @@ private func which(_ id: String, _ options: String) -> String {
     #expect(rig.door.asked.count == 1)
 }
 
+/// The phone lists a bot's chat under the bot's name, and its Allow goes to OpenBot too.
+@Test(.timeLimit(minutes: 1)) func allowOnThePhoneGoesToOpenBot() async throws {
+    let rig = try await BotRig(), phone = rig.d.sessions.phone
+    defer { rig.d.stop() }
+    try rig.openbot.turn("t1", of: "ada", from: 1)
+    rig.door.waits("ada", publish, "approvals")
+    let chat = try await rig.chat { $0.status == .waiting }
+    let row = await phone.agent(try #require(await phone.session(chat.id)))
+    #expect(row["agentName"] == "Ada" && row["agent"] == "openbot:ada" && row["ask"]?["kind"] == "permission")
+    let sent: [String: JSONValue] = [
+        "answer": "allow", "question": .string(chat.summary), "questionId": try #require(row["ask"]?["id"])
+    ]
+    let ask = PhoneBridge.Ask(n: 1, method: "POST", path: "agents/\(chat.id)/choose", body: .object(sent))
+    #expect(await phone.answer(ask, from: "phone").body?["ok"] == true)
+    try await waitFor { rig.door.asked == [#"POST ada/approvals/ask/respond {"decision":"accept"}"#] }
+}
+
 /// What the user writes instead of an answer turns the permission down and goes to the bot; to a question it is the
 /// answer.
 @Test(.timeLimit(minutes: 1)) func wordsAnswerWhatABotAsks() async throws {

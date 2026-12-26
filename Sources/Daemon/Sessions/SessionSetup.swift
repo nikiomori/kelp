@@ -15,6 +15,7 @@ final class SessionSetup: Sendable {
     let settings: SettingsStore
     let remotes: Remotes
     let agentUsage: AgentUsage   // where the agents keep their conversations
+    let bots: Bots   // what OpenBot calls them
     /// What Claude Code's /context counted, by folder and flags, and when (`claudeSetup`).
     let contextSetups = OSAllocatedUnfairLock<[String: (at: Date, setup: SessionContextParts.Setup?)]>(initialState: [:]
     )
@@ -27,7 +28,8 @@ final class SessionSetup: Sendable {
     let profiles: Profiles
 
     init(
-        root: URL, socketPath: String, store: Store, settings: SettingsStore, remotes: Remotes, agentUsage: AgentUsage
+        root: URL, socketPath: String, store: Store, settings: SettingsStore, remotes: Remotes, agentUsage: AgentUsage,
+        bots: Bots
     ) {
         self.root = root
         self.socketPath = socketPath
@@ -35,6 +37,7 @@ final class SessionSetup: Sendable {
         self.settings = settings
         self.remotes = remotes
         self.agentUsage = agentUsage
+        self.bots = bots
         hostBrowser = HostBrowser(root: root, remotes: remotes, forwards: Forwards(store: store), store: store)
         profiles = Profiles(root: root, store: store, settings: settings)
     }
@@ -327,7 +330,9 @@ final class SessionSetup: Sendable {
 
     /// The agent's manifest: nil for a terminal or a command, or an agent whose file is gone.
     func agent(_ id: String?) -> AgentManifest? {
-        if let id, Bot.id(ofAgent: id) != nil { return .bot(id) }
+        if let id, let bot = Bot.id(ofAgent: id) {
+            return .bot(id, name: bots.event?.bots.first { $0.id == bot }?.name)
+        }
         return AgentManifest.load(dir: Paths.agents(in: root)).first { $0.id == id }
     }
 

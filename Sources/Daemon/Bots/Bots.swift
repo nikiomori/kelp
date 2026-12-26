@@ -262,7 +262,7 @@ extension Bots {
         (launch.title, launch.titleIsAuto, launch.parent) = (new?.title ?? bot.name, new?.title == nil, new?.parent)
         let place = folder.flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil } ?? NSHomeDirectory()
         let made = try sessions.spawn(
-            cwd: place, manifest: .bot(bot.agent), worktreeId: new?.worktreeId, launch)
+            cwd: place, manifest: .bot(bot.agent, name: bot.name), worktreeId: new?.worktreeId, launch)
         return try sessions.liveSession(made.id)
     }
 
@@ -313,7 +313,7 @@ extension Store {
 extension AgentManifest {
     /// What a bot's chat runs: a program that waits and prints nothing. The status comes from kelpd (`Bots`), as an
     /// agent's comes from its hooks.
-    static func bot(_ agent: String) -> AgentManifest {
-        AgentManifest(id: agent, name: "OpenBot", command: "/bin/cat", hooks: .herdr)
+    static func bot(_ agent: String, name: String?) -> AgentManifest {
+        AgentManifest(id: agent, name: name ?? "OpenBot", command: "/bin/cat", hooks: .herdr)
     }
 }
