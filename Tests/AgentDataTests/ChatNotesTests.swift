@@ -39,6 +39,9 @@ private func notice(_ summary: String, _ status: String?, _ rest: String = "") -
     var end = ChatNotice(.goalMet)
     (end.checks, end.seconds) = (3, 4320)
     #expect(try notes([set, checked, met]) == [ChatNotice(.goalChecked, "Two fail."), end])
+    // One the user cleared wasn't met.
+    let cleared = attached("goal_status", ["condition": "Tests pass", "met": true, "sentinel": true])
+    #expect(try notes([set, checked, cleared]) == [ChatNotice(.goalChecked, "Two fail.")])
 }
 
 private let ends: [(String, String?, ChatNotice?)] = [
