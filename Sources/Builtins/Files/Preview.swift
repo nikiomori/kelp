@@ -133,17 +133,8 @@ final class ImagePreview: NSImageView {
     }
 
     @objc func copy(_ sender: Any?) {
-        let item = NSPasteboardItem()
-        if let cg = image?.cgImage(forProposedRect: nil, context: nil, hints: nil),
-            let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])
-        {
-            item.setData(png, forType: .png)
-        }
-        if let type = UTType(filenameExtension: url.pathExtension), let data = bytes {
-            item.setData(data, forType: NSPasteboard.PasteboardType(type.identifier))
-        }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.writeObjects([item])
+        guard let image else { return }
+        copyPicture(image, bytes: bytes, type: UTType(filenameExtension: url.pathExtension))
     }
 }
 
