@@ -300,15 +300,15 @@ final class StripCard {
 
     /// Shows the card beside a chat's row or name in Kelp's `window`, which takes it along. The keys stay where they
     /// are.
-    func show(beside icon: NSRect, over window: NSWindow?) {
+    func show(beside side: NSRect, over window: NSWindow?) {
         hangs = true
-        panel?.stand(beside: icon, over: window)
+        panel?.stand(beside: side, over: window)
         Banner.speak([app.catalog.displayName(shown), question].joined(separator: ": "), urgent: true)
     }
-    /// Goes where the icon went.
-    func follow(_ icon: NSRect, in window: NSWindow?) {
+    /// Goes where the chat went.
+    func follow(_ side: NSRect, in window: NSWindow?) {
         guard let panel, let window else { return }
-        let to = StripPanel.frame(panel.frame.size, beside: icon, in: window.frame)
+        let to = StripPanel.frame(panel.frame.size, beside: side, in: window.frame)
         if !panel.isGoing(to: to) { panel.go(to: to) }
     }
 

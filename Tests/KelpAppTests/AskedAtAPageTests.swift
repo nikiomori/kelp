@@ -107,7 +107,7 @@ extension OneAtATime {
             defer { rig.end() }
             var beside: [String] = []
             rig.bench.answerHere = { chat, place in
-                if case .icon = place { beside.append(chat.id) }
+                if case .beside = place { beside.append(chat.id) }
                 return true
             }
             rig.bench.webHasKeys = moment.keysInPage
@@ -242,13 +242,13 @@ extension OneAtATime {
             #expect(try await waitFor { !main.agents.isHidden })
             rig.halves.lay()
             func inWindow(_ view: NSView) -> NSRect { window.convertToScreen(view.convert(view.bounds, to: nil)) }
-            let under = try #require(rig.bench.iconOnScreen("s3")), pill = inWindow(main.agents)
+            let under = try #require(rig.bench.sideOnScreen("s3")), pill = inWindow(main.agents)
             #expect(under.maxX + Metrics.gapWide == pill.minX && under.maxY < pill.minY && under.maxY > pill.minY - 24)
             main.peek(main.left)
-            let place = try #require(rig.bench.iconOnScreen("s3")), icon = inWindow(try #require(row()).slot)
+            let place = try #require(rig.bench.sideOnScreen("s3")), icon = inWindow(try #require(row()).slot)
             #expect(place.contains(icon) && place.maxX == inWindow(card).maxX)
             main.endPeek()
-            #expect(rig.bench.iconOnScreen("s3") == under)
+            #expect(rig.bench.sideOnScreen("s3") == under)
             #expect(here.card?.session == "s3" && rig.bench.answering == "s3" && here.isBeside && !asked.isKeyWindow)
             #expect(asked.parent === rig.halves.window && rig.notifier.posted.isEmpty)
             Mutes.mute(["s4"], until: Mutes.forever, in: app)
@@ -342,7 +342,7 @@ extension OneAtATime {
             #expect(
                 try await waitFor {
                     NotificationCenter.default.post(name: NSWindow.didUpdateNotification, object: window)   // an event
-                    let icon = rig.bench.iconOnScreen("s3") ?? .zero
+                    let icon = rig.bench.sideOnScreen("s3") ?? .zero
                     return card.frame.minX > was.minX
                         && card.frame == StripPanel.frame(was.size, beside: icon, in: window.frame)
                 })
@@ -381,12 +381,12 @@ extension OneAtATime {
                     : rig.halves.window.convertToScreen(list.outline.convert(list.outline.rect(ofRow: row), to: nil))
             }
             #expect(try await waitFor { place("a:s2") != nil })
-            #expect(rig.bench.iconOnScreen("s2") == place("a:s2"))
+            #expect(rig.bench.sideOnScreen("s2") == place("a:s2"))
             list.outline.collapseItem(list.node("p:r1"))
-            #expect(rig.bench.iconOnScreen("s2") == place("p:r1"))
+            #expect(rig.bench.sideOnScreen("s2") == place("p:r1"))
             rig.halves.main.left.item.isCollapsed = true
             rig.halves.lay()
-            let edge = try #require(rig.bench.iconOnScreen("s2")), window = rig.halves.window.frame
+            let edge = try #require(rig.bench.sideOnScreen("s2")), window = rig.halves.window.frame
             #expect(edge.minX == window.minX && edge.maxY < window.maxY && edge.width == 0)
         }
 

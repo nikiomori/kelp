@@ -7,7 +7,7 @@ package enum AnswerPlace {
     /// Over the pane in front, with the keys: the user asked for it.
     case pane(NSRect)
     /// Beside the chat's row, or under the pill that names it. It comes by itself, so the keys stay where they are.
-    case icon(NSRect)
+    case beside(NSRect)
 }
 
 /// ⇧⌘U: the next agent that needs you, or when none does, back to the agent you last prompted.
@@ -32,18 +32,18 @@ extension Workbench {
 
     /// Whether the user is at a web page, or at its video that fills the screen. What finishes then waits for a pause
     /// (`Notifier.saidBesidePage`).
-    package var isAtPage: Bool { placeInFront && windowInFront() != nil }
+    var isAtPage: Bool { placeInFront && windowInFront() != nil }
     /// Whether the main window is before the user. It isn't while a video fills the screen, which has a Space of its
     /// own.
     var isBeforeUser: Bool { mainWindow.map { windowInFront() === $0 && $0.isOnActiveSpace } == true }
     /// Shows what the chat asks beside its row, or under the pill. False where the user wouldn't see it.
     func asksBeside(_ session: Session) -> Bool {
-        guard isBeforeUser, let icon = iconOnScreen(session.id) else { return false }
-        return answerHere?(session, .icon(icon)) == true
+        guard isBeforeUser, let side = sideOnScreen(session.id) else { return false }
+        return answerHere?(session, .beside(side)) == true
     }
     /// Where a chat stands at the main window's side, on screen: its row in the list, or that of what it is folded in.
     /// With the list out of sight, the place under the agents' pill.
-    package func iconOnScreen(_ id: String) -> NSRect? {
+    package func sideOnScreen(_ id: String) -> NSRect? {
         guard let main = window, let frame = main.window else { return nil }
         return frame.convertToScreen(main.sideRow(of: id) ?? main.sideEdge)
     }

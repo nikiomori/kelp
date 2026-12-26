@@ -287,7 +287,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     /// for the rest of the window, the panel goes again. In focus mode ⌘S / ⌘E bring the panel in the same way, and
     /// with auto-hide they pin it.
     var peeking: Side?
-    var peekMoves: Any?, peekedAt = Date.distantPast
+    var peekWatches: [Any] = [], peekedAt = Date.distantPast
     /// True once the pointer has been over the panel since the panel came in (at once when it came from the edge, and
     /// after ⌘S once the pointer gets there).
     var peekReached = false
@@ -307,9 +307,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     /// The sidebar button and ⌘S put the sidebar away so that it still comes in at the window's left edge, as Dia's
     /// does (decision 109): hidden and auto-hide are one state, the setting, not two ways to the same thing. A sidebar
     /// left collapsed by an older Kelp opens first. The inspector does the same at the right edge.
+    /// In a window too narrow for the list beside a page, it comes over the page, and goes again.
     @objc func toggleSidebarPanel() { toggle(left, SettingKeys.sidebarAutoHide) }
     private func toggle(_ side: Side, _ setting: Setting<Bool>) {
         if inFocusMode { return togglePeek(side) }
+        if !shows(side), !hasRoom(for: side) {
+            return side === left || hides(side) ? togglePeek(side) : NSSound.beep()
+        }
         if side.autoHide { opened(side) } else if side.item.isCollapsed || gaveWay(side) { return open(side) }
         if !side.autoHide, letGo(side) { return }
         app.settings.set(setting, !side.autoHide)

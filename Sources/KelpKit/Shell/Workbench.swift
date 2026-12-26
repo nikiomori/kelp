@@ -40,7 +40,7 @@ package final class Workbench {
     var chatPage: ChatPage?
     @ObservationIgnored var following = PageFollowing()
     /// What brings the pages, once made (`makePlace`).
-    @ObservationIgnored var place: WindowPlace?
+    var place: WindowPlace?
     /// The empty groups whose time ran out and that are closing (`WorkspaceActions.closeIdle`). Their rows show the
     /// sand running out before they go.
     var timeUp: Set<String> = []

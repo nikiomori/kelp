@@ -251,20 +251,29 @@ extension MainWindowController {
         }
         followLights()
         window?.acceptsMouseMovedEvents = true
-        peekMoves = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { [weak self] event in
-            self?.pointerMoved(event)
+        let inside = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { [weak self] event in
+            if let self, event.window === window { pointerMoved(to: event.locationInWindow) }
             return event
         }
+        let outside = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in
+            MainActor.assumeIsolated {   // AppKit hands a monitor its events on the main thread
+                (self?.window?.convertPoint(fromScreen: NSEvent.mouseLocation)).map { self?.pointerMoved(to: $0) }
+            }
+        }
+        peekWatches = [inside, outside].compactMap { $0 }
     }
-    func pointerMoved(_ event: NSEvent) {
-        guard let side = peeking, event.window === window, let root = window?.contentView else { return }
-        let point = root.convert(event.locationInWindow, from: nil)
+    /// The pointer is at `place` in the window, or outside it.
+    func pointerMoved(to place: NSPoint) {
+        guard let side = peeking, let root = window?.contentView else { return }
+        let point = root.convert(place, from: nil)
         // A card the panel opened (a commit's, an agent's) hangs beside it in a window of its own: the way to it and
         // the card itself count as the panel, or the panel went, and the card with it, as the pointer set off for it.
         let cards = (window?.childWindows ?? []).filter(\.isVisible).compactMap { child in
             window.map { root.convert($0.convertFromScreen(child.frame), from: nil) }
         }
-        let panel = side === left && dock.isAside ? dock.frame : side.floater.frame
+        // A step past the window's side is still on the way to it.
+        let past = root.bounds.contains(point) ? 0 : 5 * Metrics.gapWide
+        let panel = (side === left && dock.isAside ? dock.frame : side.floater.frame).insetBy(dx: -past, dy: 0)
         if Self.overPeek(point, panel: panel, edge: side.edge.frame, cards: cards) || sidebar.isNaming {
             peekReached = true
             return
@@ -282,8 +291,8 @@ extension MainWindowController {
     }
     /// Nothing watches the pointer for a peeking panel from then on.
     func stopWatching() {
-        if let monitor = peekMoves { NSEvent.removeMonitor(monitor) }
-        peekMoves = nil
+        peekWatches.forEach(NSEvent.removeMonitor)
+        peekWatches = []
     }
     /// Closes the peeking panel. When the panels change for good (focus mode, auto-hide switched) it goes at once,
     /// not `animated`.

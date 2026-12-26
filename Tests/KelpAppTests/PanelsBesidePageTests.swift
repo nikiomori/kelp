@@ -164,6 +164,19 @@ extension OneAtATime {
             #expect(rig.bench.inspectorPanel == "git.changes")
         }
 
+        /// For who has no pages yet the browser isn't made, until New Tab under the icons.
+        @Test func theBrowserWaitsForItsFirstPage() async throws {
+            let daemon = try await AppRig(files: [:]), rig = try HalvesRig(), sites = rig.main.inspector.sites
+            defer { rig.end() }
+            rig.app.daemon.use(daemon.client)
+            await rig.app.uiState.load()
+            rig.lay()
+            #expect(try await waitFor { !sites.isHidden })
+            #expect(!sites.follows && rig.bench.place == nil)
+            #expect(rig.hand.click(sites.add.spot()) === sites.add)
+            #expect(rig.bench.place != nil && rig.bench.sight == .web)
+        }
+
         /// A name is typed in the list alone. While the list is closed, or another panel is open, a site's menu doesn't
         /// offer it, and a folder made there keeps its first name.
         @Test(arguments: [false, true]) func aNameIsTypedOnlyWhereItIsSeen(closed: Bool) async throws {

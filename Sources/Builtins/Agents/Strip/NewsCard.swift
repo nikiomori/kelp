@@ -19,7 +19,7 @@ final class NewsCard {
     /// comes first.
     func tell(_ chats: [Session], watched: Bool) -> Bool {
         guard app.workbench.answering == nil, let first = chats.first,
-            let icon = app.workbench.iconOnScreen(first.id)
+            let side = app.workbench.sideOnScreen(first.id)
         else { return false }
         close()
         let title = watched ? String(localized: "While you watched") : String(localized: "Meanwhile")
@@ -27,7 +27,7 @@ final class NewsCard {
         let lines = chats.prefix(Self.most).map(line) + (more > 0 ? [String(localized: "and \(more) more")] : [])
         let shown = StripPanel.floating(content(title, lines, first), radius: Metrics.radiusXL, fullScreen: true)
         panel = shown
-        shown.stand(beside: icon, over: app.workbench.mainWindow)
+        shown.stand(beside: side, over: app.workbench.mainWindow)
         wentOn = WentOn { [weak self] in self?.close() }
         Banner.speak(([title] + lines).joined(separator: ". "))
         return true

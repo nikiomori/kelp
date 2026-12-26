@@ -14,7 +14,7 @@ extension MainWindowController {
         sidebarToggle.onHover = { [weak self] on in
             guard on else { return self?.toggleRest.cancel() ?? () }
             self?.toggleRest.after(Motion.edgeRest) { [weak self] in
-                guard let self, dock.isAside else { return }
+                guard let self else { return }
                 peek(left)
             }
         }
@@ -23,6 +23,10 @@ extension MainWindowController {
     func slideList(out: Bool, animated: Bool = true) {
         if out {
             for list in [sidebar, sidebar.chats].compactMap({ $0 }) { list.card.close() }
+            if (window?.firstResponder as? NSView)?.isDescendant(of: dock) == true {
+                window?.makeFirstResponder(nil)   // also where no page can take them
+                app.workbench.focusTab()
+            }
         } else if !dock.isAside, peeking === left {   // it stays, with the pointer or without
             stopWatching()
             peeking = nil

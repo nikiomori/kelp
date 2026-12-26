@@ -9,7 +9,7 @@ import Testing
 /// A window with a list of 250 points and a panel of 304 (its icons alone are 48).
 @MainActor private func wall(_ window: CGFloat, _ columns: Int = 1, _ change: (inout Wall) -> Void = { _ in }) -> Wall {
     var wall = Wall(
-        window: window, list: .init(whole: 250, folded: 0, isWanted: true),
+        window: window, list: 250,
         panel: .init(whole: 304, folded: 48, isWanted: true), columns: columns)
     change(&wall)
     return wall
@@ -65,7 +65,7 @@ func theColumnOpenedLastStays(window: CGFloat, columns: Int, last: Wall.Edge, is
 @MainActor @Test func theRulesTakeEachWindowAsItIs() {
     let closed = wall(2560, 2) { $0.panel.isWanted = false }
     #expect(words(closed.stand) == "list, icons, 2 open")
-    let away = wall(2056, 2) { $0.list = .init() }   // put away at the window's edge
+    let away = wall(2056, 2) { $0.list = 0 }   // put away at the window's edge
     #expect(away.middle(away.stand) == 2056 - 304 && away.stand.pages == 2)
     let row = wall(1440) { ($0.panel.folded, $0.last) = (0, .list) }   // the panels' icons are a row over them
     #expect(words(row.stand) == "list, nothing, 1 open")

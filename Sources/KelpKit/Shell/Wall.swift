@@ -11,8 +11,8 @@ package enum Sight: String { case chats, both, web }
 @MainActor
 struct Wall {
     enum Edge { case list, panel }
-    /// A column at the window's side: how wide it is whole, and what is left of it folded (the panels' icons, or
-    /// nothing). `isWanted`: the user has it whole.
+    /// The panels' column: how wide it is whole, and what is left of it folded (their icons, or nothing). `isWanted`:
+    /// the user has it whole.
     struct Column {
         var whole: CGFloat = 0, folded: CGFloat = 0, isWanted = false
     }
@@ -34,7 +34,9 @@ struct Wall {
     static let tightest = least - foldsWeb / 2
 
     let window: CGFloat
-    var list = Column(), panel = Column(), sight = Sight.both
+    /// How wide the chats' list is, nothing while it isn't there.
+    var list: CGFloat = 0
+    var panel = Column(), sight = Sight.both
     /// Whether one page has the window to itself: the side columns fold for it, unless they are opened again.
     var isZoomed = false
     /// How many columns of pages there are, and what a note beside them takes.
@@ -45,7 +47,7 @@ struct Wall {
     /// How wide the middle of the window is then.
     func middle(_ stand: Stand) -> CGFloat {
         let panels = stand.panel == .whole ? panel.whole : stand.panel == .folded ? panel.folded : 0
-        return window - (stand.list ? list.whole : list.folded) - panels
+        return window - (stand.list ? list : 0) - panels
     }
     /// What the chats and the open pages have to share in a middle so wide.
     private func free(in middle: CGFloat, _ open: Int) -> CGFloat {
@@ -61,11 +63,12 @@ struct Wall {
         if sight == .chats { return alone }
         let all = [(true, true), (last == .list, last == .panel), (false, false)].map { list, panel in
             Stand(
-                list: list && self.list.isWanted && (sight == .both || isHeld && last == .list),
+                list: list && self.list > 0 && (sight == .both || isHeld && last == .list),
                 panel: panel && self.panel.isWanted ? .whole : .folded)
         }
-        // Limit: in a window too narrow for it, one opened by hand gives way all the same.
-        let held = all.filter { (last == .list ? $0.list : $0.panel == .whole) && middle($0) >= Self.tightest }
+        // In a window too narrow for it, one opened by hand gives way all the same (`MainWindowController.open`).
+        let tightest = sight == .both ? Self.tightest : PageRoom.least + 2 * Card.gap
+        let held = all.filter { (last == .list ? $0.list : $0.panel == .whole) && middle($0) >= tightest }
         let states = isHeld && !held.isEmpty ? held : isZoomed ? [all[2]] : all
         let fits = states.map { state in (1...columns).last { spare(state, $0) >= 0 } ?? 0 }, most = fits.max() ?? 0
         // Where not even one page has its width, all that can give way does.
@@ -104,7 +107,7 @@ struct Wall {
         var both = self
         // A half that goes takes a column with it, and the wall would swing between the two. A page alone does as well.
         (both.sight, both.isZoomed) = (.both, false)
-        let stand = both.stand, start = stand.list ? list.whole : list.folded, end = start + both.middle(stand) - note
+        let stand = both.stand, start = stand.list ? list : 0, end = start + both.middle(stand) - note
         let sight = x - start < Self.foldsChats ? Sight.web : end - x < Self.foldsWeb ? .chats : .both
         return (sight, (x - start - 2 * Card.gap).rounded())
     }

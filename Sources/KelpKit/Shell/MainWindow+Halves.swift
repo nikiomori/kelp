@@ -16,14 +16,14 @@ extension MainWindowController {
     /// The rules of the room in the window as it is, or as it will be after `moves`. A side put away takes none.
     private func rules(after moves: Moves = []) -> Wall {
         func column(_ side: Side, folded: CGFloat, isWanted: Bool) -> Wall.Column {
-            let goes = moves.first { $0.side === side }?.collapsed ?? side.item.isCollapsed
+            let move = moves.first { $0.side === side }?.collapsed
             let isAside = side === right && halves.isAside && !onOwnScreen
-            return hides(side) || goes && !isAside
+            return move != false && (hides(side) || (move ?? side.item.isCollapsed) && !isAside)
                 ? .init() : .init(whole: side.unfolded, folded: folded, isWanted: isWanted)
         }
         let bench = app.workbench, asks = bench.place?.asks, hasIcons = bench.hasIconColumn
         return Wall(
-            window: window?.frame.width ?? 0, list: column(left, folded: 0, isWanted: true),
+            window: window?.frame.width ?? 0, list: column(left, folded: 0, isWanted: true).whole,
             panel: column(
                 right, folded: hasIcons ? InspectorController.iconColumn : 0,
                 isWanted: !(hasIcons && bench.panelClosed)),
@@ -105,11 +105,11 @@ extension MainWindowController {
         }
         // A column on its way out leaves its room to the others once it's gone.
         guard !isSliding, !moves.contains(where: \.collapsed) else { return }
-        let goes = rules.list.whole > 0 && !stand.list, turns = goes != dock.isAside
+        let goes = rules.list > 0 && !stand.list, turns = goes != dock.isAside
         let folds = turns || !isStanding(stand.panel)
         let ride = turns && rides ? ride() : {}
         if folds { GhosttyTerminalView.holdSize(true) }
-        if goes, turns { dock.stepAside(max(rules.list.whole, left.widths.least)) }
+        if goes, turns { dock.stepAside(max(rules.list, left.widths.least)) }
         if goes { left.fold(to: 0) }
         app.workbench.panelGivesWay = isWanted && stand.panel != .whole
         if rules.panel.whole > 0, !app.settings[SettingKeys.inspectorAutoHide] { stepAside(stand.panel == .away) }
@@ -187,17 +187,20 @@ extension MainWindowController {
         halves.isHeld = halves.sight != .chats || gaveWay(side)
         halves.last = side === left ? .list : .panel
     }
+    /// Whether there is room for a side column beside what is in sight, once the user opens it.
+    func hasRoom(for side: Side) -> Bool {
+        guard halves.sight != .chats else { return true }
+        var rules = rules(after: [(side, false)])
+        (rules.last, rules.isHeld) = (side === left ? .list : .panel, true)
+        return side === left ? rules.stand.list : rules.stand.panel == (rules.panel.isWanted ? .whole : .folded)
+    }
     /// Opens a side column that gave way, or that an older Kelp left closed.
     func open(_ side: Side) {
         opened(side)
         if side === right { UserDefaults.standard.set(false, forKey: "inspector.collapsed") }
         guard side.item.isCollapsed else { return followWall() }
-        let moves = [(side: side, collapsed: false)]
-        guard side === left || halves.sight == .chats || rules(after: moves).stand.panel != .away else {
-            return NSSound.beep()   // it would be gone again at once
-        }
         halves.isAside = false
-        slide(moves)
+        slide([(side, false)])
     }
     /// Lets a column that was opened by hand give way again, as it had before. False when there is room for it.
     func letGo(_ side: Side) -> Bool {

@@ -249,7 +249,7 @@ extension OneAtATime {
             #expect(rig.page == page && !main.lights.contains(where: \.isHidden))
             #expect(rig.hand.hit(NSPoint(x: 100, y: 400))?.isDescendant(of: dock) == true)
             #expect(rig.hand.hit(main.sidebarToggle.spot()) === main.sidebarToggle)   // a click there has it stay
-            func moves(to at: NSPoint) { main.pointerMoved(rig.hand.event(.mouseMoved, at)) }
+            func moves(to at: NSPoint) { main.pointerMoved(to: at) }
             main.peekedAt = .distantPast
             moves(to: NSPoint(x: 100, y: 400))
             #expect(!dock.isOut)
@@ -269,7 +269,7 @@ extension OneAtATime {
             #expect(try await waitFor { !main.dock.isOut })
             #expect(list.registeredDraggedTypes.contains(.chatGift))
             main.peekedAt = .distantPast   // let go elsewhere, it goes
-            main.pointerMoved(rig.hand.event(.mouseMoved, NSPoint(x: 700, y: 400)))
+            main.pointerMoved(to: NSPoint(x: 700, y: 400))
             #expect(main.dock.isOut)
         }
 
@@ -307,7 +307,7 @@ extension OneAtATime {
             rig.bench.focus(session: "s2")
             rig.lay()
             #expect(rig.bench.sight == .chats && !main.dock.isAside && !main.dock.isOut && !main.dock.isHidden)
-            #expect(main.peeking == nil && main.peekMoves == nil)
+            #expect(main.peeking == nil && main.peekWatches.isEmpty)
         }
 
         /// The pill at the top says how many agents work, or which one asks, while the list is out of sight.
@@ -388,12 +388,12 @@ extension OneAtATime {
             let cell = try #require(list.outline.view(atColumn: 0, row: 1, makeIfNecessary: false) as? SidebarCell)
             #expect(cell.title.isEditable)
             rig.main.peekedAt = .distantPast
-            let away = rig.hand.event(.mouseMoved, NSPoint(x: 700, y: 400))
-            rig.main.pointerMoved(away)
+            let away = NSPoint(x: 700, y: 400)
+            rig.main.pointerMoved(to: away)
             #expect(!rig.main.dock.isOut)
             rig.window.makeFirstResponder(nil)
             #expect(try await waitFor { list.renaming == nil })
-            rig.main.pointerMoved(away)
+            rig.main.pointerMoved(to: away)
             #expect(rig.main.dock.isOut)
         }
 

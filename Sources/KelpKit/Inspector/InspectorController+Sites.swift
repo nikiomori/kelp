@@ -89,12 +89,14 @@ extension InspectorController {
         ])
         track(owner: self) { [room, app] in
             room.count > 0 && app.uiState.loaded
+                && (app.workbench.place != nil || app.uiState[StateKeys.browserSpaces] != nil)
         } changed: { [weak self] in
             if $0 { self?.followSites() }
         }
     }
 
-    /// The browser is made with the first sites shown, and with it none of its pages.
+    /// The browser is made with the first sites shown, and with it none of its pages. For who has no tabs yet it isn't
+    /// made at all.
     private func followSites() {
         guard !sites.follows, let place = app.workbench.makePlace() else { return }
         sites.follows = true
@@ -116,5 +118,5 @@ extension InspectorController {
         if sites.isHidden != (count == 0) { sites.isHidden = count == 0 }
     }
 
-    @objc private func newTab() { app.workbench.place?.newTab() }
+    @objc private func newTab() { app.workbench.makePlace()?.newTab() }
 }

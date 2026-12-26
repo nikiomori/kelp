@@ -12,7 +12,7 @@ import WorkbenchKit
 /// share one card, `SameQuestion`), ‹ › and ⇧⌘U step through them, and answering one shows the next. It goes once none
 /// asks, on ⎋ or Later (nothing is marked read), or, over a pane, on a click anywhere else.
 ///
-/// Beside an icon the card came by itself. So it leaves the keys where the user types, stays through their clicks on
+/// Beside its row the card came by itself. So it leaves the keys where the user types, stays through their clicks on
 /// the page, and is there again when they come back from another app.
 @MainActor
 final class AnswerHere {
@@ -20,7 +20,7 @@ final class AnswerHere {
     private(set) var card: StripCard?
     /// Where the card stands: at the top of the pane, centred, as the find bar does, or beside a chat's row or name.
     private var place = AnswerPlace.pane(.zero)
-    var isBeside: Bool { if case .icon = place { true } else { false } }
+    var isBeside: Bool { if case .beside = place { true } else { false } }
     /// The questions (`key`) answered, which their chats go on showing until the agents move on, and those put off with
     /// Later, which don't come by themselves again.
     private var answered: Set<String> = [], putOff: Set<String> = []
@@ -60,11 +60,11 @@ final class AnswerHere {
     }
 
     /// Opens the card on `session`, and returns false when the card can't answer it. With a card over the pane up, ⇧⌘U
-    /// steps to the next question. One beside an icon comes over the pane then, with the keys.
+    /// steps to the next question. One beside its row comes over the pane then, with the keys.
     func open(_ session: Session, at place: AnswerPlace) -> Bool {
-        if case .icon = place { putOff.remove(Self.key(session)) }   // its reminder is due
+        if case .beside = place { putOff.remove(Self.key(session)) }   // its reminder is due
         if card != nil {
-            if case .icon = place { return SameQuestion.place(of: session.id, in: places) != nil }
+            if case .beside = place { return SameQuestion.place(of: session.id, in: places) != nil }
             guard isBeside else {
                 step(1)
                 return true
@@ -92,9 +92,9 @@ final class AnswerHere {
         switch place {
         case .pane(let pane):
             made.show(by: NSRect(x: pane.minX, y: pane.maxY, width: pane.width, height: 0), in: pane, at: .top)
-        case .icon(let icon):
+        case .beside(let side):
             made.show(
-                beside: app.workbench.iconOnScreen(session.id) ?? icon, over: app.workbench.mainWindow)
+                beside: app.workbench.sideOnScreen(session.id) ?? side, over: app.workbench.mainWindow)
         }
         made.count(index + 1, of: all.count)
     }
@@ -178,8 +178,8 @@ final class AnswerHere {
         if let first = places.first?.first { show(first) } else { close() }
     }
     private func follow() {
-        guard let card, let icon = app.workbench.iconOnScreen(card.session) else { return }
-        card.follow(icon, in: app.workbench.mainWindow)
+        guard let card, let side = app.workbench.sideOnScreen(card.session) else { return }
+        card.follow(side, in: app.workbench.mainWindow)
     }
 
     func close() {

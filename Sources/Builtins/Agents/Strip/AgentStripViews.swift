@@ -120,19 +120,19 @@ final class StripPanel: NSPanel {
     }
 
     /// Beside a chat's row or name at the side of Kelp's window: their tops in line, and all of it inside the window.
-    static func frame(_ size: NSSize, beside icon: NSRect, in window: NSRect) -> NSRect {
+    static func frame(_ size: NSSize, beside side: NSRect, in window: NSRect) -> NSRect {
         let room = window.insetBy(dx: Metrics.gapWide, dy: Metrics.gapWide)
         return NSRect(
-            x: min(icon.maxX + Metrics.gapWide, room.maxX - size.width),
-            y: max(min(icon.maxY, room.maxY) - size.height, room.minY), width: size.width, height: size.height)
+            x: min(side.maxX + Metrics.gapWide, room.maxX - size.width),
+            y: max(min(side.maxY, room.maxY) - size.height, room.minY), width: size.width, height: size.height)
     }
     /// Where it stands, or is on its way to.
     private var stands = NSRect.zero
     func isGoing(to frame: NSRect) -> Bool { stands == frame }
-    func stand(beside icon: NSRect, over window: NSWindow?) {
+    func stand(beside side: NSRect, over window: NSWindow?) {
         collectionBehavior = [.fullScreenAuxiliary, .ignoresCycle]   // it stays with the window, not over a film
         contentView?.layoutSubtreeIfNeeded()
-        stands = Self.frame(contentView?.fittingSize ?? .zero, beside: icon, in: window?.frame ?? icon)
+        stands = Self.frame(contentView?.fittingSize ?? .zero, beside: side, in: window?.frame ?? side)
         slideIn(to: stands, by: CGVector(dx: Motion.reduced ? 0 : -Metrics.gapWide, dy: 0))
         window?.addChildWindow(self, ordered: .above)
     }
