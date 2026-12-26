@@ -90,6 +90,7 @@ extension BrowserTab {
         } else {
             NSLayoutConstraint.activate(webFill)
         }
+        words.lay()
     }
 
     /// The line under the bar while something is changed. An agent's page says it in the agent's own line.

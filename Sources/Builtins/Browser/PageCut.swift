@@ -5,20 +5,22 @@ import DesignKit
 import KelpKit
 
 extension BrowserTab {
-    /// Whether there is something to take a part of, and someone to send it to.
-    var canSendPart: Bool {
-        home != nil && page.url.map { !$0.absoluteString.hasPrefix(PlaceTabs.blank) } == true
-            && AskChoices(app).first != nil
-    }
-    /// Asks for a frame over the page. The user's agent gets it, or a new chat while that asks something.
-    func sendPart() {
-        guard canSendPart, let home else { return }
-        let agent = home.agent.flatMap { $0.status == .waiting ? nil : $0 }
+    var canSendPart: Bool { partTarget != nil }
+    /// The user's agent, or a new chat while that asks something. nil: there is nothing to take a part of, or no one to
+    /// send it to. A video that fills the screen is in a window of WebKit's.
+    private var partTarget: AskChoices.Target? {
+        guard let home, let address = page.url?.absoluteString, !address.hasPrefix(PlaceTabs.blank),
+            web.fullscreenState == .notInFullscreen
+        else { return nil }
+        if let agent = home.agent, agent.status != .waiting { return .chat(agent.id, title: agent.displayTitle) }
         let choices = AskChoices(app)
-        let target =
-            agent.map { AskChoices.Target.chat($0.id, title: $0.displayTitle) }
-            ?? choices.newChat ?? choices.first
-        if let target { words.cut(for: target) }
+        return choices.newChat ?? choices.first
+    }
+    /// Asks for a frame over the page.
+    func sendPart() {
+        guard let target = partTarget else { return }
+        if designOn { toggleDesign() }   // it takes every drag on the page
+        words.cut(for: target)
     }
 }
 
@@ -34,6 +36,8 @@ final class PageCut: NSView {
     /// The frame, in the page's view.
     private(set) var part: NSRect?
     var onPart: (NSRect) -> Void = { _ in }, onCancel: () -> Void = {}
+    /// A click or a slip, which leaves things as they were.
+    var onClick: () -> Void = {}
     /// Not while the part is on its way: the frame shows what was sent.
     var canDrag: () -> Bool = { true }
 
@@ -76,7 +80,10 @@ final class PageCut: NSView {
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .crosshair) }
-    override func mouseMoved(with event: NSEvent) { NSCursor.crosshair.set() }   // the page under it sets its own
+    /// The page under it sets its own. The field over it does too, and that one stays.
+    override func mouseMoved(with event: NSEvent) {
+        if window?.contentView?.hitTest(event.locationInWindow) === self { NSCursor.crosshair.set() }
+    }
 
     override func mouseDown(with event: NSEvent) {
         guard canDrag() else { return }
@@ -93,10 +100,10 @@ final class PageCut: NSView {
     override func mouseUp(with event: NSEvent) {
         guard start != nil else { return }
         start = nil
-        guard let part, part != before else { return }
-        if min(part.width, part.height) >= Self.least { return onPart(part) }
-        self.part = before
+        if let part, part != before, min(part.width, part.height) >= Self.least { return onPart(part) }
+        part = before
         draw()
+        onClick()
     }
     /// Where the pointer is, or the nearest place on the page.
     private func place(_ event: NSEvent) -> NSPoint {
@@ -104,12 +111,7 @@ final class PageCut: NSView {
         return NSPoint(x: min(max(at.x, 0), bounds.width), y: min(max(at.y, 0), bounds.height))
     }
 
-    // MARK: the keys
-
-    override func keyDown(with event: NSEvent) { interpretKeyEvents([event]) }
-    override func cancelOperation(_ sender: Any?) { onCancel() }
-    override func doCommand(by selector: Selector) {
-        if selector == #selector(cancelOperation(_:)) { onCancel() }
+    override func keyDown(with event: NSEvent) {
+        if event.charactersIgnoringModifiers == "\u{1B}" { onCancel() } else { super.keyDown(with: event) }
     }
-    override func insertText(_ insertString: Any) {}   // the page isn't typed in meanwhile
 }

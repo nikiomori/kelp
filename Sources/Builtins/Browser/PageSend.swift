@@ -109,12 +109,13 @@ extension BrowserPlace {
 // MARK: what the agent gets
 
 extension BrowserTab {
+    /// nil: the part the user framed has no picture there, and nothing else says what it is.
     /// `page` is what the page was called when the user began to write, and what it said when they sent it: it may show
     /// another by now.
     func handover(
         _ typed: String, about bit: PageBit, on page: (name: String, selection: String, text: String),
         picture: PagePicture?, to target: AskChoices.Target
-    ) async -> String {
+    ) async -> String? {
         func with(_ picked: String) -> String {
             handover(typed, about: picked, on: page.name, said: (page.selection, page.text), texts: target.texts(app))
         }
@@ -127,7 +128,8 @@ extension BrowserTab {
             let file = await picture?.path(for: target, app), from = Self.shared(URL(string: address))
             about = Self.names(picture: file, from: from, claude: target.isClaude(app))
         case .part:
-            about = Self.names(part: await picture?.path(for: target, app), claude: target.isClaude(app))
+            guard let file = await picture?.path(for: target, app) else { return nil }
+            about = "I mean this part of it, as it looks there: \(target.isClaude(app) ? "@" : "")\(file)"
         }
         return Self.handover(typed, on: page.name, about: about)
     }
@@ -139,11 +141,6 @@ extension BrowserTab {
                 ? "I mean a picture on it that I couldn’t get." : "I mean this picture on it: \(address)"
         }
         return "I mean this picture on it: \(claude ? "@" : "")\(file)" + (address.isEmpty ? "" : "\n(from \(address))")
-    }
-
-    nonisolated static func names(part file: String?, claude: Bool) -> String {
-        guard let file else { return "I mean a part of it that I couldn’t get a picture of." }
-        return "I mean this part of it, as it looks there: \(claude ? "@" : "")\(file)"
     }
 
     nonisolated static func handover(_ words: String, on page: String, about: String) -> String {

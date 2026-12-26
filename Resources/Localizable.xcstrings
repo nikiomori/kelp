@@ -65581,6 +65581,40 @@
         }
       }
     },
+    "Couldn’t get a picture of this part to the agent": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Bild dieses Teils konnte nicht an den Agenten übergeben werden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo pasar al agente una imagen de esta parte"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この部分の画像をエージェントに渡せませんでした"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось передать агенту снимок этой части"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法将这一部分的图片传给智能体"
+          }
+        }
+      }
+    },
     "Sent to %@": {
       "localizations": {
         "ru": {

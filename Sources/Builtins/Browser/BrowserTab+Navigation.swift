@@ -196,7 +196,7 @@ extension BrowserTab {
             home.closeSuggestions()
             address.abortEditing()
             showPage()
-            view.window?.makeFirstResponder(web)
+            if !words.takeKeys() { view.window?.makeFirstResponder(web) }
             return true
         }
         if home?.suggestions?.take(selector) == true { return true }
@@ -343,6 +343,7 @@ extension BrowserTab {
 
     /// An empty page waits for its address.
     func focus() {
+        if words.takeKeys() { return }
         if web.url == nil { view.window?.makeFirstResponder(address) } else { view.window?.makeFirstResponder(web) }
     }
 }
