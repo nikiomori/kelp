@@ -28,6 +28,12 @@ public enum ChatLines {
         return (GrokChat.messages(tail, summary: FileManager.default.contents(atPath: summary.path)), whole)
     }
 
+    /// Whether the file's lines are read as they are, so it can be read on as it grows (`ChatReading`).
+    static func plain(_ url: URL) -> Bool {
+        url.pathExtension == "jsonl" && url.fragment == nil && url.lastPathComponent != CopilotChat.file
+            && !DroidChat.reads(url) && !UsageFormat.qwen.reads(url) && !UsageFormat.grok.reads(url)
+    }
+
     /// The same for Grok's updates that were read elsewhere (for a remote project, on its host).
     public static func grok(_ data: Data) -> Data { GrokChat.messages(data) }
 

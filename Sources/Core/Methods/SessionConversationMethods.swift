@@ -66,6 +66,10 @@ public struct SessionConversation: InternalMethod {
         public var printed: Printed?
         /// `text` while the agent waits to be allowed the edits nothing came of yet: "Wants to edit App.swift".
         public var asking: String?
+        /// The user sent it while the agent worked, and the turn goes on after it.
+        public var amid: Bool?
+        /// The agent ended its turn with these words. Work it left in the background may go on, and wake it.
+        public var over: Bool?
         public enum Printed: String, Codable, Sendable, CaseIterable { case plain, markdown }
         public init(
             id: String, role: Role, text: String, at: Date? = nil, steps: [Step]? = nil,
@@ -119,6 +123,8 @@ public struct ConversationEvent: RPCEvent, Equatable {
     public var session: String, version: String
     /// The agent's last message as far as it has shown it, which the file may not hold yet.
     public var saying: String?
+    /// The messages before that one, oldest first: the file can be behind by several.
+    public var earlier: [String]?
     /// The command the agent itself runs now, not one of its subagents'.
     public var running: Running?
     public struct Running: Codable, Sendable, Equatable {

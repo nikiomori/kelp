@@ -36,6 +36,7 @@ public struct Conversation: Sendable {
     /// turns did (`item_completed`).
     private mutating func read(_ entry: [String: Any]) {
         let message = entry["message"] as? [String: Any], payload = entry["payload"] as? [String: Any]
+        if let sent = JSONL.sentAmid(entry) { return say("user", sent) }
         switch (entry["type"] as? String, payload?["type"] as? String) {
         case (let type?, _) where type == "user" || type == "assistant": say(type, message?["content"])
         case ("message", _): say(message?["role"] as? String, message?["content"])

@@ -2090,6 +2090,13 @@
       "ConversationEvent" : {
         "description" : "A watched chat's conversation changed: `version` is new each time its file is.",
         "properties" : {
+          "earlier" : {
+            "description" : "The messages before that one, oldest first: the file can be behind by several.",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "running" : {
             "$ref" : "#/components/schemas/ConversationEvent.Running",
             "description" : "The command the agent itself runs now, not one of its subagents'."
@@ -6646,6 +6653,10 @@
       },
       "SessionConversation.Turn" : {
         "properties" : {
+          "amid" : {
+            "description" : "The user sent it while the agent worked, and the turn goes on after it.",
+            "type" : "boolean"
+          },
           "asking" : {
             "description" : "`text` while the agent waits to be allowed the edits nothing came of yet: \"Wants to edit App.swift\".",
             "type" : "string"
@@ -6669,6 +6680,10 @@
           "id" : {
             "description" : "Stays the same while the conversation grows, and when more of its start is read.",
             "type" : "string"
+          },
+          "over" : {
+            "description" : "The agent ended its turn with these words. Work it left in the background may go on, and wake it.",
+            "type" : "boolean"
           },
           "pages" : {
             "description" : "The artifact pages a `did` turn used, each once, in the order it reached them.",

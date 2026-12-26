@@ -81,6 +81,7 @@ public struct WorkLog: Sendable {
         prompts.append(Prompt(text: String(text.prefix(500)), at: at))
     }
     mutating func change(_ id: String, _ body: (inout Call) -> Void) { if let index = byId[id] { body(&calls[index]) } }
+    func call(_ id: String) -> Call? { byId[id].map { calls[$0] } }
 
     // MARK: Claude Code
 

@@ -15,6 +15,7 @@ final class Conversations: Sendable {
     /// The usage probes running now (shared with `AgentUsage`). Codex's import runs as one, so it ends when the daemon
     /// ends.
     let openProbes: OpenProbes
+    let chats = ChatReadings()
     /// The default folders where Claude Code and Codex keep their conversations, not counting account profiles (tests
     /// set it before the first call).
     let homes = OSAllocatedUnfairLock(

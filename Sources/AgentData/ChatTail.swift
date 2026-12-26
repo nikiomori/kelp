@@ -23,19 +23,40 @@ public enum ChatTail {
     /// Empties each picture's base64 in the file's JSON. Its block stays, so a reader still knows a picture was there.
     /// The same words inside a string have their quotes escaped, so they never match.
     static func withoutPictures(_ data: Data) -> Data {
-        var out = Data(), from = data.startIndex
-        let keys = [Data(#""data":""#.utf8), Data(#""base64":""#.utf8), Data(#""uri":"data:"#.utf8)]
-        var next = keys.map { data.range(of: $0) }
-        while let key = next.compactMap({ $0 }).min(by: { $0.lowerBound < $1.lowerBound }) {
-            let end = data[key.upperBound...].firstIndex(of: UInt8(ascii: "\"")) ?? data.endIndex
-            if end - key.upperBound >= shortest {
-                out += data[from..<key.upperBound]
-                from = end
+        data.withUnsafeBytes { bytes in
+            let quote = UInt8(ascii: "\"")
+            var out = Data(), from = 0, at = 0   // `at` is right after a quote
+            while bytes.count - at > shortest {
+                // Everything but a picture has a quote every few words, so most of a file is stepped over.
+                var near = at + shortest - 1
+                while near >= at, bytes[near] != quote { near -= 1 }
+                guard near < at else {
+                    at = near + 1
+                    continue
+                }
+                let rest = UnsafeRawBufferPointer(rebasing: bytes[at...])
+                let end =
+                    rest.baseAddress.flatMap { memchr($0, 34, rest.count) }
+                    .map { bytes.baseAddress?.distance(to: $0) ?? 0 } ?? bytes.count
+                if let start = picture(in: bytes, at: at) {
+                    out.append(contentsOf: bytes[from..<start])
+                    from = end
+                }
+                at = min(end + 1, bytes.count)
             }
-            for other in keys.indices where (next[other]?.lowerBound ?? data.endIndex) < end {
-                next[other] = data.range(of: keys[other], in: end..<data.endIndex)
-            }
+            guard from > 0 else { return data }
+            out.append(contentsOf: bytes[from...])
+            return out
         }
-        return from == data.startIndex ? data : out + data[from...]
+    }
+
+    /// Where the picture's bytes begin when the value at `at` is one.
+    private static func picture(in bytes: UnsafeRawBufferPointer, at: Int) -> Int? {
+        func follows(_ key: StaticString) -> Bool {
+            at >= key.utf8CodeUnitCount
+                && bytes[(at - key.utf8CodeUnitCount)..<at].elementsEqual(key.withUTF8Buffer { Array($0) })
+        }
+        if follows(#""data":""#) || follows(#""base64":""#) { return at }
+        return follows(#""uri":""#) && bytes[at...].starts(with: Data("data:".utf8)) ? at + 5 : nil
     }
 }

@@ -12,7 +12,11 @@ import Testing
 
 private typealias Turn = SessionConversation.Turn
 private func at(_ second: Double) -> Date { Date(timeIntervalSince1970: second) }
-private func ask(_ id: String, _ second: Double) -> Turn { .init(id: id, role: .user, text: id, at: at(second)) }
+private func ask(_ id: String, _ second: Double, amid: Bool? = nil) -> Turn {
+    var turn = Turn(id: id, role: .user, text: id, at: at(second))
+    turn.amid = amid
+    return turn
+}
 private func did(
     _ id: String, _ steps: [(String, String, Bool)] = [("Bash", "ls", false)],
     files: [SessionTurn.Turn.File] = []
@@ -21,9 +25,10 @@ private func did(
         id: id, role: .did, text: id,
         steps: steps.map { .init(tool: $0.0, detail: $0.1, failed: $0.2 ? true : nil) }, files: files)
 }
-private func say(_ id: String, _ second: Double) -> Turn {
+private func say(_ id: String, _ second: Double, over: Bool? = nil) -> Turn {
     var turn = Turn(id: id, role: .agent, text: id)
     turn.ended = at(second)
+    turn.over = over
     return turn
 }
 
@@ -34,10 +39,42 @@ private func say(_ id: String, _ second: Double) -> Turn {
         ([ask("q", 0), did("d")], false, ["q", "d"]),   // stopped before it answered
         ([ask("q", 0), say("a", 9)], false, ["q", "a"]),   // nothing to fold
         ([did("d"), say("a", 9)], false, ["d", "a"]),   // its prompt isn't read yet
-        ([ask("q", 0), did("d"), say("a", 9), ask("r", 10), did("e")], true, ["q", "work a", "a", "r", "e"])
+        ([ask("q", 0), did("d"), say("a", 9), ask("r", 10), did("e")], true, ["q", "work a", "a", "r", "e"]),
+        // The turn is over and its answer given, though something of it goes on in the background.
+        ([ask("q", 0), did("d"), say("a", 9, over: true)], true, ["q", "work a", "a"]),
+        // Woken by that, the agent answers again: each answer keeps its own work.
+        (
+            [ask("q", 0), did("d"), say("a", 9, over: true), did("e"), say("b", 20, over: true)], true,
+            ["q", "work a", "a", "work b", "b"]
+        ),
+        ([ask("q", 0), did("d"), say("a", 9, over: true), did("e")], true, ["q", "work a", "a", "e"]),
+        // What the user sent amid the work stays in sight, and the work on both its sides folds.
+        (
+            [ask("q", 0), did("d"), ask("m", 4, amid: true), did("e"), say("a", 9)], false,
+            ["q", "work m", "m", "work a", "a"]
+        ),
+        ([ask("q", 0), did("d"), ask("m", 4, amid: true), did("e")], true, ["q", "d", "m", "e"])
     ] as [([SessionConversation.Turn], Bool, [String])])
 func theWorkBeforeAnAnswerFolds(turns: [SessionConversation.Turn], working: Bool, shown: [String]) {
     #expect(ChatItem.all(turns, ChatAnswer.all(turns, working: working)).map(\.id) == shown)
+}
+
+/// The work around a message sent amid it, and the work after an answer, each took its own time; the answer took all.
+@Test func eachPieceOfWorkTookItsOwnTime() {
+    var after = did("e")
+    after.at = at(100)
+    let turns = [
+        ask("q", 0), did("d"), ask("m", 40, amid: true), did("f"), say("a", 90, over: true), after, say("b", 130)
+    ]
+    let answers = ChatAnswer.all(turns, working: false)
+    let took = ChatItem.all(turns, answers).compactMap { if case .fold(let fold) = $0 { fold.seconds } else { nil } }
+    #expect(took == [40, 50, 30])
+    #expect(answers["a"]?.began == at(0) && answers["b"]?.began == nil)
+    // Only after the last answer to a prompt can another chat go on, or the turn be undone: all of it.
+    #expect(answers["a"]?.goesOn == true && answers["b"]?.goesOn == false)
+    #expect(answers["b"]?.holds(at(0)) == true)
+    #expect(ChatAnswer.all(Array(turns.prefix(5)), working: true)["a"]?.goesOn == false)
+    #expect(ChatAnswer.all(Array(turns.prefix(6)), working: true)["a"]?.goesOn == true)
 }
 
 @Test func aFoldSaysWhatItTookAndMade() throws {

@@ -16,11 +16,8 @@ extension Conversations {
                 ConversationTurns.chat(inTail: $0, cut: false, limit: limit)
             }
         }
-        guard let file = chatFile(of: session, live: live),
-            let tail = ChatTail.read(file, count: limit * 16)
-        else { return nil }
         let pages = ChatPages(roots: [session.cwd] + [session.workDir].compactMap { $0 })
-        return ConversationTurns.chat(inTail: tail.data, cut: tail.cut, limit: limit, page: pages.page)
+        return chatFile(of: session, live: live).flatMap { chats.chat(in: $0, limit: limit, page: pages.page) }
     }
 
     /// Something that changes whenever the end of a conversation on a host does.
@@ -70,7 +67,9 @@ final class ChatFile: Sendable {
                 let session = live.snapshot, here = conversations.host(of: session) == nil
                 let next: TimeInterval = here ? (session.status == .working ? 0.2 : 0.5) : 3
                 let running = try await offloads.run { live.printing() }
-                let event = ConversationEvent(session: key, version: version, saying: live.saying, running: running)
+                let said = live.saying
+                var event = ConversationEvent(session: key, version: version, saying: said.last, running: running)
+                event.earlier = said.count > 1 ? said.dropLast() : nil
                 return (Watches.line(event), next)
             } catch {   // the daemon is stopping
                 return (nil, nil)

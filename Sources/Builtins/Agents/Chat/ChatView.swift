@@ -61,7 +61,7 @@ struct ChatView: View {
     }
 
     @ViewBuilder private var content: some View {
-        if !model.asksFirst, !model.turns.isEmpty || model.sent != nil || model.asks != nil {
+        if !model.asksFirst, !model.turns.isEmpty || !model.sent.isEmpty || model.asks != nil {
             conversation
         } else if let failed = model.failed {
             EmptyState(String(localized: "Can’t Read This Conversation"), symbol: "exclamationmark.triangle") {
@@ -134,10 +134,12 @@ struct ChatView: View {
                         if let stopped, let session = model.session {
                             ChatStopped(model: model, reason: stopped, session: session)
                         }
-                        if let sent = model.sent {
-                            PromptBand(text: sent.text, model: model).opacity(InkShade.line.rawValue)
+                        ForEach(Array(model.sent.enumerated()), id: \.offset) {
+                            PromptBand(text: $1, model: model).opacity(InkShade.line.rawValue)
                         }
-                        if let saying = model.saying { SayingText(text: saying, model: model) }
+                        ForEach(Array(model.saying.enumerated()), id: \.offset) {
+                            SayingText(text: $1, model: model)
+                        }
                         if model.asks == nil, model.working { ChatLive(model: model) }
                     }
                     .frame(maxWidth: Self.column, alignment: .leading)
