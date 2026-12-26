@@ -164,7 +164,8 @@ extension OneAtATime {
             #expect(rig.bench.inspectorPanel == "git.changes")
         }
 
-        /// For who has no pages yet the browser isn't made, until New Tab under the icons.
+        /// For who has no pages yet the browser isn't made, until New Tab under the icons: its field comes over the
+        /// chats, which stay in sight.
         @Test func theBrowserWaitsForItsFirstPage() async throws {
             let daemon = try await AppRig(files: [:]), rig = try HalvesRig(), sites = rig.main.inspector.sites
             defer { rig.end() }
@@ -174,7 +175,9 @@ extension OneAtATime {
             #expect(try await waitFor { !sites.isHidden })
             #expect(!sites.follows && rig.bench.place == nil)
             #expect(rig.hand.click(sites.add.spot()) === sites.add)
-            #expect(rig.bench.place != nil && rig.bench.sight == .web)
+            let place = try #require(rig.bench.place as? BrowserPlace)
+            #expect(place.command != nil && rig.bench.sight == .chats)
+            place.closeCommand()
         }
 
         /// A name is typed in the list alone. While the list is closed, or another panel is open, a site's menu doesn't
