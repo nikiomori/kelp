@@ -135,11 +135,12 @@ extension OneAtATime {
 
         /// From only the pages it goes back to them, and a panel that was closed there stays closed.
         @Test func onlyThePagesAreBack() async throws {
-            let many = try Rig("a b c"), bench = many.rig.bench
+            let many = try Rig("a b c"), bench = many.rig.bench, main = many.rig.main
             defer { many.end() }
             many.rig.see(.web)
-            bench.panelClosed = true
-            #expect(try await waitFor { many.rig.main.right.folded != nil })
+            bench.setPanel(open: false)
+            let why = "\(stand(many)) \(bench.hasIconColumn) \(main.isSliding) \(main.halves.isAside)"
+            #expect(main.right.folded != nil, "\(why)")
             let before = stand(many)
             many.place.toggleZoom(try #require(many.place.live["b"]))
             #expect(many.words == "b" && bench.sight == .web)
