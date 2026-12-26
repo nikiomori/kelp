@@ -72,10 +72,8 @@ func openCodesTurnEndsAsItSays(event: String, hook: String) throws {
     #expect(js.evaluateScript("said.join()").toString() == "working a,done a,working b")
 }
 
-/// The words of an answer go on to the chat as they come: numbered within their message, and those that come while a
-/// run is on its way together in the next. A thought's, a subagent's and those of another chat stay out.
-@Test(arguments: [true, false])
-func aPluginPassesOnTheWordsOfAnAnswer(openCode2: Bool) throws {
+/// Stand-ins for what a plugin runs `kelp` with: `said` has what each run was told, which ends when `runs` is called.
+private func heardWords() throws -> JSContext {
     let js = try #require(JSContext())
     js.evaluateScript(
         """
@@ -85,6 +83,44 @@ func aPluginPassesOnTheWordsOfAnAnswer(openCode2: Bool) throws {
           stdin: { on() {}, end: (json) => { const m = JSON.parse(json);
             said.push([args[1], m.hook_event_name, m.message_id, m.index, m.delta].join(" ")); } } }; }
         """)
+    return js
+}
+
+/// The extension of pi and oh-my-pi passes on the words of the chat's own answers, message by message, and tells when a
+/// turn begins, so that what was said before it goes.
+@Test func piPassesOnTheWordsOfAnAnswer() async throws {
+    let js = try heardWords()
+    js.evaluateScript(
+        Hooks.extensionJS.replacing(/import .*;/, with: "").replacing("export default", with: "var extension ="))
+    js.evaluateScript(
+        """
+        const heard = {};
+        extension({ on: (event, then) => { heard[event] = then; } });
+        const main = { agent: { kind: "main" } }, sub = { agent: { kind: "sub" } };
+        const piece = (type, delta, ctx, contentIndex = 0) =>
+          heard.message_update({ assistantMessageEvent: { type, delta, contentIndex } }, ctx);
+        heard.agent_start({}, main);
+        heard.agent_start({}, sub); heard.message_start({}, sub); piece("text_delta", "Its", sub);
+        heard.message_start({}, main);
+        piece("thinking_delta", "Hm", main); piece("text_delta", "One ", main, 1); piece("text_delta", "two", main, 1);
+        """)
+    for next in ["runs", "runs", "waits"] { js.evaluateScript("\(next).shift()()") }
+    js.evaluateScript(#"heard.message_start({}, {}); piece("text_delta", "Next", {});"#)   // pi names no agent
+    for next in ["runs", "waits"] { js.evaluateScript("\(next).shift()()") }
+    #expect(js.exception == nil)
+    let said = js.evaluateScript("said").toArray() as? [String]
+    #expect(
+        said == [
+            "saying UserPromptSubmit   ", "saying MessageDisplay 1 1 0 One ", "saying MessageDisplay 1 1 1 two",
+            "saying MessageDisplay 2 0 0 Next"
+        ])
+}
+
+/// The words of an answer go on to the chat as they come: numbered within their message, and those that come while a
+/// run is on its way together in the next. A thought's, a subagent's and those of another chat stay out.
+@Test(arguments: [true, false])
+func aPluginPassesOnTheWordsOfAnAnswer(openCode2: Bool) throws {
+    let js = try heardWords()
     if openCode2 {
         js.evaluateScript(
             Hooks.tuiPluginJS.replacing(/import .*;/, with: "").replacing("export default", with: "var plugin ="))

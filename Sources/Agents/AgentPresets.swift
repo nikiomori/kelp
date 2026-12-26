@@ -95,7 +95,7 @@ extension AgentManifest {
         // fetches Node when Node is missing, which npm wouldn't.
         .init(
             id: "pi", name: "Pi", command: "pi", env: ["PI_PROGRAM_STATUS": "1"], modelFlag: "--model",
-            resumeArgs: ["--continue"], pluginDirFlag: "--skill", sessionIdFlag: "--session-id",
+            resumeArgs: ["--continue"], pluginDirFlag: "--skill", extensionFlag: "-e", sessionIdFlag: "--session-id",
             resumeIdFlag: "--session",
             install: "curl -fsSL https://pi.dev/install.sh | sh", update: "curl -fsSL https://pi.dev/install.sh | sh",
             npm: "@earendil-works/pi-coding-agent", about: "A minimal, extensible terminal agent, any model",
@@ -108,7 +108,7 @@ extension AgentManifest {
         // folder's latest conversation.
         .init(
             id: "omp", name: "oh-my-pi", command: "omp", modelFlag: "--model", resumeArgs: ["--continue"],
-            resumeIdFlag: "--resume",
+            extensionFlag: "-e", resumeIdFlag: "--resume",
             install: "curl -fsSL https://omp.sh/install | sh", update: "omp update", npm: "@oh-my-pi/pi-coding-agent",
             about: "Pi with an IDE’s tools wired in, any model", site: "omp.sh", transcript: .pi),
         .init(

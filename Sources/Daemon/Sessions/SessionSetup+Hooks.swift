@@ -49,6 +49,17 @@ extension SessionSetup {
         }
     }
 
+    /// The extension an agent started on this Mac loads (`AgentManifest.extensionFlag`). It is added at each start and
+    /// isn't kept in the record, so a wake gets this kelpd's.
+    func extensionArgs(_ manifest: AgentManifest) -> [String] {
+        guard let flag = manifest.extensionFlag else { return [] }
+        let file = hooksDir(manifest).appendingPathExtension("js")
+        let written: Void? = Log.session.attempt("writing \(manifest.id)'s extension") {
+            try Hooks.extensionJS.write(to: file, atomically: true, encoding: .utf8)
+        }
+        return written == nil ? [] : [flag, file.path]
+    }
+
     /// Kilo looks for the global AGENTS.md only in KILO_CONFIG_DIR once that is set, so the person's own file
     /// (kilo/AGENTS.md in `config`) is linked in, and the link is removed when the file is gone.
     static func linkKiloInstructions(into dir: URL, config: URL) throws {

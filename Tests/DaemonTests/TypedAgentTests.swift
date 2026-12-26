@@ -172,4 +172,5 @@ func anAgentTypedIntoATerminalIsItsChatUntilItEnds(shell: String) async throws {
     let args = t.noted("args"), skill = try #require(args.firstIndex(of: "--skill"))
     #expect(args[skill + 1].hasSuffix("/.agents/skills/kelp-settings") && !args.contains { $0.contains(skills.path) })
     #expect(t.ls.snapshot.argv.contains(skills.appendingPathComponent("kelp-settings").path))
+    #expect(args.first == "-e" && args[1].hasSuffix("/hooks-pi.js") && !t.ls.snapshot.argv.contains("-e"))
 }
