@@ -167,21 +167,7 @@ private struct AnswerPicture: View {
     var body: some View {
         Group {
             if let image = image ?? model.shown[file]?.image, image.size.height > 0 {
-                Button {
-                    PathQuickLook.show(file)
-                } label: {
-                    Image(nsImage: image).resizable().scaledToFit()
-                        .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous)
-                                .strokeBorder(Color(nsColor: .separatorColor))
-                        }
-                }
-                .buttonStyle(PointerButtonStyle(flush: true))
-                .frame(
-                    maxWidth: min(1, Metrics.chatPicture / image.size.height) * image.size.width, alignment: .leading
-                )
-                .help(shows).accessibilityLabel(shows)
+                PictureFace(image: image, shows: shows, alone: true, open: { PathQuickLook.show(file) }) { file }
             } else {
                 Text(verbatim: shows).font(.ui(TextSize.reading)).textSelection(.disabled)
             }

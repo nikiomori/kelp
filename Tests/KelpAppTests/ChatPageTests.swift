@@ -125,6 +125,31 @@ func findGoesFromTheNewestBlockBack(needle: String, found: [String]) {
     #expect(await model.picture(file) == nil)
 }
 
+/// The picture clicked shows as soon as it is read, and not after every other one of its run; the others follow, the
+/// nearest first, until the preview is closed.
+@MainActor @Test(arguments: [(Int.max, ["look 2", "3", "1", "4", "0"]), (1, ["look 2", "3"])])
+func aPictureIsShownBeforeTheOthersAreRead(open: Int, shown: [String]) async {
+    let pictures = (0..<5).map { ChatPicture(step: "s", index: $0) }
+    var seen: [String] = [], read = 0
+    await ChatModel.look(
+        through: pictures, from: pictures[2],
+        file: { picture in
+            read += 1
+            return URL(fileURLWithPath: "/\(picture.index)")
+        },
+        show: { files, index in
+            #expect(read == 1 && files.compactMap { $0?.lastPathComponent } == ["2"])
+            seen.append("look \(index)")
+            return 7
+        },
+        came: { file, index, look in
+            #expect(look == 7 && file.lastPathComponent == "\(index)")
+            seen.append("\(index)")
+            return seen.count <= open
+        })
+    #expect(seen == shown)
+}
+
 @Test func findMarksEveryMatch() {
     let marked = ChatWords.marked(AttributedString("One one ONE two"), "one")
     #expect(marked.runs.filter { $0.backgroundColor != nil }.count == 3)

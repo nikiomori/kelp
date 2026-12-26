@@ -87,7 +87,7 @@ final class ChatModel {
     /// What the rows of the pages it used do.
     var pages: ListedPages? { app.extensions.all.pages }
     /// Small copies of the pictures shown (`thumbnail`).
-    @ObservationIgnored var thumbnails: [ChatPicture: NSImage] = [:]
+    @ObservationIgnored var thumbnails: [ChatPicture: (image: NSImage, alone: Bool)] = [:]
     /// The pictures in its answers, and when each file was last changed.
     @ObservationIgnored var shown: [URL: (image: NSImage, changed: Date?)] = [:]
 
