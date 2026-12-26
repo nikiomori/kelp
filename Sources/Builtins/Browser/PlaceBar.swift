@@ -55,6 +55,9 @@ final class PlaceBar {
     }
     /// Over a chat's page: the chat's name, and the tools that make way for the address where there is least room.
     private var whose: NSTextField?, spare: [NSView] = []
+    /// That row has more in it, so its buttons are icons sooner. The name takes only what is over from `nameless` on.
+    private static let narrowRow: CGFloat = 660, nameless: CGFloat = 600, widestName: CGFloat = 200
+    private var nameWidth: NSLayoutConstraint?
     private static let least: CGFloat = 420
     private var isLeast = false { didSet { if isLeast != oldValue { spare.forEach { $0.isHidden = isLeast } } } }
     /// The page whose toolbar the row over a chat's page is made of.
@@ -94,7 +97,9 @@ final class PlaceBar {
         // A chat's page (`whose`) has no other button to bring the chats back.
         let hidesSight = !isLast || isZoomed && whose == nil
         if let sight, sight.isHidden != hidesSight { sight.isHidden = hidesSight }
-        (isNarrow, isLeast) = (place.width < Self.narrow, place.width < Self.least)
+        let free = place.width - room.start - room.end
+        nameWidth?.constant = min(max(free - Self.nameless, 0), Self.widestName)
+        (isNarrow, isLeast) = (free < (whose == nil ? Self.narrow : Self.narrowRow), free < Self.least)
     }
 
     /// The bar, and the page on its card under it.
@@ -131,7 +136,8 @@ final class PlaceBar {
         whose.font = .ui(TextSize.body)
         whose.textColor = .secondaryLabelColor
         whose.lineBreakMode = .byTruncatingTail
-        whose.widthAnchor.constraint(lessThanOrEqualToConstant: Self.widestName).isActive = true
+        nameWidth = whose.widthAnchor.constraint(lessThanOrEqualToConstant: Self.widestName)
+        nameWidth?.isActive = true
         whose.isHidden = isNarrow
         keep.title = String(localized: "Keep in My Tabs")
         keep.image = .symbol("pin", size: Metrics.iconSmall)
@@ -141,7 +147,6 @@ final class PlaceBar {
         row = bar
         return bar
     }
-    private static let widestName: CGFloat = 200
     /// Puts the toolbar of `page`, the one on show, in the row.
     func fill(from page: BrowserTab) {
         guard let row, let whose, let sight, lender !== page else { return }
@@ -165,7 +170,7 @@ final class PlaceBar {
     /// The page is back beside its chat, without this row.
     func leave() {
         giveBack()
-        (card, row, sight, whose) = (nil, nil, nil, nil)
+        (card, row, sight, whose, nameWidth) = (nil, nil, nil, nil, nil)
     }
 
     /// The site, which says where the user is, and then the page's own name for itself. An http page keeps its scheme:

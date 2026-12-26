@@ -297,6 +297,26 @@ extension OneAtATime {
             #expect(rig.bench.sight == .chats && rig.chats == [ones])
         }
 
+        /// The chat's name and the words of the buttons make way for the address, at every width of the window.
+        @Test func aChatsPageAlwaysSaysWhereItIs() async throws {
+            let rig = try ChatPagesRig(), address = TabURI.agentPage("https://shop.invalid/cart", session: "s1")
+            defer { rig.end() }
+            rig.halves.app.sessions[0].title = "Compare the tide tables of the whole coast"
+            try rig.opens(address)
+            try rig.press(address)
+            #expect(try await waitFor { rig.beside == address })
+            let id = try rig.tab(address).id, page = try #require(rig.area.contents[id] as? BrowserTab)
+            #expect(page.address.currentEditor() == nil)   // the keys are the page's, which has an address
+            var narrow: [CGFloat: CGFloat] = [:]
+            for width in stride(from: CGFloat(1000), through: 2000, by: 50) {
+                rig.halves.window.setContentSize(NSSize(width: width, height: 900))
+                rig.halves.lay()
+                let field = page.address.frame.width
+                if field < 100 { narrow[rig.place.half.frame.width] = field }
+            }
+            #expect(narrow == [:])
+        }
+
         /// A group takes its pages along to a window of its own, and they are back with it.
         @Test func aGroupsOwnWindowHasItsPages() async throws {
             let rig = try ChatPagesRig()
