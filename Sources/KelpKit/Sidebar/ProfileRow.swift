@@ -89,8 +89,6 @@ final class ProfileRow: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Where the marks end, and the shown profile's name comes.
-    var marksEnd: CGFloat { capsule.frame.maxX + Metrics.iconGap }
     /// The marks' buttons, in the profiles' order.
     private(set) var avatars: [IconButton] = []
     /// The state's mark on each button's icon.

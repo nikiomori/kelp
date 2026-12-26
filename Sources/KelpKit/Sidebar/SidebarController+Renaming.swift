@@ -21,8 +21,7 @@ extension SidebarController {
             AgentActions(app).rename(chat)
             return true
         }
-        let list = holdsChats ? parent as? SidebarController ?? self : self
-        list.openCut(true)
+        app.workbench.bringList()
         let row = outline.row(forItem: node)
         guard row >= 0, let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: true) as? SidebarCell else {
             return false
@@ -30,9 +29,10 @@ extension SidebarController {
         outline.scrollRowToVisible(row)
         renaming = (id, project)
         cell.beginEditing(delegate: self, project: project)
-        list.leaveCut()   // once it has its name, unless the pointer is there
         return true
     }
+    /// Whether a name is typed in a row, of the chats under the projects too.
+    var isNaming: Bool { renaming != nil || chats?.renaming != nil }
     func controlTextDidEndEditing(_ notification: Notification) {
         guard let (id, project) = renaming, let field = notification.object as? NSTextField else { return }
         renaming = nil

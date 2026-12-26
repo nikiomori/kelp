@@ -13,6 +13,8 @@ package final class Workbench {
     /// The main window, once it's made (it hands itself over). Only Workbench*.swift reaches it, and the rest of the
     /// shell goes through the ways below (ArchitectureTests).
     @ObservationIgnored weak var window: MainWindowController?
+    /// Brings the sidebar in sight for a name to be typed in it.
+    func bringList() { window?.bringList() }
     /// The main window's editor areas, one per recent workspace.
     var editors: EditorHost? { window?.editors }
     /// The main window itself, which sheets, menus and the agents' cards hang off.

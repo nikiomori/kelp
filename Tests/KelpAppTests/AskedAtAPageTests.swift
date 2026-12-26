@@ -223,12 +223,13 @@ extension OneAtATime {
             #expect(rig.told.isEmpty && rig.notifier.held.isEmpty && rig.notifier.posted["s2"] != nil)
         }
 
-        /// The card stands beside the chat's icon, counts the chats that ask, and leaves the keys where they are.
-        @Test func aQuestionStandsBesideItsIcon() async throws {
+        /// The card stands under the pill that names the chat, and beside its row once the list is there. It counts the
+        /// chats that ask, and leaves the keys where they are.
+        @Test func aQuestionStandsUnderItsName() async throws {
             let rig = try PageRig(.web), app = rig.app, here = app.part { AnswerHere(app) }
             defer { rig.end() }
-            let list = rig.halves.main.sidebar, card = try #require(list.listCard)
-            #expect(list.cut.isOn)
+            let main = rig.halves.main, list = main.sidebar, card = try #require(list.listCard)
+            #expect(main.dock.isOut)
             func row() -> SidebarCell? {
                 (0..<list.outline.numberOfRows).lazy
                     .compactMap { list.outline.view(atColumn: 0, row: $0, makeIfNecessary: true) as? SidebarCell }
@@ -237,11 +238,17 @@ extension OneAtATime {
             #expect(try await waitFor { row() != nil })
             rig.halves.lay()
             rig.now(3, .waiting, "Allow npm test?")
-            let asked = try #require(rig.cards.first), at = try #require(row()), window = rig.halves.window
-            let icon = window.convertToScreen(at.slot.convert(at.slot.bounds, to: nil))
-            let place = try #require(rig.bench.iconOnScreen("s3"))
-            #expect(
-                place.contains(icon) && place.maxX == window.convertToScreen(card.convert(card.bounds, to: nil)).maxX)
+            let asked = try #require(rig.cards.first), window = rig.halves.window
+            #expect(try await waitFor { !main.agents.isHidden })
+            rig.halves.lay()
+            func inWindow(_ view: NSView) -> NSRect { window.convertToScreen(view.convert(view.bounds, to: nil)) }
+            let under = try #require(rig.bench.iconOnScreen("s3")), pill = inWindow(main.agents)
+            #expect(under.maxX + Metrics.gapWide == pill.minX && under.maxY < pill.minY && under.maxY > pill.minY - 24)
+            main.peek(main.left)
+            let place = try #require(rig.bench.iconOnScreen("s3")), icon = inWindow(try #require(row()).slot)
+            #expect(place.contains(icon) && place.maxX == inWindow(card).maxX)
+            main.endPeek()
+            #expect(rig.bench.iconOnScreen("s3") == under)
             #expect(here.card?.session == "s3" && rig.bench.answering == "s3" && here.isBeside && !asked.isKeyWindow)
             #expect(asked.parent === rig.halves.window && rig.notifier.posted.isEmpty)
             Mutes.mute(["s4"], until: Mutes.forever, in: app)

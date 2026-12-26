@@ -27,7 +27,7 @@ extension OneAtATime {
         }
         /// How wide a page alone in the window is: the lists are down to their icons.
         private func whole(_ many: Rig) -> CGFloat {
-            many.rig.window.frame.width - SidebarController.cutWidth - InspectorController.iconColumn - 2 * Card.gap
+            many.rig.window.frame.width - InspectorController.iconColumn - 2 * Card.gap
         }
 
         /// The arrows on a page's bar, or the key, leave that page alone in the window. The same again, and everything
@@ -110,12 +110,12 @@ extension OneAtATime {
             defer { many.end() }
             main.toggleSidebarPanel()
             let before = stand(many)
-            #expect(!main.sidebar.cut.isOn && main.right.folded != nil)
+            #expect(!main.dock.isAside && main.right.folded != nil)
             place.toggleZoom(try #require(place.live["a"]))
-            #expect(main.sidebar.cut.isOn && main.right.folded != nil && many.words == "a")
+            #expect(main.dock.isAside && main.right.folded != nil && many.words == "a")
             click(try #require(zip(main.inspector.panels, main.inspector.buttons).first { $0.0.id == "files" }?.1))
             #expect(try await waitFor { main.right.folded == nil })
-            #expect(many.words == "a" && main.sidebar.cut.isOn && many.rig.bench.isZoomed)
+            #expect(many.words == "a" && main.dock.isAside && many.rig.bench.isZoomed)
             place.run("view.maximizePane")
             #expect(stand(many) == before)
         }
@@ -128,7 +128,7 @@ extension OneAtATime {
             many.rig.lay()
             #expect(main.right.folded != nil)
             click(try #require(zip(main.inspector.panels, main.inspector.buttons).first { $0.0.id == "files" }?.1))
-            #expect(try await waitFor { main.right.folded == nil && main.sidebar.cut.isOn })
+            #expect(try await waitFor { main.right.folded == nil && main.dock.isAside })
             let before = stand(many), page = try #require(place.live["a"])
             place.toggleZoom(page)
             #expect(main.right.folded != nil && many.words == "a")
@@ -137,11 +137,12 @@ extension OneAtATime {
         }
 
         /// From only the pages it goes back to them, and a panel that was closed there stays closed.
-        @Test func onlyThePagesAreBack() throws {
+        @Test func onlyThePagesAreBack() async throws {
             let many = try Rig("a b c"), bench = many.rig.bench
             defer { many.end() }
             many.rig.see(.web)
             bench.panelClosed = true
+            #expect(try await waitFor { many.rig.main.right.folded != nil })
             let before = stand(many)
             many.place.toggleZoom(try #require(many.place.live["b"]))
             #expect(many.words == "b" && bench.sight == .web)
@@ -224,7 +225,7 @@ extension OneAtATime {
             try rig.press(uri)
             rig.place.run("view.maximizePane")
             rig.halves.lay()
-            #expect(rig.bench.sight == .web && rig.beside == uri && rig.halves.main.sidebar.cut.isOn)
+            #expect(rig.bench.sight == .web && rig.beside == uri && rig.halves.main.dock.isAside)
             let name = String(localized: "With the Chat")
             func back() -> TextButton? {
                 rig.place.view.allSubviews(of: TextButton.self).first { $0.title == name && !$0.isHidden }

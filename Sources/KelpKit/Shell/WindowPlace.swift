@@ -125,7 +125,7 @@ extension Workbench {
     /// Whether a page or the chats have the window to themselves for a time.
     var isZoomed: Bool { window?.halves.zoom != nil }
 
-    /// Leaves the page in front alone in the window, the lists down to their icons, or the chats when the keys are
+    /// Leaves the page in front alone in the window, the lists out of its way, or the chats when the keys are
     /// there. The same again puts everything back, and so does anything else that comes in sight.
     package func toggleZoom(page: Bool? = nil) {
         if let zoom = window?.halves.zoom { return see(zoom.sight) }

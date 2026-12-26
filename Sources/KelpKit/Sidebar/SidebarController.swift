@@ -80,8 +80,8 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     var ink: SidebarInk?
     /// The capsule that brings back the row you're on once it scrolled out of the list (`locateCurrent`).
     let locator = EdgeLocator()
-    /// Add Project's button (`placeBar`).
-    weak var addProject: NSButton?
+    /// Add Project's place from the right, which the gutter moves (`placeBar`).
+    var addTrailing = NSLayoutConstraint()
     private var sectionsTrailing = NSLayoutConstraint()
     /// Who needs you and who's at work, which the window puts in the title bar over the list (`MainWindow`).
     private(set) lazy var summary = AgentSummary(app: app)
@@ -103,6 +103,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     var gutter: CGFloat = 0 {
         didSet {
             guard gutter != oldValue else { return }
+            addTrailing.constant = -Metrics.gap - gutter
             sectionsTrailing.constant = -gutter
         }
     }
@@ -136,7 +137,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     /// The rows by key and by the workspace they stand for, made again with the tree, so finding a session's rows
     /// doesn't walk the whole tree for each session that changed.
     private(set) var index = NodeIndex([])
-    var shape: [String] = [], cut = ListCut()
+    var shape: [String] = []
     /// Project id → the host the project is on. A host's header and its projects share one hatched card
     /// (`placeCards`).
     var projectHosts: [String: String] = [:]
@@ -240,9 +241,8 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             self?.makeSections()
         }
         let root = NSView()
-        let card = SidebarCard(), content = NSView()
+        let card = SidebarCard()
         listCard = card
-        card.pin(content)
         followInk(card)
         let bar = projectsBar
         for part in [card, summary] as [NSView] {
@@ -252,28 +252,28 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         let chats = placeChats()
         for part in [bar, scroll, chats.view, machines] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
-            content.addSubview(part)
+            card.addSubview(part)
         }
         summary.light = { [weak self] ids in self?.light(sessions: ids) }
         sectionsTrailing = card.trailingAnchor.constraint(equalTo: root.trailingAnchor)
-        placeBar(bar, in: root, card: card, content: content, scroll: scroll)
+        placeBar(bar, in: root, card: card, scroll: scroll)
         NSLayoutConstraint.activate([
             // The list stands off the window's edge as the editor area's sheet does.
             card.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Card.gap), sectionsTrailing,
             card.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -Card.gap),
-            bar.topAnchor.constraint(equalTo: content.topAnchor),
-            bar.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            bar.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            scroll.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            bar.topAnchor.constraint(equalTo: card.topAnchor),
+            bar.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            scroll.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: card.trailingAnchor),
             scroll.bottomAnchor.constraint(equalTo: chats.view.topAnchor),
-            chats.view.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            chats.view.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            chats.view.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            chats.view.trailingAnchor.constraint(equalTo: card.trailingAnchor),
             chats.view.bottomAnchor.constraint(equalTo: machines.topAnchor),
-            chats.view.heightAnchor.constraint(lessThanOrEqualTo: content.heightAnchor, multiplier: 1 / 3),
-            machines.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            machines.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            machines.bottomAnchor.constraint(equalTo: content.bottomAnchor)
+            chats.view.heightAnchor.constraint(lessThanOrEqualTo: card.heightAnchor, multiplier: 1 / 3),
+            machines.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            machines.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            machines.bottomAnchor.constraint(equalTo: card.bottomAnchor)
         ])
         view = root
         placeLocator()

@@ -11,8 +11,8 @@ package enum Sight: String { case chats, both, web }
 @MainActor
 struct Wall {
     enum Edge { case list, panel }
-    /// A column at the window's side: how wide it is whole, and what is left of it folded (the chats' strip, the
-    /// panels' icons, or nothing). `isWanted`: the user has it whole.
+    /// A column at the window's side: how wide it is whole, and what is left of it folded (the panels' icons, or
+    /// nothing). `isWanted`: the user has it whole.
     struct Column {
         var whole: CGFloat = 0, folded: CGFloat = 0, isWanted = false
     }
@@ -61,7 +61,7 @@ struct Wall {
         if sight == .chats { return alone }
         let all = [(true, true), (last == .list, last == .panel), (false, false)].map { list, panel in
             Stand(
-                list: list && self.list.isWanted && sight == .both,
+                list: list && self.list.isWanted && (sight == .both || isHeld && last == .list),
                 panel: panel && self.panel.isWanted ? .whole : .folded)
         }
         // Limit: in a window too narrow for it, one opened by hand gives way all the same.

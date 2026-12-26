@@ -119,7 +119,7 @@ final class StripPanel: NSPanel {
         }
     }
 
-    /// Beside a chat's icon at the side of Kelp's window: their tops in line, and all of it inside the window.
+    /// Beside a chat's row or name at the side of Kelp's window: their tops in line, and all of it inside the window.
     static func frame(_ size: NSSize, beside icon: NSRect, in window: NSRect) -> NSRect {
         let room = window.insetBy(dx: Metrics.gapWide, dy: Metrics.gapWide)
         return NSRect(

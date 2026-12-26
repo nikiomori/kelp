@@ -163,11 +163,7 @@ extension SidebarController {
     /// animation group, the cards move with the group. Outside one, they move the way the outline moves rows by itself
     /// (in a quarter second).
     func outlineView(_ outlineView: NSOutlineView, viewFor tc: NSTableColumn?, item: Any) -> NSView? {
-        let made = (item as? Node).flatMap(cell)
-        cutNames(of: made)
-        return made
-    }
-    private func cell(for node: Node) -> NSView? {
+        guard let node = item as? Node else { return nil }
         if case .parked = node.kind { return parkedHeader(count: node.children.count) }
         if case .host(let host) = node.kind {
             let header = app.extensions.all.servers?.header(host, serverRow(host))

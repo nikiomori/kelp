@@ -1,4 +1,4 @@
-// What the chats have to say while the user is at a web page: a question shows beside its chat's icon at once, and
+// What the chats have to say while the user is at a web page: a question shows under its chat's name at once, and
 // finished work waits for a pause, its mark aside.
 import AppKit
 import Core

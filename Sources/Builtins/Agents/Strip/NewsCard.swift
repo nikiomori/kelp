@@ -1,4 +1,4 @@
-// What the agents finished while the user was at a web page, told once they pause: a card beside the first chat's icon.
+// What the agents finished while the user was at a web page, told once they pause: a card at the window's side.
 import AppKit
 import Core
 import DesignKit

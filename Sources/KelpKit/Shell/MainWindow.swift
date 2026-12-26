@@ -31,12 +31,20 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
     lazy var bar = WindowBar(app: app)
     lazy var updatePill = UpdatePill(app: app)
+    /// How the agents are, while their list is out of the window beside a page.
+    lazy var agents = AgentsPill(app: app)
+    /// Back and Forward come after the sidebar's toggle, or after the agents' pill while it shows.
+    lazy var navAfterToggle = bar.nav.leadingAnchor.constraint(
+        equalTo: sidebarToggle.trailingAnchor, constant: Metrics.iconGap)
+    lazy var navAfterAgents = bar.nav.leadingAnchor.constraint(
+        equalTo: agents.trailingAnchor, constant: Metrics.gap)
+    let toggleRest = Debounce()
     /// While the update pill shows, the sidebar's toggle stays clear of it (a hidden view still holds constraints).
-    private lazy var clearOfPill = sidebarToggle.leadingAnchor.constraint(
+    lazy var clearOfPill = sidebarToggle.leadingAnchor.constraint(
         greaterThanOrEqualTo: updatePill.trailingAnchor, constant: Metrics.gap)
     /// While the update pill shows, who needs you (`AgentSummary`) starts after it. Below the sidebar's own row for
     /// it (`placeBar`), which places it beside Add Project while the projects bar is off.
-    private lazy var summaryClearOfPill = sidebar.summary.leadingAnchor.constraint(
+    lazy var summaryClearOfPill = sidebar.summary.leadingAnchor.constraint(
         greaterThanOrEqualTo: updatePill.trailingAnchor, constant: Metrics.gap
     ).withPriority(750)
     /// Where the sidebar's toggle may start: after the traffic lights, or at the window's edge where they stood while
@@ -107,7 +115,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         // at the window's edge while the sidebar is away, would stand on the traffic lights of a sidebar sliding in,
         // which covers it as Dia's does. The update pill stands there too, so it goes under as well.
         let parts = [
-            bar, sidebarToggle, bar.nav, updatePill, left.floater, inspectorToggle, right.floater, left.edge, right.edge
+            bar, sidebarToggle, bar.nav, updatePill, agents, left.floater, inspectorToggle, right.floater, left.edge,
+            right.edge
         ]
         for part in parts {
             part.translatesAutoresizingMaskIntoConstraints = false
@@ -115,7 +124,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         }
         left.floater.attach(leading: true)
         right.floater.attach(leading: false)
-        for side in sides { side.edge.onEnter = { [weak self, unowned side] in self?.peek(side) } }
+        for side in sides { side.edge.onEnter = { [weak self, unowned side] in self?.bring(side) } }
         let lights = measureLights(created)
         watchLights()
         let floor = sidebarToggle.leadingAnchor.constraint(
@@ -137,7 +146,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             // sidebar's toggle is over the sidebar's end with Back and Forward after it, or after the traffic lights
             // while the sidebar is away.
             floor,
-            sidebarToggle.trailingAnchor.constraint(equalTo: bar.nav.leadingAnchor, constant: -Metrics.iconGap),
             bar.nav.trailingAnchor.constraint(equalTo: editors.view.leadingAnchor, constant: -Card.gap).withPriority(
                 600),
             bar.nav.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
@@ -230,26 +238,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         item.canCollapse = false
         item.holdingPriority = Self.columnHold
         return item
-    }
-    /// Makes room for the update pill while an update is ready.
-    private func followPill(_ app: AppModel) {
-        track(owner: self) {
-            app.updates.ready != nil
-        } changed: { [weak self] in
-            self?.makeRoom(forPill: $0)
-        }
-    }
-    /// Moves the sidebar's toggle and the workspace's name over for the update pill, or back once it's gone.
-    private func makeRoom(forPill shown: Bool) {
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = Motion.duration(shown ? Motion.base : Motion.fast)
-            ctx.timingFunction = CAMediaTimingFunction(name: shown ? .easeOut : .easeIn)
-            ctx.allowsImplicitAnimation = true
-            clearOfPill.isActive = shown
-            summaryClearOfPill.isActive = shown
-            halves.view.needsLayout = true   // the page's bar keeps clear of the toggle
-            window?.contentView?.layoutSubtreeIfNeeded()
-        }
     }
     /// Notes where the traffic lights start and end in `window`, and returns their end.
     private func measureLights(_ window: NSWindow) -> CGFloat {

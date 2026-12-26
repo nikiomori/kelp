@@ -246,7 +246,6 @@ extension SidebarController {
             sections.addArrangedSubview(block)
             block.widthAnchor.constraint(equalTo: sections.widthAnchor).isActive = true
         }
-        cutFoot()
     }
 
     /// Keeps the workspace on screen in view, with its agents under it (they can show up after it was selected).

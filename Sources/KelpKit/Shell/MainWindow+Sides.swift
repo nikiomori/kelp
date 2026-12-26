@@ -238,12 +238,17 @@ extension MainWindowController {
     }
 
     func peek(_ side: Side) {
-        guard hides(side), peeking !== side else { return }
+        let isList = side === left && dock.isAside
+        guard hides(side) || isList, peeking !== side else { return }
         endPeek()
         peeking = side
         peekedAt = Date()
         peekReached = false
-        side.floater.slide(in: true, carrying: side === left ? lights : [])
+        if isList {
+            slideList(out: false)
+        } else {
+            side.floater.slide(in: true, carrying: side === left ? lights : [])
+        }
         followLights()
         window?.acceptsMouseMovedEvents = true
         peekMoves = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { [weak self] event in
@@ -259,7 +264,8 @@ extension MainWindowController {
         let cards = (window?.childWindows ?? []).filter(\.isVisible).compactMap { child in
             window.map { root.convert($0.convertFromScreen(child.frame), from: nil) }
         }
-        if Self.overPeek(point, panel: side.floater.frame, edge: side.edge.frame, cards: cards) {
+        let panel = side === left && dock.isAside ? dock.frame : side.floater.frame
+        if Self.overPeek(point, panel: panel, edge: side.edge.frame, cards: cards) || sidebar.isNaming {
             peekReached = true
             return
         }
@@ -274,15 +280,18 @@ extension MainWindowController {
         panel.union(edge).contains(point)
             || cards.contains { $0.insetBy(dx: -2 * Metrics.gapWide, dy: -2 * Metrics.gapWide).contains(point) }
     }
+    /// Nothing watches the pointer for a peeking panel from then on.
+    func stopWatching() {
+        if let monitor = peekMoves { NSEvent.removeMonitor(monitor) }
+        peekMoves = nil
+    }
     /// Closes the peeking panel. When the panels change for good (focus mode, auto-hide switched) it goes at once,
     /// not `animated`.
     func endPeek(animated: Bool = true) {
-        if let monitor = peekMoves {
-            NSEvent.removeMonitor(monitor)
-            peekMoves = nil
-        }
+        stopWatching()
         guard let side = peeking else { return }
         peeking = nil
+        if side === left, dock.isAside { return slideList(out: true, animated: animated) }
         side.floater.slide(in: false, animated: animated, carrying: side === left && hides(left) ? lights : [])
         followLights()
     }
@@ -302,8 +311,7 @@ extension MainWindowController {
             // it last had.
             if side.item.isCollapsed { side.column.setFrameSize(NSSize(width: side.floater.width, height: 0)) }
             if peeking === side {   // the panel stays where it is, and nothing watches the pointer for it any more
-                if let monitor = peekMoves { NSEvent.removeMonitor(monitor) }
-                peekMoves = nil
+                stopWatching()
                 peeking = nil
             } else {
                 side.openWidth = side.floater.width

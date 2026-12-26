@@ -6,15 +6,15 @@ import Testing
 // The rules of the room beside web pages: the chats get narrower, then the list and the panel give way, then a page
 // folds.
 
-/// A window with a list of 250 points (a strip of 78) and a panel of 304 (its icons alone are 48).
+/// A window with a list of 250 points and a panel of 304 (its icons alone are 48).
 @MainActor private func wall(_ window: CGFloat, _ columns: Int = 1, _ change: (inout Wall) -> Void = { _ in }) -> Wall {
     var wall = Wall(
-        window: window, list: .init(whole: 250, folded: 78, isWanted: true),
+        window: window, list: .init(whole: 250, folded: 0, isWanted: true),
         panel: .init(whole: 304, folded: 48, isWanted: true), columns: columns)
     change(&wall)
     return wall
 }
-/// "list, panel, 2 open", or "strip", "icons" and "nothing" for those that gave way.
+/// "list, panel, 2 open", or "no list", "icons" and "nothing" for those that gave way.
 private func words(_ stand: Wall.Stand) -> String {
     let panel =
         switch stand.panel {
@@ -22,19 +22,19 @@ private func words(_ stand: Wall.Stand) -> String {
         case .folded: "icons"
         case .away: "nothing"
         }
-    return "\(stand.list ? "list" : "strip"), \(panel), \(stand.pages) open"
+    return "\(stand.list ? "list" : "no list"), \(panel), \(stand.pages) open"
 }
 
 @MainActor
 @Test(
     arguments: [
         // A large window, and a laptop's.
-        (2056, 1, "list, panel, 1 open", 739, 739), (2056, 2, "strip, panel, 2 open", 468, 587),
-        (2056, 3, "strip, panel, 2 open", 454, 572), (2056, 4, "strip, panel, 2 open", 438, 558),
-        (1440, 1, "strip, panel, 1 open", 482, 552), (1440, 2, "strip, panel, 1 open", 435, 555),
-        (2560, 4, "strip, panel, 3 open", 435, 553), (3200, 4, "strip, panel, 4 open", 458, 578),
+        (2056, 1, "list, panel, 1 open", 739, 739), (2056, 2, "no list, panel, 2 open", 494, 613),
+        (2056, 3, "no list, panel, 2 open", 480, 598), (2056, 4, "no list, panel, 2 open", 464, 584),
+        (1440, 1, "no list, panel, 1 open", 556, 556), (1440, 2, "no list, panel, 1 open", 474, 594),
+        (2560, 4, "no list, panel, 3 open", 453, 573), (3200, 4, "no list, panel, 4 open", 476, 593),
         // Too narrow even for one: all gives way, and the chats keep what they need to be read.
-        (1000, 1, "strip, icons, 1 open", 432, 418), (700, 1, "strip, nothing, 1 open", 432, 166)
+        (1000, 1, "no list, icons, 1 open", 432, 496), (700, 1, "no list, nothing, 1 open", 432, 244)
     ] as [(CGFloat, Int, String, CGFloat, CGFloat)])
 func asManyPagesStandOpenAsFit(window: CGFloat, columns: Int, stands: String, chat: CGFloat, page: CGFloat) {
     let wall = wall(window, columns), stand = wall.stand, middle = wall.middle(stand)
@@ -48,13 +48,13 @@ func asManyPagesStandOpenAsFit(window: CGFloat, columns: Int, stands: String, ch
 @MainActor
 @Test(
     arguments: [
-        (2056, 2, .panel, false, "strip, panel, 2 open"), (2056, 2, .list, false, "list, icons, 2 open"),
+        (2056, 2, .panel, false, "no list, panel, 2 open"), (2056, 2, .list, false, "list, icons, 2 open"),
         // Held, it costs the second page its place, and then the other column needn't give way either.
-        (1800, 2, .panel, false, "strip, icons, 2 open"), (1800, 2, .panel, true, "list, panel, 1 open"),
-        (1440, 1, .panel, false, "strip, panel, 1 open"), (1440, 1, .list, false, "list, icons, 1 open"),
-        (1200, 1, .panel, false, "strip, icons, 1 open"), (1200, 1, .panel, true, "strip, panel, 1 open"),
-        (1200, 1, .list, false, "strip, icons, 1 open"), (1200, 1, .list, true, "list, icons, 1 open"),
-        (900, 1, .panel, true, "strip, icons, 1 open")   // not even its least is left beside it
+        (1800, 2, .panel, false, "no list, icons, 2 open"), (1800, 2, .panel, true, "list, panel, 1 open"),
+        (1440, 1, .panel, false, "no list, panel, 1 open"), (1440, 1, .list, false, "list, icons, 1 open"),
+        (1200, 1, .panel, false, "no list, icons, 1 open"), (1200, 1, .panel, true, "no list, panel, 1 open"),
+        (1200, 1, .list, false, "no list, icons, 1 open"), (1200, 1, .list, true, "list, icons, 1 open"),
+        (820, 1, .panel, true, "no list, icons, 1 open")   // not even its least is left beside it
     ] as [(CGFloat, Int, Wall.Edge, Bool, String)])
 func theColumnOpenedLastStays(window: CGFloat, columns: Int, last: Wall.Edge, isHeld: Bool, stands: String) {
     let wall = wall(window, columns) { ($0.last, $0.isHeld) = (last, isHeld) }
@@ -72,8 +72,8 @@ func theColumnOpenedLastStays(window: CGFloat, columns: Int, last: Wall.Edge, is
     let note = wall(2056) { $0.note = 368 }
     #expect(words(note.stand) == "list, panel, 1 open")
     #expect(note.widths(in: note.middle(note.stand), pages: 1) == (555, 555))
-    let alone = wall(1440, 2) { $0.sight = .web }   // without the chats, their list is a strip and both pages fit
-    #expect(words(alone.stand) == "strip, icons, 2 open")
+    let alone = wall(1440, 2) { $0.sight = .web }   // without the chats, their list is away and both pages fit
+    #expect(words(alone.stand) == "no list, panel, 2 open")
 }
 
 /// Alone in sight, the chats have their list, and in a narrow window the panels step aside.
@@ -116,7 +116,7 @@ func theChatsAloneHaveTheirList(window: CGFloat, isHeld: Bool, stands: String) {
 /// Pulled too far, a half goes. By hand the chats may be narrower than the rules have them, and the page too.
 @MainActor
 @Test(
-    arguments: [(327, .web, 330), (328, .both, 330), (600, .both, 506), (906, .both, 734), (907, .chats, 734)]
+    arguments: [(249, .web, 330), (250, .both, 330), (600, .both, 584), (906, .both, 812), (907, .chats, 812)]
         as [(CGFloat, Sight, CGFloat)])
 func theWallsPlaceSaysWhatIsInSight(x: CGFloat, sight: Sight, chat: CGFloat) {
     let both = wall(1440), stand = both.stand, pulled = both.pulled(to: x)

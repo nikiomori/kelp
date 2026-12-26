@@ -257,7 +257,7 @@ extension OneAtATime {
             main.split.splitView.setPosition(isList ? 400 : 1650 - 520, ofDividerAt: isList ? 0 : 1)
             many.rig.lay()
             let chats = main.editors.view.frame.width - 2 * Card.gap, page = many.page("a").width
-            #expect(!main.sidebar.cut.isOn && main.right.folded == nil && side.column.frame.width > before)
+            #expect(!main.dock.isAside && main.right.folded == nil && side.column.frame.width > before)
             #expect(chats >= Wall.chat && page >= Wall.page && chats + page <= Wall.chat + Wall.page + 1)
         }
 
@@ -291,24 +291,24 @@ extension OneAtATime {
             func stand() -> String {
                 rig.lay()
                 return [
-                    main.sidebar.cut.isOn ? "icons" : "list", main.right.folded == nil ? "panel" : "icons", many.words
+                    main.dock.isAside ? "page" : "list", main.right.folded == nil ? "panel" : "icons", many.words
                 ].joined(separator: ", ")
             }
             #expect(stand() == "list, panel, a")
             many.place.putBeside("b")
-            #expect(stand() == "icons, panel, a b" && rig.window.frame.width == 2056)
+            #expect(stand() == "page, panel, a b" && rig.window.frame.width == 2056)
             main.toggleSidebarPanel()
             #expect(stand() == "list, icons, a b" && main.left.column.frame.width == wide[0])
             #expect(rig.bench.panelGivesWay && rig.bench.panelBeside == nil)
             main.toggleSidebarPanel()
-            #expect(stand() == "icons, panel, a b" && main.right.column.frame.width == wide[1])
+            #expect(stand() == "page, panel, a b" && main.right.column.frame.width == wide[1])
 
             rig.window.setContentSize(NSSize(width: 1800, height: 900))
-            #expect(stand() == "icons, icons, a b")
+            #expect(stand() == "page, icons, a b")
             click(try #require(zip(main.inspector.panels, main.inspector.buttons).first { $0.0.id == "files" }?.1))
             #expect(try await waitFor { stand() == "list, panel, (a) b" })   // it costs a page its place
             rig.window.setContentSize(NSSize(width: 2056, height: 900))
-            #expect(stand() == "icons, panel, a b")
+            #expect(stand() == "page, panel, a b")
             many.place.tabs.unsplit("b")
             #expect(stand() == "list, panel, b" && main.sides.map(\.column.frame.width) == wide && rig.wall == one)
         }
@@ -329,13 +329,13 @@ extension OneAtATime {
             _ = moves()
             let before = halves.starts.map(\.x)
             many.place.putBeside("b")
-            #expect(rig.main.sidebar.cut.isOn && moves() == zip(before, halves.starts).map { $0 - $1.x })
-            #expect(before[0] - halves.starts[0].x == rig.main.left.unfolded - SidebarController.cutWidth)
+            #expect(rig.main.dock.isAside && moves() == zip(before, halves.starts).map { $0 - $1.x })
+            #expect(before[0] - halves.starts[0].x == rig.main.left.unfolded)
             #expect(halves.view.layer?.mask != nil)
             rig.hand.drag(halves.grip.spot(), NSPoint(x: halves.grip.spot().x + 80, y: halves.grip.spot().y))
             #expect(moves() == [nil, nil])
             halves.grip.onDrag(halves.view.convert(NSPoint(x: rig.window.frame.width - 60, y: 0), from: nil))
-            #expect(halves.sight == .chats && !rig.main.sidebar.cut.isOn && moves() == [nil, nil])
+            #expect(halves.sight == .chats && !rig.main.dock.isAside && moves() == [nil, nil])
             halves.grip.onEnd()
         }
 
@@ -371,7 +371,7 @@ extension OneAtATime {
             let words = many.words, wall = rig.wall, right = rig.window.frame.width - 60
             rig.hand.drag(grip.spot(), NSPoint(x: right, y: grip.spot().y))
             rig.lay()
-            #expect(bench.sight == .chats && !rig.main.sidebar.cut.isOn)
+            #expect(bench.sight == .chats && !rig.main.dock.isAside)
             bench.see(.both)
             rig.lay()
             #expect(many.words == words && rig.wall == wall)
@@ -538,7 +538,7 @@ extension OneAtATime {
             // Under the pointer its name is in full ink. A middle click closes it, as it does in the list.
             #expect(name.ink == .secondaryLabelColor)
             many.rig.hand.point(strip.spot())
-            #expect(name.ink == .labelColor && !many.rig.main.sidebar.cut.isOpen)
+            #expect(name.ink == .labelColor && many.rig.main.peeking == nil)
             strip.end(many.rig.hand.event(.otherMouseUp, strip.spot()))
             #expect(try await waitFor { place.tabs["c"] == nil && many.words == "a b" })
         }

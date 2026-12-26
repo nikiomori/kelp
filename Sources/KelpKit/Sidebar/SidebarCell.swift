@@ -390,7 +390,7 @@ final class SidebarCell: NSTableCellView {
             // The mark on the logo says it's new; a name without one says it itself. Heavier names under each other
             // were a block of bold.
             title.font = session.isNews && Self.corner(session) == nil ? ink.news : ink.font
-            face.mark.status = Self.corner(session) ?? (isAlone && session.worksNow ? .working : nil)
+            face.mark.status = Self.corner(session)
             face.mark.unread = true
             face.mark.follow(session)
             face.cut()

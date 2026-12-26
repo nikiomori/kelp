@@ -134,7 +134,7 @@ extension OneAtATime {
         #expect(counts.maxX <= plus.minX + 0.5)
         // The row is in the list's card, which starts level with the editor area's.
         let editors = main.editors.view.convert(main.editors.view.bounds, to: nil)
-        let line = try #require(card.subviews.first?.subviews.first { $0 is NSBox })
+        let line = try #require(card.subviews.first { $0 is NSBox })
         let under = line.convert(line.bounds, to: nil), rows = main.sidebar.scroll
         #expect(!line.isHidden && abs(under.midY - (2 * plus.midY - list.maxY)) <= 1)   // the row midway to its line
         #expect(rows.convert(rows.bounds, to: nil).maxY <= under.midY + 0.5)   // the line it draws

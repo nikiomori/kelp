@@ -10,12 +10,6 @@ final class SidebarCard: NSView {
     var look = WindowLook() { didSet { needsDisplay = true } }
     /// Whether it lies over a tab or a page, which its ground then covers whole.
     var isOver = false { didSet { needsDisplay = true } }
-    /// Told as the pointer comes over it and leaves.
-    var onPointer: ((Bool) -> Void)? {
-        didSet { if oldValue == nil, onPointer != nil { _ = trackPointer(.activeInKeyWindow) } }
-    }
-    override func mouseEntered(with event: NSEvent) { onPointer?(true) }
-    override func mouseExited(with event: NSEvent) { onPointer?(false) }
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true

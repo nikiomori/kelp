@@ -110,23 +110,27 @@ package enum Help {
                 your agents stand side by side, only the one you’re in shows beside a page; **Show All Panes** at the \
                 end of its tabs brings the others back. The pages an agent opens stand in a row under its tab and \
                 show beside it; **Keep in My Tabs** makes one a tab of yours. A chat that asks something while you’re \
-                at the page shows its question beside its icon, to answer there. Finished work waits until your video \
-                ends, you close a tab or go back to the chats. Your tabs are a panel of the inspector: a page with \
-                the whole window has them beside it, and the chats get back the panel they had.
+                at the page is named at the top, with its question under the name, to answer there. Finished work \
+                waits until your video ends, you close a tab or go back to the chats. Your tabs are a panel of the \
+                inspector: a page with the whole window has them beside it, and the chats get back the panel they \
+                had.
 
                 To see several pages at once, drag a tab to an edge of a page, or ⌥-click a tab or a link. As many \
-                stay open as there is room for, the ones you used last. The others fold to strips in their places, and \
-                a click opens one. Before a page folds, the sidebar and the inspector narrow to their icons; the \
-                sidebar opens under the pointer. \(k("view.maximizePane")) leaves the page you’re in alone in the \
-                window, as the arrows on its bar do; once more, and everything is back. \(k("workspace.switch")) goes \
-                back to what you used before, a page or a chat; held, it lists them all. \(k("view.paneLeft")) and \
-                \(k("view.paneRight")) go to the page or chat beside. A link that wants a new tab opens in its page’s \
-                place, and Back brings the page back. When an agent says what it read on a page, its words are a link: \
-                they bring that page beside the chat, at the place that says it. Select \
-                words on a page beside a chat, and a field under them sends them there with what you write about them. \
-                Drag a tab onto a chat to give it the whole page. Give to, in its right-click menu, also gives it to \
-                every agent of a project: it goes in a folder they all read from. To wait for a page, right-click a \
-                number, a line or a button on it and choose Tell Me When This Changes: Kelp calls you once it does.
+                stay open as there is room for, the ones you used last. The others fold to strips in their places, \
+                and a click opens one. Where a page needs the room, the sidebar goes out of the window, and the top \
+                says how many agents work, or which one asks. Rest the pointer at the window’s left edge or on the \
+                sidebar button, and the sidebar comes over the page; a click on the button has it stay. Before a page \
+                folds, the inspector narrows to its icons. \(k("view.maximizePane")) leaves the page you’re in alone \
+                in the window, as the arrows on its bar do; once more, and everything is back. \
+                \(k("workspace.switch")) goes back to what you used before, a page or a chat; held, it lists them \
+                all. \(k("view.paneLeft")) and \(k("view.paneRight")) go to the page or chat beside. A link that \
+                wants a new tab opens in its page’s place, and Back brings the page back. When an agent says what it \
+                read on a page, its words are a link: they bring that page beside the chat, at the place that says \
+                it. Select words on a page beside a chat, and a field under them sends them there with what you write \
+                about them. Drag a tab onto a chat to give it the whole page. Give to, in its right-click menu, also \
+                gives it to every agent of a project: it goes in a folder they all read from. To wait for a page, \
+                right-click a number, a line or a button on it and choose Tell Me When This Changes: Kelp calls you \
+                once it does.
                 """)
     }
 

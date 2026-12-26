@@ -175,27 +175,26 @@ extension SidebarController {
     /// where people look for it: under the traffic lights, level with the tab strips and the inspector's panel icons.
     /// With nothing to count in that row, Add Project says its name from the row's start, where the counts begin, so
     /// the row isn't one button at the end of an empty band.
-    func placeBar(_ bar: ProjectsBar, in root: NSView, card: NSView, content: NSView, scroll: NSView) {
+    func placeBar(_ bar: ProjectsBar, in root: NSView, card: NSView, scroll: NSView) {
         let add = NSButton.titlebar(
             "folder.badge.plus", String(localized: "Add Project"),
             tip: String(localized: "Add a project: a folder, a clone or one over SSH"))
         add.target = self
         add.action = #selector(addMenu(_:))
         add.translatesAutoresizingMaskIntoConstraints = false
-        content.addSubview(add)
-        addProject = add
+        root.addSubview(add)
         // Under the row, as over Chats: the list scrolls away under the line, not under the button.
         let line = NSBox()
         line.boxType = .separator
         line.translatesAutoresizingMaskIntoConstraints = false
-        content.addSubview(line)
-        let lineY = line.topAnchor.constraint(equalTo: content.topAnchor)
+        card.addSubview(line)
+        let lineY = line.topAnchor.constraint(equalTo: card.topAnchor)
         NSLayoutConstraint.activate([
             lineY, line.heightAnchor.constraint(equalToConstant: Metrics.hairline),
-            line.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            line.trailingAnchor.constraint(equalTo: content.trailingAnchor)
+            line.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            line.trailingAnchor.constraint(equalTo: card.trailingAnchor)
         ])
-        let addTrailing = add.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -Metrics.gap)
+        addTrailing = add.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Metrics.gap - gutter)
         let addY = add.centerYAnchor.constraint(equalTo: root.topAnchor)
         addY.isActive = true
         track(owner: self) { [app] in
@@ -218,10 +217,7 @@ extension SidebarController {
             summary.centerYAnchor.constraint(equalTo: add.centerYAnchor),
             summary.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: counts)
         ]
-        let counting = [
-            addTrailing, summary.trailingAnchor.constraint(equalTo: add.leadingAnchor).withPriority(750),
-            summary.trailingAnchor.constraint(lessThanOrEqualTo: card.trailingAnchor)   // cut to the icons (`cut`)
-        ]
+        let counting = [addTrailing, summary.trailingAnchor.constraint(equalTo: add.leadingAnchor)]
         let named = [
             add.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: column),
             summary.trailingAnchor.constraint(equalTo: card.trailingAnchor)

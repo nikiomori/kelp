@@ -1,5 +1,5 @@
 // Answering a chat that asks without going to it, with the strip's card: over the pane in front, or at a web page
-// beside the chat's icon.
+// beside the chat's row, or under its name at the top.
 import AppKit
 import Core
 import DesignKit
@@ -7,10 +7,10 @@ import KelpKit
 import WorkbenchKit
 
 /// Answers the chats that ask where the user is (`Workbench.answerHere`), with the card the strip shows behind other
-/// apps (`StripCard`): over the pane in front for ⇧⌘U and Needs You, and beside its icon for a chat that asks while the
-/// user is at a web page. One card at a time: it counts the chats that ask (those asking the same permission share one
-/// card, `SameQuestion`), ‹ › and ⇧⌘U step through them, and answering one shows the next. It goes once none asks, on ⎋
-/// or Later (nothing is marked read), or, over a pane, on a click anywhere else.
+/// apps (`StripCard`): over the pane in front for ⇧⌘U and Needs You, and beside its row or name for a chat that asks
+/// while the user is at a web page. One card at a time: it counts the chats that ask (those asking the same permission
+/// share one card, `SameQuestion`), ‹ › and ⇧⌘U step through them, and answering one shows the next. It goes once none
+/// asks, on ⎋ or Later (nothing is marked read), or, over a pane, on a click anywhere else.
 ///
 /// Beside an icon the card came by itself. So it leaves the keys where the user types, stays through their clicks on
 /// the page, and is there again when they come back from another app.
@@ -18,7 +18,7 @@ import WorkbenchKit
 final class AnswerHere {
     private let app: AppModel
     private(set) var card: StripCard?
-    /// Where the card stands: at the top of the pane, centred, as the find bar does, or beside a chat's icon.
+    /// Where the card stands: at the top of the pane, centred, as the find bar does, or beside a chat's row or name.
     private var place = AnswerPlace.pane(.zero)
     var isBeside: Bool { if case .icon = place { true } else { false } }
     /// The questions (`key`) answered, which their chats go on showing until the agents move on, and those put off with

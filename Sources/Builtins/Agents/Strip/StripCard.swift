@@ -298,7 +298,8 @@ final class StripCard {
         watch()
     }
 
-    /// Shows the card beside a chat's icon in Kelp's `window`, which takes it along. The keys stay where they are.
+    /// Shows the card beside a chat's row or name in Kelp's `window`, which takes it along. The keys stay where they
+    /// are.
     func show(beside icon: NSRect, over window: NSWindow?) {
         hangs = true
         panel?.stand(beside: icon, over: window)

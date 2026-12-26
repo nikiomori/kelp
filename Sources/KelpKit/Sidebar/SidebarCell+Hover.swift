@@ -84,8 +84,7 @@ extension SidebarCell {
 
     /// Shows the action in the slot under the pointer. A row with nothing to fold keeps what it shows.
     func showAction() {
-        // A click on an icon that is all there is of a row is one on the row, never on its ✕.
-        var on = hovering && owner?.renaming == nil && !isAlone
+        var on = hovering && owner?.renaming == nil
         switch node.kind {
         case .agent, .file, .page: break
         case .screen(let uri): on = on && app.workbench.closes(screen: uri)

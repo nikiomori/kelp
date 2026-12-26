@@ -57,13 +57,14 @@ private let first = TabURI.session("s1"), second = TabURI.session("s2"), third =
         halves.lay()
         return try #require(place.side.tabs[id])
     }
-    /// A click on a row as it is on screen: in the whole list, or on its icon beside a page.
+    /// A click on a row as it is on screen. Beside a page the pointer brings the list first.
     func click(row key: String) async throws {
         #expect(try await waitFor { self.list.node(key) != nil })
         let node = try #require(list.node(key))
         let row = list.outline.row(forItem: node)
+        if halves.main.dock.isOut { halves.main.peek(halves.main.left) }
         halves.lay()
-        // In sight, whole or by its icon, and nothing over it.
+        // In sight, and nothing over it.
         let at = list.outline.convert(list.outline.rect(ofRow: row), to: nil)
         #expect(halves.hand.hit(NSPoint(x: at.minX + 40, y: at.midY))?.isDescendant(of: list.outline) == true)
         if list.outline.selectedRowIndexes == [row] { return list.chose(row: row) }
@@ -333,13 +334,16 @@ extension OneAtATime {
             }
             func ghosts() -> [NSView] { halves.view.subviews.filter { $0 is NSImageView } }
             let edge = halves.edge, toggle = main.sidebarToggle.placeInWindow.x
-            let card = main.sidebar.listCard?.layer
             rig.halves.see(.web)
-            #expect(
-                (card?.animation(forKey: "glide") as? CABasicAnimation)?.fromValue as? CGFloat == (moves ? 212 : nil))
+            /// Where the list comes from and goes to, or nil.
+            func list() -> [CGFloat?]? {
+                (main.dock.layer?.animation(forKey: "slide") as? CABasicAnimation)
+                    .map { [$0.fromValue as? CGFloat, $0.toValue as? CGFloat] }
+            }
+            #expect(list() == (moves ? [0, -220] : nil) && main.dock.isHidden == !moves)
             let gone = edge - halves.edge
-            #expect(gone == main.left.unfolded - SidebarController.cutWidth)
-            #expect([main.dock, main.sidebar.view].map(\.frame.width) == [72, 72])
+            #expect(gone == main.left.unfolded)
+            #expect([main.dock, main.sidebar.view].map(\.frame.width) == [220, 220])   // no row is laid out anew
             #expect(way(halves.page) == (moves ? gone + 14 : nil) && ghosts().count == (moves ? 1 : 0))
             #expect(way(main.sidebarToggle) == (moves ? toggle - main.sidebarToggle.placeInWindow.x : nil))
             // Out of the list's way at that side, not of the panels' at the other.
@@ -353,7 +357,7 @@ extension OneAtATime {
             // The button stands over the page, so it is in its picture too: it is cut out there, not shown twice.
             if let ghost = ghosts().first {
                 let cut = try #require((ghost.layer?.mask as? CAShapeLayer)?.path)
-                let middle = CGPoint(x: button - Card.gap - SidebarController.cutWidth, y: ghost.bounds.height - 22)
+                let middle = CGPoint(x: button - Card.gap, y: ghost.bounds.height - 22)
                 #expect(!cut.contains(middle, using: .evenOdd))
                 #expect(cut.contains(CGPoint(x: ghost.bounds.midX, y: 100), using: .evenOdd))
             }

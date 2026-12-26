@@ -19,13 +19,7 @@ final class SummarySegment: PointerControl {
     private var counted: Int?
     /// How much to shorten the text: 0 keeps all of it, 1 leaves out the time, and 2 keeps only the number (or the
     /// clock).
-    var level = 0 {
-        didSet {
-            guard level != oldValue else { return }
-            label.crossfade()
-            show()
-        }
-    }
+    var level = 0 { didSet { if level != oldValue { show() } } }
     /// The chat that just got into the count, named for a moment: its name and what it did ("fix flaky test", "done"),
     /// after the icon of its profile when that isn't the one the sidebar lists.
     struct Peek: Equatable { var name: String, verb: String, profile: Profile? }

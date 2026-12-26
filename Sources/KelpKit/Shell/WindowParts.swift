@@ -277,14 +277,25 @@ extension NSView {
 final class EdgeTrigger: NSView {
     var onEnter: (() -> Void)?
     private let rest = Debounce()
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        registerForDraggedTypes([.chatGift])   // for a chat in the list
+    }
+    required init?(coder: NSCoder) { fatalError() }
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
         addTrackingArea(
             NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self))
     }
-    override func mouseEntered(with event: NSEvent) { rest.after(Motion.edgeRest) { [weak self] in self?.onEnter?() } }
+    override func mouseEntered(with event: NSEvent) { wait() }
     override func mouseExited(with event: NSEvent) { rest.cancel() }
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        wait()
+        return []
+    }
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) { rest.cancel() }
+    private func wait() { rest.after(Motion.edgeRest) { [weak self] in self?.onEnter?() } }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }   // clicks go to whatever is under it
 }
 
