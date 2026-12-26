@@ -95,9 +95,10 @@ final class ChildReports: Sendable {
 
     /// What the parent reads.
     static func text(_ session: Session, body: String, most: Int = 4000) -> String {
+        let read = session.bot == nil ? "terminal" : "session"   // a bot prints nothing in a terminal
         let cut =
             body.count > most
-            ? "…" + body.suffix(most) + "\n(cut: kelp terminal read \(session.id.prefix(8)) shows more)" : body
+            ? "…" + body.suffix(most) + "\n(cut: kelp \(read) read \(session.id.prefix(8)) shows more)" : body
         return block(
             from: "\(session.displayTitle) \(session.id.prefix(8))", status: session.status.rawValue, cut)
     }

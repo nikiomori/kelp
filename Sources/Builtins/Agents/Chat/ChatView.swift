@@ -66,14 +66,14 @@ struct ChatView: View {
     }
 
     @ViewBuilder private var content: some View {
-        if !model.asksFirst, !model.turns.isEmpty || model.sent != nil || model.asks != nil {
+        if !model.asksFirst, !model.turns.isEmpty || model.sent != nil || model.asks != nil || model.neverSent {
             conversation
         } else if let failed = model.failed {
             EmptyState(String(localized: "Can’t Read This Conversation"), symbol: "exclamationmark.triangle") {
                 Text(failed)
             } actions: {
                 Button(String(localized: "Try Again")) { Task { await model.load() } }
-                Button(String(localized: "Show Terminal")) { model.showTerminal() }
+                if !model.isBot { Button(String(localized: "Show Terminal")) { model.showTerminal() } }
             }
         } else if model.asksFirst {
             EmptyState(

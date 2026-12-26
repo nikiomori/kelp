@@ -10,9 +10,10 @@ enum Interruptions {
     static let gap: TimeInterval = 1
 
     /// Whether Kelp going down now cuts `session`'s turn short: an agent at work that a wake brings back. A remote
-    /// agent lives on in its tmux session, and anything at rest has nothing to go on with.
+    /// agent lives on in its tmux session, a bot in OpenBot, and anything at rest has nothing to go on with.
     static func cutShort(_ session: Session, _ manifests: [AgentManifest]) -> Bool {
-        session.status == .working && session.isAgent && session.tmux == nil && Sessions.resumable(session, manifests)
+        session.status == .working && session.isAgent && session.tmux == nil && session.bot == nil
+            && Sessions.resumable(session, manifests)
     }
 
     /// Marks `session` as cut short at `at`, and unread, so its row says so until it is looked at.

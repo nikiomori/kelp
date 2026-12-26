@@ -92,7 +92,7 @@ enum StripModel {
         _ sessions: [Session], workspaces: [(id: String, name: String, repo: String?)], now: Date = Date(),
         keepsRead: Bool = true
     ) -> [StripItem] {
-        let byWorkspace = Dictionary(grouping: sessions) { $0.worktreeId }   // once, not a scan per workspace
+        let byWorkspace = Dictionary(grouping: sessions) { $0.place }   // once, not a scan per workspace
         return workspaces.compactMap { workspace in
             func rank(_ entry: (Session, DockFace.Cell)) -> (Int, Date) {
                 (inWorkspace.firstIndex(of: entry.1) ?? 0, entry.0.statusAt ?? entry.0.createdAt)
@@ -123,6 +123,24 @@ enum StripModel {
                 since: lead.since,
                 form: "\(lead.limitHit != nil) \(lead.compacting) \(lead.waitsForCommand) \(lead.guessed == true) "
                     + "\(lead.progress ?? -1)")
+        }
+    }
+
+    /// The bots' own chats, which are in no workspace: each stands on the strip as itself (`Session.place`).
+    static func bots(_ app: AppModel) -> [(id: String, name: String, repo: String?)] {
+        app.sessions.filter(\.isBotChat).map { ($0.id, app.catalog.displayName($0), nil) }
+    }
+    static func show(_ item: StripItem, _ app: AppModel) {
+        if app.session(item.session)?.isBotChat == true { return app.workbench.focus(session: item.session) }
+        app.workbench.show(workspace: item.workspace)
+    }
+
+    /// The project's icon, or the face of a bot.
+    static func showIcon(_ item: StripItem, in view: NSImageView, _ app: AppModel) {
+        if let repo = item.repo {
+            ProjectIcon.show(repo, in: view, app: app)
+        } else if let chat = app.session(item.session), chat.isBotChat {
+            view.image = app.catalog.icon(chat.agent, size: Metrics.appIcon)
         }
     }
 
@@ -237,4 +255,9 @@ extension StripModel {
         guard what.contains(" "), !what.contains(": ") else { return (summary, nil) }
         return (String(localized: "Allow this command?"), what)
     }
+}
+
+extension Session {
+    /// Where the chat stands on the strip: its workspace, or for a bot's own chat, which is in none, itself.
+    var place: String? { worktreeId ?? (isBotChat ? id : nil) }
 }

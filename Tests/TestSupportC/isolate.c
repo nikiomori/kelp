@@ -67,6 +67,7 @@ __attribute__((constructor)) static void kelp_isolate(void) {
     put("KELP_HOME", "/home");
     put("CLAUDE_CONFIG_DIR", "/claude");
     put("CODEX_HOME", "/codex");
+    put("KELP_OPENBOT", "/openbot");   // never the user's own bots and their chats
     put("KELP_TRASH", "/trash");   // Trash.move: never the user's own Trash
     need(mkdir(getenv("KELP_TRASH"), 0700) == 0, "mkdir trash");   // there to look in before anything went to it
     put("ZDOTDIR", "");   // `zsh -c` reads no ~/.zshenv of the user's: the folder has none

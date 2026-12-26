@@ -186,8 +186,9 @@ extension Workbench {
         guard let session = app.session(id) else { return }
         showChats(of: session.worktreeId)
         if session.role == .overview { return show(overviewChat: id) }
-        // A chore's chat has no group on the list to go to, so it opens where you are, and the list stays as it is.
-        if app.isChore(session) {
+        // A chore's chat, or a bot's, has no group on the list to go to, so it opens where you are, and the list stays
+        // as it is.
+        if app.isChore(session) || session.isBotChat {
             open(TabURI.session(id))
         } else {
             if let wid = session.worktreeId, wid != workspaceId || page != nil { show(workspace: wid) }

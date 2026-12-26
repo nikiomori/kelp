@@ -22,7 +22,7 @@ final class SessionTab: SwitchingTab {
         self.app = app
         pane = PaneView(session: session, app: app)
         pane.onRestart = { p in AgentActions(app).restart(p.sessionId) }
-        if ChatViews.draws(session) {
+        if ChatViews.draws(session), session.bot == nil {
             let made = ChatSwitch(pane: pane)
             chatSwitch = made
             ChatViews(app: app).keep(sid, chat: pane.chat != nil)
@@ -80,9 +80,11 @@ final class SessionTab: SwitchingTab {
 
     /// Closes a session's tab, also one that was never built, because EditorArea closes those without making them.
     /// An ended session's tab just closes.
+    /// A bot isn't stopped: its own chat stays with it, and a job's goes on in OpenBot.
     static func close(_ app: AppModel, session sid: String) async -> Bool {
+        if app.session(sid)?.isBotChat == true { return true }
         // Tabs closing together asked once for all of them (`EditorArea.closeTogether`).
-        if let asking = app.session(sid), asking.isMidTurn, !app.workbench.closingTogether.contains(sid) {
+        if let asking = app.session(sid), asking.stopsWhenClosed, !app.workbench.closingTogether.contains(sid) {
             let question = String(localized: "Stop “\(app.catalog.displayName(asking))” and close it?")
             let detail = String(
                 localized:
@@ -104,11 +106,13 @@ final class SessionTab: SwitchingTab {
         guard !app.workbench.closingTogether.contains(sid) else { return true }   // one banner says it for all
         let name = app.catalog.displayName(session)
         let text =
-            session.isMidTurn
+            session.stopsWhenClosed
             ? String(localized: "Closed “\(name)”. Its turn stopped.")
-            : program != nil || session.customCommand != nil
-                ? String(localized: "Closed “\(name)”. It runs on for a minute.")
-                : String(localized: "Closed “\(name)”.")
+            : session.isMidTurn
+                ? String(localized: "Closed “\(name)”. It goes on in OpenBot.")
+                : program != nil || session.customCommand != nil
+                    ? String(localized: "Closed “\(name)”. It runs on for a minute.")
+                    : String(localized: "Closed “\(name)”.")
         Banner.show(text, action: (String(localized: "Undo"), { app.workbench.undoClose(session: sid) }))
         return true
     }

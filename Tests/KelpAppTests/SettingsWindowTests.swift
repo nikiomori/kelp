@@ -225,6 +225,7 @@ func anOptionIsNamedInTheUsersLanguage(locale: String) throws {
         "phone.startAgents": "Settings › Phone's second switch, under the first",
         "phone.relay": "Settings › Phone's switch: the relay's address, another only in settings.json",
         "editor.languageServers": "a language server's own options and settings, by its command: settings.json only",
+        "bots.hidden": "Hide in a bot's own menu, and Show Hidden Bots there",
         "keys": "the shortcuts set by hand: Settings › Keyboard is a page of its own",
         "extensions.library": "where the library's index is: settings.json only, for someone running their own",
         "usage.readClaudePlan": "Show plan limits' old name, read while the new one isn't set",

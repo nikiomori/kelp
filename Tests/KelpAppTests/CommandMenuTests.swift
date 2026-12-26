@@ -287,7 +287,7 @@ extension OneAtATime {
         let view = try #require(NSApp.mainMenu?.item(withTitle: "View")?.submenu)
         let header = try #require(view.items.firstIndex { $0.title == "Sidebar Blocks" })
         let blocks = Array(view.items[(header + 1)...].prefix { !$0.isSeparatorItem })
-        #expect(blocks.map(\.title) == ["Machines", "Plan Limits"])
+        #expect(blocks.map(\.title) == ["Machines", "Plan Limits", "Bots"])
         func ticked(_ item: NSMenuItem) -> Bool {
             _ = (item.target as? NSMenuItemValidation)?.validateMenuItem(item)
             return item.state == .on
