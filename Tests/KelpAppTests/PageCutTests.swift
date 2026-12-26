@@ -168,11 +168,14 @@ extension OneAtATime {
         @Test(.timeLimit(minutes: 1)) func anAgentsPageKeepsIt() async throws {
             let rig = try await Rig()
             defer { rig.end() }
-            let cut = try #require(rig.words.cut), size = cut.frame, drive = rig.page.watch()
+            let cut = try #require(rig.words.cut), wide = cut.frame.width, drive = rig.page.watch()
             rig.page.park = try #require(PagePark(rig.page.web))
             rig.page.leavePark()
+            let window = rig.chats.halves.window
+            window.setContentSize(NSSize(width: window.frame.width + 200, height: window.frame.height))
             rig.chats.halves.lay()
-            #expect(cut.frame == size && size.width > 100 && rig.hand.hit(rig.at(150, 140)) === cut)
+            #expect(cut.frame == rig.page.web.frame && cut.frame.width > wide)
+            #expect(rig.hand.hit(rig.at(150, 140)) === cut)
             rig.page.userActed(rig.hand.event(.leftMouseDown, rig.at(150, 140)))
             #expect(!drive.takenOver)
             rig.words.close()
