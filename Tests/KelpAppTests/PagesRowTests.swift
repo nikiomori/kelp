@@ -29,7 +29,7 @@ extension OneAtATime {
             let rig = try ChatPagesRig(), plan = try file("plan")
             defer { rig.end() }
             #expect(rig.strip == [first, second] && rig.pane?.pages.isHidden == true)
-            for page in [ones, twos, newer] { try rig.opens(page) }
+            for page in [ones, twos, newer] { try rig.shows(page) }
             #expect(rig.strip == [first, second] && rig.pages == [ones, newer])
             rig.bench.open(second)
             #expect(rig.strip == [first, second] && rig.pages == [twos])
@@ -45,7 +45,7 @@ extension OneAtATime {
         @Test func theTabKeysPassThePagesBy() throws {
             let rig = try ChatPagesRig()
             defer { rig.end() }
-            for page in [ones, twos] { try rig.opens(page) }
+            for page in [ones, twos] { try rig.shows(page) }
             let gid = try #require(rig.area.layout.focusedGroup?.id)
             rig.area.layout.groups[gid]?.tabs.swapAt(1, 2)   // a page between the chats, as one opened earlier is
             #expect(rig.area.layout.groups[gid]?.tabs.map(\.uri) == [first, ones, second, twos])
@@ -62,7 +62,7 @@ extension OneAtATime {
         @Test func aTabIsDroppedBetweenTheTabsInSight() throws {
             let rig = try ChatPagesRig(), plan = try file("dropped")
             defer { rig.end() }
-            for page in [ones, newer] { try rig.opens(page) }
+            for page in [ones, newer] { try rig.shows(page) }
             rig.bench.open(plan)
             rig.bench.open(first)
             let gid = try #require(rig.area.layout.focusedGroup?.id), strip = try #require(rig.pane?.strip)
@@ -81,7 +81,7 @@ extension OneAtATime {
         @Test func aClosedChatTakesItsPagesAlong() throws {
             let rig = try ChatPagesRig()
             defer { rig.end() }
-            for page in [ones, twos, newer] { try rig.opens(page) }
+            for page in [ones, twos, newer] { try rig.shows(page) }
             func others(_ uri: String, toRight: Bool = false) throws -> Set<String> {
                 Set(rig.area.tabs(beside: try rig.tab(uri).id, toRight: toRight).map(\.uri))
             }
@@ -124,7 +124,7 @@ extension OneAtATime {
             let rig = try ChatPagesRig()
             defer { rig.end() }
             rig.area.arrangedByHand()
-            try rig.opens(ones)
+            try rig.shows(ones)
             #expect(rig.strip == [first, second, ones] && rig.pages.isEmpty && rig.beside == rig.own)
             try rig.press(ones)
             #expect(rig.chats == [first] && rig.beside == ones)
@@ -135,7 +135,7 @@ extension OneAtATime {
             let rig = try ChatPagesRig(), address = "https://shop.invalid/cart"
             let page = TabURI.agentPage(address, session: "s1")
             defer { rig.end() }
-            try rig.opens(page)
+            try rig.shows(page)
             try rig.press(page)
             let web = try #require(rig.place.guest), slot = web.toolbar.slot
             #expect(try await waitFor { web.address.isPlain && web.address.stringValue.hasPrefix("shop.invalid") })

@@ -32,7 +32,8 @@ public struct LayoutTemplate: Codable, Equatable {
         self.ownWindow = ownWindow
         var kept = layout
         kept.unfold()   // the panes, also while a web page has their room
-        for tab in layout.allTabs {
+        kept.small = nil   // an agent's own pages
+        for tab in layout.paneTabs {
             let scheme = TabURI.scheme(tab.uri)
             if scheme == "session", let run = running(tab.uri) {
                 kept.setURI(run, of: tab)   // set by tab, because two Claudes are two `agent:claude` tabs

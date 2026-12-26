@@ -268,9 +268,8 @@ final class EditorHost: NSViewController {
             var layout = app.workbench.layouts[id]
             guard let tab = layout.tab(uri: uri) else { return }
             areas[id]?.closed.insert(sid)   // if loaded meanwhile, the daemon's next update mustn't bring the tab back
-            app.workbench.closedTabs.remember(
-                ClosedTab(uri: uri, title: title, workspace: id, group: layout.group(of: tab.id), index: nil))
-            layout.remove(tab.id)
+            app.workbench.remember(chat: tab, title, with: layout.pages(of: sid), of: layout, in: id)
+            for gone in layout.pages(of: sid) + [tab] { layout.remove(gone.id) }
             app.workbench.layouts[id] = layout
             if layout.allTabs.isEmpty { WorkspaceActions(app).emptied(id) }
         }

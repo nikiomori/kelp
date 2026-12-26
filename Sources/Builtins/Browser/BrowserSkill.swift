@@ -8,16 +8,17 @@ extension Builtins {
         name: "kelp-browser",
         description:
             "Use when you need to see or try a web page — the app you're building on its dev server, a form, a page's "
-            + "text — in Kelp, the IDE this session runs in: open it in a tab beside you that the user watches, read it, click, "
-            + "type, run JavaScript, take a screenshot, read its console and requests, sign in with the accounts Kelp "
+            + "text — in Kelp, the IDE this session runs in: open it, a small picture over your chat for the user to "
+            + "watch, read it, click, type, run JavaScript, take a screenshot, read its console and requests, sign in with the accounts Kelp "
             + "keeps or make a test account. Done with kelp browser, not a headless browser.",
         body: """
             # Using a web page in Kelp
 
-            This session runs inside Kelp and the `kelp` CLI is on PATH. `kelp browser` drives a page tab beside your
-            terminal: the user sees every step. It's Safari's engine (WebKit), in Kelp's window. To only read a public
-            page, an API or docs, fetch it (curl, your fetch tool): the browser is for using a page, one its script
-            draws, your dev server.
+            This session runs inside Kelp and the `kelp` CLI is on PATH. `kelp browser` drives a page of your own:
+            the user sees every step in a small picture over your chat, and a click opens the page beside it. It never
+            opens by itself: when they have to do something there, `kelp browser ask` them. It's Safari's engine
+            (WebKit), in Kelp's window. To only read a public page, an API or docs, fetch it (curl, your fetch tool):
+            the browser is for using a page, one its script draws, your dev server.
 
             When you tell the user something you read on a web page, link your words to the place that says it:
             `[free up to 1,000 requests](https://site.example/pricing#:~:text=1%2C000%20requests%20a%20day)`. The text

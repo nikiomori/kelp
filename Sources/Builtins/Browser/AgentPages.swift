@@ -37,6 +37,8 @@ final class AgentPages {
         var color: NSColor = .systemPurple
         /// The last few things the agent did on the page, oldest first.
         var steps: [Step] = []
+        /// When the last of them was done, so what the page shows since can be pictured.
+        var seen: Date?
         /// How many errors the page has reported since it was opened, and the last one.
         var errors = 0
         var lastError: String?
@@ -49,6 +51,8 @@ final class AgentPages {
 
     /// The pages by id. There is one id for each web view an agent drives.
     private(set) var pages: [String: Page] = [:]
+    /// How often the user put a picture down or brought it back: `UIState`, which keeps it, isn't followed.
+    var folds = 0
     /// The pages that acted in the last `litFor` seconds.
     private(set) var lit: Set<String> = []
     static let remotePrefix = "remote:"
