@@ -18,6 +18,7 @@ import Testing
 /// KelpApp code reads `Paths` (scratch, extensions, skills) and agents' folders: the process is isolated (TestIsolation).
 let testHome: String = {
     _ = TestIsolation.root
+    _ = PagesLeft.closed
     return String(cString: getenv("KELP_HOME"))
 }()
 

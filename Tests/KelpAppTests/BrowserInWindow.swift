@@ -44,6 +44,7 @@ extension PlaceTabs.Split {
     /// `asLeft`: with the panels as the rig before it left them.
     init(width: CGFloat = 1800, icons: String = "side", project: Bool = true, asLeft: Bool = false) throws {
         _ = testHome
+        if Motion.pinned == nil { Motion.pinned = false }   // CI's runners ask for less motion
         let app = delegate.app
         app.extensions.reload()
         app.settings.apply([
@@ -83,6 +84,7 @@ extension PlaceTabs.Split {
         // Kept for the next window, and for the next run.
         (bench.panelClosed, bench.inspectorPanel, bench.tabsClosed, bench.panelOfChats) = (false, "files", false, nil)
         window.orderOut(nil)
+        Motion.pinned = nil
     }
 }
 

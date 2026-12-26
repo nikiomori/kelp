@@ -124,11 +124,10 @@ extension OneAtATime {
     @Test(.timeLimit(minutes: 2)) func aLightSiteIsTurnedOver() async throws {
         let look = try await LookRig(
             """
-            <canvas id="c" width="200" height="200" style="position:absolute;left:300px;top:0"></canvas>
+            <img width="200" height="200" style="position:absolute;left:300px;top:0" src="data:image/svg+xml,
+            <svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><rect width='200' height='200' fill='white'/></svg>">
             <div style="height:3000px">Words</div>
             <div style="position:fixed;left:0;top:0;width:100px;height:100px;background:#000"></div>
-            <script>const c = document.getElementById('c').getContext('2d');
-            c.fillStyle = '#fff'; c.fillRect(0, 0, 200, 200)</script>
             """)
         defer { look.end() }
         let site = try #require(look.tab.ownHost)
