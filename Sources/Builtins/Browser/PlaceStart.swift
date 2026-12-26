@@ -1,4 +1,5 @@
-// What the browser's new tab shows: the sites gone to lately, a click away.
+// What the browser's new tab shows: the sites gone to lately, a click away, and at first a way to bring what another
+// browser has.
 import AppKit
 import DesignKit
 import KelpKit
@@ -44,6 +45,10 @@ struct PlaceStart: View {
         if labels.dropLast(most).last?.count == 2 { most += 1 }
         return Int(labels.last ?? "") == nil ? labels.suffix(most).joined(separator: ".") : site
     }
+    /// The other browsers there are to bring things from, asked for while the user is new here.
+    @State private var others: [BrowserImport.Source] = []
+    private var isNew: Bool { !isPrivate && place.isNewHere }
+
     private var titles: [String: [String]] {
         let titles = BrowserHistory.titles
         return Dictionary(grouping: BrowserHistory.urls) { SiteIcons.site($0) ?? "" }
@@ -52,7 +57,7 @@ struct PlaceStart: View {
 
     var body: some View {
         let sites = isPrivate ? [] : Self.sites(BrowserHistory.urls)
-        VStack {
+        VStack(spacing: Metrics.blockGap) {
             if isPrivate {
                 EmptyState(String(localized: "Private Tabs"), symbol: PlaceSpaces.privateIcon) {
                     Text(
@@ -73,10 +78,37 @@ struct PlaceStart: View {
                     }
                 }
             }
+            if isNew, !others.isEmpty { bringing }
         }
         .padding(.top, Metrics.tileFile)
+        .task(id: isNew) { if isNew { others = await Task.detached { BrowserImport.sources() }.value } }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color(nsColor: .cardGround))
+    }
+
+    private var bringing: some View {
+        VStack(spacing: Metrics.gapWide) {
+            ForEach(others, id: \.self) { other in
+                Button("Bring Bookmarks and History from \(other.name)…") {
+                    Task { await BrowserImport.bring(other, to: place.app) }
+                }
+                .buttonStyle(BarButtonStyle())
+            }
+            Text(
+                others.count == 1
+                    ? "Nothing changes in \(others[0].name)." : "Nothing changes in the other browser."
+            )
+            .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+        }
+        .fixedSize()
+    }
+}
+
+extension BrowserPlace {
+    /// Whether another browser's things are offered: nothing was brought yet, and there are fewer than three tabs.
+    var isNewHere: Bool {
+        app.uiState[BrowserImport.key] == nil
+            && openPages.filter { !$0.address.hasPrefix(PlaceTabs.blank) }.count < 3
     }
 }
 

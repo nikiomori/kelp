@@ -11,13 +11,8 @@ import WorkbenchKit
 @testable import KelpApp
 @testable import KelpKit
 
-// While the user is at a web page: a chat that asks shows its question beside its icon, and finished work waits for a
-// pause.
-
-/// A window with the keys, which a test's own never has.
-private final class KeyWindow: NSWindow {
-    override var isKeyWindow: Bool { true }
-}
+// While the user is at a web page: a chat that asks shows its question beside its icon, and finished work is counted at
+// the top of the window.
 
 /// The main window with a page and four chats, the first of which is the one in sight, and Kelp in front as far as they
 /// know.
@@ -25,11 +20,9 @@ private final class KeyWindow: NSWindow {
     let halves: HalvesRig, notifier: Notifier
     var app: AppModel { halves.app }
     var bench: Workbench { halves.bench }
-    /// What the news card was asked to tell, and whether it does.
-    var told: [(chats: [String], watched: Bool)] = [], tells = true
     var cards: [StripPanel] { halves.window.childWindows?.compactMap { $0 as? StripPanel } ?? [] }
 
-    init(_ sight: Sight = .both, stub: Bool = false) throws {
+    init(_ sight: Sight = .both) throws {
         halves = try HalvesRig()
         notifier = Notifier(app: halves.app)
         notifier.isAnyoneHere = { true }
@@ -43,13 +36,6 @@ private final class KeyWindow: NSWindow {
         halves.see(sight)
         bench.webHasKeys = sight != .chats
         bench.windowInFront = { [weak halves] in halves?.window }
-        if stub {
-            bench.tellNews = { [weak self] chats, watched in
-                self?.told.append((chats.map(\.id), watched))
-                return self?.tells == true
-            }
-        }
-        notifier.followPage()
     }
     /// The chat comes to this, and its news goes the usual way.
     func now(_ chat: Int, _ status: AgentStatus, _ words: String, limit: Bool = false) {
@@ -60,7 +46,6 @@ private final class KeyWindow: NSWindow {
     }
     func end() {
         app.part { AnswerHere(self.app) }.close()
-        app.part { NewsCard(self.app) }.close()
         halves.see(.chats)
         halves.end()
     }
@@ -68,30 +53,31 @@ private final class KeyWindow: NSWindow {
 
 /// What the user is at when a chat has something to say, and where it says it.
 private struct Moment: CustomTestStringConvertible, Sendable {
-    enum Said { case beside, held, told }
+    enum Said { case beside, counted, told }
     enum Front { case kelp, film, otherApp }
     let testDescription: String, sight: Sight, status: AgentStatus, said: Said
-    var keysInPage = true, front = Front.kelp, holds = true, limit = false
+    var keysInPage = true, front = Front.kelp, isHere = true, limit = false, inFocusMode = false
 
     init(
         _ words: String, _ sight: Sight, _ status: AgentStatus, _ said: Said, keysInPage: Bool = true,
-        front: Front = .kelp, holds: Bool = true, limit: Bool = false
+        front: Front = .kelp, isHere: Bool = true, limit: Bool = false, inFocusMode: Bool = false
     ) {
         (testDescription, self.sight, self.status, self.said) = (words, sight, status, said)
-        (self.keysInPage, self.front, self.holds, self.limit) = (keysInPage, front, holds, limit)
+        (self.keysInPage, self.front, self.isHere) = (keysInPage, front, isHere)
+        (self.limit, self.inFocusMode) = (limit, inFocusMode)
     }
     static let all = [
-        Self("finished, at a page alone", .web, .done, .held),
-        Self("finished, at a page beside the chat", .both, .done, .held),
-        Self("failed, at a page", .both, .error, .held),
+        Self("finished, at a page alone", .web, .done, .counted),
+        Self("finished, at a page beside the chat", .both, .done, .counted),
+        Self("failed, at a page", .both, .error, .counted),
         Self("finished, in the chat beside a page", .both, .done, .told, keysInPage: false),
         Self("finished, with only the chats", .chats, .done, .told, keysInPage: false),
-        Self("finished, with the setting off", .both, .done, .told, holds: false),
+        Self("finished, with nobody at the Mac", .both, .done, .told, isHere: false),
+        Self("finished, in Focus Mode", .both, .done, .told, inFocusMode: true),
         Self("finished, in another app", .both, .done, .told, front: .otherApp),
-        Self("finished, while a film fills the screen", .both, .done, .held, front: .film),
+        Self("finished, while a film fills the screen", .both, .done, .counted, front: .film),
         Self("asks, at a page", .both, .waiting, .beside),
         Self("asks, at a page alone", .web, .waiting, .beside),
-        Self("asks, with the setting off", .both, .waiting, .beside, holds: false),
         Self("asks, in the chat beside a page", .both, .waiting, .told, keysInPage: false),
         Self("asks, with only the chats", .chats, .waiting, .told, keysInPage: false),
         Self("asks, while a film fills the screen", .both, .waiting, .told, front: .film),
@@ -103,7 +89,7 @@ extension OneAtATime {
     @MainActor @Suite(.serialized) struct AskedAtAPage {
         @Test(arguments: Moment.all)
         private func whatAChatSaysGoesWhereTheUserIs(moment: Moment) throws {
-            let rig = try PageRig(moment.sight, stub: true)
+            let rig = try PageRig(moment.sight)
             defer { rig.end() }
             var beside: [String] = []
             rig.bench.answerHere = { chat, place in
@@ -111,7 +97,8 @@ extension OneAtATime {
                 return true
             }
             rig.bench.webHasKeys = moment.keysInPage
-            rig.app.settings.apply([SettingKeys.holdBanners.key: .bool(moment.holds)])
+            rig.bench.inFocusMode = moment.inFocusMode
+            rig.notifier.isAnyoneHere = { moment.isHere }
             let film = NSWindow()
             rig.bench.windowInFront = { [weak halves = rig.halves] in
                 switch moment.front {
@@ -122,13 +109,12 @@ extension OneAtATime {
             }
             rig.now(2, moment.status, "Allow npm test?", limit: moment.limit)
             #expect(beside == (moment.said == .beside ? ["s2"] : []))
-            #expect(rig.notifier.held.map(\.id) == (moment.said == .held ? ["s2"] : []))
             #expect((rig.notifier.posted["s2"] != nil) == (moment.said == .told))
         }
 
         /// With nobody at the Mac, a notification calls them too, and so it does when the card can't take the question.
         @Test func aQuestionNobodySeesIsANotificationToo() throws {
-            let rig = try PageRig(stub: true)
+            let rig = try PageRig()
             defer { rig.end() }
             var takes = true
             rig.bench.answerHere = { _, _ in takes }
@@ -140,87 +126,27 @@ extension OneAtATime {
             #expect(rig.notifier.posted["s3"] != nil)
         }
 
-        /// What finished is told in one card at the next pause, and only what is still news then.
-        @Test func aPauseTellsWhatFinished() async throws {
-            let rig = try PageRig(stub: true), app = rig.app, notifier = rig.notifier
+        /// Held while the user types, news is counted at the top too if they are at a page by then, and else told.
+        @Test(arguments: [true, false]) func whatWasHeldIsToldWhereTheUserIs(atPage: Bool) throws {
+            let rig = try PageRig(), app = rig.app, notifier = rig.notifier
             defer { rig.end() }
-            rig.now(2, .done, "The export works")
-            rig.now(3, .error, "No space left")
-            notifier.releaseHeld()   // no key for a while, or another workspace: no pause
-            #expect(rig.told.isEmpty && notifier.held.count == 2)
-            Notifications.pause(app, watched: true)
-            #expect(rig.told.map(\.chats) == [["s2", "s3"]] && rig.told[0].watched && notifier.held.isEmpty)
-
-            rig.now(2, .done, "Again")
-            app.sessions[1].status = .working   // it went on meanwhile
-            notifier.pause()
-            #expect(rig.told.count == 1 && notifier.held.isEmpty)
-            rig.now(1, .done, "In sight beside the page")
-            rig.halves.main.window = KeyWindow()
-            notifier.pause()
-            rig.halves.main.window = rig.halves.window
-            #expect(rig.told.count == 1 && notifier.held.isEmpty)
-
-            rig.now(3, .done, "Cleaned up")
-            rig.tells = false   // a question shows, which comes first
-            notifier.pause()
-            #expect(rig.told.count == 2 && notifier.held.map(\.id) == ["s3"] && notifier.posted.isEmpty)
-            rig.tells = true
-            rig.bench.showChats()   // back to the chats is a pause too
-            #expect(try await waitFor { rig.told.count == 3 })
-            #expect(rig.told[2].chats == ["s3"] && !rig.told[2].watched && notifier.held.isEmpty)
-
-            app.sessions[3].status = .done
-            notifier.held = [app.sessions[3]]   // held while the user types in the chat
-            Notifications.pause(app, watched: true)   // the page beside it ended its film
-            #expect(rig.told.count == 3 && notifier.held.count == 1)
+            (app.sessions[1].status, app.sessions[2].status) = (.done, .done)
+            notifier.held = Array(app.sessions[1...2])
+            app.sessions[2].status = .working   // it went on meanwhile
+            rig.bench.webHasKeys = atPage
+            notifier.releaseHeld()
+            #expect(notifier.held.isEmpty && notifier.posted.keys.sorted() == (atPage ? [] : ["s2"]))
         }
 
         /// What finished and was paused since, as an idle agent is, is news still. What was read on the phone is none.
         @Test func newsIsWhatNobodyRead() throws {
-            let rig = try PageRig(stub: true), app = rig.app
+            let rig = try PageRig(), app = rig.app
             defer { rig.end() }
-            for chat in [2, 3] {
-                app.sessions[chat - 1].unread = true
-                rig.now(chat, .done, "The export works")
-            }
+            for chat in [1, 2] { (app.sessions[chat].status, app.sessions[chat].unread) = (.done, true) }
+            rig.notifier.held = Array(app.sessions[1...2])
             app.sessions[1].status = .paused
             app.sessions[2].unread = false
-            rig.notifier.pause()
-            #expect(rig.told.map(\.chats) == [["s2"]])
-        }
-
-        /// Tabs closed one after another are one pause, whichever way they are closed: the next click would take the
-        /// card away.
-        @Test func tabsClosedInARowAreOnePause() async throws {
-            let rig = try PageRig(.web, stub: true), place = try rig.bench.openBrowser()
-            defer { rig.end() }
-            place.restore()
-            var tabs = PlaceTabs()
-            tabs.pages = "abcd".map { .init(id: .init($0), address: "about:blank#\($0)", seen: .now) }
-            tabs.front = "a"
-            _ = tabs.makeGroup("Reading", with: ["d"])
-            place.tabs = tabs
-            rig.now(2, .done, "The export works")
-            let first = Date()
-            place.finish("c")
-            place.close("b")   // the menu's way
-            #expect(try await waitFor { place.tabs["b"] == nil && place.tabs["c"] == nil } && rig.told.isEmpty)
-            #expect(try await waitFor { !rig.told.isEmpty })
-            #expect(rig.told.map(\.chats) == [["s2"]] && !rig.told[0].watched && Date().timeIntervalSince(first) >= 1)
-            rig.now(3, .done, "Cleaned up")
-            place.closeFolder(try #require(place.tabs.groups.first?.id))
-            #expect(try await waitFor { rig.told.last?.chats == ["s3"] })
-        }
-
-        /// Where the card wouldn't be seen, a notification tells it: over a film that ended, and in another app.
-        @Test(arguments: [true, false]) func aPauseOutOfSightIsANotification(film: Bool) throws {
-            let rig = try PageRig(stub: true), other = NSWindow()
-            defer { rig.end() }
-            rig.now(2, .done, "The export works")
-            rig.bench.windowInFront = { film ? other : nil }
-            if film { Notifications.pause(rig.app, watched: true) } else { rig.notifier.releaseHeld() }
-            #expect(rig.told.isEmpty && rig.notifier.held.isEmpty && rig.notifier.posted["s2"] != nil)
+            #expect(rig.notifier.stillNews().map(\.id) == ["s2"])
         }
 
         /// The card stands under the pill that names the chat, and beside its row once the list is there. It counts the
@@ -324,10 +250,6 @@ extension OneAtATime {
             rig.now(3, .waiting, "Allow npm test?")
             #expect(rig.cards.count == 1)
             app.part { AnswerHere(app) }.close()
-            rig.now(2, .done, "The export works")
-            rig.notifier.pause()
-            #expect(app.part { NewsCard(app) }.panel?.parent === rig.halves.window)
-            app.part { NewsCard(app) }.close()
             rig.bench.returnToMain("a")
         }
 
@@ -388,98 +310,6 @@ extension OneAtATime {
             rig.halves.lay()
             let edge = try #require(rig.bench.sideOnScreen("s2")), window = rig.halves.window.frame
             #expect(edge.minX == window.minX && edge.maxY < window.maxY && edge.width == 0)
-        }
-
-        /// The card names what finished, first the chat that Look at It shows, and goes with a question.
-        @Test func theNewsCardNamesWhatFinished() throws {
-            let rig = try PageRig(), app = rig.app, news = app.part { NewsCard(app) }
-            defer { rig.end() }
-            func words() -> [String] {
-                news.panel?.contentView?.allSubviews(of: NSTextField.self).map(\.stringValue) ?? []
-            }
-            func press(_ title: String) throws {
-                let buttons = news.panel?.contentView?.allSubviews(of: NSButton.self) ?? []
-                click(try #require(buttons.first { $0.title == title }))
-            }
-            rig.now(3, .done, "The export works")
-            rig.now(4, .error, "No space left")
-            rig.now(2, .done, "")
-            Notifications.pause(app, watched: true)
-            #expect(
-                words() == [
-                    "While you watched", "Chat 3: The export works", "Chat 4: Failed: No space left",
-                    "Chat 2: Ready for review", "Later", "Look at It"
-                ])
-            #expect(news.panel?.isKeyWindow == false && news.panel?.parent === rig.halves.window)
-            try press("Later")
-            #expect(news.panel == nil && rig.bench.focusedTab == TabURI.session("s1"))
-
-            rig.now(3, .done, "The export works")
-            rig.notifier.pause()
-            #expect(words().first == "Meanwhile")
-            try press("Look at It")
-            #expect(news.panel == nil && rig.bench.focusedTab == TabURI.session("s3") && rig.bench.sight == .both)
-
-            rig.bench.webHasKeys = true
-            rig.now(2, .done, "Done")
-            rig.notifier.pause()
-            #expect(news.panel != nil)
-            rig.now(4, .waiting, "Allow npm test?")
-            #expect(news.panel == nil && app.part { AnswerHere(app) }.card?.session == "s4")
-            #expect(!news.tell([app.sessions[1]], watched: false))   // the question comes first
-        }
-
-        @Test func moreThanThreeAreCounted() throws {
-            let rig = try PageRig(), news = rig.app.part { NewsCard(rig.app) }
-            defer { rig.end() }
-            #expect(news.tell(rig.app.sessions, watched: false))
-            let words = news.panel?.contentView?.allSubviews(of: NSTextField.self).map(\.stringValue) ?? []
-            #expect(words.filter { $0.hasPrefix("Chat") }.count == 3 && words.contains("and 1 more"))
-        }
-
-        /// A video that ended is a pause when it was watched with sound for a minute or more: not in a tab that is
-        /// muted, or out of sight, where only one floating over the window is watched. A closed tab is a pause too.
-        @Test(.timeLimit(minutes: 1)) func aVideosEndAndAClosedTabArePauses() async throws {
-            let rig = try PageRig(.web, stub: true), place = try rig.bench.openBrowser()
-            defer { rig.end() }
-            place.restore()
-            let tab = try #require(place.frontPage), page = try #require(place.tabs.front)
-            tab.web.loadHTMLString(
-                "<title>Film</title><video></video>", baseURL: URL(string: "https://film.example"))
-            #expect(try await waitFor { tab.page.title == "Film" && !tab.web.isLoading })
-            func ends(after seconds: String, muted: Bool = false, floats: Bool = false) async throws {
-                let mode = floats ? "picture-in-picture" : "inline"
-                let script = """
-                    (() => { const film = document.querySelector('video'); film.muted = \(muted);
-                    Object.defineProperty(film, 'webkitPresentationMode', { value: '\(mode)', configurable: true });
-                    Object.defineProperty(film, 'duration', { value: \(seconds), configurable: true });
-                    film.dispatchEvent(new Event('ended')); })(); 0
-                    """
-                _ = try await tab.web.evaluateJavaScript(script, in: nil, contentWorld: BrowserTab.world)
-            }
-            rig.now(2, .done, "The export works")
-            for (seconds, muted) in [("20", false), ("NaN", false), ("90", true)] {
-                try await ends(after: seconds, muted: muted)
-                #expect(rig.told.isEmpty)   // the page's word comes before its answer to the script
-            }
-            tab.heard.muteChoice = true
-            try await ends(after: "90")
-            #expect(rig.told.isEmpty)
-            tab.heard.muteChoice = nil
-            try await ends(after: "90")
-            #expect(try await waitFor { !rig.told.isEmpty })
-            #expect(rig.told.map(\.chats) == [["s2"]] && rig.told[0].watched)
-
-            place.tabs.open(PlaceTabs.blank)
-            #expect(tab.view.window == nil)
-            rig.now(3, .done, "Cleaned up")
-            try await ends(after: "90")
-            #expect(rig.told.count == 1)
-            try await ends(after: "90", floats: true)
-            #expect(try await waitFor { rig.told.count == 2 } && rig.told[1].watched)
-            rig.now(4, .done, "Sorted")
-            place.finish(page)
-            #expect(try await waitFor { rig.told.count == 3 } && rig.told[2].chats == ["s4"] && !rig.told[2].watched)
         }
     }
 }

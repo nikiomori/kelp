@@ -78,7 +78,6 @@ extension BrowserPlace {
             if let tab = live[id], await !tab.close() { return false }
             drop(id)
         }
-        Notifications.pause(app)
         return true
     }
     /// Forgets a tab's page. A download may keep the page, but not what it plays.
@@ -101,7 +100,6 @@ extension BrowserPlace {
             for tab in inside.compactMap({ live[$0] }) where await !tab.close() { return }
             guard let at = all.space(ofFolder: id) else { return }
             all.spaces[at].tabs.close(folder: id)
-            Notifications.pause(app)
             if !inside.isEmpty {
                 offer(back: String(localized: "Closed the folder “\(folder.name)”."), in: space) { $0.reopen(id) }
             }

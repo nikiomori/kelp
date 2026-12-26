@@ -1,4 +1,4 @@
-// The one line that starts everything (⌘T, ⌘N): an address, a search, an open tab or chat, or a task for an agent.
+// The one line that starts everything (⌘T, ⌘N, ⇧⌘B): an address, a search, an open tab or chat, or a task for an agent.
 import AppKit
 import Core
 import DesignKit
@@ -11,11 +11,11 @@ final class PlaceCommand: NSPanel {
     /// What it lists first. The history is a list of its own.
     enum First { case pages, chats, history }
     let list: AddressSuggestions
-    private let onClose: () -> Void, onEscape: () -> Void
+    private let onClose: () -> Void
 
-    init(_ place: BrowserPlace, _ first: First, onClose: @escaping () -> Void, onEscape: @escaping () -> Void) {
+    init(_ place: BrowserPlace, _ first: First, onClose: @escaping () -> Void) {
         let list = AddressSuggestions(place)
-        (self.list, self.onClose, self.onEscape) = (list, onClose, onEscape)
+        (self.list, self.onClose) = (list, onClose)
         super.init(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
         list.first = first
         title = String(localized: "Address, search, or a task for an agent")   // VoiceOver reads it
@@ -35,12 +35,12 @@ final class PlaceCommand: NSPanel {
                 onPick: { [weak place] row in
                     onClose()
                     place?.openNew(row)
-                }, onClose: onEscape))
+                }, onClose: onClose))
         NotificationCenter.default.addObserver(
             self, selector: #selector(keysMoved), name: NSWindow.didBecomeKeyNotification, object: nil)
     }
     override var canBecomeKey: Bool { true }
-    override func cancelOperation(_ sender: Any?) { onEscape() }
+    override func cancelOperation(_ sender: Any?) { onClose() }
 
     /// It goes once another window of Kelp's has the keys. While another app does it stays, for an address to be copied
     /// there.
@@ -164,7 +164,8 @@ private struct CommandView: View {
 }
 
 extension BrowserPlace {
-    /// ⌘T: the line over the window. The tab opens once it's said what goes in it.
+    /// ⌘T, or ⇧⌘B at the agents: the line over the window, whichever of them has it. The tab opens once it's said what
+    /// goes in it.
     func newTab() { showCommand() }
     /// ⌘N beside a page: the same line, with a new chat first.
     func newChat() {
@@ -177,16 +178,9 @@ extension BrowserPlace {
             if command.list.first == first { closeCommand() } else { command.list.first = first }
             return
         }
-        let was = app.workbench.sight
-        if first != .chats { app.workbench.showWeb() }
-        guard let window = view.window else { return }
+        guard let window = app.workbench.mainWindow else { return }
         closeSuggestions()
-        let line = PlaceCommand(self, first) { [weak self] in
-            self?.closeCommand()
-        } onEscape: { [weak self] in   // nothing was chosen: back to what was in sight
-            self?.closeCommand()
-            self?.app.workbench.see(was)
-        }
+        let line = PlaceCommand(self, first) { [weak self] in self?.closeCommand() }
         command = line
         line.show(over: window)
     }
@@ -203,7 +197,6 @@ extension BrowserPlace {
         case .search(let words): opens(BrowserHistory.address(for: words))
         case .suggested(let words): opens(BrowserTab.search(words, with: app.settings[SettingKeys.search]))
         case .site(let search, let words): opens(BrowserTab.query(words, at: search.address))
-        case .ask(let words): ask(words)
         case .chat(let chat): app.workbench.focus(session: chat.id)
         case .tell(let chat, let words): tell(chat, words)
         case .start(let repo, _, let words): app.workbench.newChat(repo: repo, prompt: words.isEmpty ? nil : words)
@@ -217,10 +210,11 @@ extension BrowserPlace {
         let there = typed.isEmpty || all.isPrivate ? [] : OtherMacs.of(app).pages
         let visited = BrowserHistory.urls + there.map(\.address)
         let titles = BrowserHistory.titles.merging(there.map { ($0.address, $0.title) }) { here, _ in here }
-        let open = (openPages + (all.isPrivate ? tabs.pages : [])).filter { $0.id != shownTab }
+        let here = app.workbench.inPlace ? shownTab : nil   // among the agents no tab is in sight
+        let open = (openPages + (all.isPrivate ? tabs.pages : [])).filter { $0.id != here }
         let tasks = tasks(typed), talks = openChats
         guard !typed.isEmpty else {
-            let pages = AddressSuggestions.last(visited, tabs: open, titles: titles, but: tabs[shownTab ?? ""]?.address)
+            let pages = AddressSuggestions.last(visited, tabs: open, titles: titles, but: tabs[here ?? ""]?.address)
             let others = talks.filter { $0.id != chat }.map(AddressSuggestions.Row.chat)
             return chats ? tasks + others.prefix(4) + pages.prefix(3) : pages + others.prefix(2)
         }
@@ -230,9 +224,8 @@ extension BrowserPlace {
         let others = found.filter { !goes.contains($0) }, pages = others.filter(\.isTab)
         let named = ListedChat.matching(typed, talks).map(AddressSuggestions.Row.chat)
         let known = first + (chats ? named + pages : pages + named).prefix(4)
-        let asks: [AddressSuggestions.Row] = guest != nil || frontPage?.page.url == nil ? [] : [.ask(typed)]
         let more = others.filter { !$0.isTab }.prefix(4) + suggested.map { .suggested($0) }
-        return known + more.prefix(Self.mostRows - known.count - asks.count) + asks
+        return known + more.prefix(Self.mostRows - known.count)
     }
     private static let mostRows = 12
     /// The site the first letters are of, as other browsers go there: its tab if it's open, else its address.

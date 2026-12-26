@@ -171,8 +171,7 @@ final class BrowserPlace: WindowPlace {
         pages.show(
             guest.map { [$0] } ?? all.map { live[$0.id] ?? made($0) }, in: split, open: split.flatMap(opens), front: tab
         )
-        let zoom = app.extensions.hint(PlaceBar.zoomName(room.isZoomed), "view.maximizePane")
-        for page in pages.pages { page.placeBar.stands(alone: room.isZoomed, inRow: all.count > 1, zoom: zoom) }
+        for page in pages.pages { page.placeBar.stands(alone: room.isZoomed, inRow: all.count > 1) }
         half.needsLayout = true
         askRoom()   // after all is in its place, so it's laid out once
         followSight()

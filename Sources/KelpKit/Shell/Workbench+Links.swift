@@ -1,16 +1,13 @@
-// A web link clicked in a chat: on a page beside it, or in the Mac's own browser.
+// A web link clicked in a chat: on a page beside it.
 import Core
 import Foundation
 import WorkbenchKit
 
 extension String {
-    private static let words = ":~:"
-    /// Whether a web address leads to words on its page (`#:~:text=…`), as an agent's answer does to where it read
-    /// something. WebKit goes there and lights them up.
-    var leadsToWords: Bool { contains(Self.words) }
-    /// The page's own address, without the words the link leads to.
+    /// The page's own address, without the words the link leads to (`#:~:text=…`), as an agent's answer does to where
+    /// it read something. WebKit goes there and lights them up.
     package var withoutWords: String {
-        guard let words = range(of: Self.words) else { return self }
+        guard let words = range(of: ":~:") else { return self }
         let page = self[..<words.lowerBound]
         return String(page.hasSuffix("#") ? page.dropLast() : page)
     }
@@ -22,11 +19,8 @@ extension URL {
 
 @MainActor
 extension Workbench {
-    /// Whether a chat's web link opens beside the chat: a page is in sight there, the link leads to words on its own,
-    /// or the Mac opens its links in Kelp. Any other is for the Mac's browser.
-    package func takes(link: String) -> Bool {
-        app.extensions.all.place != nil && (inPlace || link.leadsToWords || PreviewLinks.kelpOpensLinks)
-    }
+    /// Whether a chat's web links open beside the chat: while a built-in brings pages.
+    package var takesLinks: Bool { app.extensions.all.place != nil }
 
     /// Shows a chat's web link beside the chat: on the chat's own page at that address, or else in a tab of the user's.
     package func follow(link: String, of session: String?) {

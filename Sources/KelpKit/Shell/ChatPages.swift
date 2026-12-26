@@ -96,7 +96,6 @@ extension Workbench {
     package func closeChatPage() {
         guard let chatPage else { return }
         editors?.area(chatPage.workspace)?.closeTab(chatPage.tab)
-        Notifications.pause(app)
     }
 
     private func put(_ tab: TabRef?, in workspace: String) {

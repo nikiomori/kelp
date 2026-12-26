@@ -39,19 +39,6 @@ extension BrowserPlace {
     nonisolated static func gift(_ address: String, file: String?) -> String {
         "About the page \(address)" + (file.map { " (its text is in \($0))" } ?? "") + ": "
     }
-
-    /// Give to: the chats, those talked to last first, and the projects.
-    func addGive(to menu: NSMenu, _ id: String) {
-        let chats = AskChoices.open(app).filter { $0.status != .waiting }.prefix(12)
-        let list = NSMenu()
-        for chat in chats {
-            list.add(app.catalog.displayName(chat)) { [weak self] in Task { await self?.give(id, to: chat.id) } }
-                .show(app.catalog.icon(chat.agent))
-        }
-        if !chats.isEmpty, !projectsToGive.isEmpty { list.addItem(.separator()) }
-        addProjects(to: list, id)
-        menu.add(String(localized: "Give to"), submenu: list).isEnabled = list.numberOfItems > 0 && canGive(id)
-    }
 }
 
 extension BrowserTab {

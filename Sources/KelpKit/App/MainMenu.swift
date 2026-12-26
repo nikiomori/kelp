@@ -44,8 +44,8 @@ final class MenuBuilder {
         menuItem.allowsKeyEquivalentWhenHidden = true
     }
 
-    /// Puts every command not yet placed in the menu it names (after a separator) or in `tools`. Tools is removed if
-    /// it ends up empty.
+    /// Puts every command not yet placed in the menu it names (after a separator) or in `tools`. A menu that ends up
+    /// empty is removed.
     func placeTheRest(in tools: NSMenu) {
         var extended: Set<NSMenu> = []
         for command in reg.all.commands where !placed.contains(command.id) {
@@ -53,11 +53,33 @@ final class MenuBuilder {
             if menu !== tools, extended.insert(menu).inserted { menu.addItem(.separator()) }
             menu.addItem(item(command))
         }
-        if tools.items.isEmpty { bar.removeItem(at: bar.indexOfItem(withSubmenu: tools)) }
+        for item in bar.items where item.submenu?.items.allSatisfy(\.isSeparatorItem) == true { bar.removeItem(item) }
     }
 }
 
+/// What the menu bar is built from. The menu bar is built again when any of this changes.
+private struct MenuSources: Equatable {
+    let revision: Int, agents: Set<String>, keys: JSONValue?, update: Updates.Ready?
+    /// The inspector's icons in their order: View numbers the panels by it.
+    let panels: [String]
+}
+
 extension AppDelegate {
+    func followMenus() {
+        track(owner: self) { [app] in
+            MenuSources(
+                revision: app.extensions.revision, agents: app.availability.ids, keys: app.settings[SettingKeys.keys],
+                update: app.updates.ready, panels: InspectorController.shown(app).map(\.id))
+        } changed: { [weak self] _ in
+            self?.buildMenu()
+        }
+        track(owner: self, now: false) { [app] in
+            app.workbench.placeInFront
+        } changed: { [weak self] in
+            self?.followPageMenus($0)
+        }
+    }
+
     /// Lays out the menu bar by command id, like Zed's app menus. Titles, keys and actions come from the registry.
     /// Commands not placed here (extensions', the other built-ins') go in the menu they name, Tools by default.
     func buildMenu() {
@@ -67,14 +89,29 @@ extension AppDelegate {
         editMenu(builder)
         viewMenu(builder)
         selectionMenu(builder)
-        let tools = builder.sub("Tools")   // filled last, with the commands nothing else placed
         runMenu(builder)
+        browserMenu(builder)
+        let tools = builder.sub("Tools")   // filled last, with the commands nothing else placed
         windowMenu(builder)
         helpMenu(builder)
         builder.placeTheRest(in: tools)
         KeyBindings.apply(to: builder.bar, app.settings)   // Settings › Keyboard changes, matched on English titles
         Localize.menu(builder.bar)   // shown in the user's language
         NSApp.mainMenu = builder.bar
+        followPageMenus(app.workbench.placeInFront)
+    }
+
+    /// While a web page is in front, what the shell's keys do there is in the Browser menu (`CommandSpec.standsFor`):
+    /// the key shows on its item, and the shell's own item, which means something else, makes way.
+    func followPageMenus(_ atPage: Bool) {
+        var items: [String: NSMenuItem] = [:]
+        for (item, _) in NSApp.mainMenu?.leaves() ?? [] { item.identifier.map { items[$0.rawValue] = item } }
+        for command in app.extensions.all.commands {
+            guard let own = items[command.id], let shell = command.standsFor.flatMap({ items[$0] }) else { continue }
+            shell.isHidden = atPage
+            own.keyEquivalent = atPage ? shell.keyEquivalent : ""
+            own.keyEquivalentModifierMask = shell.keyEquivalentModifierMask
+        }
     }
 
     /// Builds the Kelp menu: About, updates, settings, and the standard Services / Hide / Quit.
@@ -277,6 +314,14 @@ extension AppDelegate {
         menuBuilder.add(
             runs, "scripts.run", "scripts.choose", "scripts.test", "scripts.stop", "scripts.openPage", "-", "-",
             "editor.runFile", "editor.testAtCursor", "editor.format", "-", "scripts.edit")
+    }
+
+    /// Builds the Browser menu, everything about web pages. What isn't named here comes after it.
+    private func browserMenu(_ menuBuilder: MenuBuilder) {
+        menuBuilder.add(
+            menuBuilder.sub("Browser"), "browser.new", "browser.newPrivate", "browser.reopen", "-", "browser.switch",
+            "browser.both", "-", "browser.ask", "browser.read", "browser.translate", "-", "browser.reload",
+            "browser.inspect")
     }
 
     /// Builds the Window menu: workspaces, the agent needing you, and archived workspaces.

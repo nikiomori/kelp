@@ -30,8 +30,8 @@ extension Workbench {
     /// notification repeats it then.
     func seesQuestion(of id: String) -> Bool { isViewing(session: id) || answering == id }
 
-    /// Whether the user is at a web page, or at its video that fills the screen. What finishes then waits for a pause
-    /// (`Notifier.saidBesidePage`).
+    /// Whether the user is at a web page, or at its video that fills the screen. What finishes then is counted at the
+    /// top of the window (`Notifier.saidBesidePage`).
     var isAtPage: Bool { placeInFront && windowInFront() != nil }
     /// Whether the main window is before the user. It isn't while a video fills the screen, which has a Space of its
     /// own.

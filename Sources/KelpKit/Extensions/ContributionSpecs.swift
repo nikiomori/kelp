@@ -143,6 +143,9 @@ package struct CommandSpec: Identifiable {
     /// The menu bar menu the command goes in when Kelp's own layout (`AppDelegate.buildMenu`) doesn't place it; nil
     /// means Tools.
     var menu: String?
+    /// The shell's command that does the same while a web page is in front: its item makes way then, and its key shows
+    /// on this one's.
+    package var standsFor: String?
     /// Whether the command's menu item can be chosen now (Stop only while something runs); nil means always.
     let enabled: (@MainActor () -> Bool)?
     let run: @MainActor ([String: JSONValue]) -> Void
@@ -150,10 +153,10 @@ package struct CommandSpec: Identifiable {
     /// A command for the thing in front (`target`), enabled while there is one and `when` holds for it; with none it
     /// beeps.
     package static func front<T>(
-        id: String, title: String, key: String? = nil, target: @escaping @MainActor () -> T?,
+        id: String, title: String, key: String? = nil, menu: String? = nil, target: @escaping @MainActor () -> T?,
         when: @escaping @MainActor (T) -> Bool = { _ in true }, run: @escaping @MainActor (T) -> Void
     ) -> CommandSpec {
-        CommandSpec(id: id, title: title, key: key, enabled: { target().map { when($0) } ?? false }) { _ in
+        CommandSpec(id: id, title: title, key: key, menu: menu, enabled: { target().map { when($0) } ?? false }) { _ in
             if let thing = target() { run(thing) } else { NSSound.beep() }
         }
     }

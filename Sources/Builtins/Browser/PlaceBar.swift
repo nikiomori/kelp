@@ -30,8 +30,6 @@ final class PlaceBar {
     /// it a tab of the user's.
     let keep = TextButton(String(localized: "Open as a Tab"), symbol: "arrow.up.left.and.arrow.down.right") {}
     var isAlone = false { didSet { (keep.isHidden, add.isHidden, isFlat) = (!isAlone, isAlone, isAlone) } }
-    /// Only on pages shown together: leaves this one alone in the window, and then puts everything back.
-    let zoom = IconButton(nil, tip: "", target: nil, action: nil)
     private var isZoomed = false
     /// Only on pages shown together: puts this one back among the tabs.
     let close = IconButton(.symbol("xmark"), tip: String(localized: "Close Split View"), target: nil, action: nil)
@@ -75,14 +73,8 @@ final class PlaceBar {
         }
     }
 
-    /// `alone`: the page has the window to itself. `inRow`: others stand beside it. `zoom` says what its button does.
-    func stands(alone: Bool, inRow: Bool, zoom tip: String) {
-        isZoomed = alone
-        zoom.image = .symbol(alone ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-        zoom.toolTip = tip
-        zoom.setAccessibilityLabel(tip)
-        (zoom.isHidden, close.isHidden) = (!alone && !inRow, !inRow)
-    }
+    /// `alone`: the page has the window to itself for a time. `inRow`: others stand beside it.
+    func stands(alone: Bool, inRow: Bool) { (isZoomed, close.isHidden) = (alone, !inRow) }
     static func zoomName(_ isZoomed: Bool) -> String {
         isZoomed ? String(localized: "Everything Back") : String(localized: "Alone in the Window")
     }
@@ -111,7 +103,7 @@ final class PlaceBar {
 
     func bar(_ leading: [NSView], _ address: AddressField, _ trailing: [NSView], sight: TextButton) -> Bar {
         self.sight = sight
-        for part in [lead, trail, zoom, close, get, keep, capture, blocked, float, sight] as [NSView] {
+        for part in [lead, trail, close, get, keep, capture, blocked, float, sight] as [NSView] {
             part.isHidden = true
         }
         NSLayoutConstraint.activate(widths)
@@ -121,7 +113,7 @@ final class PlaceBar {
         seal.setAccessibilityLabel(seal.toolTip)
         let bar = Bar.title(
             [lead] + leading + [seal, address],
-            [blocked, capture, float, extensions] + trailing + [get, add, keep, zoom, close, sight, trail],
+            [blocked, capture, float, extensions] + trailing + [get, add, keep, close, sight, trail],
             stretching: address)
         row = bar
         return bar

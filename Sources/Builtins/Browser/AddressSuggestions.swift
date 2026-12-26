@@ -8,7 +8,7 @@ import SwiftUI
 @MainActor @Observable
 final class AddressSuggestions {
     enum Row: Hashable {
-        case tab(PlaceTabs.Page), visited(String, title: String), search(String), suggested(String), ask(String)
+        case tab(PlaceTabs.Page), visited(String, title: String), search(String), suggested(String)
         case site(SiteSearch, String)
         /// On the one line (`PlaceCommand`): an open chat, the words for the chat in use, and a new chat with them.
         case chat(ListedChat), tell(ListedChat, String), start(repo: String, name: String, String)
@@ -219,11 +219,6 @@ struct SuggestionsView: View {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary).frame(width: Metrics.iconSlot)
                 Text(verbatim: words)
                 Spacer(minLength: 0)
-            case .ask(let words):
-                Image(systemName: "bubble.left").foregroundStyle(.secondary).frame(width: Metrics.iconSlot)
-                Text("Ask an agent “\(words)”")
-                Spacer(minLength: Metrics.gapWide)
-                Text("About This Page").foregroundStyle(.secondary)
             case .chat(let chat):
                 logo(chat.agent)
                 Text(verbatim: chat.title).layoutPriority(1)
@@ -292,7 +287,6 @@ extension BrowserPlace {
         case .search(let words): go(BrowserHistory.address(for: words))
         case .suggested(let words): go(BrowserTab.search(words, with: app.settings[SettingKeys.search]))
         case .site(let search, let words): go(BrowserTab.query(words, at: search.address))
-        case .ask(let words): ask(words)
         case .chat, .tell, .start: openNew(row)   // only the one line has them
         }
     }

@@ -72,7 +72,7 @@ struct BrowsingSettings: View {
     private func note(_ words: String) -> some View {
         Text(verbatim: words).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
     }
-    /// The same choice the clock's menu has, kept with the browser's tabs.
+    /// Kept with the browser's tabs.
     private var unused: Binding<Int> {
         Binding {
             hours ?? BrowserPlace.kept(app)?.unusedHours ?? PlaceSpaces.usualHours

@@ -13,21 +13,19 @@ extension PlaceSidebar {
         menu.autoenablesItems = false
         addPins(to: menu, page)
         addMoves(to: menu, [id])
-        place.addRule(to: menu, for: page.address)
         if place.tabs.split(id) != nil {
             place.addSplit(to: menu, id)
         } else if let front = place.tabs.front, front != id {
             menu.add(String(localized: "Open in Split View")) { place.split(front, with: id) }
         }
-        place.addGive(to: menu, id)
+        menu.add(String(localized: "Add to Chat…")) {
+            place.choose(id)
+            place.ask()
+        }.isEnabled = place.canGive(id)
         menu.addItem(.separator())
         if isSeen, row(id)?.bare == false {   // its name is typed in the list
             menu.add(String(localized: "Rename Tab")) { [weak self] in self?.rename(tab: id) }
         }
-        let isBlank = page.address.hasPrefix(PlaceTabs.blank)
-        menu.add(String(localized: "Reload Tab")) { place.live[id]?.reloadPage() }.isEnabled =
-            place.live[id] != nil && !isBlank
-        menu.add(String(localized: "Copy Address")) { BrowserTab.copy(page.address) }.isEnabled = !isBlank
         menu.add(String(localized: "Duplicate Tab")) { place.tabs.open(page.address, from: id) }
         if let tab = place.live[id], tab.pageWatch.state == .watching { tab.addWatch(to: menu) }
         if let tab = place.live[id], let sound = tab.sound { menu.add(sound.action) { tab.toggleSound() } }
@@ -134,7 +132,7 @@ extension PlaceSidebar {
         return menu
     }
 
-    /// The tabs and folders closed last, newest first, and when unused ones close by themselves.
+    /// The tabs and folders closed last, newest first.
     func closedMenu() -> NSMenu {
         let menu = NSMenu(), place = place, closed = place.tabs.closedLast.prefix(15)
         menu.addItem(.sectionHeader(title: String(localized: "Closed Tabs")))
@@ -158,16 +156,7 @@ extension PlaceSidebar {
         menu.add(String(localized: "Clear History…")) {
             Task { await BrowserHistory.askToClear(place.app) }
         }
-        menu.addItem(.separator())
-        let after = NSMenu(), now = place.all.unusedHours ?? PlaceSpaces.usualHours
-        for (hours, name) in PlaceSpaces.unusedChoices {
-            after.add(name) { place.all.unusedHours = hours }.state = hours == now ? .on : .off
-        }
-        after.addItem(.separator())
-        after.add(String(localized: "Pinned tabs and folders stay")) {}.isEnabled = false
-        after.autoenablesItems = false
         menu.autoenablesItems = false
-        menu.add(String(localized: "Close Unused Tabs"), submenu: after)
         return menu
     }
 

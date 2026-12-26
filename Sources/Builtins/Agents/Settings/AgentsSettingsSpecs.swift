@@ -219,10 +219,10 @@ extension Builtins {
                     labels: alerts, look: .segments, icon: ("xmark", NSColor(hex: 0xFF3B30)),
                     keywords: ["bell", "beep", "alert"]),
                 s(
-                    SettingKeys.holdBanners, "Hold finished agents while you type or browse", .boolean,
-                    "They come as one at a pause; questions come at once.",
+                    SettingKeys.holdBanners, "Hold finished agents while you type", .boolean,
+                    "They come as one when you stop; questions come at once.",
                     help:
-                        "A finished or failed agent’s banner waits until you stop typing in Kelp for 20 seconds, and at a web page until your video ends or you close a tab. Then they come as one. Questions come at once."
+                        "A finished or failed agent’s banner waits until you stop typing in Kelp for 20 seconds, then they come as one. Questions come at once."
                 ),
                 s(
                     SettingKeys.dockStrip, "Show agents above the Dock", .enum,

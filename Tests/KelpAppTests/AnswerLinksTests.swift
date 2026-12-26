@@ -6,6 +6,7 @@ import Testing
 import WebKit
 import WorkbenchKit
 
+@testable import BuiltinAgents
 @testable import BuiltinBrowser
 @testable import KelpApp
 @testable import KelpKit
@@ -41,22 +42,22 @@ extension OneAtATime {
         }
 
         @Test(arguments: [
-            ("https://a.example/x#:~:text=b%20c", "https://a.example/x", true),
-            ("https://a.example/x#part:~:text=b", "https://a.example/x#part", true),
-            ("https://a.example/x#part", "https://a.example/x#part", false),
-            ("https://a.example/x?q=1", "https://a.example/x?q=1", false)
+            ("https://a.example/x#:~:text=b%20c", "https://a.example/x"),
+            ("https://a.example/x#part:~:text=b", "https://a.example/x#part"),
+            ("https://a.example/x#part", "https://a.example/x#part"),
+            ("https://a.example/x?q=1", "https://a.example/x?q=1")
         ])
-        func wordsArentPartOfTheAddress(link: String, page: String, leads: Bool) {
-            #expect(link.withoutWords == page && link.leadsToWords == leads)
-        }
+        func wordsArentPartOfTheAddress(link: String, page: String) { #expect(link.withoutWords == page) }
 
-        /// With only the chats in sight an ordinary link is for the Mac's browser, one that leads to words isn't.
-        @Test func whichLinksOpenBeside() throws {
-            let rig = try ChatPagesRig(), plain = "https://a.example/x"
+        /// Any link of a chat's opens beside it, whatever was in sight: with only the chats there it brings the page.
+        @Test(arguments: [Sight.chats, .both, .web]) func aLinkOpensBesideTheChat(sight: Sight) throws {
+            let rig = try ChatPagesRig(), link = try #require(URL(string: "https://harbour.invalid/format"))
             defer { rig.end() }
-            #expect(rig.bench.takes(link: plain))
-            rig.halves.see(.chats)
-            #expect(!rig.bench.takes(link: plain) && rig.bench.takes(link: plain + Self.words))
+            rig.halves.see(sight)
+            #expect(rig.bench.takesLinks)
+            PaneView.openLink(link, cwd: "/tmp", elsewhere: [], workspace: "a", session: "s1", in: rig.halves.app)
+            #expect(rig.bench.sight == (sight == .web ? .web : .both) && rig.chats == [first])
+            #expect(rig.place.frontPage?.address.stringValue == link.absoluteString)
         }
 
         /// It comes beside the chat, in a tab of the user's own, at the words. The second time the tab that has the page

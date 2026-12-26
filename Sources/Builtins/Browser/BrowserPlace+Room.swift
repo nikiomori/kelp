@@ -73,11 +73,6 @@ extension BrowserPlace {
         pages.fold(to: row.flatMap(opens), pull: room.pull)
         followSight()
     }
-    /// Leaves a page alone in the window, or puts back all that was there.
-    func toggleZoom(_ tab: BrowserTab) {
-        if !room.isZoomed, let id = id(of: tab) { tabs.front = id }
-        app.workbench.toggleZoom(page: true)
-    }
     /// A video the user watched goes on over the window once its page is out of sight, and comes back with it.
     func followSight() {
         let now = pages.inSight

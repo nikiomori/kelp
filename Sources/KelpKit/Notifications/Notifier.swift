@@ -72,7 +72,6 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         } changed: { [weak self] _ in
             self?.lookedAt()
         }
-        followPage()
         activated = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -96,7 +95,6 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     private var lastKey: Date?
     var held: [Session] = []   // finished or failed agents, each with its latest status
-    let closing = Debounce()   // a tab closed in the browser: whether another follows (`Notifications.pause`)
     /// Whether anyone is at the Mac: tests say.
     var isAnyoneHere: @MainActor () -> Bool = Presence.here
     private var heldAlerts: [(id: String, post: () -> Void)] = []   // limit warnings, posted as they were made
@@ -137,12 +135,12 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         let alerts = heldAlerts
         heldAlerts = []
         alerts.forEach { $0.post() }
-        if !app.workbench.isAtPage { postNews() }   // there they wait for a pause (`pause`)
+        postNews()
     }
 
     /// Posts what the held agents did, in one banner.
     func postNews() {
-        let ready = stillNews()
+        let ready = stillNews().filter { !saidBesidePage($0) }
         held = []
         if ready.count == 1 { post(ready[0], holding: false) } else if ready.count > 1 { postHeld(ready) }
     }
@@ -358,7 +356,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             waitForQuiet()
             return
         }
-        if saidBesidePage(s, holding: holding) {
+        if saidBesidePage(s) {
             if !again { remind(of: s) }
             return
         }

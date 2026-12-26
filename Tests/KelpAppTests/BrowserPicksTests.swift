@@ -351,6 +351,18 @@ func newTabOpensOneWithAnyKey(keys: NSEvent.ModifierFlags) throws {
     #expect(place.tabs.groups.count == 2 && place.tabs["x"]?.group == place.tabs["p"]?.group)
 }
 
+/// A tab's menu has what is about the tab. What is about its page is in the page's own.
+@MainActor @Test func aTabsMenuIsShort() async throws {
+    let (main, place) = try await browser(list())
+    defer { main.window?.orderOut(nil) }
+    let menu = try #require(place.side.menu(for: "y"))
+    #expect(
+        menu.items.filter { !$0.isSeparatorItem }.map(\.title) == [
+            "Pin Tab", "Pin as Icon", "Move to Folder", "Open in Split View", "Add to Chat…", "Rename Tab",
+            "Duplicate Tab", "Close Tab", "Close Tabs Below", "Close Other Tabs"
+        ])
+}
+
 /// An empty tab can't be pinned, so with a pinned one there is nothing to do.
 @MainActor @Test func pinningIsOfferedWhenItDoesSomething() async throws {
     let (main, place) = try await browser(list())

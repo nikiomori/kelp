@@ -32,8 +32,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     lazy var bar = WindowBar(app: app)
     lazy var updatePill = UpdatePill(app: app)
     /// How the agents are, while their list is out of the window beside a page.
-    lazy var agents = AgentsPill(app: app)
-    /// Back and Forward come after the sidebar's toggle, or after the agents' pill while it shows.
+    lazy var agents = AgentsPills(app: app)
+    /// Back and Forward come after the sidebar's toggle, or after the agents' pills while they show.
     lazy var navAfterToggle = bar.nav.leadingAnchor.constraint(
         equalTo: sidebarToggle.trailingAnchor, constant: Metrics.iconGap)
     lazy var navAfterAgents = bar.nav.leadingAnchor.constraint(

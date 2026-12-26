@@ -1,41 +1,20 @@
-// What the chats have to say while the user is at a web page: a question shows under its chat's name at once, and
-// finished work waits for a pause, its mark aside.
+// What the chats have to say while the user is at a web page: a question shows under its chat's name, and finished work
+// in the count at the top of the window (`AgentsPill`), so nothing else comes over the page.
 import AppKit
 import Core
 import DesignKit
 
 extension Notifier {
-    /// Takes what a chat has to say while the user is at a web page. False when a notification has to say it.
-    func saidBesidePage(_ chat: Session, holding: Bool) -> Bool {
+    /// Takes what a chat has to say while the user is at a web page. False when a notification has to say it: with
+    /// nobody at the Mac its sound calls them, and it stays in Notification Center.
+    func saidBesidePage(_ chat: Session) -> Bool {
         let bench = app.workbench
         guard bench.isAtPage, chat.limitHit == nil else { return false }
-        // With nobody at the Mac, the notification's sound calls them, and it stays in Notification Center.
         if chat.status == .waiting { return bench.asksBeside(chat) && isAnyoneHere() }
-        guard holding, app.settings[SettingKeys.holdBanners] else { return false }
-        held.removeAll { $0.id == chat.id }
-        held.append(chat)
+        guard !bench.inFocusMode, isAnyoneHere() else { return false }   // Focus Mode puts the count away
+        let ended = chat.status == .error ? String(localized: " ran into an error") : String(localized: " finished")
+        Banner.speak(app.catalog.displayName(chat) + ended)
         return true
-    }
-
-    /// Going back to the chats is a pause too.
-    func followPage() {
-        track(owner: self, now: false) { [app] in
-            app.workbench.placeInFront
-        } changed: { [weak self] in
-            if !$0 { self?.pause() }
-        }
-    }
-
-    /// The user paused: a video they `watched` ended, they closed a tab, or they went back to the chats. What finished
-    /// meanwhile is told in one card (`Workbench.tellNews`), or by a notification where they wouldn't see the card.
-    func pause(watched: Bool = false) {
-        let ready = stillNews(), bench = app.workbench
-        guard !ready.isEmpty else { return held = [] }
-        if bench.isBeforeUser, let tell = bench.tellNews {
-            if tell(ready, watched) { return held = [] }
-            if bench.isAtPage { return }   // a question shows, which comes first: they wait for the next pause
-        }
-        postNews()
     }
 
     /// What was held and is still news. An agent the user looked at, here or on the phone, or one that moved on

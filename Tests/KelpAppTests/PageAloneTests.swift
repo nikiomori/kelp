@@ -30,29 +30,26 @@ extension OneAtATime {
             many.rig.window.frame.width - InspectorController.iconColumn - 2 * Card.gap
         }
 
-        /// The arrows on a page's bar, or the key, leave that page alone in the window. The same again, and everything
-        /// is where it was.
-        @Test(arguments: ["button", "key"]) func onePageAloneAndBack(by way: String) throws {
+        /// The key leaves the page in front alone in the window. The same again, and everything is where it was.
+        @Test func onePageAloneAndBack() throws {
             let many = try Rig("a b c d"), rig = many.rig, place = many.place
             defer { many.end() }
             place.come("b")
             let before = stand(many), bar = try #require(place.live["b"]?.placeBar)
             let alone = String(localized: "Alone in the Window"), back = String(localized: "Everything Back")
             func toggle() {
-                if way == "key" { place.run("view.maximizePane") } else { click(bar.zoom) }
+                place.run("view.maximizePane")
                 rig.lay()
             }
-            #expect(!bar.zoom.isHidden && !bar.close.isHidden && bar.zoom.toolTip == alone + " (⇧⌘↩)")
-            #expect(place.name(of: "view.maximizePane") == alone)
+            #expect(!bar.close.isHidden && place.name(of: "view.maximizePane") == alone)
             toggle()
             #expect(many.words == "b" && rig.bench.sight == .web && many.page("b").width == whole(many))
-            #expect(!bar.zoom.isHidden && bar.close.isHidden && bar.zoom.toolTip == back + " (⇧⌘↩)")
-            #expect(place.name(of: "view.maximizePane") == back)
+            #expect(bar.close.isHidden && place.name(of: "view.maximizePane") == back)
             #expect(place.view.allSubviews(of: TextButton.self).filter { !$0.isHidden }.count == 1)   // Add
             #expect(UserDefaults.standard.string(forKey: "window.sight") == "both")   // as Kelp opens again
             toggle()
             #expect(stand(many) == before && place.tabs.front == "b" && rig.bench.webHasKeys)
-            #expect(!bar.close.isHidden && bar.zoom.toolTip == alone + " (⇧⌘↩)")
+            #expect(!bar.close.isHidden && place.name(of: "view.maximizePane") == alone)
         }
 
         /// Another page of the row is alone in its turn, and those out of sight stay loaded.
@@ -184,6 +181,7 @@ extension OneAtATime {
             let many = try Rig("a", width: 2200), place = many.place
             defer { many.end() }
             place.show(beside: TabURI.file(Paths.notes.path + "/Whale.md"))
+            many.rig.bench.showWeb()
             let before = stand(many), page = try #require(place.live["a"])
             #expect(before.count == 7)
             place.toggleZoom(page)

@@ -175,9 +175,6 @@ package final class Workbench {
     /// Answers a chat that asks instead of going to it (the Agents built-in's card). It is handed the chat and where
     /// the card stands, and says whether it took the chat.
     @ObservationIgnored package var answerHere: ((Session, AnswerPlace) -> Bool)?
-    /// Tells what finished while the user was at a web page, once they pause (a card of the same built-in): the chats,
-    /// and whether it was a video that ended. It says whether it could.
-    @ObservationIgnored package var tellNews: (([Session], Bool) -> Bool)?
     /// The window before the user, or nil with another app in front: tests say.
     @ObservationIgnored var windowInFront: @MainActor () -> NSWindow? = { NSApp.isActive ? NSApp.mainWindow : nil }
     /// The chat whose question that card shows: no macOS notification repeats it meanwhile.

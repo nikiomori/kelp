@@ -81,28 +81,6 @@ extension BrowserPlace {
     /// Whether an agent of the project could read a file of this Mac's.
     var projectsToGive: [Repo] { all.isPrivate ? [] : app.repos.filter(\.isOnThisMac) }
 
-    /// Puts a tab in the project's folder, made if there is none, or takes it out again.
-    func give(_ id: String, toProject project: Repo) {
-        if isGiven(id, to: project.id) { return tabs.move(id, to: .loose(0)) }
-        let folder =
-            tabs.groups.first { $0.given == project.id }?.id
-            ?? {
-                let made = tabs.makeGroup(project.name)
-                tabs.change(group: made) { $0.given = project.id }
-                return made
-            }()
-        tabs.move(id, to: .folder(folder, PlaceTabs.Spot.last))
-    }
-    func isGiven(_ id: String, to project: String) -> Bool { tabs.group(tabs[id]?.group)?.given == project }
-
-    func addProjects(to menu: NSMenu, _ id: String) {
-        for project in projectsToGive {
-            menu.add(String(localized: "Every Agent in \(project.name)")) { [weak self] in
-                self?.give(id, toProject: project)
-            }.state = isGiven(id, to: project.id) ? .on : .off
-        }
-    }
-
     /// For Agents in: whose agents read a folder's pages. Choosing the project again takes them back.
     func addProjects(to menu: NSMenu, of folder: PlaceTabs.Group) {
         guard folder.live == nil, !projectsToGive.isEmpty else { return }

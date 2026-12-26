@@ -72,13 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         followSight()
         sight.append(NSWindow.keptOnScreen())
-        track(owner: self) { [app] in
-            MenuSources(
-                revision: app.extensions.revision, agents: app.availability.ids, keys: app.settings[SettingKeys.keys],
-                update: app.updates.ready, panels: InspectorController.shown(app).map(\.id))
-        } changed: { [weak self] _ in
-            self?.buildMenu()
-        }
+        followMenus()
         app.extensions.watch()
         Task {
             await app.daemon.connect()
@@ -281,13 +275,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-/// What the menu bar is built from. The menu bar is built again when any of this changes.
-private struct MenuSources: Equatable {
-    let revision: Int, agents: Set<String>, keys: JSONValue?, update: Updates.Ready?
-    /// The inspector's icons in their order: View numbers the panels by it.
-    let panels: [String]
-}
-
 extension AppDelegate: NSMenuItemValidation {
     /// Show/Hide items say what choosing them does, as ⇧⌘U's says where it goes, Focus Mode is ticked while it is on,
     /// Stop needs something running, and the file commands need a file. The window is asked as `main?`, because there
@@ -308,6 +295,10 @@ extension AppDelegate: NSMenuItemValidation {
                 main?.inspectorShown == true
                 ? String(localized: "Hide Inspector") : String(localized: "Show Inspector")
         case "agents.nextNeedingYou": item.title = app.workbench.needingYouTitle
+        case "browser.switch":
+            item.title =
+                app.workbench.placeInFront ? String(localized: "Go to Agents") : String(localized: "Go to Browser")
+        case "browser.both": item.title = app.workbench.sightWords(over: app.workbench.placeInFront ? .web : .chats)
         case "agents.muteTab":
             let tab = Builtins.sessionInFront(app)
             item.title =

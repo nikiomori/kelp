@@ -312,7 +312,7 @@ extension OneAtATime {
 
         /// The pill at the top says how many agents work, or which one asks, while the list is out of sight.
         @Test func thePillSaysHowTheAgentsAre() async throws {
-            let rig = try HalvesRig(width: 1100), pill = rig.main.agents
+            let rig = try HalvesRig(width: 1100), pill = rig.main.agents.atWork
             defer { rig.end() }
             func words() -> [String]? {
                 pill.isHidden ? nil : pill.allSubviews(of: NSTextField.self).filter { !$0.isHidden }.map(\.stringValue)
@@ -331,9 +331,9 @@ extension OneAtATime {
             #expect(try await waitFor { words() == ["2 working"] } && ink() == .labelColor)
             rig.lay()
             let toggle = rig.main.sidebarToggle.frame.maxX
-            #expect(pill.frame.minX == toggle + Metrics.gap)
+            #expect(rig.main.agents.frame.minX == toggle + Metrics.gap)
             #expect(whole())
-            #expect(rig.bench.place?.clear.start == pill.frame.maxX + Metrics.gap - rig.page.minX)
+            #expect(rig.bench.place?.clear.start == rig.main.agents.frame.maxX + Metrics.gap - rig.page.minX)
             rig.app.sessions[1].status = .waiting
             #expect(try await waitFor { words() == ["Chat s2"] } && ink() == SidebarInk.asks)
             #expect(pill.accessibilityLabel() == "Chat s2 asks")
@@ -343,7 +343,7 @@ extension OneAtATime {
             #expect(try await waitFor { words() == ["Chat s2"] })
             rig.see(.both)
             rig.lay()
-            #expect(whole() && rig.main.bar.nav.frame.minX == pill.frame.maxX + Metrics.gap)
+            #expect(whole() && rig.main.bar.nav.frame.minX == rig.main.agents.frame.maxX + Metrics.gap)
             rig.window.setContentSize(NSSize(width: 1000, height: 900))
             #expect(whole())   // in a narrow half too
             rig.see(.web)
@@ -353,6 +353,30 @@ extension OneAtATime {
             #expect(words() == nil)   // the list says it
             rig.lay()
             #expect(rig.main.bar.nav.frame.minX == rig.main.sidebarToggle.frame.maxX + Metrics.iconGap)
+        }
+
+        /// What finished is counted beside those at work until it's looked at, and a click goes there.
+        @Test func thePillCountsWhatIsDone() async throws {
+            let rig = try HalvesRig(width: 1100), app = rig.app, pills = rig.main.agents
+            defer { rig.end() }
+            func words() -> [String] {
+                pills.allSubviews(of: NSTextField.self).filter { !$0.isHiddenOrHasHiddenAncestor }.map(\.stringValue)
+            }
+            rig.see(.web)
+            (app.sessions[0].status, app.sessions[1].status, app.sessions[1].unread) = (.working, .done, true)
+            #expect(try await waitFor { words() == ["1 working", "1 done"] })
+            rig.lay()
+            #expect(pills.done.frame.minX == pills.atWork.frame.maxX + Metrics.gap)
+            #expect(rig.bench.place?.clear.start == pills.frame.maxX + Metrics.gap - rig.page.minX)
+            app.sessions[0].status = .idle
+            #expect(try await waitFor { words() == ["1 done"] })
+            rig.lay()
+            #expect(pills.done.frame.minX == 0 && pills.frame.width == pills.done.frame.width)
+            pills.done.clicked()
+            #expect(rig.bench.focusedTab == TabURI.session("s2") && rig.bench.sight == .chats)
+            app.sessions[1].unread = false   // looked at
+            rig.see(.web)
+            #expect(try await waitFor { pills.isHidden })
         }
 
         /// A window that changes in one step (tiled, zoomed) takes the room from the halves and then from the list,

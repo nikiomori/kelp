@@ -73,7 +73,6 @@ final class AnswerHere {
         }
         self.place = place
         guard SameQuestion.place(of: session.id, in: places) != nil else { return false }
-        app.part { NewsCard(app) }.close()
         keyBefore = NSApp.keyWindow
         watch()
         show(session)

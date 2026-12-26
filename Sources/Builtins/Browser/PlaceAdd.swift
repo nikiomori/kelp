@@ -24,11 +24,9 @@ struct AddView: View {
     @FocusState private var typing: Bool
 
     init(
-        _ words: String, choices: AskChoices, notes: [PlaceNotes.Note], about: About?, app: AppModel,
-        onPick: @escaping (Choice) -> Void
+        choices: AskChoices, notes: [PlaceNotes.Note], about: About?, app: AppModel, onPick: @escaping (Choice) -> Void
     ) {
         (self.choices, self.notes, self.about, self.app, self.onPick) = (choices, notes, about, app, onPick)
-        _words = State(initialValue: words)
         _target = State(initialValue: choices.first)
         _uses = State(initialValue: about?.had.map { "chat:" + $0 == choices.first?.id } ?? false)
     }

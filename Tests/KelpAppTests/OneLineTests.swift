@@ -93,11 +93,12 @@ extension OneAtATime {
                 place.commandRows("", chats: true) == [.start(repo: "r1", name: "Atlas", ""), .chat(rig.chat(1))])
         }
 
-        /// Beside a page ⌘N asks for the task. With only the chats there it doesn't (`theWordsReachTheAgent`).
+        /// At a page ⌘N asks for the task. With only the chats there it doesn't (`theWordsReachTheAgent`).
         @Test(arguments: [(Sight.both, true), (.web, true), (.chats, false)])
         func aNewChatIsAskedForBesideAPage(sight: Sight, asks: Bool) throws {
             let rig = try LineRig(sight: sight)
             defer { rig.end() }
+            if asks { rig.halves.bench.showWeb() }
             try rig.press("workspace.new")
             #expect(rig.place.command.map { $0.list.first } == (asks ? .chats : nil))
             #expect(rig.halves.bench.sight == sight)
@@ -107,11 +108,11 @@ extension OneAtATime {
         @Test func theKeysWhileItIsOpen() async throws {
             let rig = try LineRig(), place = rig.place, front = try #require(place.tabs.front)
             defer { rig.end() }
-            rig.halves.bench.showChats()
+            rig.halves.bench.showWeb()
             try rig.press("workspace.new")
             let line = try #require(place.command)
             #expect(line.isVisible && line.parent === rig.halves.window)
-            try rig.press("terminal.new")   // for a page, although the chats had the keys
+            try rig.press("terminal.new")
             #expect(place.command === line && line.list.first == .pages)
             try rig.press("editor.closeTab")
             await Task {}.value   // a tab closes a turn later
@@ -121,14 +122,36 @@ extension OneAtATime {
             #expect(place.command == nil)
         }
 
-        /// With nothing chosen, the line leaves everything as it was: also what was in sight before it opened.
-        @Test(arguments: [Sight.chats, .both, .web]) func escGoesBackWhereItWas(sight: Sight) throws {
+        /// The line comes over whatever is in sight. With nothing chosen, it leaves everything as it was.
+        @Test(arguments: [Sight.chats, .both, .web]) func itComesOverWhatIsInSight(sight: Sight) throws {
             let rig = try LineRig(sight: sight), place = rig.place
             defer { rig.end() }
-            place.showCommand()
-            #expect(place.command != nil && rig.halves.bench.sight != .chats)
+            try rig.press("browser.new")
+            #expect(place.command?.parent === rig.halves.window && rig.halves.bench.sight == sight)
             place.command?.cancelOperation(nil)
             #expect(place.command == nil && rig.halves.bench.sight == sight)
+        }
+
+        /// ⇧⌘B, and Browser under a pane's "+", open the line from the agents too. What is chosen on it is a tab of the
+        /// user's: in the whole window, or in the page's half. The chats get no tab.
+        @Test(arguments: [Sight.chats, .both], ["key", "plus"])
+        func aTabOpensFromTheAgents(sight: Sight, by way: String) throws {
+            let rig = try LineRig(sight: sight), place = rig.place, bench = rig.halves.bench, app = rig.app
+            defer { rig.end() }
+            bench.showChats()
+            let seen = place.tabs.open("https://tides.example/"), before = bench.layouts["a"].allTabs.map(\.uri)
+            if way == "key" {
+                try rig.press("browser.new")
+            } else {
+                try #require(app.extensions.all.editors.first { $0.id == "browser.new" }).open(.of(app), in: app)
+            }
+            #expect(place.command?.list.first == .pages && bench.layouts["a"].allTabs.map(\.uri) == before)
+            // Out of sight among the agents, the tab in front is one to go to.
+            #expect(place.commandRows("tides").contains(.tab(try #require(place.tabs[seen]))) == (sight == .chats))
+            place.closeCommand()
+            place.openNew(.search("https://guide.example/"))
+            #expect(place.tabs[place.tabs.front]?.address == "https://guide.example/")
+            #expect(bench.sight == (sight == .chats ? .web : .both) && bench.placeInFront)
         }
 
         /// ⌘N asks for the task only where the keys are at a page. ⌘W on the last tab, a blank one, ends at the chats.

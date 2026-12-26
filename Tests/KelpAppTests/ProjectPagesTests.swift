@@ -12,23 +12,15 @@ import WebKit
 
 extension OneAtATime {
     @MainActor @Suite(.serialized) struct PagesOfProjects {
-        /// Given from its menu, a tab goes in the project's folder, which says whom it is for. Given again, it is out.
-        @Test func aTabIsGivenToEveryAgentOfAProject() async throws {
+        /// The pages of a project's folder are given to its agents, until they or the folder go.
+        @Test func aFoldersPagesAreGivenToAProject() async throws {
             let rig = try AskRig(), place = rig.place
             defer { rig.window.orderOut(nil) }
-            func item(_ id: String) throws -> NSMenuItem {
-                let give = try #require(place.side.menu(for: id)?.items.first { $0.title == "Give to" })
-                return try #require(give.submenu?.items.first { $0.title == "Every Agent in Atlas" })
-            }
             func told() -> [String] { rig.app.uiState.strings(GivenPages.key("r1")) }
             let one = place.tabs.open("https://tides.example/"), two = place.tabs.open("https://maps.example/")
-            #expect(try item(one).state == .off)
-            try choose(item(one))
-            try choose(item(two))
-            let folder = try #require(place.tabs.groups.first { $0.given == "r1" })
-            #expect(folder.name == "Atlas" && place.tabs.groups.count { $0.given == "r1" } == 1)
-            #expect(place.folders.note(folder, count: 2)?.words == "For agents")
-            #expect(try item(one).state == .on)
+            let id = place.tabs.makeGroup("Research", with: [one, two])
+            place.tabs.change(group: id) { $0.given = "r1" }
+            #expect(place.folders.note(try #require(place.tabs.group(id)), count: 2)?.words == "For agents")
             #expect(try await waitFor { told() == ["https://tides.example/", "https://maps.example/"] })
 
             // The page given is the one its tab stands for, wherever the user goes in it.
@@ -36,10 +28,9 @@ extension OneAtATime {
             await mainActorTurns()
             #expect(told() == ["https://tides.example/", "https://maps.example/"])
 
-            try choose(item(one))
-            #expect(place.tabs[one]?.group == nil)
+            place.tabs.move(one, to: .loose(0))
             #expect(try await waitFor { told() == ["https://maps.example/"] })
-            place.tabs.ungroup(folder.id)
+            place.tabs.ungroup(id)
             #expect(try await waitFor { rig.app.uiState[GivenPages.key("r1")] == nil })
         }
 
@@ -80,7 +71,8 @@ extension OneAtATime {
             }
             try await load(address)
             #expect(try await waitFor { place.tabs[id]?.address == address })
-            place.give(id, toProject: rig.app.repos[0])
+            let folder = place.tabs.makeGroup("Research", with: [id])
+            place.tabs.change(group: folder) { $0.given = "r1" }
             #expect(try await waitFor { FileManager.default.fileExists(atPath: file.path) })
             #expect(try String(contentsOf: file, encoding: .utf8).hasSuffix("High tide at six"))
 
@@ -88,7 +80,7 @@ extension OneAtATime {
             await place.given.write()
             #expect(try String(contentsOf: file, encoding: .utf8).hasSuffix("High tide at six"))
 
-            place.give(id, toProject: rig.app.repos[0])
+            place.tabs.ungroup(folder)
             #expect(try await waitFor { !FileManager.default.fileExists(atPath: file.path) })
             await place.given.write()
             #expect(!FileManager.default.fileExists(atPath: file.path))

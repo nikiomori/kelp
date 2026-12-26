@@ -127,9 +127,9 @@ extension Workbench {
 
     /// Leaves the page in front alone in the window, the lists out of its way, or the chats when the keys are
     /// there. The same again puts everything back, and so does anything else that comes in sight.
-    package func toggleZoom(page: Bool? = nil) {
+    package func toggleZoom() {
         if let zoom = window?.halves.zoom { return see(zoom.sight) }
-        let isPage = page ?? placeInFront
+        let isPage = placeInFront
         guard let window, isPage || sight == .both && !hasOwnWindowInFront else { return NSSound.beep() }
         window.halves.startZoom()
         show(isPage ? .web : .chats, in: window)
@@ -311,18 +311,20 @@ extension Workbench {
         let brings = app.extensions.all.place != nil, isWeb = half == .web
         if !isWeb { button.isHidden = !brings }
         guard brings else { return see(.chats) }
-        let alone =
-            (place?.asks.pages ?? 1) > 1 ? String(localized: "Only the Pages") : String(localized: "Only the Page")
-        let look =
-            sight == .both
-            ? isWeb
-                ? (alone, "rectangle.righthalf.filled")
-                : (String(localized: "Only the Chat"), "rectangle.lefthalf.filled")
-            : (isWeb ? String(localized: "With the Chat") : String(localized: "With a Page"), "rectangle.split.2x1")
-        button.title = look.0
-        button.image = .symbol(look.1, size: Metrics.iconSmall)
-        button.setAccessibilityLabel(look.0)
-        button.toolTip = sight == .both ? look.0 : app.extensions.hint(look.0, "browser.both")
+        let words = sightWords(over: half), only = isWeb ? "rectangle.righthalf.filled" : "rectangle.lefthalf.filled"
+        button.title = words
+        button.image = .symbol(sight == .both ? only : "rectangle.split.2x1", size: Metrics.iconSmall)
+        button.setAccessibilityLabel(words)
+        button.toolTip = sight == .both ? words : app.extensions.hint(words, "browser.both")
+    }
+    /// What that button, and the menu's item, does from there.
+    func sightWords(over half: Sight) -> String {
+        guard sight == .both else {
+            return half == .web ? String(localized: "With the Chat") : String(localized: "With a Page")
+        }
+        guard half == .web else { return String(localized: "Only the Chat") }
+        return (place?.asks.pages ?? 1) > 1
+            ? String(localized: "Only the Pages") : String(localized: "Only the Page")
     }
 
     /// Starts a chat on a project's own screen with its first prompt, and stays where the user is.

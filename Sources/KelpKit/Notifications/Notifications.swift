@@ -30,15 +30,6 @@ package enum Notifications {
         app.notifier?.postAlert(id, told, action: (String(localized: "Continue"), { goOn(app, ids) }))
     }
 
-    /// The user paused at a web page: a video they `watched` ended, or they closed a tab and no other for a moment (the
-    /// next click would take the card away). What finished meanwhile is told then.
-    package static func pause(_ app: AppModel, watched: Bool = false) {
-        guard let notifier = app.notifier, app.workbench.isAtPage else { return }
-        notifier.closing.cancel()
-        if watched { return notifier.pause(watched: true) }
-        notifier.closing.after(1) { if app.workbench.isAtPage { notifier.pause() } }
-    }
-
     /// Takes a notification away from Notification Center, and what a click on it would do.
     package static func takeBack(_ app: AppModel, _ id: String) {
         app.notifier?.opens[id] = nil

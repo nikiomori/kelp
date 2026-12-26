@@ -170,6 +170,9 @@ struct BrowserImport: Sendable, Equatable {
 
     // MARK: bringing it
 
+    /// Set once something was brought: a new tab offers it no more.
+    static let key = "browser.brought"
+
     @MainActor static func bring(_ source: Source, to app: AppModel) async {
         do { await offer(try await read(source, app), from: source.name, to: app) } catch {
             Banner.show(
@@ -206,6 +209,7 @@ struct BrowserImport: Sendable, Equatable {
                 action: String(localized: "Import"))
         else { return }
         found.keep(as: name, in: app)
+        app.uiState[key] = .bool(true)
         // The user sees what came, wherever they asked for it (Settings, while the agents are in front).
         app.workbench.showWeb()
         app.workbench.showPanel(BrowserPlace.panel)

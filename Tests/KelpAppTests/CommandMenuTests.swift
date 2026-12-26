@@ -187,6 +187,45 @@ extension OneAtATime {
         #expect(!offered.isEmpty && offered.map(\.title).filter { !rows.contains($0) } == [])
     }
 
+    /// The Browser menu has what is about web pages. With one in front it has the keys the shell's own items have
+    /// elsewhere, and those, which mean something else, make way.
+    @Test func theBrowserMenuHasThePagesCommands() throws {
+        let rig = try HalvesRig(), before = NSApp.mainMenu
+        defer {
+            NSApp.mainMenu = before
+            rig.see(.chats)
+            rig.end()
+        }
+        rig.delegate.buildMenu()
+        let bar = try #require(NSApp.mainMenu), menu = try #require(bar.item(withTitle: "Browser")?.submenu)
+        #expect(bar.items.map(\.title).suffix(5) == ["Run", "Browser", "Tools", "Window", "Help"])
+        func shown() -> [String] {
+            menu.items.prefix(14).map { item in
+                if !item.isSeparatorItem { _ = rig.delegate.validateMenuItem(item) }
+                return item.title
+            }
+        }
+        #expect(
+            shown() == [
+                "New Tab", "New Private Tab", "Reopen Closed Tab", "", "Go to Browser", "With a Page", "",
+                "Ask an Agent About This Page…", "Reading View", "Translate Page", "", "Reload Page", "Web Inspector",
+                ""
+            ])
+        let run = try #require(bar.leaves().first { $0.item.identifier?.rawValue == "scripts.run" }?.item)
+        let reload = try #require(menu.item(withTitle: "Reload Page"))
+        #expect(!run.isHidden && run.keyEquivalent == "r" && reload.keyEquivalent.isEmpty)
+        rig.see(.both)
+        rig.bench.showWeb()
+        rig.delegate.followPageMenus(rig.bench.placeInFront)
+        #expect(run.isHidden && reload.keyEquivalent == "r" && reload.keyEquivalentModifierMask == .command)
+        #expect(shown()[4...5] == ["Go to Agents", "Only the Page"])
+        rig.see(.web)
+        #expect(shown()[5] == "With the Chat")
+        rig.see(.chats)
+        rig.delegate.followPageMenus(rig.bench.placeInFront)
+        #expect(!run.isHidden && reload.keyEquivalent.isEmpty)
+    }
+
     /// View › Sidebar Blocks lists the sidebar's blocks that can be hidden, in the sidebar's order, ticked while shown.
     /// A click hides or shows one, and the tick follows a change made elsewhere (Settings), though the menu bar is built
     /// once.

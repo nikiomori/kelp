@@ -19,32 +19,39 @@ extension Builtins {
             editors: [
                 EditorSpec(
                     id: "browser.new", title: "Browser", icon: "safari",
-                    uri: { _ in "about:blank#\(UUID().uuidString.prefix(6))" })
+                    uri: { _ in   // what is chosen on the line opens as a tab of the user's
+                        BrowserPlace.made(app).newTab()
+                        return nil
+                    })
             ],
             commands: [
-                CommandSpec(id: "browser.new", title: "New Browser Tab", key: "shift+cmd+b") { args in
-                    app.workbench.open(args["url"]?.string ?? "about:blank#\(UUID().uuidString.prefix(6))")
+                CommandSpec(id: "browser.new", title: "New Tab", key: "shift+cmd+b", menu: "Browser") { args in
+                    guard let url = args["url"]?.string else { return BrowserPlace.made(app).newTab() }
+                    app.workbench.open(url)
                 },
-                CommandSpec(id: "browser.switch", title: "Browser / Agents", key: "ctrl+`", menu: "View") { _ in
+                CommandSpec(id: "browser.switch", title: "Go to Browser", key: "ctrl+`", menu: "Browser") { _ in
                     BrowserPlace.current(app)?.closeCommand()
                     app.workbench.switchPlace()
                 },
-                CommandSpec(
-                    id: "browser.both", title: "Browser and Agents Side by Side", key: "ctrl+opt+`", menu: "View"
-                ) { _ in   // again, and only the one with the keys is left
+                // Again, and only the one with the keys is left.
+                CommandSpec(id: "browser.both", title: "With a Page", key: "ctrl+opt+`", menu: "Browser") { _ in
                     let bench = app.workbench
                     BrowserPlace.current(app)?.closeCommand()
                     bench.see(bench.sight != .both ? .both : bench.webHasKeys ? .web : .chats)
                 },
-                CommandSpec(id: "browser.newPrivate", title: "New Private Tab") { _ in
+                CommandSpec(id: "browser.newPrivate", title: "New Private Tab", menu: "Browser") { _ in
                     app.workbench.showWeb()
                     BrowserPlace.current(app)?.newPrivateTab()
-                },
+                }.standing(for: "workspace.newGroup"),
                 CommandSpec.front(
-                    id: "browser.ask", title: "Ask an Agent About This Page…", key: "cmd+j",
+                    id: "browser.reopen", title: "Reopen Closed Tab", menu: "Browser",
+                    target: { BrowserPlace.current(app) }, when: { !$0.tabs.closedLast.isEmpty }
+                ) { $0.reopen() }.standing(for: "editor.reopenTab"),
+                CommandSpec.front(
+                    id: "browser.ask", title: "Ask an Agent About This Page…", key: "cmd+j", menu: "Browser",
                     target: { (app.workbench.focusedContent as? BrowserTab)?.home }
                 ) { $0.ask() },
-                CommandSpec(id: "browser.passwords", title: "Passwords") { _ in
+                CommandSpec(id: "browser.passwords", title: "Passwords", menu: "Browser") { _ in
                     app.workbench.open((app.workbench.focusedContent as? BrowserTab)?.passwords ?? "passwords:")
                 },
                 // What the browser tab in front does from its bar and its ⋯ menu.
@@ -69,7 +76,15 @@ extension Builtins {
                 },
                 pageCommand(app, "browser.read", "Reading View", when: { $0.home != nil }) {
                     $0.reader.toggle()
-                },
+                }.standing(for: "workspace.revealInFinder"),
+                pageCommand(app, "browser.reload", "Reload Page") { $0.reloadPage() }.standing(for: "scripts.run"),
+                pageCommand(app, "browser.stop", "Stop Loading", when: { $0.web.isLoading }) { $0.web.stopLoading() }
+                    .standing(for: "scripts.stop"),
+                pageCommand(app, "browser.print", "Print Page…") { $0.printPage() }
+                    .standing(for: "files.quickOpen"),
+                CommandSpec(id: "browser.history", title: "History…", menu: "Browser") { _ in
+                    BrowserPlace.made(app).showCommand(.history)
+                }.standing(for: "terminal.quickLook"),
                 pageCommand(app, "browser.copyScreenshot", "Copy Screenshot") { $0.copyScreenshot() },
                 pageCommand(app, "browser.recordVideo", "Record Video", when: { $0.recording == nil }) {
                     $0.recordFromMenu(gif: false)
@@ -144,12 +159,20 @@ extension Builtins {
         _ run: @escaping @MainActor (BrowserTab) -> Void
     ) -> CommandSpec {
         .front(
-            id: id, title: title, key: key,
+            id: id, title: title, key: key, menu: "Browser",
             target: {
                 let page = app.workbench.focusedContent as? BrowserTab
                 return page?.home?.glance?.page ?? page?.shownPage   // the one looked at is over the other
             },
             when: when,
             run: run)
+    }
+}
+
+extension CommandSpec {
+    fileprivate func standing(for shell: String) -> Self {
+        var made = self
+        made.standsFor = shell
+        return made
     }
 }

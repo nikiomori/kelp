@@ -281,8 +281,9 @@ private let watch = ["-", "Tell Me When This Changes"]
     let (_, main, place, tab) = try await browser()
     defer { main.window?.orderOut(nil) }
     let home = place.all.current, link = "http://work.example/a"
-    let front = try #require(place.tabs.front), before = try #require(place.side.menu(for: front))
-    #expect(!before.words.contains { $0.hasPrefix("Always Open") })   // there is only one space
+    let before = NSMenu()
+    place.addRule(to: before, for: link)
+    #expect(before.words.isEmpty)   // there is only one space
     place.all.add("Work")
     let work = place.all.current
     place.all.current = home

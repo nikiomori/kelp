@@ -85,3 +85,11 @@ extension PlaceTabs.Split {
         window.orderOut(nil)
     }
 }
+
+extension BrowserPlace {
+    /// Leaves a page alone in the window with the key, or puts back all that was there.
+    @MainActor func toggleZoom(_ tab: BrowserTab) {
+        if !room.isZoomed, let id = id(of: tab) { come(id) }
+        run("view.maximizePane")
+    }
+}

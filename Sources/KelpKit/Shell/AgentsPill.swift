@@ -3,17 +3,56 @@ import Core
 import DesignKit
 import WorkbenchKit
 
-/// What the chats' list says while it is out of the window beside a page, after the sidebar's button: how many agents
-/// work, or the name of the one that asks. A click goes there. With nothing going on, it isn't there.
+/// What the chats' list says while it is out of the window beside a page, after the sidebar's button: how the agents at
+/// work are, and how many finished that nobody looked at yet. With nothing going on, it isn't there.
+@MainActor
+final class AgentsPills: NSStackView {
+    let atWork: AgentsPill, done: AgentsPill
+    /// Whether the list is out of sight beside a page. The pills come and go with it, and by themselves, in a motion of
+    /// their own, as agents begin and end; the window makes room for them (`onShow`).
+    var isWanted = false { didSet { for pill in [atWork, done] { pill.isWanted = isWanted } } }
+    var onShow: (_ on: Bool, _ byItself: Bool) -> Void = { _, _ in }, onWidth: () -> Void = {}
+
+    init(app: AppModel) {
+        (atWork, done) = (AgentsPill(app: app), AgentsPill(app: app, done: true))
+        super.init(frame: .zero)
+        spacing = Metrics.gap
+        isHidden = true
+        for pill in [atWork, done] {
+            addArrangedSubview(pill)
+            pill.onShow = { [weak self] _, byItself in
+                guard let self else { return }
+                isHidden = atWork.isHidden && done.isHidden
+                onShow(!isHidden, byItself)
+            }
+        }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func setFrameSize(_ size: NSSize) {
+        let was = frame.width
+        super.setFrameSize(size)
+        if size.width != was { onWidth() }
+    }
+}
+
+/// How many agents work, or the name of the one that asks; or how many are `done`. A click goes there.
 @MainActor
 final class AgentsPill: PointerControl {
     /// What it says, and the chat a click goes to.
     struct Said: Equatable {
         var next: Session, words: String, more = 0
 
-        @MainActor init?(_ app: AppModel) {
+        @MainActor init?(_ app: AppModel, done: Bool) {
             let tab = app.workbench.focusedTab ?? "", here = TabURI.scheme(tab) == "session" ? TabURI.body(tab) : nil
-            let asks = AttentionQueue(app).sessions.filter { $0.shownStatus != .done }
+            let queue = AttentionQueue(app).sessions
+            if done {
+                let list = queue.filter { $0.shownStatus == .done }
+                guard let next = AttentionQueue.next(in: list, after: here) ?? list.first else { return nil }
+                (self.next, words) = (next, String(localized: "\(list.count) done"))
+                return
+            }
+            let asks = queue.filter { $0.shownStatus != .done }
             let counts = SummaryCounts(chats: app.sessions, done: []), works = counts[.working] + counts[.quiet]
             let list = asks.isEmpty ? works : asks
             guard let next = AttentionQueue.next(in: list, after: here) ?? list.first else { return nil }
@@ -31,12 +70,10 @@ final class AgentsPill: PointerControl {
     private let words = NSTextField(labelWithString: ""), more = NSTextField(labelWithString: "")
     private let content = NSStackView()
     private(set) var said: Said?
-    /// Whether the list is out of sight beside a page. The pill comes and goes with the list, and by itself, in a
-    /// motion of its own, as agents begin and end; the window makes room for it (`onShow`).
     var isWanted = false { didSet { if isWanted != oldValue { show(byItself: false) } } }
-    var onShow: (_ on: Bool, _ byItself: Bool) -> Void = { _, _ in }, onWidth: () -> Void = {}
+    var onShow: (_ on: Bool, _ byItself: Bool) -> Void = { _, _ in }
 
-    init(app: AppModel) {
+    init(app: AppModel, done: Bool = false) {
         self.app = app
         super.init(frame: .zero)
         isHidden = true
@@ -65,7 +102,7 @@ final class AgentsPill: PointerControl {
             self?.show()
         }
         track(owner: self) {
-            Said(app)
+            Said(app, done: done)
         } changed: { [weak self] in
             self?.said = $0
             self?.show()
@@ -73,11 +110,6 @@ final class AgentsPill: PointerControl {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    override func setFrameSize(_ size: NSSize) {
-        let was = frame.width
-        super.setFrameSize(size)
-        if size.width != was { onWidth() }
-    }
     override func clicked() { if let said { app.workbench.focus(session: said.next.id) } }
 
     private func show(byItself: Bool = true) {
@@ -90,7 +122,7 @@ final class AgentsPill: PointerControl {
         content.needsLayout = true   // its words, set while it was hidden, have no width yet
     }
     private func say(_ said: Said) {
-        let next = said.next, asks = next.shownStatus != .working
+        let next = said.next, asks = ![.working, .done].contains(next.shownStatus)
         if words.stringValue != said.words { words.crossfade() }
         words.stringValue = said.words
         more.stringValue = said.more > 0 ? "+\(said.more)" : ""

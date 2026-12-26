@@ -125,31 +125,8 @@ extension BrowserTab {
         const largest = fits => all.filter(fits).sort((a, b) => size(b) - size(a))[0];
         """
 
-    static let endHandler = "kelpEnded"
-    /// A video with sound that ended is a pause of the user's (`Notifications.pause`). One under a minute isn't: it is
-    /// an advertisement, or the next of many.
-    private static let endsJS = """
-        document.addEventListener('ended', event => {
-            const video = event.target;
-            if (video instanceof HTMLVideoElement && !video.muted && video.volume > 0 && video.duration >= 60)
-                webkit.messageHandlers.\(endHandler).postMessage(video.webkitPresentationMode === 'picture-in-picture');
-        }, true);
-        """
-    /// Nobody watched one in a tab they muted, or out of sight, unless it floats over the window.
-    func ended(floating: Bool) {
-        let isSeen = floating || view.window != nil && !view.isHiddenOrHasHiddenAncestor
-        if isSeen, !muted { Notifications.pause(app, watched: true) }
-    }
-    private func followEnds() {
-        let content = web.configuration.userContentController
-        content.addUserScript(
-            WKUserScript(source: Self.endsJS, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: Self.world))
-        content.add(WeakHandler(self), contentWorld: Self.world, name: Self.endHandler)
-    }
-
     /// Follows the page's sound, and mutes the web view as `muted` says.
     func followSound() {
-        if home != nil { followEnds() }
         placeBar.float.onClick = { [weak self] in
             self?.floatVideo()
             Task { await self?.offerFloat() }   // with nothing left to float, the button goes

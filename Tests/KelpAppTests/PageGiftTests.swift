@@ -56,18 +56,17 @@ extension OneAtATime {
             #expect(!gift.goes(to: "s1") && gift.goes(to: "s2"))
         }
 
-        /// An empty tab has nothing to give. Any other lists the chats that take it.
-        @Test func theMenuListsTheChats() throws {
-            let rig = try ChatPagesRig(), app = rig.halves.delegate.app
+        /// Add to Chat brings the tab in front and asks what about it, as ⌘J does. An empty tab has nothing to add.
+        @Test func aTabIsAddedToAChat() throws {
+            let rig = try ChatPagesRig(), place = rig.place
             defer { rig.end() }
-            func give(_ id: String) -> NSMenuItem? {
-                rig.place.side.menu(for: id)?.items.first { $0.title == "Give to" }
-            }
-            #expect(give(rig.own)?.isEnabled == false)
-            let page = rig.place.tabs.open("http://127.0.0.1:9/tides")
-            app.sessions.firstIndex { $0.id == "s2" }.map { app.sessions[$0].status = .waiting }
-            #expect(give(page)?.isEnabled == true)
-            #expect(give(page)?.submenu?.items.map(\.title) == ["Chat s1", "", "Every Agent in Atlas"])
+            func add(_ id: String) -> NSMenuItem? { place.side.menu(for: id)?.item(withTitle: "Add to Chat…") }
+            #expect(add(rig.own)?.isEnabled == false)
+            let page = place.tabs.open("http://127.0.0.1:9/tides", inFront: false)
+            let menu = try #require(place.side.menu(for: page))
+            menu.performActionForItem(at: menu.indexOfItem(withTitle: "Add to Chat…"))
+            #expect(place.tabs.front == page && place.asking?.isShown == true)
+            place.asking?.close()
         }
 
         /// The file says whose words are in it, and only this user can read it.

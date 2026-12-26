@@ -133,8 +133,7 @@ extension BrowserTab {
 
 extension BrowserPlace {
     /// ⌘J: what to do about the page, with an agent or beside it.
-    func ask() { ask("") }
-    func ask(_ words: String) {
+    func ask() {
         if asking?.isShown == true { return asking?.close() ?? () }
         guard let page = pageAtHand else { return NSSound.beep() }
         if page === guest {   // its chat comes beside it
@@ -150,7 +149,7 @@ extension BrowserPlace {
         let card = Popover.make(
             Popover.host(
                 AddView(
-                    words, choices: AskChoices(app, beside: chat), notes: PlaceNotes.recent(), about: about,
+                    choices: AskChoices(app, beside: chat), notes: PlaceNotes.recent(), about: about,
                     app: app
                 ) {
                     [weak self, weak page] choice in

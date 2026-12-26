@@ -100,37 +100,25 @@ package enum Help {
         String(
             localized: """
                 ## Web pages and your agents
-                A click on a tab gives its page the whole window, and a click on an agent gives the window back to \
-                your chats; \(k("browser.switch")) goes from one to the other. To see both side by side press \
-                \(k("browser.both")) or **With a Page** over the chats, or ⌥-click a tab, or an agent while you’re at \
-                a page. \(k("terminal.new")) opens a terminal where the chats have the keys and a tab where a page \
-                has them. The tab starts in one field, as a new chat does with \(k("workspace.new")) at a page: type \
-                an address, a search, the name of an open tab or chat, or a task for an agent. Drag the line between \
-                the two: pulled to an end, one side goes, and a double-click gives the line its own place back. If \
-                your agents stand side by side, only the one you’re in shows beside a page; **Show All Panes** at the \
-                end of its tabs brings the others back. The pages an agent opens stand in a row under its tab and \
-                show beside it; **Keep in My Tabs** makes one a tab of yours. A chat that asks something while you’re \
-                at the page is named at the top, with its question under the name, to answer there. Finished work \
-                waits until your video ends, you close a tab or go back to the chats. Your tabs are a panel of the \
-                inspector: a page with the whole window has them beside it, and the chats get back the panel they \
-                had.
+                - **Click a chat to see it, click a tab to see its page.** On its own, either has the whole window. \
+                \(k("browser.switch")) goes from one to the other, \(k("workspace.switch")) back to what you used \
+                before.
+                - **With a Page shows both** (\(k("browser.both"))), and it stays that way until you change it: a \
+                click changes only its own side. The button over either side leaves that one alone.
+                - **One field opens anything**: an address, a search, an open tab, a chat or a task for an agent. \
+                \(k("browser.new")) opens it anywhere, \(k("terminal.new")) at a page.
+                - **Links open here**: one in a chat opens beside the chat, one on a page in that page’s place, and \
+                Back returns. With ⌥, a chat’s link goes to your other browser.
+                - **Agents know what you give them, and say when they need you.** \(k("browser.ask")) gives an agent \
+                the page you’re at; so does dragging its tab onto a chat. The top of the window says who works, who \
+                asks and who is done; a click goes there.
 
-                To see several pages at once, drag a tab to an edge of a page, or ⌥-click a tab or a link. As many \
-                stay open as there is room for, the ones you used last. The others fold to strips in their places, \
-                and a click opens one. Where a page needs the room, the sidebar goes out of the window, and the top \
-                says how many agents work, or which one asks. Rest the pointer at the window’s left edge or on the \
-                sidebar button, and the sidebar comes over the page; a click on the button has it stay. Before a page \
-                folds, the inspector narrows to its icons. \(k("view.maximizePane")) leaves the page you’re in alone \
-                in the window, as the arrows on its bar do; once more, and everything is back. \
-                \(k("workspace.switch")) goes back to what you used before, a page or a chat; held, it lists them \
-                all. \(k("view.paneLeft")) and \(k("view.paneRight")) go to the page or chat beside. A link that \
-                wants a new tab opens in its page’s place, and Back brings the page back. When an agent says what it \
-                read on a page, its words are a link: they bring that page beside the chat, at the place that says \
-                it. Select words on a page beside a chat, and a field under them sends them there with what you write \
-                about them. Drag a tab onto a chat to give it the whole page. Give to, in its right-click menu, also \
-                gives it to every agent of a project: it goes in a folder they all read from. To wait for a page, \
-                right-click a number, a line or a button on it and choose Tell Me When This Changes: Kelp calls you \
-                once it does.
+                To see several pages at once, drag a tab to an edge of a page, or ⌥-click it. The ones used last stay \
+                open, the others fold to strips, and \(k("view.maximizePane")) leaves one alone in the window. Where a \
+                page needs the room, the sidebar goes out of the window: rest the pointer at the window’s left edge to \
+                see it, or click its button to have it stay. The pages an agent opens stand in a row under its tab; \
+                **Keep in My Tabs** makes one yours. To wait for a page, right-click a number, a line or a button on \
+                it and choose Tell Me When This Changes. The **Browser** menu has everything else about pages.
                 """)
     }
 

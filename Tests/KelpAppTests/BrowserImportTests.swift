@@ -294,6 +294,17 @@ extension OneAtATime {
         host.endSheet(sheet, returnCode: agrees ? .alertFirstButtonReturn : .alertSecondButtonReturn)
         await bringing.value
         #expect(BrowserPlace.kept(app)?.spaces.map(\.name) == (agrees ? ["Home", "Dia"] : nil))
+        #expect((app.uiState[BrowserImport.key] == nil) == !agrees)
+    }
+
+    /// A new tab offers another browser's things until there are a few tabs.
+    @Test func theOfferGoesOnceThereAreTabs() {
+        let place = BrowserPlace(AppModel())
+        for (number, offers) in [true, true, false].enumerated() {
+            place.tabs.open(PlaceTabs.blank)   // counts for nothing
+            place.tabs.open("https://\(number).example/")
+            #expect(place.isNewHere == offers)
+        }
     }
 
     /// Wherever the import was asked for, the user ends up looking at what came: the browser in front, on the new

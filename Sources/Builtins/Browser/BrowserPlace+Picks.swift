@@ -19,9 +19,11 @@ extension BrowserPlace {
         }
         tidyPicks()
     }
-    /// A click on a tab, in the list or on its site's icon: its page has the window to itself, or with ⌥ (`beside`)
-    /// comes beside what is in sight. Nothing is picked any more.
-    func choose(_ id: String, beside: Bool = false) { if beside { putBeside(id) } else { come(id, in: .web) } }
+    /// A click on a tab, in the list or on its site's icon: its page takes the page's place, beside the chats or in the
+    /// whole window. With ⌥ (`beside`) it comes beside what is in sight. Nothing is picked any more.
+    func choose(_ id: String, beside: Bool = false) {
+        if beside { putBeside(id) } else { come(id, in: app.workbench.sight == .both ? .both : .web) }
+    }
     /// Brings a tab in front with the keys in its page. Without a `sight`, what stands beside it stays. One of those
     /// that stood together with a page alone in the window is alone in its turn.
     func come(_ id: String, in sight: Sight? = nil) {

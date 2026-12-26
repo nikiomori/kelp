@@ -251,11 +251,11 @@ extension SidebarController {
         open(row: node)
     }
 
-    /// Opens what a row stands for. It has the window to itself, also when a page stood beside the chats. ⌥-click
-    /// (`option`) puts it beside the page that is in sight. ⌘ and ⇧ stay for picking several rows.
+    /// Opens what a row stands for: beside the page that stands beside the chats, or in the whole window. ⌥-click
+    /// (`option`) puts it beside a page that has the window. ⌘ and ⇧ stay for picking several rows.
     func open(row node: Node, option: Bool = NSApp.currentEvent?.isClick(with: .option) == true) {
         let bench = app.workbench, besidePage = option && bench.inPlace
-        func comes(unless away: Bool) { if !away { bench.see(besidePage ? .both : .chats) } }
+        func comes(unless away: Bool) { if !away { bench.see(besidePage || bench.sight == .both ? .both : .chats) } }
         switch node.kind {
         case .workspace(let id):
             revealed = id   // a screen picked from a folded project leaves the project folded

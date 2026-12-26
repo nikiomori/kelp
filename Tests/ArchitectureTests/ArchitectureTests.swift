@@ -138,15 +138,15 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // page's icon among the panels (`PageSite`).
     // +2: a chat's page in the browser's half: closing it, and going back to the user's own tab.
     // +1: a new chat that starts with its first task, which the browser's line gives it (`newChat`).
-    // +5: an agent's card beside a page: where its chat stands at the window's side (`AnswerPlace`), news
-    // told at a pause, and saying it aloud.
+    // +3: an agent's card beside a page: where its chat stands at the window's side (`AnswerPlace`), said aloud.
+    // +1: the shell's command a page's own stands for (`CommandSpec.standsFor`).
     // +5: the room the window gives the pages in sight (`PageRoom`), and asking for it anew.
     // +2: a page alone in the window for a time, and back (`toggleZoom`, `PageRoom.isZoomed`).
     // +1: the main window, which the agents' card at a page hangs on.
-    // +5: a chat's web link beside it, at the words it leads to (`Workbench.takes(link:)`, `follow`).
+    // +5: a chat's web link beside it, at the words it leads to (`Workbench.takesLinks`, `follow`).
     // +1: asking a message another way in a new chat (`AgentActions.ask`).
     // +7: what a chat's message can name: a project's open issues, whose they are (`Viewer`) and the open files' problems.
-    #expect(declared == 684, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    #expect(declared == 683, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's

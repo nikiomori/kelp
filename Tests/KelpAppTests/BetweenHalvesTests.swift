@@ -41,7 +41,7 @@ extension OneAtATime {
 
         /// What the user opens in the browser comes in sight, also with only the chats there and no page made yet.
         @Test(arguments: [
-            "link", "pinned page", "other Mac", "new tab", "private tab", "history", "closed tab", "floating video"
+            "link", "pinned page", "other Mac", "private tab", "closed tab", "floating video"
         ])
         func whatIsOpenedInTheBrowserComesInSight(what: String) throws {
             let rig = try HalvesRig(), place = BrowserPlace.made(rig.app), address = "http://localhost:9/"
@@ -55,9 +55,7 @@ extension OneAtATime {
                 place.tabs.pages[0].pinnedAt = address
                 place.goHome(place.tabs.pages[0].id)
             case "other Mac": place.opens(address)
-            case "new tab": place.newTab()
             case "private tab": place.newPrivateTab()
-            case "history": place.showCommand(.history)
             case "floating video":   // the button of its window that goes back to the page
                 rig.see(.both)
                 place.tabs.open(address)
@@ -72,7 +70,6 @@ extension OneAtATime {
             }
             #expect(rig.bench.sight == .web && rig.bench.placeInFront)
             switch what {
-            case "new tab", "history": #expect(place.command?.isVisible == true)
             case "private tab": #expect(place.all.isPrivate && place.frontPage != nil)
             default: #expect(place.frontPage?.address.stringValue == address)
             }

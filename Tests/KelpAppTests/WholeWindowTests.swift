@@ -11,8 +11,8 @@ import WorkbenchKit
 @testable import KelpApp
 @testable import KelpKit
 
-// A click on a chat gives the chats the whole window, and a click on a tab gives it to the page. Side by side they
-// stand only when the user asks for it, and nothing that opens by itself takes the window from either.
+// A click on a chat shows the chat, and a click on a tab its page: one that has the window hands it over, and side by
+// side each keeps its half. Nothing that opens by itself takes the window from either.
 
 private let first = TabURI.session("s1"), second = TabURI.session("s2"), third = TabURI.session("s3")
 
@@ -80,23 +80,24 @@ extension OneAtATime {
         @Test(
             arguments: [("a:s2", second), ("a:s1", first), ("p:r1", first), ("a:s3", third), ("s:overview:", nil)],
             [(Sight.both, false), (.both, true), (.web, true)])
-        func aRowGivesTheChatsTheWindow(row: (key: String, tab: String?), from: (sight: Sight, inPage: Bool))
+        func aRowShowsItsChat(row: (key: String, tab: String?), from: (sight: Sight, inPage: Bool))
             async throws
         {
             let rig = try WholeRig(from.sight, keysInPage: from.inPage)
             defer { rig.end() }
             try await rig.click(row: row.key)
-            #expect(rig.bench.sight == .chats && !rig.bench.placeInFront)
+            #expect(rig.bench.sight == (from.sight == .both ? .both : .chats) && !rig.bench.placeInFront)
             #expect(try await waitFor { rig.bench.page != nil || rig.bench.focusedTab == row.tab })
             #expect((rig.bench.page == TabURI.overview) == (row.tab == nil))
         }
 
         @Test(arguments: [Sight.chats, .both, .web], ["a", "b"])
-        func aTabGivesItsPageTheWindow(sight: Sight, id: String) async throws {
+        func aTabShowsItsPage(sight: Sight, id: String) async throws {
             let rig = try WholeRig(sight)
             defer { rig.end() }
             rig.halves.hand.click(try await rig.tab(id).spot(x: 60))
-            #expect(rig.bench.sight == .web && rig.place.tabs.front == id && rig.bench.placeInFront)
+            #expect(rig.bench.sight == (sight == .both ? .both : .web))
+            #expect(rig.place.tabs.front == id && rig.bench.placeInFront)
         }
 
         /// With ⌥ a tab comes beside what is in sight: the chats alone, or the pages.
