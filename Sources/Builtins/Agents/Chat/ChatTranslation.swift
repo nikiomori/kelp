@@ -22,8 +22,10 @@ struct ChatTranslation: Equatable {
     /// It takes long enough to show that.
     var slow = false
 
-    var from: String {
-        let code = pair.from.languageCode?.identifier ?? ""
+    var from: String { Self.name(pair.from) }
+
+    static func name(_ language: Locale.Language) -> String {
+        let code = language.languageCode?.identifier ?? ""
         return Locale.current.localizedString(forLanguageCode: code) ?? code
     }
 
@@ -41,6 +43,12 @@ struct ChatTranslation: Equatable {
 
     /// From the language `blocks` are in to the first of the Mac's languages that they aren't in.
     static func pair(_ blocks: [ChatMarkdown.Block], _ mine: [String] = Locale.preferredLanguages) -> Pair? {
+        guard let from = language(blocks, mine) else { return nil }
+        return languages(mine).first { $0.languageCode != from.languageCode }.map { Pair(from: from, to: $0) }
+    }
+
+    /// The language `blocks` are in.
+    static func language(_ blocks: [ChatMarkdown.Block], _ mine: [String]) -> Locale.Language? {
         let recognizer = NLLanguageRecognizer(), mine = languages(mine)
         recognizer.processString(said(blocks))
         let guesses = recognizer.languageHypotheses(withMaximum: 5).sorted { $0.value > $1.value }.map {
@@ -49,8 +57,13 @@ struct ChatTranslation: Equatable {
         guard let first = guesses.first else { return nil }
         // A few words of Russian look Bulgarian to it, so in doubt they are in a language of the Mac's.
         let known = guesses.first { guess in mine.contains { $0.languageCode == guess.language.languageCode } }
-        let from = first.sure ? first.language : (known ?? first).language
-        return mine.first { $0.languageCode != from.languageCode }.map { Pair(from: from, to: $0) }
+        return first.sure ? first.language : (known ?? first).language
+    }
+
+    /// The language a whole chat is read in: the first of the Mac's that isn't English.
+    /// Limit: agents write English unless asked not to; one that doesn't is translated text by text.
+    static func reading(_ mine: [String] = Locale.preferredLanguages) -> Locale.Language? {
+        languages(mine).first { $0.languageCode != .english }
     }
 
     /// Whether there is anything to translate. The language is told only when the Mac has a single one, because that
@@ -85,34 +98,95 @@ struct ChatTranslation: Equatable {
                     came.append(response.attributedTargetText ?? AttributedString(response.targetText))
                 }
                 return came
-            } catch where TranslationError.notInstalled ~= error { throw Missing() }
+            } catch  where TranslationError.notInstalled ~= error { throw Missing() }
         }
     }
 
-    /// `blocks` in the other language, all else about them as it was. Each line goes by itself: the translator doubles
-    /// the line breaks inside a text.
-    static func translated(
-        _ blocks: [ChatMarkdown.Block], _ pair: Pair, by translator: Translator
-    ) async throws -> [ChatMarkdown.Block] {
-        let wanted = blocks.flatMap(\.texts).flatMap(lines).filter(saysSomething)
-        var came = try await translator(wanted, pair)[...]
-        guard came.count == wanted.count else { throw CocoaError(.coderInvalidValue) }
-        return blocks.map { block in
-            block.mapped { text in
-                var whole = AttributedString()
-                for (index, line) in lines(text).enumerated() {
-                    if index > 0 { whole += AttributedString("\n") }
-                    whole += saysSomething(line) ? mended(came.removeFirst(), as: line) : line
-                }
-                return whole
+    /// Sentences, each with its translation. Sentence by sentence, so that a text reads the same while it is written
+    /// and after.
+    typealias Known = [AttributedString: AttributedString]
+
+    /// The sentences of `blocks` that have words, in their order. The last of an `open` text may have more to come.
+    static func sentences(_ blocks: [ChatMarkdown.Block], open: Bool = false) -> [AttributedString] {
+        let all = blocks.flatMap(\.texts).flatMap(pieces).map(\.words)
+        return (open && blocks.last?.texts.isEmpty == false ? Array(all.dropLast()) : all).filter(saysSomething)
+    }
+
+    static func learn(
+        _ sentences: [AttributedString], _ pair: Pair, by translator: Translator
+    ) async throws -> Known {
+        let came = try await translator(sentences, pair)
+        guard came.count == sentences.count else { throw CocoaError(.coderInvalidValue) }
+        return Known(zip(sentences, zip(came, sentences).map { mended($0, as: $1) })) { $1 }
+    }
+
+    /// `blocks` in the other language, all else about them as it was, up to the first sentence that isn't `known`.
+    static func told(
+        _ blocks: [ChatMarkdown.Block], _ known: Known, open: Bool = false
+    ) -> [ChatMarkdown.Block] {
+        var left = blocks.flatMap(\.texts).flatMap(pieces).count
+        if open, blocks.last?.texts.isEmpty == false { left -= 1 }
+        return told(blocks, known, &left)
+    }
+
+    /// `left` is how many sentences may still show: none after the first that isn't known.
+    private static func told(
+        _ blocks: [ChatMarkdown.Block], _ known: Known, _ left: inout Int
+    ) -> [ChatMarkdown.Block] {
+        var shown: [ChatMarkdown.Block] = [], stopped = false
+        for block in blocks where !stopped {
+            if case .quote(let inside, let note) = block {
+                let all = inside.flatMap(\.texts).flatMap(pieces).count, before = left
+                let some = told(inside, known, &left)
+                stopped = before - left < all
+                if !some.isEmpty { shown.append(.quote(some, note)) }
+                continue
             }
+            var says = block.texts.flatMap(pieces).isEmpty
+            let made = block.mapped { text in
+                var whole = AttributedString(), gap = AttributedString()
+                for piece in pieces(text) where !stopped {
+                    let words = saysSomething(piece.words) ? known[piece.words] : piece.words
+                    guard left > 0, let words else {
+                        stopped = true
+                        break
+                    }
+                    left -= 1
+                    says = true
+                    whole += gap + words
+                    gap = piece.gap
+                }
+                return stopped ? whole : whole + gap
+            }
+            if says { shown.append(made) }
         }
+        return shown
     }
 
-    private static func lines(_ text: AttributedString) -> [AttributedString] {
-        text.characters.split(separator: "\n", omittingEmptySubsequences: false).map {
-            AttributedString(text[$0.startIndex..<$0.endIndex])
+    /// `text` by sentences, each with the space or the line break after it. Each line goes by itself: the translator
+    /// doubles the line breaks inside a text.
+    private static func pieces(_ text: AttributedString) -> [(words: AttributedString, gap: AttributedString)] {
+        let plain = String(text.characters), tokenizer = NLTokenizer(unit: .sentence)
+        tokenizer.string = plain
+        func part(_ from: String.Index, _ to: String.Index) -> AttributedString {
+            let start = plain.distance(from: plain.startIndex, to: from)
+            let lower = text.index(text.startIndex, offsetByCharacters: start)
+            return AttributedString(text[lower..<text.index(lower, offsetByCharacters: plain[from..<to].count)])
         }
+        var found: [(words: AttributedString, gap: AttributedString)] = []
+        for line in plain.split(separator: "\n", omittingEmptySubsequences: false) {
+            let end = line.endIndex == plain.endIndex ? line.endIndex : plain.index(after: line.endIndex)
+            let sentences = tokenizer.tokens(for: line.startIndex..<line.endIndex)
+            var from = line.startIndex
+            for (index, sentence) in sentences.enumerated() {
+                let to = index == sentences.count - 1 ? end : min(sentence.upperBound, end)
+                let last = plain[from..<to].lastIndex { !$0.isWhitespace }.map { plain.index(after: $0) } ?? from
+                found.append((part(from, last), part(last, to)))
+                from = to
+            }
+            if sentences.isEmpty, from < end { found.append((AttributedString(), part(from, end))) }
+        }
+        return found
     }
     private static func saysSomething(_ line: AttributedString) -> Bool {
         line.runs.contains { !isCode($0) && line[$0.range].characters.contains(where: \.isLetter) }
@@ -195,40 +269,51 @@ extension ChatModel {
 
     /// Translates a message, or brings its original back.
     func toggleTranslation(of turn: Turn) {
-        if translation(of: turn) != nil { translations[turn.id] = nil } else { Task { await translate(turn) } }
+        guard translation(of: turn) != nil else {
+            Task { await translate(turn) }
+            return
+        }
+        translations[turn.id] = nil
+        settled[turn.id] = turn.text   // the chat's switch leaves it so
     }
 
     func translate(_ turn: Turn) async {
         let blocks = Self.blocks(turn)
         guard let translator, let pair = ChatTranslation.pair(blocks) else { return cannotTranslate(turn) }
         translations[turn.id] = ChatTranslation(source: turn.text, pair: pair)
+        let left = ChatTranslation.sentences(blocks).filter { known[pair.to]?[$0] == nil }
         let result = await whileSlow(
             { [self] in translations[turn.id]?.slow = true },
-            during: { () -> Result<[ChatMarkdown.Block], Error> in
-                do { return .success(try await ChatTranslation.translated(blocks, pair, by: translator)) } catch {
+            during: { () -> Result<ChatTranslation.Known, Error> in
+                do { return .success(try await ChatTranslation.learn(left, pair, by: translator)) } catch {
                     return .failure(error)
                 }
             })
         // Its original was asked for meanwhile, or the message has more words.
         guard let now = translations[turn.id], now.source == turn.text, now.blocks == nil else { return }
         switch result {
-        case .success(let made): translations[turn.id] = ChatTranslation(source: turn.text, pair: pair, blocks: made)
+        case .success(let more):
+            known[pair.to, default: [:]].merge(more) { $1 }
+            translations[turn.id] = ChatTranslation(
+                source: turn.text, pair: pair, blocks: ChatTranslation.told(blocks, known[pair.to] ?? [:]))
         case .failure(is ChatTranslation.Missing): wantsLanguages = WantedLanguages(pair: pair, turn: turn)
         case .failure: cannotTranslate(turn)
         }
     }
 
-    struct WantedLanguages: Equatable { var pair: ChatTranslation.Pair, turn: Turn }
+    /// `turn` is nil when the whole chat waits for them.
+    struct WantedLanguages: Equatable { var pair: ChatTranslation.Pair, turn: Turn? }
 
     /// macOS asked about the languages: it has them now, or `error` says why not.
     func languagesCame(_ wanted: WantedLanguages, _ error: Error?) async {
         wantsLanguages = nil
-        guard let error else { return await translate(wanted.turn) }
-        if error is CancellationError || (error as? CocoaError)?.code == .userCancelled {
-            translations[wanted.turn.id] = nil
-        } else {
-            cannotTranslate(wanted.turn)
+        let refused = error is CancellationError || (error as? CocoaError)?.code == .userCancelled
+        guard let turn = wanted.turn else {
+            if refused { translate(all: false) } else if error == nil { translateAll() } else { stopTranslating() }
+            return
         }
+        guard error != nil else { return await translate(turn) }
+        if refused { translations[turn.id] = nil } else { cannotTranslate(turn) }
     }
 
     private func cannotTranslate(_ turn: Turn) {

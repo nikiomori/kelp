@@ -97,13 +97,16 @@ extension PaneView {
     }
 }
 
-/// Chat | Terminal at the end of a chat's tab strip, one icon where the strip is narrow.
+/// Chat | Terminal at the end of a chat's tab strip, one icon where the strip is narrow. Beside it, while the chat
+/// shows, the language it is read in.
 @MainActor
 final class ChatSwitch {
     private let segments: CapsuleSegments
     private let icon: IconButton
+    private let language = TextButton("", symbol: "translate") {}
+    private let languageIcon = IconButton(.symbol("translate"), tip: "") {}
     private weak var pane: PaneView?
-    var control: TabControl { TabControl(wide: segments, narrow: icon) }
+    let control: TabControl
 
     init(pane: PaneView) {
         self.pane = pane
@@ -112,12 +115,28 @@ final class ChatSwitch {
         segments.controlSize = .small
         icon = IconButton(nil, tip: "", target: nil, action: nil)
         icon.size = .row
+        languageIcon.size = .row
+        control = TabControl(wide: Self.row([language, segments]), narrow: Self.row([languageIcon, icon]))
         segments.target = self
         segments.action = #selector(chosen)
         icon.target = self
         icon.action = #selector(flipped)
+        language.setAccessibilityRole(.checkBox)
+        for button in [language, languageIcon] {
+            button.onClick = { [weak self] in
+                guard let model = self?.pane?.chat?.model else { return }
+                model.translate(all: !model.translates)
+            }
+        }
         pane.onChatShown = { [weak self] in self?.show(chat: $0) }
         show(chat: pane.chat != nil)
+    }
+
+    private static func row(_ views: [NSView]) -> NSStackView {
+        let row = NSStackView(views: views)
+        row.spacing = Metrics.gapWide
+        row.setHuggingPriority(.required, for: .horizontal)
+        return row
     }
 
     private func show(chat: Bool) {
@@ -125,6 +144,25 @@ final class ChatSwitch {
         let words = chat ? String(localized: "Show Terminal") : String(localized: "Show Chat")
         icon.image = .symbol(chat ? "terminal" : "text.bubble", words)
         icon.toolTip = words
+        let model = pane?.chat?.model, name = model?.readsIn.map(ChatTranslation.name)
+        for button in [language, languageIcon] { button.isHidden = name == nil }
+        guard let model, let name else { return }
+        language.title = name.prefix(1).localizedUppercase + name.dropFirst()   // “русский” in a Russian Kelp
+        track(owner: model) { [weak model] in
+            model?.translates == true
+        } changed: { [weak self] in
+            self?.show(translates: $0, name)
+        }
+    }
+
+    private func show(translates on: Bool, _ name: String) {
+        let tip = String(localized: "Translate Everything into \(name)")
+        language.restFill = on ? .fillSelected : nil
+        language.contentTintColor = .controlLabel(on: on)
+        language.setAccessibilityValue(on)
+        language.toolTip = tip
+        languageIcon.isOn = on
+        languageIcon.toolTip = tip
     }
 
     @objc private func chosen() { pane?.chooseChat(segments.selectedSegment == 0) }

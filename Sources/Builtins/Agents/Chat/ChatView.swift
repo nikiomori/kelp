@@ -137,8 +137,9 @@ struct ChatView: View {
                         ForEach(Array(model.sent.enumerated()), id: \.offset) {
                             PromptBand(text: $1, model: model).opacity(InkShade.line.rawValue)
                         }
-                        ForEach(Array(model.saying.enumerated()), id: \.offset) {
-                            SayingText(text: $1, model: model)
+                        let saying = model.saying
+                        ForEach(Array(saying.enumerated()), id: \.offset) {
+                            SayingText(text: $1, model: model, open: $0 == saying.count - 1)
                         }
                         if model.asks == nil, model.working { ChatLive(model: model) }
                     }

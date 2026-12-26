@@ -127,7 +127,8 @@ private let page = """
 @Test func theLayoutStaysAndIsCopied() async throws {
     let blocks = ChatMarkdown.blocks(page), pair = try #require(ChatTranslation.pair(blocks, ["ru"]))
     #expect(ChatMarkdown.source(blocks) == page)
-    let said = try await ChatTranslation.translated(blocks, pair, by: capitals)
+    let known = try await ChatTranslation.learn(ChatTranslation.sentences(blocks), pair, by: capitals)
+    let said = ChatTranslation.told(blocks, known)
     #expect(said.count == blocks.count)
     #expect(said.map(\.words)[1] == "THE QUEUE IS FIXED, SEE Queue.swift AND THE NOTES.")
     #expect(said.contains(.code("let a = 1", language: "swift")))
@@ -203,6 +204,129 @@ func aLanguageThatIsNotThereIsAskedFor(refused: CocoaError?) async throws {
     held.finish()
     await work.value
     #expect(model.translations.isEmpty)
+}
+
+/// While a text is written it shows up to its last whole sentence that is translated, and never a word of the original.
+@Test(arguments: [
+    // what is written, how many of its sentences are translated, whether it goes on, what shows
+    ("One is done. Two is", 9, true, "ONE IS DONE."), ("One is done. Two is", 9, false, "ONE IS DONE. TWO IS"),
+    ("One is done. Two is done. Three", 1, true, "ONE IS DONE."), ("One is", 9, true, ""),
+    ("One.\n\n- Two is done. Three\n- Four", 9, true, "ONE.\n\n- TWO IS DONE. THREE"),
+    ("One.\n\n- Two is done. Three\n- Four", 1, true, "ONE."),
+    ("See `Queue.sw", 9, true, ""), ("One.\n\n```\nlet a", 9, true, "ONE.\n\n```\nlet a\n```"),
+    ("One.\n\n> Two. Three.\n>\n> Four", 2, true, "ONE.\n\n> TWO."),
+    ("One two.\nThree four. `five`", 9, false, "ONE TWO. THREE FOUR. `five`")
+])
+func wordsShowSentenceBySentence(text: String, translated: Int, open: Bool, shown: String) async throws {
+    let blocks = ChatMarkdown.blocks(text),
+        pair = ChatTranslation.Pair(from: .init(identifier: "en"), to: .init(identifier: "ru"))
+    let sentences = ChatTranslation.sentences(blocks).prefix(translated)
+    let known = try await ChatTranslation.learn(Array(sentences), pair, by: capitals)
+    #expect(ChatMarkdown.source(ChatTranslation.told(blocks, known, open: open)) == shown)
+}
+
+/// A chat with its switch on. `asked` counts the sentences sent to the translator.
+@MainActor private final class Reading {
+    let app = BareApp().app, model: ChatModel
+    var asked: [String] = []
+
+    init(_ turns: [Turn], fails: Error? = nil) {
+        _ = NSApplication.shared
+        app.sessions = [Session(id: "a", worktreeId: "w", cwd: "/p", command: "claude", agent: "claude")]
+        model = ChatModel(id: "a", app: app)
+        model.reads = .init(identifier: "ru")
+        model.translator = { [weak self] lines, pair in
+            await self?.took(lines)
+            if let fails { throw fails }
+            return try await capitals(lines, pair)
+        }
+        model.show(.init(turns: turns, more: false, known: true))
+        for turn in turns { model.shows(turn, true) }
+    }
+    private func took(_ lines: [AttributedString]) { asked += lines.map { String($0.characters) } }
+    func shown(_ turn: Turn) -> String? { model.translation(of: turn)?.blocks.map(ChatMarkdown.source) }
+}
+private let first = Turn(id: "1", role: .agent, text: "The queue was stuck because of a lost connection.")
+private let second = Turn(id: "2", role: .agent, text: "Now all of the tests pass again.")
+
+@MainActor @Test func theSwitchTranslatesWhatTheAgentWroteAndIsKept() async throws {
+    let asked = Turn(id: "u", role: .user, text: "Why is the queue stuck?")
+    let russian = Turn(id: "r", role: .agent, text: "Очередь починена, все тесты проходят.")
+    var printed = Turn(id: "p", role: .agent, text: "The context is half full.")
+    printed.printed = .plain
+    let folded = Turn(id: "f", role: .agent, text: "This one is out of sight for now.")
+    let chat = Reading([asked, first, russian, printed, folded, second])
+    chat.model.shows(folded, false)
+    chat.model.translate(all: true)
+    #expect(try await waitFor(5) { chat.shown(first) != nil && chat.model.translating == nil })
+    #expect(chat.shown(first) == first.text.uppercased() && chat.shown(second) == second.text.uppercased())
+    #expect(chat.asked == [second.text, first.text])   // the newest first, and nothing else
+    #expect(ChatModel(id: "a", app: chat.app).translates && !ChatModel(id: "b", app: chat.app).translates)
+    // Its work is opened.
+    chat.model.shows(folded, true)
+    #expect(try await waitFor(5) { chat.shown(folded) == folded.text.uppercased() })
+    // One text's original comes back, and stays.
+    chat.model.toggleTranslation(of: first)
+    chat.model.translateAll()
+    #expect(try await waitFor(5) { chat.model.translating == nil })
+    #expect(chat.shown(first) == nil && chat.shown(second) != nil)
+    chat.model.translate(all: false)
+    #expect(chat.model.translations.isEmpty && !ChatModel(id: "a", app: chat.app).translates)
+}
+
+/// A new text goes on in the translation it had while it was written, with no word of its original in between, and
+/// nothing is translated twice.
+@MainActor @Test func aNewTextNeverShowsItsOriginal() async throws {
+    let chat = Reading([first])
+    chat.model.translate(all: true)
+    #expect(try await waitFor(5) { chat.shown(first) != nil && chat.model.translating == nil })
+    let text = "The queue is fixed now. All the tests pass."
+    chat.app.land(ConversationEvent(session: "a", version: "1", saying: text))
+    #expect(ChatMarkdown.source(chat.model.told(text, open: true)).isEmpty)
+    chat.model.translateAll()
+    #expect(try await waitFor(5) { chat.model.translating == nil })
+    #expect(ChatMarkdown.source(chat.model.told(text, open: true)) == "THE QUEUE IS FIXED NOW.")
+    let written = Turn(id: "2", role: .agent, text: text)
+    chat.model.show(.init(turns: [first, written], more: false, known: true))
+    #expect(chat.shown(written) == "THE QUEUE IS FIXED NOW.")
+    chat.model.shows(written, true)
+    #expect(try await waitFor(5) { chat.shown(written) == text.uppercased() })
+    #expect(chat.asked == [first.text, "The queue is fixed now.", "All the tests pass."])
+    // Read from further back: an older text shows its original until it is translated.
+    let older = Turn(id: "0", role: .agent, text: "This is what was said before.")
+    chat.model.show(.init(turns: [older, first, written], more: false, known: true))
+    #expect(chat.model.translation(of: older) == nil)
+}
+
+/// It can't translate: all shows as it was written, and it doesn't ask again and again.
+@MainActor @Test func aSwitchThatCannotTranslateShowsTheOriginals() async throws {
+    let chat = Reading([first], fails: CocoaError(.featureUnsupported))
+    chat.model.translate(all: true)
+    #expect(try await waitFor(5) { chat.model.stuck })
+    chat.model.show(.init(turns: [first, second], more: false, known: true))
+    chat.model.shows(second, true)
+    #expect(chat.model.translations.isEmpty && chat.asked.count == 1)
+    #expect(ChatMarkdown.source(chat.model.told(second.text, open: true)) == second.text)
+}
+
+/// The languages aren't on this Mac yet. Without them the switch goes back off.
+@MainActor @Test(arguments: [true, false]) func theSwitchAsksForItsLanguages(refused: Bool) async throws {
+    let chat = Reading([first], fails: ChatTranslation.Missing())
+    chat.model.translate(all: true)
+    #expect(try await waitFor(5) { chat.model.wantsLanguages != nil })
+    let wanted = try #require(chat.model.wantsLanguages)
+    chat.model.translator = capitals
+    await chat.model.languagesCame(wanted, refused ? CocoaError(.userCancelled) : nil)
+    #expect(chat.model.translates != refused)
+    #expect(try await waitFor(5) { (chat.shown(first) != nil) == !refused })
+}
+
+@Test(
+    arguments: [
+        (["en-US", "ru-US"], "ru"), (["de-DE", "en-US"], "de"), (["en-US", "en-GB"], nil), (["zh-Hant-US"], "zh")
+    ] as [([String], String?)])
+func aChatIsReadInTheMacsLanguageThatIsNotEnglish(mine: [String], language: String?) {
+    #expect(ChatTranslation.reading(mine)?.languageCode?.identifier == language)
 }
 
 extension OneAtATime {

@@ -15,6 +15,8 @@ struct TurnView: View, Equatable {
     /// Set on a message that can be asked another way: where the new chat starts.
     var place: ChatEdit.Place?
     @State private var pointed = false
+    /// Where a text's button stands, left of it. Pointing there is pointing at the text.
+    private static let margin = Metrics.control + Metrics.gapTight
 
     nonisolated static func == (left: TurnView, right: TurnView) -> Bool {
         left.turn == right.turn && left.code == right.code && left.page == right.page && left.answer == right.answer
@@ -53,7 +55,9 @@ struct TurnView: View, Equatable {
                 )
                 .contextMenu { menu(blocks, translation) }
                 .opacity(translation?.slow == true ? InkShade.other.rawValue : 1)
-                note(translation)
+                .onAppear { model.shows(turn, true) }
+                .onDisappear { model.shows(turn, false) }
+                if !model.translates { note(translation) }   // or it would be under every text
                 if let answer {
                     ChatActs(
                         text: words(translation), answer: answer, model: model,
@@ -64,8 +68,19 @@ struct TurnView: View, Equatable {
                 }
             }
         }
-        .contentShape(Rectangle())
-        .onHover { pointed = $0 }
+        .overlay(alignment: .topLeading) {
+            if pointed, turn.role == .agent, turn.printed == nil, model.canTranslate(turn, ChatModel.blocks(turn)) {
+                Button {
+                    model.toggleTranslation(of: turn)
+                } label: {
+                    Image(systemName: "translate")
+                }
+                .buttonStyle(IconButtonStyle(String(localized: "Translate"), size: .row, isOn: translation != nil))
+                .offset(x: -Self.margin)
+            }
+        }
+        .padding(.leading, Self.margin).contentShape(Rectangle()).onHover { pointed = $0 }
+        .padding(.leading, -Self.margin)
         .overlay(alignment: .bottomTrailing) {
             // Its top at the message's foot. The guide is read off the outermost view, so not off the `if`'s.
             ZStack { if let place { ChatEditRow(turn: turn, place: place, model: model, pointed: pointed) } }

@@ -67,6 +67,7 @@ final class ChatModel {
         self.id = id
         self.app = app
         draft = ChatDraft.kept(id, in: app)
+        translates = Self.translates(id, in: app)
     }
 
     func keepDraft() {
@@ -118,10 +119,25 @@ final class ChatModel {
 
     /// The messages shown in another language, by their turn (`ChatTranslation`).
     var translations: [String: ChatTranslation] = [:]
+    /// The chat's switch: everything the agent writes shows translated (`ChatTranslateAll`).
+    var translates = false
+    /// The sentences translated so far, by the language they are now in.
+    var known: [Locale.Language: ChatTranslation.Known] = [:]
+    /// macOS couldn't translate, so all shows as it was written.
+    var stuck = false
+    /// The texts the switch is done with, those on the page now, and languages this Mac can't read.
+    @ObservationIgnored var settled: [String: String] = [:]
+    @ObservationIgnored var onPage: Set<String> = []
+    @ObservationIgnored var unread: Set<Locale.Language> = []
+    /// Older texts that are translated and wait to be shown together, and when some last were.
+    @ObservationIgnored var made: [String: ChatTranslation] = [:]
+    @ObservationIgnored var madeAt = ContinuousClock.now
+    @ObservationIgnored var translating: Task<Void, Never>?
     /// The languages macOS is to ask about, for a translation that waits for them.
     var wantsLanguages: WantedLanguages?
     /// nil where macOS can't.
     @ObservationIgnored var translator = ChatTranslation.mac
+    @ObservationIgnored var reads = ChatTranslation.reading()
 
     /// What ⌘F found (`ChatFind`).
     var found = ChatFound()
@@ -202,7 +218,9 @@ final class ChatModel {
     }
 
     func show(_ read: SessionConversation.Conversation) {
+        let before = turns.last, opens = conversation == nil && !loaded
         conversation = read
+        if !opens { translateNew(after: before) }
         let asked = turns.filter { $0.role == .user }.map(\.id)
         // Each message the file has more of is the first of those sent.
         sent.removeFirst(min(sent.count, asked.count - (asked.lastIndex { $0 == heard }.map { $0 + 1 } ?? 0)))

@@ -7,10 +7,14 @@ import SwiftUI
 /// The words the agent is saying, laid out as the answer they become, each line fading in as it comes.
 struct SayingText: View {
     let text: String, model: ChatModel
+    /// It is the last of them, so it may go on.
+    var open = true
     var body: some View {
         AnswerText(
-            turn: "saying", blocks: ChatMarkdown.blocks(text), code: Color(nsColor: model.app.themes.codeInk),
-            needle: model.found.needle, model: model, fades: true)
+            turn: "saying", blocks: model.told(text, open: open), code: Color(nsColor: model.app.themes.codeInk),
+            needle: model.found.needle, model: model, fades: true
+        )
+        .onChange(of: text, initial: true) { model.translateAll() }
     }
 }
 
