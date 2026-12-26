@@ -158,9 +158,11 @@ package final class Workbench {
     package var lastSession: String?
     /// The agent chat looked at last in the workspace on screen (the focused tab, when that is one), else the
     /// workspace's newest that hasn't exited. Skills & MCP, the Map and the Artifacts panel follow it.
-    package var agentInFront: Session? {
-        if let last = lastSession.flatMap(app.session), last.worktreeId == workspaceId, last.isAgent { return last }
-        return app.sessions.last { $0.worktreeId == workspaceId && $0.isChat && $0.isAgent && $0.status != .exited }
+    package var agentInFront: Session? { agent(in: workspaceId, last: lastSession) }
+    /// The chat `last` when it is an agent's in that workspace, else the newest there.
+    func agent(in workspace: String?, last: String?) -> Session? {
+        if let last = last.flatMap(app.session), last.worktreeId == workspace, last.isAgent { return last }
+        return app.sessions.last { $0.worktreeId == workspace && $0.isChat && $0.isAgent && $0.status != .exited }
     }
     /// The chat the pointer rests on: its tab, its row, or a tab it opened (`point(at:)`). Its tabs are lit in place of
     /// the chat in front's while the pointer stays.

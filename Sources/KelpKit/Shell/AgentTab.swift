@@ -17,9 +17,13 @@ final class AgentTab: NSView {
 
     private let app: AppModel, grip: SideGrip
     /// The window's own surface, which bulges.
-    private let ground = NSVisualEffectView(), light = CALayer(), shade = CALayer(), line = CAShapeLayer()
+    private let ground = NSVisualEffectView(), backdrop = Backdrop(), cut = CAShapeLayer()
+    private let light = CALayer(), shade = CALayer(), line = CAShapeLayer()
+    /// What is dragged is taken here: AppKit asks the view that says it takes things by its frame, and round the bulge
+    /// that is the page.
+    private let catcher = Catcher()
     private let logo = NSImageView(), mark = StatusMark(.corner)
-    private lazy var card = HoverCard(app: app)
+    private(set) lazy var card = HoverCard(app: app)
     private(set) var agent: Session?
     private var down: NSEvent?, pulls = false
     private(set) var isOpen = false { didSet { if isOpen != oldValue { shape() } } }
@@ -39,22 +43,27 @@ final class AgentTab: NSView {
         let outline = NSView(frame: bounds)   // a view: a layer alone would lie under the ground
         outline.wantsLayer = true
         outline.layer?.addSublayer(line)
-        for part in [outline, logo, mark] { addSubview(part) }
+        backdrop.frame = bounds
+        backdrop.layer?.mask = cut
+        for part in [backdrop, outline, logo, mark, catcher] { addSubview(part) }
+        catcher.tab = self
         mark.translatesAutoresizingMaskIntoConstraints = true
         mark.announces = false
         logo.imageScaling = .scaleProportionallyUpOrDown
+        logo.unregisterDraggedTypes()   // an image view takes files by itself
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        registerForDraggedTypes([.fileURL, .URL, .png, .tiff, .string])
-        _ = trackPointer(.activeInActiveApp)
+        trackPointer([.mouseMoved, .activeInActiveApp])
         track(owner: self) {
             app.workbench.agentAtEdge
         } changed: { [weak self] in
             self?.show($0)
         }
-        track(owner: self, now: false) {
+        track(owner: self) {
             app.themes.look
-        } changed: { [weak self] _ in
+        } changed: { [weak self] in
+            self?.backdrop.show($0)
+            self?.ground.state = $0.surfaceState
             self?.shape()
         }
     }
@@ -62,6 +71,7 @@ final class AgentTab: NSView {
 
     private func show(_ next: Session?) {
         if next?.id != agent?.id { card.close() }
+        let was = agent, wasHidden = isHidden
         agent = next
         isHidden = next == nil
         guard let next else { return }
@@ -73,7 +83,8 @@ final class AgentTab: NSView {
         mark.follow(next)
         setAccessibilityLabel(String(localized: "Back to \(name)"))
         setAccessibilityValue(next.shownStatus.words)
-        shape()
+        // Its words change all the time while it works: only another look is drawn anew.
+        if wasHidden || was?.id != next.id || was?.shownStatus != next.shownStatus { shape() }
     }
 
     // MARK: its shape
@@ -102,6 +113,8 @@ final class AgentTab: NSView {
             NSBezierPath(cgPath: whole).fill()
             return true
         }
+        cut.path = whole
+        catcher.frame = solid
         if window != nil { crossfade(Motion.fast) }
         let asks = agent?.shownStatus == .waiting && !isOpen
         CATransaction.still {
@@ -150,7 +163,9 @@ final class AgentTab: NSView {
     override func mouseEntered(with event: NSEvent) { point(event) }
     override func mouseExited(with event: NSEvent) { card.hover(nil, rect: .zero, in: self) }
     private func point(_ event: NSEvent) {
-        let kind = holds(event.locationInWindow) ? agent.map { SidebarItem.Kind.agent($0.id) } : nil
+        // The list slid out lies over it, and its rows have cards of their own.
+        let isOn = window?.contentView?.superview?.hitTest(event.locationInWindow) === self
+        let kind = isOn ? agent.map { SidebarItem.Kind.agent($0.id) } : nil
         card.hover(kind, rect: solid, in: self)
     }
 
@@ -183,7 +198,7 @@ final class AgentTab: NSView {
         let bench = app.workbench
         if beside { return bench.see(.both) }
         if agent.shownStatus == .waiting, let window,
-            bench.answerHere?(agent, .beside(window.convertToScreen(solidInWindow))) == true
+            bench.answerHere?(agent, .clicked(window.convertToScreen(solidInWindow))) == true
         {
             return
         }
@@ -196,15 +211,12 @@ final class AgentTab: NSView {
     private func takes(_ drag: NSDraggingInfo) -> Bool {
         holds(drag.draggingLocation) && agent.map { $0.status != .waiting } == true
     }
-    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
-    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        isOpen = takes(sender)
+    fileprivate func over(_ drag: NSDraggingInfo?) -> NSDragOperation {
+        isOpen = drag.map(takes) == true
         return isOpen ? .copy : []
     }
-    override func draggingExited(_ sender: NSDraggingInfo?) { isOpen = false }
-    override func draggingEnded(_ sender: NSDraggingInfo) { isOpen = false }
     /// It goes in the chat's message, not sent, and the user stays on the page.
-    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+    fileprivate func take(_ sender: NSDraggingInfo) -> Bool {
         defer { isOpen = false }
         guard takes(sender), let agent else { return false }
         let name = app.catalog.displayName(agent)
@@ -220,10 +232,30 @@ final class AgentTab: NSView {
     }
 }
 
+/// Where the tab takes what is dropped.
+@MainActor
+private final class Catcher: NSView {
+    weak var tab: AgentTab?
+    init() {
+        super.init(frame: .zero)
+        registerForDraggedTypes([.fileURL, .URL, .png, .tiff, .string])
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { tab?.over(sender) ?? [] }
+    override func draggingExited(_ sender: NSDraggingInfo?) { _ = tab?.over(nil) }
+    override func draggingEnded(_ sender: NSDraggingInfo) { _ = tab?.over(nil) }
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { tab?.take(sender) == true }
+}
+
 extension Workbench {
-    /// The user's agent while a page alone hides its chat: the one used last.
+    /// The user's agent while a page alone in the main window hides its chat: the one used last there.
     var agentAtEdge: Session? {
-        guard sight == .web, let agent = agentInFront, agent.isChat, agent.status != .exited else { return nil }
+        guard sight == .web, let main = mainWorkspaceId else { return nil }
+        // While a group's own window has the keys, `lastSession` is that group's.
+        let last =
+            main == workspaceId ? lastSession : layouts[main].focusedGroup?.selectedTab.map { TabURI.body($0.uri) }
+        guard let agent = agent(in: main, last: last), agent.isChat, agent.status != .exited else { return nil }
         return agent
     }
 }

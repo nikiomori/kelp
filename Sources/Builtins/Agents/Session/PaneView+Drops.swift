@@ -42,7 +42,14 @@ extension PaneView {
     func take(_ pb: NSPasteboard) -> Bool {
         if pasteFiles(pb) { return true }
         var paths = pb.fileURLs.map { TerminalPaths.onHost($0.path) }
-        if paths.isEmpty, let png = TerminalPaste.savedImage(pb) { paths = [png] }
+        if paths.isEmpty, let png = TerminalPaste.savedImage(pb) {
+            // A picture dragged off a page comes with words, which `pasteFiles` leaves alone.
+            if app.session(sessionId).map({ TerminalPaths.host($0.cwd) != nil }) ?? false {
+                typeOnHost([png])
+                return true
+            }
+            paths = [png]
+        }
         // A link says its address, not its words.
         if paths.isEmpty, let text = NSURL(from: pb)?.absoluteString ?? pb.string(forType: .string) {
             insert(text)

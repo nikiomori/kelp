@@ -291,7 +291,10 @@ final class EdgeTrigger: NSView {
             NSTrackingArea(
                 rect: bounds, options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow], owner: self))
     }
-    override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
+    override func mouseEntered(with event: NSEvent) {
+        isFree = nil   // an exit isn't always told, as when the window loses the keys
+        mouseMoved(with: event)
+    }
     override func mouseMoved(with event: NSEvent) {
         let taken = isTaken(event.locationInWindow)
         if taken { rest.cancel() } else if isFree != true { wait() }
@@ -310,6 +313,13 @@ final class EdgeTrigger: NSView {
     override func draggingExited(_ sender: (any NSDraggingInfo)?) { rest.cancel() }
     private func wait() { rest.after(Motion.edgeRest) { [weak self] in self?.onEnter?() } }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }   // clicks go to whatever is under it
+}
+
+extension WindowLook {
+    /// Where the desktop shows through, the surface stays clear while the window is in the background too.
+    var surfaceState: NSVisualEffectView.State {
+        solid ? .inactive : seeThrough ? .active : .followsWindowActiveState
+    }
 }
 
 /// The window's surface, in the sidebar's material. The panels and the gap round the editor area are this view.
@@ -331,8 +341,7 @@ final class DropRoot: NSVisualEffectView {
     required init?(coder: NSCoder) { fatalError() }
     func show(_ look: WindowLook) {
         backdrop.show(look)
-        // Where the desktop shows through, it stays clear while the window is in the background too.
-        state = look.solid ? .inactive : look.seeThrough ? .active : .followsWindowActiveState
+        state = look.surfaceState
     }
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         sender.draggingPasteboard.fileURLs.isEmpty ? [] : .copy

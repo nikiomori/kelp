@@ -48,9 +48,6 @@ final class AnswerHere {
     /// A chat's question. The same words asked later are another one.
     static func key(_ s: Session) -> String { "\(StripModel.key(s))|\(s.summary)" }
 
-    /// Whether a page alone in the window hides the chat in front.
-    private var isBehindPage: Bool { app.workbench.sight == .web && app.workbench.inPlace }
-
     /// The waiting chats as the card counts them: a group asking the same permission is one place.
     private var places: [[Session]] {
         let shown = app.sessions.filter {
@@ -58,15 +55,22 @@ final class AnswerHere {
                 && !(isBeside && Mutes.isMuted($0, in: app))
         }
         let asking = Self.asking(
-            shown, onScreen: isBehindPage ? nil : app.workbench.focusedTab,
-            answered: isBeside ? answered.union(putOff) : answered,
+            shown, onScreen: app.workbench.focusedTab, answered: isBeside ? answered.union(putOff) : answered,
             inWords: isBeside)
         return SameQuestion.places(asking, project: { [app] in app.worktree($0.worktreeId)?.repoId }, apart: apart)
     }
 
     /// Opens the card on `session`, and returns false when the card can't answer it. With a card over the pane up, ⇧⌘U
     /// steps to the next question. One beside its row comes over the pane then, with the keys.
-    func open(_ session: Session, at place: AnswerPlace) -> Bool {
+    func open(_ session: Session, at asked: AnswerPlace) -> Bool {
+        var place = asked
+        if case .clicked(let side) = asked {
+            place = .beside(side)
+            if card != nil, isBeside, places.contains(where: { $0.contains { $0.id == session.id } }) {
+                show(session)   // in the place of the one that came by itself
+                return true
+            }
+        }
         if case .beside = place { putOff.remove(Self.key(session)) }   // its reminder is due
         if card != nil {
             if case .beside = place { return SameQuestion.place(of: session.id, in: places) != nil }
@@ -96,7 +100,7 @@ final class AnswerHere {
         switch place {
         case .pane(let pane):
             made.show(by: NSRect(x: pane.minX, y: pane.maxY, width: pane.width, height: 0), in: pane, at: .top)
-        case .beside(let side):
+        case .beside(let side), .clicked(let side):
             made.show(
                 beside: app.workbench.sideOnScreen(session.id) ?? side, over: app.workbench.mainWindow)
         }

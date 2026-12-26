@@ -9,8 +9,11 @@ extension Workbench {
     /// The workspace's tabs, or nil while it isn't loaded.
     package func loadedTabs(_ workspace: String) -> [TabRef]? { editors?.area(workspace)?.layout.allTabs }
 
-    /// What a tab of the workspace shows, made if it wasn't made yet.
-    package func content(_ tab: TabRef, in workspace: String) -> TabContent? { editors?.area(workspace)?.content(tab) }
+    /// What a tab of the workspace shows, made if it wasn't made yet (or nil then, without `makes`).
+    package func content(_ tab: TabRef, in workspace: String, makes: Bool = true) -> TabContent? {
+        let area = editors?.area(workspace)
+        return makes ? area?.content(tab) : area?.contents[tab.id]
+    }
 
     /// The workspace and the tab that hold `content`.
     package func place(of content: TabContent) -> (workspace: String, tab: String)? {

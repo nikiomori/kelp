@@ -30,6 +30,12 @@ extension OneAtATime {
                 let tab = halves.main.agentTab
                 #expect(try await waitFor { tab.isHidden == (bench.agentAtEdge == nil) })
             }
+            /// What macOS gives a drag at that place: the view that says it takes things and stands there.
+            func taker(_ at: NSPoint) -> NSView? {
+                ([tab] + tab.allSubviews(of: NSView.self)).first {
+                    !$0.registeredDraggedTypes.isEmpty && $0.convert($0.bounds, to: nil).contains(at)
+                }
+            }
             func shows(_ id: String?) async throws -> Bool {
                 try await waitFor { tab.isHidden == (id == nil) && (id == nil || tab.agent?.id == id) }
             }
@@ -71,7 +77,7 @@ extension OneAtATime {
             defer { rig.halves.end() }
             var asked: [String] = []
             rig.bench.answerHere = { session, place in
-                if case .beside = place { asked.append(session.id) }
+                if case .clicked = place { asked.append(session.id) }
                 return shown
             }
             rig.halves.hand.click(rig.spot)
@@ -90,6 +96,58 @@ extension OneAtATime {
             #expect(!here.open(chat, at: .beside(.zero)))   // its own pane shows it
         }
 
+        /// A click shows its own question in the place of another chat's, which came by itself.
+        @Test func aClickedQuestionTakesThePlaceOfAnother() async throws {
+            let rig = try await Rig(status: .waiting), here = AnswerHere(rig.halves.app), app = rig.halves.app
+            defer { rig.halves.end() }
+            defer { here.close() }
+            (app.sessions[0].summary, app.sessions[1].summary) = ("Which curve?", "Which size?")
+            app.sessions[1].status = .waiting
+            #expect(here.open(app.sessions[1], at: .beside(.zero)) && rig.bench.answering == "s2")
+            #expect(here.open(app.sessions[0], at: .beside(.zero)) && rig.bench.answering == "s2")
+            #expect(here.open(app.sessions[0], at: .clicked(.zero)) && rig.bench.answering == "s1")
+        }
+
+        /// Its chat's card opens on the bulge, not beside it, and the list stays in while the pointer is there.
+        @Test func pointingAtItShowsItsCard() async throws {
+            let rig = try await Rig(), tab = rig.tab, edge = rig.halves.main.left.edge
+            defer { rig.halves.end() }
+            defer { tab.card.close() }
+            #expect(tab.trackingAreas.contains { $0.options.contains(.mouseMoved) })
+            let beside = NSPoint(x: tab.solidInWindow.maxX + 4, y: rig.spot.y)
+            tab.mouseEntered(with: rig.halves.hand.event(.mouseMoved, beside))
+            #expect(tab.card.awaited == nil)
+            tab.mouseMoved(with: rig.halves.hand.event(.mouseMoved, rig.spot))
+            #expect(tab.card.awaited == .agent("s1"))
+            #expect(edge.isTaken(NSPoint(x: 1, y: rig.spot.y)) && !edge.isTaken(NSPoint(x: 1, y: 200)))
+            rig.halves.main.peek(rig.halves.main.left)   // the list lies over it now
+            tab.mouseMoved(with: rig.halves.hand.event(.mouseMoved, rig.spot))
+            #expect(tab.card.awaited == nil)
+        }
+
+        /// A paused chat whose tab isn't made yet isn't made for a drop: that would wake it.
+        @Test func aDropDoesntWakeAPausedAgent() async throws {
+            let rig = try await Rig(), board = NSPasteboard.withUniqueName()
+            defer { rig.halves.end() }
+            defer { board.releaseGlobally() }
+            board.setString("low water", forType: .string)
+            let tab = try #require(rig.bench.loadedTabs("a")?.first { $0.uri == TabURI.session("s2") })
+            rig.halves.main.editors.area("a")?.contents[tab.id] = nil   // as after Kelp opened
+            rig.halves.app.sessions[1].status = .paused
+            #expect(rig.bench.takeDrop?("s2", board) == false)
+            #expect(rig.bench.content(tab, in: "a", makes: false) == nil)
+        }
+
+        /// A group's own window with the keys doesn't change whose tab stands in the main one.
+        @Test func anotherWindowKeepsItsAgentToItself() async throws {
+            let rig = try await Rig(), app = rig.halves.app
+            defer { rig.halves.end() }
+            app.worktrees.append(Worktree(id: "b", repoId: "r1", branch: "side", path: "/tmp/atlas-b"))
+            app.sessions.append(Session(id: "b1", worktreeId: "b", cwd: "/tmp", command: "claude", agent: "claude"))
+            (rig.bench.workspaceId, rig.bench.lastSession) = ("b", "b1")   // as its window became key
+            #expect(rig.bench.mainWorkspaceId == "a" && rig.bench.agentAtEdge?.id == "s1")
+        }
+
         /// What is dropped on it goes to its chat, and the page stays. A chat that asks takes nothing, nor does the
         /// page beside the tab.
         @Test(arguments: [
@@ -105,8 +163,10 @@ extension OneAtATime {
             }
             let away = NSPoint(x: rig.tab.solidInWindow.maxX + 4, y: rig.spot.y)
             let drag = FileDrag(at: over ? rig.spot : away, .string, "low water")
-            #expect(rig.tab.draggingEntered(drag) == (takes ? .copy : []) && rig.tab.isOpen == takes)
-            #expect(rig.tab.performDragOperation(drag) == takes)
+            let taker = rig.taker(drag.draggingLocation)
+            #expect((taker == nil) == !over)   // beside the bulge the page is asked
+            #expect((taker?.draggingEntered(drag) ?? []) == (takes ? .copy : []) && rig.tab.isOpen == takes)
+            #expect((taker?.performDragOperation(drag) ?? false) == takes)
             #expect(got == (takes ? ["s1 low water"] : []) && !rig.tab.isOpen && rig.bench.sight == .web)
         }
 
@@ -116,14 +176,14 @@ extension OneAtATime {
             defer { rig.halves.end() }
             let tab = try #require(rig.bench.loadedTabs("a")?.first { $0.uri == TabURI.session("s1") })
             let pane = try #require((rig.bench.content(tab, in: "a") as? SessionTab)?.pane)
-            let drag = FileDrag(at: rig.spot, .string, "low water")
+            let drag = FileDrag(at: rig.spot, .string, "low water"), taker = try #require(rig.taker(rig.spot))
             pane.showChat(false)
             rig.halves.app.sessions[0].status = .paused
             pane.update(rig.halves.app.sessions[0])
             #expect(!pane.attached)
-            #expect(!rig.tab.performDragOperation(drag))
+            #expect(!taker.performDragOperation(drag))
             pane.showChat(true)
-            #expect(rig.tab.performDragOperation(drag) && pane.chat?.model.draft.text == "low water")
+            #expect(taker.performDragOperation(drag) && pane.chat?.model.draft.text == "low water")
         }
 
         /// The chat at the edge isn't counted at the top of the window too.
@@ -156,6 +216,8 @@ extension OneAtATime {
     onTab = false
     edge.mouseMoved(with: event)
     #expect(try await waitFor { came.0 == 1 })
+    edge.mouseEntered(with: event)   // again, with no word of an exit
+    #expect(try await waitFor { came.0 == 2 })
 }
 
 /// A link is its address, a picture and a file go with the message, words go in it; also in a chat not drawn yet.
