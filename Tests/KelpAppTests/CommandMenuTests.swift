@@ -187,6 +187,92 @@ extension OneAtATime {
         #expect(!offered.isEmpty && offered.map(\.title).filter { !rows.contains($0) } == [])
     }
 
+    /// The Browser menu has what is about web pages. With one in front it has the keys the shell's own items have
+    /// elsewhere, and those, which mean something else, make way.
+    @Test func theBrowserMenuHasThePagesCommands() throws {
+        let rig = try HalvesRig(), before = NSApp.mainMenu
+        defer {
+            NSApp.mainMenu = before
+            rig.see(.chats)
+            rig.end()
+        }
+        rig.delegate.buildMenu()
+        let bar = try #require(NSApp.mainMenu), menu = try #require(bar.item(withTitle: "Browser")?.submenu)
+        #expect(bar.items.map(\.title).suffix(5) == ["Run", "Browser", "Tools", "Window", "Help"])
+        func shown() -> [String] {
+            menu.items.prefix(14).map { item in
+                if !item.isSeparatorItem { _ = rig.delegate.validateMenuItem(item) }
+                return item.title
+            }
+        }
+        #expect(
+            shown() == [
+                "New Tab", "New Private Tab", "Reopen Closed Tab", "", "Go to Browser", "With a Page", "",
+                "Ask an Agent About This Page…", "Reading View", "Translate Page", "", "Reload Page", "Web Inspector",
+                ""
+            ])
+        let run = try #require(bar.leaves().first { $0.item.identifier?.rawValue == "scripts.run" }?.item)
+        let reload = try #require(menu.item(withTitle: "Reload Page"))
+        #expect(!run.isHidden && run.keyEquivalent == "r" && reload.keyEquivalent.isEmpty)
+        rig.see(.both)
+        rig.bench.showWeb()
+        rig.delegate.followPageMenus(rig.bench.placeInFront)
+        #expect(run.isHidden && reload.keyEquivalent == "r" && reload.keyEquivalentModifierMask == .command)
+        #expect(shown()[4...5] == ["Go to Agents", "Only the Page"])
+        rig.see(.web)
+        #expect(shown()[5] == "With the Chat")
+        rig.see(.chats)
+        rig.delegate.followPageMenus(rig.bench.placeInFront)
+        #expect(!run.isHidden && reload.keyEquivalent.isEmpty)
+    }
+
+    /// A key the user gave one of its commands stays, at a page and away from it.
+    @Test func aPagesCommandKeepsTheUsersKey() throws {
+        let rig = try HalvesRig(), before = NSApp.mainMenu
+        defer {
+            NSApp.mainMenu = before
+            rig.end()
+        }
+        rig.app.settings.apply([SettingKeys.keys.key: .object(["browser.reload": .string("ctrl+cmd+l")])])
+        rig.delegate.buildMenu()
+        let items = try #require(NSApp.mainMenu).leaves().map(\.item)
+        let reload = try #require(items.first { $0.identifier?.rawValue == "browser.reload" })
+        for atPage in [true, false] {
+            rig.delegate.followPageMenus(atPage)
+            #expect(reload.keyEquivalent == "l" && reload.keyEquivalentModifierMask == [.command, .control])
+        }
+    }
+
+    /// A window of its own that comes in front of a page has the shell's items and keys again.
+    @Test func aWindowInFrontOfAPageHasTheShellsKeys() async throws {
+        let rig = try HalvesRig(), before = NSApp.mainMenu
+        defer {
+            NotificationCenter.default.removeObserver(rig.delegate)
+            NSApp.mainMenu = before
+            rig.see(.chats)
+            rig.end()
+        }
+        rig.see(.web)
+        rig.delegate.followMenus()   // which builds it
+        func item(_ id: String) throws -> NSMenuItem {
+            try #require(NSApp.mainMenu?.leaves().map(\.item).first { $0.identifier?.rawValue == id })
+        }
+        #expect(try item("scripts.run").isHidden)
+        rig.see(.both)
+        rig.bench.showWeb()
+        rig.bench.moveToOwnWindow("a")
+        #expect(!rig.bench.placeInFront)
+        let own = try #require(rig.main.editors.ownWindow("a"))
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: own)
+        #expect(try await waitFor { try !item("scripts.run").isHidden })
+        // What the item says is what it does.
+        let both = try item("browser.both")
+        _ = rig.delegate.validateMenuItem(both)
+        #expect(both.title == "Only the Chat")
+        rig.app.extensions.run("browser.both")
+        #expect(rig.bench.sight == .chats)
+    }
+
     /// View › Sidebar Blocks lists the sidebar's blocks that can be hidden, in the sidebar's order, ticked while shown.
     /// A click hides or shows one, and the tick follows a change made elsewhere (Settings), though the menu bar is built
     /// once.
@@ -362,10 +448,10 @@ extension OneAtATime {
         #expect(try await waitFor { palette.rows.contains(where: \.isItem) && !headings().contains("No matches") })
     }
 
-    /// ⌥⌘1–9 are the icons of the inspector's row, in its order: a panel dragged to the front is ⌥⌘1, and one hidden
-    /// from the row has no number. A panel's key gives its list the keys, where Return does what a click on the
-    /// selected row does; the same command without the menu's word leaves the keys where they were. VoiceOver hears
-    /// the number on a panel's icon with the panel's name.
+    /// ⌥⌘1–9 are the icons of the inspector's row, in its order: the web pages' tabs lead until another panel is
+    /// dragged to the front, which is ⌥⌘1 then, and one hidden from the row has no number. A panel's key gives its list
+    /// the keys, where Return does what a click on the selected row does; the same command without the menu's word
+    /// leaves the keys where they were. VoiceOver hears the number on a panel's icon with the panel's name.
     @Test func aPanelsKeyIsItsIconsPlaceAndGivesItsListTheKeys() async throws {
         _ = testHome
         _ = NSApplication.shared
@@ -392,9 +478,11 @@ extension OneAtATime {
             }
         }
         let registered = app.extensions.all.panels
-        #expect(try numbered() == registered.prefix(9).map { loc($0.title) })
-        let first = try #require(registered.first)
-        app.settings.set(SettingKeys.panelOrder, ["test.list"])
+        let tabs = registered.filter { $0.role == .pages }, others = registered.filter { $0.role != .pages }
+        #expect(tabs.count == 1)
+        #expect(try numbered() == (tabs + others).prefix(9).map { loc($0.title) })
+        let first = try #require(others.first)
+        app.settings.set(SettingKeys.panelOrder, ["test.list"] + tabs.map(\.id))
         app.settings.set(SettingKeys.hiddenPanels, [first.id])
         defer {
             app.settings.set(SettingKeys.panelOrder, nil)

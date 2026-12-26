@@ -250,6 +250,10 @@ private struct Scene {
         #expect(SettingsSet(key: key, value: 3).fence.notForAgents != nil)
     }
     #expect(StateSet(key: Repo.notCleanedKey, value: nil).fence.onlyFromKelp != nil)
+    // A repository's script adds no extension to the browser and gives no site the camera.
+    for key in [StateSet.extensionsKey, StateSet.captureKey] {
+        #expect(StateSet(key: key, value: nil).fence.onlyFromKelp != nil)
+    }
 }
 
 /// Builds and scratch folders each go after their own time, and a project the user left out is left alone.

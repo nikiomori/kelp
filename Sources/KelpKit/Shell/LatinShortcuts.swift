@@ -8,17 +8,24 @@ import Carbon.HIToolbox
 enum LatinShortcuts {
     static func install() {
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            // ⌃ with the key over Tab goes between the window's places, whatever the layout has there.
+            if event.keyCode == UInt16(kVK_ANSI_Grave), event.charactersIgnoringModifiers != "`",
+                event.modifierFlags.intersection([.command, .shift, .option, .control]) == .control
+            {
+                return retyped(event, as: "`")
+            }
             guard event.modifierFlags.contains(.command), let typed = event.charactersIgnoringModifiers,
-                typed.unicodeScalars.contains(where: isLetterOfAnotherScript), let latin = latin(event),
-                let retyped = NSEvent.keyEvent(
-                    with: .keyDown, location: event.locationInWindow, modifierFlags: event.modifierFlags,
-                    timestamp: event.timestamp,
-                    windowNumber: event.windowNumber, context: nil, characters: latin,
-                    charactersIgnoringModifiers: latin,
-                    isARepeat: event.isARepeat, keyCode: event.keyCode)
+                typed.unicodeScalars.contains(where: isLetterOfAnotherScript), let latin = latin(event)
             else { return event }
-            return retyped
+            return retyped(event, as: latin)
         }
+    }
+
+    private static func retyped(_ event: NSEvent, as latin: String) -> NSEvent {
+        NSEvent.keyEvent(
+            with: .keyDown, location: event.locationInWindow, modifierFlags: event.modifierFlags,
+            timestamp: event.timestamp, windowNumber: event.windowNumber, context: nil, characters: latin,
+            charactersIgnoringModifiers: latin, isARepeat: event.isARepeat, keyCode: event.keyCode) ?? event
     }
 
     /// Whether the key's character is a letter of another script: true for ⌘Ц, false for ⌘↓, because arrows and other

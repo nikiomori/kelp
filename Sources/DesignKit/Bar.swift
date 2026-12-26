@@ -12,19 +12,29 @@ public final class Bar: NSView {
     public let stack: NSStackView
 
     public static func panel(_ leading: [NSView], _ trailing: [NSView] = [], stretching: NSView? = nil) -> Bar {
-        let bar = Bar(height: Metrics.panelHeader, gap: Metrics.gap, insets: (Metrics.inset, Metrics.insetTrailing))
+        let bar = Bar(
+            height: TextSize.of(Metrics.panelHeader), gap: Metrics.gap, insets: (Metrics.inset, Metrics.insetTrailing))
         bar.set(leading, trailing, stretching: stretching)
         return bar
     }
     public static func content(_ leading: [NSView], _ trailing: [NSView] = [], stretching: NSView? = nil) -> Bar {
-        let bar = Bar(height: Metrics.contentBar, gap: Metrics.gapWide, insets: (Metrics.inset, Metrics.inset))
+        let bar = Bar(
+            height: TextSize.of(Metrics.contentBar), gap: Metrics.gapWide, insets: (Metrics.inset, Metrics.inset))
+        bar.sizesControls = true
+        bar.set(leading, trailing, stretching: stretching)
+        return bar
+    }
+    /// A toolbar in the window's first row, over the card of what it's for: as tall as the title bar at any text size.
+    public static func title(_ leading: [NSView], _ trailing: [NSView] = [], stretching: NSView? = nil) -> Bar {
+        let bar = Bar(height: Metrics.titleBar, gap: Metrics.gapWide, insets: (Metrics.inset, Metrics.gapWide))
         bar.sizesControls = true
         bar.set(leading, trailing, stretching: stretching)
         return bar
     }
     /// A bar of two lines under a tab's toolbar, which says who has a page and what is happening on it.
     public static func tall(_ leading: [NSView], _ trailing: [NSView] = []) -> Bar {
-        let bar = Bar(height: Metrics.barTwoLine, gap: Metrics.gapWide, insets: (Metrics.inset, Metrics.inset))
+        let bar = Bar(
+            height: TextSize.of(Metrics.barTwoLine), gap: Metrics.gapWide, insets: (Metrics.inset, Metrics.inset))
         bar.set(leading, trailing)
         return bar
     }
@@ -34,14 +44,16 @@ public final class Bar: NSView {
 
     public static func foot(_ leading: [NSView], _ trailing: [NSView] = []) -> Bar {
         let bar = Bar(
-            height: Metrics.contentBar, gap: Metrics.gapWide, insets: (Metrics.inset, Metrics.inset), lineOnTop: true)
+            height: TextSize.of(Metrics.contentBar), gap: Metrics.gapWide, insets: (Metrics.inset, Metrics.inset),
+            lineOnTop: true)
         bar.set(leading, trailing)
         return bar
     }
 
     public static func status(_ leading: [NSView], _ trailing: [NSView] = []) -> Bar {
         let bar = Bar(
-            height: Metrics.statusBar, gap: Metrics.gap, insets: (Metrics.inset, Metrics.inset), lineOnTop: true)
+            height: TextSize.of(Metrics.statusBar), gap: Metrics.gap, insets: (Metrics.inset, Metrics.inset),
+            lineOnTop: true)
         bar.set(leading, trailing)
         return bar
     }
@@ -59,7 +71,7 @@ public final class Bar: NSView {
         super.init(frame: .zero)
         guard lineOnTop else {
             pin(stack)
-            stack.heightAnchor.constraint(equalToConstant: TextSize.of(height)).isActive = true
+            stack.heightAnchor.constraint(equalToConstant: height).isActive = true
             return
         }
         let line = NSBox()
@@ -69,7 +81,7 @@ public final class Bar: NSView {
             addSubview(view)
         }
         NSLayoutConstraint.activate([
-            stack.heightAnchor.constraint(equalToConstant: TextSize.of(height)),
+            stack.heightAnchor.constraint(equalToConstant: height),
             stack.leadingAnchor.constraint(equalTo: leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor),
             line.heightAnchor.constraint(equalToConstant: 1),

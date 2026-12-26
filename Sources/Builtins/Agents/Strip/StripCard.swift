@@ -58,6 +58,9 @@ final class StripCard {
     /// has no panel of its own: the strip shows its `content`, and says when it goes.
     let heads: (() -> NSView)?
     private(set) var content: NSView?
+    /// Whether the card came by itself in Kelp's window (`show(beside:over:)`). It leaves the keys where they are until
+    /// a click in its field.
+    let quiet: Bool
     /// Whether the card hangs below what it opened by, so it grows downwards when a chat joins.
     private var hangs = false
     private var watchers: [Any] = []
@@ -76,7 +79,8 @@ final class StripCard {
     /// is the chats asking the same as `s`, `s` among them: with two or more, one card answers them all.
     init(
         _ s: Session, app: AppModel, fullScreen: Bool, position: (Int, Int)? = nil, group: [Session] = [],
-        step: ((Int) -> Void)? = nil, heads: (() -> NSView)? = nil, onEnd: @escaping (End) -> Void
+        quiet: Bool = false, step: ((Int) -> Void)? = nil, heads: (() -> NSView)? = nil,
+        onEnd: @escaping (End) -> Void
     ) {
         session = s.id
         question = s.summary
@@ -87,6 +91,7 @@ final class StripCard {
         self.onEnd = onEnd
         self.step = step
         self.heads = heads
+        self.quiet = quiet
         guard heads == nil else {
             content = build(armed: false)
             return
@@ -291,6 +296,20 @@ final class StripCard {
         shown.makeKey()
         if reply.superview != nil { shown.makeFirstResponder(reply) }
         watch()
+    }
+
+    /// Shows the card beside a chat's row or name in Kelp's `window`, which takes it along. The keys stay where they
+    /// are.
+    func show(beside side: NSRect, over window: NSWindow?) {
+        hangs = true
+        panel?.stand(beside: side, over: window)
+        Banner.speak([app.catalog.displayName(shown), question].joined(separator: ": "), urgent: true)
+    }
+    /// Goes where the chat went.
+    func follow(_ side: NSRect, in window: NSWindow?) {
+        guard let panel, let window else { return }
+        let to = StripPanel.frame(panel.frame.size, beside: side, in: window.frame)
+        if !panel.isGoing(to: to) { panel.go(to: to) }
     }
 
     /// A click in another app, or on another Space, closes the card, as it would close a popover. Clicks on the strip

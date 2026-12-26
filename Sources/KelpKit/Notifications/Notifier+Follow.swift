@@ -12,6 +12,7 @@ extension Notifier {
         content.body = words
         content.sound = sound(.waiting)
         content.userInfo = ["session": session.id]
-        alert { [self] in deliver("follow-\(session.id)", content) }
+        let id = "follow-\(session.id)"
+        alert(id) { [self] in deliver(id, content) }
     }
 }

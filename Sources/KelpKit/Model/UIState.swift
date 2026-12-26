@@ -6,10 +6,11 @@ import Foundation
 /// workspace DB, so every KELP_HOME has its own, and removing a workspace takes its layout with it. Per-Mac view
 /// preferences stay in UserDefaults. The state is loaded on connect, before the window restores anything. Reads are
 /// synchronous, and writes go to the daemon.
-@MainActor
+@MainActor @Observable
 package final class UIState {
     private let app: AppModel
-    private var values: [String: JSONValue] = [:]
+    /// Not followed: a key changes often, and who shows one is told of it in its own way. Only `loaded` is.
+    @ObservationIgnored private var values: [String: JSONValue] = [:]
     init(app: AppModel) { self.app = app }
 
     /// Reads or writes a key, and setting nil deletes it. Without a daemon, a write is kept for this run only.
@@ -38,7 +39,7 @@ package final class UIState {
     }
 
     /// Whether the daemon's state was read. Until then a missing key may just not be known yet (`ExtensionTrust`).
-    private(set) var loaded = false
+    package private(set) var loaded = false
 
     /// Reads the daemon's state. When the read fails, a banner says why once, and the state is read again quietly 10,
     /// 30 and 90 s later while the same daemon is there. Extensions that waited for the state (because they run

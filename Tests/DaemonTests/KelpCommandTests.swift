@@ -13,7 +13,7 @@ import Testing
 /// `Subprocess`, whose programs this in-process daemon takes for its own; into a file, not a pipe, which a session the
 /// daemon forks meanwhile would hold open.
 private func kelp(
-    _ root: URL, _ args: [String], cwd: String, env more: [String: String] = [:]
+    _ root: URL, _ args: [String], cwd: String, env more: [String: String] = [:], input: String? = nil
 ) async throws -> (code: Int32, out: String) {
     let file = root.appendingPathComponent("kelp-\(UUID().uuidString).out")
     FileManager.default.createFile(atPath: file.path, contents: nil)
@@ -28,8 +28,14 @@ private func kelp(
     p.environment = env.merging(more) { $1 }
     (p.standardOutput, p.standardError) = (out, out)
     let exited = AsyncStream<Void> { done in p.terminationHandler = { _ in done.finish() } }
+    let typed = Pipe()
+    if input != nil { p.standardInput = typed }
     try p.run()
     try out.close()
+    if let input {
+        try typed.fileHandleForWriting.write(contentsOf: Data(input.utf8))
+        try typed.fileHandleForWriting.close()
+    }
     for await _ in exited {}
     return (p.terminationStatus, try String(contentsOf: file, encoding: .utf8))
 }
@@ -357,4 +363,26 @@ func kelpExtReloadSaysWhatFailedAndWhatWaits(ids: [String], code: Int32, says: S
     #expect(reload.code == code && reload.out == says, "\(reload.out)")
     let list = try await kelp(w.root, ["ext", "list"], cwd: w.repo.path).out
     #expect(list.contains("(waiting to be allowed)") == ids.contains("new"), "\(list)")
+}
+
+/// An agent's prompt hook prints what its project was given since, as the agent takes a hook's words, and nothing else.
+@Test func aPromptsHookTellsOfTheProjectsPages() async throws {
+    let w = try await world(agents: [AgentManifest(id: Session.claudeAgent, name: "Claude", command: "cat")])
+    defer { w.d.stop() }
+    let wt = try await firstWorkspace(w)
+    let chat = try await w.c.call(SessionCreate(worktreeId: wt.id, agent: Session.claudeAgent))
+    func hook(_ event: String, _ name: String) async throws -> String {
+        try await kelp(
+            w.root, ["hook", event], cwd: wt.path, env: ["KELP_SESSION": chat.id],
+            input: #"{"hook_event_name":"\#(name)","transcript_path":"/tmp/one.jsonl"}"#
+        ).out
+    }
+    let page: JSONValue = .array(["https://tides.example/"])
+    _ = try await w.c.call(StateSet(key: GivenPages.key(w.repo.id), value: page))
+    #expect(try await hook("done", "Stop").isEmpty)
+    let answer = try await hook("working", "UserPromptSubmit")
+    let told = try JSONDecoder().decode(JSONValue.self, from: Data(answer.utf8))
+    let words = told["hookSpecificOutput"]?["additionalContext"]?.string
+    #expect(words == GivenPages.note([GivenPages.line("https://tides.example/", file: nil)]))
+    #expect(try await hook("working", "UserPromptSubmit").isEmpty)
 }

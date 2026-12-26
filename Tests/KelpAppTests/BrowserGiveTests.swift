@@ -70,17 +70,17 @@ final class GiveRig {
     }
 
     @discardableResult
-    func run(_ action: BrowserAction, as chat: String = "c1", _ args: [String: JSONValue] = [:]) async throws
-        -> JSONValue
-    {
+    func run(
+        _ action: BrowserAction, as chat: String = "c1", in screen: String = "w", _ args: [String: JSONValue] = [:]
+    ) async throws -> JSONValue {
         let all = JSONValue.object(args.merging(["session": .string(chat)]) { $1 })
         return try await BrowserRequests(app: app).run(
-            UIBrowserEvent(UIBrowser(action: action, args: all, worktreeId: "w"), request: "give"))
+            UIBrowserEvent(UIBrowser(action: action, args: all, worktreeId: screen), request: "give"))
     }
 }
 
 /// A site of its own on this Mac: a port is one. It answers every address with `html`.
-private func site(_ html: String) async throws -> (server: NWListener, address: String) {
+func served(_ html: String) async throws -> (server: NWListener, address: String) {
     let server = try NWListener(using: .tcp, on: .any)
     server.newConnectionHandler = { connection in
         connection.start(queue: .global())
@@ -277,8 +277,8 @@ extension OneAtATime {
         let rig = GiveRig()
         defer { rig.done() }
         BrowserTab.navigationStarts = .milliseconds(150)   // the click starts one
-        let pay = try await site("<title>s3cret</title>")
-        let shop = try await site("<title>Shop</title><a href='http://\(pay.address)/?t=s3cret'>Pay</a>")
+        let pay = try await served("<title>s3cret</title>")
+        let shop = try await served("<title>Shop</title><a href='http://\(pay.address)/?t=s3cret'>Pay</a>")
         defer { for one in [pay, shop] { one.server.cancel() } }
         let made = try #require(rig.app.workbench.openBeside("http://\(shop.address)/", in: "w"))
         let tab = try #require(rig.app.workbench.content(made, in: "w") as? BrowserTab)

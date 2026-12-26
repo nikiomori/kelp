@@ -95,6 +95,37 @@ extension OneAtATime {
         #expect(pages.app.workbench.pageLooks[id]?.asleep == false)
     }
 
+    /// A hidden page whose process ends (WebKit ends the oldest once 400 are open) opens again as it is seen, not at
+    /// once: that would end the next one, and so on round all of them.
+    @Test func aHiddenPageThatQuitOpensAgainOnceItIsSeen() async throws {
+        let pages = try await Pages(["One", "Two"])
+        defer { pages.done() }
+        let one = try await pages.loaded(0), process = try #require(one.webProcess)
+        #expect(!one.onScreen)
+        kill(process, SIGKILL)
+        #expect(try await waitFor { one.asked.quit })
+        await mainActorTurns()
+        #expect(!one.web.isLoading && one.webProcess == nil && one.asked.crashes.isEmpty)
+        pages.area.select(pages.tabs[0].id)
+        #expect(try await waitFor { one.web.title == "One" && !one.web.isLoading && !one.asked.quit })
+    }
+
+    /// A closed tab of the browser lets go of its page, whose process ends.
+    @Test func aClosedTabLetsItsPageGo() async throws {
+        let rig = try AskRig()
+        defer { rig.window.orderOut(nil) }
+        weak var page: BrowserTab?
+        var process: pid_t = 0
+        do {
+            let tab = try #require(rig.place.open("about:blank"))
+            tab.web.loadHTMLString("<title>Tide</title>", baseURL: URL(string: "https://tide.example/"))
+            #expect(try await waitFor(40) { tab.page.title == "Tide" })
+            (page, process) = (tab, try #require(tab.webProcess))
+            rig.place.close(tab)
+        }
+        #expect(try await waitFor(20) { page == nil && kill(process, 0) != 0 })
+    }
+
     /// A Mac short of memory puts every hidden page to sleep, the last two hidden as well.
     @Test func shortOfMemoryEveryHiddenPageSleeps() async throws {
         let pages = try await Pages(["One", "Two", "Three"])
@@ -196,12 +227,17 @@ func aPagePastTheLimitOpensAgainInANewProcess(uri: String) async throws {
     tab.readings.memory = 1_640 * 1_048_576
     #expect(tab.tooBig == "1.6 GB")
     #expect(try await waitFor { tab.growth.words == ["1.6 GB"] })
+    let inBrowser = BrowserTab(uri: uri, app: app, home: BrowserPlace(app))   // a large site is no fault there
+    inBrowser.web.loadFileURL(file, allowingReadAccessTo: folder)
+    #expect(try await waitFor { inBrowser.page.title == "Shop" && !inBrowser.web.isLoading })
+    (inBrowser.onScreen, inBrowser.readings.memory) = (true, 1_640 * 1_048_576)
+    #expect(inBrowser.weight == "1.6 GB" && inBrowser.tooBig == nil)
     app.settings.apply([SettingKeys.bigPage.key: 2])
     #expect(tab.tooBig == nil)
     #expect(try await waitFor { tab.growth.words.isEmpty })
 
     let old = try #require(tab.webProcess)
     tab.openAgain()
-    #expect(try await waitFor { tab.webProcess.map { $0 != old } == true && tab.web.title == "Shop" })
+    #expect(try await waitFor(40) { tab.webProcess.map { $0 != old } == true && tab.web.title == "Shop" })
     #expect(tab.reopening == nil && tab.page.url?.lastPathComponent == file.lastPathComponent)
 }

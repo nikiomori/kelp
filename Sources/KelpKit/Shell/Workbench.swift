@@ -13,12 +13,34 @@ package final class Workbench {
     /// The main window, once it's made (it hands itself over). Only Workbench*.swift reaches it, and the rest of the
     /// shell goes through the ways below (ArchitectureTests).
     @ObservationIgnored weak var window: MainWindowController?
+    /// Brings the sidebar in sight for a name to be typed in it.
+    func bringList() { window?.bringList() }
     /// The main window's editor areas, one per recent workspace.
     var editors: EditorHost? { window?.editors }
-    /// The main window itself, which sheets and menus hang off.
-    var mainWindow: NSWindow? { window?.window }
+    /// The main window itself, which sheets, menus and the agents' cards hang off.
+    package var mainWindow: NSWindow? { window?.window }
     /// Focus Mode puts the side panels away, and also what a tab adds over its content (breadcrumbs).
     package internal(set) var inFocusMode = false
+    /// What is in sight of the window's two halves, and whether the page's has the keys while both are.
+    package internal(set) var sight = Sight.chats
+    package internal(set) var webHasKeys = false {
+        didSet {
+            if webHasKeys, chatPage == nil { following.isOn = false }   // the user is at a tab of their own
+            guard webHasKeys != oldValue else { return }
+            // The chats were used until now. Back at them it's noted a turn later: the user may be on their way to
+            // another screen.
+            if webHasKeys { return noteUsed() }
+            DispatchQueue.main.async { [weak self] in if self?.webHasKeys == false { self?.noteUsed() } }
+        }
+    }
+    /// When each screen was used last since Kelp started, for ⌃Tab: it came on screen, or the keys came or went.
+    @ObservationIgnored private(set) var used: [String: Date] = [:]
+    private func noteUsed() { if let id = page ?? workspaceId { used[id] = .now } }
+    /// The chat's page that shows in the pages' half in place of the user's own tab (ChatPages.swift).
+    var chatPage: ChatPage?
+    @ObservationIgnored var following = PageFollowing()
+    /// What brings the pages, once made (`makePlace`).
+    var place: WindowPlace?
     /// The empty groups whose time ran out and that are closing (`WorkspaceActions.closeIdle`). Their rows show the
     /// sand running out before they go.
     var timeUp: Set<String> = []
@@ -45,9 +67,35 @@ package final class Workbench {
         showPanel(id)
         DispatchQueue.main.async { [self] in (builtPanel(id) as? RevealsPath)?.reveal(path) }
     }
-    /// The id of the inspector panel in its column beside the editors. It is nil while the inspector is hidden or only
-    /// peeking.
-    package var panelBeside: String? { inspectorDocked ? inspectorPanel : nil }
+    /// Whether a second click on its icon closed the panel, which leaves the column of icons (`iconsAlone`).
+    var panelClosed = UserDefaults.standard.bool(forKey: "inspector.panelClosed") {
+        didSet { UserDefaults.standard.set(panelClosed, forKey: "inspector.panelClosed") }
+    }
+    /// The panel the chats had when a page took the window, with "closed" after it when it was (`changePanel`), and
+    /// whether the user closed the pages' tabs there.
+    var panelOfChats = UserDefaults.standard.stringArray(forKey: "inspector.ofChats") {
+        didSet { UserDefaults.standard.set(panelOfChats, forKey: "inspector.ofChats") }
+    }
+    var tabsClosed = UserDefaults.standard.bool(forKey: "inspector.tabsClosed") {
+        didSet { UserDefaults.standard.set(tabsClosed, forKey: "inspector.tabsClosed") }
+    }
+    /// Whether the icons have a column of their own to stay in: not in a row over or under the panel, nor in an
+    /// inspector put away at the window's edge, which comes in whole.
+    var hasIconColumn: Bool {
+        let settings = app.settings
+        return settings[SettingKeys.inspectorIconsPosition] == "side" && !settings[SettingKeys.inspectorAutoHide]
+            && !inFocusMode
+    }
+    var iconsAlone: Bool { (panelClosed || panelGivesWay) && hasIconColumn }
+    /// Whether the panel has its icons alone, or nothing, because the pages need its room (the window's rules say).
+    var panelGivesWay = false
+    /// The user opens the panel, or closes it by a second click on its icon.
+    func setPanel(open: Bool) {
+        if open, iconsAlone { window.map { $0.opened($0.right) } }
+        panelClosed = !open
+        if sight == .web, !hasOtherPanel { tabsClosed = !open }
+        window?.followWall()
+    }
     /// True when the inspector is in its column beside the editors, not hidden or only peeking over them (the window
     /// sets this).
     var inspectorDocked = false
@@ -62,6 +110,7 @@ package final class Workbench {
     /// or else the workspace.
     func noteShown() {
         guard let id = page ?? workspaceId else { return }
+        if !webHasKeys { noteUsed() }
         app.uiState["workbench.recentWorkspaces"] = .array(
             ([id] + recentWorkspaces.filter { $0 != id }).prefix(50).map(JSONValue.string))
         if let project = app.worktree(id)?.repoId { ProjectsOpened(app).note(project) }
@@ -81,14 +130,16 @@ package final class Workbench {
         self.app = app
         // What was looked at last follows the focus as it moves, and as another workspace comes on screen.
         track(owner: self, now: false) { [weak self] in
-            [self?.workspaceId, self?.focusedTab]
+            [self?.workspaceId, self?.focusedTab, self?.mainWorkspaceId]
         } changed: { [weak self] _ in
             self?.focusMoved()
         }
     }
     /// The URI of the tab with focus in the workspace on screen, from its layout. The sidebar marks the row of that
-    /// tab's agent.
-    package var focusedTab: String? { workspaceId.flatMap { layouts[$0].focusedGroup?.selectedTab?.uri } }
+    /// tab's agent. nil while only a page is in sight.
+    package var focusedTab: String? {
+        chatsInSight ? workspaceId.flatMap { layouts[$0].focusedGroup?.selectedTab?.uri } : nil
+    }
     /// The id of that tab: two pages can show one address.
     var focusedTabId: String? { workspaceId.flatMap { layouts[$0].focusedGroup?.selectedTab?.id } }
     /// What the web pages' tabs show, by tab id, for their rows in the sidebar. An editor area writes it as it makes a
@@ -101,7 +152,7 @@ package final class Workbench {
     /// What builds each sleeping page again, by tab id (`SleepingTab`).
     @ObservationIgnored var asleep: [String: @MainActor () -> TabContent] = [:]
     /// Whether the workspace on screen puts its agents side by side as they open (the title bar's button, ⌃⌘T).
-    var sideBySide: Bool { workspaceId.map { layouts[$0].manual != true } ?? true }
+    var sideBySide: Bool { workspaceId.map { layouts[$0].manual != true && !hasOnePane($0) } ?? true }
     /// The session last looked at in the workspace on screen, or else its newest chat. "Send to agent" and the diff's
     /// review go to it. It stays while a file or a page has the focus.
     package var lastSession: String?
@@ -121,9 +172,11 @@ package final class Workbench {
     /// The agent the user last prompted, in any workspace: its turn began while its tab had the focus, or Send to
     /// Agent typed into it. ⇧⌘U goes back to it when no agent needs you.
     var lastPrompted: String?
-    /// Answers a chat that asks over the pane in front, instead of going to it (the Agents built-in's card). It is
-    /// handed the chat ⇧⌘U goes to and that pane's place on screen, and says whether it took the chat.
-    @ObservationIgnored package var answerHere: ((Session, NSRect) -> Bool)?
+    /// Answers a chat that asks instead of going to it (the Agents built-in's card). It is handed the chat and where
+    /// the card stands, and says whether it took the chat.
+    @ObservationIgnored package var answerHere: ((Session, AnswerPlace) -> Bool)?
+    /// The window before the user, or nil with another app in front: tests say.
+    @ObservationIgnored var windowInFront: @MainActor () -> NSWindow? = { NSApp.isActive ? NSApp.mainWindow : nil }
     /// The chat whose question that card shows: no macOS notification repeats it meanwhile.
     @ObservationIgnored package var answering: String?
     /// The file last looked at there (an extension's `{file}`). It stays while a terminal has the focus.
@@ -139,6 +192,7 @@ package final class Workbench {
         if lastSession.flatMap({ app.session($0)?.worktreeId }) != workspaceId {
             lastSession = app.sessions.last { $0.worktreeId == workspaceId && $0.status != .exited && $0.isChat }?.id
         }
+        followChat()
         app.publishUIState()
     }
     var inspectorPanel: String = UserDefaults.standard.string(forKey: "inspectorPanel") ?? "" {   // "": the first one

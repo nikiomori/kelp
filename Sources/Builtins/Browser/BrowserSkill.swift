@@ -19,6 +19,11 @@ extension Builtins {
             page, an API or docs, fetch it (curl, your fetch tool): the browser is for using a page, one its script
             draws, your dev server.
 
+            When you tell the user something you read on a web page, link your words to the place that says it:
+            `[free up to 1,000 requests](https://site.example/pricing#:~:text=1%2C000%20requests%20a%20day)`. The text
+            is a few words exactly as the page has them, percent-encoded (`-` and `,` too: `%2D`, `%2C`). A click shows
+            the page beside you with those words lit, so the user can check it.
+
             - `kelp browser open localhost:3000` — opens the page (or takes your page there) and prints, once it loaded,
               `page "Title" url` and its first lines with their refs (no snapshot needed after it) (`failed:` says why
               it didn't load); `reload` and `back` too. The page has cookies and storage of its own, so you start logged

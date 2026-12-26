@@ -190,7 +190,7 @@ extension SidebarController {
             !hosts.contains(TabURI.body(page)),
             let id = app.workbench.workspaceId ?? app.openWorkspaces.first?.id
         else { return }
-        app.workbench.show(workspace: id)
+        app.workbench.show(workspace: id, comes: false)
     }
 
     /// Selects the row of the page on screen: a server's header, or a screen's own row. It is in one list only, so the
@@ -216,7 +216,7 @@ extension SidebarController {
 
     /// The row a node shows in: its own row, the nearest folded row above it, or the row of a folded project that
     /// holds it as a logo.
-    private func shownRow(_ key: String) -> Int? {
+    func shownRow(_ key: String) -> Int? {
         if key.hasPrefix("a:"), case let id = String(key.dropFirst(2)), let holder = index.holding[id] {
             let row = outline.row(forItem: holder)
             if row >= 0 { return row }

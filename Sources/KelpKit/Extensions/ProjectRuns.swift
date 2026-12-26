@@ -59,5 +59,8 @@ package struct ProjectRuns {
 /// bar lays out, so it can shorten itself without its own size feeding back on the choice.
 @MainActor
 package protocol WindowBarItem: NSView {
-    func fit(barWidth: CGFloat)
+    /// `short`: the bar is over a narrow half of the window, where the chat's names need the room.
+    func fit(barWidth: CGFloat, short: Bool)
+    /// How wide it is when it isn't short.
+    var widest: CGFloat { get }
 }

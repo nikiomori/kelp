@@ -21,7 +21,7 @@ final class PagePart: ChatGift {
     private let tab: BrowserTab, element: [String: Any], address: String
     init(_ tab: BrowserTab, _ element: [String: Any], _ image: NSImage) {
         (self.tab, self.element, self.image) = (tab, element, image)
-        address = tab.web.url?.absoluteString ?? ""
+        address = tab.documentURL?.absoluteString ?? ""
     }
 
     func goes(to session: String) -> Bool {

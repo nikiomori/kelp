@@ -17,7 +17,17 @@ package struct SidebarInk: Equatable {
     @MainActor package static func of(_ app: AppModel) -> SidebarInk {
         let own = app.themes.shown?.terminal?.foreground
         return SidebarInk(
-            fg: own.flatMap { NSColor(hex: $0) } ?? .labelColor, bg: app.themes.terminalBackground,
+            fg: own.flatMap { NSColor(hex: $0) } ?? label(dark: app.themes.paintedDark),
+            bg: app.themes.terminalBackground,
             font: .ui(TextSize.row))
+    }
+    /// The system's label as it is in this look. A step of the label itself would keep the look macOS had as it was
+    /// made, which isn't always Kelp's.
+    private static func label(dark: Bool) -> NSColor {
+        var label = NSColor.labelColor
+        NSAppearance(named: dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
+            label = label.withAlphaComponent(label.alphaComponent)
+        }
+        return label
     }
 }

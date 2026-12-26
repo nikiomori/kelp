@@ -121,15 +121,33 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +1: a tab's control in its wide or narrow form, in a tab strip and in Agents Overview's pane (`TabControl.fit`).
     // +8: the comments that wait in a chat's field, which the diff (Git) and the chat (Agents) share (`ReviewComments`),
     // and a group's only chat, whose name stands for it.
+    // +11: the window's other place, which a built-in brings (`WindowPlace`, the browser): going there and back, its
+    // card and its title bar, a chat started without leaving it, and a sound's icon and action on its tabs.
+    // +5: the sidebar's list with its sideways swipe, which goes between the browser's spaces too.
+    // +1: the Mac's other browser, which a page opens in when Kelp is the Mac's own (`PreviewLinks.otherBrowser`).
+    // +1: whether a project is on this Mac, for what mustn't reach a host by itself (`Repo.isOnThisMac`).
+    // +1: what a tab's address shows, which the browser puts beside a page.
+    // +1: taking a notification back, as a web page does with its own (`Notifications.takeBack`).
     // +6: a subagent at work, on its agent's card and in the chat (`SubagentWork`), and a step in words.
     // +1: whether a plan limit stopped a chat and nobody has said how it goes on (`Session.stoppedAtLimit`).
     // +3: what a chat says of its followed pull request, on its row and card, and since when (`Session.since`).
     // +8: the words of a page as a field on another built-in's page (`PageField`), which Files makes and Tasks shows.
     // +1: a banner with content of its own, for the agents to update (`Banner.show(_:spoken:closed:)`).
     // +3: when a routine runs, in words, and what Agents Overview tells by itself, which its page and Routines share.
+    // +17: the window's two halves (`Sight`) and what brings one in sight, the card a page stands on (`Card`), and a
+    // page's icon among the panels (`PageSite`).
+    // +2: a chat's page in the browser's half: closing it, and going back to the user's own tab.
+    // +1: a new chat that starts with its first task, which the browser's line gives it (`newChat`).
+    // +3: an agent's card beside a page: where its chat stands at the window's side (`AnswerPlace`), said aloud.
+    // +1: the shell's command a page's own stands for (`CommandSpec.standsFor`).
+    // +5: the room the window gives the pages in sight (`PageRoom`), and asking for it anew.
+    // +2: a page alone in the window for a time, and back (`toggleZoom`, `PageRoom.isZoomed`).
+    // +1: the main window, which the agents' card at a page hangs on.
+    // +5: a chat's web link beside it, at the words it leads to (`Workbench.takesLinks`, `follow`).
     // +1: asking a message another way in a new chat (`AgentActions.ask`).
     // +7: what a chat's message can name: a project's open issues, whose they are (`Viewer`) and the open files' problems.
-    #expect(declared == 627, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +3: whether a page has the window's keys (`placeInFront`, `placeHasKeys`), and what `kelp shot` paints over.
+    #expect(declared == 686, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -593,8 +611,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     #expect(
         reads.map { $0.split(separator: ":")[0] } == ["Sources/Daemon/Sessions/SessionLanes.swift"],
         "params read without the caller check: \(reads)")
-    // ui.publish, scripts.trust, state.set, session.annotate, ui.browser.reply, settings.declare
-    #expect(try matches(#"Fence\(\s*onlyFromKelp:"#, in: ["Sources/Daemon"]).count == 6)
+    // ui.publish, scripts.trust, state.set, session.annotate, ui.browser.reply, settings.declare, nativeHost.*
+    #expect(try matches(#"Fence\(\s*onlyFromKelp:"#, in: ["Sources/Daemon"]).count == 9)
 }
 
 /// Who may call a method is its `fence` (`Fence`, whose gates are labels the compiler checks); what else a protocol
@@ -656,6 +674,26 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Browser/BrowserDownloads.swift": (
             2, "a download's folder (~/Downloads, or Kelp's temporary one) and a name not taken there"
         ),
+        "Builtins/Browser/AskAgent.swift": (2, "a long page's text for a chat to read, in the temporary folder"),
+        "Builtins/Browser/BrowserImport.swift": (
+            8, "another browser's own files, or the bookmarks file the user picked, read to bring them here"
+        ),
+        "Builtins/Browser/BrowserTab+Menu.swift": (1, "a page as a PDF, where the user said"),
+        "Builtins/Browser/ExtensionShim.swift": (11, "Kelp's copy of a browser extension, given what WebKit lacks"),
+        "Builtins/Browser/ExtensionRemoval.swift": (
+            2, "an extension with nothing in it, in the temporary folder, to clear what a removed one kept"
+        ),
+        "Builtins/Browser/ExtensionUpdates.swift": (2, "what a store sent of an extension, gone once it's read"),
+        "Builtins/Browser/OtherMacs.swift": (
+            10, "the Macs' lists of tabs, in a folder the user picked: the daemon has no part in it"
+        ),
+        "Builtins/Browser/PlaceDownloads.swift": (1, "the part that came of a download the user stopped, removed"),
+        "Builtins/Browser/PlaceNotes.swift": (3, "the notes beside pages, in Kelp's own folder"),
+        "Builtins/Browser/SiteIcons.swift": (4, "the sites' icons, kept in Kelp's home until the history is cleared"),
+        "Builtins/Browser/WebExtensionFiles.swift": (
+            11, "browser extensions: those in the Mac's apps, and files the user picked, copied into Kelp's home"
+        ),
+        "Builtins/Browser/ProjectPages.swift": (1, "a given page's text in Kelp's home, gone once it's taken back"),
         "Builtins/Browser/PasswordImport.swift": (
             2,
             "another manager's exported passwords, a file the user picked, read and deleted: the daemon never sees one"

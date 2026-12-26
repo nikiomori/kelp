@@ -7,6 +7,15 @@ extension View {
     package func keptFromAgents() -> some View { background(PrivateArea()) }
 }
 
+extension NSView {
+    /// The same for a view of AppKit's: the user's web pages, and the list of them.
+    package func keepFromAgents() {
+        let area = PrivateView(frame: bounds)
+        area.autoresizingMask = [.width, .height]
+        addSubview(area, positioned: .below, relativeTo: nil)   // it takes no click
+    }
+}
+
 private struct PrivateArea: NSViewRepresentable {
     func makeNSView(context: Context) -> PrivateView { PrivateView() }
     func updateNSView(_ view: PrivateView, context: Context) {}

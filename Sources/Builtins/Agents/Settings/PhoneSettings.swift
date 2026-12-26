@@ -107,6 +107,11 @@ struct PhoneSettings: View {
                     if app.settings[SettingKeys.overviewTalk] != "off" {
                         Text("Agents Overview still starts them when you ask it to. Settings › Agents turns it off.")
                     }
+                    if app.extensions.all.panels.contains(where: { $0.role == .pages }) {
+                        Text(
+                            "A phone also reads your browser tabs and opens links here. Private tabs and locked spaces stay on this Mac."
+                        )
+                    }
                 }
             }
         }

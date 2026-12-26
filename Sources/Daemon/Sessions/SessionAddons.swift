@@ -27,19 +27,20 @@ extension SessionSetup {
         try store.setUIState(Self.addonsOffKey(repo), off.isEmpty ? nil : .array(off.sorted().map(JSONValue.string)))
     }
 
-    /// The settings file a chat of `manifest` starts with. It holds Kelp's hooks, and for Claude Code in a project with
-    /// something turned off, the switches too, in a file of the project's own. It is one file, because a second
-    /// `--settings` would replace the first.
+    /// The settings file a chat of `manifest` starts with. It holds Kelp's hooks, and for Claude Code in a project
+    /// also the project's switches and leave to read the pages it and its chats were given, in a file of the project's
+    /// own. It is one file, because a second `--settings` would replace the first.
     func settingsFile(_ manifest: AgentManifest, worktreeId: String?) throws -> URL {
         let plain = hooksDir(manifest).appendingPathExtension("json")
         let (repo, off) = manifest.id == Session.claudeAgent ? addonsOff(worktreeId: worktreeId) : (nil, [])
-        let extra = AddonSwitches.claudeSettings(off, plugins: AddonFiles().claudePlugins())
-        guard let repo, !extra.isEmpty,
+        guard let repo,
             case .object(var all) = try JSONDecoder().decode(JSONValue.self, from: Data(Hooks.settingsJSON().utf8))
         else {
             try Hooks.writeSettings(to: plain)
             return plain
         }
+        let pages = [GivenPages.folder(repo, in: root).path, GivenPages.toChats(repo).path]
+        let extra = AddonSwitches.claudeSettings(off, plugins: AddonFiles().claudePlugins(), reads: pages)
         all.merge(extra) { _, ours in ours }
         let file = root.appendingPathComponent("hooks-\(manifest.id)-\(repo).json")
         try JSONEncoder().encode(JSONValue.object(all)).write(to: file, options: .atomic)

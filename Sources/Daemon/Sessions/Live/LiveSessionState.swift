@@ -79,6 +79,7 @@ extension LiveSession {
         /// The file its tools changed last, and how many edits so far (`edits` watchers).
         var lastEdit: String?, edits = 0
         var saying: Saying?   // the message being shown (`said`)
+        var told: (conversation: String?, lines: Set<String>)?   // the given pages it knows of (`untold`)
         /// Set by Esc, ⌃C or an answer while the agent works or asks. Claude Code sends no hook when a turn is cut
         /// short, so the screen decides ("Interrupted…") within a few seconds. `seen` is the text printed since.
         var interruptArmed: (at: Date, seen: String)?
@@ -89,8 +90,7 @@ extension LiveSession {
         /// Rotates when a terminal permission is reported, including a repeat of the same question.
         var menuID = UUID() { didSet { permissionHookAt = nil } }
         var permissionHookAt: TimeInterval?
-        /// The /goal that the prompt starting this turn set. The turn's first Stop comes before the first check is
-        /// written.
+        /// The /goal set by the prompt that started this turn: its first Stop comes before a check is written.
         var goalAsked: String?
         /// When Esc or ⌃C was pressed while the agent worked. An idle it reports in the seconds after is that stop, not
         /// a finished turn.

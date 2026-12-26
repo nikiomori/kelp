@@ -94,9 +94,9 @@ final class PasswordKey {
         let view = KeyCardView(
             source: source, names: { [app = tab.app] in app.catalog.name($0) },
             pick: { [weak self] in self?.pick($0) }, rule: { [weak self] in self?.change($0, $1) },
-            all: { [weak self, app = tab.app] in
+            all: { [weak self, weak tab] in
                 self?.close()
-                app.workbench.open("passwords:")
+                tab.map { $0.app.workbench.open($0.passwords) }
             })
         let card = Popover.make(Popover.host(view))
         (self.card, self.source) = (card, source)

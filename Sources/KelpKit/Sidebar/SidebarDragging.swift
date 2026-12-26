@@ -72,7 +72,7 @@ extension SidebarController {
         guard info.draggingPasteboard.types?.contains(.fileURL) == true else { return nil }
         let row = outline.row(at: outline.convert(info.draggingLocation, from: nil))
         guard let id = agent(atRow: row), let node = outline.item(atRow: row) as? Node,
-            let group = app.workbench.editor?.front(session: id)
+            let group = app.workbench.editorInSight?.front(session: id)
         else { return nil }
         return (node, group)
     }

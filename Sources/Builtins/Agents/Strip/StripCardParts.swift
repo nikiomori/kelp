@@ -65,7 +65,7 @@ final class CardButton: NSButton {
 
 /// A text button, such as Later or Open in Kelp. It looks quieter than the answers, and it too takes the first click
 /// while Kelp is behind other apps.
-private final class CardLink: PointerButton {
+final class CardLink: PointerButton {
     convenience init(_ title: String, _ run: @escaping () -> Void) {
         self.init(title: title, action: run)
         font = .ui(TextSize.row)
@@ -291,7 +291,7 @@ extension StripCard {
 
     /// Makes the button the card's one primary action.
     private func stands(_ button: CardButton) {
-        if heads == nil { NSButton.primary(button) } else { button.fillItself() }
+        if heads == nil, !quiet { NSButton.primary(button) } else { button.fillItself() }
     }
 
     /// Lets the answers that allow take clicks only once they have filled in, so a click meant for something else

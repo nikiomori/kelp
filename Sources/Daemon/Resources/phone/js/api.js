@@ -230,6 +230,10 @@ export const runTask = (project, task, agent) =>
 // The rows of an extension's list panel, as its command prints them on the Mac now; and one of a row's actions, run there.
 export const panel = (project, panel, signal) => api('GET', `projects/${id(project)}/panel`, { panel }, signal);
 export const runInPanel = (project, panel, { at, runs }, item) => api('POST', `projects/${id(project)}/panelrun`, { panel, at, runs, item });
+// The browser's tabs on the Mac, {spaces: [{name, pinned, open}]} with {title, url} in each, only where `GET agents` says
+// `tabs: true`; and a link that opens there as a new tab, behind the one in front.
+export const tabs = signal => api('GET', 'tabs', undefined, signal);
+export const openTab = url => api('POST', 'tabs', { url });
 export const pushKey = () => api('GET', 'push/key');
 // `subscription` is the browser's, with what this phone wants to hear of: `asks` (one asks or fails), `finishes`.
 export const subscribe = subscription => api('POST', 'push/subscribe', subscription);

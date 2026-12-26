@@ -19,7 +19,15 @@ import os
     }
     let claude = try setup.manifest("claude", command: nil)
     let plain = try setup.settingsFile(claude, worktreeId: wt.id)
-    #expect(plain.lastPathComponent == "hooks-claude.json")
+    #expect(plain.lastPathComponent.hasPrefix("hooks-claude-"))
+    #expect(try setup.settingsFile(claude, worktreeId: nil).lastPathComponent == "hooks-claude.json")
+    let project = try #require(try w.d.store.worktree(wt.id)).repoId
+    let folders = [GivenPages.folder(project, in: w.root), GivenPages.toChats(project)]
+    let reads = JSONValue.array(folders.map { .string("Read(/\($0.path)/**)") })
+    func permissions() throws -> JSONValue? {
+        try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: plain))["permissions"]
+    }
+    #expect(try permissions() == .object(["allow": reads]))
 
     for key in ["skill:tabbit", "plugin:sales", "server:claude_ai_Gmail", "kelp:kelp-terminals"] {
         _ = try await w.c.call(AddonsSet(worktreeId: wt.id, key: key, on: false))
@@ -30,24 +38,25 @@ import os
     #expect(listed.items.filter(\.off).count == 4)
 
     let file = try setup.settingsFile(claude, worktreeId: wt.id)
-    #expect(file != plain && file.lastPathComponent.hasPrefix("hooks-claude-"))
+    #expect(file == plain)
     let written = try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: file))
     #expect(written["hooks"] != nil)
     #expect(written["skillOverrides"] == .object(["tabbit": "off"]))
     #expect(written["enabledPlugins"] == .object(["sales@synced": false]))
-    #expect(written["permissions"] == .object(["deny": .array(["mcp__claude_ai_Gmail"])]))
+    #expect(written["permissions"] == .object(["deny": .array(["mcp__claude_ai_Gmail"]), "allow": reads]))
     let args = setup.skillArgs(flag: "--plugin-dir", contextFlag: nil, worktreeId: wt.id, cwd: wt.path)
     #expect(args.argv == ["--plugin-dir", skills.path + "/kelp-settings"])
 
     // A restart carries the file it had: it gets today's. Someone's own --settings stays theirs.
-    let old = ["claude", "--settings", plain.path, "--settings", "/mine.json"]
+    let old = ["claude", "--settings", w.root.path + "/hooks-claude.json", "--settings", "/mine.json"]
     #expect(
         try setup.withSettings(old, flag: "--settings", manifest: claude, worktreeId: wt.id, fresh: false)
             == ["claude", "--settings", file.path, "--settings", "/mine.json"])
     _ = try await w.c.call(AddonsSet(worktreeId: wt.id, key: "skill:tabbit", on: true))
     _ = try await w.c.call(AddonsSet(worktreeId: wt.id, key: "plugin:sales", on: true))
     _ = try await w.c.call(AddonsSet(worktreeId: wt.id, key: "server:claude_ai_Gmail", on: true))
-    #expect(try setup.settingsFile(claude, worktreeId: wt.id) == plain)
+    _ = try setup.settingsFile(claude, worktreeId: wt.id)
+    #expect(try permissions() == .object(["allow": reads]))
 }
 
 @Test func switchesAsEachAgentHearsThem() {

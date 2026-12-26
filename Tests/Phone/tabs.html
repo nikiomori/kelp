@@ -1,0 +1,128 @@
+<!doctype html>
+<!-- Serve the repository root with python3 -m http.server and open /Tests/Phone/tabs.html. -->
+<meta charset="utf-8">
+<title>Phone tabs: the way in, the spaces, a link sent to the Mac</title>
+<link rel="stylesheet" href="../../Sources/Daemon/Resources/phone/app.css">
+<script type="text/plain" id="api">
+export const on = {};
+export const recovering = () => false;
+export const agentFrom = agent => agent;
+export const events = () => ({
+  addEventListener(type, listener) { this[type] = listener; },
+  close() {},
+  set onopen(open) { window.stream = this; queueMicrotask(open); },
+});
+export const list = async () => ({ mac: 'Studio', agents: window.rows, projects: [], tabs: window.hasTabs });
+export const read = async () => ({});
+export const get = () => new Promise(() => {});
+export const tabs = signal => new Promise((resolve, reject) => window.reads.push({ signal, resolve, reject }));
+export const openTab = url => new Promise((resolve, reject) => window.sent.push({ url, resolve, reject }));
+export const replyNodes = text => [text || ''];
+export const icon = async () => null;
+</script>
+<script type="module">
+const phone = '../../Sources/Daemon/Resources/phone/';
+const api = new Blob([document.getElementById('api').textContent], { type: 'text/javascript' });
+const imports = document.createElement('script');
+imports.type = 'importmap';
+imports.textContent = JSON.stringify({ imports: { [phone + 'js/api.js']: URL.createObjectURL(api) } });
+document.head.append(imports);
+
+function check(ok, message) { if (!ok) throw Error(message); }
+const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+async function go(hash) {
+  const moved = new Promise(resolve => window.addEventListener('hashchange', resolve, { once: true }));
+  location.hash = hash;
+  await moved;
+  await settle();
+}
+const ru = /^ru\b/i.test(navigator.language ?? '');
+const mail = { title: 'Mail', url: 'https://www.mail.example/inbox' }, tide = { title: 'Tides', url: 'http://tide.example/a' };
+const bad = { title: 'Bad', url: 'javascript:document.title=1' };
+
+async function run() {
+  const html = await fetch(phone + 'index.html').then(r => r.text());
+  document.body.replaceWith(new DOMParser().parseFromString(html, 'text/html').body);
+  Object.assign(window, { reads: [], sent: [], rows: [], hasTabs: false });
+  let clipboard = async () => 'https://sent.example/a';
+  Object.defineProperty(navigator, 'clipboard', { value: { readText: () => clipboard() } });
+  Object.defineProperty(document, 'hidden', { get: () => false });
+  Object.defineProperty(document, 'visibilityState', { get: () => 'visible' });
+  const later = window.setTimeout;
+  window.setTimeout = (work, ms, ...rest) => (ms >= 1000 ? 0 : later(work, 0, ...rest));
+  const $ = id => document.getElementById(id), screen = () => document.body.dataset.screen;
+  const listed = async () => { dispatchEvent(new Event('online')); for (let i = 0; i < 6; i++) await settle(); };
+  await import(phone + 'app.js');
+  await listed();
+
+  check($('tabs-open').hidden, 'A Mac without a browser to show: no way in');
+  window.hasTabs = true;
+  await listed();
+  check(!$('tabs-open').hidden && !reads.length, 'The way in reads nothing yet');
+
+  const moved = new Promise(resolve => addEventListener('hashchange', resolve, { once: true }));
+  $('tabs-open').click();
+  await moved;
+  await settle();
+  check(screen() === 'tabs' && reads.length === 1, 'Its screen opens and reads the tabs');
+  check($('w-title').textContent.includes('Studio') && $('w-empty').hidden, 'Named after the Mac');
+  reads[0].resolve({ spaces: [{ name: 'Home', pinned: [mail], open: [tide, bad] }, { name: 'Work', pinned: [], open: [tide] }] });
+  await settle();
+  const links = [...document.querySelectorAll('#w-spaces a')];
+  check([...document.querySelectorAll('#w-spaces h2')].map(h => h.textContent).join() === 'Home,Work', 'A heading a space');
+  check(links.map(a => a.getAttribute('href')).join() === 'https://www.mail.example/inbox,http://tide.example/a,http://tide.example/a',
+    'Web pages only, the pinned ones first');
+  check(links.every(a => a.target === '_blank' && a.rel.includes('noopener')), 'They open in the phone’s own browser');
+  check(links[0].querySelector('.page-site').textContent === 'mail.example', 'With their site');
+  check(document.querySelectorAll('#w-spaces ul').length === 3, 'Pinned and open ones apart, and no empty list');
+
+  // A link: pasted at once, typed, refused, and what is none.
+  const go = $('w-go'), field = $('w-link'), type = words => { field.value = words; field.dispatchEvent(new Event('input')); };
+  check(go.textContent === (ru ? 'Вставить' : 'Paste'), 'Empty, the button pastes');
+  go.click();
+  await settle();
+  check(sent.length === 1 && sent[0].url === 'https://sent.example/a' && go.disabled, 'The pasted link goes at once, and once');
+  sent[0].resolve();
+  for (let i = 0; i < 3; i++) await settle();
+  check($('w-note').textContent.includes('Studio') && !$('w-note').hidden && !go.disabled, 'It says that it opened');
+  check(reads.length === 2, 'And reads the tabs again');
+  type('tide.example');
+  check(go.textContent === (ru ? 'Открыть' : 'Open') && $('w-note').hidden, 'With words, the button opens them');
+  go.click();
+  check(sent[1].url === 'https://tide.example/', 'A typed address is https');
+  sent[1].reject({ status: 0, message: 'Open Kelp on your Mac first.' });
+  await settle();
+  check($('w-note').textContent === 'Open Kelp on your Mac first.' && field.value === 'tide.example', 'Refused: why, and the words stay');
+  type('');
+  clipboard = async () => 'no link';
+  go.click();
+  await settle();
+  check(sent.length === 2 && !$('w-note').hidden, 'What is no link isn’t sent');
+  clipboard = async () => { throw Error('denied'); };
+  go.click();
+  await settle();
+  check(sent.length === 2 && document.activeElement === field, 'Where the clipboard can’t be read, the field takes it');
+
+  // Read again: an old answer doesn't come over a newer one, and a failure keeps what was there.
+  $('w-refresh').click();
+  $('w-refresh').click();
+  const [older, newer] = reads.slice(-2);
+  check(older.signal.aborted, 'One read at a time');
+  newer.resolve({ spaces: [] });
+  older.resolve({ spaces: [{ name: 'Old', pinned: [], open: [tide] }] });
+  await settle();
+  check(!$('w-empty').hidden && !document.querySelector('#w-spaces section'), 'No tabs: it says so');
+  const back = new Promise(resolve => addEventListener('hashchange', resolve, { once: true }));
+  $('w-refresh').click();
+  $('w-back').click();
+  await back;
+  await settle();
+  check(screen() === 'list' && reads.at(-1).signal.aborted, 'Back to the list, and the read stops');
+}
+try {
+  await run();
+  document.body.textContent = document.title = 'PASS';
+} catch (error) {
+  document.body.textContent = document.title = 'FAIL ' + error.stack;
+}
+</script>

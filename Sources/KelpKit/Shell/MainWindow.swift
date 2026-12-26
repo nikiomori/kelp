@@ -15,6 +15,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     /// The app this window shows. It is handed to the window's panels and editor areas.
     let app: AppModel
     let editors: EditorHost
+    /// The chats, and a web page beside them, in the middle of the split.
+    let halves: Halves, middle: NSSplitViewItem
     let inspector: InspectorController
     let sidebar: SidebarController
     let split = ShellSplit()
@@ -28,13 +30,21 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         didSet { app.workbench.inFocusMode = inFocusMode }
     }
     lazy var bar = WindowBar(app: app)
-    private lazy var updatePill = UpdatePill(app: app)
+    lazy var updatePill = UpdatePill(app: app)
+    /// How the agents are, while their list is out of the window beside a page.
+    lazy var agents = AgentsPills(app: app)
+    /// Back and Forward come after the sidebar's toggle, or after the agents' pills while they show.
+    lazy var navAfterToggle = bar.nav.leadingAnchor.constraint(
+        equalTo: sidebarToggle.trailingAnchor, constant: Metrics.iconGap)
+    lazy var navAfterAgents = bar.nav.leadingAnchor.constraint(
+        equalTo: agents.trailingAnchor, constant: Metrics.gap)
+    let toggleRest = Debounce()
     /// While the update pill shows, the sidebar's toggle stays clear of it (a hidden view still holds constraints).
-    private lazy var clearOfPill = sidebarToggle.leadingAnchor.constraint(
+    lazy var clearOfPill = sidebarToggle.leadingAnchor.constraint(
         greaterThanOrEqualTo: updatePill.trailingAnchor, constant: Metrics.gap)
     /// While the update pill shows, who needs you (`AgentSummary`) starts after it. Below the sidebar's own row for
     /// it (`placeBar`), which places it beside Add Project while the projects bar is off.
-    private lazy var summaryClearOfPill = sidebar.summary.leadingAnchor.constraint(
+    lazy var summaryClearOfPill = sidebar.summary.leadingAnchor.constraint(
         greaterThanOrEqualTo: updatePill.trailingAnchor, constant: Metrics.gap
     ).withPriority(750)
     /// Where the sidebar's toggle may start: after the traffic lights, or at the window's edge where they stood while
@@ -42,6 +52,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     /// the workspace's name follows the toggle, so both move once, with the column, and never while the sidebar only
     /// slides in at the edge.
     var toggleFloor: NSLayoutConstraint?
+    /// Holds the search at the window's centre while the chats have the window's middle to themselves.
+    private(set) lazy var searchCentred = bar.search.centerXAnchor.constraint(equalTo: surface.centerXAnchor)
+        .withPriority(WindowBar.centred)
+    var keysWatch: NSKeyValueObservation?
+    /// Where the sidebar stands while it is docked.
+    let dock = SideDock()
     /// Where the update pill starts: on the same floor as the toggle, so with the sidebar away it stands at the
     /// window's edge too, and the toggle and the name after it.
     var pillFloor: NSLayoutConstraint?
@@ -70,36 +86,37 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             defer: false)
         self.app = app
         editors = EditorHost(app: app)
+        halves = Halves(editors)
+        middle = NSSplitViewItem(viewController: halves)
         sidebar = SidebarController(app: app)
         inspector = InspectorController(app: app)
         // Both stand as far in from the window's edges, a little: the traffic lights ride in the sidebar's corner.
         let leftFloater = Floater(width: 260, inset: Metrics.gapTight, autosave: "sidebar.floatWidth")
         let rightFloater = Floater(width: 300, inset: Metrics.gapTight, autosave: "inspector.floatWidth")
-        left = Side(Self.column(sidebar), sidebar, leftFloater, inner: .trailing)
+        left = Side(Self.column(sidebar), sidebar, leftFloater, inner: .trailing, home: dock.slot)
         right = Side(Self.column(inspector), inspector, rightFloater, inner: .leading)
         surface = DropRoot(app: app)
         super.init(window: created)
         app.workbench.window = self   // whatever acts on the window reaches it through the workbench
         Self.hideTitle(of: created)
-        left.item.minimumThickness = 220
-        left.item.maximumThickness = 400
-        let content = NSSplitViewItem(viewController: editors)
-        content.minimumThickness = 420
-        right.item.minimumThickness = 250
-        right.item.maximumThickness = 520
+        left.widths = (220, Self.widestList)
+        middle.minimumThickness = Self.leastMiddle
+        right.widths = (250, Self.widestPanel)
         right.item.isCollapsed = UserDefaults.standard.bool(forKey: "inspector.collapsed")
-        [left.item, content, right.item].forEach(split.addSplitViewItem)
+        [left.item, middle, right.item].forEach(split.addSplitViewItem)
         split.splitView.autosaveName = "main.split"
         let root = NSViewController()
         root.view = surface
         root.addChild(split)
         wireToggles()
         root.view.pin(split.view)
+        dock.attach(sidebar.view, to: root.view, edge: halves.view.leadingAnchor)
         // The toggles go under their floaters: the inspector's stood half on its floater's border, and the sidebar's,
         // at the window's edge while the sidebar is away, would stand on the traffic lights of a sidebar sliding in,
         // which covers it as Dia's does. The update pill stands there too, so it goes under as well.
         let parts = [
-            bar, sidebarToggle, bar.nav, updatePill, left.floater, inspectorToggle, right.floater, left.edge, right.edge
+            bar, sidebarToggle, bar.nav, updatePill, agents, left.floater, inspectorToggle, right.floater, left.edge,
+            right.edge
         ]
         for part in parts {
             part.translatesAutoresizingMaskIntoConstraints = false
@@ -107,14 +124,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         }
         left.floater.attach(leading: true)
         right.floater.attach(leading: false)
-        for side in sides { side.edge.onEnter = { [weak self, unowned side] in self?.peek(side) } }
+        for side in sides { side.edge.onEnter = { [weak self, unowned side] in self?.bring(side) } }
         let lights = measureLights(created)
         watchLights()
         let floor = sidebarToggle.leadingAnchor.constraint(
             greaterThanOrEqualTo: root.view.leadingAnchor, constant: lights + 12)
-        toggleFloor = floor
         let pillFloor = updatePill.leadingAnchor.constraint(equalTo: root.view.leadingAnchor, constant: lights + 12)
-        self.pillFloor = pillFloor
+        (toggleFloor, self.pillFloor) = (floor, pillFloor)
         // The bar lies over the editor area only, because the sidebar and the inspector both run the window's full
         // height. With the sidebar away, the bar runs under the traffic lights. With the inspector away, it runs under
         // the inspector's toggle.
@@ -122,14 +138,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             bar.topAnchor.constraint(equalTo: root.view.topAnchor),
             bar.heightAnchor.constraint(equalToConstant: WindowBar.height),
             // The search sits at the window's centre, whichever side panels show (`WindowBar.centred`).
-            bar.search.centerXAnchor.constraint(equalTo: root.view.centerXAnchor).withPriority(WindowBar.centred),
+            searchCentred,
             bar.leadingAnchor.constraint(equalTo: editors.view.leadingAnchor),
-            bar.trailingAnchor.constraint(equalTo: editors.view.trailingAnchor),
+            // A bar with too much in it lies over the page's, as a half's place is given (`Halves`).
+            bar.trailingAnchor.constraint(equalTo: editors.view.trailingAnchor).withPriority(999),
             // The bar is as tall as the title bar, so the traffic lights and the toggles share a centre line. The
             // sidebar's toggle is over the sidebar's end with Back and Forward after it, or after the traffic lights
             // while the sidebar is away.
             floor,
-            sidebarToggle.trailingAnchor.constraint(equalTo: bar.nav.leadingAnchor, constant: -Metrics.iconGap),
             bar.nav.trailingAnchor.constraint(equalTo: editors.view.leadingAnchor, constant: -Card.gap).withPriority(
                 600),
             bar.nav.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
@@ -174,6 +190,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             self?.updateTitle()
         }
         followPill(app)
+        followHalves(app)
         track(owner: self) {
             app.themes.look
         } changed: { [weak self] look in
@@ -219,27 +236,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         // Not by dragging its divider shut: a panel is in its column or away at its edge (its button), never just
         // gone. Kelp still closes the column itself (auto-hide, focus mode, a narrow window).
         item.canCollapse = false
-        item.holdingPriority = .init(260)   // a resized window widens the editor area, not the panels
+        item.holdingPriority = Self.columnHold
         return item
-    }
-    /// Makes room for the update pill while an update is ready.
-    private func followPill(_ app: AppModel) {
-        track(owner: self) {
-            app.updates.ready != nil
-        } changed: { [weak self] in
-            self?.makeRoom(forPill: $0)
-        }
-    }
-    /// Moves the sidebar's toggle and the workspace's name over for the update pill, or back once it's gone.
-    private func makeRoom(forPill shown: Bool) {
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = Motion.duration(shown ? Motion.base : Motion.fast)
-            ctx.timingFunction = CAMediaTimingFunction(name: shown ? .easeOut : .easeIn)
-            ctx.allowsImplicitAnimation = true
-            clearOfPill.isActive = shown
-            summaryClearOfPill.isActive = shown
-            window?.contentView?.layoutSubtreeIfNeeded()
-        }
     }
     /// Notes where the traffic lights start and end in `window`, and returns their end.
     private func measureLights(_ window: NSWindow) -> CGFloat {
@@ -277,65 +275,56 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         editors.current?.showEdited()   // a workspace with unsaved files keeps saying so after a switch
     }
 
-    /// When the window is narrowed until the editor would have less than 640 pt, the inspector steps aside, and it
-    /// comes back once the window has room again, as Mail's sidebar does (at 1000 pt the two side columns had half the
-    /// window). This isn't saved, but opening or closing the inspector yourself is (`inspector.collapsed`). The split's
-    /// own collapse-on-resize only acts on live resizes.
-    private var narrowedAt: CGFloat?
     /// Whether a screen that belongs to no project is shown (`TabProvider.ownScreen`), and whether the inspector, which
     /// is about the project, was open when it came (`setOwnScreen`).
     var onOwnScreen = false, inspectorWaits = false
-    /// The last slide of the side columns (`slide`): only its end lets the widths it held go.
-    var slideTurn = 0
+    /// The last slide of the side columns (`slide`): only its end lets the widths it held go. While one runs, no column
+    /// folds or opens from its fold: it would lose the width it had.
+    var slideTurn = 0, isSliding = false
 
     /// In focus mode and with auto-hide, the pointer at an edge brings that side's panel in over the editor area. The
     /// editor area keeps its size, so terminals aren't resized and nothing reflows. Once the pointer leaves the panel
     /// for the rest of the window, the panel goes again. In focus mode ⌘S / ⌘E bring the panel in the same way, and
     /// with auto-hide they pin it.
     var peeking: Side?
-    var peekMoves: Any?, peekedAt = Date.distantPast
+    var peekWatches: [Any] = [], peekedAt = Date.distantPast
     /// True once the pointer has been over the panel since the panel came in (at once when it came from the edge, and
     /// after ⌘S once the pointer gets there).
     var peekReached = false
-    func windowDidResize(_ notification: Notification) {
-        guard !inFocusMode, !right.autoHide, !onOwnScreen, let width = window?.frame.width else { return }
-        if let at = narrowedAt {
-            if width >= at + 20 {
-                narrowedAt = nil
-                right.item.isCollapsed = false
-            }   // back only 20 pt past where it stepped aside, or it flaps
-        } else if !right.item.isCollapsed, editors.view.frame.width < 640 {
-            narrowedAt = width
-            right.openWidth = right.column.frame.width
-            right.item.isCollapsed = true
-        }
-    }
+    /// In a window made so narrow that the chats would have less than 640 pt, the inspector steps aside, and it comes
+    /// back once there is room again, as Mail's sidebar does (at 1000 pt the two side columns had half the window).
+    /// This isn't saved, but opening or closing the inspector yourself is (`inspector.collapsed`). The split's own
+    /// collapse-on-resize only acts on live resizes.
+    func windowDidResize(_ notification: Notification) { followWall(resized: true) }
 
     /// The inspector's button and ⌘E do as the sidebar's do (`toggleSidebarPanel`): a panel is either in its column or
-    /// away at the window's edge, where it comes in under the pointer. One closed by an older Kelp, or by a narrow
-    /// window, opens first.
+    /// away at the window's edge, where it comes in under the pointer. One that gave way to the pages, or to a narrow
+    /// window, opens first, and so does one closed by an older Kelp.
     @objc func toggleInspectorPanel() {
-        guard !onOwnScreen else { return NSSound.beep() }
-        narrowedAt = nil
-        if inFocusMode { return togglePeek(right) }
-        if !right.autoHide, right.item.isCollapsed {
-            UserDefaults.standard.set(false, forKey: "inspector.collapsed")   // as an older Kelp left it
-            return slide([(right, false)])
-        }
-        app.settings.set(SettingKeys.inspectorAutoHide, !right.autoHide)
+        if onOwnScreen { return NSSound.beep() }
+        toggle(right, SettingKeys.inspectorAutoHide)
     }
     /// The sidebar button and ⌘S put the sidebar away so that it still comes in at the window's left edge, as Dia's
     /// does (decision 109): hidden and auto-hide are one state, the setting, not two ways to the same thing. A sidebar
     /// left collapsed by an older Kelp opens first. The inspector does the same at the right edge.
-    @objc func toggleSidebarPanel() {
-        if inFocusMode { return togglePeek(left) }
-        if !left.autoHide, left.item.isCollapsed { return slide([(left, false)]) }
-        app.settings.set(SettingKeys.sidebarAutoHide, !left.autoHide)
+    /// In a window too narrow for the list beside a page, it comes over the page, and goes again.
+    @objc func toggleSidebarPanel() { toggle(left, SettingKeys.sidebarAutoHide) }
+    private func toggle(_ side: Side, _ setting: Setting<Bool>) {
+        if inFocusMode { return togglePeek(side) }
+        if !shows(side), !hasRoom(for: side) {
+            return side === left || hides(side) ? togglePeek(side) : NSSound.beep()
+        }
+        if side.autoHide { opened(side) } else if side.item.isCollapsed || gaveWay(side) { return open(side) }
+        if !side.autoHide, letGo(side) { return }
+        app.settings.set(setting, !side.autoHide)
     }
     /// Whether View's item hides the sidebar, by what choosing it does: a sidebar put away that peeks gets docked by
     /// it, so it says Show (`toggleSidebarPanel`).
-    var sidebarShown: Bool { inFocusMode ? peeking === left : !left.autoHide && !left.item.isCollapsed }
-    var inspectorShown: Bool { inFocusMode ? peeking === right : !right.autoHide && !right.item.isCollapsed }
+    var sidebarShown: Bool { shows(left) }
+    var inspectorShown: Bool { shows(right) }
+    private func shows(_ side: Side) -> Bool {
+        inFocusMode ? peeking === side : !side.autoHide && !side.item.isCollapsed && !gaveWay(side)
+    }
 
     /// Leaves focus mode when quitting, or a screen with no inspector, so the panels come back first. Otherwise the
     /// split's autosave would start the next launch wrong.
@@ -376,24 +365,5 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         NSApp.terminate(nil)
         return false
-    }
-}
-
-/// A window left in full screen, by a quit or an update's relaunch, comes back in full screen.
-extension MainWindowController {
-    static let fullScreenKey = "main.fullScreen"
-
-    /// Notes at quit whether the window is in full screen. Quitting doesn't take it out first, so this is how it was
-    /// left.
-    static func noteFullScreen(_ window: NSWindow?, in defaults: UserDefaults = .standard) {
-        defaults.set(window?.styleMask.contains(.fullScreen) == true, forKey: fullScreenKey)
-    }
-
-    /// Puts the window, just shown, back in full screen when it was left there. A snapshot's window stays a scene.
-    static func comeBackInFullScreen(_ window: NSWindow?, from defaults: UserDefaults = .standard) {
-        guard defaults.bool(forKey: fullScreenKey), ProcessInfo.processInfo.environment["KELP_SNAPSHOT"] == nil,
-            let window, !window.styleMask.contains(.fullScreen)
-        else { return }
-        window.toggleFullScreen(nil)
     }
 }

@@ -31,6 +31,7 @@ public struct LayoutTemplate: Codable, Equatable {
         self.name = name
         self.ownWindow = ownWindow
         var kept = layout
+        kept.unfold()   // the panes, also while a web page has their room
         for tab in layout.allTabs {
             let scheme = TabURI.scheme(tab.uri)
             if scheme == "session", let run = running(tab.uri) {

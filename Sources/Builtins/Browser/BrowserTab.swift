@@ -33,6 +33,10 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     @ObservationIgnored private(set) var ownContent = NSView()
     @ObservationIgnored private(set) lazy var pageSet = PageSet(host: self)
     @ObservationIgnored weak var host: BrowserTab?
+    /// The browser the page is a tab of (`BrowserPlace`); nil for a tab beside the agents.
+    @ObservationIgnored private(set) weak var home: BrowserPlace?
+    @ObservationIgnored let placeBar = PlaceBar()
+    @ObservationIgnored let toolbar = PageToolbar()   // in a pane
     /// The user's clicks and keys in the page while an agent drives it (`watchUser`).
     @ObservationIgnored var userWatch: Any?
     /// The file of a local page (`preview:/path/page.html`), shown as the browser sees it and reloaded whenever a file
@@ -44,6 +48,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     var page: (url: URL?, title: String?) = (nil, nil)
     /// Whether the page makes sound, and what the user chose with this tab's speaker (BrowserSound.swift).
     var heard: (playing: Bool, muteChoice: Bool?) = (false, nil)
+    @ObservationIgnored var floating: Task<Bool, Never>?
     @ObservationIgnored var soundWatch: SoundWatch?
     /// How the page runs (BrowserReadings.swift).
     var readings = PageReadings()
@@ -53,6 +58,11 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     @ObservationIgnored var holds = PageHolds()
     /// Whether the page now loading answers a form.
     @ObservationIgnored var sendsForm = false
+    private(set) var loading = false
+    /// Where the link under the pointer goes.
+    @ObservationIgnored private(set) lazy var linkLine = LinkLine()
+    /// The page in the user's own language, and its article alone.
+    let translation = PageTranslation(), reader = PageReader()
     /// The page as it was, while Open Again gives it a new process.
     @ObservationIgnored var reopening: Any?
     @ObservationIgnored private(set) lazy var growth = PageLine(
@@ -97,8 +107,8 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     @ObservationIgnored private lazy var progressWidth = progress.widthAnchor.constraint(equalToConstant: 0)
     /// Set when the user's typing in the address bar removed text, so no completion is offered for it.
     @ObservationIgnored var deleting = false
-    private let back = IconButton(.symbol("chevron.left"), tip: String(localized: "Back"), target: nil, action: nil)
-    private let forward = IconButton(
+    let back = IconButton(.symbol("chevron.left"), tip: String(localized: "Back"), target: nil, action: nil)
+    let forward = IconButton(
         .symbol("chevron.right"), tip: String(localized: "Forward"), target: nil, action: nil)
     private let reload = IconButton(
         .symbol("arrow.clockwise"), tip: String(localized: "Reload (⌘R)"), target: nil, action: nil)
@@ -115,6 +125,10 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     @ObservationIgnored var filledFrame: WKFrameInfo?
     /// The login fields the user clicks in the page, and what they sign in with (PageLogins.swift).
     @ObservationIgnored private(set) lazy var logins = PageLogins(self)
+    /// What the user selects on the page, to write to a chat about (PageWords.swift).
+    @ObservationIgnored let words = PageWords()
+    @ObservationIgnored let pageWatch = PageWatch()
+    @ObservationIgnored var awake: Task<Void, Never>?   // `stayAwake`
     /// Over the page while Kelp signs the agent in and shuts it out (AgentLogins.swift). Nothing loads here meanwhile.
     @ObservationIgnored var signInCover: NSView?
     /// The downloads under way (BrowserDownloads.swift), with each download's destination, source and page.
@@ -143,6 +157,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         .symbol("record.circle"), tip: String(localized: "Stop Recording"), target: nil, action: nil)
     /// The host before the address, on a page an agent there drives (BrowserHostPage.swift).
     @ObservationIgnored let hostChip = PointerButton(title: "") {}
+    @ObservationIgnored var asked = PageAsks()
     @ObservationIgnored var webFill: [NSLayoutConstraint] = []
     @ObservationIgnored var webFixed: [NSLayoutConstraint] = []
     /// The window that holds the page while an agent works in it out of view, the agent's actions under way, and
@@ -153,48 +168,40 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     /// The page this tab shows now: its own, or a subagent's (`pageSet`).
     var shownPage: BrowserTab { agent ? pageSet.shownTab : self }
 
-    var ownTitle: String {
-        previewFile.map { ($0 as NSString).lastPathComponent } ?? page.title.flatMap { $0.isEmpty ? nil : $0 } ?? page
-            .url?.host
-            ?? String(localized: "New Page")
-    }
-    var icon: NSImage? { .symbol(previewFile == nil ? "safari" : "eye") }
-    var toolTip: String? {
-        page.url.map {
-            agent
-                ? String(localized: "\($0.absoluteString)\nAn agent’s page: cookies and storage of its own")
-                : $0.absoluteString
-        }
-    }
-
     /// `workspace` is the one whose editor area holds the tab: a page there keeps the logins of its project's profile.
+    /// For a tab of the browser's own (`home`) it is the space.
     /// `asleep` is what a page kept while it slept.
-    init(uri: String, app: AppModel, workspace: String? = nil, asleep: SleepingPage? = nil) {
+    init(
+        uri: String, app: AppModel, workspace: String? = nil, asleep: SleepingPage? = nil, home: BrowserPlace? = nil
+    ) {
+        self.home = home
         agent = TabURI.scheme(uri) == TabURI.agentScheme
         ownerSession = TabURI.agentPageSession(uri)
         start = TabURI.pageURL(uri)
         self.app = app
         ports = PortsView(app: app)
-        let cfg = WKWebViewConfiguration()
-        cfg.websiteDataStore =
-            agent ? .nonPersistent() : asleep?.store ?? Self.store(app.profile(ofWorkspace: workspace))
+        let store =
+            agent
+            ? .nonPersistent()
+            : asleep?.store ?? home?.store(in: workspace) ?? Self.store(app.profile(ofWorkspace: workspace))
+        let cfg = Self.setup(for: start, home: store.isPersistent ? home : nil)
+        if !Self.isExtensions(URL(string: start)) { cfg.websiteDataStore = store }
         cfg.preferences.isElementFullscreenEnabled = true
+        cfg.preferences.setValue(true, forKey: "allowsPictureInPictureMediaPlayback")   // off in an app's own pages
         cfg.applicationNameForUserAgent = Self.safariName
         cfg.preferences.setValue(true, forKey: "developerExtrasEnabled")   // "Inspect Element" in the page's context menu
-        // A window the user's page opened (BrowserDialogs.swift) was made by WebKit, with the opener's cookies and a
-        // `window.opener`, and WebKit is loading it already.
+        // A window the user's page opened (BrowserDialogs.swift) is WebKit's, with the opener's cookies, and loads.
         let opened = agent ? nil : BrowserTab.opened.removeValue(forKey: start)
         openedByPage = opened != nil
-        web = opened?.web ?? WKWebView(frame: .zero, configuration: cfg)
+        web = opened?.web ?? BrowserWeb(frame: .zero, configuration: cfg)
         web.allowsBackForwardNavigationGestures = true
-        web.isInspectable = true
         let browser = Self.defaultBrowser()
         let ext = IconButton(browser?.icon ?? .symbol("safari"), tip: Self.openIn(browser), target: nil, action: nil)
         let more = IconButton(
             .symbol("ellipsis.circle"), tip: String(localized: "More Actions"), target: nil, action: nil)
         address.placeholderString = String(localized: "Search or enter address")
+        address.font = .ui(TextSize.body)
         address.lineBreakMode = .byTruncatingTail
-        address.bezelStyle = .roundedBezel
         designButton.isOn = false
         designButton.toolTip = String(
             localized:
@@ -203,12 +210,15 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         designButton.setAccessibilityLabel(String(localized: "Design Mode"))   // the tip is its help, not its name
         recordButton.contentTintColor = .systemRed
         recordButton.isHidden = true
-        let bar = Bar.content(
-            [back, forward, reload, hostChip, address],
-            [recordButton, giving.button, meter.slow, meter.button, designButton, ext, more], stretching: address)
-        let body = NSView()
-        web.translatesAutoresizingMaskIntoConstraints = false
-        body.addSubview(web)
+        let tools = [placeBar.capture, recordButton, giving.button, meter.slow, meter.button, designButton, ext, more]
+        let bar: NSView =
+            home == nil
+            ? toolbar.make(
+                .init(leading: [back, forward, reload, hostChip], address: address, tools: tools, paneOnly: [ext]))
+            : placeBar.bar(
+                [back, forward, reload], address, [recordButton, reader.button, translation.button, more],
+                sight: app.workbench.sightButton(over: .web))
+        let body = NSView(), stage = PageStage(for: web, in: body)
         body.pin(ports)
         progress.fill = .themeAccent
         progress.alphaValue = 0
@@ -217,25 +227,25 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         let box = BrowserBox()
         view = box
         super.init()
-        ownContent = stacked(bar, agentSlot, changed, growth, body)
+        let under = stacked(agentSlot, changed, growth, body)
+        ownContent = home == nil ? stacked(bar, under) : placeBar.stack(bar, over: under, on: app.workbench.placeCard())
         pageArea.pin(ownContent)
         box.pin(stacked(switchSlot, pageArea))
-        box.reload = { [weak self] in self?.shownPage.reloadPage() }
-        box.find = { [weak self] in self?.shownPage.finding.perform($0) }
         agentSlotHeight.isActive = true
         switchHeight.isActive = true
         webFill = [
-            web.topAnchor.constraint(equalTo: body.topAnchor), web.bottomAnchor.constraint(equalTo: body.bottomAnchor),
-            web.leadingAnchor.constraint(equalTo: body.leadingAnchor),
-            web.trailingAnchor.constraint(equalTo: body.trailingAnchor)
+            web.topAnchor.constraint(equalTo: stage.topAnchor),
+            web.bottomAnchor.constraint(equalTo: stage.bottomAnchor),
+            web.leadingAnchor.constraint(equalTo: stage.leadingAnchor),
+            web.trailingAnchor.constraint(equalTo: stage.trailingAnchor)
         ]
         // A page wider than the pane starts at the pane's left edge and is cut on the right. A page taller than the
         // pane is cut at the bottom.
-        let middle = web.centerXAnchor.constraint(equalTo: body.centerXAnchor)
+        let middle = web.centerXAnchor.constraint(equalTo: stage.centerXAnchor)
         middle.priority = .defaultLow
         webFixed = [
-            web.topAnchor.constraint(equalTo: body.topAnchor),
-            web.leadingAnchor.constraint(greaterThanOrEqualTo: body.leadingAnchor), middle
+            web.topAnchor.constraint(equalTo: stage.topAnchor),
+            web.leadingAnchor.constraint(greaterThanOrEqualTo: stage.leadingAnchor), middle
         ]
         NSLayoutConstraint.activate(webFill)
         NSLayoutConstraint.activate([
@@ -244,12 +254,8 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
             progress.heightAnchor.constraint(equalToConstant: Self.progressHeight), progressWidth
         ])
         ports.onOpen = { [weak self] u in self?.load(u) }
-        web.navigationDelegate = self
-        web.uiDelegate = self
+        (web.navigationDelegate, web.uiDelegate) = (self, self)
         web.configuration.userContentController.add(WeakHandler(self), name: "kelp")
-        address.delegate = self
-        address.target = self
-        address.action = #selector(go)
         aimButtons()
         follow()
         followPage(box)
@@ -282,7 +288,32 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
 
     /// What the tab listens to on its page, set before the page loads.
     private func followPage(_ box: BrowserBox) {
+        followMenus()
+        if let home {
+            ports.pin(home.startPage(isPrivate: isPrivate))
+            placeBar.seal.isHidden = !isPrivate
+            placeBar.add.onClick = { [weak home] in home?.ask() }
+            placeBar.add.toolTip = app.extensions.hint(
+                String(localized: "Ask an agent, or put a page or a note beside this one"), "browser.ask")
+            placeBar.close.onClick = { [weak self, weak home] in self.map { home?.closeHalf($0) } }
+            followLinks()
+            reader.follow(self)
+            translation.follow(self)
+            words.follow(self)
+            pageWatch.follow(self)
+            if #available(macOS 15.4, *) {
+                followStores()
+                followExtensions(box)
+            }
+        }
+        box.reload = { [weak self] in self?.shownPage.reloadPage() }
+        box.find = { [weak self] in self?.shownPage.finding.perform($0) }
+        box.zoom = { [weak self] in self?.shownPage.zoom($0) }
         followSound()
+        followNews()
+        followLook()
+        followCapture()
+        followHistory()
         followReadings()
         followGiving()
         followSleep(box)
@@ -290,8 +321,11 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     }
 
     private func aimButtons() {
-        back.target = web
-        back.action = #selector(WKWebView.goBack(_:))
+        address.delegate = self
+        address.target = self
+        address.action = #selector(go)
+        back.target = self
+        back.action = #selector(goBack)
         forward.target = web
         forward.action = #selector(WKWebView.goForward(_:))
         reload.target = self
@@ -308,23 +342,12 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         stopWatchingUser()
     }
 
-    /// Whether the local address that failed is served now, because its dev server started in this screen.
-    private var failedServed: Bool {
-        guard let failed, let port = failed.port, Self.isLocal(failed), let wid = serving.key else { return false }
-        // A remote project's port is served here once forwarded (`here`).
-        return app.latest(PortsEvent.self, wid)?.ports.contains { ($0.host == nil ? $0.port : $0.here) == port } == true
-    }
-
-    static func isLocal(_ url: URL) -> Bool { BrowserWords.isLoopback(host: url.host) }
-
     /// Makes the bar follow the page as WebKit changes it (KVO, delivered on the main thread). Back and Forward are
     /// enabled only when there's a page that way, and Reload turns into Stop while loading. A single-page app's own
     /// changes of address and title (pushState, document.title) reach the bar and the tab, not just loads.
     private func follow() {
         watches = [
-            web.observe(\.canGoBack, options: .initial) { [weak self] _, _ in
-                MainActor.assumeIsolated { self?.showButtons() }
-            },
+            web.observe(\.canGoBack) { [weak self] _, _ in MainActor.assumeIsolated { self?.showButtons() } },
             web.observe(\.canGoForward) { [weak self] _, _ in MainActor.assumeIsolated { self?.showButtons() } },
             web.observe(\.isLoading) { [weak self] _, _ in MainActor.assumeIsolated { self?.showButtons() } },
             web.observe(\.estimatedProgress) { [weak self] _, _ in
@@ -338,13 +361,15 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
             },
             web.observe(\.title) { [weak self] _, _ in MainActor.assumeIsolated { self?.showPage() } }
         ]
+        showButtons()
     }
 
     func showButtons() {
-        back.isEnabled = web.canGoBack && signInCover == nil
+        back.isEnabled = (canGoBack || home?.opener(of: self) != nil) && signInCover == nil
         forward.isEnabled = web.canGoForward && signInCover == nil
         reload.image = .symbol(web.isLoading ? "xmark" : "arrow.clockwise")
         reload.toolTip = web.isLoading ? String(localized: "Stop Loading") : String(localized: "Reload (⌘R)")
+        if loading != web.isLoading { loading = web.isLoading }
         showProgress()
     }
 
@@ -360,38 +385,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         }
     }
 
-    /// Shows the page's address and title in the bar and the tab. The bar keeps what the user is typing in it.
-    func showPage() {
-        let blank = web.url?.absoluteString == "about:blank"
-        guard let url = blank ? failed ?? web.url : web.url else { return }
-        page = (url, blank ? nil : web.title)
-        if address.currentEditor() == nil, previewFile == nil { address.stringValue = url.absoluteString }
-        showDriven()
-    }
-
     @objc private func reloadOrStop() {
         if web.isLoading { web.stopLoading() } else { reloadPage() }
-    }
-
-    /// Reloads the page, or on the error page tries the failed address again (a dev server may have started since).
-    func reloadPage(fromOrigin: Bool = false) {
-        guard signInCover == nil else { return }
-        if let failed {
-            web.load(URLRequest(url: failed))
-        } else if fromOrigin {
-            web.reloadFromOrigin()
-        } else {
-            web.reload()
-        }
-    }
-
-    func focus() {
-        if web.url == nil { view.window?.makeFirstResponder(address) } else { view.window?.makeFirstResponder(web) }
-    }
-
-    @objc private func go() {
-        if giving.grant != nil { userTakes() }   // they go somewhere themselves, as with a click in the page
-        load(BrowserHistory.address(for: address.stringValue))
-        view.window?.makeFirstResponder(web)
     }
 }

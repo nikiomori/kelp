@@ -68,6 +68,17 @@
 				<string>kelp</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>Web site URL</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>http</string>
+				<string>https</string>
+			</array>
+		</dict>
 	</array>
 	<key>CFBundleVersion</key>
 	<string>27</string>
@@ -78,9 +89,11 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>A program running in a Kelp terminal wants to use the microphone.</string>
+	<string>A program in a Kelp terminal, or a page you allowed in Kelp’s browser, wants to use the microphone.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>A program running in a Kelp terminal wants to use the camera.</string>
+	<string>A program in a Kelp terminal, or a page you allowed in Kelp’s browser, wants to use the camera.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>A page you allowed in Kelp’s browser wants to know where you are.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>A program running in a Kelp terminal wants to reach devices on your local network.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>

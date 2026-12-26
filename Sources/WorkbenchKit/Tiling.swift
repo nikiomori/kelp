@@ -34,4 +34,37 @@ extension WorkspaceLayout {
         root = lines.count == 1 ? lines[0] : .split(vertical: false, children: lines)
         focused = was.flatMap(group(of:)) ?? cells[0].id
     }
+
+    /// The panes of a layout, to come back to.
+    public struct Panes: Codable, Equatable {
+        var root: LayoutNode?
+        var groups: [String: GroupModel]
+        var sizes: [String: [Double]]?
+    }
+
+    /// Puts every tab in one pane, where there's no room for more. `unfold` brings back the panes of `all`, the same
+    /// layout as it is where there is.
+    public mutating func fold(from all: WorkspaceLayout) {
+        tile([])
+        let isOne = (all.root?.sessions.count ?? 0) < 2
+        folded = isOne ? nil : Panes(root: all.root, groups: all.groups, sizes: all.sizes)
+    }
+
+    /// Brings the panes back with the tabs they had in front, as wide as they were. The focused tab keeps the focus,
+    /// and a tab that came since stands beside it.
+    public mutating func unfold() {
+        guard let panes = folded else { return }
+        let now = allTabs, front = focusedGroup?.selectedTab?.id
+        (root, groups, sizes, folded) = (panes.root, panes.groups, panes.sizes, nil)
+        let before = Set(allTabs.map(\.id))
+        for tab in allTabs where !now.contains(where: { $0.id == tab.id }) { remove(tab.id) }
+        groups = groups.mapValues { group in   // a page has gone on to another address
+            var group = group
+            group.tabs = group.tabs.compactMap { old in now.first { $0.id == old.id } }
+            return group
+        }
+        if let front { select(front) }
+        for tab in now where !before.contains(tab.id) { take(tab) }
+        if let front { select(front) }
+    }
 }

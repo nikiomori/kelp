@@ -12,7 +12,7 @@ enum TypingHold {
         return now.timeIntervalSince(lastKey) < quiet
     }
 
-    /// Builds the held banner: the title "2 agents finished while you typed" and a line for each agent, up to 4
+    /// Builds the held banner: the title "2 agents finished while you were busy" and a line for each agent, up to 4
     /// ("docs — Updated README", "perf — Failed: missing module").
     static func summary(_ lines: [(who: String, failed: Bool, text: String)]) -> (title: String, body: String) {
         let shown = lines.prefix(4).map { line in
@@ -24,7 +24,8 @@ enum TypingHold {
         }
         let more = lines.count > 4 ? [String(localized: "and \(lines.count - 4) more")] : []
         return (
-            String(localized: "\(lines.count) agents finished while you typed"), (shown + more).joined(separator: "\n")
+            String(localized: "\(lines.count) agents finished while you were busy"),
+            (shown + more).joined(separator: "\n")
         )
     }
 }

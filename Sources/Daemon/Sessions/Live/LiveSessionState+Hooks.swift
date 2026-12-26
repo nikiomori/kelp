@@ -125,6 +125,7 @@ extension LiveSession.State {
             record.summary = compacting
             if compactManual || detector.status == .working { detector.hook(.working) }
         case .compacted:
+            told = nil   // the summary may not name them
             compactionOver()
             if compactManual { detector.override(.idle, because: "/compact finished") }   // back at the prompt; an auto one carries on
             compactManual = false

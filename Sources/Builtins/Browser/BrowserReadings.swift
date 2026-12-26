@@ -19,6 +19,8 @@ final class PageMeter {
     var card: NSPopover?
     var last: (pid: pid_t, cpu: UInt64, at: UInt64)?
     let tick = Debounce()
+    /// Over the page until it draws (PageCover.swift).
+    let cover = PageCover()
     /// The page the readings are of. The tab's own address is the next page's a moment before its document comes.
     var read: URL?
 }
@@ -61,6 +63,7 @@ extension BrowserTab {
 
     func noteReading(_ message: WKScriptMessage) {
         guard let said = message.body as? [String: Double], !noteHolds(said, in: message.frameInfo) else { return }
+        if said["drawn"] != nil { showDrawn() }
         if let opens = said["opens"] { readings.opens = opens }
         if let answers = said["answers"] { readings.answers = answers }
         if let moves = said["moves"] { readings.moves = min(moves, PageReadings.mostFrames) }
@@ -131,6 +134,7 @@ extension BrowserTab {
           new PerformanceObserver(list => list.getEntries().forEach(f)).observe({type, buffered: true, ...more});
           return true;
         };
+        watch('paint', e => { if (e.name === 'first-contentful-paint') post({drawn: 1}); });
         // The biggest thing on screen; before macOS 26.2 WebKit tells only of the first.
         watch('largest-contentful-paint', e => post({opens: e.startTime}))
           || watch('paint', e => { if (e.name === 'first-contentful-paint') post({opens: e.startTime}); });

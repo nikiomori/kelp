@@ -71,15 +71,19 @@ extension Builtins {
                 zoomText(app, nil)
             },
             switchAppearance(app),
-            cmd("view.maximizePane", "Maximize Pane", "shift+cmd+return") { editor(app)?.toggleZoom() },
+            // One pane beside a page has the window to itself, as a page does.
+            cmd("view.maximizePane", "Maximize Pane", "shift+cmd+return") {
+                let bench = app.workbench, area = bench.isZoomed ? nil : bench.editor
+                if let area, area.canZoom { area.toggleZoom() } else { bench.toggleZoom() }
+            },
             cmd("view.equalizePanes", "Equalize Panes") { editor(app)?.equalizePanes() },
             cmd("view.nextPane", "Next Pane", "cmd+]") { editor(app)?.focusGroup(1) },
             cmd("view.previousPane", "Previous Pane", "cmd+[") { editor(app)?.focusGroup(-1) },
             // ⌥⌘ arrows, as Ghostty moves between splits
-            cmd("view.paneLeft", "Pane on the Left", "opt+cmd+left") { editor(app)?.focusGroup(toward: .minX) },
-            cmd("view.paneRight", "Pane on the Right", "opt+cmd+right") { editor(app)?.focusGroup(toward: .maxX) },
-            cmd("view.paneAbove", "Pane Above", "opt+cmd+up") { editor(app)?.focusGroup(toward: .maxY) },
-            cmd("view.paneBelow", "Pane Below", "opt+cmd+down") { editor(app)?.focusGroup(toward: .minY) },
+            cmd("view.paneLeft", "Pane on the Left", "opt+cmd+left") { app.workbench.go(toward: .minX) },
+            cmd("view.paneRight", "Pane on the Right", "opt+cmd+right") { app.workbench.go(toward: .maxX) },
+            cmd("view.paneAbove", "Pane Above", "opt+cmd+up") { app.workbench.go(toward: .maxY) },
+            cmd("view.paneBelow", "Pane Below", "opt+cmd+down") { app.workbench.go(toward: .minY) },
             cmd("editor.nextTab", "Next Tab", "shift+cmd+]") { editor(app)?.cycleTab(1) },
             cmd("editor.previousTab", "Previous Tab", "shift+cmd+[") { editor(app)?.cycleTab(-1) },
             // ⌘W closes the focused tab. In a workspace with nothing open, it closes the workspace itself. In a
@@ -101,7 +105,7 @@ extension Builtins {
             cmd("editor.reopenTab", "Reopen Closed Tab", "shift+cmd+t", keywords: ["undo close", "last tab"]) {
                 WorkspaceActions(app).reopenClosed()
             },
-            cmd("workspace.new", "New Chat", "cmd+n") { app.workbench.newChat() },
+            cmd("workspace.new", "New Chat", "cmd+n") { app.workbench.askNewChat() },
             cmd("workspace.newChatInGroup", "New Chat in New Group") { app.workbench.newChatInGroup() },
             cmd("workspace.newGroup", "New Group", "shift+cmd+n") { app.workbench.newGroup() },
             cmd("workspace.newBranch", "New Group on Branch", "ctrl+cmd+n") { app.workbench.newBranch() },

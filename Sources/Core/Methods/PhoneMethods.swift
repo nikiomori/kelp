@@ -95,6 +95,15 @@ public struct PhonePairedEvent: RPCEvent, Equatable {
     }
 }
 
+/// Sent to Kelp's windows when a phone opens a link here: it becomes a tab of the browser, behind the one in front.
+public struct PhoneLinkEvent: RPCEvent, Equatable {
+    public static let name = "event.phoneLink"
+    public var url: String
+    public init(url: String) {
+        self.url = url
+    }
+}
+
 /// Returns the bridge to phones as it is now.
 public struct PhoneStatus: InternalMethod {
     public static let name = "phone.status"

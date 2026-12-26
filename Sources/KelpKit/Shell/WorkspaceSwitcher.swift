@@ -8,7 +8,7 @@ import WorkbenchKit
 /// flips to the previous screen without showing the switcher. The screen you're on is the first row, dimmed, so the
 /// next row is where you were before. The rows look like the sidebar's: the status, the project's icon, the name, and
 /// one line of what's there (what the agent says, or a server's load). Servers' pages and Agents Overview are
-/// screens too.
+/// screens too, and the web browser's tabs stand among them.
 @MainActor
 final class WorkspaceSwitcher {
     let app: AppModel
@@ -16,8 +16,10 @@ final class WorkspaceSwitcher {
     private var panel: NSPanel?
     private var monitor: Any?
     private var resigned: NSObjectProtocol?
-    /// Workspace ids, server pages ("host:<name>") and `Workbench.screens`, in the order `RecentScreens` gives them.
-    private var items: [String] = []
+    /// A screen (a workspace, a server's page, one of `Workbench.screens`) or a web browser's tab, and the way there.
+    private struct Item { let row: SwitcherRow, go: @MainActor () -> Void }
+    /// In the order `RecentScreens` gives them.
+    private var items: [Item] = []
     private var index = 0
     private var rows: [NSView] = []
     private var pointerFrom: NSPoint?
@@ -67,13 +69,35 @@ final class WorkspaceSwitcher {
                     ?? worktree.createdAt
             )
         }
-        items = RecentScreens.order(
+        let screens = RecentScreens.order(
             current: current, recent: wb.recentWorkspaces, stirred: stirred,
             live: Set(workspaces.map(\.id) + servers + wb.screens))
-        let first = items.first == current ? 1 : 0
-        guard items.count > first, let window = app.workbench.mainWindow else { return first }
+        let place = app.extensions.all.place == nil ? nil : wb.place, isAtTab = wb.placeInFront
+        items = RecentScreens.together(
+            screens.map { id in (screen(id), wb.used[id] ?? stirred.first { $0.id == id }?.at) },
+            (place?.recent ?? []).map { tab in
+                let row = SwitcherRow.tab(tab.name, site: tab.site, icon: tab.icon)
+                return (
+                    Item(row: row) {
+                        place?.show(tab.id)
+                        wb.showWeb()
+                    }, tab.at
+                )
+            }, tabFirst: isAtTab)
+        let first = isAtTab || current != nil && screens.first == current ? 1 : 0
+        show(first: first)
+        return first
+    }
+    private func screen(_ id: String) -> Item {
+        let wb = app.workbench, isWorkspace = app.worktree(id) != nil
+        return Item(row: row(id)) { if isWorkspace { wb.show(workspace: id) } else { wb.show(page: id) } }
+    }
+
+    /// Puts the panel up with a row for each item, if there is one to go to.
+    private func show(first: Int) {
+        guard items.count > first, let window = app.workbench.mainWindow else { return }
         pointerFrom = NSEvent.mouseLocation
-        rows = items.enumerated().map { offset, id in row(id, number: offset, here: offset == 0 && first == 1) }
+        rows = items.enumerated().map { $1.row.view(number: $0, here: $0 == 0 && first == 1) }
         let card = SwitcherCard(rows: rows, hint: Self.hint(), maxHeight: max(window.frame.height - 80, 160))
         let floating = NSPanel(
             contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -102,7 +126,6 @@ final class WorkspaceSwitcher {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.close() }   // queue: .main
         }
-        return first
     }
 
     /// The panel's frame: over the window's middle, a little high, and kept on screen when the window is partly off it.
@@ -175,8 +198,7 @@ final class WorkspaceSwitcher {
     private func commit() {
         let pick = items.indices.contains(index) ? items[index] : nil
         close()
-        guard let pick else { return }
-        if app.worktree(pick) != nil { app.workbench.show(workspace: pick) } else { app.workbench.show(page: pick) }
+        pick?.go()
     }
 
     private func close(beep: Bool = false) {
@@ -208,11 +230,11 @@ final class WorkspaceSwitcher {
     }
 
     /// The row for one screen: a server's page, a workspace, or a screen of its own.
-    private func row(_ id: String, number: Int, here: Bool) -> NSView {
+    private func row(_ id: String) -> SwitcherRow {
         let parts =
             TabURI.scheme(id) == "host"
             ? SwitcherRow.server(TabURI.body(id), app: app)
             : app.worktree(id).map { SwitcherRow.workspace($0, app: app) } ?? SwitcherRow.screen(id, app: app)
-        return (parts ?? SwitcherRow(name: NSAttributedString(string: id))).view(number: number, here: here)
+        return parts ?? SwitcherRow(name: NSAttributedString(string: id))
     }
 }

@@ -18,6 +18,9 @@ extension BrowserTab: WKUIDelegate {
         return agent || Date().timeIntervalSince(drive.drivenAt) < 600
     }
 
+    /// Whether it is of a space that is locked now. What it asks is refused: a sheet would tell what is open there.
+    var isShut: Bool { home?.isShut(self) == true }
+
     /// The web views of windows that the user's pages opened, with what the opener was tested under, by their tab's
     /// address. Each is kept until its tab takes
     /// it (`BrowserTab.init`).
@@ -35,23 +38,39 @@ extension BrowserTab: WKUIDelegate {
             webView.load(navigationAction.request)
             return nil
         }
-        if let url = navigationAction.request.url, !["http", "https", "about"].contains(url.scheme?.lowercased()) {
-            PreviewLinks.openOutside(url)   // a mailto: link opens in Mail; other schemes get a banner
+        let byUser = navigationAction.isUsers || (webView as? BrowserWeb)?.menuJustClosed == true
+        // `window.open()` has no address yet: the page gives it one later.
+        if let url = navigationAction.request.url, let scheme = url.scheme?.lowercased(),
+            !["http", "https", "about", "blob"].contains(scheme)
+        {
+            guard byUser else { return nil }
+            if Self.isExtensions(url), let home, navigationAction.sourceFrame.securityOrigin.protocol == scheme {
+                home.open(url.absoluteString, from: self)   // an extension's own page needs a tab of its making
+            } else {
+                PreviewLinks.openOutside(url)   // a mailto: link opens in Mail; other schemes get a banner
+            }
             return nil
         }
+        if home != nil, !byUser {
+            asked.window = navigationAction.request.url.flatMap { $0.host == nil ? nil : $0 }
+            placeBar.blocked.isHidden = asked.window == nil
+            return nil
+        }
+        if let home, home.glance?.page === self { home.glance(goes: .tab) }   // or it would close under the window
         configuration.userContentController = WKUserContentController()   // so the opener tab's handlers stay with it
         // A copy, so a switch changed later in one of the two stays there. It starts the same: the two share a process,
         // and WebKit crashes on one whose pages draw in different ways.
         if let own = configuration.preferences.copy() as? WKPreferences { configuration.preferences = own }
-        let popup = WKWebView(frame: .zero, configuration: configuration)
+        let popup = BrowserWeb(frame: .zero, configuration: configuration)
         let key = "about:blank#opened-\(UUID().uuidString.prefix(6))"
         Self.opened[key] = (popup, conditions)
-        app.workbench.open(key)
+        if let home { home.open(key, from: self) } else { app.workbench.open(key) }
         return popup
     }
 
     /// Closes the tab when the page closes its window (`window.close()`, a sign-in popup that's done).
     func webViewDidClose(_ webView: WKWebView) {
+        if let home { return home.close(self) }
         app.workbench.closeTab(uri: uri, remember: false)
     }
 
@@ -97,6 +116,7 @@ extension BrowserTab: WKUIDelegate {
             noteDialog("file chooser → cancelled (upload with kelp browser upload <ref> <file>)")
             return nil
         }
+        if isShut { return nil }
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = parameters.allowsMultipleSelection
         panel.canChooseDirectories = parameters.allowsDirectories
@@ -131,6 +151,7 @@ extension BrowserTab: WKUIDelegate {
     private func ask(_ message: String, from frame: WKFrameInfo, buttons: [String], field: NSTextField? = nil) async
         -> NSApplication.ModalResponse
     {
+        if isShut { return .cancel }
         let alert = NSAlert()
         let host = frame.securityOrigin.host
         alert.messageText = host.isEmpty ? String(localized: "This page says") : String(localized: "\(host) says")

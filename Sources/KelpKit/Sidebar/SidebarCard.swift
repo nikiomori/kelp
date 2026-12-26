@@ -8,6 +8,8 @@ import DesignKit
 @MainActor
 final class SidebarCard: NSView {
     var look = WindowLook() { didSet { needsDisplay = true } }
+    /// Whether it lies over a tab or a page, which its ground then covers whole.
+    var isOver = false { didSet { needsDisplay = true } }
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
@@ -17,9 +19,11 @@ final class SidebarCard: NSView {
     required init?(coder: NSCoder) { fatalError() }
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() {
-        let veiled = look.surface == nil && !look.seeThrough
+        let veiled = look.surface == nil && !look.seeThrough, ground = look.card ?? .windowBackgroundColor
         layer?.backgroundColor =
-            veiled ? (look.card ?? .windowBackgroundColor).withAlphaComponent(NSColor.glassVeil).cgColor : nil
+            isOver
+            ? ground.withAlphaComponent(1).cgColor
+            : veiled ? ground.withAlphaComponent(NSColor.glassVeil).cgColor : nil
         layer?.borderColor = (look.border ?? .separatorColor).cgColor
         layer?.borderWidth = look.borderWidth
         layer?.cornerRadius = look.radius

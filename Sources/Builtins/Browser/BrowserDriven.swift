@@ -22,7 +22,7 @@ extension BrowserTab {
         page.workspace = workspace
         page.tab = tab
         page.title = title
-        page.url = web.url?.absoluteString ?? start
+        page.url = documentURL?.absoluteString ?? start
         page.color = app.catalog.vivid(app.session(session)?.agent)
         pages.drives(pageId, page, handle: self)
         let subagent = args["subagent"]?.string
@@ -83,7 +83,7 @@ extension BrowserTab {
     /// Updates the page's address and title as the card shows them.
     func showDriven() {
         if giving.grant != nil { showAgentBar() }   // it may have gone to another site, or come back
-        let title = title, url = web.url?.absoluteString ?? start
+        let title = title, url = documentURL?.absoluteString ?? start
         AgentPages.of(app).change(pageId) { page in
             page.title = title
             page.url = url

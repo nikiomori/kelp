@@ -313,16 +313,16 @@ open class PointerControl: NSControl {
     override open func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         hovering = false
-        pressed = false
-        holding = false
+        letGo()
     }
     /// Hidden, it hears no exit: it would come back grey under a pointer long gone.
     override open func viewDidHide() {
         super.viewDidHide()
         hovering = false
-        pressed = false
-        holding = false
+        letGo()
     }
+    /// Ends a press without a click: the control is dragged somewhere now.
+    public func letGo() { (holding, pressed) = (false, false) }
     override open var isEnabled: Bool { didSet { refreshPointer() } }
     override open func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()

@@ -259,7 +259,7 @@ extension OneAtATime {
     #expect(!TypingHold.holds(question: false, lastKey: now.addingTimeInterval(-5), active: false, now: now))   // Kelp at the back
     #expect(!TypingHold.holds(question: false, lastKey: nil, active: true, now: now))
     let two = TypingHold.summary([("docs", false, "Updated README"), ("perf", true, "missing module sharp")])
-    #expect(two.title == "2 agents finished while you typed")
+    #expect(two.title == "2 agents finished while you were busy")
     #expect(two.body == "docs — Updated README\nperf — Failed: missing module sharp")
     let six = TypingHold.summary((1...6).map { ("w\($0)", false, "") })
     #expect(six.body.split(separator: "\n").count == 5 && six.body.hasSuffix("and 2 more"))

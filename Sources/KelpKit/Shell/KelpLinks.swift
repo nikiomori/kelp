@@ -116,6 +116,7 @@ struct UIRequests {
                 app.workbench.showAside(uri, split: split, workspace: event.worktreeId)
             }
             app.workbench.noteOpened(uri, by: event.by, in: event.worktreeId)
+            if !focus { app.workbench.showOpened(uri, in: event.worktreeId) }
             if focus { NSApp.activate() }
         case "command":
             guard let id = event.id else { return }

@@ -20,13 +20,30 @@ extension MainWindowController {
     }
 
     /// The inspector is about the project on screen, so a screen that belongs to none (Agents Overview) goes without it
-    /// and its button. This isn't saved, and it comes back with the workspace.
+    /// and its button. This isn't saved, and it comes back with the workspace. Beside a web page it stays: the pages'
+    /// tabs are in it.
     func followScreen(_ app: AppModel) {
         track(owner: self) {
-            app.workbench.page.map { app.extensions.ownScreen($0) != nil } ?? false
+            !app.workbench.inPlace && app.workbench.page.map { app.extensions.ownScreen($0) != nil } ?? false
         } changed: { [weak self] in
             self?.setOwnScreen($0)
         }
+    }
+
+    /// A click on the open panel's icon closes the panel, and its column narrows to the icons, in one step: what is
+    /// beside it is laid out anew once. An inspector away at the window's edge comes in whole, so its column folds or
+    /// opens on the way back (`place`, `land`), and one on its way to the edge goes as it is.
+    func followIcons(_ app: AppModel) {
+        track(owner: self) {
+            Values(app.workbench.iconsAlone, app.themes.chromeText)   // the icons' column grows with the text
+        } changed: { [weak self] _ in
+            self?.followWall()
+        }
+    }
+    func foldInspector() {
+        let alone = app.workbench.iconsAlone
+        inspector.isClosed = alone
+        right.fold(to: alone ? InspectorController.iconColumn : nil)
     }
     func setOwnScreen(_ on: Bool) {
         guard on != onOwnScreen else { return }
@@ -75,7 +92,7 @@ extension MainWindowController {
     /// them take their new size once, as the columns start (`EditorHost.holdWidth`), because a program in one would
     /// redraw for every width on the way.
     /// `then` runs once the columns stand, or at once when nothing moves.
-    func slide(_ columns: [(side: Side, collapsed: Bool)], then: (@MainActor () -> Void)? = nil) {
+    func slide(_ columns: Moves, then: (@MainActor () -> Void)? = nil) {
         let moves = columns.filter { $0.side.item.isCollapsed != $0.collapsed }
         guard !moves.isEmpty else {
             then?()
@@ -85,27 +102,26 @@ extension MainWindowController {
         if moves.contains(where: { $0.side === left && $0.collapsed }) {
             for list in [sidebar, sidebar.chats].compactMap({ $0 }) { list.card.close() }
         }
+        followWall(after: moves)
         guard !Motion.reduced else {
             moves.forEach { $0.side.item.isCollapsed = $0.collapsed }
             then?()
-            return
+            return followWall()
         }
         slideTurn += 1
+        isSliding = true
         let turn = slideTurn
         // A column opens as wide as it last stood open (or as its floater), set first, because the split would reopen
         // it at whatever width it last had, and the editor area's width below must be the one it ends at.
-        for move in moves where !move.collapsed && move.side.column.frame.width <= 0 {
-            move.side.column.setFrameSize(NSSize(width: move.side.lastOpenWidth, height: 0))
+        for move in moves where !move.collapsed && (move.side.column.frame.width <= 0 || move.side.folded != nil) {
+            move.side.column.setFrameSize(NSSize(width: move.side.wide, height: 0))
         }
         moves.forEach { $0.side.holdWidth(closing: $0.collapsed) }
         // What's shown travels with the edge that moves, as a page's content does when its sidebar opens, and the far
         // side takes the new width once the columns stand. When it stood still while the column came over it, the
         // column covered its first tabs and they all jumped over at the end. With both moving, it travels with the
-        // left. The editor area loses what opens and gains what closes, a divider with each column.
-        let change = moves.reduce(CGFloat(0)) { sum, move in
-            sum + (move.collapsed ? 1 : -1) * (move.side.column.frame.width + split.splitView.dividerThickness)
-        }
-        editors.holdWidth(trailing: !moves.contains { $0.side === left }, by: change)
+        // left.
+        editors.holdWidth(trailing: !moves.contains { $0.side === left }, by: chatsChange)
         // Its terminals take that width now, laid out while their size is held and then given it in one step, which
         // doesn't show the "120 × 40" badge that a resize by hand does.
         GhosttyTerminalView.holdSize(true)
@@ -121,15 +137,19 @@ extension MainWindowController {
             moves.forEach { $0.side.item.animator().isCollapsed = $0.collapsed }
         } completionHandler: { [weak self] in
             MainActor.assumeIsolated {   // AppKit runs the completion handler on the main thread
-                // A slide that another one cut short leaves the widths to the last one.
-                if turn == self?.slideTurn {
-                    self?.editors.letWidthGo()
-                    self?.sides.forEach { $0.letWidthGo() }
-                    self?.window?.contentView?.layoutSubtreeIfNeeded()
-                }
+                self?.stand(after: turn)
                 then?()
             }
         }
+    }
+    /// The columns stand. A slide that another one cut short leaves the widths to the last one.
+    private func stand(after turn: Int) {
+        guard turn == slideTurn else { return }
+        isSliding = false
+        editors.letWidthGo()
+        sides.forEach { $0.letWidthGo() }
+        window?.contentView?.layoutSubtreeIfNeeded()
+        followWall()   // an icon may have been clicked meanwhile
     }
 
     func hides(_ side: Side) -> Bool { inFocusMode || side.autoHide }
@@ -138,9 +158,9 @@ extension MainWindowController {
     /// column for the floater keeps its width there.
     /// A floater is as wide as its column was, so the width is read while the column is still open.
     func floatWidths() {
-        for side in sides where !side.item.isCollapsed {
+        for side in sides where !side.item.isCollapsed && side.folded == nil {
             let wide = side.column.frame.width
-            if wide >= side.item.minimumThickness { side.floater.width = wide }
+            if wide >= side.widths.least { side.floater.width = wide }
         }
     }
     func place() {
@@ -148,12 +168,13 @@ extension MainWindowController {
             let hide = hides(side), floating = side.floater, column = side.column, panel = side.panel
             side.edge.isHidden = !hide || side === right && onOwnScreen
             if hide, panel.superview !== floating.box {
-                if !side.item.isCollapsed, column.frame.width >= side.item.minimumThickness {
+                if !side.item.isCollapsed, side.folded == nil, column.frame.width >= side.widths.least {
                     floating.width = column.frame.width
                 }
                 floating.box.pin(panel)
-            } else if !hide, panel.superview !== column {
-                column.pin(panel)
+                if side === right { inspector.isClosed = false }
+            } else if !hide, panel.superview !== side.home {
+                side.home.pin(panel)
             }
         }
         // The sidebar's cards run to the column's edge, and the gap before the editor card is their margin there. In
@@ -161,7 +182,9 @@ extension MainWindowController {
         // cards stand from the left (8), for the scroller's knob to run in, the inspector's as its other sides (6).
         sidebar.gutter = hides(left) ? Metrics.gapWide : 0
         inspector.gutter = hides(right) ? Card.gap : 0
+        if !hides(right) { foldInspector() }
         followLights()
+        followWall()
     }
 
     /// A sidebar put away takes the traffic lights with it, as Dia's does (decision 109): they come back on it while
@@ -215,28 +238,43 @@ extension MainWindowController {
     }
 
     func peek(_ side: Side) {
-        guard hides(side), peeking !== side else { return }
+        let isList = side === left && dock.isAside
+        guard hides(side) || isList, peeking !== side else { return }
         endPeek()
         peeking = side
         peekedAt = Date()
         peekReached = false
-        side.floater.slide(in: true, carrying: side === left ? lights : [])
+        if isList {
+            slideList(out: false)
+        } else {
+            side.floater.slide(in: true, carrying: side === left ? lights : [])
+        }
         followLights()
         window?.acceptsMouseMovedEvents = true
-        peekMoves = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { [weak self] event in
-            self?.pointerMoved(event)
+        let inside = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { [weak self] event in
+            if let self, event.window === window { pointerMoved(to: event.locationInWindow) }
             return event
         }
+        let outside = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in
+            MainActor.assumeIsolated {   // AppKit hands a monitor its events on the main thread
+                (self?.window?.convertPoint(fromScreen: NSEvent.mouseLocation)).map { self?.pointerMoved(to: $0) }
+            }
+        }
+        peekWatches = [inside, outside].compactMap { $0 }
     }
-    func pointerMoved(_ event: NSEvent) {
-        guard let side = peeking, event.window === window, let root = window?.contentView else { return }
-        let point = root.convert(event.locationInWindow, from: nil)
+    /// The pointer is at `place` in the window, or outside it.
+    func pointerMoved(to place: NSPoint) {
+        guard let side = peeking, let root = window?.contentView else { return }
+        let point = root.convert(place, from: nil)
         // A card the panel opened (a commit's, an agent's) hangs beside it in a window of its own: the way to it and
         // the card itself count as the panel, or the panel went, and the card with it, as the pointer set off for it.
         let cards = (window?.childWindows ?? []).filter(\.isVisible).compactMap { child in
             window.map { root.convert($0.convertFromScreen(child.frame), from: nil) }
         }
-        if Self.overPeek(point, panel: side.floater.frame, edge: side.edge.frame, cards: cards) {
+        // A step past the window's side is still on the way to it.
+        let past = root.bounds.contains(point) ? 0 : 5 * Metrics.gapWide
+        let panel = (side === left && dock.isAside ? dock.frame : side.floater.frame).insetBy(dx: -past, dy: 0)
+        if Self.overPeek(point, panel: panel, edge: side.edge.frame, cards: cards) || sidebar.isNaming {
             peekReached = true
             return
         }
@@ -251,15 +289,18 @@ extension MainWindowController {
         panel.union(edge).contains(point)
             || cards.contains { $0.insetBy(dx: -2 * Metrics.gapWide, dy: -2 * Metrics.gapWide).contains(point) }
     }
+    /// Nothing watches the pointer for a peeking panel from then on.
+    func stopWatching() {
+        peekWatches.forEach(NSEvent.removeMonitor)
+        peekWatches = []
+    }
     /// Closes the peeking panel. When the panels change for good (focus mode, auto-hide switched) it goes at once,
     /// not `animated`.
     func endPeek(animated: Bool = true) {
-        if let monitor = peekMoves {
-            NSEvent.removeMonitor(monitor)
-            peekMoves = nil
-        }
+        stopWatching()
         guard let side = peeking else { return }
         peeking = nil
+        if side === left, dock.isAside { return slideList(out: true, animated: animated) }
         side.floater.slide(in: false, animated: animated, carrying: side === left && hides(left) ? lights : [])
         followLights()
     }
@@ -272,20 +313,24 @@ extension MainWindowController {
     /// floater (inset, border, shadow) into the column, the two motions and the jump read as lag. Moving the panel
     /// takes the main thread some 40 ms before the motion starts. A panel peeking stays in its floater over the opening
     /// column, and goes into the column once the column stands.
-    func land(_ columns: [(side: Side, collapsed: Bool)]) {
+    func land(_ columns: Moves) {
         for (side, collapsed) in columns where !collapsed && !hides(side) {
             guard side.panel.superview === side.floater.box else { continue }
             // The column opens as wide as the floater, because the split would reopen a collapsed column at the width
             // it last had.
             if side.item.isCollapsed { side.column.setFrameSize(NSSize(width: side.floater.width, height: 0)) }
             if peeking === side {   // the panel stays where it is, and nothing watches the pointer for it any more
-                if let monitor = peekMoves { NSEvent.removeMonitor(monitor) }
-                peekMoves = nil
+                stopWatching()
                 peeking = nil
             } else {
                 side.openWidth = side.floater.width
-                side.column.pin(side.panel)
-                if side === left { sidebar.gutter = 0 } else { inspector.gutter = 0 }
+                side.home.pin(side.panel)
+                if side === left {
+                    sidebar.gutter = 0
+                } else {
+                    inspector.gutter = 0
+                    foldInspector()
+                }
             }
         }
         slide(columns) { [weak self] in
@@ -295,54 +340,5 @@ extension MainWindowController {
             }
             place()
         }
-    }
-}
-
-/// A panel beside the editor area (the sidebar or the inspector), with its column, the floater it hides in, the edge
-/// strip that brings it in, and what keeps it away.
-@MainActor
-final class Side {
-    let item: NSSplitViewItem, controller: NSViewController, floater: Floater
-    let edge = EdgeTrigger()
-    /// The panel's edge next to the editor area, which lets go while its column slides.
-    let inner: NSLayoutConstraint.Attribute
-    /// Switched by the panel's button (⌘S / ⌘E). When on, the panel stays away at its edge as in focus mode.
-    var autoHide = false
-    /// True when the column was closed (or the panel hid) before focus mode, so leaving focus mode puts that back.
-    var closedBefore = false
-    /// The panel's width when its column was last open (or its floater's, coming from there).
-    var openWidth: CGFloat = 0
-    /// The width its column opens at: as it last stood open, else as its floater.
-    var lastOpenWidth: CGFloat { openWidth >= item.minimumThickness ? openWidth : floater.width }
-    private var held: WidthHold?
-
-    init(
-        _ item: NSSplitViewItem, _ controller: NSViewController, _ floater: Floater, inner: NSLayoutConstraint.Attribute
-    ) {
-        self.item = item
-        self.controller = controller
-        self.floater = floater
-        self.inner = inner
-        edge.isHidden = true
-    }
-    var panel: NSView { controller.view }
-    var column: NSView { item.viewController.view }
-
-    /// While its column slides, the panel keeps the width it has when open, and the column uncovers or covers it. When
-    /// it was laid out for every width on the way, the sidebar's rows dropped and took back their badges, and a panel's
-    /// lines rewrapped.
-    func holdWidth(closing: Bool) {
-        guard panel.superview === column, held == nil else { return }
-        if closing { openWidth = panel.frame.width }
-        // The edge beside the editor area lets go, and the edge on the window's side keeps the panel in place.
-        guard openWidth > 0, let hold = WidthHold(panel, in: column, edge: inner, width: openWidth) else { return }
-        column.clipsToBounds = true
-        held = hold
-    }
-    func letWidthGo() {
-        guard let held else { return }
-        held.release()
-        column.clipsToBounds = false
-        self.held = nil
     }
 }
