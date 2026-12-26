@@ -4,7 +4,7 @@ import os
 
 /// Notes where the main thread is stuck when Kelp stops answering. macOS often keeps nothing of a freeze, and a force
 /// quit leaves no crash report. It runs only while Kelp is the app in front (`follow`), so no clock runs otherwise.
-/// Limit: a force quit in a freeze's first 8 seconds or so comes before its report is written.
+/// Limit: a force quit in a freeze's first 4 to 6 seconds comes before its report.
 final class FreezeWatch: @unchecked Sendable {   // what changes is touched on `queue` alone
     /// The reports of Kelp's last freezes, a file each.
     static let folder = Paths.root.appendingPathComponent("freezes")
@@ -20,12 +20,16 @@ final class FreezeWatch: @unchecked Sendable {   // what changes is touched on `
     private var asked = false, missed = 0
 
     init(
-        every: TimeInterval = 2, ask: @escaping Ask = FreezeWatch.askMain,
-        record: @escaping @Sendable () -> Void = { FreezeWatch.report() }
+        every: TimeInterval = 2, ask: @escaping Ask = FreezeWatch.askMain, record: @escaping @Sendable () -> Void
     ) {
         (self.every, self.ask, self.record) = (every, ask, record)
     }
 
+    /// Watches the main thread, on which this is called.
+    @MainActor static func start() {
+        let main = ThreadStack.current()
+        FreezeWatch { report(main) }.follow()
+    }
     func follow(_ center: NotificationCenter = .default) {
         center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: nil) { _ in
             self.start()   // kept for the app's whole run
@@ -85,20 +89,31 @@ final class FreezeWatch: @unchecked Sendable {   // what changes is touched on `
 
     // MARK: the report
 
-    /// Writes what every thread of Kelp does now to a file in `folder`, and lets the oldest files go. Returns the file.
-    @discardableResult
-    static func report(in folder: URL = folder, at date: Date = .now) -> URL? {
+    /// Writes what the stuck thread does now to a file in `folder`, and lets the oldest files go. What all threads do
+    /// comes after it once `sample` is done: on a Mac that hasn't run it for a while that can take a minute or fail.
+    static func report(
+        _ stuck: ThreadStack, in folder: URL = folder, at date: Date = .now,
+        sample: (URL) throws -> Void = FreezeWatch.sample
+    ) {
         let log = Logger.kelp("freeze"), files = FileManager.default
         let style = Date.ISO8601FormatStyle(dateTimeSeparator: .space, timeSeparator: .omitted, timeZone: .current)
         let name = date.formatted(style.year().month().day().time(includingFractionalSeconds: false))
         let file = folder.appendingPathComponent(name + ".txt")
-        return log.attempt("writing a freeze's report") {
+        var text = "\(GeneralSettings.name) stopped answering. Its main thread:\n\n"
+        text += stuck.calls().joined(separator: "\n") + "\n"
+        log.attempt("writing a freeze's report") {
             try files.createDirectory(at: folder, withIntermediateDirectories: true)
-            try sample(to: file)
+            try text.write(to: file, atomically: true, encoding: .utf8)
             log.error("Kelp doesn't answer: \(file.path, privacy: .public)")
             let all = try files.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".txt") }.sorted()
             for old in all.dropLast(kept) { try files.removeItem(at: folder.appendingPathComponent(old)) }
-            return file
+        }
+        log.attempt("sampling a freeze") {
+            let threads = files.temporaryDirectory.appendingPathComponent("kelp-freeze-\(getpid()).txt")
+            try sample(threads)
+            text += "\n" + (try String(contentsOf: threads, encoding: .utf8))
+            try files.removeItem(at: threads)
+            try text.write(to: file, atomically: true, encoding: .utf8)
         }
     }
 

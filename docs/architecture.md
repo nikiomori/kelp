@@ -383,8 +383,9 @@ seven runs, so a slowdown of half fails the step. A local run under load can rai
 `KELP_SWITCH_BUDGET_MS`). What a time can't hold, ArchitectureTests does: the app doesn't poll the daemon (each clock
 is listed). `KELP_HANG_WATCH=1` logs main-thread stalls when looking for one by hand.
 
-When Kelp in front stops answering for 4 to 6 seconds, it writes where its threads are to `<KELP_HOME>/freezes`, a file
-per freeze, the last five kept (`FreezeWatch`): a force quit leaves no crash report. The files stay on this Mac.
+When Kelp in front stops answering for 4 to 6 seconds, it writes where its main thread is to `<KELP_HOME>/freezes`, a
+file per freeze, the last five kept (`FreezeWatch`): a force quit leaves no crash report. It reads that stack itself
+(`ThreadStack`); all threads follow once macOS's `sample` is done, which can take long. The files stay on this Mac.
 `log show --predicate 'subsystem == "dev.kelp" && category == "freeze"'` says when each began, and how long it took if
 Kelp came back.
 

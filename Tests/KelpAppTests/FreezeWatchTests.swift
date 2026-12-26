@@ -61,15 +61,40 @@ private final class Held: Sendable {
     #expect(answered.withLock { $0 })
 }
 
-/// The report has the stacks, and only the last few are kept. Other files in the folder stay.
-@Test func aReportHasTheStacksAndOldOnesGo() throws {
+/// Where the thread below waits: a name to find in its stack.
+@inline(never) func waitsHereForTheTest(_ gate: DispatchSemaphore) { gate.wait() }
+
+/// The stuck thread's calls are in the report at once, and stay there when `sample` fails; what it says comes after
+/// them. Only the last few reports are kept, and other files in the folder stay.
+@Test(arguments: [true, false]) func aReportNamesWhereItIsStuck(sampled: Bool) async throws {
+    let gate = DispatchSemaphore(value: 0)
+    defer { gate.signal() }
+    let stuck = await withCheckedContinuation { known in
+        Thread.detachNewThread {
+            known.resume(returning: ThreadStack.current())
+            waitsHereForTheTest(gate)
+        }
+    }
+    #expect(try await waitFor { stuck.calls().contains { $0.contains("waitsHereForTheTest") } })
+
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("freezes-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: folder) }
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let old = (1...6).map { "2026-01-0\($0) 100000.txt" }
     for name in old + ["mine.md"] { try Data().write(to: folder.appendingPathComponent(name)) }
-    let file = try #require(FreezeWatch.report(in: folder))
-    #expect(try String(contentsOf: file, encoding: .utf8).contains("Call graph"))
+    func newest() throws -> (name: String, text: String) {
+        let name = try #require(
+            FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".txt") }.max())
+        return (name, try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8))
+    }
+    FreezeWatch.report(stuck, in: folder) { threads in
+        #expect(try newest().text.contains("waitsHereForTheTest"))   // before sample is done
+        guard sampled else { throw CocoaError(.fileWriteUnknown) }
+        try "all threads".write(to: threads, atomically: true, encoding: .utf8)
+    }
+    let (name, text) = try newest()
+    #expect(text.contains("waitsHereForTheTest"))
+    #expect(text.contains("all threads") == sampled)
     let left = try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
-    #expect(left == old.suffix(FreezeWatch.kept - 1) + [file.lastPathComponent, "mine.md"])
+    #expect(left == old.suffix(FreezeWatch.kept - 1) + [name, "mine.md"])
 }

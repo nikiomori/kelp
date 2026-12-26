@@ -713,7 +713,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         ),
         "Builtins/Files/Artifacts/Overview/ArtifactPictures.swift": (2, "pages' pictures, kept in Kelp's home"),
         "Builtins/Databases/DatabaseTab+Copy.swift": (1, "rows exported to a file the user picked in a save panel"),
-        "KelpKit/App/FreezeWatch.swift": (1, "the reports of Kelp's freezes, in Kelp's home"),
+        "KelpKit/App/FreezeWatch.swift": (4, "the reports of Kelp's freezes, in Kelp's home"),
         "KelpKit/App/ServiceHost.swift": (1, "launchd's job for kelpd, in the temporary folder: no kelpd runs yet"),
         "KelpKit/Shell/Halftone.swift": (1, "the desktop's picture macOS shows, read to draw it in dots")
     ]
