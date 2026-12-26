@@ -133,6 +133,12 @@ final class ChatModel {
         return StripCardKind.of(session)
     }
 
+    /// What its card is set up for. An agent may ask first and say what it offers a moment later (oh-my-pi).
+    struct Card: Equatable { let question: String, questions: [SessionQuestion]? }
+    var card: Card? {
+        asks == nil ? nil : session.map { Card(question: $0.summary, questions: $0.questions) }
+    }
+
     /// The agent asks something the arrows and digits answer.
     var waitsForAnswer: Bool { if case .choices? = asks { true } else { sheet != nil } }
     /// What was sent, oldest first.
@@ -233,6 +239,12 @@ final class ChatModel {
             return true
         }
         if !comments.isEmpty, !command { return await sendWithComments(text) }
+        // An answer of the user's own to a question with answers to pick, for the hook that waits for it.
+        if case .choices? = asks, !command, let asked = session?.questions, asked.count == 1,
+            await app.call(SessionAnswer(id: id, answers: [asked[0].question: [text]])) == true
+        {
+            return true
+        }
         let typed = words ? " " + text : text
         if holdsMessages, !command, !now { return await app.call(SessionNext(id: id, add: typed)) != nil }
         return await deliver(typed, command: command)

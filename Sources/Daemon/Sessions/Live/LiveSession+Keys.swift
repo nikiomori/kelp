@@ -90,7 +90,7 @@ extension LiveSession {
                     st.interruptArmed = (Date(), "")
                     if st.answeredOne() { st.detector.override(.working, because: "an answer typed in the terminal") }
                 }
-            } else if st.record.status == .waiting,
+            } else if st.record.status == .waiting, !st.asked,   // one a hook told has its end told too
                 Self.answersMenu(keys) || Self.isStopKey(keys) || Self.saysYesOrNo(keys)
             {
                 st.detector.answered()

@@ -34,21 +34,22 @@ extension Hooks {
         }
         // A command with more lines than are shown ends in "…", because what's asked isn't all on screen
         // (`Hooks.shownWhole`).
-        let lines =
-            input["command"]?.string?.split(whereSeparator: \.isNewline).filter { !$0.allSatisfy(\.isWhitespace) }.count
-            ?? 0
+        func whole(_ key: String) -> String? {
+            let lines = input[key]?.string?.split(whereSeparator: \.isNewline) ?? []
+            return field(key).map { lines.count { !$0.allSatisfy(\.isWhitespace) } > 1 ? $0 + " …" : $0 }
+        }
+        let name = tool.hasPrefix("mcp__") ? tool.dropFirst(5).replacingOccurrences(of: "__", with: ": ") : tool
         let what: String? =
             switch tool {
-            case "Bash": field("command").map { lines > 1 ? $0 + " …" : $0 }
+            case "Bash": whole("command")
             case "Edit", "MultiEdit", "NotebookEdit":
                 file("file_path").map { "editing " + $0 } ?? file("notebook_path").map { "editing " + $0 }
             case "Write": file("file_path").map { "writing " + $0 }
             case "Read": file("file_path").map { "reading " + $0 }
             case "WebFetch": field("url").map { "fetching " + (URL(string: $0)?.host ?? $0) }
             case "WebSearch": field("query").map { "searching the web for “\($0)”" }
-            default: nil
+            default: whole("details").map { "\(name): \($0)" }   // oh-my-pi's own words for its other tools
             }
-        let name = tool.hasPrefix("mcp__") ? tool.dropFirst(5).replacingOccurrences(of: "__", with: ": ") : tool
         let text = what ?? (name.isEmpty ? "this" : name)
         return "Allow " + (text.count > 120 ? String(text.prefix(119)) + "…" : text) + "?"
     }
@@ -74,11 +75,11 @@ extension Hooks {
         return notes.allSatisfy(\.isEmpty) ? nil : notes
     }
 
-    /// Returns what a dialog of several questions, or one that takes several answers, asks. nil for one that `choices`
-    /// answers, and for one Kelp can't show whole (a question asked twice, one with no answers to pick).
+    /// Returns what a dialog asks, question by question. One with no answers to pick takes the user's own words. nil
+    /// for a dialog Kelp can't show whole (a question asked twice, an answer with no words).
     public static func questions(_ notification: JSONValue) -> [SessionQuestion]? {
         guard notification["notification_type"]?.string == "permission_request",
-            notification["tool_name"]?.string == "AskUserQuestion", choices(notification) == nil,
+            notification["tool_name"]?.string == "AskUserQuestion",
             let asked = notification["tool_input"]?["questions"]?.array, !asked.isEmpty
         else { return nil }
         let questions = asked.compactMap { one -> SessionQuestion? in
@@ -86,7 +87,7 @@ extension Hooks {
                 SessionQuestion.Option(
                     label: $0["label"]?.string ?? "", about: $0["description"]?.string.map(oneLine) ?? "")
             }
-            guard let question = one["question"]?.string, !question.isEmpty, !options.isEmpty,
+            guard let question = one["question"]?.string, !question.isEmpty,
                 !options.contains(where: { $0.label.isEmpty })
             else { return nil }
             return SessionQuestion(question: question, options: options, several: one["multiSelect"]?.bool == true)

@@ -216,7 +216,12 @@ public enum ConversationTurns {
                     case "text":
                         if let raw = item["text"] as? String, let text = Self.said(raw) { add(text, role: .agent) }
                     case "toolCall":
-                        called(item["id"], at: at) { $0.usedPi(item["name"] as? String, item["arguments"]) }
+                        let name = item["name"] as? String, sent = item["arguments"] as? [String: Any]
+                        // What a question's form explains is said as much as the rest (`AskForm`).
+                        if name == "ask", let form = (sent?["html"] as? String).flatMap(AskForm.init) {
+                            add(form.about, role: .agent)
+                        }
+                        called(item["id"], at: at) { $0.usedPi(name, sent) }
                     default: break
                     }
                 }

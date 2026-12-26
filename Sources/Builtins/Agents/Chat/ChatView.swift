@@ -47,9 +47,7 @@ struct ChatView: View {
         }
         // Asked before the first "/", which would else wait for it.
         .task { if model.canTune { _ = await model.offers() } }
-        .task(id: model.asks == nil ? nil : model.session?.summary) {
-            await model.arm(model.asks == nil ? nil : model.session?.summary)
-        }
+        .task(id: model.card) { await model.arm(model.card?.question) }
         .task(id: model.wanted?.id) { await model.readChange() }
         .onGeometryChange(for: CGFloat.self, of: \.size.height) { model.height = $0 }
         .environment(

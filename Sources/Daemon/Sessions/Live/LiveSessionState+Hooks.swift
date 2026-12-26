@@ -8,7 +8,14 @@ extension LiveSession.State {
     /// What the program says about itself (OSC 7501 or `kelp report`): its state, a message for its row, how far it got.
     mutating func apply(_ report: ProgramStatus.Report) {
         spoke()
-        if report.state == "blocked" { menuID = UUID() }
+        if report.state == "blocked" {
+            guard !self.asked else { return }   // its extension told the whole question (`Hooks.extensionJS`)
+            menuID = UUID()
+        } else {
+            // "working" ends no told question, since anything in the session can say it (`hook`): its extension does.
+            if report.state != "working" { nothingAsked() }
+            record.questions = nil
+        }
         if report.state == "working", ![.working, .waiting].contains(detector.status) { kept.turnRights.began() }
         detector.program(report.state, cutShort: Date().timeIntervalSince(stopKeyAt) < 10, by: report.app)
         lastHookAt = Date()
@@ -133,7 +140,8 @@ extension LiveSession.State {
             // A new dialog comes with PermissionRequest (`asker`) or a status change (`sync`). Claude Code's
             // Notification about the same open dialog, six seconds on, keeps the question the phone shows.
             if asker != nil { menuID = UUID() }
-            if let asker { kept.asking[asker, default: 0] += 1 }
+            // An agent that reports itself tells the one dialog on its screen (`Hooks.extensionJS`).
+            if let asker { kept.asking[asker] = hooked ? kept.asking[asker, default: 0] + 1 : 1 }
             if question { kept.questionOpen = true }
             if let message, !message.isEmpty {
                 record.summary = message

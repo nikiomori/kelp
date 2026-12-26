@@ -166,3 +166,89 @@ func aPluginPassesOnTheWordsOfAnAnswer(openCode2: Bool) throws {
         js.evaluateScript("said.slice(1).join()").toString()
             == "saying MessageDisplay m 0 1 two three,saying MessageDisplay n 0 0 Next")
 }
+
+/// oh-my-pi's dialogs go to Kelp one at a time, in the order its terminal shows them, and what Kelp answers goes back
+/// to the one it is for. One answered in the terminal ends its hook.
+@Test func ohMyPisDialogsAreToldAndAnswered() throws {
+    let js = try #require(JSContext())
+    js.evaluateScript(
+        """
+        var log = [], hooks = [], process = { env: { KELP_SESSION: "s" }, cwd: () => "/p" }, waits = [];
+        function setTimeout(then) { waits.push(then); }
+        function spawn(_, args) {
+          const hook = { args: args.join(" "),
+            on: (event, then) => { hook[event] = then; if (event === "exit") then(); },
+            kill: () => log.push("killed " + hooks.indexOf(hook)), stdout: { on: (_, then) => { hook.data = then; } },
+            stdin: { on() {}, end: (json) => { hook.said = JSON.parse(json); } } };
+          hooks.push(hook);
+          return hook;
+        }
+        """)
+    js.evaluateScript(
+        Hooks.extensionJS.replacing(/import .*;/, with: "").replacing("export default", with: "var extension ="))
+    js.evaluateScript(
+        """
+        const heard = {}, main = { resolveToolApproval: (id, answer) => { log.push(id + " " + answer); } };
+        extension({ on: (event, then) => { heard[event] = then; },
+          sendUserMessage: (words, { deliverAs }) => log.push(deliverAs + " " + words) });
+        const approve = (approvalId, toolName, full, more = {}) => heard.tool_approval_requested(
+          { approvalId, toolName, answerable: true, prompt: { full, ...more } }, main);
+        const answer = (hook, decision) => {
+          hook.data(JSON.stringify({ hookSpecificOutput: { decision } }));
+          hook.close(0);
+        };
+        approve("a", "bash", "Allow tool: bash\\nCommand: ls", { shellCommand: "ls", session: "s" })
+          .then(() => log.push("opens"));
+        approve("b", "edit", "Allow tool: edit\\nFile: x\\nFile: y");
+        """)
+    func value(_ script: String) -> String? { js.evaluateScript(script).toString() }
+    #expect(value("hooks.length + log.join()") == "1")   // the terminal waits for Kelp to know
+    js.evaluateScript(#"hooks[0].data("\n")"#)
+    #expect(value("log.join()") == "opens")
+    #expect(value("hooks[0].args") == "hook waiting --told")
+    #expect(value("JSON.stringify([hooks[0].said.tool_name, hooks[0].said.tool_input.command])") == #"["Bash","ls"]"#)
+    #expect(value("hooks[0].said.permission_suggestions[0].rules[0].toolName") == "bash")
+
+    // Kelp hears of the next before this one is answered, as it opens at that moment.
+    js.evaluateScript(#"answer(hooks[0], { behavior: "allow" })"#)
+    #expect(value("log.join()") == "opens" && value("hooks[1].said.tool_input.file_path") == "x, y")
+    js.evaluateScript(#"hooks[1].data("\n")"#)
+    #expect(value("log.join()") == "opens,a once")
+    js.evaluateScript(#"heard.tool_approval_resolved({ approvalId: "a" })"#)
+    #expect(value("hooks.length") == "2")
+
+    // A subagent's too, whose words stay out of the chat, and No says no.
+    js.evaluateScript(
+        """
+        heard.tool_approval_requested({ approvalId: "c", toolName: "eval", answerable: true,
+          prompt: { full: "Allow tool: eval\\nLanguage: python" } }, { ...main, agent: { kind: "sub" } });
+        heard.tool_approval_requested({ approvalId: "d", toolName: "bash", answerable: false, prompt: {} }, main);
+        """)
+    js.evaluateScript(#"answer(hooks[1], { behavior: "deny" })"#)
+    #expect(value("hooks[2].said.tool_name + hooks[2].said.tool_input.details") == "evalLanguage: python")
+    js.evaluateScript(#"hooks[2].data("\n")"#)
+    #expect(value("log.at(-1) + hooks.length") == "b deny3")
+
+    // Answered in the terminal.
+    js.evaluateScript(#"["b", "c"].forEach((approvalId) => heard.tool_approval_resolved({ approvalId }))"#)
+    #expect(value("log.slice(4).join()") == "killed 1,killed 2")
+    #expect(value("hooks[3].args + hooks[3].said.hook_event_name") == "hook commandPostToolBatch")
+
+    // A form's answers go in as a message; one that nobody answered in time is told again.
+    js.evaluateScript(
+        """
+        log = [];
+        heard.tool_execution_start({ toolName: "ask", toolCallId: "q", args: { html: "<form>" } });
+        hooks[4].data("\\n"); hooks[4].close(0);
+        waits.at(-1)();
+        """)
+    #expect(value("hooks[5].said.tool_input.html") == "<form>")
+    js.evaluateScript(
+        """
+        const updatedInput = { questions: [{ question: "Which?" }, { question: "How?" }],
+          answers: { "How?": "slowly", "Which?": "One (Recommended)" } };
+        answer(hooks[5], { behavior: "allow", updatedInput });
+        """)
+    #expect(value("log.join()") == "steer Which?\nOne\n\nHow?\nslowly")
+    #expect(js.exception == nil)
+}

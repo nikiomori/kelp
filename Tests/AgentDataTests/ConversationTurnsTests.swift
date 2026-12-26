@@ -104,6 +104,22 @@ private typealias Turn = ConversationTurns.Turn
         ])
 }
 
+/// What oh-my-pi's question explains in its form is said in the chat; the question itself is asked in its card.
+@Test func whatAQuestionExplainsIsSaid() {
+    let form =
+        "<form><p>The queue <b>never</b> frees a slot.</p><p>Which goes first?</p><input type=radio name=a></form>"
+    let tail = #"""
+        {"type":"session","version":3,"cwd":"/p"}
+        {"type":"message","message":{"role":"assistant","content":[{"type":"text","text":"One thing first."},
+        """#
+        + #"{"type":"toolCall","id":"q","name":"ask","arguments":{"html":"\#(form)"}}]}}"#
+    #expect(
+        ConversationTurns.last(inTail: Data(tail.utf8)) == [
+            Turn(role: .agent, text: "One thing first.\n\nThe queue **never** frees a slot."),
+            Turn(role: .did, text: "Used 1 tool")
+        ])
+}
+
 @Test func anOhMyPiSessionKeepsOnlyVisibleSpeechAndToolCallsInOrder() throws {
     let at = "2026-11-12T08:00:00.000Z"
     let userContent = [

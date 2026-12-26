@@ -5,7 +5,7 @@ import { decode, encode, importKey, seal, stamp, unseal } from './seal.js';
 
 const STATUSES = ['working', 'waiting', 'done', 'error', 'idle', 'hibernated', 'exited'];
 
-const isQuestion = one => typeof one?.question === 'string' && Array.isArray(one.options) && one.options.length > 0
+const isQuestion = one => typeof one?.question === 'string' && Array.isArray(one.options)   // none: in your own words
   && one.options.every(option => typeof option?.label === 'string');
 
 /** An Agent as the page uses it: an unknown status is idle, an unknown kind of ask is a question (answered by text).

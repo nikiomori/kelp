@@ -64,7 +64,7 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
     public var pluginDirFlag: String?
     /// If set, `{contextFlag} <text>` tells the agent it runs inside Kelp and which skills to use for it.
     public var contextFlag: String?
-    /// If set, `{extensionFlag} <file>` loads the extension that brings an answer's words (`Hooks.extensionJS`).
+    /// If set, `{extensionFlag} <file>` loads the extension that brings its words and questions (`Hooks.extensionJS`).
     public var extensionFlag: String?
     /// The agent's own install / update commands (run in a terminal you can watch), and its npm package for
     /// "is there a newer version".

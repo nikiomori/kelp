@@ -147,6 +147,7 @@ struct ChatFoot: View {
     private var placeholder: String {
         switch model.asks {
         case .permission?: String(localized: "Or tell it what to do instead")
+        case .look? where model.sheet?.question.options.isEmpty == true: String(localized: "Your answer")
         case .choices?, .look?: String(localized: "Or type another answer")
         case .reply?, nil: String(localized: "Message \(model.app.catalog.name(model.session?.agent))")
         }

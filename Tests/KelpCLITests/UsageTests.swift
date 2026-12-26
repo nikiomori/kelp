@@ -59,7 +59,7 @@ func aCommandLineIsReadBeforeAnythingRuns(command: String, words: [String], verd
         read.formUnion(text.matches(of: /(?:flag|has|all|contains)\("(--[a-z][a-z-]*)"\)/).map { String($0.output.1) })
     }
     #expect(read.count > 40)
-    #expect(read.subtracting(["--no-answer"]).filter { !usage.contains($0) }.sorted() == [])   // `hook`'s, unchecked
+    #expect(read.subtracting(["--no-answer", "--told"]).filter { !usage.contains($0) }.sorted() == [])   // `hook`'s, unchecked
 }
 
 /// What a wrong id could have meant: ten rows at most, and how many more.

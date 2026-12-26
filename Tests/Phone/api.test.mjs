@@ -25,8 +25,9 @@ test('This Session is offered only for a permission, and only in words', () => {
 
 test('a dialog of several questions is kept whole, or not at all', () => {
   const one = { question: 'A?', several: false, options: [{ label: 'Yes', about: '' }] };
-  assert.deepEqual(ask({ kind: 'question', questions: [one] }).questions, [one]);
-  for (const questions of [[], [one, { question: 'B?', options: [] }], [{ question: 'A?', options: [{}] }], 'A?'])
+  const own = { question: 'B?', several: false, options: [] };   // answered in your own words
+  assert.deepEqual(ask({ kind: 'question', questions: [one, own] }).questions, [one, own]);
+  for (const questions of [[], [one, { question: 'B?' }], [{ question: 'A?', options: [{}] }], 'A?'])
     assert.equal(ask({ kind: 'question', questions }).questions, null);
 });
 

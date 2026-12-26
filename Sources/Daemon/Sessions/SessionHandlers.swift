@@ -192,9 +192,14 @@ extension SessionChoose: Handled {
                 sessions.permissions.questionId(ls, for: question) == token
             else { return false }
         }
-        // Not Allow, Deny or This Session but one of a question's answers (`Session.choices`): picked in its menu, by
-        // its label.
+        // Not Allow, Deny or This Session but one of a question's answers (`Session.choices`): it goes to the hook that
+        // waits for it, or is picked in its menu, by its label.
         guard ["allow", "deny", "session"].contains(answer) else {
+            if question == nil || question == ls.snapshot.summary, let asked = ls.snapshot.questions, asked.count == 1,
+                try SessionAnswer(id: id, answers: [asked[0].question: [answer]]).handle(sessions.permissions)
+            {
+                return true
+            }
             guard ls.choose(answer, to: question) != nil else { return false }
             sessions.publish(ls)
             return true

@@ -276,28 +276,10 @@ public enum Hooks {
 
         """
 
-    /// The extension of pi and oh-my-pi, which report their state themselves (OSC 7501): it brings only the words. A
-    /// subagent of oh-my-pi's runs in the same process, and its words are no part of the chat.
-    public static let extensionJS = """
-        // Brings the words of an answer to Kelp's chat view (written by Kelp; changes are overwritten).
-        import { spawn } from "node:child_process";
-        \(reporter(skip: "true"))
-        export default (pi) => {
-          let count = 0;
-          const own = (ctx) => ctx?.agent?.kind !== "sub";
-          pi.on("agent_start", (_, ctx) => { if (own(ctx)) run("saying", { hook_event_name: "UserPromptSubmit" }); });
-          pi.on("message_start", (_, ctx) => { if (own(ctx)) count++; });
-          pi.on("message_update", ({ assistantMessageEvent: piece }, ctx) => {
-            if (own(ctx) && piece?.type === "text_delta") say(`${count} ${piece.contentIndex}`, piece.delta);
-          });
-        };
-
-        """
-
     /// The plugins' `report(state)`: it runs `kelp hook state` for each new state, one run after another, unless
     /// `skip`, and names the chat shown (`chat`). `say(message, words)` brings the words an answer goes on with, for
     /// the chat view: those that come while a run is on its way go together in the next one.
-    private static func reporter(skip: String) -> String {
+    static func reporter(skip: String) -> String {
         """
         let last, chat, lastChat, queue = Promise.resolve();
         const report = (state) => {
