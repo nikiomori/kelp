@@ -465,6 +465,8 @@ An update replaces the app bundle while kelpd keeps running the old binary. The 
 and runs the new kelpd at the same path in the same process (`posix_spawn` with `POSIX_SPAWN_SETEXEC`). The new kelpd gets
 the listening socket, the home's lock and each session's terminal fd (`Handover`, `kelpd --adopt`). The agents stay this
 process's children and keep working, and their output waits in the terminal for the few hundred milliseconds this takes.
+The program above kelpd (`KelpApp --service`) sees its file removed and runs the new one the same way, kelpd still its
+child: macOS can't check a program whose file is gone, and would refuse the terminals what the user allowed Kelp.
 Connections drop; the app reconnects and its terminals attach again, the history read back from each session's log. The
 new kelpd also reaps the old run's other programs (a git still running) once they end. Restart Background Service works
 the same way, with the same binary. Before anything is given up, the new kelpd is asked (`kelpd --can-adopt`, in a home
