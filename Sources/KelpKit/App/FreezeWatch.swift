@@ -71,9 +71,9 @@ final class FreezeWatch: @unchecked Sendable {   // what changes is touched on `
         }
         asked = true
         let since = DispatchTime.now().uptimeNanoseconds
-        ask { [weak self] in
+        ask { [self] in
             let took = Double(DispatchTime.now().uptimeNanoseconds - since) / 1e9
-            self?.queue.async { self?.answered(after: took) }
+            queue.async { self.answered(after: took) }
         }
     }
     private func answered(after took: TimeInterval) {
