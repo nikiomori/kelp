@@ -26,6 +26,11 @@ struct ChatView: View {
     var body: some View {
         VStack(spacing: 0) {
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay {
+                    GeometryReader { room in
+                        ChatCorner(app: model.app, session: model.id, room: room.size)
+                    }
+                }
             if model.session?.status != .exited {
                 ChatFoot(model: model, field: field)
                     .frame(maxWidth: Self.column + 2 * Metrics.chatInset)
@@ -61,14 +66,16 @@ struct ChatView: View {
     }
 
     @ViewBuilder private var content: some View {
-        if !model.asksFirst, !model.turns.isEmpty || !model.sent.isEmpty || model.asks != nil {
+        if !model.asksFirst,
+            !model.turns.isEmpty || !model.sent.isEmpty || model.asks != nil || model.neverSent
+        {
             conversation
         } else if let failed = model.failed {
             EmptyState(String(localized: "Can’t Read This Conversation"), symbol: "exclamationmark.triangle") {
                 Text(failed)
             } actions: {
                 Button(String(localized: "Try Again")) { Task { await model.load() } }
-                Button(String(localized: "Show Terminal")) { model.showTerminal() }
+                if !model.isBot { Button(String(localized: "Show Terminal")) { model.showTerminal() } }
             }
         } else if model.asksFirst {
             EmptyState(

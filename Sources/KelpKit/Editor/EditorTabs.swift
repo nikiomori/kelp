@@ -11,8 +11,18 @@ extension EditorArea {
     /// Selects a tab. `focus: false` shows the tab but leaves the keys where they are (a click in the Files tree).
     /// A web page shows in the pages' half when that is in sight, and its pane keeps what it shows.
     func select(_ tab: String, focus: Bool = true) {
-        let old = layout.focused, gid = layout.group(of: tab)
-        if let page = layout.allTabs.first(where: { $0.id == tab }), staysBehind(page.uri, in: gid) {
+        let old = layout.focused, gid = layout.group(of: tab), small = layout.isSmall(tab)
+        if small {
+            guard staying == nil else { return }
+            if app.workbench.inOwnWindow(workspaceId) {
+                standInPane(tab)
+            } else if app.workbench.editors?.mainArea === self, !app.workbench.inPlace {
+                app.workbench.see(.both)
+            }
+        }
+        if let page = layout.allTabs.first(where: { $0.id == tab }),
+            layout.isSmall(tab) || staysBehind(page.uri, in: gid)
+        {
             guard staying == nil, app.workbench.editors?.mainArea === self else { return gid.map(refreshGroup) ?? () }
             app.workbench.show(page: page, in: workspaceId, keys: focus)
             app.workbench.chose(tab: tab, in: workspaceId)
@@ -27,6 +37,16 @@ extension EditorArea {
             app.workbench.chose(tab: tab, in: workspaceId)   // Back comes here
         }
         if focus { focusSelected() }
+    }
+
+    /// Puts a page that stands small in a pane beside its chat: a window of its own has no half for pages.
+    private func standInPane(_ tab: String) {
+        let chat = layout.allTabs.first { $0.id == tab }?.by?.last.flatMap { layout.tab(uri: TabURI.session($0)) }
+        guard let pane = chat.flatMap({ layout.group(of: $0.id) }) ?? layout.focusedGroup?.id else { return }
+        zoomed = nil
+        layout.split(tab, from: pane, vertical: true, before: false)
+        arrange()
+        render()
     }
 
     /// Runs what a `terminal:` or `agent:` URI says. Only Kelp's own code calls this (`ArchitectureTests`), never with
@@ -164,7 +184,18 @@ extension EditorArea {
             return false
         }
         guard layout.allTabs.contains(where: { $0.id == id }) else { return true }   // gone while it asked (its workspace closed)
+        let pages = sid.map(layout.pages(of:)) ?? []   // they go with their chat
+        for page in pages {
+            _ = await contents[page.id]?.close()
+            if remember { rememberClosing(page.id) }
+            drop(page.id)
+        }
         if remember { rememberClosing(id) }
+        if remember, !pages.isEmpty {
+            let gone = Set(pages.map(\.uri) + [uri]), closed = app.workbench.closedTabs.all
+            _ = app.workbench.closedTabs.together(
+                closed.filter { $0.workspace == workspaceId && gone.contains($0.uri) })
+        }
         drop(id, session: sid)
         if layout.allTabs.isEmpty { WorkspaceActions(app).emptied(workspaceId) }
         return true

@@ -129,6 +129,7 @@ extension Builtins {
             agentCards: [{ BrowserMarks.card($0, app, close: $1) }],
             subagentSteps: [{ BrowserMarks.step($0, $1, $2, app) }],
             chatLines: [{ BrowserMarks.given(to: $0, app) }],
+            chatCorner: { SmallPages.corner($0, $1, app) },
             events: [
                 {
                     guard let request = $0 as? UIBrowserEvent else { return false }

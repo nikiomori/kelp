@@ -6,7 +6,7 @@ extension WorkspaceLayout {
     /// Panes keep their ids where they can, so tiling what is tiled already changes nothing (dragged dividers stay).
     /// The focused tab keeps the focus.
     public mutating func tile(_ tabs: [String]) {
-        let all = allTabs, was = focusedGroup?.selectedTab?.id
+        let all = paneTabs, was = focusedGroup?.selectedTab?.id
         guard !all.isEmpty else { return }
         let picked = all.filter { tabs.contains($0.id) }, rest = all.filter { !tabs.contains($0.id) }
         var used = Set<String>()
@@ -54,10 +54,10 @@ extension WorkspaceLayout {
     /// and a tab that came since stands beside it.
     public mutating func unfold() {
         guard let panes = folded else { return }
-        let now = allTabs, front = focusedGroup?.selectedTab?.id
+        let now = paneTabs, front = focusedGroup?.selectedTab?.id
         (root, groups, sizes, folded) = (panes.root, panes.groups, panes.sizes, nil)
-        let before = Set(allTabs.map(\.id))
-        for tab in allTabs where !now.contains(where: { $0.id == tab.id }) { remove(tab.id) }
+        let before = Set(paneTabs.map(\.id))
+        for tab in paneTabs where !now.contains(where: { $0.id == tab.id }) { remove(tab.id) }
         groups = groups.mapValues { group in   // a page has gone on to another address
             var group = group
             group.tabs = group.tabs.compactMap { old in now.first { $0.id == old.id } }

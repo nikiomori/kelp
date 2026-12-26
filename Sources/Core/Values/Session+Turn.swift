@@ -5,6 +5,8 @@ extension Session {
     /// True while an agent works on a turn: closing its tab stops the turn (`session.hold` types Esc), and Undo brings
     /// back the chat but not the turn, so Kelp asks first.
     public var isMidTurn: Bool { isAgent && status == .working }
+    /// Whether closing its tab stops a turn. A bot's goes on in OpenBot.
+    public var stopsWhenClosed: Bool { isMidTurn && bot == nil }
     /// True when the agent's turn is over and the session stays working only until the awaited command ends. This is
     /// never the case while the agent asks, nor for a server, because `awaiting` comes from a Stop hook.
     public var waitsForCommand: Bool { status == .working && awaiting != nil }

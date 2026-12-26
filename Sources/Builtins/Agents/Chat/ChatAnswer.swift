@@ -105,8 +105,8 @@ struct ChatActs: View {
 
 extension ChatModel {
     /// Whether an answer can be forked and its turn undone. Agents Overview's chat changes no files, and a copy of it
-    /// would be no Overview.
-    var canGoBack: Bool { session?.role != .overview }
+    /// would be no Overview. A bot's chat is OpenBot's.
+    var canGoBack: Bool { session?.role != .overview && !isBot }
 
     /// Goes on from `answer` in a new chat beside this one; from the last, with a plain copy.
     func fork(after answer: ChatAnswer) async {

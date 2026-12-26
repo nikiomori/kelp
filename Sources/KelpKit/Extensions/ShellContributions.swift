@@ -226,6 +226,7 @@ package struct Contributions {
         agentCards: [@MainActor (_ session: Session, _ close: @escaping @MainActor () -> Void) -> AnyView?] = [],
         subagentSteps: [@MainActor (_ session: String, _ subagent: String, _ command: String) -> String?] = [],
         chatLines: [@MainActor (_ session: String) -> [ChatLine]] = [],
+        chatCorner: (@MainActor (_ session: String, _ room: CGSize) -> AnyView?)? = nil,
         events: [@MainActor (any RPCEvent) -> Bool] = [],
         quickPrefixes: [String: @MainActor (_ typed: String) async -> [QuickItem]] = [:],
         quickSections: [QuickSection] = [], tasks: ListedTasks? = nil, pages: ListedPages? = nil,
@@ -256,6 +257,7 @@ package struct Contributions {
         self.agentCards = agentCards
         self.subagentSteps = subagentSteps
         self.chatLines = chatLines
+        self.chatCorner = chatCorner
         self.events = events
         self.quickPrefixes = quickPrefixes
         self.quickSections = quickSections
@@ -324,6 +326,8 @@ package struct Contributions {
     var subagentSteps: [@MainActor (_ session: String, _ subagent: String, _ command: String) -> String?] = []
     /// The lines over a chat about what of the user's it was let into. Read under observation, so it must not do work.
     package var chatLines: [@MainActor (_ session: String) -> [ChatLine]] = []
+    /// What floats in the corner of a chat with `room` around it, or nil. Read under observation too.
+    package var chatCorner: (@MainActor (_ session: String, _ room: CGSize) -> AnyView?)?
     /// Hears daemon events the shell keeps no record of (a page a session printed, a port another program holds, an
     /// agent's `kelp browser` command) as they come. A handler returns true when it took the event, and the later
     /// handlers aren't asked. When no handler takes an agent's browser command, the agent is told the Browser is off.
@@ -387,6 +391,7 @@ package struct Contributions {
         agentCards += contributions.agentCards
         subagentSteps += contributions.subagentSteps
         chatLines += contributions.chatLines
+        chatCorner = chatCorner ?? contributions.chatCorner
         events += contributions.events
         quickPrefixes.merge(contributions.quickPrefixes) { first, _ in first }
         quickSections += contributions.quickSections

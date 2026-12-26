@@ -37,7 +37,7 @@ extension QuickOpen {
                         action: { app.workbench.openServer(host) }))
             }
             let folders = app.workbench.editorInSight?.terminalFolders ?? [:]
-            for s in app.sessions where s.status != .exited && s.startedBy == nil && !app.isChore(s) {
+            for s in app.sessions where s.status != .exited && s.startedBy == nil && !app.isChore(s) && !s.isBotChat {
                 let wt = app.worktree(s.worktreeId)
                 items.append(
                     Item(

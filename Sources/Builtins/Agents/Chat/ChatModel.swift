@@ -18,8 +18,11 @@ final class ChatModel {
     /// The most text read, which grows as the user scrolls up.
     private(set) var limit = 64 << 10
     /// What was sent and isn't in the conversation yet, oldest first, and the user's last message there.
-    private(set) var sent: [String] = []
+    var sent: [String] { sending.filter { !cameBack($0) } }
+    var sending: [String] = []
     @ObservationIgnored private var heard: String?
+    /// What was sent to a bot is held again: OpenBot didn't take it, and the chat says why (`stopped`).
+    private func cameBack(_ text: String) -> Bool { isBot && session?.next?.contains(text) == true }
     /// The question whose answers take clicks: a new one's do only after a moment, so a click or ↩ meant for something
     /// else can't answer it.
     private(set) var armed: String?
@@ -205,7 +208,7 @@ final class ChatModel {
         conversation = read
         let asked = turns.filter { $0.role == .user }.map(\.id)
         // Each message the file has more of is the first of those sent.
-        sent.removeFirst(min(sent.count, asked.count - (asked.lastIndex { $0 == heard }.map { $0 + 1 } ?? 0)))
+        sending.removeFirst(min(sending.count, asked.count - (asked.lastIndex { $0 == heard }.map { $0 + 1 } ?? 0)))
         heard = asked.last
     }
 
@@ -230,7 +233,8 @@ final class ChatModel {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if let editing { return await ask(text, inPlaceOf: editing) }
         guard !text.isEmpty || !comments.isEmpty else { return false }
-        let command = !words && ClaudeCommands.parse(text) != nil && !text.contains("\n")
+        let command =
+            !words && ClaudeCommands.parse(text) != nil && !text.contains("\n") && (!isBot || text == "/clear")
         if sheet != nil, !command {
             sheet?.say(text)
             nextQuestion()
@@ -247,7 +251,10 @@ final class ChatModel {
 
     /// Takes a held message back, and says whether it was still held.
     @discardableResult
-    func takeBack(_ text: String) async -> Bool { await app.call(SessionNext(id: id, take: text)) == true }
+    func takeBack(_ text: String) async -> Bool {
+        if cameBack(text), let index = sending.firstIndex(of: text) { sending.remove(at: index) }
+        return await app.call(SessionNext(id: id, take: text)) == true
+    }
 
     /// Sends a held message at once, so the agent hears it in the middle of its turn.
     func sendNow(_ text: String) async {
@@ -256,8 +263,8 @@ final class ChatModel {
     }
 
     private func deliver(_ text: String, command: Bool) async -> Bool {
-        if !command { sent.append(text) }
-        switch asks {
+        if !command { sending.append(text) }
+        switch isBot ? nil : asks {   // kelpd takes what is said to a bot as its answer
         case .permission?:
             if await app.call(SessionChoose(id: id, answer: "deny", question: session?.summary)) != true {
                 await stop()
@@ -267,7 +274,7 @@ final class ChatModel {
         }
         let last = turns.last?.id   // before it is sent: what it prints can be here before the daemon's answer
         guard await app.call(SessionSend(id: id, text: text, enter: true)) != nil else {
-            if !command, let index = sent.lastIndex(of: text) { sent.remove(at: index) }
+            if !command, let index = sending.lastIndex(of: text) { sending.remove(at: index) }
             return false
         }
         if command { Task { await followCommand(text, after: last) } }
@@ -275,7 +282,11 @@ final class ChatModel {
     }
 
     /// Esc, as typed in the terminal: it stops the turn, or closes the question on screen.
-    func stop() async { _ = await app.call(SessionWrite(id: id, base64: Data([0x1B]).base64EncodedString())) }
+    /// Only OpenBot stops a bot.
+    func stop() async {
+        guard !isBot else { return }
+        _ = await app.call(SessionWrite(id: id, base64: Data([0x1B]).base64EncodedString()))
+    }
 
     // MARK: Answering
 

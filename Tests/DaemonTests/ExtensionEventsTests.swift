@@ -78,6 +78,28 @@ private func temporary() -> URL {
     #expect(lines(out) == ["agent.done|done|"])
 }
 
+/// Its result is heard also when a busy Mac is late to pass on what changed: the result itself, till its agent ended, or
+/// that end, till the event is due.
+@Test(arguments: [true, false]) func aResultIsHeardThoughTheMacIsLate(resultToo: Bool) async throws {
+    let w = try await world(agents: [fake]), out = temporary(), late = DispatchSemaphore(value: 0)
+    defer { w.d.stop() }
+    defer { late.signal() }
+    eventsAfter(0.3, w)
+    try install(w, out: out)
+    let s = try await w.c.call(
+        SessionCreate(worktreeId: try await firstWorkspace(w).id, agent: "fake", title: "done"))
+    let live = try #require(w.d.sessions.existing(s.id))
+    func hold() { live.inOrder { _ = late.wait(timeout: .now() + 60) } }   // every change after this waits
+    if resultToo { hold() }
+    _ = try await w.c.call(SessionReport(id: s.id, state: "done"))
+    if !resultToo { hold() }
+    _ = try await w.c.call(SessionKill(id: s.id))
+    try await waitFor(10) { live.snapshot.status == .exited }
+    if resultToo { late.signal() }
+    try await waitFor(10) { !lines(out).isEmpty }
+    #expect(lines(out) == ["agent.done|done|"])
+}
+
 /// A stop it goes on from isn't one, a child's result is its parent's, and an extension switched off hears nothing.
 @Test func anEventIsForAStopThatStands() async throws {
     let w = try await world(agents: [fake]), out = temporary(), off = temporary()

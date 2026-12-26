@@ -55,10 +55,14 @@ extension EditorArea {
     /// The tabs of a pane's strip, and the pages listed under it: those of the chat in front. In the one pane beside a
     /// web page each chat lists its own pages, which show there, and the strip has none of them.
     func rows(of group: GroupModel) -> (strip: [TabRef], pages: [TabRef]) {
-        let lists = lists(in: group)
-        guard !lists.isEmpty else { return (group.tabs, []) }
-        let front = group.selectedTab.flatMap(Self.chat).map(ChatTabs(app: app).chat(of:))
-        return (group.tabs.filter { lists[$0.id] == nil }, group.tabs.filter { front != nil && lists[$0.id] == front })
+        let lists = lists(in: group), front = group.selectedTab.flatMap(Self.chat).map(ChatTabs(app: app).chat(of:))
+        // Those that stand small are listed while one of them has the pages' half, and no picture shows them.
+        let small = front.map(layout.smallPages(of:)) ?? []
+        let shown = app.workbench.pageBeside(workspaceId).map { id in small.contains { $0.id == id } } == true
+        return (
+            group.tabs.filter { lists[$0.id] == nil },
+            group.tabs.filter { front != nil && lists[$0.id] == front } + (shown ? small : [])
+        )
     }
     /// The chat that lists each page, by the page's tab.
     private func lists(in group: GroupModel) -> [String: String] {

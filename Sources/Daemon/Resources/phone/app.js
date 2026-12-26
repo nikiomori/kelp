@@ -1940,7 +1940,7 @@ function renderAgent() {
   const calls = !!a?.ask && !ended;
   const working = a?.status === 'working' && !ended;
   sendOrStop();
-  $('a-more').hidden = !manages || !a || overview;
+  $('a-more').hidden = !manages || !a || a.bot || overview;
   const terminal = inTerminal();
   $('agent').classList.toggle('terminal', terminal);
   $('a-screen').hidden = !terminal;
@@ -2009,6 +2009,7 @@ function renderAgent() {
   $('composer').hidden = ended;
   $('quick').hidden = !(a && (a.status === 'done' || a.status === 'error') && !a.ask && !a.limit && !overview && !photos.has(a.id));
   $('send').disabled = $('quick-continue').disabled = $('quick-good').disabled = !!sending || !online;
+  $('photo').hidden = !!a?.bot;
   $('photo').disabled = !!sending || !online;
   if (followTurns) body.scrollTop = body.scrollHeight;
 }
@@ -2192,7 +2193,7 @@ function grow() {
 }
 /** Stop stands in Send's place while the agent works and there is nothing to send. */
 function sendOrStop() {
-  const a = agents.get(open.id), halts = stops && a?.status === 'working' && !open.gone && !text.value && !photos.has(a.id);
+  const a = agents.get(open.id), halts = stops && !a?.bot && a?.status === 'working' && !open.gone && !text.value && !photos.has(a.id);
   $('stop').hidden = !halts;
   $('send').hidden = halts;
   $('stop').disabled = stopping || !online;

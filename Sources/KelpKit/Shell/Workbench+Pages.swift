@@ -16,6 +16,9 @@ extension Workbench {
         if isWhole, sight != .both { see(chatPage?.tab == tab ? .web : .chats) }
     }
 
+    /// Opens a page that stands small over its chat beside that chat, with the keys in it (a click on its picture).
+    package func showSmallPage(_ tab: String, workspace: String) { editors?.area(workspace)?.select(tab) }
+
     /// Mutes or unmutes a web page from its row.
     func toggleSound(page tab: String, workspace: String) {
         window?.editors.area(workspace)?.toggleSound(tab)

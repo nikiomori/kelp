@@ -222,7 +222,7 @@ let usage = """
       ui state                             what the app shows: workspace, tabs, extensions, commands
       shot [file]                          the app's window as a PNG; prints where it went (a temporary file by default)
       \(BrowserWords.usage)
-                                           a page in a tab beside you, the user watching: snapshot lists what's on it with refs
+                                           a small page over your chat, the user watching: snapshot lists what's on it with refs
                                            (e12) to click and type in; its own cookies unless --shared (the user's)
       run <command-id> [json-args]         run an app command (ids from `kelp ui state`)
       ext list | new <id> [--name N] [--description D] | enable <id> | disable <id> | reload | path

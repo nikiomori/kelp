@@ -17,6 +17,7 @@ extension SessionCreate: Handled {
                 ? nil : "An agent's terminals aren't tmux sessions: tmux sessions are the user's to attach.")
     }
     func handle(_ sessions: Sessions) throws -> Session {
+        if let bot = Bot.id(ofAgent: agent) { return try sessions.bots.open(bot, for: self, sessions) }
         // cwd wins when both are given (e.g. an agent building an extension, shown in the current workspace).
         var dir = cwd.flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil }
         if let worktreeId, dir == nil {
@@ -305,6 +306,7 @@ extension Methods {
     static let launchMethods: [any Answered.Type] = [
         SessionCreate.self, SessionTyped.self, SessionRestart.self, SessionFork.self, SessionHandoff.self,
         HistoryResume.self,
-        RecipeRender.self, AgentsVersions.self, AgentsModels.self, TaskFromIssue.self, SessionMoveAcross.self
+        RecipeRender.self, AgentsVersions.self, AgentsModels.self, TaskFromIssue.self, SessionMoveAcross.self,
+        BotsRunRoutine.self
     ]
 }

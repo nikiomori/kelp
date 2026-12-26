@@ -32,6 +32,7 @@ final class Sessions: Sendable, WorkspaceSessions {
     /// What runs under the sessions: ports, CPU and memory, forwarded ports, a host's load (Processes.swift).
     let processes: SessionProcesses
     let turns: Turns   // the snapshot each agent's turn began with, kept for its diff and its undo
+    let bots = Bots()   // the user's OpenBot bots, whose chats are sessions too
     let offloads: Slots   // the daemon's slots, for work that waits on programs (`AgentsVersions`)
     let recaps = OSAllocatedUnfairLock<Set<String>>(initialState: [])   // sessions with a recap running: one at a time each
 
@@ -50,7 +51,7 @@ final class Sessions: Sendable, WorkspaceSessions {
         permissions = PermissionWaits(live: live)
         setup = SessionSetup(
             root: root, socketPath: socketPath, store: store, settings: settings, remotes: remotes,
-            agentUsage: agentUsage)
+            agentUsage: agentUsage, bots: bots)
         events = ExtensionEvents(
             root: root, live: live, store: store, settings: settings, clients: clients, setup: setup,
             phone: PhoneBridge(
@@ -340,7 +341,7 @@ final class Sessions: Sendable, WorkspaceSessions {
                 modes: handed.modes, bytes: handed.bytes, pending: handed.pending ?? [], reports: handed.reports ?? [],
                 status: handed.status)
             try live.add(ls)
-            giveBackOwed(ls)
+            ls.giveBackOwed(from: store)
             ls.start()
             SessionHook.waitAgain(ls)
             typedAgents.watch(ls)

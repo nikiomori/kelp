@@ -305,7 +305,7 @@ kelp open Sources/App.swift:42 --split right           # a tab in the app
 kelp worktree create feat/login | list | current | note "half done"
 kelp terminal list | read <id> | send <id> "run the tests" | context <id>
 kelp wait --children all                               # inside an agent: until the agents it started are done
-kelp browser open http://localhost:3000 | snapshot | click e12  # a page in a tab beside you
+kelp browser open http://localhost:3000 | snapshot | click e12  # a small live page over the chat
 kelp vm run linux -- make test                         # in a machine, in this project's folder
 kelp task add | group | attach                         # the project's task list
 kelp artifact new doc "Release plan"                   # a page in .kelp/artifacts, opened beside you
