@@ -239,3 +239,28 @@ extension OneAtATime {
     #expect(model.draft.text == ["words": "low water", "link": "https://tide.example/curve"][what] ?? "")
     #expect(model.draft.files.map { ($0 as NSString).lastPathComponent } == (what == "file" ? ["kelp-shot.png"] : []))
 }
+
+/// A picture off a page comes with words. For a chat on a server it is copied there, and its path on this Mac, which
+/// the agent can't open, isn't in the message.
+@MainActor @Test(arguments: [false, true]) func aPictureOffAPageGoesWithItsFile(onServer: Bool) throws {
+    _ = testHome
+    _ = NSApplication.shared   // the copy's banner: there is no daemon here
+    let remote = Paths.root.appendingPathComponent("remote/box/app-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: remote, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: remote) }
+    try JSONEncoder().encode(RemoteHost(host: "box", path: "/srv/app"))
+        .write(to: remote.appendingPathComponent(RemoteHost.marker))
+    let cwd = onServer ? remote.path : "/tmp", board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    let app = AppModel(), chat = Session(id: "s1", worktreeId: "a", cwd: cwd, command: "claude", agent: "claude")
+    app.sessions = [chat]
+    let pane = PaneView(session: chat, app: app)
+    pane.showChat(true)
+    let picture = NSImage(size: NSSize(width: 4, height: 4), flipped: false) { $0.fill(using: .copy) == () }
+    board.setData(picture.tiffRepresentation, forType: .tiff)
+    board.setString("The curve", forType: .string)
+    #expect(pane.take(board))
+    let draft = try #require(pane.chat?.model.draft)
+    #expect(draft.files.count == (onServer ? 0 : 1) && draft.text.isEmpty)
+    for file in draft.files { try FileManager.default.removeItem(atPath: file) }
+}
