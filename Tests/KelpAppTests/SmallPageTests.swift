@@ -93,6 +93,27 @@ extension OneAtATime {
             #expect(rig.bench.layouts["b"].paneTabs.map(\.id) == [chat.id] && !rig.area.layout.isSmall(page.id))
         }
 
+        /// Moved from elsewhere (`kelp session move`, another window), a chat has its page after it; deleted, it takes
+        /// the page along, and another chat's stays.
+        @Test func itFollowsWhatHappensToItsChatElsewhere() throws {
+            let rig = try ChatPagesRig(), app = rig.halves.app
+            defer { rig.end() }
+            app.worktrees.append(Worktree(id: "b", repoId: "r1", branch: "more", path: "/tmp/atlas"))
+            let page = try rig.opens(ones)
+            try rig.opens(twos)
+            app.sessions = app.sessions.map { session in
+                var session = session
+                if session.id == "s1" { session.worktreeId = "b" }
+                return session
+            }
+            rig.area.reconcile()
+            #expect(rig.bench.layouts["b"].smallPages(of: "s1").map(\.id) == [page.id])
+            #expect(rig.area.layout.allTabs.map(\.uri) == [second, twos])
+            app.sessions.removeAll { $0.id == "s2" }
+            rig.area.reconcile()
+            #expect(rig.area.layout.allTabs.isEmpty)
+        }
+
         /// A page that no chat here opened (a terminal's, a script's) has no picture, so it comes in a pane.
         @Test func withoutAChatItHasAPane() throws {
             let rig = try ChatPagesRig(), page = TabURI.agentPage("about:blank#script", session: "user")
