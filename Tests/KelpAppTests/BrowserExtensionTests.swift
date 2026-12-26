@@ -297,7 +297,11 @@ func anExtensionMadeForAnotherBrowserRuns(kind: String, background: String, brow
     defer { main.window?.orderOut(nil) }
     let all = WebExtensions.of(app), tab = try #require(place.frontPage)
     let id = "abcdefghijklmnopabcdefghijklmnop"
-    let store = "<button disabled id=other>Before</button><h1>Marker</h1><button disabled id=theirs>Install</button>"
+    // The page gone through before this one is still there, hidden.
+    let store = """
+        <div style="display: none"><h1>Gone</h1><button disabled>Install</button></div>
+        <button disabled id=other>Before</button><h1>Marker</h1><button disabled id=theirs>Install</button>
+        """
     func shown() async throws -> String {
         try await tab.web.evaluateJavaScript(
             """

@@ -16,7 +16,8 @@ extension BrowserTab {
         const kelp = globalThis.kelpStore ??= {};
         kelp.words = words; kelp.on = on;
         kelp.put ??= () => {
-            const title = document.querySelector('h1');
+            // Chrome's store keeps the pages gone through in the document, hidden: the title that shows is this one's.
+            const title = [...document.querySelectorAll('h1')].find(h => h.checkVisibility());
             const theirs = document.querySelector('.GetFirefoxButton') ?? (title &&
                 [...document.querySelectorAll('button[disabled]:not(#kelp-get)')]
                     .find(b => title.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING));
