@@ -37,6 +37,8 @@ public struct WorkLog: Sendable {
         public var exit: Int?
         /// The tokens of the request that made the call (Claude Code's; Codex's rollout doesn't say per call).
         public var tokensIn: Int?, tokensOut: Int?
+        /// The agents it started (`WorkLog+Helpers`).
+        public var helpers: [SessionConversation.Helper] = []
     }
 
     public private(set) var prompts: [Prompt] = []
@@ -71,6 +73,8 @@ public struct WorkLog: Sendable {
                     note(prompt: text, at: at)
                 }
             case "message": pi(entry["message"] as? [String: Any] ?? [:], at: at)
+            case "attachment": claudeNotice((entry["attachment"] as? [String: Any])?["prompt"], at: at)
+            case "custom", "custom_message": piNotice(entry, at: at)
             case "response_item": codex(entry["payload"] as? [String: Any] ?? [:], at: at)
             default: break
             }
@@ -80,6 +84,8 @@ public struct WorkLog: Sendable {
     mutating func note(prompt text: String, at: Date) {
         prompts.append(Prompt(text: String(text.prefix(500)), at: at))
     }
+    /// Which call started each agent, by the agent's id.
+    var starters: [String: String] = [:]
     mutating func change(_ id: String, _ body: (inout Call) -> Void) { if let index = byId[id] { body(&calls[index]) } }
     func call(_ id: String) -> Call? { byId[id].map { calls[$0] } }
 
@@ -93,6 +99,7 @@ public struct WorkLog: Sendable {
         let blocks = content as? [[String: Any]] ?? []
         let results = blocks.filter { $0["type"] as? String == "tool_result" }
         if results.isEmpty {
+            claudeNotice(content, at: at)
             if entry["isSidechain"] as? Bool != true, let text = JSONL.promptText(content) {
                 note(prompt: text, at: at)
             }
@@ -108,6 +115,7 @@ public struct WorkLog: Sendable {
                 calls[index].exit = Self.exitCode(result["content"])
             }
             if results.count == 1, let detail { Self.count(detail, into: &calls[index]) }
+            if !calls[index].helpers.isEmpty { claudeHelper(of: index, detail, at: at) }
         }
     }
 
@@ -136,6 +144,7 @@ public struct WorkLog: Sendable {
             if tool == "AskUserQuestion", let first = (input["questions"] as? [[String: Any]])?.first {
                 call.query = first["question"] as? String
             }
+            if tool == "Agent" || tool == "Task" { call.helpers = [Self.helper(input, of: call)] }
             if !read.isEmpty { call.tokensIn = read.reduce(0, +) }
             call.tokensOut = usage?["output_tokens"] as? Int
             add(call)

@@ -4,7 +4,7 @@ import Foundation
 extension ConversationTurns {
     /// Counts the tools an agent used in a row, grouped by what they did.
     struct Run {
-        var patterns = 0, commands = 0, others = 0
+        var patterns = 0, commands = 0, others = 0, helpers = 0
         var read: [String] = [], edited: [String] = [], artifacts: [String] = []
         /// The files it waits to be allowed to edit.
         var wanted: [String] = []
@@ -46,6 +46,7 @@ extension ConversationTurns {
                 for file in files { note(String(file.1), in: &edited) }
                 if files.isEmpty, name == "exec" { commands += 1 }
             case "bash", "shell", "shell_command", "exec_command", "local_shell": commands += 1
+            case "agent", "task": helpers += (args?["tasks"] as? [Any])?.count ?? 1
             case "todowrite", "update_plan", "todo", "wait": break
             default: others += 1
             }
@@ -70,6 +71,7 @@ extension ConversationTurns {
                 count(edited.count, "file", "files").map { "edited " + $0 },
                 count(commands, "command", "commands").map { "ran " + $0 },
                 count(artifacts.count, "artifact", "artifacts").map { "used " + $0 },
+                count(helpers, "agent", "agents").map { "started " + $0 },
                 count(others, "tool", "tools").map { "used " + $0 },
                 wanted.isEmpty ? nil : "wants to edit " + names(wanted)
             ].compactMap { $0 }

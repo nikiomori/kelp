@@ -29,7 +29,7 @@ struct FadesIn: ViewModifier {
 }
 
 /// What the agent does now, with the working light over it: for a command how long it has run and what it prints, and
-/// a row for each of its subagents at work.
+/// a row for each of its subagents at work that has none where it was started.
 struct ChatLive: View {
     let model: ChatModel
     @State private var watched: Watched?
@@ -53,9 +53,10 @@ struct ChatLive: View {
             } else {
                 line(since: nil)
             }
-            if !helpers.isEmpty {
+            let told = model.toldRuns, untold = helpers.filter { !told.contains($0.id) }
+            if !untold.isEmpty {
                 VStack(alignment: .leading, spacing: Metrics.gapTight) {
-                    ForEach(helpers) { ChatHelperRow(run: $0, model: model) }
+                    ForEach(untold) { ChatHelperRow(run: $0, model: model) }
                 }
                 .padding(.leading, Metrics.inset)
             }
@@ -79,7 +80,7 @@ struct ChatLive: View {
     }
 }
 
-private struct ChatTime: View {
+struct ChatTime: View {
     let seconds: TimeInterval
     var body: some View {
         Text(verbatim: ChatAnswer.took(seconds)).font(.ui(TextSize.row).monospacedDigit()).foregroundStyle(.secondary)
@@ -119,7 +120,7 @@ private struct ChatHelperRow: View {
         HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
             Text(verbatim: work.task).font(.ui(TextSize.row, weight: .medium))
                 .lineLimit(1).layoutPriority(1)
-            Text(verbatim: does).font(.ui(TextSize.row)).lineLimit(1).truncationMode(.middle)
+            Text(verbatim: work.words ?? "").font(.ui(TextSize.row)).lineLimit(1).truncationMode(.middle)
                 .foregroundStyle(run.asks == true ? Color.textOrange : .secondary)
             Spacer(minLength: 0)
             TimelineView(.periodic(from: run.started, by: 1)) {
@@ -127,13 +128,5 @@ private struct ChatHelperRow: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-    }
-
-    private var does: String {
-        if run.asks == true { return String(localized: "Asks for permission") }
-        return work.step { step in
-            SessionStep(tool: step.tool, detail: step.detail)?.words
-                ?? [ChatSteps.name(step.tool), step.detail].filter { !$0.isEmpty }.joined(separator: " ")
-        } ?? ""
     }
 }

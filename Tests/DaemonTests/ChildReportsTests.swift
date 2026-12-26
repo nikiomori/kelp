@@ -424,6 +424,32 @@ private func loneAgent() async throws -> (w: World, s: Session) {
     #expect(try await c.call(SessionSubagentJournal(id: id, subagent: "../a1")) == nil)
 }
 
+/// oh-my-pi has no hooks to name its agents at work: they are the ones whose files changed lately.
+@Test func ohMyPisAgentsAreReadFromTheirFiles() async throws {
+    let dir = tmp().appendingPathComponent(UUID().uuidString), file = dir.appendingPathComponent("chat.jsonl")
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let folder = dir.appendingPathComponent("chat")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try Data("{}\n".utf8).write(to: file)
+    let line =
+        #"{"type":"message","message":{"role":"assistant","content":[{"type":"toolCall","name":"read","arguments":{"path":"a.swift"}}]}}"#
+    for name in ["Finder", "Old"] {
+        try Data((line + "\n").utf8).write(to: folder.appendingPathComponent(name + ".jsonl"))
+    }
+    try FileManager.default.setAttributes(
+        [.modificationDate: Date(timeIntervalSinceNow: -7200)],
+        ofItemAtPath: folder.appendingPathComponent("Old.jsonl").path)
+    let agent = AgentManifest(
+        id: "omp", name: "omp", command: "/bin/zsh", args: ["-c", "sleep 60", "--resume", file.path])
+    let w = try await world(agents: [agent])
+    defer { w.d.stop() }
+    let id = try await w.c.call(SessionCreate(worktreeId: try await firstWorkspace(w).id, agent: "omp")).id
+    let steps = try await w.c.call(SessionSubagentSteps(id: id))
+    #expect(steps.mapValues(\.step.detail) == ["Finder": "a.swift"])
+    #expect(try await w.c.call(SessionSubagentJournal(id: id, subagent: "Old"))?.steps.map(\.tool) == ["Read"])
+    #expect(try await w.c.call(SessionSubagentJournal(id: id, subagent: "../chat")) == nil)
+}
+
 /// Where an agent worked is read from its transcript and its subagents' beside it: files named from the project's root,
 /// a subagent's reads under its kind, sites by host only.
 @Test func anAgentsWorkIsReadFromItsTranscripts() async throws {

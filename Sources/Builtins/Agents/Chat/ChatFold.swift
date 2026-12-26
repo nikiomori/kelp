@@ -82,6 +82,8 @@ struct ChatFold: Equatable {
         ]
         return parts.compactMap(\.self).joined(separator: ", ")
     }
+    /// The agents it started.
+    var helpers: [SessionConversation.Helper] { steps.flatMap { $0.helpers ?? [] } }
     var failed: Int { steps.count { $0.failed == true } }
 
     /// The files and pages of all its runs, each once, as one run that did it all.
@@ -134,6 +136,7 @@ struct ChatFoldView: View {
                     TurnView(turn: $0, model: model, code: code, needle: needle).equatable().id($0.id)
                 }
             } else {
+                if !fold.helpers.isEmpty { ChatAgents(helpers: fold.helpers, model: model, folded: true) }
                 ChatMade(turn: fold.made, model: model, page: nil)
             }
         }

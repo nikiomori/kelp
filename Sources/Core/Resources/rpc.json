@@ -6581,6 +6581,42 @@
         ],
         "type" : "object"
       },
+      "SessionConversation.Helper" : {
+        "description" : "An agent that a call started, as the conversation's file tells of it. What it did is in a file of its own (`SessionSubagentJournal`).",
+        "properties" : {
+          "ended" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "failed" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "description" : "Its id in its agent's files. The call's until that is told.",
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "report" : {
+            "description" : "The first line of its report.",
+            "type" : "string"
+          },
+          "started" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "task" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "id",
+          "started",
+          "task"
+        ],
+        "type" : "object"
+      },
       "SessionConversation.Page" : {
         "description" : "An artifact page the agent used, as the Artifacts panel lists it, and what was done on it last.",
         "properties" : {
@@ -6613,6 +6649,13 @@
           },
           "failed" : {
             "type" : "boolean"
+          },
+          "helpers" : {
+            "description" : "The agents the call started to do a part of the work.",
+            "items" : {
+              "$ref" : "#/components/schemas/SessionConversation.Helper"
+            },
+            "type" : "array"
           },
           "id" : {
             "description" : "The call's own id, and how many pictures it showed the agent. nil when it showed none.",
@@ -7115,6 +7158,10 @@
             "type" : "array"
           },
           "task" : {
+            "type" : "string"
+          },
+          "told" : {
+            "description" : "What it was started with, in its agent's words.",
             "type" : "string"
           }
         },
@@ -18520,7 +18567,7 @@
       "x-internal" : true
     },
     {
-      "description" : "Returns what each of an agent's working subagents did last, by id. Empty for an agent that keeps no transcript of its subagents, because only Claude Code does.",
+      "description" : "Returns what each of an agent's working subagents did last, by id. Empty for an agent that keeps no transcript of its subagents: only Claude Code and oh-my-pi do.",
       "name" : "session.subagentSteps",
       "paramStructure" : "by-name",
       "params" : [

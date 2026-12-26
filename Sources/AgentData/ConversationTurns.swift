@@ -266,10 +266,12 @@ public enum ConversationTurns {
         }
 
         private mutating func called(_ id: Any?, at: String?, _ use: (inout Run) -> Void) {
-            use(&run)
-            run.note(call: id, at: at)
             var one = Run()
             use(&one)
+            // Agents started are a run of their own, since their rows stay in sight.
+            if run.line != nil, one.line != nil, (run.helpers > 0) != (one.helpers > 0) { endRun() }
+            use(&run)
+            run.note(call: id, at: at)
             if let id = id as? String, waiting.contains(id), !one.edited.isEmpty {
                 settled.wanted += one.edited.filter { !settled.wanted.contains($0) }
             } else {

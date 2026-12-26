@@ -24,9 +24,11 @@ extension ConversationTurns {
         let detail = call.command ?? call.path ?? call.pattern ?? call.query ?? call.url ?? call.task
         let patched = call.patch.map { WorkMap.Builder.patchFiles($0).map(\.0).joined(separator: ", ") }
         let line = (detail ?? patched ?? "").split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
-        return .init(
+        var step = SessionConversation.Step(
             tool: call.tool, detail: String(line.prefix(300)), failed: call.failed ? true : nil, id: call.id,
             pictures: call.pictures > 0 ? call.pictures : nil, waits: call.done == nil ? true : nil)
+        step.helpers = call.helpers.isEmpty ? nil : call.helpers
+        return step
     }
 
     /// The pages a run used, each once with what was last done on it. A failed call used none.

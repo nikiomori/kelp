@@ -5,7 +5,7 @@ import Foundation
 /// artifact page and a map tell what a call did.
 /// Limit: a file holds every branch of a conversation gone back in (/tree), and all of them are read.
 extension WorkLog {
-    private static let tools = [
+    static let tools = [
         "read": "Read", "edit": "Edit", "write": "Write", "bash": "Bash", "grep": "Grep", "glob": "Glob",
         "find": "Glob",
         "web_search": "WebSearch", "web_extract": "WebFetch", "task": "Task"
@@ -36,10 +36,12 @@ extension WorkLog {
                         call.patch = files.map { "*** Update File: " + $0 }.joined(separator: "\n")
                     }
                 }
+                if name == "task" { call.helpers = Self.piHelpers(args, of: call) }
                 add(call)
             }
         case "toolResult":
             guard let id = message["toolCallId"] as? String else { return }
+            defer { piHelpers(message, of: id, at: at) }
             change(id) { call in
                 call.done = at
                 call.pictures = Self.pictures(content)

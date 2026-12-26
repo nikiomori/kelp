@@ -18,6 +18,8 @@ public struct SessionConversation: InternalMethod {
         public var id: String?, pictures: Int?
         /// Nothing came of it yet: it runs, or waits to be allowed.
         public var waits: Bool?
+        /// The agents the call started to do a part of the work.
+        public var helpers: [Helper]?
         public init(
             tool: String, detail: String, failed: Bool? = nil, id: String? = nil, pictures: Int? = nil,
             waits: Bool? = nil
@@ -28,6 +30,23 @@ public struct SessionConversation: InternalMethod {
             self.tool = tool
             self.detail = detail
             self.failed = failed
+        }
+    }
+    /// An agent that a call started, as the conversation's file tells of it. What it did is in a file of its own
+    /// (`SessionSubagentJournal`).
+    public struct Helper: Codable, Sendable, Equatable, Identifiable {
+        /// Its id in its agent's files. The call's until that is told.
+        public var id: String
+        public var task: String, kind: String?
+        public var started: Date, ended: Date?
+        public var failed: Bool?
+        /// The first line of its report.
+        public var report: String?
+        public init(id: String, task: String, kind: String? = nil, started: Date) {
+            self.id = id
+            self.task = task
+            self.kind = kind
+            self.started = started
         }
     }
     /// An artifact page the agent used, as the Artifacts panel lists it, and what was done on it last.

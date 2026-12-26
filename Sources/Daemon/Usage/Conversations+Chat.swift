@@ -108,3 +108,23 @@ final class ChatFile: Sendable {
         return file
     }
 }
+
+extension Conversations {
+    /// The transcript of an agent that `session`'s started.
+    func helper(_ id: String, of session: Session?, live: LiveSession?) -> URL? {
+        guard let session else { return nil }
+        if let parent = live.flatMap(transcript(of:)) ?? transcript(of: session) {
+            return SubagentTranscript.file(parent: parent, id: id)
+        }
+        guard session.agent == "omp" else { return nil }
+        return chatFile(of: session, live: live).flatMap { SubagentTranscript.piFile(parent: $0, id: id) }
+    }
+
+    /// oh-my-pi's agents that may be at work: it doesn't say which are, so those whose files changed lately.
+    /// Limit: one that ended without a word in the chat counts as at work for half an hour more.
+    func piHelpers(of live: LiveSession) -> [String: URL] {
+        let session = live.snapshot
+        guard session.agent == "omp", let parent = chatFile(of: session, live: live) else { return [:] }
+        return SubagentTranscript.piFiles(parent: parent, since: Date(timeIntervalSinceNow: -1800))
+    }
+}

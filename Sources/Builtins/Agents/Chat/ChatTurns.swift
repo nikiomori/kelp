@@ -162,33 +162,39 @@ struct PromptBand: View {
     }
 }
 
-/// What the agent did between its words: one grey line that unfolds into every step, then the files it changed.
+/// What the agent did between its words: one grey line that unfolds into every step, then the files it changed. Agents
+/// it started have their rows instead.
 private struct RunOfTools: View {
     let turn: ChatModel.Turn, model: ChatModel, page: String?
     @State private var open = false
 
     var body: some View {
+        let helpers = (turn.steps ?? []).flatMap { $0.helpers ?? [] }
         VStack(alignment: .leading, spacing: Metrics.gap) {
-            Button {
-                model.holds = true
-                withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { open.toggle() }
-            } label: {
-                HStack(spacing: Metrics.gapWide) {
-                    Image(systemName: ChatSteps.symbol(turn.steps)).font(.symbol(Metrics.iconSmall))
-                        .frame(width: Metrics.iconSlot)
-                    Text(verbatim: model.line(of: turn)).lineLimit(1).truncationMode(.tail)
-                    Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny))
-                        .rotationEffect(.degrees(open ? 90 : 0))
-                }
-                .font(.ui(TextSize.body)).foregroundStyle(.secondary)
-            }
-            .buttonStyle(PointerButtonStyle(flush: true))
-            .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
+            if helpers.isEmpty { line } else { ChatAgents(helpers: helpers, model: model) }
             if open { steps }
             let pictures = ChatPicture.all(turn.steps)
             if !pictures.isEmpty { ChatPictures(pictures: pictures, model: model) }
             ChatMade(turn: turn, model: model, page: page)
         }
+    }
+
+    private var line: some View {
+        Button {
+            model.holds = true
+            withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { open.toggle() }
+        } label: {
+            HStack(spacing: Metrics.gapWide) {
+                Image(systemName: ChatSteps.symbol(turn.steps)).font(.symbol(Metrics.iconSmall))
+                    .frame(width: Metrics.iconSlot)
+                Text(verbatim: model.line(of: turn)).lineLimit(1).truncationMode(.tail)
+                Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny))
+                    .rotationEffect(.degrees(open ? 90 : 0))
+            }
+            .font(.ui(TextSize.body)).foregroundStyle(.secondary)
+        }
+        .buttonStyle(PointerButtonStyle(flush: true))
+        .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
     }
 
     private var steps: some View {

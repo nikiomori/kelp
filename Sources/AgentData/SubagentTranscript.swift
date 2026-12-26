@@ -1,9 +1,11 @@
 import Core
 import Foundation
+import os
 
-/// Reads what Claude Code keeps of a subagent beside its parent's conversation:
-/// `<conversation>/subagents/agent-<id>.jsonl`, and a `.meta.json` with the subagent's kind and task. Thinking and what
-/// tools printed are left out, because the steps and the final report say enough.
+/// Reads what Claude Code and oh-my-pi keep of a subagent beside its parent's conversation. Claude Code's is
+/// `<conversation>/subagents/agent-<id>.jsonl`, and a `.meta.json` with the subagent's kind and task; oh-my-pi's is
+/// `<conversation>/<id>.jsonl`. Thinking and what tools printed are left out, because the steps and the final report
+/// say enough.
 public enum SubagentTranscript {
     /// Returns the subagent's transcript, found from the parent's transcript or from a sibling subagent's transcript,
     /// because a hook sent from inside a subagent names that subagent. The id comes from a tab's URI, so nothing in it
@@ -15,6 +17,32 @@ public enum SubagentTranscript {
             folder.lastPathComponent == "subagents"
             ? folder : parent.deletingPathExtension().appendingPathComponent("subagents")
         return subagents.appendingPathComponent("agent-\(id).jsonl")
+    }
+
+    /// The same for oh-my-pi, whose subagents are named ("QueueReader", "QueueReader.Tests").
+    public static func piFile(parent: URL, id: String) -> URL? {
+        guard id.first?.isLetter == true,
+            id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) })
+        else { return nil }
+        return parent.deletingPathExtension().appendingPathComponent(id + ".jsonl")
+    }
+
+    /// oh-my-pi's subagents of `parent` whose files changed since `date`, by id.
+    public static func piFiles(parent: URL, since date: Date) -> [String: URL] {
+        let files = Logger.kelp("chat").attempt("listing a chat's agents") { () -> [URL] in
+            let folder = parent.deletingPathExtension()
+            guard FileManager.default.fileExists(atPath: folder.path) else { return [] }
+            return try FileManager.default.contentsOfDirectory(
+                at: folder, includingPropertiesForKeys: [.contentModificationDateKey])
+        }
+        let recent = (files ?? []).filter { file in
+            guard file.pathExtension == "jsonl" else { return false }
+            let values = Logger.kelp("chat").attempt("reading an agent's time") {
+                try file.resourceValues(forKeys: [.contentModificationDateKey])
+            }
+            return values?.contentModificationDate.map { $0 > date } == true
+        }
+        return Dictionary(recent.map { ($0.deletingPathExtension().lastPathComponent, $0) }) { first, _ in first }
     }
 
     /// Returns the last tool the subagent called, read from the end of its transcript.
@@ -42,6 +70,7 @@ public enum SubagentTranscript {
             kind: meta?["agentType"] as? String ?? "", task: meta?["description"] as? String)
         var lastText: String?
         for line in JSONL.lines(data) {
+            if journal.told == nil || journal.kind.isEmpty { opening(line, into: &journal) }
             guard let reply = assistant(line) else { continue }
             journal.steps += reply.steps
             journal.model = reply.model ?? journal.model
@@ -53,15 +82,30 @@ public enum SubagentTranscript {
         return journal
     }
 
+    /// What it was started with, from the lines a transcript begins with.
+    private static func opening(_ line: Data, into journal: inout SessionSubagentJournal.Journal) {
+        guard journal.steps.isEmpty, journal.told == nil, let entry = JSONL.object(line) else { return }
+        if entry["type"] as? String == "session_init" {
+            journal.kind = entry["agent"] as? String ?? journal.kind
+            journal.task = journal.task ?? WorkLog.firstLine(entry["task"] as? String)
+        }
+        let message = entry["message"] as? [String: Any], content = message?["content"]
+        guard message?["role"] as? String == "user" else { return }
+        journal.told =
+            content as? String
+            ?? (content as? [[String: Any]])?.compactMap { $0["text"] as? String }.joined(separator: "\n\n")
+    }
+
     private struct Assistant {
         var steps: [SubagentStep] = [], model: String?, context: Int?, report: String?, text: String?
     }
 
-    private static let marker = Data(#""type":"assistant""#.utf8)
+    private static let marker = Data(#""assistant""#.utf8)
 
     private static func assistant(_ line: Data) -> Assistant? {
         guard line.range(of: marker) != nil, let object = JSONL.object(line),
-            object["type"] as? String == "assistant", let message = object["message"] as? [String: Any],
+            let message = object["message"] as? [String: Any],
+            object["type"] as? String == "assistant" || message["role"] as? String == "assistant",
             let content = message["content"] as? [[String: Any]]
         else { return nil }
         var reply = Assistant(model: message["model"] as? String)
@@ -69,16 +113,20 @@ public enum SubagentTranscript {
             reply.context = ["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"].reduce(0) {
                 $0 + (usage[$1] as? Int ?? 0)
             }
+            if let total = usage["totalTokens"] as? Int { reply.context = total }   // oh-my-pi
         }
         let at = JSONL.date(object["timestamp"]) ?? .distantPast
         for block in content {
             if block["type"] as? String == "text", let text = block["text"] as? String { reply.text = text }
-            guard block["type"] as? String == "tool_use", let tool = block["name"] as? String else { continue }
-            let input = block["input"] as? [String: Any] ?? [:]
+            guard ["tool_use", "toolCall"].contains(block["type"] as? String), let name = block["name"] as? String
+            else { continue }
+            let input = (block["input"] ?? block["arguments"]) as? [String: Any] ?? [:]
+            let tool = block["type"] as? String == "toolCall" ? WorkLog.tools[name] ?? name : name
             if tool == "SubagentHandback" {
                 reply.report = input["message"] as? String
                 continue
             }
+            if name == "yield" { continue }   // how an oh-my-pi agent hands back what it was asked for
             reply.steps.append(SubagentStep(tool: tool, detail: detail(input, cwd: object["cwd"] as? String), at: at))
         }
         return reply
