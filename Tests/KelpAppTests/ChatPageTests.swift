@@ -33,7 +33,7 @@ private let talk = [
         ([" \n"], [], []), ([], [], []),
         ([String(repeating: "a", count: 500) + " end."], ["…" + String(repeating: "a", count: 300) + " end."], []),
         (["One.", "Two.", "Three."], [], ["One.", "Two.", "Three."]), (["One.", "Two."], ["One."], ["Two."]),
-        (["One.", "Two."], ["One.", "Two."], []), (["On", "One.", "Two."], ["One."], ["Two."])
+        (["One.", "Two."], ["One.", "Two."], []), (["Lost", "One.", "Two."], ["One."], ["Two."])
     ] as [([String], [String], [String])])
 @MainActor func whatIsBeingSaidShowsUntilTheFileHasIt(saying: [String], file: [String], shown: [String]) {
     let app = BareApp().app, model = ChatModel(id: "a", app: app)
