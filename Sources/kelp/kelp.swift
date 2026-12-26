@@ -209,6 +209,14 @@ func currentRepoID(_ client: RPCClient) async throws -> String {
                     if hook.hookName == "Stop" { hook.reply = payload["last_assistant_message"]?.string }
                 }
                 try await hook.send(socket: ProcessInfo.processInfo.environment["KELP_SOCKET"] ?? Paths.socket.path)
+                if let name = hook.hookName, SessionGiven.hooks.contains(name) {
+                    do {
+                        let words = try await connect().call(SessionGiven(id: id))
+                        if let words { print(try SessionGiven.answer(words, to: name)) }
+                    } catch {   // the prompt goes on without them
+                        FileHandle.standardError.write(Data("kelp: the project's pages weren't read: \(error)\n".utf8))
+                    }
+                }
                 // For a permission question, Allow or Deny given in Kelp comes back as this hook's decision, not as
                 // keys typed into the menu, which stays on screen meanwhile (Claude Code shows it while its hook runs).
                 // `--no-answer` is for an agent that shows its menu only after the hook (Codex), which is answered in

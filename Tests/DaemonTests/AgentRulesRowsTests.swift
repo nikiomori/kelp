@@ -82,6 +82,7 @@ struct RuleRecords {
         (.session(mine.id), SessionRename(id: mine.id, title: "x"), true, "it names its own session"),
         (.session(mine.id), SessionMarkRead(id: mine.id), true, "and marks it read"),
         (.session(mine.id), SessionPermissionWait(id: mine.id), true, "and waits on its own question"),
+        (.session(mine.id), SessionGiven(id: mine.id), true, "and hears of its project's pages"),
         (.session(mine.id), SessionSend(id: child.id, text: "go"), true, "it sends into a session it started"),
         (.session(mine.id), CommentSend(id: wt.id, session: child.id), true, "and its comments there"),
         (.session(mine.id), UIBrowserAsk(question: "Sign in", worktreeId: wt.id), true, "it hands its page over"),

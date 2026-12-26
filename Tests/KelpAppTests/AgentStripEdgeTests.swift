@@ -75,6 +75,7 @@ struct StripsPutAway: SuiteTrait, TestScoping {
     func provideScope(
         for test: Test, testCase: Test.Case?, performing function: @Sendable () async throws -> Void
     ) async throws {
+        await MainActor.run { CallWatch.listens = false }
         do { try await function() } catch {
             await Self.putAway()
             throw error

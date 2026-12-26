@@ -6,20 +6,25 @@ import WorkbenchKit
 /// Entry points everything uses to act on the window: open URIs, switch workspaces, focus agents.
 @MainActor
 extension Workbench {
-    /// Every unsaved file in the app: those in the main window's loaded workspaces, and those in Mini windows.
+    /// Every unsaved file in the app: in the main window's loaded workspaces, in Mini windows and beside web pages.
     package var editedFiles: [SavableTab] {
-        (window?.editors.editedFiles ?? []) + miniWindows.compactMap { $0.content as? SavableTab }.filter(\.isEdited)
+        let others = miniWindows.map(\.content) + (place?.held ?? [])
+        return (window?.editors.editedFiles ?? []) + others.compactMap { $0 as? SavableTab }.filter(\.isEdited)
     }
     /// The editor area that has the keyboard, which is the one of the workspace on screen. It is nil while a page is on
-    /// screen or a page's own window or a Mini window has the keyboard. Then whatever acts on tabs waits until a
-    /// workspace is back, instead of reaching into another window.
-    var editor: EditorArea? {
+    /// screen or a page's own window, a Mini window or the web page beside the chats has the keyboard. Then whatever
+    /// acts on tabs waits until a workspace is back, instead of reaching into another window.
+    var editor: EditorArea? { placeInFront ? nil : editorInSight }
+    /// The same, also while the web page beside it has the keyboard.
+    var editorInSight: EditorArea? { chatsInSight ? editorOnScreen : nil }
+    /// The same, also while a web page has the window to itself.
+    private var editorOnScreen: EditorArea? {
         keyPageWindow == nil && keyMini == nil && (page == nil || inOwnWindow(workspaceId))
             ? window?.editors.current : nil
     }
-    /// What starts agents and terminals in the workspace on screen. It is nil when no workspace (or a page) is on
-    /// screen.
-    package var starter: SessionStarter? { editor?.starter }
+    /// What starts agents and terminals in the workspace on screen, whose half of the window comes in sight for them.
+    /// It is nil when no workspace (or a page) is on screen.
+    package var starter: SessionStarter? { editorOnScreen?.starter }
     /// What starts agents and terminals for an action that adds a tab (a command in a terminal, an agent). A page on
     /// screen gives way to the workspace, as for `open`.
     package var starterForNewTab: SessionStarter? { area(nil)?.starter }
@@ -36,18 +41,20 @@ extension Workbench {
 
     // What a built-in may do to the tabs of the workspace on screen (it never gets the editor area itself).
     /// The built content of the tab with focus there, or the file of the Mini window that has the keys.
-    package var focusedContent: TabContent? { keyMini?.content ?? editor?.focusedContent }
+    package var focusedContent: TabContent? {
+        keyMini?.content ?? (placeHasKeys ? place?.front : editor?.focusedContent)
+    }
     /// What the tab with focus shows (its URI's body, "host:<name>" → "<name>") when its URI has `scheme`, else nil.
     package func frontTab(scheme: String) -> String? {
         guard let uri = focusedContent?.uri, TabURI.scheme(uri) == scheme else { return nil }
         return TabURI.body(uri)
     }
-    /// The URIs of every tab open in the workspace on screen.
-    package var tabURIs: [String] { editor?.layout.allTabs.map(\.uri) ?? [] }
+    /// The URIs of every tab open in the workspace on screen, whatever has the keys.
+    package var tabURIs: [String] { editorOnScreen?.layout.allTabs.map(\.uri) ?? [] }
     /// Shows `new` in the tab that shows `old` there (for an untitled file saved under a name).
-    package func replace(_ old: String, with new: String) { editor?.replace(old, with: new) }
-    /// Gives the keyboard back to the tab in front there.
-    package func focusTab() { editor?.focusSelected() }
+    package func replace(_ old: String, with new: String) { editorOnScreen?.replace(old, with: new) }
+    /// Gives the keyboard back to what is in front: the tab there, or a web page.
+    package func focusTab() { if placeInFront { place?.focus() } else { editor?.focusSelected() } }
     /// Opens a new terminal beside the focused pane, or as the first tab in an empty workspace. With no direction,
     /// along the pane's long side.
     package func splitTerminal(_ direction: SplitDirection?) {
@@ -56,15 +63,18 @@ extension Workbench {
     }
     /// Puts agents side by side, or every tab in one pane (⌃⌘T). It beeps when no workspace is on screen.
     package func toggleSideBySide() {
-        guard let editor else { return NSSound.beep() }
+        guard let editor = editorInSight else { return NSSound.beep() }
         editor.toggleSideBySide()
     }
 
     package func show(workspace id: String) { show(workspace: id, remember: true) }
 
-    private func show(workspace id: String, remember: Bool) {
+    /// With `comes` false the chats stay out of sight behind a page that has the window: the user didn't ask for the
+    /// workspace, but the one there closed.
+    func show(workspace id: String, remember: Bool = true, comes: Bool = true) {
         revealMain()
         let own = inOwnWindow(id)
+        if comes { showChats(of: id) }
         guard workspaceId != id || page != nil && !own || window?.editors.current?.workspaceId != id else { return }
         let left = workspaceId
         if !own { page = nil }
@@ -133,6 +143,11 @@ extension Workbench {
     ) {
         if TabURI.scheme(uri) == "settings" { return SettingsWindow.show(app, section: TabURI.body(uri)) }
         if raiseOwnWindow(uri) || raiseMini(uri) { return }
+        if focus {
+            showChats(of: workspace)
+        } else if sight == .web, !inOwnWindow(workspace ?? workspaceId) {
+            return showAside(uri, split: split, workspace: workspace)   // it waits behind the page
+        }
         if app.extensions.ownScreen(uri) != nil { return show(page: uri) }
         if let session {
             area(workspace)?.open(uri, split: split, rightOf: session)
@@ -141,25 +156,8 @@ extension Workbench {
         }
     }
 
-    /// Opens a tab in a workspace that isn't on screen, without showing it (for a run started there).
-    package func openInBackground(_ uri: String, workspace id: String) {
-        if open(screen: uri) { return }
-        window?.editors.openInBackground(uri, workspace: id)
-    }
-
-    /// `EditorArea.runURI`, for what Kelp itself asks to run.
-    func runURI(_ uri: String, split: SplitDirection? = nil, workspace: String? = nil, focus: Bool = true) {
-        area(workspace)?.runURI(uri, split: split, focus: focus)
-    }
-    /// `EditorArea.showAside`, for what an agent or a script asks to show. A screen of its own only gets its row, so
-    /// what the user has on screen stays.
-    func showAside(_ uri: String, split: SplitDirection? = nil, workspace: String? = nil) {
-        if open(screen: uri) { return }
-        area(workspace)?.showAside(uri, split: split)
-    }
-
-    func area(_ workspace: String?) -> EditorArea? {
-        if let id = workspace ?? workspaceId, id != workspaceId || page != nil { show(workspace: id) }
+    func area(_ workspace: String?, comes: Bool = true) -> EditorArea? {
+        if let id = workspace ?? workspaceId, id != workspaceId || page != nil { show(workspace: id, comes: comes) }
         if workspaceId == nil, let first = app.openWorkspaces.first { show(workspace: first.id) }
         return window?.editors.current
     }
@@ -186,6 +184,7 @@ extension Workbench {
 
     package func focus(session id: String) {
         guard let session = app.session(id) else { return }
+        showChats(of: session.worktreeId)
         if session.role == .overview { return show(overviewChat: id) }
         // A chore's chat has no group on the list to go to, so it opens where you are, and the list stays as it is.
         if app.isChore(session) {
@@ -198,12 +197,6 @@ extension Workbench {
         // Opening a finished agent counts as reading it. A question stays marked until it's answered (typing clears
         // it).
         if session.readOnSight { Task { await app.call(SessionMarkRead(id: id)) } }
-    }
-
-    /// Whether the user is looking at the agent's tab, so no notification is needed for it.
-    func isViewing(session id: String) -> Bool {
-        if page == TabURI.overview { return activeWindow?.isKeyWindow == true && chatBeside == id }
-        return activeWindow?.isKeyWindow == true && editor?.layout.focusedGroup?.selectedTab?.uri == TabURI.session(id)
     }
 
     /// Workspaces in sidebar order (⌃1–9, ⌃⌘↑ / ↓).
@@ -387,12 +380,5 @@ extension Workbench {
                 self.open(TabURI.file(url.path))
             }
         }
-    }
-}
-
-extension NSPasteboard {
-    /// The files on the pasteboard: copied, or carried by a drag (from Finder or the Files panel).
-    package var fileURLs: [URL] {
-        readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
     }
 }

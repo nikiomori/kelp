@@ -82,7 +82,11 @@ package enum Banner {
         let staying = cards.map(\.stays)
         // They fade out, as one whose time came does.
         leaving(staying, most: most).map { cards[$0] }.forEach { $0.dismiss() }
-        guard let window = stack.window else { return }
+        speak(words, urgent: urgent)
+    }
+    /// VoiceOver says the words of a card that leaves the keys where they are.
+    package static func speak(_ words: String, urgent: Bool = false) {
+        guard let window else { return }
         NSAccessibility.post(
             element: window, notification: .announcementRequested,
             userInfo: [

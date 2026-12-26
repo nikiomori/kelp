@@ -22,3 +22,18 @@ import Testing
     #expect(try await waitFor { drawn() != nil })
     #expect(drawn() == 0)
 }
+
+/// A window a test shows keeps the size it was given, on a screen smaller than that too (CI's has 1024 x 768 points).
+@MainActor @Test func aWindowATestShowsKeepsItsSize() throws {
+    _ = NSApplication.shared
+    let size = try #require(NSScreen.main).frame.insetBy(dx: -200, dy: -200)
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+        styleMask: [.titled, .resizable, .fullSizeContentView],
+        backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false
+    window.setFrame(size, display: false)
+    window.orderFrontRegardless()
+    defer { window.orderOut(nil) }
+    #expect(window.isVisible && window.frame == size)
+}

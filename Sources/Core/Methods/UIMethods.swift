@@ -248,12 +248,16 @@ public enum StateKeys {
     public static let sidebarOrder = "sidebar.order"
     /// The muted sidebar rows: {id: date the mute ends}.
     public static let muted = "notifications.muted"
+    /// The browser's spaces with their tabs, but for the private ones.
+    public static let browserSpaces = "browser.spaces"
 }
 
 /// Sets a UI state key. A nil (or null) value deletes the key.
 public struct StateSet: InternalMethod {
     public static let name = "state.set"
     public typealias Result = Done
+    /// The browser's extensions, and the sites that may use the camera and the microphone: only Kelp's window says.
+    public static let extensionsKey = "browser.extensions", captureKey = "browser.captureSites"
     public var key: String, value: JSONValue?
     public init(key: String, value: JSONValue?) {
         self.key = key

@@ -82,10 +82,10 @@ extension NSView {
     }
 
     /// Shows the view, fading in from what shows now: from nothing if it was hidden, or from wherever a fade out had
-    /// got to if not.
-    public func fadeIn(_ duration: TimeInterval = Motion.fast) {
+    /// got to if not. `anew`: from nothing also when it is no longer hidden.
+    public func fadeIn(_ duration: TimeInterval = Motion.fast, anew: Bool = false) {
         wantsLayer = true
-        let from = isHidden ? 0 : layer?.presentation()?.opacity ?? Float(alphaValue)
+        let from = isHidden || anew ? 0 : layer?.presentation()?.opacity ?? Float(alphaValue)
         isHidden = false
         alphaValue = 1
         guard !Motion.reduced, window != nil, from < 1, let layer else { return }

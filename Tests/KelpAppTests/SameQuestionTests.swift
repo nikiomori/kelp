@@ -72,7 +72,7 @@ extension OneAtATime {
             sent.append("\(choose.id) \(choose.answer) \(choose.question ?? "")")
             return choose.id != "b"
         }
-        #expect(here.open(app.sessions[1], in: .zero))
+        #expect(here.open(app.sessions[1], at: .pane(.zero)))
         let card = try #require(here.card)
         #expect(card.members.map(\.id) == ["a", "b"] && card.counter?.stringValue == "1 of 2")
         let footer = card.footer(.permission).subviews.compactMap { ($0 as? NSButton)?.title }
@@ -92,7 +92,7 @@ extension OneAtATime {
         _ = NSApplication.shared
         let app = rig.app, here = AnswerHere(app), w = rig.workspace.id
         app.sessions = [chat("a", asks: "Allow npm test?", in: w, at: 1)]
-        #expect(here.open(app.sessions[0], in: .zero))
+        #expect(here.open(app.sessions[0], at: .pane(.zero)))
         let card = try #require(here.card)
         #expect(!card.isGroup && card.allow?.title == "Allow")
         try await waitFor { card.allow?.isEnabled == true }

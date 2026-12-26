@@ -11,6 +11,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     var allowed = true
     let center: UNUserNotificationCenter? = Bundle.main.bundleIdentifier != nil ? .current() : nil   // needs an app bundle
     let app: AppModel
+    /// What a click on a built-in's notification does, by its id (`Notifications.notifyUser`'s `opens`).
+    var opens: [String: @MainActor () -> Void] = [:]
     /// The banner category for several sessions: Continue tells each session to go on (`notifyUser`'s `goingOn`).
     static let goOnCategory = "continueAll"
     init(app: AppModel) {
@@ -92,8 +94,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     // MARK: Held while you type (TypingHold)
 
     private var lastKey: Date?
-    private var held: [Session] = []   // finished or failed agents, each with its latest status
-    private var heldAlerts: [() -> Void] = []   // limit warnings, posted as they were made
+    var held: [Session] = []   // finished or failed agents, each with its latest status
+    /// Whether anyone is at the Mac: tests say.
+    var isAnyoneHere: @MainActor () -> Bool = Presence.here
+    private var heldAlerts: [(id: String, post: () -> Void)] = []   // limit warnings, posted as they were made
     private var quietWait: Task<Void, Never>?
 
     private func holds(question: Bool) -> Bool {
@@ -102,14 +106,17 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// Posts a limit warning now, or once typing stops.
-    func alert(_ post: @escaping () -> Void) {
+    func alert(_ id: String, _ post: @escaping () -> Void) {
         guard holds(question: false) else {
             post()
             return
         }
-        heldAlerts.append(post)
+        heldAlerts.append((id, post))
         waitForQuiet()
     }
+
+    /// One taken back before typing stopped never comes.
+    func dropHeld(_ id: String) { heldAlerts.removeAll { $0.id == id } }
 
     private func waitForQuiet() {
         guard quietWait == nil else { return }
@@ -127,13 +134,13 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         quietWait = nil
         let alerts = heldAlerts
         heldAlerts = []
-        alerts.forEach { $0() }
-        // A held agent the user looked at, or one that moved on (answered, working again), needs no banner.
-        let ready = held.filter { session in
-            app.session(session.id)?.status == session.status
-                && !(NSApp.isActive && app.workbench.isViewing(session: session.id))
-                && !Mutes.isMuted(session, in: app)
-        }
+        alerts.forEach { $0.post() }
+        postNews()
+    }
+
+    /// Posts what the held agents did, in one banner.
+    func postNews() {
+        let ready = stillNews().filter { !saidBesidePage($0) }
         held = []
         if ready.count == 1 { post(ready[0], holding: false) } else if ready.count > 1 { postHeld(ready) }
     }
@@ -159,13 +166,6 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         let first = ss[0].id
         deliver("held-\(first)", content, action: (String(localized: "Show"), { app.workbench.focus(session: first) }))
         NSApp.requestUserAttention(.informationalRequest)
-    }
-
-    /// Posts a built-in's notification (`Notifications.notifyUser`) now, or once typing stops.
-    func postAlert(
-        _ id: String, _ content: UNNotificationContent, action: (title: String, run: @MainActor () -> Void)?
-    ) {
-        alert { [self] in deliver(id, content, action: action) }
     }
 
     /// Posts to Notification Center, and as a banner inside Kelp when Kelp is in front with its notifications off.
@@ -239,8 +239,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         if session.followAsks, session.follow?.state != old?.follow?.state { return followAsks(session) }
         guard Self.banners(session, after: old, away: away) else { return }
         let turn = NotifyRule.turn(session, after: old)
-        // What the agent said with this change (a permission request, an error) is shown instead of its last reply.
-        if session.status != .done, !session.summary.isEmpty, session.summary != old?.summary {
+        // What the agent said with this change (a permission request, an error) is shown instead of its last reply. A
+        // question asked again in the same turn has the same words.
+        let asks = session.asksPermission || session.choices != nil || session.questions != nil
+        if session.status != .done, !session.summary.isEmpty, asks || session.summary != old?.summary {
             tell(session, turn: turn)
             return
         }
@@ -352,6 +354,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             held.removeAll { $0.id == s.id }
             held.append(s)
             waitForQuiet()
+            return
+        }
+        if saidBesidePage(s) {
+            if !again { remind(of: s) }
             return
         }
         let content = UNMutableNotificationContent()

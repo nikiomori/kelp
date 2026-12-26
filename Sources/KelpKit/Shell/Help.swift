@@ -8,7 +8,9 @@ package enum Help {
     static func guide(_ keys: ExtensionRegistry) -> String {
         // A command's key as the menus show it, or "no key" once it was unbound.
         func k(_ id: String) -> String { keys.keyText(id) ?? String(localized: "no key") }
-        return [projects(k), sidebar(k), middle(k), inspector(k), shortcuts(keys)].joined(separator: "\n\n")
+        let pages = keys.all.place == nil ? [] : [pages(k)]
+        return ([projects(k), sidebar(k), middle(k)] + pages + [inspector(k), shortcuts(keys)]).joined(
+            separator: "\n\n")
     }
 
     private static func projects(_ k: (String) -> String) -> String {
@@ -90,6 +92,33 @@ package enum Help {
                 \(k("view.biggerText")) / \(k("view.smallerText")) change the text size.
                 In the code editor, \(k("editor.addNextOccurrence")) selects the word at the cursor or adds the next \
                 occurrence.
+                """)
+    }
+
+    /// The page beside the chats (`Halves`), while something brings one.
+    private static func pages(_ k: (String) -> String) -> String {
+        String(
+            localized: """
+                ## Web pages and your agents
+                - **Click a chat to see it, click a tab to see its page.** On its own, either has the whole window. \
+                \(k("browser.switch")) goes from one to the other, \(k("workspace.switch")) back to what you used \
+                before.
+                - **With a Page shows both** (\(k("browser.both"))), and it stays that way until you change it: a \
+                click changes only its own side. The button over either side leaves that one alone.
+                - **One field opens anything**: an address, a search, an open tab, a chat or a task for an agent. \
+                \(k("browser.new")) opens it anywhere, \(k("terminal.new")) at a page.
+                - **Links open here**: one in a chat opens beside the chat, one on a page in that page’s place, and \
+                Back returns. With ⌥, a chat’s link goes to your other browser.
+                - **Agents know what you give them, and say when they need you.** \(k("browser.ask")) gives an agent \
+                the page you’re at; so does dragging its tab onto a chat. The top of the window says who works, who \
+                asks and who is done; a click goes there.
+
+                To see several pages at once, drag a tab to an edge of a page, or ⌥-click it. The ones used last stay \
+                open, the others fold to strips, and \(k("view.maximizePane")) leaves one alone in the window. Where a \
+                page needs the room, the sidebar goes out of the window: rest the pointer at the window’s left edge to \
+                see it, or click its button to have it stay. The pages an agent opens stand in a row under its tab; \
+                **Keep in My Tabs** makes one yours. To wait for a page, right-click a number, a line or a button on \
+                it and choose Tell Me When This Changes. The **Browser** menu has everything else about pages.
                 """)
     }
 

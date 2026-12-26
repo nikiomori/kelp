@@ -151,6 +151,7 @@ extension Daemon {
         watches.drop(client.id)
         sessions.live.all.forEach { $0.detach(client.id) }
         lsp.closeAll(conn: client.id)   // closes its files; a server left with none stops a while later
+        client.helpers.endAll()
         client.close()
     }
 

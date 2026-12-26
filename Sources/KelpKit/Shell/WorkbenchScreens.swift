@@ -7,7 +7,9 @@ import WorkbenchKit
 extension Workbench {
     /// Shows a page in place of the workspace (`page`).
     func show(page uri: String) {
-        guard !raiseOwnWindow(uri), page != uri, window?.showPage(uri) == true else { return }
+        guard !raiseOwnWindow(uri) else { return }
+        showChats()
+        guard page != uri, window?.showPage(uri) == true else { return }
         page = uri
         open(screen: uri)
         noteShown()
@@ -41,8 +43,20 @@ extension Workbench {
         window?.editors.page?.focus()
     }
 
+    /// Whether the user is looking at the agent's tab, so no notification is needed for it.
+    func isViewing(session id: String) -> Bool {
+        activeWindow?.isKeyWindow == true && shows(session: id)
+    }
+    /// Whether the agent's tab is the one in use in the window in front.
+    func shows(session id: String) -> Bool {
+        guard chatsInSight else { return false }
+        if page == TabURI.overview { return chatBeside == id }
+        return editorInSight?.layout.focusedGroup?.selectedTab?.uri == TabURI.session(id)
+    }
+
     /// The chats being looked at in the window in front, or nil when it shows none.
     func attendedInFront() -> [String]? {
+        guard chatsInSight else { return nil }
         if let editor = editorInFront() { return editor.attendedSessions }
         guard page == TabURI.overview, let chatBeside, let front = activeWindow, front.isKeyWindow,
             front.occlusionState.contains(.visible)
@@ -62,7 +76,9 @@ extension Workbench {
         screens.removeAll { $0 == uri }
         window?.editors.screens[uri] = nil
         guard page == uri else { return }
-        if let id = mainWorkspaceId ?? workspaceId ?? app.openWorkspaces.first?.id { return show(workspace: id) }
+        if let id = mainWorkspaceId ?? workspaceId ?? app.openWorkspaces.first?.id {
+            return show(workspace: id, comes: false)
+        }
         page = nil
         window?.showWorkspace(nil)
     }

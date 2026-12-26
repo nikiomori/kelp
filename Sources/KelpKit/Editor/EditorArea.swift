@@ -46,6 +46,8 @@ final class EditorArea: NSViewController {
     var startDraft = ""
     /// The group shown alone (⇧⌘↩), not saved: a relaunch shows every pane.
     var zoomed: String?
+    /// Your tab while something opens aside: it stays in sight in a zoomed pane, or the one beside a web page.
+    var staying: String?
     /// The tabs of the chat in the light (`followLight`), for strips made after it changed.
     var litTabs: Set<String> = []
     /// The chats whose page asks the user in front of a pane here (`pagesAsking`), as the panes were last drawn.
@@ -92,9 +94,10 @@ final class EditorArea: NSViewController {
         } changed: { [weak self] _ in
             self?.groupViews.keys.forEach { self?.refreshGroup($0) }
         }
-        // A muted agent's tab shows the bell its row does (`runLook`).
+        // A muted agent's tab shows the bell its row does (`runLook`), and no pane has the keys while a page has them.
+        // The tab of a page that shows in the pages' half says so.
         track(owner: self, now: false) {
-            app.arrangement.mutes
+            Values(app.arrangement.mutes, app.workbench.webHasKeys, app.workbench.chatPage)
         } changed: { [weak self] _ in
             self?.groupViews.keys.forEach { self?.refreshGroup($0) }
         }
@@ -118,12 +121,12 @@ final class EditorArea: NSViewController {
         track(owner: self) {
             app.themes.chromeText
         } changed: { [weak self] _ in   // the tabs' titles take the new size
-            self?.groupViews.values.forEach { $0.strip.restyle() }
+            self?.groupViews.values.flatMap(\.strips).forEach { $0.restyle() }
         }
         track(owner: self, now: false) {
             app.settings[SettingKeys.tabWidth]
         } changed: { [weak self] width in
-            self?.groupViews.values.forEach { $0.strip.tabWidth = width }
+            self?.groupViews.values.flatMap(\.strips).forEach { $0.tabWidth = width }
         }
         track(owner: self, now: false) {
             app.settings[SettingKeys.tabHeight] == "compact"
@@ -200,24 +203,26 @@ final class EditorArea: NSViewController {
     private var shownPanes: Set<String>?
     /// The pane tree on show (`render`).
     private var shownRoot: LayoutNode?
+    /// The one to show: every pane, or the zoomed one.
+    private var shape: LayoutNode? { zoomed.map { .pane($0) } ?? layout.root }
+    /// Draws the panes anew when the zoom has gone to another, or is over.
+    func redraw() { if let shownRoot, shownRoot != shape { render() } }
+    /// Makes one of the panes as a web page comes beside them, and brings them back once it's gone.
+    func reshape() { if let shownRoot, arrange() || shownRoot != shape { render() } }
     func render() {
+        if let pane = zoomed, layout.groups[pane] == nil || layout.root?.sessions.count == 1 { zoomed = nil }
         // A pane opened or closed: everything in the area changes place at once, so it fades into its new shape. A
         // zoomed pane moves instead (`ZoomMove`).
-        let panes = Set(layout.allTabs.isEmpty ? [] : layout.root?.sessions ?? []).union(zoomed.map { [$0] } ?? [])
-        if let shownPanes, shownPanes != panes, view.window != nil { view.crossfade(Motion.base) }
+        let panes = hidesPanes ? nil : Set(layout.allTabs.isEmpty ? [] : layout.root?.sessions ?? [])
+        if let shownPanes, let panes, shownPanes != panes, view.window != nil { view.crossfade(Motion.base) }
         shownPanes = panes
-        guard var root = layout.root, !layout.allTabs.isEmpty else {
+        guard let root = shape, !layout.allTabs.isEmpty else {
             view.subviews.forEach { $0.removeFromSuperview() }
             shownRoot = nil
             showStart()
             return
         }
-        if let zoomedGroup = zoomed, layout.groups[zoomedGroup] != nil, root.sessions.count > 1 {
-            root = .pane(zoomedGroup)
-        } else {
-            zoomed = nil
-        }
-        if zoomed == nil, let sizes = layout.sizes { layout.sizes = sizes.filter { root.splitKeys.contains($0.key) } }
+        if !hidesPanes, let sizes = layout.sizes { layout.sizes = sizes.filter { root.splitKeys.contains($0.key) } }
         // The same panes are refreshed where they stand. Building them again moved every pane into new split views,
         // and AppKit keeps what each view worked out from its old parents: each tab opened or closed left entries.
         if root != shownRoot || start != nil {
@@ -306,26 +311,31 @@ final class EditorArea: NSViewController {
             return group
         }
         let group = GroupView(groupId: gid, themes: app.themes)
-        group.strip.onSelect = { [weak self] id in self?.select(id) }
-        group.strip.onPoint = { [weak self] id in self?.pointed(tab: id) }
-        group.strip.onClose = { [weak self] id in self?.closeTab(id) }
-        group.strip.onCloseOthers = { [weak self] id in if let self { closeTabs(tabs(beside: id)) } }
-        group.strip.onSound = { [weak self] id in self?.toggleSound(id) }
-        group.strip.onMenu = { [weak self] id in self?.tabMenu(id) }
+        for strip in group.strips {
+            strip.onSelect = { [weak self] id in self?.select(id) }
+            strip.onPoint = { [weak self] id in self?.pointed(tab: id) }
+            strip.onClose = { [weak self] id in self?.closeTab(id) }
+            strip.onCloseOthers = { [weak self] id in if let self { closeTabs(tabs(beside: id)) } }
+            strip.onSound = { [weak self] id in self?.toggleSound(id) }
+            strip.onMenu = { [weak self] id in self?.tabMenu(id) }
+            strip.hint = { [app] in app.extensions.hint($0, $1) }
+            strip.hoverCard = tabCard
+            strip.tabWidth = app.settings[SettingKeys.tabWidth]
+        }
         group.strip.addMenu = { [weak self] in self?.newTabMenu(group: gid) ?? NSMenu() }
         group.strip.onNewAgent = { [weak self] in
             self?.layout.focused = gid
             self?.startAgent()
         }
         group.strip.onZoom = { [weak self] in self?.toggleZoom(gid) }
-        group.strip.hint = { [app] in app.extensions.hint($0, $1) }
-        group.strip.hoverCard = tabCard
-        group.strip.tabWidth = app.settings[SettingKeys.tabWidth]
         group.strip.low = app.settings[SettingKeys.tabHeight] == "compact"
         group.strip.onDropTab = { [weak self] id, index in
-            guard let self else { return }
+            guard let self, let group = layout.groups[gid] else { return }
+            // The pages listed under the tabs have no place among them, nor count there.
+            let (strip, pages) = rows(of: group)
+            if pages.contains(where: { $0.id == id }) { return }
             if layout.group(of: id) != gid { arrangedByHand() }   // into another pane's strip, not reordering its own
-            layout.move(id, to: gid, index: index)
+            layout.move(id, to: gid, index: index < strip.count ? group.tabs.firstIndex(of: strip[index]) : nil)
             render()
         }
         group.editorFrame = { [weak self] in self.map { $0.view.convert($0.view.bounds, to: nil) } }
@@ -384,38 +394,28 @@ final class EditorArea: NSViewController {
     /// status change.
     func refreshGroup(_ gid: String) {
         guard let group = groupViews[gid], let model = layout.groups[gid] else { return }
-        group.strip.focused = layout.focused == gid || (layout.focused == nil && layout.root?.sessions.first == gid)
-        group.strip.zoomed = zoomed == gid
-        group.strip.canZoom = (layout.root?.sessions.count ?? 0) > 1
+        // While the page beside the chats has the keys, no pane there has them.
+        let away = app.workbench.webHasKeys && !app.workbench.inOwnWindow(workspaceId)
+        group.strip.focused =
+            !away
+            && (layout.focused == gid || layout.focused == nil && layout.root?.sessions.first == gid)
+        group.strip.zoomed = zoomed == gid || layout.folded != nil
+        group.strip.canZoom = (layout.root?.sessions.count ?? 0) > 1 || layout.folded != nil
         let agent = app.catalog.startable.map { _ in app.catalog.defaultAgent(in: worktree) }
         let agentIcon = agent.flatMap { app.catalog.icon($0) }
         group.strip.setNewAgent(
             icon: agentIcon, grey: agentIcon.map(app.agentIcons.grey), name: app.catalog.name(agent))
+        if app.workbench.chatPage?.tab == model.selectedTab?.id { app.workbench.letGoOfPage() }
         // Only the visible tab is built: a background agent tab must not wake a paused agent. Nor does a workspace off
         // screen wake a page.
         let visible = model.selectedTab.flatMap {
             view.window == nil && app.workbench.asleep[$0.id] != nil ? nil : content($0)
         }
-        group.strip.set(
-            Self.disambiguated(
-                model.tabs.map { tab in
-                    guard let content = contents[tab.id] else {
-                        // The tab isn't built, or was let go of (a hidden terminal), so what it stands for supplies
-                        // all of this.
-                        var item = placeholder(tab)
-                        item.badge = app.extensions.tabProvider(for: tab.uri)?.badge?(tab.uri)
-                        return openedBy(runLook(item, tab), tab)
-                    }
-                    return openedBy(
-                        runLook(
-                            .init(
-                                id: tab.id, title: content.title, icon: content.icon, toolTip: content.toolTip,
-                                edited: content.isEdited, badge: content.badge,
-                                sound: (content as? SoundingTab)?.sound),
-                            tab), tab)
-                }, model.tabs), selected: model.selectedTab?.id)
-        group.strip.lit = litTabs
-        group.strip.pointing = app.workbench.pointed != nil
+        let rows = rows(of: model), page = app.workbench.chatPage?.tab
+        group.strip.set(Self.disambiguated(rows.strip.map(item), rows.strip), selected: model.selectedTab?.id)
+        group.pages.strip.focused = away
+        group.pages.show(rows.pages.map(item), chosen: page)
+        for strip in group.strips { (strip.lit, strip.pointing) = (litTabs, app.workbench.pointed != nil) }
         group.strip.control = (visible as? SwitchingTab)?.control
         group.show(visible?.view)
         noteShown(model.selectedTab?.id)
@@ -423,6 +423,23 @@ final class EditorArea: NSViewController {
         group.attention = !group.strip.focused && callsFor(model.selectedTab) ? visible?.badge?.attention : nil
         group.breathing = visible?.badge?.status == .waiting
         showEdited()
+    }
+
+    /// What the strip shows of a tab.
+    private func item(_ tab: TabRef) -> TabStrip.Item {
+        var item: TabStrip.Item
+        if let content = contents[tab.id] {
+            item = .init(
+                id: tab.id, title: content.title, icon: content.icon, toolTip: content.toolTip,
+                edited: content.isEdited, badge: content.badge, sound: (content as? SoundingTab)?.sound)
+        } else {
+            // The tab isn't built, or was let go of (a hidden terminal), so what it stands for supplies all of this.
+            item = placeholder(tab)
+            item.badge = app.extensions.tabProvider(for: tab.uri)?.badge?(tab.uri)
+        }
+        item = openedBy(runLook(item, tab), tab)
+        if app.workbench.chatPage?.tab == tab.id { item.line = app.workbench.webHasKeys ? .solid : .dotted }
+        return item
     }
 
     /// Shows unsaved files as the dot in the window's close button (and on their tabs), as in any Mac document app. In
@@ -478,6 +495,7 @@ final class EditorArea: NSViewController {
         refreshGroup(gid)
     }
     private func refreshUnshown() {
+        reshape()
         let stale = unshown
         unshown = []
         stale.forEach(refreshGroup)
@@ -517,7 +535,7 @@ final class EditorArea: NSViewController {
         startView.onInstall = { [weak self] m in if let self { app.catalog.install(m, in: self.starter) } }
         start = startView
         view.pin(startView)
-        DispatchQueue.main.async { startView.focus() }
+        focusSelected()
     }
 }
 

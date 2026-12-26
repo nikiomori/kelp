@@ -34,6 +34,9 @@ extension TabStrip {
         /// Who has the page an agent drives in this tab, nil for any other tab and while the user has it: the tab and
         /// its pane are drawn in one outline (`HoldOutline`).
         var hold: PageHold?
+        /// The line under a page's title while it shows in the pages' half: there it is in front, as a tab is in a
+        /// pane.
+        var line = TabButton.Line.none
     }
 }
 

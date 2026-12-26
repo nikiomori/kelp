@@ -24,6 +24,14 @@ extension Notifier {
     )
         async
     {
+        let shown = response.notification.request.identifier
+        if let open = await MainActor.run(body: { opens.removeValue(forKey: shown) }) {
+            await MainActor.run {
+                NSApp.activate()
+                open()
+            }
+            return
+        }
         if let uri = response.notification.request.content.userInfo["uri"] as? String {
             await MainActor.run {
                 NSApp.activate()

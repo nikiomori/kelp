@@ -21,7 +21,7 @@ extension Notifier {
                 ? run.summary
                 : String(localized: "The Mac was asleep or Kelp wasn’t running. Run Now is on its Routines tab.")
             content.userInfo = ["uri": "routines:\(routine.repoId)"]
-            alert { [self] in deliver("missed-\(run.id)", content) }
+            alert("missed-\(run.id)") { [self] in deliver("missed-\(run.id)", content) }
         }
     }
 }

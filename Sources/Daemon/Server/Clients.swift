@@ -18,6 +18,7 @@ final class Clients: Sendable {
         var muted = Set<Int>()   // asked for no broadcasts (client.events): kelp attach's control connection
         var uiState = ShownUI()   // what the app last published; cleared when no app is connected
         var replies: [String: Waiting] = [:]   // ui.browser requests the app hasn't answered
+        var helpers: [URL]?   // where apps register helpers for extensions, when a test names another folder
         var window: String?   // the program `requireApp` lets in, when a test names another than `appExecutable`
     }
     /// A request waiting for the app: the windows it went to (a window that hangs up can't answer it), and its timeout.
@@ -173,4 +174,6 @@ extension Clients {
     /// For a test: this daemon takes `path` for Kelp's window, so the test's own calls are refused as another copy of
     /// Kelp's would be (setting KELP_APP_EXECUTABLE would refuse every test's at once).
     func standIn(window path: String) { state.withLock { $0.window = path } }
+    func standIn(helpers folder: URL) { state.withLock { $0.helpers = [folder] } }
+    var helperFolders: [URL] { state.withLock { $0.helpers } ?? NativeHost.folders }
 }

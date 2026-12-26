@@ -6,6 +6,8 @@ import DesignKit
 final class GroupView: NSView {
     let groupId: String
     let strip = TabStrip()
+    let pages = PagesRow()   // the web pages of the chat in front
+    var strips: [TabStrip] { [strip, pages.strip] }
     let container = NSView()   // what shows the selected tab
     let hint = DropHint()
     private(set) weak var shown: NSView?
@@ -36,7 +38,7 @@ final class GroupView: NSView {
     init(groupId: String, themes: ThemeManager) {
         self.groupId = groupId
         super.init(frame: .zero)
-        for subview in [strip, container, ring] as [NSView] {
+        for subview in [strip, pages, container, ring] as [NSView] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             addSubview(subview)
         }
@@ -52,7 +54,10 @@ final class GroupView: NSView {
         NSLayoutConstraint.activate([
             strip.topAnchor.constraint(equalTo: topAnchor), strip.leadingAnchor.constraint(equalTo: leadingAnchor),
             strip.trailingAnchor.constraint(equalTo: trailingAnchor),
-            container.topAnchor.constraint(equalTo: strip.bottomAnchor),
+            pages.topAnchor.constraint(equalTo: strip.bottomAnchor),
+            pages.leadingAnchor.constraint(equalTo: leadingAnchor),
+            pages.trailingAnchor.constraint(equalTo: trailingAnchor),
+            container.topAnchor.constraint(equalTo: pages.bottomAnchor),
             container.leadingAnchor.constraint(equalTo: leadingAnchor),
             container.trailingAnchor.constraint(equalTo: trailingAnchor).withPriority(fits.rawValue),
             container.bottomAnchor.constraint(equalTo: bottomAnchor).withPriority(fits.rawValue),
@@ -94,7 +99,7 @@ final class GroupView: NSView {
 
     /// After a switch: the tab strip settles at once and the content, with what lies over it, `delay` later.
     func settle(after delay: TimeInterval) {
-        strip.settleIn(after: 0)
+        for row in [strip, pages] as [NSView] { row.settleIn(after: 0) }
         for part in [container, ring, outline] as [NSView] { part.settleIn(after: delay) }
     }
 
@@ -106,7 +111,7 @@ final class GroupView: NSView {
         let me = convert(bounds, to: nil), point = sender.draggingLocation, near: CGFloat = 18
         if abs(me.minX - area.minX) < 1, point.x - me.minX < near { return .minX }
         if abs(me.maxX - area.maxX) < 1, me.maxX - point.x < near { return .maxX }
-        if abs(me.maxY - area.maxY) < 1, me.maxY - point.y < near, point.y < me.maxY - strip.frame.height {
+        if abs(me.maxY - area.maxY) < 1, me.maxY - point.y < near, point.y < me.minY + container.frame.maxY {
             return .maxY
         }
         if abs(me.minY - area.minY) < 1, point.y - me.minY < near { return .minY }

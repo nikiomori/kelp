@@ -376,6 +376,7 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
         let uri = ForgeItemTab.uri(kind, repoId: repoId, number: number)
         guard uri != lastOpened else { return }
         if let old = lastOpened { app.workbench.closeTab(uri: old, remember: false) }
+        app.workbench.showChats(keys: false)   // from a page that has the window
         app.workbench.open(uri, focus: false)
         lastOpened = uri
     }

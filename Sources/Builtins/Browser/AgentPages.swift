@@ -134,11 +134,15 @@ final class AgentPages {
     }
 
     /// The page in tab `tab`, or one that `fits`, which the user gave to `session` in `workspace`.
-    func given(to session: String, in workspace: String, _ fits: (String, BrowserTab) -> Bool) -> String? {
-        pages.first { id, page in
-            page.workspace == workspace
-                && handle(id).map { $0.giving.grant?.session == session && fits(page.tab, $0) } == true
-        }?.value.tab
+    func given(to session: String, in workspace: String, _ fits: (String, BrowserTab) -> Bool) -> (
+        tab: String, page: BrowserTab
+    )? {
+        for (id, page) in pages where page.workspace == workspace {
+            if let held = handle(id), held.giving.grant?.session == session, fits(page.tab, held) {
+                return (page.tab, held)
+            }
+        }
+        return nil
     }
 
     /// Takes the tab away from every chat that was let into it, also for after a restart.
@@ -149,11 +153,24 @@ final class AgentPages {
         }
     }
 
+    /// A page went on in another tab, with the chat that has it.
+    func move(tab old: String, to new: String) {
+        for (id, page) in pages where page.tab == old { change(id) { $0.tab = new } }
+        browsed = browsed.mapValues { $0.tab == old ? Visit(tab: new, sharedSite: $0.sharedSite, given: $0.given) : $0 }
+        for (key, tab) in app.uiState.all(prefix: BrowserRequests.loginKeys) where tab.string == old {
+            app.uiState[key] = .string(new)
+        }
+    }
+
     func handle(_ id: String) -> BrowserTab? { handles[id]?.page }
 
-    /// Brings up the workspace that holds the page, with the page in front.
+    /// Brings up the workspace that holds the page, or the browser for a tab of its own, with the page in front.
     func show(_ id: String) {
         guard let page = pages[id] else { return }
+        if let place = handle(id)?.home {
+            place.bring(page.tab)
+            return app.workbench.showWeb()
+        }
         app.workbench.show(workspace: page.workspace)
         app.workbench.selectTab(page.tab, in: page.workspace)
         handle(id)?.bringForward()

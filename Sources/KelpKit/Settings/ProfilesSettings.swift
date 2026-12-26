@@ -112,17 +112,6 @@ struct ProfilesSettings: View {
         }
     }
 
-    /// Deletes the profile's own browser store. Its data goes first, so a tab still open on it is signed out too.
-    /// Limit: WebKit keeps a store a tab still has open, so its emptied folder stays (and the failure is logged).
-    static func removeBrowser(_ profile: Profile) async throws {
-        try await BrowserPasswords(store: profile.browserStore).removeAll()
-        await WKWebsiteDataStore(forIdentifier: profile.browserStore).removeData(
-            ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
-        do { try await WKWebsiteDataStore.remove(forIdentifier: profile.browserStore) } catch {
-            Logger.kelp("profiles").error("removing the browser store of a profile: \(error)")
-        }
-    }
-
     /// What the GitHub row says for `profile.github` (the install command in code face), and its button, which runs
     /// `gh auth login`: none without gh. Before the status is known, the row offers Log In… alone.
     static func gitHubRow(_ status: GitHubStatus.Result?) -> (said: AttributedString, button: String?) {
@@ -260,7 +249,7 @@ struct ProfilesSettings: View {
                 action: String(localized: "Delete"), destructive: true)
         else { return }
         if browser {
-            do { try await Self.removeBrowser(profile) } catch {
+            do { try await BrowserPasswords.removeStore(profile.browserStore) } catch {
                 Banner.show(AppModel.message(error), style: .error)
                 return
             }

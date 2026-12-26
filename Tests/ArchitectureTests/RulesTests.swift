@@ -10,6 +10,8 @@ import Testing
         "Sources/Core/System/FileWatcher.swift: FileWatcher":
             "an FSEventStream, started here and stopped on its own queue",
         "Sources/LSPKit/LSPClient.swift: LSPClient": "Process and Pipe; what changes is under `state`'s lock",
+        "Sources/Daemon/Server/NativeHosts.swift: NativeHostRun":
+            "Process and Pipe, set up before it runs; one thread reads, `writes` writes",
         "Sources/Daemon/Daemon.swift: Running": "the sources, set up and cancelled under `running`'s lock",
         "Sources/Daemon/Sessions/Live/PTY.swift: PTY":
             "its phases under `phase`'s lock, the read source (set on `queue`) too",
@@ -52,6 +54,8 @@ import Testing
         "Sources/DesignKit/LoadingView.swift: held": "a test's knob, set and read on the main thread",
         "Sources/DesignKit/TextSize.swift: truncatingTail": "made once and only read: nothing changes it after",
         "Sources/Builtins/Databases/EnginePresets.swift: text": "made once and only read by the image's drawing block",
+        "Sources/Builtins/Browser/PageTranslation.swift: session":
+            "macOS makes it for the one closure that uses it, and nothing else keeps it",
         "Sources/KelpKit/App/Updates.swift: install":
             "Sparkle's block, called on the main thread where it was handed over"
     ]
@@ -217,10 +221,11 @@ import Testing
 }
 
 /// State is `@Observable` and AppKit follows it with `track`: a notification of the app's own ("go read X again")
-/// reaches whoever remembered to listen, and nothing says who didn't. AppKit's own (a window resized) aren't these.
+/// reaches whoever remembered to listen, and nothing says who didn't. The system's own (a window resized, the screen
+/// locked) aren't these.
 @Test func theAppSendsNoNotificationsOfItsOwn() throws {
     let below = ["Sources/DesignKit", "Sources/EditorKit", "Sources/WorkbenchKit", "Sources/Core"]
-    let names = try matches(#"Notification\.Name\("#, in: appDirs + below)
+    let names = try matches(#"Notification\.Name\((?!"com\.apple\.)"#, in: appDirs + below)
     #expect(names == [])
 }
 
@@ -252,8 +257,15 @@ import Testing
     // +3: where the files on a server's page were left, by its ssh name, which is this Mac's own (~/.ssh/config).
     // +1: what a double-click on a title bar does, the system's own setting (`TitleBarWindow`).
     // +2: the Dock icon last chosen, for the launch before the settings arrive and for the Dock while Kelp is closed.
-    #expect(app.count <= 87, "names a workspace, session or project? UIState. A per-Mac preference: raise this")
-    #expect(app.count >= 87, "\(app.count) now: lower this")
+    // +4: how far a site is zoomed, and the visited pages' names beside their addresses.
+    // +1: clearing the pages visited.
+    // +2: when each page was visited, beside its address and name.
+    // +2: how a site looks: what of it is hidden, and whether it's always dark.
+    // +9: which of the window's halves show and where the wall between them is, that the panels are down to their
+    // icons, and that a column stood folded, whose narrow width the split view saved.
+    // +4: the panel that was open beside the chats, and that the one beside a page was closed.
+    #expect(app.count <= 109, "names a workspace, session or project? UIState. A per-Mac preference: raise this")
+    #expect(app.count >= 109, "\(app.count) now: lower this")
     #expect(all.count == app.count, "defaults under the app: \(all.filter { !app.contains($0) })")
 }
 

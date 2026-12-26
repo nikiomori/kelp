@@ -42,7 +42,7 @@ extension QuickOpen {
 
     /// Moves the editor to the line as you type, as it would on ↩.
     private func listLine(_ line: Int?, column: Int?) {
-        let tab = app.workbench.editor?.focusedContent
+        let tab = app.workbench.editorInSight?.focusedContent
         guard let line, line > 0, tab?.fileURL != nil else {
             setRows(
                 [], grouped: false,
@@ -64,7 +64,7 @@ extension QuickOpen {
     }
 
     private func listSymbols(_ query: String) {
-        guard let url = app.workbench.editor?.focusedContent?.fileURL else {
+        guard let url = app.workbench.editorInSight?.focusedContent?.fileURL else {
             setRows([], grouped: false, heading: String(localized: "No file on screen"))
             return
         }
@@ -85,7 +85,7 @@ extension QuickOpen {
                 return Self.headings(text)
             }
             guard let self, !Task.isCancelled else { return }
-            let tab = app.workbench.editor?.focusedContent
+            let tab = app.workbench.editorInSight?.focusedContent
             symbols = (
                 path,
                 found.map { symbol in
@@ -103,7 +103,7 @@ extension QuickOpen {
     /// Lists the project's symbols as you type, from the language server of the file on screen, which knows the
     /// project through its index. An answer to what was typed before is dropped.
     private func listEverywhere(_ q: String) {
-        guard let url = app.workbench.editor?.focusedContent?.fileURL else {
+        guard let url = app.workbench.editorInSight?.focusedContent?.fileURL else {
             setRows([], grouped: false, heading: String(localized: "Open a file of the project first"))
             return
         }

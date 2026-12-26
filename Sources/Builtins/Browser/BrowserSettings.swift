@@ -6,11 +6,33 @@ import SwiftUI
 import WebKit
 
 extension Builtins {
-    /// Settings › Browser: when hidden pages sleep, saved passwords, agents' access to sites, and site data.
+    /// Settings › Browser: search, translation, the Mac's browser, extensions, when hidden pages sleep, saved
+    /// passwords, agents' access to sites, and site data.
     static func browserSettings(_ app: AppModel) -> SettingsSection {
         SettingsSection(
             id: "browser", title: "Browser", icon: "safari",
             specs: [
+                s(
+                    SettingKeys.search, "Search with", .enum, "For words typed in the address bar.",
+                    options: SearchEngine.allCases.map(\.rawValue),
+                    labels: Dictionary(uniqueKeysWithValues: SearchEngine.allCases.map { ($0.rawValue, $0.name) })),
+                s(
+                    SettingKeys.suggest, "Suggest searches", .boolean,
+                    "What you type goes to the search engine as you type it. Never from a private tab."),
+                s(
+                    SettingKeys.smallWindow, "Links from other apps in a small window", .boolean,
+                    "To read and close; ⌘O makes it a tab. A site with a space of its own opens there."),
+                s(
+                    SettingKeys.translateInto, "Translate pages into", .enum,
+                    "A page in a language you don’t use has a button for it. macOS translates on this Mac.",
+                    choices: SettingChoices(
+                        options: { ["auto"] + BrowserSettings.languages },
+                        name: {
+                            $0 == "auto" ? String(localized: "This Mac’s Language") : PageTranslation.name($0)
+                        })),
+                s(
+                    SettingKeys.floatVideo, "Float the video you’re watching", .boolean,
+                    "When you go to another tab or to the agents. It comes back to its page when you do."),
                 s(
                     SettingKeys.sleepPages, "Put hidden pages to sleep", .number,
                     "Their memory goes back; a click opens them as they were.",
@@ -24,13 +46,14 @@ extension Builtins {
                     ]),
                 s(
                     SettingKeys.bigPage, "Say when a page grows past", .number,
-                    "A line under its address, with Open Again. Kelp never closes it.",
+                    "Only beside an agent: a line under its address, with Open Again. Kelp never closes it.",
                     options: ["0", "1", "2", "4"],
                     labels: ["0": String(localized: "Never"), "1": "1 GB", "2": "2 GB", "4": "4 GB"])
             ],
             custom: { AnyView(BrowserSettings(app: app)) },
             keywords: [
-                "Memory", "Sleep", "Saved Passwords", "Password Tags", "Password", "Login", "Cookies", "Sign Out",
+                "Default Browser", "Downloads", "History", "Extensions", "Add-ons", "Translate", "Memory", "Sleep",
+                "Saved Passwords", "Password Tags", "Password", "Login", "Cookies", "Sign Out",
                 "Your login for agents", "--shared"
             ],
             order: 74)
@@ -43,10 +66,17 @@ extension Builtins {
 struct BrowserSettings: View {
     let app: AppModel
 
+    static let languages = [
+        "ar", "de", "en", "es", "fr", "hi", "id", "it", "ja", "ko", "nl", "pl", "pt", "ru", "th", "tr", "uk", "vi",
+        "zh-Hans", "zh-Hant"
+    ]
+
     var body: some View {
         let entries = AgentSites.entries(app.settings[SettingKeys.agentSites])
         let profile = app.profile(ofWorkspace: app.workbench.workspaceId)
         let store = PasswordBook.store(of: app.workbench.workspaceId, app)
+        BrowsingSettings(app: app)
+        ExtensionSettings(app: app)
         BrowserPasswordSettings(app: app, store: store, profileName: profile.ownBrowser ? profile.name : nil)
             .id(store)   // Don't carry rows between stores.
         TitledSection("Your login for agents") {

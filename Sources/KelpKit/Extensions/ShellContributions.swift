@@ -230,7 +230,8 @@ package struct Contributions {
         quickPrefixes: [String: @MainActor (_ typed: String) async -> [QuickItem]] = [:],
         quickSections: [QuickSection] = [], tasks: ListedTasks? = nil, pages: ListedPages? = nil,
         fileView: FileView? = nil, pageField: (@MainActor (PageFieldPlace) -> PageField)? = nil,
-        statistics: (@MainActor (_ workspace: Worktree) async -> NSView?)? = nil
+        statistics: (@MainActor (_ workspace: Worktree) async -> NSView?)? = nil,
+        place: (@MainActor () -> WindowPlace)? = nil
     ) {
         self.panels = panels
         self.editors = editors
@@ -263,6 +264,7 @@ package struct Contributions {
         self.pageField = pageField
         self.pages = pages
         self.statistics = statistics
+        self.place = place
     }
     package var panels: [PanelSpec] = []
     var editors: [EditorSpec] = []
@@ -344,6 +346,9 @@ package struct Contributions {
     /// What went on in a workspace's project, for the foot of its empty screen, from one built-in (the first that has
     /// it). Nil when there is nothing to count.
     var statistics: (@MainActor (_ workspace: Worktree) async -> NSView?)?
+    /// Makes what brings the web pages beside the chats (`WindowPlace`), the first time one is shown. It comes from one
+    /// built-in; without it the window has the chats alone.
+    var place: (@MainActor () -> WindowPlace)?
 
     /// Merges another extension's contributions after this one's (the registry merges them in load order): a list gets
     /// the other's items after these, and a single hook keeps the first extension's. A new field needs its own line
@@ -377,6 +382,7 @@ package struct Contributions {
         pageField = pageField ?? contributions.pageField
         pages = pages ?? contributions.pages
         statistics = statistics ?? contributions.statistics
+        place = place ?? contributions.place
         skills += contributions.skills
         agentCards += contributions.agentCards
         subagentSteps += contributions.subagentSteps

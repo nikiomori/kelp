@@ -43,7 +43,6 @@ final class EditorHost: NSViewController {
         let app = self.app
         view = NSView()
         view.pin(card, inset: NSEdgeInsets(top: WindowBar.height, left: Card.gap, bottom: Card.gap, right: Card.gap))
-        card.identifier = Banner.anchor   // banners sit in the card's corner
         showWelcome()
         // Follow the daemon's state: workspaces that are gone leave, and sessions' tabs come and show their status and
         // context ring.
@@ -225,7 +224,7 @@ final class EditorHost: NSViewController {
     /// something starts only in a loaded area.
     func openInBackground(_ uri: String, workspace id: String) {
         guard !TabURI.runs(uri) else {
-            areas[id]?.runURI(uri)
+            areas[id]?.runURI(uri, focus: false)
             return
         }
         // When the browser built-in is off, a web page opens outside Kelp, as `EditorArea.open` does.

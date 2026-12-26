@@ -611,6 +611,7 @@ extension AppOfItsOwn {
 /// Only a pull that stopped on conflicts goes to the agent; a push's or a fetch's failure, and a pull's for another
 /// reason, are left to the caller.
 @MainActor @Test func onlyAPullStoppedOnConflictsIsOfferedToTheAgent() {
+    _ = NSApplication.shared   // the banner that offers it looks for a window
     let app = AppModel(builtins: [])
     for (ops, error, offered) in [
         ([.pull], "CONFLICT (content): Merge conflict in a.txt", true),

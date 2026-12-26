@@ -90,6 +90,7 @@ extension FilesPanel {
         // Like Xcode's navigator: the file opens, the keys stay here (↑↓, Space, ↩, ⌘C). With ⌥ it opens beside, in a
         // split (in a list ⌘ and ⇧ pick several rows).
         let beside = NSApp.currentEvent?.modifierFlags.contains(.option) == true
+        app.workbench.showChats(keys: false)   // from a page that has the window
         app.workbench.open(TabURI.file(root + "/" + node.path), split: beside ? .right : nil, focus: false)
     }
     /// Adds a file the way Finder adds a new folder: "untitled" appears with its name selected, and once a name is

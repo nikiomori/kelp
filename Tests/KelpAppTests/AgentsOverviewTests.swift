@@ -384,15 +384,19 @@ func anEmptyPeriodIsCentredInThePage(page: OverviewPlace.Page) throws {
     view.frame = NSRect(origin: .zero, size: size)
     let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: true)   // never shown
     window.contentView = view
-    RunLoop.main.run(until: Date().addingTimeInterval(0.2))
-    view.layoutSubtreeIfNeeded()
-    let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-    view.cacheDisplay(in: view.bounds, to: rep)
-    // The ink in the page's middle columns, under the header and its divider.
-    let scale = CGFloat(rep.pixelsHigh) / size.height
-    let columns = Int(CGFloat(rep.pixelsWide) * 0.3)..<Int(CGFloat(rep.pixelsWide) * 0.7)
-    let inked = (Int(80 * scale)..<rep.pixelsHigh).filter { y in
-        columns.contains { (rep.colorAt(x: $0, y: y)?.alphaComponent ?? 0) > 0.3 }
+    var inked: [Int] = [], scale: CGFloat = 1
+    let end = Date().addingTimeInterval(10)
+    while inked.isEmpty, Date() < end {   // SwiftUI draws it once the run loop rests, later with other tests at work
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        view.layoutSubtreeIfNeeded()
+        let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: rep)
+        // The ink in the page's middle columns, under the header and its divider.
+        scale = CGFloat(rep.pixelsHigh) / size.height
+        let columns = Int(CGFloat(rep.pixelsWide) * 0.3)..<Int(CGFloat(rep.pixelsWide) * 0.7)
+        inked = (Int(80 * scale)..<rep.pixelsHigh).filter { y in
+            columns.contains { (rep.colorAt(x: $0, y: y)?.alphaComponent ?? 0) > 0.3 }
+        }
     }
     let top = try #require(inked.first), bottom = try #require(inked.last)
     let middle = CGFloat(top + bottom) / 2 / scale

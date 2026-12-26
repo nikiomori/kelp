@@ -4810,6 +4810,21 @@
         ],
         "type" : "object"
       },
+      "NativeHostEvent" : {
+        "description" : "What a helper said, as JSON text, sent to the window that started it. With no message, the helper has ended. A helper ends with the window's connection too.",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "id"
+        ],
+        "type" : "object"
+      },
       "NextEditChange" : {
         "description" : "An edit made: its lines before and after.",
         "properties" : {
@@ -5020,6 +5035,18 @@
         },
         "required" : [
           "state"
+        ],
+        "type" : "object"
+      },
+      "PhoneLinkEvent" : {
+        "description" : "Sent to Kelp's windows when a phone opens a link here: it becomes a tab of the browser, behind the one in front.",
+        "properties" : {
+          "url" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "url"
         ],
         "type" : "object"
       },
@@ -15422,6 +15449,90 @@
       "x-internal" : true
     },
     {
+      "description" : "Ends a helper, once it has read what it was sent.",
+      "name" : "nativeHost.close",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Starts the helper registered as `name`, for the extension `caller`: `chrome-extension://<id>/`, or a Firefox add-on's id. `id` is the caller's own name for this run, so what the helper says (`NativeHostEvent`) can't come before the window knows whose it is. It throws when no app registered one that lets this extension in.",
+      "name" : "nativeHost.open",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "caller",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "name",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Sends a running helper a message, which is JSON of any kind as text. It throws once the helper has ended.",
+      "name" : "nativeHost.send",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "message",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Returns the file where the user writes what Agents Overview's agent should know (\"reviews go to Codex\"), made if it isn't there.",
       "name" : "overview.notes",
       "paramStructure" : "by-name",
@@ -17357,6 +17468,27 @@
         "name" : "result",
         "schema" : {
           "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Returns what a chat's agent isn't told yet of the pages the user gave its project, in words for the agent, or nil. `kelp hook` asks at each prompt, and after the conversation was compacted.",
+      "name" : "session.given",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "string"
         }
       },
       "x-internal" : true
@@ -20557,6 +20689,13 @@
       }
     },
     {
+      "description" : "What a helper said, as JSON text, sent to the window that started it. With no message, the helper has ended. A helper ends with the window's connection too.",
+      "name" : "event.nativeHost",
+      "params" : {
+        "$ref" : "#/components/schemas/NativeHostEvent"
+      }
+    },
+    {
       "description" : "What a session printed, sent to a client that attached with JSON (`session.attach`) rather than as a byte pipe.",
       "name" : "event.output",
       "params" : {
@@ -20568,6 +20707,13 @@
       "name" : "event.phone",
       "params" : {
         "$ref" : "#/components/schemas/PhoneEvent"
+      }
+    },
+    {
+      "description" : "Sent to Kelp's windows when a phone opens a link here: it becomes a tab of the browser, behind the one in front.",
+      "name" : "event.phoneLink",
+      "params" : {
+        "$ref" : "#/components/schemas/PhoneLinkEvent"
       }
     },
     {

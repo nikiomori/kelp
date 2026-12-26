@@ -57,6 +57,7 @@ extension BrowserTab {
         if next.slower != old.slower { slowDown() }
         if next.appearance != old.appearance {
             web.appearance = next.appearance.flatMap { NSAppearance(named: $0 == .dark ? .darkAqua : .aqua) }
+            wearLook()
         }
         if next.offline != old.offline {
             Task {

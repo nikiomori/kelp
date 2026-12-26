@@ -12,6 +12,9 @@ import WorkbenchKit
 /// wide, then 892, and that resize steps a narrow window's inspector aside (`windowDidResize`) halfway through a test.
 @MainActor private func settled(_ main: MainWindowController) async throws {
     try #require(try await waitFor(5) { (main.window?.frame.width ?? 0) > 1 })
+    // Room for both panels, however wide other tests left them and the window: without it the inspector steps aside.
+    main.window?.setFrame(NSRect(x: 0, y: 0, width: 1800, height: 800), display: false)
+    main.window?.contentView?.layoutSubtreeIfNeeded()
 }
 
 /// With the strip's tests: a sidebar put away to the window's edge kept another test's strip from showing.
@@ -23,15 +26,14 @@ extension StripPlaceTests {
         _ = testHome
         let app = AppModel(builtins: Builtins.all), main = MainWindowController(app: app)
         try await settled(main)
-        let split = try #require(main.window?.contentView?.subviews.first { !($0 is Backdrop) })
         let was = app.settings[SettingKeys.sidebarAutoHide]
         defer { app.settings.set(SettingKeys.sidebarAutoHide, was) }
         if was { main.toggleSidebarPanel() }
         main.left.item.isCollapsed = false   // open, whatever this Mac's tests left in the split's autosave
-        #expect(try await waitFor(5) { main.sidebar.view.isDescendant(of: split) })
+        #expect(try await waitFor(5) { (main.sidebar.view.superview === main.dock.slot) })
         let home = try #require(main.window?.standardWindowButton(.closeButton)).frame.origin.x
         main.toggleSidebarPanel()
-        #expect(try await waitFor(5) { !main.sidebar.view.isDescendant(of: split) })   // in its floater, at the edge
+        #expect(try await waitFor(5) { !(main.sidebar.view.superview === main.dock.slot) })   // in its floater
         #expect(app.settings[SettingKeys.sidebarAutoHide])
         // The lights sit as far in as the floater stands from the window's corner, in its corner as in a window's.
         #expect(main.window?.standardWindowButton(.closeButton)?.frame.origin.x == home + main.left.floater.inset)
@@ -59,7 +61,7 @@ extension StripPlaceTests {
         main.endPeek(animated: false)
         #expect(close.isHidden && !Floater.carries(close))
         main.toggleSidebarPanel()
-        #expect(try await waitFor(5) { main.sidebar.view.isDescendant(of: split) })
+        #expect(try await waitFor(5) { (main.sidebar.view.superview === main.dock.slot) })
         #expect(!app.settings[SettingKeys.sidebarAutoHide])
         #expect(main.window?.standardWindowButton(.closeButton)?.frame.origin.x == home)
         #expect(try await waitFor(5) { !close.isHidden && !main.sidebarToggle.isHidden })
@@ -117,7 +119,6 @@ extension StripPlaceTests {
         let app = AppModel(builtins: Builtins.all), main = MainWindowController(app: app)
         try await settled(main)
         let window = try #require(main.window)
-        window.setFrame(NSRect(x: 0, y: 0, width: 1200, height: 800), display: false)   // room for both panels
         let split = try #require(window.contentView?.subviews.first { !($0 is Backdrop) })
         let was = app.settings[SettingKeys.inspectorAutoHide]
         defer { app.settings.set(SettingKeys.inspectorAutoHide, was) }
@@ -154,4 +155,20 @@ extension StripPlaceTests {
         main.toggleInspectorPanel()   // back in its column, as the next test expects to find it
         #expect(try await waitFor(5) { main.inspector.view.isDescendant(of: split) })
     }
+}
+
+/// The room the sidebar's parts can't do without never moves the edge of its column, which closes to nothing.
+@Test(arguments: [(0, true), (10, false), (72, false)] as [(CGFloat, Bool)])
+@MainActor func theSidebarNeverHoldsItsColumnOpen(column: CGFloat, hidden: Bool) {
+    let root = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 300)), middle = NSView(), panel = NSView()
+    middle.translatesAutoresizingMaskIntoConstraints = false
+    root.addSubview(middle)
+    let dock = SideDock()
+    dock.attach(panel, to: root, edge: middle.leadingAnchor)
+    NSLayoutConstraint.activate([
+        panel.widthAnchor.constraint(greaterThanOrEqualToConstant: 26),
+        middle.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: column).withPriority(999.5)
+    ])
+    root.layoutSubtreeIfNeeded()
+    #expect(dock.frame.width == column && dock.isHidden == hidden)
 }
