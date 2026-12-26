@@ -15,7 +15,7 @@ final class Bots: Sendable {
 
     struct State {
         /// What the last look found, and OpenBot's files as they were then; nil before the first.
-        var looks: [OpenBot.Look]?, version: String?
+        var found: OpenBot.Found?, version: String?
         /// Whether OpenBot runs and lets programs in.
         var open = false
         /// What there was to see when the last look began: OpenBot's files and its door. nil: look again anyway.
@@ -51,7 +51,11 @@ final class Bots: Sendable {
 
     /// What the window shows of them; nil before the first look.
     var event: BotsEvent? {
-        state.withLock { state in state.looks.map { BotsEvent(bots: $0.map(\.bot), open: state.open) } }
+        state.withLock { state in
+            state.found.map {
+                BotsEvent(bots: $0.looks.map(\.bot), open: state.open, others: $0.others, busy: $0.busy)
+            }
+        }
     }
 
     var topic: Watches.Topic { Watches.Topic { [self] _ in (event.flatMap(Watches.line), nil) } }
@@ -80,13 +84,14 @@ final class Bots: Sendable {
     func look(_ sessions: Sessions) async throws {
         let api = api(sessions), version = OpenBot.version(of: api.root)
         let jobs = kept(sessions).jobs
-        let (sends, known) = state.withLock { ($0.sends, $0.version == version ? $0.looks : nil) }
+        let (sends, known) = state.withLock { ($0.sends, $0.version == version ? $0.found : nil) }
         var read = known
-        if read == nil { read = try await sessions.offloads.run { OpenBot.looks(in: api.root, jobs: jobs) } }
-        guard let looks = read else {
+        if read == nil { read = try await sessions.offloads.run { OpenBot.found(in: api.root, jobs: jobs) } }
+        guard let found = read else {
             // OpenBot was writing it, or it isn't the database Kelp knows. What was known stays till a later look.
             return state.withLock { ($0.saw, $0.next) = (nil, Date().addingTimeInterval(5)) }
         }
+        let looks = found.looks
         var asks: [String: [BotAsk]] = [:], open = api.door != nil, silent: Set<String> = []
         for bot in looks.map(\.bot) where open {
             do { asks[bot.id] = try await api.asks(bot) } catch is OpenBotAPI.Closed { open = false } catch {
@@ -96,18 +101,19 @@ final class Bots: Sendable {
         }
         if !open { asks = [:] }
         let listed = Set(asks.values.joined().map(\.id)), bots = looks.map(\.bot)
-        let was = state.withLock { [open] state -> (bots: [Bot]?, open: Bool) in
+        let was = state.withLock { [open] state -> (found: OpenBot.Found?, open: Bool) in
             defer {
                 // A send that ended meanwhile may have made one of these turns a job's, and then it is all read anew.
-                (state.looks, state.version, state.open) = (looks, state.sends == sends ? version : nil, open)
+                (state.found, state.version, state.open) = (found, state.sends == sends ? version : nil, open)
                 let works = looks.contains { $0.works || $0.jobs.contains(where: \.works) }
                 state.busy = open && (works || !listed.isEmpty)
                 state.answered.formIntersection(listed)
                 state.refused.formIntersection(listed)
             }
-            return (state.looks?.map(\.bot), state.open)
+            return (state.found, state.open)
         }
-        if was.bots != bots || was.open != open {
+        let same = was.found.map { ($0.looks.map(\.bot), $0.others, $0.busy) == (bots, found.others, found.busy) }
+        if same != true || was.open != open {
             sessions.watches.touched(.init(topic: .bots, key: ""), tag: UUID().uuidString)
         }
         try await sessions.offloads.run { [self, asks, open, silent] in
@@ -129,7 +135,7 @@ final class Bots: Sendable {
                     }
                 }
             }
-            if was.bots?.allSatisfy({ bot in bots.contains { $0.id == bot.id } }) != true {
+            if was.found?.looks.allSatisfy({ look in bots.contains { $0.id == look.bot.id } }) != true {
                 try leave(bots.map(\.agent), sessions)
             }
         }
@@ -269,7 +275,7 @@ extension Bots {
     /// The chat with the bot of this id or name: its own, which there is one of, whoever starts it, or for an agent a
     /// job, which it hears the end of.
     func open(_ id: String, for new: SessionCreate, _ sessions: Sessions) throws -> Session {
-        let looks = state.withLock { $0.looks ?? [] },
+        let looks = state.withLock { $0.found?.looks ?? [] },
             named = looks.filter { $0.bot.name.lowercased() == id.lowercased() }
         guard let look = looks.first(where: { $0.bot.id == id }) ?? (named.count == 1 ? named.first : nil) else {
             throw RPCError.invalidParams("OpenBot has no bot \(id) that programs on this Mac may talk to.")

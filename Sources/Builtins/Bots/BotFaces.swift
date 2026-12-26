@@ -48,7 +48,7 @@ final class BotFaces: NSView {
 
     private func connect() -> NSView {
         let line = PointerButton(title: String(localized: "Connect Your Bots…"), image: .symbol("plus")) { [app] in
-            Task { await Bots.connect(app) }
+            Bots.connect(app)
         }
         line.font = .ui(TextSize.row)
         line.bare = true

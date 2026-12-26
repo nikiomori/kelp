@@ -6,7 +6,7 @@ import Foundation
 extension Conversations {
     /// The chat `session` has with the bot. A job's is the part of it that is the job's, once something was sent.
     private func botChat(_ bot: String, of session: Session) -> URL? {
-        let chat = OpenBot.looks(in: openBot.withLock { $0 })?.first { $0.bot.id == bot }?.chat
+        let chat = OpenBot.found(in: openBot.withLock { $0 })?.looks.first { $0.bot.id == bot }?.chat
         guard session.parent != nil else { return chat }
         let sent = botJobs.withLock { $0.first { $0.session == session.id }?.sent } ?? []
         return sent.isEmpty ? nil : chat.flatMap { OpenBotChat.job($0, sent: sent) }

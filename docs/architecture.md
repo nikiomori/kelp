@@ -553,8 +553,9 @@ too. `client.revoke` takes the token back and hangs up; what the client started 
 nothing. kelpd reads what the bot does from OpenBot's database, never writing there (`AgentData/OpenBot`), and tells the
 session as an agent's hooks would, so its marks, its card, the strip and the phone follow by themselves. What is typed in
 the chat, and the answers to what the bot asks, go to OpenBot's own door for local programs on 127.0.0.1 (`OpenBotAPI`),
-which starts OpenBot when it is closed. Only bots whose Local scripts switch is on are read. The user's own chat with a bot
-is in no workspace (`Session.isBotChat`). A job an agent gives it (`kelp session new --agent openbot:<id>`) is a child of
+which starts OpenBot when it is closed. Only bots whose Local scripts switch is on are read; of the others, their
+names, to connect them from (`ConnectBots`). Kelp never turns that switch on itself. The user's own chat with a bot is in
+no workspace (`Session.isBotChat`). A job an agent gives it (`kelp session new --agent openbot:<id>`) is a child of
 that agent's and follows only what was sent for it; its answer goes back as any child's does. Agents reach the bots only
 that way: running a bot's routine is the user's (`BotsRunRoutine`).
 A program in a session can't sign in (`AgentRules`), and kelpd drops `KELP_CLIENT_TOKEN` from its own environment as it

@@ -6,7 +6,11 @@ import KelpKit
 /// What the faces, ⌘P and Settings do with the user's OpenBot bots.
 @MainActor
 enum Bots {
-    static var openBot: URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: "app.openbot.desktop") }
+    static let appId = "app.openbot.desktop"
+    static var openBot: URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: appId) }
+    static var running: NSRunningApplication? {
+        NSRunningApplication.runningApplications(withBundleIdentifier: appId).first
+    }
 
     static func all(_ app: AppModel) -> [Bot] { app.latest(BotsEvent.self)?.bots ?? [] }
     static func shown(_ app: AppModel) -> [Bot] { shown(all(app), hidden: app.settings[SettingKeys.hiddenBots]) }
@@ -15,10 +19,13 @@ enum Bots {
     static func chat(_ bot: Bot, _ app: AppModel) -> Session? {
         app.sessions.first { $0.isBotChat && $0.bot == bot.id }
     }
-    /// Whether to say how bots get here: OpenBot is on this Mac and the daemon has said that none lets Kelp in.
+    /// Whether to say how bots get here: OpenBot is on this Mac and has bots, and none lets Kelp in.
     static func offersToConnect(_ app: AppModel) -> Bool {
-        app.latest(BotsEvent.self)?.bots.isEmpty == true && openBot != nil
+        app.latest(BotsEvent.self)?.bots.isEmpty == true && hasMore(app) && openBot != nil
     }
+
+    /// Whether OpenBot has bots that don't let Kelp in.
+    static func hasMore(_ app: AppModel) -> Bool { app.latest(BotsEvent.self)?.others?.isEmpty == false }
 
     /// "Juno asks: Allow running npm publish?", "Ada: Working", or the name alone.
     static func tip(_ bot: Bot, _ chat: Session?) -> String {
@@ -51,6 +58,7 @@ enum Bots {
             menu.add(String(localized: "Run Routine"), submenu: runs)
         }
         menu.addItem(.separator())
+        if hasMore(app) { menu.add(String(localized: "Connect More Bots…")) { connect(app) } }
         menu.add(String(localized: "Hide \(bot.name)")) {
             app.settings.set(SettingKeys.hiddenBots, hidden + [bot.id])
         }
@@ -60,28 +68,10 @@ enum Bots {
         return menu
     }
 
-    private static func launch() {
+    static func launch() {
         if let openBot { NSWorkspace.shared.openApplication(at: openBot, configuration: .init()) }
     }
 
-    /// Says where OpenBot's switch is. Kelp doesn't turn it on: it lets every program on this Mac in.
-    static func connect(_ app: AppModel) async {
-        let alert = NSAlert(
-            question: String(localized: "Connect your OpenBot bots"),
-            detail: String(
-                localized: """
-                    In OpenBot, open Server Settings › Agent defaults and turn on Local scripts. Your bots then appear \
-                    here by themselves.
-
-                    The switch lets any program on this Mac, your agents too, write to those bots and answer their \
-                    questions. You can turn it on for single bots instead.
-                    """),
-            action: String(localized: "Open OpenBot"), cancel: String(localized: "Hide"))
-        if await runSheet(alert) == .alertFirstButtonReturn {
-            launch()
-        } else {
-            app.settings.set(SettingKeys.botsInSidebar, false)
-            Banner.show(String(localized: "Bots are hidden. Settings › Agents brings them back."))
-        }
-    }
+    /// Opens the window that helps with OpenBot's switch.
+    static func connect(_ app: AppModel) { app.part { ConnectBots(app: app) }.show() }
 }

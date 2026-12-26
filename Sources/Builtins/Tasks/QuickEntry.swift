@@ -58,24 +58,8 @@ final class QuickEntry: NSObject, NSTextFieldDelegate {
     }
 
     private func make() -> NSPanel {
-        let panel = KeyPanel(
-            contentRect: NSRect(x: 0, y: 0, width: Metrics.switcherWidth, height: 96),
-            styleMask: [.nonactivatingPanel, .titled, .fullSizeContentView], backing: .buffered, defer: true)
-        panel.titlebarAppearsTransparent = true
-        panel.titleVisibility = .hidden
-        for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
-            panel.standardWindowButton(kind)?.isHidden = true
-        }
-        panel.isMovableByWindowBackground = true
-        panel.level = .floating
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.hidesOnDeactivate = false
+        let ground = NSView(), panel = FloatingPanel(width: Metrics.switcherWidth, ground)
         panel.onEscape = { [weak self] in self?.panel?.floatAway() }   // what was typed stays for next time
-        // The card's ground, as Quick Open has; the window casts the shadow.
-        let ground = NSView()
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.contentView = FloatingCard.ground(ground, radius: Metrics.radiusXL)
 
         let box = NSImageView(image: .symbol("square"))
         box.contentTintColor = .secondaryLabelColor
@@ -228,11 +212,4 @@ final class QuickEntry: NSObject, NSTextFieldDelegate {
     }
 
     nonisolated static let signature = OSType(0x4B54534B)   // 'KTSK'
-}
-
-/// A panel that takes the keys without bringing Kelp forward, and closes on Escape.
-private final class KeyPanel: NSPanel {
-    var onEscape: () -> Void = {}
-    override var canBecomeKey: Bool { true }
-    override func cancelOperation(_ sender: Any?) { onEscape() }
 }

@@ -1327,9 +1327,20 @@
             },
             "type" : "array"
           },
+          "busy" : {
+            "description" : "Whether one of them all works, by OpenBot's files: closing OpenBot would end that.",
+            "type" : "boolean"
+          },
           "open" : {
             "description" : "Whether OpenBot runs. While it doesn't, the chats can be read, and a message starts it.",
             "type" : "boolean"
+          },
+          "others" : {
+            "description" : "The bots that let no program in, by name and color only, to connect them from.",
+            "items" : {
+              "$ref" : "#/components/schemas/Bot"
+            },
+            "type" : "array"
           }
         },
         "required" : [

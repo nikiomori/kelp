@@ -8,6 +8,9 @@ import Testing
 // The user's OpenBot bots and their chats, read from OpenBot's database.
 
 private typealias Bots = StandInOpenBot
+extension OpenBot {
+    fileprivate static func looks(in root: URL, jobs: [Job] = []) -> [Look]? { found(in: root, jobs: jobs)?.looks }
+}
 
 private func readBot(_ bot: String, in openbot: Bots) throws -> SessionConversation.Conversation {
     let look = try #require(OpenBot.looks(in: openbot.folder)?.first { $0.bot.id == bot })
@@ -23,9 +26,15 @@ private func readBot(_ bot: String, in openbot: Bots) throws -> SessionConversat
     try openbot.add("agent-4", "Hidden", ["allowAutomation": true, "hiddenAt": Bots.at(0)])
     try openbot.routine("r1", "Morning digest", of: "agent-2")
     #expect(OpenBot.looks(in: openbot.folder)?.map(\.bot.name) == ["Juno"])
+    // Of the others the name and the color, to connect them from; nothing of one that is hidden there.
+    #expect(
+        OpenBot.found(in: openbot.folder)?.others == [
+            Bot(id: "agent-3", name: "Max"), Bot(id: "agent-1", name: "Ada", color: "#d6adf2")
+        ])
     try openbot.allowScripts(true)
     let bots = try #require(OpenBot.looks(in: openbot.folder)).map(\.bot)
     #expect(bots.map(\.name) == ["Juno", "Ada"])   // as OpenBot lists them
+    #expect(OpenBot.found(in: openbot.folder)?.others.map(\.name) == ["Max"])
     #expect(bots[0].color == "#b84646" && bots[0].model == "claude-opus-5-6")
     #expect(bots[0].routines == [.init(id: "r1", name: "Morning digest")])
     #expect(bots[1].color == "#d6adf2" && bots[1].title == "Code reviewer")
