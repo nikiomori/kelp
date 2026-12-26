@@ -1790,6 +1790,115 @@
         ],
         "type" : "string"
       },
+      "ChatAims" : {
+        "description" : "What a chat's agent works toward, as its conversation's file says: the goal it was set and the plan it keeps.",
+        "properties" : {
+          "goal" : {
+            "$ref" : "#/components/schemas/ChatAims.Goal"
+          },
+          "plan" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ChatAims.Phase"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "plan"
+        ],
+        "type" : "object"
+      },
+      "ChatAims.Goal" : {
+        "properties" : {
+          "paused" : {
+            "description" : "How long was worked on it, while it is paused.",
+            "type" : "number"
+          },
+          "since" : {
+            "description" : "When the work on it began, with the time it stood still left out.",
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "text" : {
+            "type" : "string"
+          },
+          "tokens" : {
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "text"
+        ],
+        "type" : "object"
+      },
+      "ChatAims.Phase" : {
+        "description" : "A part of the plan. Only oh-my-pi names its parts; another agent's plan is one part with no name.",
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SessionPlan.Item"
+            },
+            "type" : "array"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "items"
+        ],
+        "type" : "object"
+      },
+      "ChatNotice" : {
+        "description" : "A line of a chat that neither the user nor the agent wrote: what the agent's program said about the work.",
+        "properties" : {
+          "after" : {
+            "type" : "integer"
+          },
+          "before" : {
+            "type" : "integer"
+          },
+          "busy" : {
+            "type" : "boolean"
+          },
+          "checks" : {
+            "type" : "integer"
+          },
+          "from" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "$ref" : "#/components/schemas/ChatNotice.Kind"
+          },
+          "more" : {
+            "description" : "What it unfolds to.",
+            "type" : "string"
+          },
+          "seconds" : {
+            "type" : "number"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "kind"
+        ],
+        "type" : "object"
+      },
+      "ChatNotice.Kind" : {
+        "enum" : [
+          "goalChecked",
+          "goalMet",
+          "finished",
+          "failed",
+          "heard",
+          "message",
+          "compacted",
+          "model"
+        ],
+        "type" : "string"
+      },
       "ChatSetup" : {
         "description" : "What an agent's chat runs with now, as far as its file and its screen say.",
         "properties" : {
@@ -2161,6 +2270,13 @@
       "ConversationEvent" : {
         "description" : "A watched chat's conversation changed: `version` is new each time its file is.",
         "properties" : {
+          "earlier" : {
+            "description" : "The messages before that one, oldest first: the file can be behind by several.",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "running" : {
             "$ref" : "#/components/schemas/ConversationEvent.Running",
             "description" : "The command the agent itself runs now, not one of its subagents'."
@@ -6614,6 +6730,10 @@
       },
       "SessionConversation.Conversation" : {
         "properties" : {
+          "aims" : {
+            "$ref" : "#/components/schemas/ChatAims",
+            "description" : "Its goal and its plan."
+          },
           "asksFirst" : {
             "description" : "Nothing is said yet, and the agent asks something in its terminal before it starts (whether to trust the folder, a new MCP server). What is sent waits until that is answered.",
             "type" : "boolean"
@@ -6642,6 +6762,42 @@
           "known",
           "more",
           "turns"
+        ],
+        "type" : "object"
+      },
+      "SessionConversation.Helper" : {
+        "description" : "An agent that a call started, as the conversation's file tells of it. What it did is in a file of its own (`SessionSubagentJournal`).",
+        "properties" : {
+          "ended" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "failed" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "description" : "Its id in its agent's files. The call's until that is told.",
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "report" : {
+            "description" : "The first line of its report.",
+            "type" : "string"
+          },
+          "started" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "task" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "id",
+          "started",
+          "task"
         ],
         "type" : "object"
       },
@@ -6678,12 +6834,24 @@
           "failed" : {
             "type" : "boolean"
           },
+          "helpers" : {
+            "description" : "The agents the call started to do a part of the work.",
+            "items" : {
+              "$ref" : "#/components/schemas/SessionConversation.Helper"
+            },
+            "type" : "array"
+          },
           "id" : {
             "description" : "The call's own id, and how many pictures it showed the agent. nil when it showed none.",
             "type" : "string"
           },
           "pictures" : {
             "type" : "integer"
+          },
+          "since" : {
+            "description" : "When it began, while nothing came of it.",
+            "format" : "seconds-since-2001",
+            "type" : "number"
           },
           "tool" : {
             "type" : "string"
@@ -6717,6 +6885,10 @@
       },
       "SessionConversation.Turn" : {
         "properties" : {
+          "amid" : {
+            "description" : "The user sent it while the agent worked, and the turn goes on after it.",
+            "type" : "boolean"
+          },
           "asking" : {
             "description" : "`text` while the agent waits to be allowed the edits nothing came of yet: \"Wants to edit App.swift\".",
             "type" : "string"
@@ -6740,6 +6912,14 @@
           "id" : {
             "description" : "Stays the same while the conversation grows, and when more of its start is read.",
             "type" : "string"
+          },
+          "note" : {
+            "$ref" : "#/components/schemas/ChatNotice",
+            "description" : "The `did` turn is what the agent's program said about the work, with no steps."
+          },
+          "over" : {
+            "description" : "The agent ended its turn with these words. Work it left in the background may go on, and wake it.",
+            "type" : "boolean"
           },
           "pages" : {
             "description" : "The artifact pages a `did` turn used, each once, in the order it reached them.",
@@ -7171,6 +7351,10 @@
             "type" : "array"
           },
           "task" : {
+            "type" : "string"
+          },
+          "told" : {
+            "description" : "What it was started with, in its agent's words.",
             "type" : "string"
           }
         },
@@ -18605,7 +18789,7 @@
       "x-internal" : true
     },
     {
-      "description" : "Returns what each of an agent's working subagents did last, by id. Empty for an agent that keeps no transcript of its subagents, because only Claude Code does.",
+      "description" : "Returns what each of an agent's working subagents did last, by id. Empty for an agent that keeps no transcript of its subagents: only Claude Code and oh-my-pi do.",
       "name" : "session.subagentSteps",
       "paramStructure" : "by-name",
       "params" : [

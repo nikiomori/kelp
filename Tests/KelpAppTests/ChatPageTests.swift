@@ -24,19 +24,27 @@ private let talk = [
     Turn(id: "u2", role: .user, text: "Thanks", at: at(100)), answer("a3", "Info.plist is at 2.", 101, 103)
 ]
 
-/// The words being said show until the file has them, whole, cut to fit, or with more after them.
+/// The words being said show until the file has them, whole, cut to fit, or with more after them. A file that is
+/// behind by several messages takes none of them off the page, and one it never gets goes with the next.
 @Test(
     arguments: [
-        ("One.\nTwo.\n", [], "One.\nTwo."), ("Two.", ["One."], "Two."), ("One.\nTwo.\n", ["One.\nTwo."], nil),
-        ("One.\nTwo.\n", ["One.\nTwo.\nThree, cut sh"], nil), (" \n", [], nil), (nil, [], nil),
-        (String(repeating: "a", count: 500) + " end.", ["…" + String(repeating: "a", count: 300) + " end."], nil)
-    ] as [(String?, [String], String?)])
-@MainActor func whatIsBeingSaidShowsUntilTheFileHasIt(saying: String?, file: [String], shown: String?) {
+        (["One.\nTwo.\n"], [], ["One.\nTwo."]), (["Two."], ["One."], ["Two."]),
+        (["One.\nTwo.\n"], ["One.\nTwo."], []), (["One.\nTwo.\n"], ["One.\nTwo.\nThree, cut sh"], []),
+        ([" \n"], [], []), ([], [], []),
+        ([String(repeating: "a", count: 500) + " end."], ["…" + String(repeating: "a", count: 300) + " end."], []),
+        (["One.", "Two.", "Three."], [], ["One.", "Two.", "Three."]), (["One.", "Two."], ["One."], ["Two."]),
+        (["One.", "Two."], ["One.", "Two."], []), (["Lost", "One.", "Two."], ["One."], ["Two."])
+    ] as [([String], [String], [String])])
+@MainActor func whatIsBeingSaidShowsUntilTheFileHasIt(saying: [String], file: [String], shown: [String]) {
     let app = BareApp().app, model = ChatModel(id: "a", app: app)
-    app.land(ConversationEvent(session: "a", version: "1", saying: saying))
-    // The same words in an earlier answer are another's.
-    let before = [answer("a0", saying ?? "", 1, 2), Turn(id: "u", role: .user, text: "Go", at: at(3))]
-    model.show(.init(turns: before + file.map { answer("a1", $0, 4, 5) }, more: false, known: true))
+    var event = ConversationEvent(session: "a", version: "1", saying: saying.last)
+    event.earlier = saying.dropLast()
+    app.land(event)
+    // The same words in an earlier answer are another's; those before a message sent amid the work are this one's.
+    var amid = Turn(id: "m", role: .user, text: "Also this", at: at(6))
+    amid.amid = true
+    let before = [answer("a0", saying.last ?? "", 1, 2), Turn(id: "u", role: .user, text: "Go", at: at(3))]
+    model.show(.init(turns: before + file.map { answer("a1", $0, 4, 5) } + [amid], more: false, known: true))
     #expect(model.saying == shown)
 }
 

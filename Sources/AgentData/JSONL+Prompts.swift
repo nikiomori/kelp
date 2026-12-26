@@ -12,11 +12,33 @@ extension JSONL {
         /<local-command-std(?:out|err)>([\s\S]*)<\/local-command-std(?:out|err)>\s*/)
     private static let colors = HeldRegex(/\x{1B}\[[0-9;?]*[ -\/]*[@-~]/)
 
-    /// What a slash command of Claude Code's printed, without its colours. nil when `text` is something else.
-    static func printed(_ text: String) -> String? {
-        text.wholeMatch(of: commandPrint.regex).map {
-            $0.1.replacing(colors.regex, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+    private static let shellCommand = HeldRegex(/<bash-input>([\s\S]*)<\/bash-input>\s*/)
+    private static let shellPrint = HeldRegex(
+        /<bash-stdout>([\s\S]*)<\/bash-stdout>\s*<bash-stderr>([\s\S]*)<\/bash-stderr>\s*/)
+
+    /// What a slash command of Claude Code's printed. nil when `text` is something else.
+    static func printed(_ text: String) -> String? { text.wholeMatch(of: commandPrint.regex).map { plain($0.1) } }
+
+    /// A command typed after ! in Claude Code's terminal, and what one printed, which its file has with <, > and &
+    /// escaped.
+    static func typedInShell(_ text: String) -> String? {
+        text.wholeMatch(of: shellCommand.regex).map { $0.1.trimmingCharacters(in: .whitespacesAndNewlines) }
+    }
+    static func printedByShell(_ text: String) -> String? {
+        text.wholeMatch(of: shellPrint.regex).map {
+            let all = [plain($0.1), plain($0.2)].filter { !$0.isEmpty }.joined(separator: "\n")
+            return [("&lt;", "<"), ("&gt;", ">"), ("&amp;", "&")].reduce(all) {
+                $0.replacingOccurrences(of: $1.0, with: $1.1)
+            }
         }
+    }
+
+    /// What a terminal shows, without its colours and the blank lines around it. The first line keeps its indent, which
+    /// the columns of the lines below go by.
+    static func plain(_ text: some StringProtocol) -> String {
+        let text = String(text).replacing(colors.regex, with: "")
+        let end = text.lastIndex { !$0.isWhitespace }.map(text.index(after:)) ?? text.startIndex
+        return String(text[..<end].drop(while: \.isNewline))
     }
 
     /// The start of what /context tells the agent: how much is used, and by what.
@@ -29,6 +51,16 @@ extension JSONL {
             + parts[1][table.lowerBound...].trimmingCharacters(in: .whitespacesAndNewlines)
     }
     private static let contextUsed = HeldRegex(/\*\*Tokens:\*\* (\S+) \/ (\S+)/)
+
+    /// What the user sent while the agent worked. Claude Code keeps no message of it, only that it gave it to the
+    /// agent, as it does with other agents' messages and its own notes.
+    static func sentAmid(_ entry: [String: Any]) -> Any? {
+        guard let given = entry["attachment"] as? [String: Any], given["type"] as? String == "queued_command",
+            given["commandMode"] as? String == "prompt", given["isMeta"] as? Bool != true,
+            [nil, "human"].contains((given["origin"] as? [String: Any])?["kind"] as? String)
+        else { return nil }
+        return given["prompt"]
+    }
 
     /// The first user text block supplies the session title and work-log prompt.
     static func promptText(_ content: Any?) -> String? {

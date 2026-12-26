@@ -100,4 +100,5 @@ func anEditSaysItsLinesBeforeItIsAllowed(args: [String: String]) {
     #expect(try did(read + [edit]).asking == "Read 1 file, wants to edit a.swift")
     let done = try did([edit, allowed])
     #expect(done.asking == nil && done.files?.map(\.path) == ["/p/a.swift"] && done.steps?.map(\.waits) == [nil])
+    #expect(asks.steps?.first?.since != nil && done.steps?.first?.since == nil)
 }

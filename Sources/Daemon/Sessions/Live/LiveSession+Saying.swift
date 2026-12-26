@@ -1,31 +1,49 @@
 import Agents
 import Core
+import Foundation
 
 /// The agent's words as it shows them, for the chat view, until its conversation's file has them.
 extension LiveSession {
     /// One message, in the pieces its hooks brought. They may come out of order, as the agent waits for none of them.
     struct Saying {
         let message: String
-        private var pieces: [Int: String] = [:]
+        private var pieces: [Int: (text: String, at: Date)] = [:]
+        /// A piece still missing this long after a later one came isn't coming: its hook was stopped.
+        static let lost: TimeInterval = 1
 
         init(message: String) { self.message = message }
-        mutating func add(_ words: SessionHook.Words) { pieces[words.index] = words.text }
-        /// As far as no piece is missing.
-        var text: String { (0..<pieces.count).lazy.map { pieces[$0] }.prefix { $0 != nil }.compactMap { $0 }.joined() }
+        mutating func add(_ words: SessionHook.Words, at: Date = Date()) { pieces[words.index] = (words.text, at) }
+
+        /// Up to a piece that may still come, and past one that is lost.
+        func text(_ now: Date = Date()) -> String {
+            var text = "", next = 0
+            for (index, piece) in pieces.sorted(by: { $0.key < $1.key }) {
+                let waited = pieces.lazy.filter { $0.key >= index }.map { now.timeIntervalSince($0.value.at) }.max()
+                guard index == next || (waited ?? 0) > Self.lost else { break }
+                text += piece.text
+                next = index + 1
+            }
+            return text
+        }
     }
+    /// The most messages kept: the file has those before them.
+    private static let mostSaid = 8
 
     func said(_ words: SessionHook.Words) {
         state.withLock { st in
-            var saying = st.saying.flatMap { $0.message == words.message ? $0 : nil } ?? Saying(message: words.message)
-            saying.add(words)
-            st.saying = saying
+            if !st.saying.contains(where: { $0.message == words.message }) {
+                st.saying = st.saying.suffix(Self.mostSaid - 1) + [Saying(message: words.message)]
+            }
+            guard let index = st.saying.firstIndex(where: { $0.message == words.message }) else { return }
+            st.saying[index].add(words)
         }
     }
 
     /// A new prompt: what was said before it is in the file.
-    func saidAll() { state.withLock { $0.saying = nil } }
+    func saidAll() { state.withLock { $0.saying = [] } }
 
-    var saying: String? { state.withLock { $0.saying?.text } }
+    /// The last messages since the prompt, oldest first.
+    var saying: [String] { state.withLock { $0.saying.map { $0.text() } } }
 }
 
 extension SessionHook {

@@ -177,7 +177,7 @@ extension OneAtATime {
         let app = BareApp().app, model = ChatModel(id: "a", app: app)   // no daemon to take them
         app.sessions = [chat("a")]
         #expect(await !model.send("Hi"))
-        #expect(model.sent == nil)
+        #expect(model.sent.isEmpty)
         #expect(await !model.send("  \n"))
     }
 

@@ -66,7 +66,9 @@ struct ChatView: View {
     }
 
     @ViewBuilder private var content: some View {
-        if !model.asksFirst, !model.turns.isEmpty || model.sent != nil || model.asks != nil || model.neverSent {
+        if !model.asksFirst,
+            !model.turns.isEmpty || !model.sent.isEmpty || model.asks != nil || model.neverSent
+        {
             conversation
         } else if let failed = model.failed {
             EmptyState(String(localized: "Can’t Read This Conversation"), symbol: "exclamationmark.triangle") {
@@ -139,10 +141,13 @@ struct ChatView: View {
                         if let stopped, let session = model.session {
                             ChatStopped(model: model, reason: stopped, session: session)
                         }
-                        if let sent = model.sent {
-                            PromptBand(text: sent.text, model: model).opacity(InkShade.line.rawValue)
+                        ForEach(Array(model.sent.enumerated()), id: \.offset) {
+                            PromptBand(text: $1, model: model).opacity(InkShade.line.rawValue)
                         }
-                        if let saying = model.saying { SayingText(text: saying, model: model) }
+                        let saying = model.saying
+                        ForEach(Array(saying.enumerated()), id: \.offset) {
+                            SayingText(text: $1, model: model, open: $0 == saying.count - 1)
+                        }
                         if model.asks == nil, model.working { ChatLive(model: model) }
                     }
                     .frame(maxWidth: Self.column, alignment: .leading)
@@ -191,6 +196,13 @@ struct ChatView: View {
                     guard let step else { return }
                     model.goes = nil
                     go(to: places.next(prompts.map(\.id), by: step), scroll)
+                }
+                .onChange(of: model.seeks) { _, turn in
+                    guard let turn else { return }
+                    model.seeks = nil
+                    // Work that is folded has its agents under its line.
+                    let place = ChatItem.all(model.turns, model.answers).first { $0.holds(turn) }
+                    go(to: place?.id ?? turn, scroll)
                 }
                 .onChange(of: model.found.steps) {
                     if let spot = model.found.spot { scroll.scrollTo(spot, anchor: .center) }

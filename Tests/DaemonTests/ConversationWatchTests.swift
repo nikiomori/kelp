@@ -18,6 +18,7 @@ private final class Heard: Sendable {
     }
     var version: String? { all.withLock { $0.last?.version } }
     var saying: String? { all.withLock { $0.last?.saying } }
+    var earlier: [String]? { all.withLock { $0.last?.earlier } }
     var running: ConversationEvent.Running? { all.withLock { $0.last?.running } }
 }
 
@@ -51,7 +52,7 @@ private final class Heard: Sendable {
 }
 
 /// The words of a message are pushed as the agent shows them, before its file has them: in order however their hooks
-/// arrive, only the message being shown, and none after the next prompt.
+/// arrive, with the messages before it, and none after the next prompt.
 @Test func aChatHearsWhatItsAgentIsSaying() async throws {
     let w = try await world(agents: [
         .init(id: "claude", name: "Claude", command: "/bin/sh", args: ["-c", "exec sleep 30"])
@@ -72,14 +73,27 @@ private final class Heard: Sendable {
     try await say("a", 1, "Two.\n")
     #expect(try await waitFor(5) { heard.saying == "One.\nTwo.\nThree." })
     try await say("b", 0, "Next.")
-    #expect(try await waitFor(5) { heard.saying == "Next." })
+    #expect(try await waitFor(5) { heard.saying == "Next." && heard.earlier == ["One.\nTwo.\nThree."] })
     #expect(w.d.sessions.existing(s.id)?.snapshot.status != .working)   // the words say nothing of the turn
     _ = try await w.c.call(SessionHook(id: s.id, event: "working", hookName: "UserPromptSubmit"))
-    #expect(try await waitFor(5) { heard.saying == nil })
+    #expect(try await waitFor(5) { heard.saying == nil && heard.earlier == nil })
     try await say("c", 0, "Again.")
     #expect(try await waitFor(5) { heard.saying == "Again." })
     _ = try await w.c.call(SessionHook(id: s.id, event: "working"))   // as OpenCode's plugin says it
     #expect(try await waitFor(5) { heard.saying == nil })
+}
+
+/// A piece whose hook was stopped never comes: what came after it waits a second for it, and no longer.
+@Test func aLostPieceDoesntHoldBackTheRest() {
+    var saying = LiveSession.Saying(message: "m")
+    let start = Date(timeIntervalSince1970: 100)
+    for (index, second) in [(0, 0.0), (2, 0.5), (3, 4)] {
+        saying.add(.init(message: "m", index: index, text: "\(index) "), at: start + second)
+    }
+    #expect(saying.text(start + 1) == "0 ")
+    #expect(saying.text(start + 2) == "0 2 3 ")
+    saying.add(.init(message: "m", index: 1, text: "1 "), at: start + 5)
+    #expect(saying.text(start + 5) == "0 1 2 3 ")
 }
 
 @Test(arguments: [

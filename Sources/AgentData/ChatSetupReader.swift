@@ -2,10 +2,10 @@ import Core
 import Foundation
 
 /// Reads what a chat runs with from the lines of its file, oldest first: the last one that says so counts.
-struct ChatSetupReader {
+struct ChatSetupReader: Sendable {
     private(set) var setup = ChatSetup()
     /// How many tokens a provider's model takes, for pi, whose chats don't say.
-    var window: (_ provider: String, _ model: String) -> Int? = { ModelWindows.pi($0, $1) }
+    var window: @Sendable (_ provider: String, _ model: String) -> Int? = { ModelWindows.pi($0, $1) }
     // Claude Code's own words after /model and /effort. A model set between two turns is in no reply yet.
     private static let modelSet = HeldRegex(
         #/
