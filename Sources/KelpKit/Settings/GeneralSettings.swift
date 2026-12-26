@@ -15,7 +15,7 @@ struct GeneralSettings: View {
     @State private var disk: DaemonDiskAccess.Result?
 
     /// The app's name and version, such as "Kelp 0.9.0 (10)". A build run from .build has no version, only its name.
-    static let name: String = {
+    nonisolated static let name: String = {
         let info = Bundle.main.infoDictionary ?? [:]
         guard let version = info["CFBundleShortVersionString"] as? String else { return "Kelp" }
         return (info["CFBundleVersion"] as? String).map { "Kelp \(version) (\($0))" } ?? "Kelp \(version)"
