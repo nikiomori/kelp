@@ -237,7 +237,6 @@ struct ChatMade: View {
 }
 
 /// The agent's words, block by block.
-/// Limit: text is selected one block at a time; Copy Answer takes all of it.
 struct AnswerText: View {
     let turn: String, blocks: [ChatMarkdown.Block], code: Color, needle: String, model: ChatModel
     /// Each block fades in as it comes.
@@ -253,6 +252,7 @@ struct AnswerText: View {
             }
         }
         .textSelection(.enabled)
+        .background { ChatSelection(blocks: blocks, pictures: Set(files.filter { ChatBlock.isPicture($1) }.keys)) }
         .task(id: blocks) { files = await model.files(blocks) }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

@@ -17,6 +17,8 @@ struct ChatBlock: View {
         }
     }
 
+    static func isPicture(_ file: URL) -> Bool { TerminalPaths.images.contains(file.pathExtension.lowercased()) }
+
     @ViewBuilder private var drawn: some View {
         switch block {
         case .text(let text, let heading):
@@ -31,7 +33,7 @@ struct ChatBlock: View {
                         Text(verbatim: note.name).font(.ui(TextSize.reading, weight: .semibold))
                     }
                     .foregroundStyle(Color(nsColor: note.color))
-                    .accessibilityElement(children: .combine)
+                    .accessibilityElement(children: .combine).textSelection(.disabled)
                 }
                 ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                     ChatBlock(block: block, files: files, code: code, needle: needle, model: model)
@@ -43,7 +45,7 @@ struct ChatBlock: View {
                 Rectangle().fill(Color(nsColor: note?.color ?? .separatorColor)).frame(width: Metrics.strokeBold)
             }
         case .picture(let text, let path, let mark, let depth):
-            if let file = files[path], TerminalPaths.images.contains(file.pathExtension.lowercased()) {
+            if let file = files[path], Self.isPicture(file) {
                 let picture = AnswerPicture(
                     file: URL(fileURLWithPath: file.path), shows: String(text.characters), model: model)
                 if depth == 0 { picture } else { item(mark, depth, .top) { picture } }
@@ -62,7 +64,8 @@ struct ChatBlock: View {
         _ mark: String?, _ depth: Int, _ alignment: VerticalAlignment, @ViewBuilder _ content: () -> some View
     ) -> some View {
         HStack(alignment: alignment, spacing: Metrics.gap) {
-            sign(mark).foregroundStyle(.secondary).frame(minWidth: Metrics.appIcon, alignment: .trailing)
+            sign(mark).textSelection(.disabled).foregroundStyle(.secondary).frame(
+                minWidth: Metrics.appIcon, alignment: .trailing)
             content()
         }
         .padding(.leading, CGFloat(depth - 1) * Metrics.pageInset)
@@ -180,7 +183,7 @@ private struct AnswerPicture: View {
                 )
                 .help(shows).accessibilityLabel(shows)
             } else {
-                Text(verbatim: shows).font(.ui(TextSize.reading))
+                Text(verbatim: shows).font(.ui(TextSize.reading)).textSelection(.disabled)
             }
         }
         .task(id: file) { image = await model.picture(file) }

@@ -19,6 +19,8 @@ struct ChatSurface {
 /// The chat's view in its pane. A click in it puts the keys in the field, as a click on a terminal does, unless what was
 /// clicked takes them itself (the field, text being selected).
 final class ChatHost: NSHostingView<ChatView> {
+    private var drag: ChatDrag?
+
     override func mouseDown(with event: NSEvent) {
         super.mouseDown(with: event)
         guard (window?.firstResponder as? NSView)?.isDescendant(of: self) != true else { return }
@@ -29,6 +31,12 @@ final class ChatHost: NSHostingView<ChatView> {
     /// it still does with some of it selected: that one's Copy takes the selection.
     override func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point), event = Builtins.currentEvent()
+        if let hit, let event { press(on: hit, event) }
+        if event?.type == .rightMouseDown, let place = event?.locationInWindow,
+            let area = window?.firstResponder as? ChatSelectionView, area.isSelected(at: place)
+        {
+            return area
+        }
         guard let hit, !(hit is NSText), let event,
             event.type == .rightMouseDown || event.type == .leftMouseDown && event.modifierFlags.contains(.control),
             // The one way it says what is selected: to the Services menu.
@@ -39,6 +47,15 @@ final class ChatHost: NSHostingView<ChatView> {
         defer { board.releaseGlobally() }
         if text.writeSelection?(to: board, types: [.string]) == true { return hit }
         return menu(for: event) == nil ? hit : self   // words with no menu of the chat's keep their own
+    }
+
+    /// Watches a press on an answer's words, for a drag that leaves the text it began in. What was selected across an
+    /// answer isn't any more.
+    private func press(on hit: NSView, _ event: NSEvent) {
+        guard event.type == .leftMouseDown, event.window === window else { return }
+        if window?.firstResponder is ChatSelectionView { window?.makeFirstResponder(nil) }
+        drag?.end()
+        drag = event.clickCount == 1 ? ChatDrag(on: hit, at: event.locationInWindow, in: self) : nil
     }
 }
 

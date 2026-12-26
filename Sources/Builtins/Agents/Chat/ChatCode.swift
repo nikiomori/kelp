@@ -24,7 +24,7 @@ struct ChatCode: View {
             HStack(spacing: Metrics.gapTight) {
                 if let language {
                     Text(verbatim: LanguageName.of(inked.id ?? language)).font(.ui(TextSize.row))
-                        .foregroundStyle(.secondary).padding(.leading, Metrics.gapWide)
+                        .foregroundStyle(.secondary).padding(.leading, Metrics.gapWide).textSelection(.disabled)
                 }
                 Button {
                     copyText(text)
