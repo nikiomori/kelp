@@ -57,6 +57,8 @@ final class BrowserWeb: WKWebView {
     enum Way { case behind, look, split }
     /// What the last right click was on, until its menu closes.
     var spot = PageSpot()
+    /// Where it was, in the view's own points.
+    private(set) var clicked = NSPoint.zero
     var onMenu: (NSMenu, PageSpot) -> Void = { _, _ in }
     private var menuClosed = Date.distantPast
     /// A window that comes right after the menu was chosen in it, which WebKit doesn't count as the user's click.
@@ -81,6 +83,7 @@ final class BrowserWeb: WKWebView {
             default: break
             }
         }
+        clicked = convert(event.locationInWindow, from: nil)
         onMenu(menu, spot)
     }
 }

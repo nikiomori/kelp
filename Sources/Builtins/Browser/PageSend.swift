@@ -1,0 +1,302 @@
+// What a right click on a page sends to an agent: a picture, a link, the selected words or the page, with what the user
+// writes about it in the field under it (PageWords.swift).
+import AppKit
+import Core
+import DesignKit
+import KelpKit
+import WebKit
+import os
+
+/// A part of a page that goes to an agent.
+enum PageBit: Equatable {
+    case page, words(String), link(String)
+    /// By its address, or "" when that isn't one to fetch it from.
+    case picture(String)
+
+    /// What the page's script calls what is under the pointer (`PageSpot.script`).
+    var name: String {
+        switch self {
+        case .page: "page"
+        case .words: "words"
+        case .link: "link"
+        case .picture: "image"
+        }
+    }
+}
+
+// MARK: its rows
+
+extension BrowserTab {
+    /// Adds the rows that send `bit` to an agent, with a line over and under them where `menu` goes on.
+    func addSend(_ bit: PageBit, to menu: NSMenu, over: Bool = false, under: Bool = false) {
+        let part = NSMenu()
+        addSendRows(bit, to: part)
+        guard !part.items.isEmpty else { return }
+        if over { menu.addItem(.separator()) }
+        for row in part.items {
+            part.removeItem(row)
+            menu.addItem(row)
+        }
+        if under { menu.addItem(.separator()) }
+    }
+    /// The user's agent, by name, and a new chat. An agent that asks something can't take it: the words would be typed
+    /// into its question.
+    private func addSendRows(_ bit: PageBit, to menu: NSMenu) {
+        guard let home, let at = (web as? BrowserWeb)?.clicked else { return }
+        if let agent = home.agent {
+            let name = Self.short(app.catalog.displayName(agent)), row: NSMenuItem
+            if agent.status == .waiting {
+                row = menu.addItem(
+                    withTitle: String(localized: "\(name) Waits for Your Answer"), action: nil, keyEquivalent: "")
+            } else {
+                row = menu.add(String(localized: "Send to \(name)…")) { [weak self] in
+                    self?.words.write(about: bit, to: .chat(agent.id, title: agent.displayTitle), at: at)
+                }
+            }
+            row.show(app.catalog.icon(agent.agent))
+        }
+        if let new = AskChoices(app).newChat {
+            menu.add(String(localized: "Send to a New Chat…"), symbol: "plus.bubble") { [weak self] in
+                self?.words.write(about: bit, to: new, at: at)
+            }
+        }
+    }
+
+    /// A name or some words as a menu's row has room for them.
+    static func short(_ words: String) -> String { words.count > 30 ? words.prefix(29) + "…" : words }
+}
+
+extension BrowserPlace {
+    /// The user's agent: the chat used last, beside the pages or before them.
+    var agent: Session? {
+        let last = app.workbench.agentInFront?.id
+        return AskChoices.open(app).first { $0.id == last }
+    }
+
+    /// Sends what the user wrote about a part of a page. They stay on the page, and are told where it went unless that
+    /// chat stands beside it. Returns whether it arrived.
+    func write(
+        _ typed: String, about bit: PageBit, picture: PagePicture?, on page: BrowserTab, to target: AskChoices.Target
+    ) async -> Bool {
+        if case .chat(let id, let title) = target, app.session(id)?.status == .waiting {
+            Banner.show(String(localized: "\(title) waits for your answer first"))
+            return false
+        }
+        let text = await page.handover(typed, about: bit, picture: picture, to: target)
+        switch target {
+        case .chat(let id, let title):
+            guard await app.call(SessionSend(id: id, text: text, enter: true)) != nil else { return false }
+            app.uiState[AskChoices.key] = .string(target.id)
+            if app.workbench.sight != .both || chat != id { sent(String(localized: "Sent to \(title)"), id) }
+        case .new(let repo, let title):
+            guard let made = await app.workbench.startChatBehind(repo: repo, prompt: text) else { return false }
+            app.uiState[AskChoices.key] = .string("chat:" + made.id)
+            sent(String(localized: "Started a chat in \(title)"), made.id)
+        }
+        return true
+    }
+    private func sent(_ words: String, _ chat: String) {
+        Banner.show(
+            words, style: .done,
+            action: (String(localized: "Show"), { [app] in app.workbench.focus(session: chat) }))
+    }
+}
+
+// MARK: what the agent gets
+
+extension BrowserTab {
+    fileprivate func handover(
+        _ typed: String, about bit: PageBit, picture: PagePicture?, to target: AskChoices.Target
+    ) async -> String {
+        let about: String
+        switch bit {
+        case .page: return await handover(typed, about: "", texts: target.texts(app))
+        case .words(let picked): return await handover(typed, about: picked, texts: target.texts(app))
+        case .link(let address): about = "I mean this link on it: \(Self.shared(URL(string: address)))"
+        case .picture(let address):
+            let file = await picture?.path(for: target, app), from = Self.shared(URL(string: address))
+            about = Self.names(picture: file, from: from, claude: target.isClaude(app))
+        }
+        return Self.handover(typed, on: "\(page.title ?? "") \(Self.shared(page.url))", about: about)
+    }
+
+    /// Claude Code looks at the picture behind "@"; other agents open the file.
+    nonisolated static func names(picture file: String?, from address: String, claude: Bool) -> String {
+        guard let file else {
+            return address.isEmpty
+                ? "I mean a picture on it that I couldn’t get." : "I mean this picture on it: \(address)"
+        }
+        return "I mean this picture on it: \(claude ? "@" : "")\(file)" + (address.isEmpty ? "" : "\n(from \(address))")
+    }
+
+    nonisolated static func handover(_ words: String, on page: String, about: String) -> String {
+        let name = page.split(whereSeparator: \.isNewline).joined(separator: " ")
+        return "\(words)\n\nI’m on this page: \(name)\n\(about)\n(\(sitesWords))"
+            .trimmingCharacters(in: .newlines)   // nothing was typed
+    }
+}
+
+extension AskChoices.Target {
+    @MainActor fileprivate func isClaude(_ app: AppModel) -> Bool {
+        switch self {
+        case .chat(let id, _): app.session(id)?.agent == Session.claudeAgent
+        case .new: app.catalog.defaultAgent == Session.claudeAgent
+        }
+    }
+    @MainActor fileprivate func project(_ app: AppModel) -> String? {
+        switch self {
+        case .chat(let id, _): app.worktree(app.session(id)?.worktreeId)?.repoId
+        case .new(let id, _): id
+        }
+    }
+    /// A chat whose host files can be copied to.
+    @MainActor fileprivate func onHost(_ app: AppModel) -> String? {
+        switch self {
+        case .chat(let id, _): id
+        case .new(let id, _): app.sessions.first { app.worktree($0.worktreeId)?.repoId == id }?.id
+        }
+    }
+}
+
+// MARK: the picture
+
+/// A picture of a page: its file as the site has it, or how it looks there.
+struct PagePicture {
+    var file: (data: Data, ext: String)?, look: NSImage?
+
+    /// The kinds agents read as they are. Another is redrawn as a PNG.
+    private static let read = [
+        "public.png": "png", "public.jpeg": "jpg", "com.compuserve.gif": "gif", "org.webmproject.webp": "webp"
+    ]
+
+    /// nil when `data` is no picture: a site can answer with a page that asks to sign in.
+    init?(_ data: Data) {
+        let kind = CGImageSourceCreateWithData(data as CFData, nil).flatMap(CGImageSourceGetType) as String?
+        if let ext = kind.flatMap({ Self.read[$0] }) {
+            file = (data, ext)
+        } else if let image = NSImage(data: data), image.isValid {
+            look = image
+        } else {
+            return nil
+        }
+    }
+    init(look: NSImage) { self.look = look }
+
+    /// Where the agent of `target` finds it, copied to its host first. nil: it couldn't be written or copied.
+    /// Limit: the first chat ever in a project on a host has no way to get files there, and gets the address alone.
+    @MainActor func path(for target: AskChoices.Target, _ app: AppModel) async -> String? {
+        let folder = GivenPages.toChats(target.project(app))
+        guard let here = await save(in: folder) else { return nil }
+        if target.isHere(app) { return here }
+        guard let session = target.onHost(app) else { return nil }
+        return await app.call(HostPaste(sessionId: session, paths: [here]))?.first
+    }
+
+    /// Only this user can read it, and macOS clears the folder.
+    @MainActor func save(in folder: URL) async -> String? {
+        guard let (data, ext) = await bytes() else { return nil }
+        return BrowserTab.keep(data, at: folder.appendingPathComponent("\(UUID().uuidString.prefix(8)).\(ext)"))
+    }
+    @MainActor private func bytes() async -> (Data, String)? {
+        if let file { return file }
+        guard let look = look?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        return await Task.detached {   // a big one takes a while
+            NSBitmapImageRep(cgImage: look).representation(using: .png, properties: [:]).map { ($0, "png") }
+        }.value
+    }
+}
+
+extension BrowserTab {
+    /// The picture at `address` as the page has it, or a shot of where it stands in the web view.
+    func picture(at address: String, standing place: NSRect) async -> PagePicture? {
+        // Taken at once: the page may scroll while the file comes.
+        let shot = WKSnapshotConfiguration()
+        shot.rect = place.intersection(web.bounds)
+        async let look = shot.rect.isEmpty ? nil : self.look(shot)
+        let data = await PictureFetch(web).data(address)
+        let seen = await look
+        return data.flatMap(PagePicture.init) ?? seen.map(PagePicture.init(look:))
+    }
+    private func look(_ shot: WKSnapshotConfiguration) async -> NSImage? {
+        do { return try await web.takeSnapshot(configuration: shot) } catch {
+            Logger.kelp("browser").error("a picture of a page's part: \(error)")
+            return nil
+        }
+    }
+}
+
+/// Gets a file with the page's own session: a picture behind a sign-in comes too.
+@MainActor
+private final class PictureFetch: NSObject, WKDownloadDelegate {
+    private static let most: Int64 = 40 << 20, wait: TimeInterval = 10
+    private let web: WKWebView, file: URL
+    private var done: CheckedContinuation<Bool, Never>?
+
+    init(_ web: WKWebView) {
+        self.web = web
+        file = FileManager.default.temporaryDirectory.appendingPathComponent("kelp-picture-" + UUID().uuidString)
+    }
+
+    func data(_ address: String) async -> Data? {
+        guard let url = URL(string: address), !address.isEmpty else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: Self.wait)
+        request.setValue("image/*", forHTTPHeaderField: "Accept")
+        let came = await withCheckedContinuation {
+            done = $0
+            // Not the async form: the delegate has to be there before the site answers, or WebKit cancels.
+            web.startDownload(using: request) { $0.delegate = self }
+        }
+        guard came else { return nil }
+        return Logger.kelp("browser").attempt("reading a page's picture") {
+            defer { unlink(file.path) }
+            return try Data(contentsOf: file)
+        }
+    }
+    private func end(_ came: Bool) {
+        done?.resume(returning: came)
+        done = nil
+    }
+
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String)
+        async -> URL?
+    {
+        let isThere = (response as? HTTPURLResponse).map { $0.statusCode == 200 } ?? true
+        guard isThere, response.expectedContentLength <= Self.most else {
+            end(false)
+            return nil
+        }
+        return file
+    }
+    func downloadDidFinish(_ download: WKDownload) { end(true) }
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) { end(false) }
+}
+
+/// A line round the picture being sent, over the page.
+@MainActor
+final class PictureRing: NSView {
+    private static let room: CGFloat = 4
+    override var wantsUpdateLayer: Bool { true }
+    private let edge = CALayer()
+
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = Metrics.radiusLG
+        layer?.borderWidth = Metrics.hairline   // light, so the line is seen on a page of its own colour
+        layer?.addSublayer(edge)
+        edge.borderWidth = Metrics.lineGap
+        setAccessibilityElement(false)
+    }
+    required init?(coder: NSCoder) { fatalError("not from a nib") }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func updateLayer() {
+        layer?.borderColor = NSColor.white.cgColor
+        edge.borderColor = NSColor.themeAccent.cgColor
+    }
+    override func layout() {
+        super.layout()
+        edge.frame = bounds.insetBy(dx: Metrics.hairline, dy: Metrics.hairline)
+        edge.cornerRadius = Metrics.radiusLG - Metrics.hairline
+    }
+    func stand(round picture: NSRect) { frame = picture.insetBy(dx: -Self.room, dy: -Self.room) }
+}

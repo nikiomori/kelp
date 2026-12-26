@@ -35,6 +35,8 @@ struct AskChoices {
         }
     }
     let chats: [(target: Target, project: String)], projects: [Target], first: Target?
+    /// A new chat in the project on screen.
+    let newChat: Target?
 
     /// The chat beside the pages is asked on; without one, whoever was asked last.
     init(_ app: AppModel, beside: String? = nil) {
@@ -46,9 +48,8 @@ struct AskChoices {
         projects = app.repos.map { .new($0.id, title: app.projectName($0.id) ?? $0.name) }
         let last = beside.map { "chat:" + $0 } ?? app.uiState[Self.key]?.string
         let here = app.worktree(app.workbench.workspaceId)?.repoId
-        first =
-            (chats.map(\.target) + projects).first { $0.id == last }
-            ?? projects.first { $0.id == "new:" + (here ?? "") } ?? projects.first ?? chats.first?.target
+        newChat = projects.first { $0.id == "new:" + (here ?? "") } ?? projects.first
+        first = (chats.map(\.target) + projects).first { $0.id == last } ?? newChat ?? chats.first?.target
     }
     /// The open chats with an agent, the one something happened in last first.
     static func open(_ app: AppModel) -> [Session] {
@@ -124,13 +125,14 @@ extension BrowserTab {
     static func keep(_ text: String, in folder: URL) -> String? {
         keep(text, at: folder.appendingPathComponent(UUID().uuidString.prefix(8) + ".txt"))
     }
+    @discardableResult static func keep(_ text: String, at file: URL) -> String? { keep(Data(text.utf8), at: file) }
     /// Only this user can read it.
-    @discardableResult static func keep(_ text: String, at file: URL) -> String? {
-        Logger.kelp("browser").attempt("keeping a page's text") {
+    @discardableResult static func keep(_ data: Data, at file: URL) -> String? {
+        Logger.kelp("browser").attempt("keeping a part of a page") {
             try FileManager.default.createDirectory(
                 at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
                 attributes: [.posixPermissions: 0o700])
-            try Data(text.utf8).write(to: file, options: .atomic)
+            try data.write(to: file, options: .atomic)
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
             return file.path
         }
