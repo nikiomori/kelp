@@ -1849,6 +1849,56 @@
         ],
         "type" : "object"
       },
+      "ChatNotice" : {
+        "description" : "A line of a chat that neither the user nor the agent wrote: what the agent's program said about the work.",
+        "properties" : {
+          "after" : {
+            "type" : "integer"
+          },
+          "before" : {
+            "type" : "integer"
+          },
+          "busy" : {
+            "type" : "boolean"
+          },
+          "checks" : {
+            "type" : "integer"
+          },
+          "from" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "$ref" : "#/components/schemas/ChatNotice.Kind"
+          },
+          "more" : {
+            "description" : "What it unfolds to.",
+            "type" : "string"
+          },
+          "seconds" : {
+            "type" : "number"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "kind"
+        ],
+        "type" : "object"
+      },
+      "ChatNotice.Kind" : {
+        "enum" : [
+          "goalChecked",
+          "goalMet",
+          "finished",
+          "failed",
+          "heard",
+          "message",
+          "compacted",
+          "model"
+        ],
+        "type" : "string"
+      },
       "ChatSetup" : {
         "description" : "What an agent's chat runs with now, as far as its file and its screen say.",
         "properties" : {
@@ -6857,6 +6907,10 @@
           "id" : {
             "description" : "Stays the same while the conversation grows, and when more of its start is read.",
             "type" : "string"
+          },
+          "note" : {
+            "$ref" : "#/components/schemas/ChatNotice",
+            "description" : "The `did` turn is what the agent's program said about the work, with no steps."
           },
           "over" : {
             "description" : "The agent ended its turn with these words. Work it left in the background may go on, and wake it.",

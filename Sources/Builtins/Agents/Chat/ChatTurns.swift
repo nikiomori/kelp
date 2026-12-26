@@ -37,6 +37,7 @@ struct TurnView: View, Equatable {
                 .id(ChatSpot(turn: turn.id, block: 0))
                 .contextMenu { menu(ChatModel.blocks(turn), translation) }
                 note(translation)
+            case .did where turn.note != nil: if let note = turn.note { ChatNoteLine(note: note, model: model) }
             case .did: RunOfTools(turn: turn, model: model, page: page)
             case .agent where turn.printed == .plain:
                 ChatCode(text: turn.text, needle: needle, model: model).id(ChatSpot(turn: turn.id, block: 0))

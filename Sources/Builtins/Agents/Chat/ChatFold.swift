@@ -35,7 +35,7 @@ enum ChatItem: Equatable, Identifiable {
                     continue
                 }
                 let until = turn.role == .user ? turn.at : answer.ended
-                if piece.contains(where: { $0.role == .did }) {
+                if piece.contains(where: { $0.role == .did && $0.note == nil }) {
                     items.append(.fold(ChatFold(work: piece, began: began, ended: until, before: turn.id)))
                 } else {
                     items += piece.map(ChatItem.turn)

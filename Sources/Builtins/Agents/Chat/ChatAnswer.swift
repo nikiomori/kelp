@@ -45,13 +45,14 @@ struct ChatAnswer: Equatable {
             case .agent:
                 if let ended = turn.ended { open = (turn.id, .init(ended: ended, began: prompt, after: before)) }
                 if turn.over == true { close() }
+            case .did where turn.note != nil: break   // it may come after the last words
             case .did:
                 open = nil   // it went on after those words
                 if let given { answers[given]?.goesOn = true }
             }
         }
         if !working { close() }
-        if let last = turns.last?.id { answers[last]?.last = true }
+        if let last = turns.last(where: { $0.note == nil })?.id { answers[last]?.last = true }
         return answers
     }
 

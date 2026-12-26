@@ -89,6 +89,8 @@ public struct SessionConversation: InternalMethod {
         public var amid: Bool?
         /// The agent ended its turn with these words. Work it left in the background may go on, and wake it.
         public var over: Bool?
+        /// The `did` turn is what the agent's program said about the work, with no steps.
+        public var note: ChatNotice?
         public enum Printed: String, Codable, Sendable, CaseIterable { case plain, markdown }
         public init(
             id: String, role: Role, text: String, at: Date? = nil, steps: [Step]? = nil,

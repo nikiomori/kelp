@@ -120,6 +120,8 @@ public enum ConversationTurns {
             var asking: String?
             /// The user sent it while the agent worked; the agent said the turn is over with these words.
             var amid = false, over = false
+            /// What the agent's program said, when the turn is that and no run of tools.
+            var note: ChatNotice?
         }
 
         /// Reads a Claude Code transcript entry, a pi/oh-my-pi session message, or a Codex response item.
@@ -128,6 +130,7 @@ public enum ConversationTurns {
             before = self.at
             self.at = at
             known = known || ["user", "assistant", "message", "response_item"].contains(entry["type"] as? String)
+            if commands { note(entry) }
             if commands, readCommand(entry) { return }
             if let sent = JSONL.sentAmid(entry) { return say("user", sent, at: at, amid: true) }
             switch (entry["type"] as? String, payload?["type"] as? String) {

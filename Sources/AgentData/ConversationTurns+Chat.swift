@@ -114,11 +114,15 @@ struct ChatReader: Sendable {
             var made = SessionConversation.Turn(
                 id: count == 1 ? base : "\(base)-\(count)", role: .init(rawValue: turn.role.rawValue) ?? .agent,
                 text: turn.text, at: JSONL.date(source.at),
-                steps: turn.role == .did ? steps.map(ConversationTurns.step) : nil,
-                files: turn.role == .did ? ConversationTurns.files(source.edited, steps) : nil,
-                pages: turn.role == .did ? ConversationTurns.pages(steps, page) : nil)
+                steps: turn.role == .did && source.note == nil ? steps.map(ConversationTurns.step) : nil,
+                files: turn.role == .did && source.note == nil ? ConversationTurns.files(source.edited, steps) : nil,
+                pages: turn.role == .did && source.note == nil ? ConversationTurns.pages(steps, page) : nil)
             made.ended = turn.role == .agent ? JSONL.date(source.ended) : nil
             made.thought = source.thought
+            made.note = source.note
+            if source.note?.more == nil, let command = source.calls.first.flatMap(log.call)?.command {
+                made.note?.more = ConversationTurns.rest(command, after: source.note?.text)
+            }
             made.printed = source.printed
             made.asking = steps.contains { $0.done == nil } ? source.asking : nil
             made.amid = source.amid ? true : nil
