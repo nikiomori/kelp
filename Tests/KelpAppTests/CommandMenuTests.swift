@@ -226,6 +226,53 @@ extension OneAtATime {
         #expect(!run.isHidden && reload.keyEquivalent.isEmpty)
     }
 
+    /// A key the user gave one of its commands stays, at a page and away from it.
+    @Test func aPagesCommandKeepsTheUsersKey() throws {
+        let rig = try HalvesRig(), before = NSApp.mainMenu
+        defer {
+            NSApp.mainMenu = before
+            rig.end()
+        }
+        rig.app.settings.apply([SettingKeys.keys.key: .object(["browser.reload": .string("ctrl+cmd+l")])])
+        rig.delegate.buildMenu()
+        let items = try #require(NSApp.mainMenu).leaves().map(\.item)
+        let reload = try #require(items.first { $0.identifier?.rawValue == "browser.reload" })
+        for atPage in [true, false] {
+            rig.delegate.followPageMenus(atPage)
+            #expect(reload.keyEquivalent == "l" && reload.keyEquivalentModifierMask == [.command, .control])
+        }
+    }
+
+    /// A window of its own that comes in front of a page has the shell's items and keys again.
+    @Test func aWindowInFrontOfAPageHasTheShellsKeys() async throws {
+        let rig = try HalvesRig(), before = NSApp.mainMenu
+        defer {
+            NotificationCenter.default.removeObserver(rig.delegate)
+            NSApp.mainMenu = before
+            rig.see(.chats)
+            rig.end()
+        }
+        rig.see(.web)
+        rig.delegate.followMenus()   // which builds it
+        func item(_ id: String) throws -> NSMenuItem {
+            try #require(NSApp.mainMenu?.leaves().map(\.item).first { $0.identifier?.rawValue == id })
+        }
+        #expect(try item("scripts.run").isHidden)
+        rig.see(.both)
+        rig.bench.showWeb()
+        rig.bench.moveToOwnWindow("a")
+        #expect(!rig.bench.placeInFront)
+        let own = try #require(rig.main.editors.ownWindow("a"))
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: own)
+        #expect(try await waitFor { try !item("scripts.run").isHidden })
+        // What the item says is what it does.
+        let both = try item("browser.both")
+        _ = rig.delegate.validateMenuItem(both)
+        #expect(both.title == "Only the Chat")
+        rig.app.extensions.run("browser.both")
+        #expect(rig.bench.sight == .chats)
+    }
+
     /// View › Sidebar Blocks lists the sidebar's blocks that can be hidden, in the sidebar's order, ticked while shown.
     /// A click hides or shows one, and the tick follows a change made elsewhere (Settings), though the menu bar is built
     /// once.

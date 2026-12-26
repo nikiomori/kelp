@@ -186,8 +186,10 @@ extension PlaceTabs {
         for index in pages.indices where pages[index].loose && pages[index].seen == nil && pages[index].came == nil {
             pages[index].came = .now
         }
-        for page in pages where page.id != front && page.loose && split(page.id) == nil && !kept.contains(page.id) {
-            if let last = page.seen ?? page.came, last < date { close(page.id) }
+        let unused = pages.filter { page in
+            page.id != front && page.loose && split(page.id) == nil && !kept.contains(page.id)
+                && (page.seen ?? page.came).map { $0 < date } == true
         }
+        close(unused.map(\.id))
     }
 }

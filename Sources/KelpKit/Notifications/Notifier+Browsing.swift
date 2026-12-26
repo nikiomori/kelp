@@ -11,7 +11,8 @@ extension Notifier {
         let bench = app.workbench
         guard bench.isAtPage, chat.limitHit == nil else { return false }
         if chat.status == .waiting { return bench.asksBeside(chat) && isAnyoneHere() }
-        guard !bench.inFocusMode, isAnyoneHere() else { return false }   // Focus Mode puts the count away
+        // Focus Mode puts the count away, and a chat whose pull request is followed isn't in it.
+        guard !bench.inFocusMode, isAnyoneHere(), !(chat.status == .done && chat.followed) else { return false }
         let ended = chat.status == .error ? String(localized: " ran into an error") : String(localized: " finished")
         Banner.speak(app.catalog.displayName(chat) + ended)
         return true

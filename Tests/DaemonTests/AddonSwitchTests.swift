@@ -22,7 +22,7 @@ import os
     #expect(plain.lastPathComponent.hasPrefix("hooks-claude-"))
     #expect(try setup.settingsFile(claude, worktreeId: nil).lastPathComponent == "hooks-claude.json")
     let project = try #require(try w.d.store.worktree(wt.id)).repoId
-    let folders = [GivenPages.folder(project, in: w.root), GivenPages.toChats]
+    let folders = [GivenPages.folder(project, in: w.root), GivenPages.toChats(project)]
     let reads = JSONValue.array(folders.map { .string("Read(/\($0.path)/**)") })
     func permissions() throws -> JSONValue? {
         try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: plain))["permissions"]

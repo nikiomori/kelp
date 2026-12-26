@@ -1,5 +1,5 @@
-// The sites' own icons, for a page's row, its tab and its tile. Kept in memory and in the Mac's caches folder, so a
-// page that isn't loaded yet has its icon too.
+// The sites' own icons, for a page's row, its tab and its tile. Kept in memory and in Kelp's home, so a page that
+// isn't loaded yet has its icon too.
 import AppKit
 import Core
 import DesignKit
@@ -21,8 +21,7 @@ final class SiteIcons {
     @ObservationIgnored var fetch: @Sendable (URL) async -> Data? = SiteIcons.download
 
     init(
-        folder: URL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("dev.kelp.site-icons", isDirectory: true)
+        folder: URL = Paths.root.appendingPathComponent("site-icons", isDirectory: true)
     ) {
         self.folder = folder
     }
@@ -63,8 +62,19 @@ final class SiteIcons {
         return true
     }
 
-    private func file(_ site: String) -> URL {
-        folder.appendingPathComponent(site.replacingOccurrences(of: ":", with: "_"))
+    private func file(_ site: String) -> URL { folder.appendingPathComponent(Self.name(site)) }
+    private static func name(_ site: String) -> String { site.replacingOccurrences(of: ":", with: "_") }
+
+    /// Forgets the sites none of `addresses` is of: a file of an icon tells where the user was.
+    func keep(only addresses: [String]) {
+        let sites = Set(addresses.compactMap(Self.site)), files = Set(sites.map(Self.name))
+        for name in FileManager.default.subpaths(atPath: folder.path) ?? [] where !files.contains(name) {
+            Logger.kelp("browser").attempt("forgetting a site's icon") {
+                try FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+            }
+        }
+        icons = icons.filter { sites.contains($0.key) }
+        asked.formIntersection(sites)
     }
 
     /// The host an icon is kept by, with its port: two dev servers on this Mac are two sites.

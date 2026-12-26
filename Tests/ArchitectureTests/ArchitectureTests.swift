@@ -146,7 +146,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +5: a chat's web link beside it, at the words it leads to (`Workbench.takesLinks`, `follow`).
     // +1: asking a message another way in a new chat (`AgentActions.ask`).
     // +7: what a chat's message can name: a project's open issues, whose they are (`Viewer`) and the open files' problems.
-    #expect(declared == 683, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +3: whether a page has the window's keys (`placeInFront`, `placeHasKeys`), and what `kelp shot` paints over.
+    #expect(declared == 686, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -688,7 +689,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         ),
         "Builtins/Browser/PlaceDownloads.swift": (1, "the part that came of a download the user stopped, removed"),
         "Builtins/Browser/PlaceNotes.swift": (3, "the notes beside pages, in Kelp's own folder"),
-        "Builtins/Browser/SiteIcons.swift": (3, "the sites' icons, kept in this Mac's caches"),
+        "Builtins/Browser/SiteIcons.swift": (4, "the sites' icons, kept in Kelp's home until the history is cleared"),
         "Builtins/Browser/WebExtensionFiles.swift": (
             11, "browser extensions: those in the Mac's apps, and files the user picked, copied into Kelp's home"
         ),

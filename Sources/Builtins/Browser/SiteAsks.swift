@@ -88,6 +88,7 @@ extension BrowserTab {
             noteDialog("\(wanted.joined(separator: " and ")) → refused (kelp browser ask hands the page to the user)")
             return .deny
         }
+        if isShut { return .deny }
         let entries = wanted.map { "\($0) \(site)" }
         if !isPrivate, entries.allSatisfy({ SiteList.capture.has($0, app) }) { return .grant }
         guard asked.refused.isDisjoint(with: entries) else { return .deny }
@@ -215,6 +216,7 @@ extension BrowserTab {
     ]
 
     private func signIn(to space: URLProtectionSpace, again: Bool) async -> URLCredential? {
+        if isShut { return nil }
         let name = accessory(NSTextField()), password = accessory(NSSecureTextField())
         name.placeholderString = String(localized: "Username")
         password.placeholderString = String(localized: "Password")

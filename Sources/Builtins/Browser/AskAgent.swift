@@ -19,6 +19,14 @@ struct AskChoices {
             case .new(let id, _): "new:" + id
             }
         }
+        /// Where its agent finds a page's text. nil: it is on a server, and can't read a file of this Mac's.
+        @MainActor func texts(_ app: AppModel) -> URL? {
+            guard isHere(app) else { return nil }
+            return switch self {
+            case .chat(let id, _): GivenPages.toChats(app.worktree(app.session(id)?.worktreeId)?.repoId)
+            case .new(let id, _): GivenPages.toChats(id)
+            }
+        }
         @MainActor func isHere(_ app: AppModel) -> Bool {
             switch self {
             case .chat(let id, _): AgentCatalog.host(app.worktree(app.session(id)?.worktreeId)) == nil
@@ -52,11 +60,11 @@ struct AskChoices {
 }
 
 extension BrowserTab {
-    /// The user's words, then the page: its address, what is selected on it, and its text. A long page goes in a file,
-    /// for an agent on this Mac. `picked` is what was selected when it isn't any more.
-    func handover(_ words: String, about picked: String? = nil, readsFiles: Bool) async -> String {
+    /// The user's words, then the page: its address, what is selected on it, and its text. A long page goes in a file
+    /// in `texts`, for an agent on this Mac. `picked` is what was selected when it isn't any more.
+    func handover(_ words: String, about picked: String? = nil, texts: URL?) async -> String {
         let said = await said()
-        let file = readsFiles && said.text.count > Self.inlineMost ? Self.keep(said.text) : nil
+        let file = said.text.count > Self.inlineMost ? texts.flatMap { Self.keep(said.text, in: $0) } : nil
         return Self.handover(
             words, on: "\(page.title ?? "") \(Self.shared(page.url))", selection: picked ?? said.selection,
             text: said.text, file: file)
@@ -113,8 +121,8 @@ extension BrowserTab {
     }
 
     /// Only this user can read it, and macOS clears the folder.
-    static func keep(_ text: String) -> String? {
-        keep(text, at: GivenPages.toChats.appendingPathComponent(UUID().uuidString.prefix(8) + ".txt"))
+    static func keep(_ text: String, in folder: URL) -> String? {
+        keep(text, at: folder.appendingPathComponent(UUID().uuidString.prefix(8) + ".txt"))
     }
     /// Only this user can read it.
     @discardableResult static func keep(_ text: String, at file: URL) -> String? {
@@ -193,7 +201,7 @@ extension BrowserPlace {
         let note = tabs[id]?.note
         let said = Self.words(words, note: here ? note : nil)
         let given = uses && here ? page.page.url.map { BrowserTab.givenPrompt($0) + said } : nil
-        let text = if let given { given } else { await page.handover(said, readsFiles: here) }
+        let text = if let given { given } else { await page.handover(said, texts: target.texts(app)) }
         switch target {
         case .chat(let chat, let title):
             let had = page.giving.grant?.session == chat

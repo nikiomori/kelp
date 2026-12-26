@@ -96,7 +96,11 @@ package final class PreviewLinks: NSObject, WKNavigationDelegate {
         guard url.isFileURL ? url.pathExtension == "html" : ["http", "https"].contains(url.scheme?.lowercased()),
             let browser = otherBrowser
         else { return refuse(url) }
-        NSWorkspace.shared.open([url], withApplicationAt: browser, configuration: NSWorkspace.OpenConfiguration())
+        handToBrowser(url, browser)
+    }
+    /// A test's stands in for the Mac's.
+    static var handToBrowser: (_ url: URL, _ browser: URL) -> Void = {
+        NSWorkspace.shared.open([$0], withApplicationAt: $1, configuration: NSWorkspace.OpenConfiguration())
     }
 
     /// Whether the Mac opens web links in Kelp.

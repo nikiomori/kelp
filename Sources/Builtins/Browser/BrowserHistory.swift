@@ -167,6 +167,7 @@ enum BrowserHistory {
             for index in all.spaces.indices {
                 (all.spaces[index].tabs.closed, all.spaces[index].tabs.closedFolders) = ([], nil)
             }
+            SiteIcons.of(app).keep(only: all.spaces.flatMap(\.tabs.pages).flatMap { [$0.address, $0.pinnedAt ?? ""] })
         }
     }
     @MainActor static func clear() {

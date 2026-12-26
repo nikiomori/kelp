@@ -53,6 +53,23 @@ extension OneAtATime {
             place.all.remove(place.all.current)
         }
 
+        /// A space that locks takes back what its folders gave, open or shut, and gives no more.
+        @Test func aSpaceThatLocksGivesNothing() async throws {
+            let rig = try AskRig(), place = rig.place
+            defer { rig.window.orderOut(nil) }
+            place.all.add("Bank")
+            let space = place.all.current, tab = place.tabs.open("https://bank.example/")
+            let folder = place.tabs.makeGroup("Accounts", with: [tab])
+            place.tabs.change(group: folder) { $0.given = "r1" }
+            let key = GivenPages.key("r1")
+            #expect(try await waitFor { rig.app.uiState.strings(key) == ["https://bank.example/"] })
+            place.unlocked.insert(space)
+            place.all.change(space) { $0.locks = true }
+            #expect(try await waitFor { rig.app.uiState[key] == nil })
+            let given = try #require(place.tabs.group(folder))
+            #expect(place.projectsToGive.isEmpty && place.note(given: given) == nil)
+        }
+
         /// The page's words are in a file while it is given, and only from the page itself.
         @Test(.timeLimit(minutes: 1)) func aGivenPagesTextIsKeptWhileItIsGiven() async throws {
             let (server, base) = try await serving { request in

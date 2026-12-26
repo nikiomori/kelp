@@ -74,11 +74,22 @@ final class WebExtensions: NSObject {
     /// Reads those kept, once the daemon's state is there.
     func recall() {
         guard !known, app.uiState.loaded else { return }
-        added =
-            app.uiState[Self.key].flatMap { value in
-                Logger.kelp("browser").attempt("reading the extensions") { try value.decode([AddedExtension].self) }
-            } ?? []
+        added = read(Self.key) ?? []
         known = true
+        // A list this Kelp can't read, as a newer one wrote it, is put aside, and is back once it can be read.
+        let aside = Self.key + ".unread"
+        if let list = app.uiState[Self.key], read(Self.key) == nil {
+            app.uiState[aside] = list
+        } else if let back = read(aside) {
+            added = back + added.filter { one in !back.contains { $0.id == one.id } }
+            app.uiState[aside] = nil
+        }
+    }
+
+    private func read(_ key: String) -> [AddedExtension]? {
+        app.uiState[key].flatMap { value in
+            Logger.kelp("browser").attempt("reading the extensions") { try value.decode([AddedExtension].self) }
+        }
     }
 
     /// Runs those that are on, once the browser is there, and tells them of its tabs.
@@ -135,6 +146,9 @@ final class WebExtensions: NSObject {
                     context.setPermissionStatus(.grantedExplicitly, for: WKWebExtension.Permission(rawValue: more))
                 }
             }
+            // "All sites" would be the files of this Mac too.
+            let files = try WKWebExtension.MatchPattern(string: "file:///*")
+            context.setPermissionStatus(.deniedExplicitly, for: files)
             guard running[one.id] == nil, added.contains(where: { $0.id == one.id && $0.on }) else { return }
             context.isInspectable = true
             try controller.load(context)
@@ -220,6 +234,7 @@ final class WebExtensions: NSObject {
         if !asks.isDisjoint(with: ["tabs", "webNavigation", "webRequest"]) {
             lines.append(String(localized: "It sees which pages you go to."))
         }
+        if asks.contains("nativeMessaging") { lines.append(String(localized: "It can talk to its app on this Mac.")) }
         if asks.contains("cookies") { lines.append(String(localized: "It can use your logins on those sites.")) }
         if lines.isEmpty { lines.append(String(localized: "It asks for no pages.")) }
         return lines.joined(separator: "\n")
@@ -272,11 +287,20 @@ extension WebExtensions: WKWebExtensionControllerDelegate {
 
     func webExtensionController(
         _: WKWebExtensionController, openNewTabUsing configuration: WKWebExtension.TabConfiguration,
-        for _: WKWebExtensionContext
+        for context: WKWebExtensionContext
     ) async throws -> (any WKWebExtensionTab)? {
-        place?.open(
+        if let url = configuration.url { try Self.check(url, for: context) }
+        return place?.open(
             configuration.url?.absoluteString ?? PlaceTabs.blank, inFront: configuration.shouldBeActive,
             inPrivate: false)
+    }
+    /// An extension sends a tab to the web, to an empty page or to a page of its own, never to a file of this Mac.
+    static func check(_ url: URL, for context: WKWebExtensionContext) throws {
+        let own = context.baseURL
+        let may =
+            ["http", "https"].contains(url.scheme?.lowercased()) || url.absoluteString == "about:blank"
+            || (url.scheme == own.scheme && url.host == own.host)
+        if !may { throw URLError(.unsupportedURL) }
     }
     func webExtensionController(_: WKWebExtensionController, openOptionsPageFor context: WKWebExtensionContext)
         async throws

@@ -37,7 +37,7 @@ extension Builtins {
                 CommandSpec(id: "browser.both", title: "With a Page", key: "ctrl+opt+`", menu: "Browser") { _ in
                     let bench = app.workbench
                     BrowserPlace.current(app)?.closeCommand()
-                    bench.see(bench.sight != .both ? .both : bench.webHasKeys ? .web : .chats)
+                    bench.see(bench.sight != .both ? .both : bench.placeInFront ? .web : .chats)
                 },
                 CommandSpec(id: "browser.newPrivate", title: "New Private Tab", menu: "Browser") { _ in
                     app.workbench.showWeb()
@@ -152,7 +152,8 @@ extension Builtins {
 }
 
 extension Builtins {
-    /// A command for the page in front (a subagent's, when its tab shows one), enabled while `when` holds there.
+    /// A command for the page in front (a subagent's, when its tab shows one, or the one beside a note), enabled while
+    /// `when` holds there.
     fileprivate static func pageCommand(
         _ app: AppModel, _ id: String, _ title: String, key: String? = nil,
         when: @escaping @MainActor (BrowserTab) -> Bool = { _ in true },
@@ -161,8 +162,11 @@ extension Builtins {
         .front(
             id: id, title: title, key: key, menu: "Browser",
             target: {
-                let page = app.workbench.focusedContent as? BrowserTab
-                return page?.home?.glance?.page ?? page?.shownPage   // the one looked at is over the other
+                let bench = app.workbench
+                guard let page = bench.focusedContent as? BrowserTab else {
+                    return bench.placeHasKeys ? BrowserPlace.current(app)?.pageAtHand : nil
+                }
+                return page.home?.glance?.page ?? page.shownPage   // the one looked at is over the other
             },
             when: when,
             run: run)

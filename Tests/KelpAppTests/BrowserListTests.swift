@@ -461,6 +461,14 @@ func aTabDroppedOnTwoPages(across: Double, want: [String]) async throws {
     #expect(tabs[behind] == nil)   // left unused, it still closes
 }
 
+/// However many tabs were left unused, Reopen Closed Tab brings back each of them.
+@Test func everyUnusedTabCanComeBack() {
+    var tabs = list()
+    let unused = (0..<PlaceTabs.mostClosed + 10).map { tabs.open("https://\($0).example", inFront: false) }
+    tabs.closeUnused(since: .distantFuture, kept: [])
+    #expect(Set(unused).isSubset(of: tabs.closed.map(\.id)))
+}
+
 /// The chat that has a pinned tab's page keeps it when the page goes on beside another.
 @MainActor @Test func aChatKeepsThePageThatGoesOnBesideAnother() async throws {
     var tabs = list()

@@ -56,15 +56,16 @@ private struct Moment: CustomTestStringConvertible, Sendable {
     enum Said { case beside, counted, told }
     enum Front { case kelp, film, otherApp }
     let testDescription: String, sight: Sight, status: AgentStatus, said: Said
-    var keysInPage = true, front = Front.kelp, isHere = true, limit = false, inFocusMode = false
+    var keysInPage = true, front = Front.kelp, isHere = true, limit = false, inFocusMode = false, followed = false
 
     init(
         _ words: String, _ sight: Sight, _ status: AgentStatus, _ said: Said, keysInPage: Bool = true,
-        front: Front = .kelp, isHere: Bool = true, limit: Bool = false, inFocusMode: Bool = false
+        front: Front = .kelp, isHere: Bool = true, limit: Bool = false, inFocusMode: Bool = false,
+        followed: Bool = false
     ) {
         (testDescription, self.sight, self.status, self.said) = (words, sight, status, said)
         (self.keysInPage, self.front, self.isHere) = (keysInPage, front, isHere)
-        (self.limit, self.inFocusMode) = (limit, inFocusMode)
+        (self.limit, self.inFocusMode, self.followed) = (limit, inFocusMode, followed)
     }
     static let all = [
         Self("finished, at a page alone", .web, .done, .counted),
@@ -73,6 +74,7 @@ private struct Moment: CustomTestStringConvertible, Sendable {
         Self("finished, in the chat beside a page", .both, .done, .told, keysInPage: false),
         Self("finished, with only the chats", .chats, .done, .told, keysInPage: false),
         Self("finished, with nobody at the Mac", .both, .done, .told, isHere: false),
+        Self("finished, its pull request followed", .both, .done, .told, followed: true),
         Self("finished, in Focus Mode", .both, .done, .told, inFocusMode: true),
         Self("finished, in another app", .both, .done, .told, front: .otherApp),
         Self("finished, while a film fills the screen", .both, .done, .counted, front: .film),
@@ -106,6 +108,9 @@ extension OneAtATime {
                 case .film: film
                 case .otherApp: nil
                 }
+            }
+            if moment.followed {
+                rig.app.sessions[1].follow = .init(number: 8, title: "Mail", url: "u", base: "main", project: "a")
             }
             rig.now(2, moment.status, "Allow npm test?", limit: moment.limit)
             #expect(beside == (moment.said == .beside ? ["s2"] : []))

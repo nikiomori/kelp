@@ -73,6 +73,61 @@ func extensionFolder() throws -> URL {
     main.window?.orderOut(nil)
 }
 
+/// One for every page has the web and its own pages, but no file of this Mac's, and says it talks to an app.
+@MainActor @Test func anExtensionReachesNoFile() async throws {
+    guard #available(macOS 15.4, *) else { return }
+    let (app, main, place) = try browser()
+    let all = WebExtensions.of(app), folder = try extensionFolder()
+    defer {
+        try? FileManager.default.removeItem(at: folder)
+        main.window?.orderOut(nil)
+    }
+    let manifest = folder.appendingPathComponent("manifest.json")
+    let words = try String(contentsOf: manifest, encoding: .utf8)
+        .replacingOccurrences(of: "*://*/*", with: "<all_urls>")
+        .replacingOccurrences(of: "\"storage\"", with: "\"nativeMessaging\"")
+    try words.write(to: manifest, atomically: true, encoding: .utf8)
+    #expect(WebExtensions.can(try await WebExtensions.read(folder)).contains("talk to its app"))
+    let one = AddedExtension(id: "7E57-FILES", name: "Files", path: folder.path)
+    all.added = [one]
+    #expect(try await waitFor { all.running[one.id] != nil || !all.problems.isEmpty })
+    let context = try #require(all.running[one.id]), options = try #require(context.optionsPageURL)
+    let file = manifest.absoluteURL, web = try #require(URL(string: "https://a.example/"))
+    #expect(context.hasAccess(to: web) && !context.hasAccess(to: file))
+    for (url, may) in [
+        (web, true), (options, true), (URL(string: "about:blank"), true), (file, false),
+        (URL(string: "webkit-extension://another/page.html"), false), (URL(string: "javascript:alert(1)"), false)
+    ] {
+        let url = try #require(url)
+        #expect(((try? WebExtensions.check(url, for: context)) != nil) == may, "\(url)")
+    }
+    let page = try #require(place.frontPage)
+    await #expect(throws: URLError.self) { try await page.loadURL(file, for: context) }
+}
+
+/// A list a newer Kelp wrote isn't written over, and its extensions are back once it can be read.
+@MainActor @Test(.timeLimit(minutes: 1)) func aListThatCantBeReadIsKept() async throws {
+    guard #available(macOS 15.4, *) else { return }
+    let key = WebExtensions.key, aside = key + ".unread", newer = JSONValue.string("newer")
+    func recalled(_ state: [String: JSONValue]) async throws -> (WebExtensions, AppRig) {
+        let rig = try await AppRig()
+        await rig.app.uiState.load()
+        for (key, value) in state { rig.app.uiState[key] = value }
+        let all = WebExtensions.of(rig.app)
+        all.recall()
+        return (all, rig)
+    }
+    let mine = AddedExtension(id: "mine", name: "Mine", path: "/tmp/mine"),
+        theirs = AddedExtension(id: "theirs", name: "Theirs", path: "/tmp/theirs")
+    let (all, rig) = try await recalled([key: newer])
+    all.added = [mine]
+    #expect(rig.app.uiState[aside] == newer)
+    rig.done()
+    let (later, then) = try await recalled([key: try .from([mine]), aside: try .from([theirs])])
+    #expect(later.added.map(\.id) == ["theirs", "mine"] && then.app.uiState[aside] == nil)
+    then.done()
+}
+
 /// On an extension's page in a store, the page's bar has Add to Kelp, until the extension is here.
 @MainActor @Test func aStoresPageOffersItsExtension() async throws {
     guard #available(macOS 15.4, *) else { return }

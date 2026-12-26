@@ -191,6 +191,20 @@ extension OneAtATime {
             #expect(stand(many) == before)
         }
 
+        /// With the keys in the note beside it, a page's commands are still the page's.
+        @Test func aPagesCommandsWorkFromItsNote() throws {
+            let many = try Rig("a", width: 2200), place = many.place, app = many.rig.app
+            defer { many.end() }
+            place.show(beside: TabURI.file(Paths.notes.path + "/Whale.md"))
+            many.rig.bench.showWeb()
+            many.rig.lay()
+            let field = NSTextView()
+            place.beside.box.addSubview(field)
+            many.rig.window.makeFirstResponder(field)
+            #expect(place.beside.hasFocus && place.front === place.beside.panel?.content)
+            #expect(app.extensions.command("browser.reload")?.enabled?() == true)
+        }
+
         /// On screen the page goes to its new place from where it stood, and back.
         @Test func thePageTravels() async throws {
             let many = try Rig("a b"), place = many.place, page = try #require(place.live["b"])

@@ -272,7 +272,8 @@ and tools: another client gets no promise about it.
 What it restores that names the daemon's records — each workspace's layout (`layout/<id>`), the sidebar's order, pins
 and folds, the last workspace — is in the daemon's database (`state.get` / `state.set`, the app's `UIState`), like Zed's
 workspace DB: each `KELP_HOME` has its own, and removing a workspace removes its layout. Per-Mac view preferences
-(panel sizes, inline diffs…) stay in UserDefaults.
+(panel sizes, inline diffs…) stay in UserDefaults. An agent may read it (`StateGet.fence`), but not which pages the user
+has open (`browser.…`).
 
 The app doesn't ask the daemon again and again: it watches. Records come as they change — `event.session`,
 `event.repo`, `event.worktree`, `event.removed` (every write of the store reports itself, `Store.changed`; a deleted
@@ -504,7 +505,8 @@ hand is held to an agent's rules as its terminal's session (`Caller.typedAgent`)
 (`typed:` on its line) and never typing into that terminal itself; and a job left in a Kelp terminal (its line cut at
 launchd) is held so too, as who left it can't be told. Agents are known by name only (Kelp's presets): one run under
 another name, or by a wrapper that doesn't keep it in its command line, is taken for what runs it. An agent may switch
-the window to another workspace and take its picture (`kelp shot`, which the extensions skill uses to look at what it
+the window to another workspace and take its picture (`kelp shot`, with the browser's pages and tabs painted over
+(`keepFromAgents`), which the extensions skill uses to look at what it
 built): what another session's terminal shows there, it sees. With tmux, a pane counts for the user's terminal attached
 only while it's the one shown there, so an agent that types into the user's tmux (`tmux send-keys`) runs as the user,
 and a script of the user's in a pane out of sight is held to an agent's rules. An agent another app runs (an editor's

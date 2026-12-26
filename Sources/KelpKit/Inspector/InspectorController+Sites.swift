@@ -83,6 +83,7 @@ extension InspectorController {
         sites.isHidden = true
         sites.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(sites)
+        sites.keepFromAgents()
         NSLayoutConstraint.activate([
             sites.topAnchor.constraint(equalTo: selector.bottomAnchor, constant: Metrics.gap),
             sites.centerXAnchor.constraint(equalTo: selector.centerXAnchor)

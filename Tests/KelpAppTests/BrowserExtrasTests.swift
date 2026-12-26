@@ -40,6 +40,25 @@ import WorkbenchKit
     main.window?.orderOut(nil)
 }
 
+/// With the browser off, a link sent to Kelp goes to another browser. Handed to the Mac it would come back for ever.
+@MainActor @Test func aLinkFromAnotherAppLeavesKelpWithTheBrowserOff() throws {
+    let (app, main, _) = try browser(), was = PreviewLinks.handToBrowser
+    var handed: [String] = []
+    PreviewLinks.handToBrowser = { url, browser in
+        handed.append(url.absoluteString)
+        #expect(Bundle(url: browser)?.bundleIdentifier?.hasPrefix("dev.kelp.app") != true)
+    }
+    defer {
+        PreviewLinks.handToBrowser = was
+        main.window?.orderOut(nil)
+    }
+    app.workbench.see(.chats)
+    app.settings.apply([SettingKeys.disabledExtensions.key: .array(["kelp.browser"])])
+    app.extensions.reload()
+    app.workbench.open(fromApp: "https://news.example/tides")
+    #expect(handed == ["https://news.example/tides"])
+}
+
 @Test func aSitesLinksGoToTheSpaceItsRuleNames() {
     var all = PlaceSpaces()
     let home = all.current

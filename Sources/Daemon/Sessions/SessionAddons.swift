@@ -39,7 +39,7 @@ extension SessionSetup {
             try Hooks.writeSettings(to: plain)
             return plain
         }
-        let pages = [GivenPages.folder(repo, in: root).path, GivenPages.toChats.path]
+        let pages = [GivenPages.folder(repo, in: root).path, GivenPages.toChats(repo).path]
         let extra = AddonSwitches.claudeSettings(off, plugins: AddonFiles().claudePlugins(), reads: pages)
         all.merge(extra) { _, ours in ours }
         let file = root.appendingPathComponent("hooks-\(manifest.id)-\(repo).json")

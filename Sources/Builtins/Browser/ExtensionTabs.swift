@@ -35,7 +35,10 @@ extension BrowserTab: WKWebExtensionTab {
     func isLoadingComplete(for _: WKWebExtensionContext) -> Bool { !loading }
     func isPinned(for _: WKWebExtensionContext) -> Bool { home?.tabs[home?.id(of: self)]?.pinned == true }
     func isSelected(for _: WKWebExtensionContext) -> Bool { home?.frontPage === self }
-    func loadURL(_ url: URL, for _: WKWebExtensionContext) async throws { load(url.absoluteString) }
+    func loadURL(_ url: URL, for context: WKWebExtensionContext) async throws {
+        try WebExtensions.check(url, for: context)
+        load(url.absoluteString)
+    }
     func activate(for _: WKWebExtensionContext) async throws { home?.id(of: self).map { home?.all.show($0) } }
     func close(for _: WKWebExtensionContext) async throws { home?.close(self) }
 }

@@ -42,6 +42,7 @@ final class PlaceSidebar: NSView {
         spaces.closed = { [weak self] in self?.closedMenu() }
         spaces.items = { [weak self] in self?.menu(ofSpace: $0) }
         for part in [scroll, spaces] as [NSView] { addSubview(part) }
+        keepFromAgents()
         line.fill = .separatorColor
         heading.leadingInset = Metrics.gapWide
         landing.fill = .fillRest

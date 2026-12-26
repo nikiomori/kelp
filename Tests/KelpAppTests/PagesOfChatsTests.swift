@@ -255,6 +255,7 @@ extension OneAtATime {
             defer { rig.end() }
             try rig.opens(twos)
             rig.halves.app.sessions[1].status = .paused
+            #expect(try await waitFor { rig.bench.lastSession == "s1" })
             rig.bench.showPage(try rig.tab(twos).id, workspace: "a")
             await settle()
             #expect(rig.beside == twos && rig.chats == [first])
@@ -279,22 +280,22 @@ extension OneAtATime {
             #expect(try await waitFor { rig.beside == ones })
         }
 
-        /// Its row in the list gives a chat's page the window, and ⌘J brings its chat beside it. One that is all its
-        /// pane has to show stays there, so the chats come.
+        /// Its row in the list gives a chat's page the window, or with both in sight its own side, and ⌘J brings its
+        /// chat beside it. One that is all its pane has to show stays there, so the chats come.
         @Test(arguments: [Sight.both, .web]) func itsRowGivesItTheWindow(sight: Sight) async throws {
             let rig = try ChatPagesRig()
             defer { rig.end() }
             let page = try rig.opens(ones)
             rig.halves.see(sight)
             rig.bench.showPage(page.id, workspace: "a")
-            #expect(rig.bench.sight == .web && rig.beside == ones && rig.bench.webHasKeys)
+            #expect(rig.bench.sight == sight && rig.beside == ones && rig.bench.webHasKeys)
             rig.place.ask()
             #expect(rig.bench.sight == .both && rig.beside == ones && !rig.bench.webHasKeys)
 
             rig.halves.see(sight)
             for chat in [first, second] { rig.area.drop(try rig.tab(chat).id) }
             rig.bench.showPage(page.id, workspace: "a")
-            #expect(rig.bench.sight == .chats && rig.chats == [ones])
+            #expect(rig.bench.sight == (sight == .both ? .both : .chats) && rig.chats == [ones])
         }
 
         /// The chat's name and the words of the buttons make way for the address, at every width of the window.

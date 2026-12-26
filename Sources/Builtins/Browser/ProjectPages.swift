@@ -27,7 +27,7 @@ final class ProjectPages {
     }
 
     private var folders: [(project: String, pages: [PlaceTabs.Page])] {
-        place.all.kept.spaces.flatMap { space in
+        place.all.kept.spaces.filter { $0.locks != true }.flatMap { space in
             space.tabs.groups.compactMap { folder in
                 folder.given.map { project in (project, space.tabs.pages.filter { $0.group == folder.id }) }
             }
@@ -78,8 +78,9 @@ final class ProjectPages {
 }
 
 extension BrowserPlace {
-    /// Whether an agent of the project could read a file of this Mac's.
-    var projectsToGive: [Repo] { all.isPrivate ? [] : app.repos.filter(\.isOnThisMac) }
+    /// Whether an agent of the project could read a file of this Mac's. A space that locks gives no agent a page.
+    var projectsToGive: [Repo] { all.isPrivate || locks ? [] : app.repos.filter(\.isOnThisMac) }
+    private var locks: Bool { all.space(all.current)?.locks == true }
 
     /// For Agents in: whose agents read a folder's pages. Choosing the project again takes them back.
     func addProjects(to menu: NSMenu, of folder: PlaceTabs.Group) {
@@ -94,7 +95,7 @@ extension BrowserPlace {
     }
 
     func note(given folder: PlaceTabs.Group) -> LiveFolders.Note? {
-        guard let project = app.repos.first(where: { $0.id == folder.given }) else { return nil }
+        guard !locks, let project = app.repos.first(where: { $0.id == folder.given }) else { return nil }
         return .init(
             words: String(localized: "For agents"),
             why: String(localized: "Every agent in \(project.name) can read its pages"))

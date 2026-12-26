@@ -80,9 +80,10 @@ extension BrowserTab: WKDownloadDelegate {
             : URL(fileURLWithPath: chosen, isDirectory: true)
     }
 
-    private static func allowDownloads(from host: String, to folder: URL) async -> Bool {
+    private static func allowDownloads(from host: String?, to folder: URL) async -> Bool {
         await confirm(
-            String(localized: "Allow downloads from \(host)?"),
+            host.map { String(localized: "Allow downloads from \($0)?") }
+                ?? String(localized: "Allow downloads from this page?"),
             detail: String(localized: "Its files go to the folder “\(folder.lastPathComponent)”."),
             action: String(localized: "Allow"),
             cancel: String(localized: "Don’t Allow"))
@@ -109,11 +110,10 @@ extension BrowserTab: WKDownloadDelegate {
     {
         downloadDecided = nil
         // A page can't fill ~/Downloads unasked: a file the user didn't click for is asked about, once per site.
-        if !agentAnswers, !asked.usersLoad, let host = response.url?.host ?? web.url?.host,
-            !Self.downloadsAllowed.contains(host)
-        {
-            guard await Self.allowDownloads(from: host, to: Self.downloadsFolder(app)) else { return nil }
-            Self.downloadsAllowed.insert(host)
+        let host = response.url?.host ?? web.url?.host
+        if !agentAnswers, !asked.usersLoad, host.map(Self.downloadsAllowed.contains) != true {
+            guard !isShut, await Self.allowDownloads(from: host, to: Self.downloadsFolder(app)) else { return nil }
+            if let host { Self.downloadsAllowed.insert(host) }   // a page of no site is asked about each time
         }
         let dir =
             agentAnswers

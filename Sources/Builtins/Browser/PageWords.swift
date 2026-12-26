@@ -133,8 +133,8 @@ extension BrowserPlace {
 
     /// Sends the user's words about some of a page's to a chat. The page and the keys stay where they are.
     fileprivate func write(_ typed: String, about words: String, on page: BrowserTab, to chat: String) async -> Bool {
-        let here = AgentCatalog.host(app.worktree(app.session(chat)?.worktreeId)) == nil
-        let text = await page.handover(typed, about: words, readsFiles: here)
+        let texts = AskChoices.Target.chat(chat, title: "").texts(app)
+        let text = await page.handover(typed, about: words, texts: texts)
         return await app.call(SessionSend(id: chat, text: text, enter: true)) != nil
     }
 }

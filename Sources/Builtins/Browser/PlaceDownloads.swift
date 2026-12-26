@@ -50,7 +50,7 @@ final class Downloads {
             }
         }
         items.first?.isPrivate = tab.isPrivate
-        let space = tab.home.flatMap { home in home.space(of: tab).map { home.all.spaces[$0].id } }
+        let space = tab.home.flatMap { home in home.space(of: tab).map { home.all.spaces[$0].id } ?? home.all.current }
         items.first.map { place($0, in: space) }
     }
     func began(_ id: ObjectIdentifier, _ progress: Progress, to file: URL, stop: @escaping () -> Void) {

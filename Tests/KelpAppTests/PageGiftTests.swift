@@ -73,10 +73,13 @@ extension OneAtATime {
         @Test(.timeLimit(minutes: 1)) func thePagesTextIsInAFile() async throws {
             let rig = try AskRig()
             defer { rig.window.orderOut(nil) }
-            #expect(await rig.tab.savedText(from: "") == nil)
+            // A chat's project has a folder of its own, which its agents alone may read unasked.
+            let texts = try #require(AskChoices.Target.new("r1", title: "").texts(rig.app))
+            #expect(texts == GivenPages.toChats("r1") && texts != GivenPages.toChats("r2"))
+            #expect(await rig.tab.savedText(from: "", in: texts) == nil)
             rig.tab.web.loadHTMLString("<p>High tide at six</p>", baseURL: URL(string: "https://tides.example/"))
             #expect(try await waitFor(20) { rig.tab.page.url?.host == "tides.example" && !rig.tab.web.isLoading })
-            let file = try #require(await rig.tab.savedText(from: "https://tides.example/"))
+            let file = try #require(await rig.tab.savedText(from: "https://tides.example/", in: texts))
             let text = try String(contentsOfFile: file, encoding: .utf8)
             #expect(text.hasPrefix("The text of https://tides.example/") && text.hasSuffix("High tide at six"))
             #expect(text.contains(BrowserTab.sitesWords))

@@ -12,6 +12,7 @@ final class PlaceHalf: NSView {
         self.place = place
         super.init(frame: .zero)
         for part in [place.pane, place.beside.box, place.beside.grip] as [NSView] { addSubview(part) }
+        keepFromAgents()   // an agent's own page too: `kelp browser screenshot` shows it that
         setAccessibilityRole(.group)
         setAccessibilityLabel(String(localized: "Web Page"))
     }

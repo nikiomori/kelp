@@ -92,7 +92,7 @@ extension Workbench {
     func hasOnePane(_ workspace: String) -> Bool { isTight(workspace) && layouts[workspace].allBesidePage != true }
 
     /// Whether what the user does now is for the page, not for the chats or a window of its own.
-    var placeInFront: Bool { (sight == .web || sight == .both && webHasKeys) && !hasOwnWindowInFront }
+    package var placeInFront: Bool { (sight == .web || sight == .both && webHasKeys) && !hasOwnWindowInFront }
     /// Whether a window of its own has the keys: a file's, a server's, or a group's. Not the group on screen: with all
     /// of them in windows of their own, that stays the last one while the main window has the keys.
     var hasOwnWindowInFront: Bool {
@@ -100,7 +100,7 @@ extension Workbench {
     }
 
     /// Whether a command is for the page: it is in front, or a window of its own has the keys.
-    var placeHasKeys: Bool { place?.hasKeys == true || placeInFront }
+    package var placeHasKeys: Bool { place?.hasKeys == true || placeInFront }
 
     /// Makes what the address of one of the shell's tabs shows (a file), for the pages' half to show too.
     package func content(of uri: String) -> TabContent? { app.extensions.tabProvider(for: uri)?.make(uri) }
@@ -207,16 +207,14 @@ extension Workbench {
         focusChats()
     }
 
-    /// Opens a web page another app sent: in the browser, or as a tab while no built-in brings one.
+    /// Opens a web page another app sent. While no built-in brings a browser it goes to another one: the Mac's own may
+    /// be Kelp itself, which would be sent it again.
     func open(fromApp address: String) {
+        guard let place = makePlace() else { return URL(string: address).map(PreviewLinks.openInBrowser) ?? () }
         revealMain()
-        if let place = makePlace() {
-            if place.openAlone(address) { return }
-            place.open(fromApp: address)
-            showWeb()
-        } else {
-            open(address)
-        }
+        if place.openAlone(address) { return }
+        place.open(fromApp: address)
+        showWeb()
         window?.window?.makeKeyAndOrderFront(nil)
     }
 

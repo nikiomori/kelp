@@ -135,7 +135,7 @@ extension OneAtATime {
             #expect(try await rig.js("scrollY") == "0")
 
             // An agent asked about the page gets the article, not the comments.
-            let given = await rig.tab.handover("Short?", readsFiles: false)
+            let given = await rig.tab.handover("Short?", texts: nil)
             #expect(given.contains("halyard") && !given.contains("First!"))
 
             // A key is the view's, not the hidden page's.

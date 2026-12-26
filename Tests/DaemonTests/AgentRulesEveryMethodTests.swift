@@ -96,9 +96,16 @@ private func rows() throws -> Rows {
         JiraIssues(jql: "project = SECRET"), JiraTransitions(key: "K-1"), LinearIssues(), LinearStates(teamId: "t"),
         LinearTeams()
     ]
+    // Which pages the user has open is among what Kelp's window keeps, whichever way it is asked for.
+    let pages = [
+        StateGet(key: StateKeys.browserSpaces), StateGet(prefix: ""), StateGet(prefix: "bro"),
+        StateGet(prefix: GivenPages.prefix)
+    ]
     try expectRows(
         r.d,
         calls.map { (agent, $0, true, "open to agents") }
+            + [(agent, StateGet(key: "sidebar.order"), true, "nothing of the browser's")]
+            + pages.map { (agent, $0, false, "the user's pages") } + pages.map { (.user, $0, true, "their own") }
             + trackers.map { (agent, $0, false, "not a tracker's issues, teams or transitions") })
 }
 

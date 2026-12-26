@@ -8,11 +8,12 @@ extension Workbench {
     }
 
     /// Brings a web page's tab to the front (a click on its row), with the keys in the page. While web pages are in
-    /// sight it has the window to itself, unless its pane has nothing else to show.
+    /// sight without the chats it has the window to itself, unless only its pane can show it.
     func showPage(_ tab: String, workspace: String) {
         let isWhole = hasPageBeside(workspace)
+        if sight == .both { webHasKeys = false }   // its group's chat won't take the keys back from it a turn later
         area(workspace, comes: !isWhole)?.select(tab)
-        if isWhole { see(chatPage?.tab == tab ? .web : .chats) }
+        if isWhole, sight != .both { see(chatPage?.tab == tab ? .web : .chats) }
     }
 
     /// Mutes or unmutes a web page from its row.

@@ -25,8 +25,12 @@ public enum GivenPages {
     public static func folder(_ project: String, in root: URL) -> URL {
         root.appendingPathComponent("given").appendingPathComponent(project)
     }
-    /// What one chat was given is in the temporary folder, which macOS clears.
-    public static var toChats: URL { FileManager.default.temporaryDirectory.appendingPathComponent("kelp-pages") }
+    /// What a chat was given is in the temporary folder, which macOS clears. Only its project's agents may read it
+    /// unasked.
+    public static func toChats(_ project: String?) -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("kelp-pages")
+            .appendingPathComponent(project ?? "no-project")
+    }
     public static func file(_ address: String, _ project: String, in root: URL) -> URL {
         folder(project, in: root).appendingPathComponent(Data(address.utf8).sha256.prefix(16) + ".txt")
     }

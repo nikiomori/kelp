@@ -78,6 +78,12 @@ extension AppDelegate {
         } changed: { [weak self] in
             self?.followPageMenus($0)
         }
+        // A window of its own that comes in front of a page changes nothing `track` sees.
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(keysMoved), name: NSWindow.didBecomeKeyNotification, object: nil)
+    }
+    @objc private func keysMoved() {
+        Task { followPageMenus(app.workbench.placeInFront) }   // once the window has said so itself
     }
 
     /// Lays out the menu bar by command id, like Zed's app menus. Titles, keys and actions come from the registry.
@@ -105,10 +111,12 @@ extension AppDelegate {
     /// the key shows on its item, and the shell's own item, which means something else, makes way.
     func followPageMenus(_ atPage: Bool) {
         var items: [String: NSMenuItem] = [:]
+        let set = KeyBindings.overrides(app.settings)
         for (item, _) in NSApp.mainMenu?.leaves() ?? [] { item.identifier.map { items[$0.rawValue] = item } }
         for command in app.extensions.all.commands {
             guard let own = items[command.id], let shell = command.standsFor.flatMap({ items[$0] }) else { continue }
             shell.isHidden = atPage
+            guard set[command.id] == nil else { continue }   // the user gave it a key of its own
             own.keyEquivalent = atPage ? shell.keyEquivalent : ""
             own.keyEquivalentModifierMask = shell.keyEquivalentModifierMask
         }

@@ -91269,6 +91269,40 @@
         }
       }
     },
+    "Allow downloads from this page?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешить загрузки с этой страницы?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloads von dieser Seite erlauben?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Permitir descargas desde esta página?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このページからのダウンロードを許可しますか？"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许从此页面下载？"
+          }
+        }
+      }
+    },
     "Its files go to your Downloads folder.": {
       "extractionState": "manual",
       "localizations": {
@@ -171729,6 +171763,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "它可以看到你访问的页面。"
+          }
+        }
+      }
+    },
+    "It can talk to its app on this Mac.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Может общаться со своим приложением на этом Mac."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie kann mit ihrer App auf diesem Mac sprechen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puede comunicarse con su app en este Mac."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このMac上の専用アプリと通信できます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它可以与此 Mac 上的配套 App 通信。"
           }
         }
       }

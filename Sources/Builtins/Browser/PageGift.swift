@@ -24,10 +24,10 @@ extension BrowserPlace {
     /// Types the page in the chat's message without sending it, and brings the chat in front beside the page.
     /// Limit: a tab that sleeps gives its address alone, and so does any to a chat on a server, where the file isn't.
     func give(_ id: String, to chat: String) async {
-        guard let page = tabs[id], let session = app.session(chat) else { return }
-        let here = AgentCatalog.host(app.worktree(session.worktreeId)) == nil
+        guard let page = tabs[id], app.session(chat) != nil else { return }
+        let texts = AskChoices.Target.chat(chat, title: "").texts(app)
         let address = BrowserTab.shared(URL(string: page.address))
-        let file = here ? await live[id]?.savedText(from: address) : nil
+        let file = if let texts { await live[id]?.savedText(from: address, in: texts) } else { String?.none }
         guard await app.call(SessionSend(id: chat, text: Self.gift(address, file: file), enter: false)) != nil else {
             return
         }
@@ -44,8 +44,8 @@ extension BrowserPlace {
 extension BrowserTab {
     /// Keeps what the page says in a file for an agent on this Mac, which it tells whose words they are. Returns its
     /// path, or nil for a page without words.
-    func savedText(from address: String) async -> String? {
-        await wordsToKeep(from: address).flatMap { Self.keep($0) }
+    func savedText(from address: String, in folder: URL) async -> String? {
+        await wordsToKeep(from: address).flatMap { Self.keep($0, in: folder) }
     }
     func wordsToKeep(from address: String) async -> String? {
         let text = await said().text

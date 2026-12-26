@@ -4,6 +4,7 @@ import Testing
 
 @testable import BuiltinBrowser
 @testable import Core
+@testable import KelpApp
 @testable import KelpKit
 
 private typealias Login = BrowserPasswords.Login
@@ -129,6 +130,34 @@ private func entry(_ site: String, _ user: String, _ tags: [String] = []) throws
     #expect(PrivateView.places(in: window) == [tab.view.frame])
     tab.view.removeFromSuperview()
     #expect(PrivateView.places(in: window) == [tab.view.frame])
+}
+
+/// Nor are the user's web pages and the list of them in it. The chats beside them are.
+extension OneAtATime {
+    @MainActor @Suite(.serialized) struct PagesInThePicture {
+        @Test func theUsersPagesArePaintedOver() async throws {
+            let rig = try HalvesRig()
+            defer {
+                rig.see(.chats)
+                rig.end()
+            }
+            rig.see(.chats)
+            rig.bench.inspectorPanel = "files"
+            rig.lay()
+            let before = PrivateView.places(in: rig.window)
+            #expect(!before.contains { $0.width > 100 })
+            rig.see(.both)
+            rig.main.showInspector(panel: BrowserPlace.panel)
+            let list = try #require((rig.bench.place as? BrowserPlace)?.side)
+            #expect(try await waitFor { list.window != nil })
+            rig.lay()
+            let places = PrivateView.places(in: rig.window)
+            for own in [rig.page, list.convert(list.bounds, to: nil)] {
+                #expect(own.width > 100 && places.contains { $0.contains(own) })
+            }
+            #expect(!places.contains { $0.minX < rig.wall - 1 })
+        }
+    }
 }
 
 @MainActor @Test func aCoveredPlaceKeepsNothingOfThePicture() throws {

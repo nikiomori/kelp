@@ -188,8 +188,18 @@ extension OneAtATime {
         place.all.add("Work")
         place.tabs.close(place.tabs.open("https://work.example/", inFront: false))
         BrowserHistory.visited(try #require(URL(string: "https://gone.example/")), title: "Gone")
+        let icons = SiteIcons.of(rig.app),
+            dot = try #require(
+                NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
+                    NSColor.red.setFill()
+                    rect.fill()
+                    return true
+                }.tiffRepresentation)
+        for site in ["stays.example", "gone.example"] { #expect(icons.take(dot, for: site)) }
 
         BrowserHistory.clear(in: rig.app)
+        #expect(icons.icon("https://stays.example/") != nil && icons.icon("https://gone.example/") == nil)
+        #expect(SiteIcons().icon("https://gone.example/") == nil)   // nor in a file
         #expect(BrowserHistory.urls.isEmpty)
         #expect(place.all.spaces.allSatisfy { $0.tabs.closed.isEmpty && ($0.tabs.closedFolders ?? []).isEmpty })
         #expect(place.all.spaces[0].tabs[stays]?.pinned == true)

@@ -176,6 +176,10 @@ extension OneAtATime {
             #expect(place.isShut(page) && BrowserPlace.isShut(rig.work, app))   // its Passwords tab asks this
             #expect(try await waitFor { try await !plays() })
             #expect(try await !plays())   // nor when its script asks again
+            // What it asks is refused unseen: the question would say what is open there.
+            let answers = try await page.web.evaluateJavaScript(
+                "alert('In'); String([confirm('Pay?'), prompt('Who?')])")
+            #expect(answers as? String == "false," && rig.ask.window.attachedSheet == nil)
 
             place.unlock(rig.work)
             #expect(try await waitFor { place.all.current == rig.work })

@@ -81,6 +81,38 @@ extension OneAtATime {
             _ = try await rig.tab.web.evaluateJavaScript("setTimeout(send, 2000); 0")   // the act is over by then
             #expect(try await rig.answer(false).contains { $0.contains("Allow downloads from") })
             #expect(all.items.count == 1)
+
+            // So is one of a page of no site, each time.
+            rig.tab.web.loadHTMLString("<title>Bare</title><a download='a.txt'></a>", baseURL: nil)
+            #expect(try await waitFor { rig.tab.web.title == "Bare" && !rig.tab.web.isLoading })
+            let sends = """
+                document.querySelector('a').href = URL.createObjectURL(new Blob(['words']));
+                setTimeout(() => document.querySelector('a').click(), 2000); 0
+                """
+            for _ in 0..<2 {
+                _ = try await rig.tab.web.evaluateJavaScript(sends)
+                #expect(try await rig.answer(false).contains("Allow downloads from this page?"))
+            }
+            #expect(all.items.count == 1)
+        }
+
+        /// What a page looked at over another sends is with the downloads of the space it is looked at in.
+        @Test(.timeLimit(minutes: 1)) func aDownloadOfAPageLookedAtIsInItsSpace() async throws {
+            let (server, address) = try await serving { _ in
+                http("words", more: "Content-Disposition: attachment; filename=words.txt\r\n")
+            }
+            defer { server.cancel() }
+            let rig = try AskRig(), place = rig.place, all = Downloads.of(rig.app)
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("down-\(UUID().uuidString)")
+            defer {
+                rig.window.orderOut(nil)
+                try? FileManager.default.removeItem(at: folder)
+            }
+            rig.app.settings.set(SettingKeys.downloads, folder.path)
+            BrowserTab.downloadsAllowed.insert("localhost")
+            place.look(at: address)
+            #expect(try await waitFor { all.items.first?.state == .done })
+            #expect(all.shown([place.all.current]).isEmpty)   // shut, the space hides it
         }
 
         /// A sign-in opens its window with no address and gives it one after. It knows the page that opened it.
