@@ -342,7 +342,9 @@ extension Sessions {
         callbacks.status = { [weak self] ls, snapshot in
             guard let self, !ls.isFinal else { return }
             // The record as it is now, not the snapshot from when this change was queued: a title set meanwhile stays.
-            // The turn bookkeeping gets each change, in order.
+            // The turn bookkeeping and the events get each change, in order: a result passed on late, once its agent
+            // ended, was one all the same.
+            if snapshot.status != ls.snapshot.status, !live.holds.hides(snapshot) { events.heard(snapshot) }
             publishHere(ls)
             ls.noteTurn(snapshot.status, remotes: remotes)
             // A question answered in the terminal lets its hook go with no answer. The status read is the current one,
