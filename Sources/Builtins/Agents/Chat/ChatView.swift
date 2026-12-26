@@ -26,6 +26,11 @@ struct ChatView: View {
     var body: some View {
         VStack(spacing: 0) {
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay {
+                    GeometryReader { room in
+                        ChatCorner(app: model.app, session: model.id, room: room.size)
+                    }
+                }
             if model.session?.status != .exited {
                 ChatFoot(model: model, field: field)
                     .frame(maxWidth: Self.column + 2 * Metrics.chatInset)

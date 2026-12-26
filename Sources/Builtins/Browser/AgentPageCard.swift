@@ -157,6 +157,6 @@ struct AgentPageCard: View {
     }
 
     private func take(_ id: String) async {
-        if let image = await AgentPages.of(app).handle(id)?.picture() { pictures[id] = image }
+        if let image = await AgentPages.of(app).handle(id)?.picture()?.image { pictures[id] = image }
     }
 }

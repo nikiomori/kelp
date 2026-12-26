@@ -122,7 +122,7 @@ extension Workbench {
     func visit(_ step: Int) -> Int? {
         history.target(step, current: workspaceId.map { .init($0, tab: frontTab($0)) }) { place in
             app.worktree(place.workspace) != nil
-                && (place.tab.map { layouts[place.workspace].group(of: $0) != nil } ?? true)
+                && (place.tab.map { tab in layouts[place.workspace].allTabs.contains { $0.id == tab } } ?? true)
         }
     }
 

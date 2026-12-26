@@ -90,11 +90,20 @@ extension BrowserTab {
         }
     }
 
-    func picture() async -> NSImage? {
+    /// The page as it looks now, and where the agent's pointer is on it, in shares of its size (nil before the agent
+    /// pointed at anything).
+    struct Picture { let image: NSImage, pointer: CGPoint? }
+    func picture() async -> Picture? {
         let small = WKSnapshotConfiguration()
         small.snapshotWidth = 480
-        do { return try await web.takeSnapshot(configuration: small) } catch {
-            return nil   // WebKit can't draw the page now (between two documents), so the card keeps its last picture
+        let place = "return window.__kelpAt ? [__kelpAt[0] / innerWidth, __kelpAt[1] / innerHeight] : null"
+        do {
+            let at = try await run(place) as? [Double]
+            let pointer = at.flatMap { $0.count == 2 ? CGPoint(x: $0[0], y: $0[1]) : nil }
+            return Picture(image: try await web.takeSnapshot(configuration: small), pointer: pointer)
+        } catch {
+            // WebKit can't draw the page now (between two documents), or the user signs in on it: the last one stays.
+            return nil
         }
     }
 
