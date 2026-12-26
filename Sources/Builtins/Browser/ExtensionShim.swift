@@ -163,6 +163,31 @@ enum ExtensionShim {
             });
             add(api.action, 'getUserSettings', answer({ isOnToolbar: true }));
         }
+        // WebKit runs a background worker on the main thread, and there a socket waits for the main thread to open it:
+        // for ever, with the extension's windows (Bitwarden's, once signed in). It gets one that finds no server.
+        // Limit: a background worker hears nothing live from its server, only what it asks for.
+        if (typeof document === 'undefined' && globalThis.WebSocket) {
+            const states = { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 };
+            globalThis.WebSocket = class WebSocket extends EventTarget {
+                readyState = 0; bufferedAmount = 0; protocol = ''; extensions = ''; binaryType = 'blob';
+                onopen = null; onmessage = null; onerror = null; onclose = null;
+                constructor(url) {
+                    super();
+                    this.url = String(url);
+                    setTimeout(() => {
+                        this.readyState = states.CLOSED;
+                        for (const event of [new Event('error'), new CloseEvent('close', { code: 1006 })]) {
+                            this[`on${event.type}`]?.(event);
+                            this.dispatchEvent(event);
+                        }
+                    });
+                }
+                send() { throw new DOMException('The socket is not open', 'InvalidStateError'); }
+                close() {}
+            };
+            Object.assign(globalThis.WebSocket, states);
+            Object.assign(globalThis.WebSocket.prototype, states);
+        }
         """#
 
     /// The browser an extension was made for, as that names itself. Chrome's store writes its address in each manifest.

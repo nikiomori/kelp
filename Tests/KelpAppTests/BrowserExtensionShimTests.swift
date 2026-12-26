@@ -142,6 +142,42 @@ extension OneAtATime {
         context.action(for: rig.tab)?.closePopup()
     }
 
+    /// Bitwarden's background opens a socket once the user has signed in: WebKit's would stop it there for good.
+    @Test(.timeLimit(minutes: 2)) func aSocketDoesntStopTheBackground() async throws {
+        guard #available(macOS 15.4, *) else { return }
+        let folder = try extensionFolder(
+            """
+            {"manifest_version": 3, "name": "Made", "version": "1", "background": {"service_worker": "back.js"},
+             "host_permissions": ["*://*/*"], "content_scripts": [{"matches": ["*://*/*"], "js": ["say.js"]}]}
+            """,
+            [
+                "back.js": """
+                chrome.runtime.onMessage.addListener((asked, from, answer) => {
+                    const socket = new WebSocket('ws://127.0.0.1:9/'), told = [];
+                    socket.onerror = () => told.push('error');
+                    socket.addEventListener('close', end => answer(
+                        [...told, end.code, socket.readyState === WebSocket.CLOSED].join(' ')));
+                    return true;
+                });
+                """,
+                "say.js": """
+                chrome.runtime.sendMessage('it').then(said => { document.documentElement.dataset.said = said; });
+                """
+            ])
+        let rig = try AskRig(), id = "7E57-SOCKET"
+        defer {
+            WebExtensions.of(rig.app).turn(id, on: false)
+            WebExtensionFiles.remove(id)
+            rig.window.orderOut(nil)
+        }
+        _ = try await run(folder, as: id, in: rig)
+        rig.tab.web.loadHTMLString("<p>hello</p>", baseURL: URL(string: "https://a.example"))
+        #expect(
+            try await waitFor(40) {
+                try await rig.read("document.documentElement.dataset.said ?? ''") == "error 1006 true"
+            })
+    }
+
     /// The button of one that only has a page for new tabs opens that page.
     @Test(.timeLimit(minutes: 2)) func aNewTabPagesButtonOpensIt() async throws {
         guard #available(macOS 15.4, *) else { return }
