@@ -41,8 +41,9 @@ extension ConversationTurns {
     }
 
     private static func goal(_ status: [String: Any]) -> ChatNotice? {
+        // The user set or cleared it, which says it is met.
+        guard status["sentinel"] as? Bool != true else { return nil }
         guard status["met"] as? Bool == true else {
-            // The first says only what the goal is.
             return WorkLog.firstLine(status["reason"] as? String).map {
                 ChatNotice(.goalChecked, $0, more: rest(status["reason"] as? String, after: $0))
             }
