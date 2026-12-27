@@ -51,28 +51,32 @@ extension WindowBar {
     }
 
     /// Leaves out what there is no room for in a half of the window, before the parts are placed. What is less about
-    /// the chat goes first: the cup and Side by Side, the search's words, the words of the button at the end, the name
-    /// of what runs. Each counts as wide as it is with nothing left out, so what went doesn't come back as the half
-    /// gets narrower.
+    /// the chat goes first: the cup and Side by Side, the search's words, the name of what runs, the branch. Each
+    /// counts as wide as it is with nothing left out, so what went doesn't come back as the half gets narrower.
     func fitHalf() {
-        let names = max(nav.frame.maxX - frame.minX, 0) + Metrics.inset + context.fittingSize.width + Self.nameRoom
+        let cut = hasBranch && isBranchCut ? min(branch.fittingSize.width, Self.branchMost) + Metrics.gapWide : 0
+        let lead = max(nav.frame.maxX - frame.minX, 0) + Metrics.inset
+        let names = lead + context.fittingSize.width + cut + Self.nameRoom
         let runs = runParts.reduce(0) { $0 + ($1.isHidden ? 0 : $1.widest + Metrics.gap) }
-        let others = names + Metrics.gap + runs + Card.gap, button = sight.widths, glass = search.smallest
+        let others = names + Metrics.gap + runs + Card.gap + sight.fittingSize.width
         let needs = [
-            others + Self.searchNarrowest + extras.fittingSize.width + Metrics.gap + button.words,
-            others + Self.searchNarrowest + button.words,
-            others + glass + button.words,
-            others + glass + button.glyph
+            others + Self.searchNarrowest + extras.fittingSize.width + Metrics.gap,
+            others + Self.searchNarrowest, others + search.smallest
         ]
         let gone = isHalf ? needs.firstIndex { $0 <= bounds.width } ?? needs.count : 0
-        for part in runParts { part.fit(barWidth: bounds.width, short: gone > 3) }
+        for part in runParts { part.fit(barWidth: bounds.width, short: gone > 2) }
+        let short = runParts.reduce(0) { $0 + ($1.isHidden ? 0 : $1.fittingSize.width + Metrics.gap) }
+        let cutsBranch = gone > 2 && others - runs + short + search.smallest > bounds.width
+        if isBranchCut != cutsBranch {
+            isBranchCut = cutsBranch
+            (branch.isHidden, branch.alphaValue) = (cutsBranch || !hasBranch, 1)
+        }
         if extras.isHidden != (gone > 0) { extras.isHidden = gone > 0 }
-        if sight.isGlyph != (gone > 2) { sight.isGlyph = gone > 2 }
         let isSmall = gone > 1
         guard search.isSmall != isSmall else { return }
         search.isSmall = isSmall
         (searchLeast.constant, searchWide.constant) =
-            isSmall ? (glass, glass) : (Self.searchNarrowest, Self.searchWidest)
+            isSmall ? (search.smallest, search.smallest) : (Self.searchNarrowest, Self.searchWidest)
     }
 
     /// The profile of the workspace on screen while profiles show: its project's, or in No Project the chat's.

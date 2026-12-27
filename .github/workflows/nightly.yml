@@ -1,0 +1,124 @@
+name: Nightly
+# Thread Sanitizer (~8 min) and the Release build (~4 min) used to take two of main's scarce xcode-27 runners on every
+# push. They run here instead: nightly on main, and on demand. `scripts/ci-green.sh` (`make publish` / `make publish-beta`)
+# wants this workflow green for the commit being published, so a release still cannot skip them. Dispatch on main.
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+concurrency:
+  group: nightly-main
+  cancel-in-progress: false
+env:
+  XCODE: '27.2'
+  SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: 6
+  IgnoreFileSystemDeviceInodeChanges: 1
+jobs:
+  # What `make release` compiles: in 150 pull request runs it never failed, and it took a macOS runner from each.
+  release:
+    if: github.ref == 'refs/heads/main'
+    name: Release build
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          - cache: release
+            targets: ''   # empty KELP_BUILD: the whole package, as `make release`
+            # What `make release` compiles: code a debug build leaves out (#if DEBUG) or puts in only there is checked too.
+            # No dSYMs, as bundle.sh: dsymutil warns of every CodeEditLanguages object (its debug map is its maker's Mac).
+            # Not optimized: what this checks is that the code compiles. Still whole-module, as -c release builds: with
+            # -no-whole-module-optimization a module compiled afresh (not in the cache) has no `<module>-primary.d` for
+            # the build system to read, and the build stops there.
+            # Limit: a fault only the optimizer meets (a crash in it) shows in `make release`, not here.
+            build: >-
+              swift build --manifest-cache local -c release -debug-info-format none -Xswiftc -Onone
+            test: "true"
+    runs-on: xcode-27
+    permissions: { contents: read }
+    steps: &steps
+      - uses: actions/checkout@v7
+      - run: sudo xcode-select -s /Applications/Xcode_$XCODE.app
+      - name: swift with the same environment every time
+        env: { TARGETS: "${{ matrix.targets }}" }
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          cat > "$RUNNER_TEMP/bin/swift" <<EOF
+          #!/bin/sh
+          exec env -i HOME="$HOME" USER="$USER" SHELL="$SHELL" TMPDIR="$TMPDIR" PATH="$PATH" CI=true \\
+            IgnoreFileSystemDeviceInodeChanges=$IgnoreFileSystemDeviceInodeChanges \\
+            SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=$SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH KELP_BUILD="$TARGETS" \\
+            /usr/bin/swift "\$@"
+          EOF
+          chmod +x "$RUNNER_TEMP/bin/swift"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          (echo 'import AppKit; import Testing' | /usr/bin/xcrun swiftc -typecheck - ; /usr/bin/swift build --version) > /dev/null 2>&1 &
+      - id: ghostty
+        uses: actions/cache/restore@v6
+        with: { path: "Vendor/GhosttyKit.xcframework\nVendor/GhosttyVt.xcframework", key: "ghostty-${{ hashFiles('scripts/build-ghostty.sh', 'scripts/ghostty-patches/**') }}" }
+      - if: steps.ghostty.outputs.cache-hit != 'true'
+        run: scripts/build-ghostty.sh
+      - if: steps.ghostty.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with: { path: "Vendor/GhosttyKit.xcframework\nVendor/GhosttyVt.xcframework", key: "ghostty-${{ hashFiles('scripts/build-ghostty.sh', 'scripts/ghostty-patches/**') }}" }
+      - id: image
+        run: echo "kind=build-$XCODE-${{ matrix.cache }}-$ImageVersion-" >> "$GITHUB_OUTPUT"
+      - id: restore
+        uses: actions/cache/restore@v6
+        with:
+          path: .build
+          key: ${{ steps.image.outputs.kind }}${{ github.sha }}
+          restore-keys: |
+            ${{ steps.image.outputs.kind }}
+            build-${{ env.XCODE }}-${{ matrix.cache }}-
+      - name: Date sources by their contents
+        run: git ls-files -sz | perl -0ne 'chomp; ($m,$b,$s,$f)=/^(\S+) (\S+) (\S+)\t(.*)$/s; next if $m eq "120000"; $t=1e9+hex(substr($b,0,7)); utime($t,$t,$f)'
+      - id: build
+        name: Build
+        run: ${{ matrix.build }}
+      - name: Test
+        run: ${{ matrix.test }}
+        env: { KELP_TEST_SLOW: "${{ matrix.slow || 2 }}", TARGETS: "${{ matrix.targets }}" }
+      - id: save
+        if: >-
+          always() && github.ref == 'refs/heads/main' && steps.build.outcome == 'success'
+          && steps.restore.outputs.cache-hit != 'true'
+        run: rm -rf .build/repositories
+      - if: always() && steps.save.outcome == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: .build
+          key: ${{ steps.image.outputs.kind }}${{ github.sha }}
+  # DaemonTests under Thread Sanitizer. Limit: a data race shows after merge, on the nightly or a dispatch, not on the
+  # pull request. `make publish` still wants this green for the commit.
+  tsan:
+    if: github.ref == 'refs/heads/main'
+    name: ${{ matrix.name }}
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          - name: Daemon under Thread Sanitizer
+            cache: tsan
+            slow: 4
+            targets: DaemonTests kelp kelpd KelpResume
+            build: |
+              (command -v tmux || brew install tmux) & tmux=$!
+              swift build --manifest-cache local --disable-index-store --build-tests --sanitize=thread -Xswiftc -driver-batch-size-limit -Xswiftc 1000
+              wait $tmux
+            test: SANITIZE=thread LIMIT=1200 scripts/test-bundles.sh DaemonTests
+    runs-on: xcode-27
+    permissions: { contents: read }
+    steps: *steps
+  prune:
+    needs: [release, tsan]
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: { actions: write }
+    steps:
+      - env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+        run: |
+          gh cache list --ref "$GITHUB_REF" --key build- --limit 100 --json id,key --jq '
+            [.[] | .kind = (.key | split("-")[0:3] | join("-"))] as $all
+            | [$all[] | select(.key | endswith(env.GITHUB_SHA)) | .kind] as $saved
+            | $all[] | . as $c | select((.key | endswith(env.GITHUB_SHA) | not) and any($saved[]; . == $c.kind)) | .id' \
+            | xargs -n1 gh cache delete || true

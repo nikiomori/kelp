@@ -100,7 +100,7 @@ public enum ConversationTurns {
         private var run = Run()
         /// The calls nothing came of yet, and the run without its edits among them.
         var waiting: Set<String> = []
-        private var settled = Run()
+        private var settled = Run(), plans = PlanFiles()
         private var at: String?   // the entry's being read
         private var before: String?   // the entry's before it
         private var thought: SessionConversation.Thought?   // not followed by a step or words yet
@@ -118,6 +118,8 @@ public enum ConversationTurns {
             var printed: SessionConversation.Turn.Printed?
             /// The run's line while its edits wait to be allowed.
             var asking: String?
+            /// What the two lines count.
+            var deeds: [ChatDeed]?, askingDeeds: [ChatDeed]?
             /// The user sent it while the agent worked; the agent said the turn is over with these words.
             var amid = false, over = false
             /// What the agent's program said, when the turn is that and no run of tools.
@@ -250,11 +252,16 @@ public enum ConversationTurns {
                         if name == "ask", let form = (sent?["html"] as? String).flatMap(AskForm.init) {
                             add(form.about, role: .agent)
                         }
-                        called(item["id"], at: at) { $0.usedPi(name, sent) }
+                        if let plan = plans.called(item["id"], name, sent) {
+                            add(plan, role: .agent)
+                        } else {
+                            called(item["id"], at: at) { $0.usedPi(name, sent) }
+                        }
                     default: break
                     }
                 }
                 if Self.ends.contains(message["stopReason"] as? String) { end() }
+            case "toolResult": plans.returned(message)
             default: break
             }
         }
@@ -269,7 +276,15 @@ public enum ConversationTurns {
                 text, role: role == "user" ? .user : .agent, at: role == "user" ? at : nil,
                 pictures: role == "user" ? WorkLog.pictures(items) : 0, amid: amid)
             for item in items where item["type"] as? String == "tool_use" {
-                called(item["id"], at: at) { $0.used(item["name"] as? String, item["input"]) }
+                let name = item["name"] as? String
+                if name == PlanAsk.tool, let plan = (item["input"] as? [String: Any])?["plan"] as? String {
+                    add(plan, role: .agent)
+                } else {
+                    called(item["id"], at: at) {
+                        // Its answer has a line of its own (`ChatNotice`).
+                        if name != "AskUserQuestion" { $0.used(name, item["input"]) }
+                    }
+                }
             }
         }
 
@@ -332,7 +347,8 @@ public enum ConversationTurns {
                 sources.append(
                     Source(
                         at: run.at, calls: run.calls, edited: run.edited, thought: thought,
-                        asking: settled.wanted.isEmpty ? nil : settled.line))
+                        asking: settled.wanted.isEmpty ? nil : settled.line, deeds: run.deeds,
+                        askingDeeds: settled.wanted.isEmpty ? nil : settled.deeds))
                 thought = nil
             }
             (run, settled) = (Run(), Run())

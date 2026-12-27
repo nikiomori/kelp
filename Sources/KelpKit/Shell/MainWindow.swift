@@ -60,6 +60,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     var keysWatch: NSKeyValueObservation?
     /// Where the sidebar stands while it is docked.
     let dock = SideDock()
+    /// Where a panel that has no room beside the page lies.
+    private(set) lazy var panelOver = PanelOver(inspector)
     /// Where the update pill starts: on the same floor as the toggle, so with the sidebar away it stands at the
     /// window's edge too, and the toggle and the name after it.
     var pillFloor: NSLayoutConstraint?

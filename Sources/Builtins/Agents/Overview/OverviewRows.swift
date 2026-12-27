@@ -138,7 +138,7 @@ struct AskRow: View {
     }
 
     @ViewBuilder private var permission: some View {
-        Button(String(localized: "Deny")) { answer("deny") }.fixedSize()
+        Button(StripModel.deny(session.summary)) { answer("deny") }.fixedSize()
         if let kept = session.allowsForSession {
             Button(String(localized: "This Session")) { answer("session") }.fixedSize()
                 .help(String(localized: "This Session allows \(kept) until this chat ends."))

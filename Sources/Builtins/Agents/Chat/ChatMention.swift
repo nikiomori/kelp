@@ -104,6 +104,13 @@ extension ChatPick {
     /// The files and the chats shown when there is more than files: letters typed find the rest.
     static let fewPages = 3, fewFiles = 5, fewSymbols = 3, fewChats = 3, fewTerminals = 5
 
+    /// Whether a word of `text` starts with `query`. Pages stand over the files, so a looser match would take ↩ from
+    /// the file that is typed. After a letter without case a word can start too: Chinese and Japanese have no spaces.
+    private static func startsWord(_ query: String, in text: String) -> Bool {
+        let word = #"(?<![\p{Lu}\p{Ll}\p{Lt}\p{N}])"# + NSRegularExpression.escapedPattern(for: query)
+        return query.isEmpty || text.range(of: word, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
     /// What the list after "@" shows: the bots whose name starts so, a few of the open pages, files, symbols and chats
     /// that match, and under them this project's own, which are always there while anything matches; those that match
     /// stand first, so ↩ takes one of them.
@@ -115,7 +122,8 @@ extension ChatPick {
         func matches(_ row: Row) -> Bool { ProjectFiles.fuzzyScore(.init(row.title), words) != nil }
         let chats = chats.filter(matches).prefix(fewChats), symbols = best(symbols, query)
         let bots = bots.filter { query.isEmpty || $0.title.lowercased().hasPrefix(query.lowercased()) }
-        let pages = pages.filter { matches($0) || $0.note.localizedCaseInsensitiveContains(query) }.prefix(fewPages)
+        let pages = pages.filter { page in [page.title, page.note].contains { startsWord(query, in: $0) } }.prefix(
+            fewPages)
         guard !(chats.isEmpty && symbols.isEmpty && project.isEmpty && bots.isEmpty && pages.isEmpty) else {
             return files
         }

@@ -23,7 +23,6 @@ final class PageToolbar {
     /// Its parts for the row over the page, which leaves no bar here.
     func lend() -> Parts? {
         shut.isActive = true
-        parts?.address.isPlain = true
         return parts
     }
     func takeBack() {

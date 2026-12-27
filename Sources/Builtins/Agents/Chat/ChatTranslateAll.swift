@@ -2,25 +2,41 @@ import Core
 import DesignKit
 import Foundation
 import KelpKit
+import SwiftUI
 
 /// The whole chat in the reader's language: what the agent says now sentence by sentence, then what is on the page,
 /// from the newest text up. A text in that language already stays as it is, and so does one whose original was asked
 /// for.
 extension ChatModel {
     static let translatedKey = "chat.translated"
+    /// Where the switch was last put, in any chat, and when: a chat started since then opens with it so.
+    static let newKey = "chat.translatesNew"
 
     /// The language the chat's switch is named by. nil where there is no switch.
     var readsIn: Locale.Language? { translator == nil ? nil : reads }
 
-    static func translates(_ id: String, in app: AppModel) -> Bool { app.uiState[translatedKey]?[id]?.bool == true }
+    static func translates(_ id: String, in app: AppModel) -> Bool {
+        if app.uiState[translatedKey]?[id]?.bool == true { return true }
+        guard let new = app.uiState[newKey], new["on"]?.bool == true, let since = new["since"]?.number,
+            let started = app.session(id)?.createdAt.timeIntervalSince1970, started > since
+        else { return false }
+        keep(id, true, in: app)   // its own from here on, whatever is chosen in another chat
+        return true
+    }
 
-    /// Turns the switch, which is kept for this chat, forgetting chats that are gone.
+    /// Keeps the switch for a chat, forgetting chats that are gone.
+    private static func keep(_ id: String, _ on: Bool, in app: AppModel) {
+        var kept: [String: JSONValue] = [:]
+        if case .object(let all)? = app.uiState[translatedKey] { kept = all.filter { app.session($0.key) != nil } }
+        kept[id] = on ? true : nil
+        app.uiState[translatedKey] = .object(kept)
+    }
+
+    /// Turns the switch, for this chat and those started from now on.
     func translate(all on: Bool) {
         translates = on
-        var kept: [String: JSONValue] = [:]
-        if case .object(let all)? = app.uiState[Self.translatedKey] { kept = all.filter { app.session($0.key) != nil } }
-        kept[id] = on ? true : nil
-        app.uiState[Self.translatedKey] = .object(kept)
+        Self.keep(id, on, in: app)
+        app.uiState[Self.newKey] = .object(["on": .bool(on), "since": .double(Date().timeIntervalSince1970)])
         translations = [:]
         (settled, made, stuck) = ([:], [:], false)
         translateAll()
@@ -126,7 +142,34 @@ extension ChatModel {
             guard some.isEmpty else { return (some, pair) }
             settled[turn.id] = turn.text
         }
+        while let blocks = inSight.last {
+            if let pair = readingPair(blocks) {
+                let some = left(blocks, pair, open: false)
+                if !some.isEmpty { return (some, pair) }
+            }
+            inSight.removeLast()
+        }
         return nil
+    }
+
+    /// Words of the agent's that are in no message came on the page.
+    func sees(_ blocks: [ChatMarkdown.Block]) {
+        guard !blocks.isEmpty, !inSight.contains(blocks) else { return }
+        inSight.append(blocks)
+        translateAll()
+    }
+
+    /// Such words as the switch has them: in their original until all of them are translated.
+    func said(_ blocks: [ChatMarkdown.Block]) -> [ChatMarkdown.Block] {
+        guard translates, let known = readsIn.flatMap({ known[$0] }) else { return blocks }
+        let sentences = ChatTranslation.sentences(blocks)
+        guard !sentences.isEmpty, sentences.allSatisfy({ known[$0] != nil }) else { return blocks }
+        return ChatTranslation.told(blocks, known)
+    }
+
+    /// A line of such words.
+    func said(_ line: AttributedString) -> AttributedString {
+        said([.text(line, heading: nil)]).first?.texts.first ?? line
     }
 
     /// Puts what was made of older texts on the page, several at once: each time, every text on it is looked at again.
@@ -147,5 +190,16 @@ extension ChatModel {
             from.languageCode != to.languageCode, !unread.contains(from)
         else { return nil }
         return .init(from: from, to: to)
+    }
+}
+
+/// A line the agent wrote outside its messages: a step of its plan, a task it gave.
+struct ChatSaid: View {
+    let line: AttributedString, model: ChatModel
+    init(_ text: String, _ model: ChatModel) { self.init(AttributedString(text), model) }
+    init(_ line: AttributedString, _ model: ChatModel) { (self.line, self.model) = (line, model) }
+
+    var body: some View {
+        Text(model.said(line)).onChange(of: line, initial: true) { model.sees([.text(line, heading: nil)]) }
     }
 }

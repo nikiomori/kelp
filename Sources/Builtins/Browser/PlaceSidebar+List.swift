@@ -39,10 +39,11 @@ extension PlaceSidebar {
         let app = place.app, by = BrowserMarks.driven(nil, app)[page.id],
             kind = by.flatMap { app.session($0.session)?.agent }
         tab.paired = place.tabs.split(page.id) != nil
+        tab.isFront = page.id == place.shownTab && app.workbench.inPlace
         tab.ending = place.ending(page.id)
         tab.picked = place.picked.contains(place.tabs.unit(page.id)[0])
         tab.show(
-            page, selected: page.id == place.shownTab && app.workbench.inPlace, icon: icon(page),
+            page, sight: tab.isUpright ? .none : sight(of: page.id), icon: icon(page),
             live: place.live[page.id], mark: place.folders.mark(page))
         let watch = place.live[page.id]?.pageWatch.state ?? .off
         tab.show(watch)
@@ -50,6 +51,13 @@ extension PlaceSidebar {
             agent: by.flatMap { _ in app.catalog.icon(kind, size: Metrics.iconSlot) },
             named: by.map { _ in String(localized: "\(app.catalog.name(kind)) has this page") }, hold: by?.hold)
         if by == nil, watch == .off, place.lookIn.page(page.id) != nil { tab.toolTip = nil }   // the card says it
+    }
+
+    /// The tab the keys are in, and those that are only in sight: the chats have the keys, or a page beside it does.
+    private func sight(of id: String) -> NameLine.Look {
+        guard place.app.workbench.inPlace, let front = place.shownTab else { return .none }
+        if id == front { return place.app.workbench.webHasKeys ? .solid : .dotted }
+        return place.inSight.contains { $0 === place.live[id] } ? .dotted : .none
     }
 
     func show(_ folder: PlaceTabs.Group, on name: GroupName) {
@@ -62,8 +70,7 @@ extension PlaceSidebar {
     func icon(_ page: PlaceTabs.Page) -> NSImage {
         if let pull = place.folders.pull(page) { return .symbol(pull.symbol) }
         if place.folders.isIssue(page) { return .symbol("smallcircle.filled.circle") }
-        guard let site = SiteIcons.site(page.address) else { return .symbol("safari") }
-        return SiteIcons.of(place.app).icon(page.address) ?? IconTile.site(site, size: Metrics.iconSlot)
+        return SiteIcons.of(place.app).shown(page.address)
     }
 
     private func made(_ id: String) -> PlaceTab {

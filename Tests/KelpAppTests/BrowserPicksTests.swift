@@ -310,6 +310,21 @@ func aDragOfSeveralFindsItsPlace(over part: PlaceLayout.Part, down: Double, want
     #expect(place.picked.isEmpty)
 }
 
+/// The panel that stood there before the pages' tabs is shown again when it is chosen as soon as they open.
+@MainActor @Test func thePanelBeforeTheTabsComesBack() async throws {
+    _ = testHome
+    let app = AppModel(builtins: Builtins.all)
+    app.extensions.reload()
+    app.workbench.inspectorPanel = "files"
+    let main = MainWindowController(app: app)
+    defer { main.window?.orderOut(nil) }
+    let place = try app.workbench.openBrowser()
+    #expect(place.side.window != nil)
+    app.workbench.showPanel("files")
+    #expect(try await waitFor { place.side.window == nil })
+    #expect(app.workbench.builtPanel("files")?.view.window != nil)
+}
+
 /// ⌘ held or not, New Tab opens one.
 @MainActor @Test(arguments: [[], .command, .shift] as [NSEvent.ModifierFlags])
 func newTabOpensOneWithAnyKey(keys: NSEvent.ModifierFlags) throws {

@@ -30,11 +30,7 @@ extension OneAtATime {
 
         tab.hand(to: "c1")
         #expect(tab.agentLabel.stringValue == "Claude Code has this page")
-        #expect(
-            try await waitFor {
-                place.side.layoutSubtreeIfNeeded()
-                return tab.agentSlot.frame.height > 0
-            })
+        #expect(tab.plate?.hold?.words == "Claude Code has this page" && tab.agentSlotHeight.constant == 0)
         #expect(try await rig.run(.snapshot, in: "w2").string?.contains("Pay") == true)
         await #expect(throws: RPCError.self) { try await rig.run(.snapshot, as: "c2") }
         #expect(try await waitFor { label().contains("Claude Code has this page") })
@@ -46,6 +42,9 @@ extension OneAtATime {
         #expect(try await waitFor { place.side.row(other)?.agent.isHidden == true })
         app.workbench.see(.chats)
         #expect(try await rig.run(.eval, in: "w2", ["js": "document.querySelector('button').textContent"]) == "Pay")
+        // What it does there now stands in the address's plate, under the light of a working name.
+        #expect(try await waitFor { tab.plate?.hold?.words == "Claude Code runs a script" })
+        #expect(tab.plate?.hold?.acts == true)
         rig.pages.show(tab.pageId)   // the page's mark on the agent's row
         #expect(app.workbench.inPlace && place.tabs.front == id)
 

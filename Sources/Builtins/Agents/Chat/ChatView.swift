@@ -112,7 +112,9 @@ struct ChatView: View {
     }
 
     private var conversation: some View {
-        let answers = model.answers, stopped = model.stopped, edits = model.editable(answers)
+        let answers = model.answers, stopped = model.stopped
+        let sent = model.sent.enumerated().map { ChatModel.Turn(id: "sent \($0)", role: .user, text: $1) }
+        let edits = model.editable(answers, sent: sent)
         let items = ChatItem.all(stopped.map { model.turns(without: $0) } ?? model.turns, answers)
         let folded = Set(items.compactMap { if case .fold(let fold) = $0 { fold.id } else { nil } })
         let prompts = model.marked, versions = model.versions
@@ -139,7 +141,7 @@ struct ChatView: View {
                                 ).equatable().id(turn.id)
                                     .background { if turn.role == .user { place(of: turn.id) } }
                                     .opacity(index > edited ? pale : 1)
-                                    .padding(.bottom, keepsRoom(edits, items, index) ? ChatEditRow.room : 0)
+                                    .padding(.bottom, ChatItem.hasRoom(items, index, edits) ? ChatEditRow.room : 0)
                                     .zIndex(edits[turn.id] == nil ? 0 : 1)   // Edit lies over what is under it
                                 ForEach(versions[turn.id] ?? [], id: \.conversation) {
                                     ChatVersionLine(version: $0, model: model)
@@ -154,8 +156,9 @@ struct ChatView: View {
                         if let stopped, let session = model.session {
                             ChatStopped(model: model, reason: stopped, session: session)
                         }
-                        ForEach(Array(model.sent.enumerated()), id: \.offset) {
-                            PromptBand(text: $1, model: model).opacity(InkShade.line.rawValue)
+                        ForEach(sent) {
+                            PromptBand(text: $0.text, model: model).opacity(InkShade.line.rawValue)
+                                .padding(.bottom, edits[$0.id] == nil ? 0 : ChatEditRow.room)
                         }
                         let saying = model.saying
                         ForEach(Array(saying.enumerated()), id: \.offset) {
@@ -245,14 +248,6 @@ struct ChatView: View {
         withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) {
             if let turn { scroll.scrollTo(turn, anchor: .top) } else { scroll.scrollTo(Self.end, anchor: .bottom) }
         }
-    }
-
-    /// Whether what follows the message at `index` would lie under its Edit: anything but the line of finished work.
-    private func keepsRoom(_ edits: [String: ChatEdit.Place], _ items: [ChatItem], _ index: Int) -> Bool {
-        guard edits[items[index].id] != nil, index + 1 < items.count, case .turn = items[index + 1] else {
-            return false
-        }
-        return true
     }
 
     /// The conversation's start isn't read yet: scrolling up to here reads more, and what was at the top stays there.

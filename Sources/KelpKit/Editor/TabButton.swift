@@ -25,9 +25,8 @@ final class TabButton: NSControl, NSDraggingSource {
     private var mark: StatusMark { face.mark }
     /// The line under the title: solid on the tab you type in, dotted under another pane's front tab, as the sidebar
     /// draws under that chat's name.
-    let line = CAShapeLayer()
-    var lineShown: Line = .none
-    enum Line { case none, solid, dotted }
+    let line = NameLine()
+    typealias Line = NameLine.Look
     private let meter = ContextMeter()
     /// How full the context is, shown next to the pie once the pie is red. Before that the pie and its tooltip say
     /// it, and the strip stays quiet.
@@ -133,8 +132,6 @@ final class TabButton: NSControl, NSDraggingSource {
         pin(row)
         content = row
         row.wantsLayer = true
-        line.fillColor = nil
-        line.lineWidth = SidebarCell.underlineWidth
         row.layer?.addSublayer(line)
         registerForDraggedTypes([.fileURL])   // a file held over the tab brings it forward (TabStrip+Drops)
         NSLayoutConstraint.activate([
@@ -277,16 +274,19 @@ final class TabButton: NSControl, NSDraggingSource {
             title.attributedStringValue = item.shownTitle(font: font, color: color, dim: quiet(.secondaryLabelColor))
         }
         title.shimmer(working || answered, glint: answered)
-        // A chat's title may be as short as its last word, which the strip gives it whole when it can.
+        // A chat's title may be as short as its last word, which stays whole up to twelve letters.
         titleMin.constant = min(
-            Self.minTitle(title.whole ?? title.stringValue, font: TabTitle.widest, letters: compact ? 6 : 12),
-            title.forms?.last ?? .infinity)
+            Self.minTitle(
+                title.whole ?? title.stringValue, font: TabTitle.widest,
+                letters: compact && title.forms == nil ? 6 : 12), title.shortest ?? .infinity)
         // A run's tab has its icon in the run's colour (from the Run menu), since the tab has no capsule to light.
         face.logo.contentTintColor = item?.run ?? quiet(selected || lit ? .labelColor : .secondaryLabelColor)
         speaker.contentTintColor = quiet(selected && item?.sound == .playing ? .labelColor : .secondaryLabelColor)
         face.alphaValue = status == .paused ? SidebarCell.pausedLogo : 1
         showGlow()   // else no plate, under the pointer either: the title brightens
-        showLine(selected ? (groupFocused ? .solid : .dotted) : item?.line ?? .none)
+        if let content {
+            line.show(selected ? (groupFocused ? .solid : .dotted) : item?.line ?? .none, under: title, in: content)
+        }
     }
 
     private var doneUnread: Bool {
@@ -349,6 +349,9 @@ final class TabButton: NSControl, NSDraggingSource {
         return [close, speaker, workMark].contains { hit.isDescendant(of: $0) } ? hit : self
     }
     override var mouseDownCanMoveWindow: Bool { false }
+    private func placeLine() {
+        if let content { line.place(under: title, in: content) }
+    }
     /// A capsule on macOS 26+, like the system's own controls there (search fields, buttons, Safari's tabs).
     override func layout() {
         super.layout()

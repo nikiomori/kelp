@@ -322,7 +322,9 @@ extension OneAtATime {
                 rig.halves.window.setContentSize(NSSize(width: width, height: 900))
                 rig.halves.lay()
                 let field = page.address.frame.width
-                if field < 100 { narrow[rig.place.half.frame.width] = field }
+                if field < page.address.attributedStringValue.size().width {
+                    narrow[rig.place.half.frame.width] = field
+                }
             }
             #expect(narrow == [:])
         }

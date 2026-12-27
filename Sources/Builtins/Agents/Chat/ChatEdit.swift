@@ -43,11 +43,20 @@ struct ChatEdit: Equatable {
     }
 }
 
+extension ChatItem {
+    /// Whether the message at `index` has room under it for its time and Edit: from when it is sent, so that nothing
+    /// moves as the answer comes. A line of folded work leaves enough by itself.
+    static func hasRoom(_ items: [ChatItem], _ index: Int, _ edits: [String: ChatEdit.Place]) -> Bool {
+        guard edits[items[index].id] != nil else { return false }
+        if index + 1 < items.count, case .fold = items[index + 1] { return false }
+        return true
+    }
+}
+
 extension ChatModel {
-    func editable(_ answers: [String: ChatAnswer]) -> [String: ChatEdit.Place] {
-        guard canGoBack, AgentActions(app).canFork(id), AgentCatalog.host(app.worktree(session?.worktreeId)) == nil
-        else { return [:] }
-        return ChatEdit.places(turns, answers, more: conversation?.more == true)
+    /// Also those `sent` that its file doesn't have yet.
+    func editable(_ answers: [String: ChatAnswer], sent: [Turn] = []) -> [String: ChatEdit.Place] {
+        canAskAside ? ChatEdit.places(turns + sent, answers, more: conversation?.more == true) : [:]
     }
 
     func edit(_ turn: Turn, at place: ChatEdit.Place) async {

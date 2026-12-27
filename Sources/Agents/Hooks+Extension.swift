@@ -1,10 +1,11 @@
+import Core
 import Foundation
 
 extension Hooks {
     /// The extension of pi and oh-my-pi, which report their state themselves (OSC 7501). It brings the words of an
-    /// answer, and oh-my-pi's questions and approvals with their answers, one of which Kelp gives back through the hook
-    /// that waits (`SessionPermissionWait`). A subagent of oh-my-pi's runs in the same process: its words are no part
-    /// of the chat, but its tools are approved in the chat's terminal.
+    /// answer, and oh-my-pi's questions, approvals and plans with their answers, which Kelp may give back through the
+    /// hook that waits (`SessionPermissionWait`). A subagent of oh-my-pi's runs in the same process: its words are no
+    /// part of the chat, but its tools are approved in the chat's terminal.
     public static let extensionJS = """
         // Brings the words of an answer, and what the agent asks, to Kelp (written by Kelp; changes are overwritten).
         import { spawn } from "node:child_process";
@@ -45,6 +46,13 @@ extension Hooks {
               id, behavior !== "allow" ? "deny" : updatedPermissions ? "session" : "once"));
           });
           pi.on("tool_approval_resolved", ({ approvalId }) => over(approvalId));
+          // Its first choice clears the conversation before the work starts. A no closes the review (`SessionChoose`).
+          pi.on("plan_review_requested", ({ reviewId: id, options }, ctx) =>
+            ask(id, { tool_name: "\(PlanAsk.tool)" }, ({ behavior }) => {
+              const keep = options.some((one) => one.id === "keep" && !one.disabled);
+              if (behavior === "allow") ctx.resolvePlanReview(id, keep ? "keep" : "compact");
+            }));
+          pi.on("plan_review_resolved", ({ reviewId }) => over(reviewId));
           pi.on("session_shutdown", (_, ctx) => {
             if (!own(ctx)) return;
             for (const { hook } of asked.values()) hook?.kill();

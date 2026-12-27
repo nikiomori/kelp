@@ -42,6 +42,7 @@ extension LiveSession.State {
         if let app = report.app { record.reportedBy = app } else if report.state == "clear" { record.reportedBy = nil }
         if report.state != "blocked" || asked != nil {
             (record.choices, record.choiceNotes) = (asked.flatMap(Hooks.choices), asked.flatMap(Hooks.choiceNotes))
+            record.asksWhole = nil
             record.allowsForSession = nil   // a host's menu is answered by its keys, which can't say "this session"
         }
         record.progress = report.progress
@@ -73,7 +74,7 @@ extension LiveSession.State {
             kept.reportAsked = .init(by: who, before: detector.status)
             kept.questionOpen = true
             record.summary = report.msg ?? ProgramStatus.ask(report.kind) ?? ""
-            (record.choices, record.questions, record.allowsForSession) = (nil, nil, nil)
+            (record.choices, record.questions, record.allowsForSession, record.asksWhole) = (nil, nil, nil, nil)
             detector.program(report.state, by: report.app)
             return
         }
@@ -109,17 +110,19 @@ extension LiveSession.State {
     /// - `asker`: whose permission dialog this is, for `tool`.
     /// - `question`: an AskUserQuestion dialog opened; `answered`: its result came back.
     /// - `goal`: what the prompt set as a /goal.
-    /// - `choices`, `notes`, `questions`, `allows`: what the question offers (`Session`).
+    /// - `choices`, `notes`, `questions`, `allows`, `whole`: what the question offers (`Session`).
     mutating func hook(
         _ event: HookEvent, trigger: String? = nil, message: String? = nil, asker: String? = nil,
         question: Bool = false, answered: Bool = false,
         goal: String? = nil, choices: [String]? = nil, notes: [String]? = nil, questions: [SessionQuestion]? = nil,
-        allows: String? = nil
+        allows: String? = nil, whole: String? = nil
     ) {
         heard()
         // A question's answers hold only while the agent waits on it; what it says next (another dialog, its work) has
         // its own.
-        if event != .waiting { (record.choices, record.questions, record.allowsForSession) = (nil, nil, nil) }
+        if event != .waiting {
+            (record.choices, record.questions, record.allowsForSession, record.asksWhole) = (nil, nil, nil, nil)
+        }
         // A prompt after a Stop held for its command (yours, or the <task-notification> that it ended) starts a new
         // turn, which isn't waiting for the command. The next Stop says again.
         if kept.holding, event == .working { record.awaiting = nil }
@@ -149,7 +152,7 @@ extension LiveSession.State {
             if let message, !message.isEmpty {
                 record.summary = message
                 (record.choices, record.choiceNotes, record.allowsForSession) = (choices, notes, allows)
-                record.questions = questions
+                (record.questions, record.asksWhole) = (questions, whole)
             }
             detector.hook(event)
         case .working:

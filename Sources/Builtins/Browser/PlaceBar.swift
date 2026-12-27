@@ -33,6 +33,9 @@ final class PlaceBar {
     private var isZoomed = false
     /// Only on pages shown together: puts this one back among the tabs.
     let close = IconButton(.symbol("xmark"), tip: String(localized: "Close Split View"), target: nil, action: nil)
+    /// The address, in the middle of its page.
+    let plate = PlaceAddress()
+    private let sides = [NSView(), NSView()]
     /// Says that the page is a private one.
     let seal = NSImageView(image: .symbol(PlaceSpaces.privateIcon))
     /// Leaves the page alone in sight, or brings the chats back beside it. On the last bar of the first row.
@@ -101,22 +104,30 @@ final class PlaceBar {
         return stacked(bar, card)
     }
 
-    func bar(_ leading: [NSView], _ address: AddressField, _ trailing: [NSView], sight: TextButton) -> Bar {
+    /// `inPlate` stands at the end of the address's plate.
+    func bar(
+        _ leading: [NSView], _ address: AddressField, inPlate: [NSView], _ trailing: [NSView], sight: TextButton
+    ) -> Bar {
         self.sight = sight
         for part in [lead, trail, close, get, keep, capture, blocked, float, sight] as [NSView] {
             part.isHidden = true
         }
         NSLayoutConstraint.activate(widths)
-        address.isPlain = true
+        plate.hold(address, after: [seal], tools: inPlate)
         seal.contentTintColor = .secondaryLabelColor
         seal.toolTip = String(localized: "Private: forgotten when this space closes")
         seal.setAccessibilityLabel(seal.toolTip)
-        let bar = Bar.title(
-            [lead] + leading + [seal, address],
-            [blocked, capture, float, extensions] + trailing + [get, add, keep, close, sight, trail],
-            stretching: address)
+        let bar = Bar.title([])
         row = bar
+        set([lead] + leading, [blocked, capture, float, extensions] + trailing + [get, add, keep, close, sight, trail])
         return bar
+    }
+    /// Puts the plate between what is before it and after it, in the middle of the bar while they leave it room there.
+    private func set(_ leading: [NSView], _ trailing: [NSView]) {
+        guard let row else { return }
+        sides[1].setContentHuggingPriority(.init(1), for: .horizontal)
+        row.set(leading + [sides[0], plate, sides[1]], trailing, stretching: sides[0])
+        plate.centre(in: row)
     }
 
     /// The row over a chat's page: the parts of the page's own toolbar (`fill`), whose page it is, and Keep.
@@ -141,23 +152,30 @@ final class PlaceBar {
     }
     /// Puts the toolbar of `page`, the one on show, in the row.
     func fill(from page: BrowserTab) {
-        guard let row, let whose, let sight, lender !== page else { return }
+        guard row != nil, let whose, let sight, lender !== page else { return }
         giveBack()
         guard let parts = page.toolbar.lend() else { return }
         lender = page
         let tools = parts.tools.filter { !parts.paneOnly.contains($0) }
-        row.set(
-            [lead] + parts.leading + [parts.address], [whose] + tools + [keep, sight, trail], stretching: parts.address)
+        plate.hold(parts.address)
+        page.plate = plate
+        set([lead] + parts.leading, [whose] + tools + [keep, sight, trail])
         spare = [page.meter.button, page.designButton]
         spare.forEach { $0.isHidden = isLeast }
         page.showPage()
+        page.showIcon()
+        page.showAgentBar()
     }
     private func giveBack() {
         spare.forEach { $0.isHidden = false }
         spare = []
-        lender?.toolbar.takeBack()
-        lender?.showPage()
-        lender = nil
+        guard let lender else { return }
+        plate.giveBack()
+        lender.plate = nil
+        lender.toolbar.takeBack()
+        lender.showPage()
+        lender.showAgentBar()
+        self.lender = nil
     }
     /// The page is back beside its chat, without this row.
     func leave() {
@@ -178,7 +196,7 @@ final class PlaceBar {
             string: BrowserHistory.shown(scheme + site), attributes: [.foregroundColor: NSColor.labelColor])
         if let title = title.flatMap({ BrowserHistory.name($0, on: site) }) {
             words.append(
-                NSAttributedString(string: "  /  " + title, attributes: [.foregroundColor: NSColor.secondaryLabelColor])
+                NSAttributedString(string: "  " + title, attributes: [.foregroundColor: NSColor.secondaryLabelColor])
             )
         }
         words.addAttributes([.font: font, .paragraphStyle: line], range: NSRange(location: 0, length: words.length))

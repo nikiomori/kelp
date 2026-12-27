@@ -88,6 +88,7 @@ extension SessionConversation: Handled {
         let live = reader.live[id]
         guard let session = try reader.session(id) else { return nil }
         var chat = reader.usage.conversations.chat(of: session, live: live, limit: limit)
+        if let answered = live?.state.withLock({ $0.kept.permissions }) { chat?.add(answered) }
         if session.agent == Session.claudeAgent {
             // A chat with nothing said has no file yet, and its screen says what it runs with.
             var setup = chat?.setup ?? ChatSetup()

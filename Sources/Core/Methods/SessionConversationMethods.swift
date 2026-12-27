@@ -87,6 +87,8 @@ public struct SessionConversation: InternalMethod {
         public var printed: Printed?
         /// `text` while the agent waits to be allowed the edits nothing came of yet: "Wants to edit App.swift".
         public var asking: String?
+        /// What `text` and `asking` count, for a reader who says it in another language.
+        public var deeds: [ChatDeed]?, askingDeeds: [ChatDeed]?
         /// The user sent it while the agent worked, and the turn goes on after it.
         public var amid: Bool?
         /// The agent ended its turn with these words. Work it left in the background may go on, and wake it.

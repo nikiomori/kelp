@@ -17,11 +17,18 @@ public struct ChatNotice: Codable, Sendable, Equatable {
         case compacted
         /// The turn goes on with the model `text` and not `from`, which was too `busy` or wouldn't do.
         case model
+        /// The user answered the agent's question `text` with `answer`. `more` is what there was to pick from.
+        case answered
+        /// The user allowed what `text` asked (`Session.summary`), or the command it is.
+        case allowed
+        /// The user denied it.
+        case denied
     }
     public var kind: Kind
     public var text: String?, from: String?
     /// What it unfolds to.
     public var more: String?
+    public var answer: String?
     public var before: Int?, after: Int?, checks: Int?, seconds: Double?, busy: Bool?
     public init(_ kind: Kind, _ text: String? = nil, from: String? = nil, more: String? = nil) {
         self.kind = kind
@@ -42,6 +49,9 @@ public struct ChatNotice: Codable, Sendable, Equatable {
         case .message: "\(from ?? "Another agent"): \(text)"
         case .compacted: "Conversation compacted"
         case .model: "This turn goes on with \(text)"
+        case .answered: "\(text) \(answer ?? "")"
+        case .allowed: "Allowed: \(text)"
+        case .denied: "Denied: \(text)"
         }
     }
 }

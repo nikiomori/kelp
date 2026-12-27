@@ -1876,11 +1876,50 @@
         ],
         "type" : "object"
       },
+      "ChatDeed" : {
+        "description" : "What an agent did in a run of tools, counted, for a line such as \"Searched for 2 patterns, read 4 files\".",
+        "properties" : {
+          "count" : {
+            "type" : "integer"
+          },
+          "kind" : {
+            "$ref" : "#/components/schemas/ChatDeed.Kind"
+          },
+          "names" : {
+            "description" : "The files, where their names say more than how many they are.",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "count",
+          "kind"
+        ],
+        "type" : "object"
+      },
+      "ChatDeed.Kind" : {
+        "enum" : [
+          "searched",
+          "read",
+          "edited",
+          "ran",
+          "artifacts",
+          "agents",
+          "tools",
+          "wants"
+        ],
+        "type" : "string"
+      },
       "ChatNotice" : {
         "description" : "A line of a chat that neither the user nor the agent wrote: what the agent's program said about the work.",
         "properties" : {
           "after" : {
             "type" : "integer"
+          },
+          "answer" : {
+            "type" : "string"
           },
           "before" : {
             "type" : "integer"
@@ -1922,7 +1961,10 @@
           "heard",
           "message",
           "compacted",
-          "model"
+          "model",
+          "answered",
+          "allowed",
+          "denied"
         ],
         "type" : "string"
       },
@@ -6326,6 +6368,10 @@
             },
             "type" : "array"
           },
+          "asksWhole" : {
+            "description" : "The whole command a permission asks to run, when `summary` has only its first line.",
+            "type" : "string"
+          },
           "awaiting" : {
             "description" : "The background command the agent waits for (a test run, not a server). The session's tab glows while that command runs. A Stop hook names the command. Until then, a command sent to the background mid-turn counts, unless it looks like a server. nil when the agent waits for no command.",
             "type" : "string"
@@ -7008,10 +7054,23 @@
             "description" : "`text` while the agent waits to be allowed the edits nothing came of yet: \"Wants to edit App.swift\".",
             "type" : "string"
           },
+          "askingDeeds" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ChatDeed"
+            },
+            "type" : "array"
+          },
           "at" : {
             "description" : "When it began, if the file says.",
             "format" : "seconds-since-2001",
             "type" : "number"
+          },
+          "deeds" : {
+            "description" : "What `text` and `asking` count, for a reader who says it in another language.",
+            "items" : {
+              "$ref" : "#/components/schemas/ChatDeed"
+            },
+            "type" : "array"
           },
           "ended" : {
             "description" : "When the last of the agent's words in it were written.",
@@ -17468,6 +17527,14 @@
         },
         {
           "name" : "run",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "The whole command (`Session.asksWhole`), from a card that showed all of it: without it, a question cut short is answered in the agent alone.",
+          "name" : "whole",
           "required" : false,
           "schema" : {
             "type" : "string"

@@ -62,7 +62,12 @@ extension OneAtATime {
             rig.see(.both)
             #expect(area.inSight == [second])
             rig.see(.chats)
-            #expect(area.inSight == [first, second] && area.layout.sizes == widths && rig.bench.sideBySide)
+            #expect(area.inSight == [first, second] && rig.bench.sideBySide)
+            let back = try #require(area.layout.sizes)
+            #expect(back.keys == widths.keys)
+            for (key, shares) in widths {   // to the point: the half may be another width now
+                #expect(zip(shares, back[key] ?? []).allSatisfy { abs($0 - $1) < 0.002 }, "\(back)")
+            }
         }
 
         /// The button at the end of its tabs and Side by Side bring all of them, also the next time a page comes.

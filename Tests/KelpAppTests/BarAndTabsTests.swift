@@ -50,7 +50,7 @@ func theDottedLineReadsOnTheTheme(name: NSAppearance.Name, light: Bool) throws {
     other.performAsCurrentDrawingAppearance {
         tab.set(TabStrip.Item(id: "a", title: "One", toolTip: nil), selected: true, groupFocused: false)
     }
-    #expect(tab.lineShown == .dotted)
+    #expect(tab.line.look == .dotted)
     let color = try #require(tab.line.strokeColor.flatMap(NSColor.init(cgColor:))?.usingColorSpace(.sRGB))
     #expect((color.redComponent > 0.5) == light)
 }
@@ -295,13 +295,14 @@ extension OneAtATime {
 
 /// The end of a folder that tells it apart: its last part, then up a level while another ends the same way; a folder in
 /// home from "~". A row is the folders and what each shows.
-@Test(arguments: [
-    (["/p/web", "/p/api"], ["web", "api"]),
-    (["/p/apps/web", "/p/examples/web"], ["apps/web", "examples/web"]),
-    (["/r/src/auth", "/r/test/auth", "/r/lib"], ["src/auth", "test/auth", "lib"]),
-    (["/a/web", "/x/a/web"], ["a/web", "x/a/web"]),
-    ([NSHomeDirectory(), NSHomeDirectory() + "/web"], ["~", "web"])
-] as [([String], [String])])   // the type said: the compiler took 2 s to work it out
+@Test(
+    arguments: [
+        (["/p/web", "/p/api"], ["web", "api"]),
+        (["/p/apps/web", "/p/examples/web"], ["apps/web", "examples/web"]),
+        (["/r/src/auth", "/r/test/auth", "/r/lib"], ["src/auth", "test/auth", "lib"]),
+        (["/a/web", "/x/a/web"], ["a/web", "x/a/web"]),
+        ([NSHomeDirectory(), NSHomeDirectory() + "/web"], ["~", "web"])
+    ] as [([String], [String])])   // the type said: the compiler took 2 s to work it out
 @MainActor func aFoldersEndGoesUpUntilItDiffers(dirs: [String], shown: [String]) {
     #expect(EditorArea.tails(dirs) == shown)
 }

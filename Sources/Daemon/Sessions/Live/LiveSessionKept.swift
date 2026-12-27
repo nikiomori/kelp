@@ -1,5 +1,6 @@
 import Agents
 import Core
+import Foundation
 
 extension LiveSession {
     /// What a session's status and typing rest on beside its record, all of it handed to the kelpd that takes over
@@ -46,6 +47,10 @@ extension LiveSession {
         var turnRights = TurnRights()
         /// What the last Stop said of the routine's run this chat is (`RunVerdict`), for the run's record.
         var verdict: RunVerdict?
+        /// What the user allowed the agent or denied it from Kelp, for its chat: no agent writes that down.
+        /// Limit: what was answered in the terminal isn't there, nor what was before the agent last started.
+        var permissions: [Permission] = []
+        struct Permission: Codable, Sendable { let at: Date, what: String, denied: Bool }
         /// Messages the user wrote that weren't typed yet, and what in them isn't theirs (`SessionSend.pasted`).
         var ownWords: [OwnWords] = []
         struct OwnWords: Codable, Sendable { let text: String, pasted: [String] }
@@ -71,6 +76,7 @@ extension LiveSession {
             hooksSpoke = try container.decodeIfPresent(Bool.self, forKey: .hooksSpoke) ?? kept.hooksSpoke
             turnRights = try container.decodeIfPresent(TurnRights.self, forKey: .turnRights) ?? kept.turnRights
             verdict = try container.decodeIfPresent(RunVerdict.self, forKey: .verdict)
+            permissions = try container.decodeIfPresent([Permission].self, forKey: .permissions) ?? kept.permissions
             ownWords = try container.decodeIfPresent([OwnWords].self, forKey: .ownWords) ?? kept.ownWords
         }
     }

@@ -41,6 +41,7 @@ extension MainWindowController {
     /// Follows what the halves show, the wall, and which of them has the keys.
     func followHalves(_ app: AppModel) {
         dock.superview?.addSubview(agentTab, positioned: .below, relativeTo: dock)   // the list slides over it
+        panelOver.attach(beside: dock)
         left.edge.isTaken = { [weak self] in self?.agentTab.holds($0) == true }
         sides.forEach { $0.comeBack() }
         followList()
@@ -80,6 +81,8 @@ extension MainWindowController {
         halves.show(sight, page: page)
         if sight != .web { editors.mainArea?.reshape() }   // out of sight nothing there is drawn anew
         for part in [bar, bar.nav] as [NSView] { part.isHidden = sight == .web }
+        // Beside a page the two arrows would read as the page's own. Their keys work as before.
+        for arrow in [bar.back, bar.forward] { arrow.isHidden = sight == .both }
         searchCentred.isActive = sight == .chats
         bar.stands(besidePage: sight == .both)
         followWall(resized: true, rides: false)
@@ -100,6 +103,7 @@ extension MainWindowController {
             stand.panel = isWanted ? .whole : .folded
         }
         halves.follow(rules, stand)
+        if !panelOver.isUp || !isWanted || stand.panel != .folded || hides(right) { landPanel() }
         if halves.sight != .chats, let place = app.workbench.place {   // first: what folds below lays the window out
             var room = place.room
             (room.open, room.isZoomed) = (stand.pages < rules.columns ? stand.pages : .max, rules.isZoomed)
@@ -136,6 +140,10 @@ extension MainWindowController {
         // A list that was put away isn't seen going, and an edge that is pulled goes with the hand.
         if turns { slideList(out: goes, animated: !left.item.isCollapsed && halves.pulled == nil) }
         ride()
+    }
+    /// The panel over the page is back in its column, before that opens or goes.
+    private func landPanel() {
+        if panelOver.isUp { endPeek(animated: false) } else { panelOver.go(animated: false) }
     }
     /// What stands on the edge between the list and the middle goes with it, once what is returned runs: what was there
     /// goes to its new place, and what comes in sight comes with the sidebar's button, so none crosses another.

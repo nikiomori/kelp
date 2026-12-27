@@ -101,7 +101,7 @@ extension OneAtATime {
             #expect(many.words == words && bench.sight == sight && !bench.isZoomed && !place.room.isZoomed)
         }
 
-        /// A side column opened by hand is back too. One opened meanwhile leaves the page alone.
+        /// A side column opened by hand is back too. A panel chosen meanwhile comes over the page alone.
         @Test func theColumnsAreBackAsTheyWere() async throws {
             let many = try Rig("a b"), main = many.rig.main, place = many.place
             defer { many.end() }
@@ -111,7 +111,7 @@ extension OneAtATime {
             place.toggleZoom(try #require(place.live["a"]))
             #expect(main.dock.isAside && main.right.folded != nil && many.words == "a")
             click(try #require(zip(main.inspector.panels, main.inspector.buttons).first { $0.0.id == "files" }?.1))
-            #expect(try await waitFor { main.right.folded == nil })
+            #expect(main.panelOver.isUp && main.right.folded != nil)
             #expect(many.words == "a" && main.dock.isAside && many.rig.bench.isZoomed)
             place.run("view.maximizePane")
             #expect(stand(many) == before)
@@ -121,10 +121,9 @@ extension OneAtATime {
         @Test func aPanelOpenedByHandIsBack() async throws {
             let many = try Rig("a b"), main = many.rig.main, place = many.place
             defer { many.end() }
-            main.toggleSidebarPanel()   // the panel folds for it, and then it for the panel
-            many.rig.lay()
             #expect(main.right.folded != nil)
-            click(try #require(zip(main.inspector.panels, main.inspector.buttons).first { $0.0.id == "files" }?.1))
+            main.toggleInspectorPanel()   // the list folds for it
+            many.rig.lay()
             #expect(try await waitFor { main.right.folded == nil && main.dock.isAside })
             let before = stand(many), page = try #require(place.live["a"])
             place.toggleZoom(page)
