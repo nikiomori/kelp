@@ -3,7 +3,7 @@ import Foundation
 import SQLite3
 
 /// What OpenBot keeps of the user's bots, all in one database: a row per bot in `projection_agents`, with the thread
-/// its chat is. Only bots whose Local scripts switch is on in OpenBot are read.
+/// its chat is. Only bots whose Local scripts switch is on in OpenBot are read; of the others, their names.
 public enum OpenBot {
     static let file = "openbot.db", defaults = "openbot-agent-defaults-v1.json"
     /// OpenBot's data folder.
@@ -55,17 +55,23 @@ public enum OpenBot {
         }.joined(separator: " ")
     }
 
-    /// The bots a local program may talk to, in OpenBot's order, with what `jobs` came to: none without OpenBot. nil
-    /// when its files can't be read.
-    public static func looks(in root: URL, jobs: [Job] = []) -> [Look]? {
+    /// The bots in OpenBot's order: those a local program may talk to, and those it may not (yet).
+    public struct Found: Sendable, Equatable {
+        public var looks: [Look] = [], others: [Bot] = []
+        /// One of them works, whichever.
+        public var busy = false
+    }
+
+    /// The bots, with what `jobs` came to: none without OpenBot. nil when its files can't be read.
+    public static func found(in root: URL, jobs: [Job] = []) -> Found? {
         let db = root.appendingPathComponent(file)
-        guard FileManager.default.fileExists(atPath: db.path) else { return [] }
+        guard FileManager.default.fileExists(atPath: db.path) else { return Found() }
         let kept = FileManager.default.contents(atPath: root.appendingPathComponent(defaults).path)
         // Never changed there, it has no file. One that is no JSON says nothing of who may.
         guard let own = JSONL.object(kept ?? Data("{}".utf8)) else { return nil }
         let all = own["allowAutomation"] as? Bool ?? false
         return AgentDatabases.copied(db) { copy in
-            var looks: [Look] = []
+            var looks: [Look] = [], others: [Bot] = [], busy = false
             let given = OpenBotChat.list(jobs.flatMap(\.sent)), theirs = OpenBotChat.turns(only: given)
             let sql = """
                 SELECT a.agent_json, a.thread_id, t.active_turn_id IS NOT NULL AND t.active_turn_id NOT IN \(theirs),
@@ -79,20 +85,24 @@ public enum OpenBot {
                 """
             let read = AgentDatabases.query(copy, sql) { st in
                 guard let own = JSONL.object(AgentDatabases.blob(st, 0)), own["hiddenAt"] == nil,
-                    own["allowAutomation"] as? Bool ?? all, let id = own["id"] as? String,
-                    let name = own["name"] as? String, let chat = OpenBotChat.url(AgentDatabases.text(st, 1), in: db)
+                    let id = own["id"] as? String, let name = own["name"] as? String
                 else { return }
+                let holds = AgentDatabases.int(st, 2) == 1, works = holds || AgentDatabases.int(st, 3) == 1
+                busy = busy || works
+                guard own["allowAutomation"] as? Bool ?? all else {
+                    return others.append(Bot(id: id, name: name, color: color(own)))
+                }
+                guard let chat = OpenBotChat.url(AgentDatabases.text(st, 1), in: db) else { return }
                 let routines = JSONL.object(Data(#"{"all":\#(AgentDatabases.text(st, 4))}"#.utf8))?["all"]
                 var bot = Bot(id: id, name: name, title: own["title"] as? String, color: color(own))
                 bot.model = own["model"] as? String
                 bot.routines = (routines as? [[String: String]] ?? []).compactMap { one in
                     one["id"].flatMap { id in one["name"].map { .init(id: id, name: $0) } }
                 }
-                let holds = AgentDatabases.int(st, 2) == 1
                 looks.append(
                     Look(
                         bot: bot, chat: chat, folder: own["workspacePath"] as? String,
-                        works: holds || AgentDatabases.int(st, 3) == 1, holds: holds))
+                        works: works, holds: holds))
             }
             guard read else { return nil }
             for index in looks.indices {
@@ -101,7 +111,7 @@ public enum OpenBot {
                     OpenBotChat.look(at: $0, of: looks[index], in: copy)
                 }
             }
-            return looks
+            return Found(looks: looks, others: others, busy: busy)
         } ?? nil
     }
 

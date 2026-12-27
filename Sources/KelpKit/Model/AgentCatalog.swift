@@ -96,7 +96,7 @@ package struct AgentCatalog {
     }
     private func bot(_ agent: String) -> AgentManifest? {
         guard let id = Bot.id(ofAgent: agent) else { return nil }
-        let bot = app.latest(BotsEvent.self)?.bots.first { $0.id == id }
+        let bot = app.latest(BotsEvent.self)?.bot(id)
         return AgentManifest(id: agent, name: bot?.name ?? "OpenBot", command: "", color: bot?.color)
     }
     /// Says what an agent is in a few words, shown beside its name in the empty workspace and Settings › Agents.
