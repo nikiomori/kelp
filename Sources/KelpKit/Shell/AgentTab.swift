@@ -8,25 +8,38 @@ import WorkbenchKit
 @MainActor
 final class AgentTab: NSView {
     /// How far it comes out over the page and how tall it is, at rest and with something it takes over it.
-    private static let rest = CGSize(width: 20, height: 68), open = CGSize(width: 32, height: 82)
+    nonisolated static let rest = CGSize(width: 20, height: 68)
+    private static let open = CGSize(width: 32, height: 82)
     /// What the glow needs round it.
     private static let room: CGFloat = 14
     static let size = CGSize(width: Card.gap + open.width + room, height: open.height + 2 * room)
+    /// From the end of the bulge to what is in it, while it's pulled out (AgentTab+Pull.swift).
+    nonisolated static let inset: CGFloat = 15
+    private static let mostName: CGFloat = 200
     /// How far the pointer goes with the button down before it pulls the wall.
     private static let slack: CGFloat = 3
 
-    private let app: AppModel, grip: SideGrip
+    let app: AppModel
+    private let grip: SideGrip
     /// The window's own surface, which bulges.
     private let ground = NSVisualEffectView(), backdrop = Backdrop(), cut = CAShapeLayer()
     private let light = CALayer(), shade = CALayer(), line = CAShapeLayer()
     /// What is dragged is taken here: AppKit asks the view that says it takes things by its frame, and round the bulge
     /// that is the page.
     private let catcher = Catcher()
-    private let logo = NSImageView(), mark = StatusMark(.corner)
+    private let logo = NSImageView(), mark = StatusMark(.corner), name = NSTextField(labelWithString: "")
+    private let outline = NSView()   // a view: a layer alone would lie under the ground
     private(set) lazy var card = HoverCard(app: app)
     private(set) var agent: Session?
     private var down: NSEvent?, pulls = false
     private(set) var isOpen = false { didSet { if isOpen != oldValue { shape() } } }
+
+    /// Whether two fingers pull it, whether letting go now shows the chat, and whether the trackpad told so.
+    var isPulled = false, isReady = false, hasTapped = false
+    var haptics: NSHapticFeedbackPerformer = NSHapticFeedbackManager.defaultPerformer
+    /// How it stands out now, and where that goes, a step with each frame.
+    var shown = Pull() { didSet { if shown != oldValue { stretch(from: oldValue) } } }
+    var aim = Pull(), ticks: CADisplayLink?, ticked: CFTimeInterval = 0
 
     init(app: AppModel, grip: SideGrip) {
         (self.app, self.grip) = (app, grip)
@@ -34,21 +47,22 @@ final class AgentTab: NSView {
         wantsLayer = true
         isHidden = true
         light.masksToBounds = true   // no light on the window's own edge
-        light.frame = bounds.divided(atDistance: Card.gap, from: .minXEdge).remainder
         light.addSublayer(shade)
         layer?.addSublayer(light)
         ground.material = .sidebar
         ground.blendingMode = .behindWindow
         pin(ground)
-        let outline = NSView(frame: bounds)   // a view: a layer alone would lie under the ground
         outline.wantsLayer = true
         outline.layer?.addSublayer(line)
-        backdrop.frame = bounds
         backdrop.layer?.mask = cut
-        for part in [backdrop, outline, logo, mark, catcher] { addSubview(part) }
+        for part in [backdrop, outline, logo, name, mark, catcher] { addSubview(part) }
         catcher.tab = self
         mark.translatesAutoresizingMaskIntoConstraints = true
         mark.announces = false
+        name.font = .ui(TextSize.body, weight: .semibold)
+        name.lineBreakMode = .byTruncatingTail
+        name.alphaValue = 0
+        name.setAccessibilityElement(false)   // the tab says it
         logo.imageScaling = .scaleProportionallyUpOrDown
         logo.unregisterDraggedTypes()   // an image view takes files by itself
         setAccessibilityElement(true)
@@ -74,14 +88,18 @@ final class AgentTab: NSView {
         let was = agent, wasHidden = isHidden
         agent = next
         isHidden = next == nil
-        guard let next else { return }
-        let name = app.catalog.displayName(next), isPaused = next.shownStatus == .paused
+        guard let next else {
+            (isPulled, isReady, hasTapped, aim) = (false, false, false, Pull())
+            return land()
+        }
+        let words = app.catalog.displayName(next), isPaused = next.shownStatus == .paused
         logo.image = app.catalog.icon(next.agent)
         logo.alphaValue = isPaused ? Metrics.unavailable : 1
         mark.unread = next.unread
         mark.status = next.shownStatus
         mark.follow(next)
-        setAccessibilityLabel(String(localized: "Back to \(name)"))
+        setAccessibilityLabel(String(localized: "Back to \(words)"))
+        name.stringValue = words
         setAccessibilityValue(next.shownStatus.words)
         // Its words change all the time while it works: only another look is drawn anew.
         if wasHidden || was?.id != next.id || was?.shownStatus != next.shownStatus { shape() }
@@ -89,20 +107,26 @@ final class AgentTab: NSView {
 
     // MARK: its shape
 
-    /// Its edge over the page, from the top down, `Card.gap` in from the view's own.
-    static func edge(_ size: CGSize, middle: CGFloat) -> CGPath {
+    /// Its edge over the page, from the top down, `Card.gap` in from the view's own. Pulled out, it gets a round end:
+    /// `drawn` is how much of that it has.
+    static func edge(_ size: CGSize, middle: CGFloat, drawn: CGFloat = 0) -> CGPath {
         let path = CGMutablePath(), out = size.width, k = size.height / rest.height
         func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: Card.gap + x, y: middle + y * k) }
+        let turn = CGPoint(x: out * (0.42 - 0.08 * drawn), y: 18 - drawn), end = 5 * (1 - drawn)
+        let foot = CGPoint(x: 1.5 + 0.5 * drawn, y: 21 - drawn)
+        let shoulder = CGPoint(x: out * (0.85 - 0.05 * drawn), y: 15 - drawn)
         path.move(to: at(0, -34))
-        path.addCurve(to: at(out * 0.42, -18), control1: at(0.5, -25), control2: at(1.5, -21))
-        path.addCurve(to: at(out, -5), control1: at(out * 0.85, -15), control2: at(out, -11))
-        path.addLine(to: at(out, 5))
-        path.addCurve(to: at(out * 0.42, 18), control1: at(out, 11), control2: at(out * 0.85, 15))
-        path.addCurve(to: at(0, 34), control1: at(1.5, 21), control2: at(0.5, 25))
+        path.addCurve(to: at(turn.x, -turn.y), control1: at(0.5, -25), control2: at(foot.x, -foot.y))
+        path.addCurve(to: at(out, -end), control1: at(shoulder.x, -shoulder.y), control2: at(out, -11))
+        path.addLine(to: at(out, end))
+        path.addCurve(to: at(turn.x, turn.y), control1: at(out, 11), control2: at(shoulder.x, shoulder.y))
+        path.addCurve(to: at(0, 34), control1: at(foot.x, foot.y), control2: at(0.5, 25))
         return path
     }
     private func shape() {
-        let size = isOpen ? Self.open : Self.rest, edge = Self.edge(size, middle: bounds.midY)
+        light.frame = bounds.divided(atDistance: Card.gap, from: .minXEdge).remainder
+        for part in [backdrop, outline] { part.frame = bounds }
+        let size = bulge, edge = Self.edge(size, middle: bounds.midY, drawn: shown.drawn), isLit = isOpen || isReady
         let whole = CGMutablePath()   // with the part on the window's edge, over the handle there
         whole.addPath(edge)
         whole.addLine(to: CGPoint(x: 0, y: bounds.midY + size.height / 2))
@@ -115,13 +139,13 @@ final class AgentTab: NSView {
         }
         cut.path = whole
         catcher.frame = solid
-        if window != nil { crossfade(Motion.fast) }
-        let asks = agent?.shownStatus == .waiting && !isOpen
+        if window != nil, !isStretched { crossfade(Motion.fast) }
+        let asks = agent?.shownStatus == .waiting && !isLit
         CATransaction.still {
             effectiveAppearance.performAsCurrentDrawingAppearance {
                 line.path = edge
-                line.fillColor = isOpen ? NSColor.fillRest.cgColor : nil
-                line.strokeColor = asks ? NSColor.needsYou.cgColor : isOpen ? NSColor.secondaryLabelColor.cgColor : nil
+                line.fillColor = isLit ? NSColor.fillRest.cgColor : nil
+                line.strokeColor = asks ? NSColor.needsYou.cgColor : isLit ? NSColor.secondaryLabelColor.cgColor : nil
                 line.lineWidth = asks ? Metrics.strokeBold : Metrics.underline
                 shade.shadowColor = asks ? NSColor.needsYou.cgColor : NSColor.black.cgColor
             }
@@ -130,12 +154,34 @@ final class AgentTab: NSView {
             shade.shadowOffset = .zero
             (shade.shadowRadius, shade.shadowOpacity) = asks ? (Metrics.iconGlow, 0.95) : (Metrics.lineGap, 0.25)
         }
-        let side = Metrics.appIcon, x = isOpen ? 14 : Metrics.gap
+        let side = Metrics.appIcon, words = nameWidth, tall = name.fittingSize.height
+        // With the name in, what is in the bulge goes back from its end by as much.
+        let end = Card.gap + size.width - Self.inset - side - shown.label * (Metrics.gapWide + words + Self.inset)
+        let x = isOpen ? 14 : max(Metrics.gap, end)
         logo.frame = NSRect(x: x, y: bounds.midY - side / 2, width: side, height: side)
+        name.frame = NSRect(
+            x: logo.frame.maxX + Metrics.gapWide, y: (bounds.midY - tall / 2).rounded(), width: words, height: tall)
+        name.alphaValue = shown.label
         let small = mark.fittingSize
         mark.frame = NSRect(
             x: logo.frame.maxX - small.width + Metrics.lineGap, y: logo.frame.minY - Metrics.lineGap,
             width: small.width, height: small.height)
+    }
+    private var isStretched: Bool { shown != Pull() }
+    private var bulge: CGSize { isStretched ? shown.size : isOpen ? Self.open : Self.rest }
+    /// How much of the chat's name it has room for.
+    var nameWidth: CGFloat { min(name.fittingSize.width.rounded(.up), Self.mostName) }
+    /// The view grows about its middle while it's out, and is small again after: what it covers is the page's.
+    private func stretch(from old: Pull) {
+        let isOut = isStretched
+        if isOut != (old != Pull()) {
+            let most = Pull(.infinity, name: Self.mostName).size, middle = frame.midY
+            let size =
+                isOut
+                ? CGSize(width: most.width + Card.gap + Self.room, height: most.height + 2 * Self.room) : Self.size
+            frame = NSRect(x: frame.minX, y: middle - size.height / 2, width: size.width, height: size.height)
+        }
+        shape()
     }
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
@@ -143,7 +189,7 @@ final class AgentTab: NSView {
     }
     /// The bulge and the edge beside it. What the glow stands on is the page's.
     var solid: NSRect {
-        let size = isOpen ? Self.open : Self.rest
+        let size = bulge
         return NSRect(x: 0, y: bounds.midY - size.height / 2, width: Card.gap + size.width, height: size.height)
     }
     /// Whether a place in the window is on it.

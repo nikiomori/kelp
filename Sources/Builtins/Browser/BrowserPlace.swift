@@ -92,6 +92,7 @@ final class BrowserPlace: WindowPlace {
         } changed: { [weak self] in
             if $0, let self { use(shownTab ?? Self.chatPage) }
         }
+        followStarts()
         track(owner: self, now: false) { [weak self] in
             self?.live.mapValues { [$0.uri, $0.page.title ?? ""] } ?? [:]
         } changed: { [weak self] in
@@ -176,7 +177,8 @@ final class BrowserPlace: WindowPlace {
         askRoom()   // after all is in its place, so it's laid out once
         followSight()
         guard tab !== shown else { return }
-        tab.showButtons()
+        for page in pages.pages { page.showButtons() }
+        tab.pull.arrive()
         closeSuggestions()
         closeGlance()
         shown = tab

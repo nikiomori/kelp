@@ -1,0 +1,249 @@
+import AppKit
+import Core
+import DesignKit
+import TestSupport
+import Testing
+import WebKit
+import WorkbenchKit
+
+@testable import BuiltinBrowser
+@testable import KelpApp
+@testable import KelpKit
+
+// Two fingers to the right on a tab's first page, and Back there: the way to the user's agent.
+
+extension OneAtATime {
+    @MainActor @Suite(.serialized) struct ToTheAgent {
+        private final class Taps: NSObject, NSHapticFeedbackPerformer {
+            var count = 0
+            func perform(
+                _ pattern: NSHapticFeedbackManager.FeedbackPattern,
+                performanceTime: NSHapticFeedbackManager.PerformanceTime
+            ) { count += 1 }
+        }
+
+        /// A page alone in the window, with the first chat used before it.
+        @MainActor private struct Rig {
+            let chats: ChatPagesRig, page: BrowserTab, taps = Taps()
+            var bench: Workbench { chats.bench }
+            var tab: AgentTab { chats.halves.main.agentTab }
+
+            init(_ sight: Sight = .web, load: ((BrowserTab) async throws -> Void)? = nil) async throws {
+                let chats = try ChatPagesRig()
+                (self.chats, page) = (chats, try #require(chats.place.frontPage))
+                chats.bench.focus(session: "s1")
+                #expect(try await waitFor { chats.bench.lastSession == "s1" })
+                chats.halves.see(sight)
+                let page = page
+                if let load {
+                    try await load(page)
+                } else {
+                    page.web.loadHTMLString("<title>First</title>words", baseURL: URL(string: "https://a.example/"))
+                    #expect(try await waitFor(40) { page.page.title == "First" && !page.web.isLoading })
+                }
+                let tab = tab
+                #expect(try await waitFor { tab.isHidden == (sight != .web) })
+                tab.haptics = taps
+                rested()
+            }
+            func end() { chats.end() }
+            /// As long after the user came to the page as it takes.
+            func rested() { page.pull.arrive(at: ProcessInfo.processInfo.systemUptime - Motion.hold - 0.01) }
+            /// WebKit's word that the page had no use for a move of two fingers.
+            func swipe(_ steps: [(NSEvent.Phase, Int32)], up: Int32 = 0, coasts: Bool = false) throws {
+                for (phase, dx) in steps {
+                    page.webView(page.web, didNotHandleWheelEvent: try wheel(phase, dx, up: up, coasts: coasts))
+                }
+            }
+        }
+
+        /// Far enough, letting go shows the chat; sooner, or pulled back, nothing happened. The trackpad clicks once.
+        @Test(
+            arguments: [
+                ([(.began, 20), (.changed, 200)], false, false), ([(.began, 20), (.changed, 310)], true, true),
+                ([(.began, 20), (.changed, 310), (.changed, -20)], true, true),
+                ([(.began, 20), (.changed, 310), (.changed, -200)], false, true),
+                ([(.began, 20), (.changed, 310), (.changed, -200), (.changed, 200)], true, true)
+            ] as [([(NSEvent.Phase, Int32)], Bool, Bool)])
+        func pulledFarEnoughItShowsTheChat(steps: [(NSEvent.Phase, Int32)], goes: Bool, taps: Bool) async throws {
+            let rig = try await Rig()
+            defer { rig.end() }
+            let rest = rig.tab.solid.width, front = rig.chats.place.tabs.front
+            try rig.swipe(steps)
+            #expect(rig.tab.isPulled && rig.tab.isReady == goes && rig.taps.count == (taps ? 1 : 0))
+            #expect(rig.bench.sight == .web && rig.tab.solid.width > rest + 40)
+            try rig.swipe([(.ended, 0)])
+            #expect(rig.bench.sight == (goes ? .chats : .web) && rig.tab.solid.width == rest)
+            #expect(rig.tab.frame.size == AgentTab.size)   // what it covered is the page's again
+            #expect(rig.chats.place.tabs.front == front)   // the page's tab stays open
+            if goes { #expect(try await waitFor { rig.bench.lastSession == "s1" }) }
+        }
+
+        /// It comes out slower than the fingers go, and slower the further out it is. Ready, it has the chat's name.
+        @Test func itStretchesSlowerThanTheFingers() {
+            let ways: [CGFloat] = [0, 50, 150, 300], outs = ways.map { AgentTab.Pull($0).out }
+            let steps = zip(outs, outs.dropFirst()).map { $1 - $0 }
+            #expect(outs[0] == AgentTab.rest.width && zip(steps, [50, 100, 150]).allSatisfy { $0 > 0 && $0 < $1 })
+            #expect(steps[0] / 50 > steps[1] / 100 && steps[1] / 100 > steps[2] / 150)
+            #expect(AgentTab.Pull(330).label == 0 && AgentTab.Pull(330, name: 90).label == 1)
+            #expect(AgentTab.Pull(330, name: 190).out > AgentTab.Pull(330, name: 90).out)
+            var one = AgentTab.Pull()
+            let next = AgentTab.Pull(330, name: 90)
+            for _ in 0..<40 { one = one.toward(next, by: 0.4) }
+            #expect(one.isNear(next))
+        }
+
+        /// A run of swipes ends at the first page: the next one counts after half a second there.
+        @Test func aRunOfSwipesStopsThere() async throws {
+            let rig = try await Rig()
+            defer { rig.end() }
+            let far: [(NSEvent.Phase, Int32)] = [(.began, 20), (.changed, 400), (.ended, 0)]
+            rig.page.pull.arrive()
+            try rig.swipe(far)
+            #expect(rig.bench.sight == .web && !rig.tab.isPulled)
+            // The one that stopped keeps the next from counting too.
+            rig.page.pull.arrive(at: 0)
+            try rig.swipe([(.began, -20), (.changed, -40), (.ended, 0)])
+            try rig.swipe(far)
+            #expect(rig.bench.sight == .web && rig.taps.count == 0)
+            rig.rested()
+            try rig.swipe(far)
+            #expect(rig.bench.sight == .chats)
+        }
+
+        /// Once it goes, the gesture is taken before it gets to the page, but for its end.
+        @Test func thePageStaysStill() async throws {
+            let rig = try await Rig()
+            defer { rig.end() }
+            try rig.swipe([(.began, 20)])
+            NSApp.sendEvent(try wheel(.changed, 310))
+            #expect(rig.tab.isReady && rig.page.pull.travel == 330)
+            NSApp.sendEvent(try wheel(.ended, 0))
+            #expect(rig.bench.sight == .chats && rig.page.pull.travel == nil)
+            rig.chats.halves.see(.web)
+            NSApp.sendEvent(try wheel(.changed, 310))
+            #expect(!rig.tab.isPulled)
+        }
+
+        /// Only two fingers set off to the right pull it: not up or down, not what a swipe before left coasting.
+        @Test func otherMovesLeaveIt() async throws {
+            let rig = try await Rig()
+            defer { rig.end() }
+            for (first, up) in [(-20, 0), (20, 40), (0, 0)] as [(Int32, Int32)] {
+                rig.rested()
+                try rig.swipe([(.began, first)], up: up)
+                try rig.swipe([(.changed, 400), (.ended, 0)])
+                #expect(!rig.tab.isPulled && rig.bench.sight == .web, "\(first) \(up)")
+            }
+            rig.rested()
+            try rig.swipe([(.began, 20), (.changed, 400)], coasts: true)
+            try rig.swipe([(.changed, 400)])   // its start was the page's
+            #expect(!rig.tab.isPulled)
+        }
+
+        /// While Back has a page to go to, there is only Back; and no swipe where the agent's tab doesn't stand.
+        @Test(arguments: ["back", "opener", "beside", "small"]) func backComesFirst(how: String) async throws {
+            let (server, address) = try await serving { asked in
+                let title = asked.contains("GET /two") ? "Two" : "One"
+                return "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n<title>\(title)</title>"
+            }
+            defer { server.cancel() }
+            let rig = try await Rig(how == "beside" ? .both : .web) { page async throws in
+                page.load(address)
+                #expect(try await waitFor(40) { page.page.title == "One" && !page.web.isLoading })
+                guard how == "back" else { return }
+                page.load(address + "/two")
+                #expect(try await waitFor(40) { page.page.title == "Two" && page.web.canGoBack })
+            }
+            defer { rig.end() }
+            var page = rig.page
+            if how == "opener" {
+                page = try #require(rig.chats.place.open(address + "/two", from: rig.page))
+            } else if how == "small" {
+                rig.chats.halves.app.settings.apply([SettingKeys.smallWindow.key: true])
+                #expect(rig.chats.place.openAlone(address))
+                page = try #require(rig.chats.place.small.first?.page)
+            }
+            defer { rig.chats.place.small.forEach(rig.chats.place.close) }
+            defer { rig.chats.halves.app.settings.apply([SettingKeys.smallWindow.key: false]) }
+            page.pull.arrive(at: 0)
+            #expect(!page.leadsToAgent)
+            for (phase, dx) in [(.began, 20), (.changed, 400), (.ended, 0)] as [(NSEvent.Phase, Int32)] {
+                page.webView(page.web, didNotHandleWheelEvent: try wheel(phase, dx))
+            }
+            #expect(rig.bench.sight == (how == "beside" ? .both : .web) && !rig.tab.isPulled)
+
+            guard how == "back" else { return }
+            #expect(page.back.isEnabled)
+            page.goBack()
+            #expect(try await waitFor(40) { page.page.title == "One" && !page.canGoBack && !page.web.isLoading })
+            #expect(rig.bench.sight == .web)
+            page.goBack()   // at once: the run of presses stops at the first page
+            #expect(rig.bench.sight == .web)
+        }
+
+        /// ‹ and ⌘[ on the first page go to the chat after half a second there, and ‹ says that it leads somewhere.
+        @Test func backGoesToTheAgent() async throws {
+            let rig = try await Rig()
+            defer { rig.end() }
+            #expect(rig.page.back.isEnabled)
+            rig.page.pull.arrive()
+            rig.chats.place.run("view.previousPane")
+            #expect(rig.bench.sight == .web)
+            rig.rested()
+            rig.chats.place.run("view.previousPane")
+            #expect(rig.bench.sight == .chats)
+            rig.chats.halves.see(.both)
+            #expect(try await waitFor { !rig.page.back.isEnabled })   // the chat is beside it
+            rig.chats.halves.see(.web)
+            #expect(try await waitFor { rig.page.back.isEnabled })
+        }
+
+        /// WebKit itself says so: for a plain page, but not where a part of it scrolls sideways.
+        @Test(.timeLimit(minutes: 1), arguments: [false, true]) func theRealPageTells(wide: Bool) async throws {
+            let part =
+                "<div id=a style='height:600px;overflow-x:scroll'><p style='width:9000px;height:400px'>wide</div>"
+            let rig = try await Rig { page async throws in
+                let body = wide ? part + "<script>a.scrollLeft = 4000</script>" : "words"
+                page.web.loadHTMLString(
+                    "<title>First</title><body style='margin:0;height:3000px'>" + body,
+                    baseURL: URL(string: "https://a.example/"))
+                #expect(try await waitFor(40) { page.page.title == "First" && !page.web.isLoading })
+            }
+            defer { rig.end() }
+            let web = rig.page.web, middle = web.convert(NSPoint(x: 300, y: 300), to: nil)
+            func scroll(_ phase: NSEvent.Phase, _ dx: Int32) throws {
+                web.scrollWheel(with: try wheel(phase, dx, at: web.window?.convertPoint(toScreen: middle)))
+            }
+            // Drawn, so WebKit knows what of it scrolls.
+            _ = try await web.callAsyncJavaScript(
+                "for (let i = 0; i < 3; i++) await new Promise(done => setTimeout(done, 50))", contentWorld: .page)
+            try scroll(.began, 12)
+            if wide {
+                try scroll(.changed, 200)
+                func left() async throws -> Int? { try await web.evaluateJavaScript("a.scrollLeft") as? Int }
+                #expect(try await waitFor(40) { try await (left() ?? 4000) < 4000 })
+                #expect(!rig.tab.isPulled)
+            } else {
+                #expect(try await waitFor(40) { rig.tab.isPulled })
+            }
+        }
+    }
+}
+
+/// A move of two fingers on a trackpad.
+@MainActor private func wheel(
+    _ phase: NSEvent.Phase, _ dx: Int32, up dy: Int32 = 0, coasts: Bool = false, at place: NSPoint? = nil
+) throws -> NSEvent {
+    let made = try #require(
+        CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0))
+    let codes: [NSEvent.Phase.RawValue: Int64] = [
+        NSEvent.Phase.began.rawValue: 1, NSEvent.Phase.changed.rawValue: 2, NSEvent.Phase.ended.rawValue: 4
+    ]
+    made.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+    made.setIntegerValueField(
+        coasts ? .scrollWheelEventMomentumPhase : .scrollWheelEventScrollPhase, value: codes[phase.rawValue] ?? 0)
+    made.timestamp = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+    if let place { made.location = CGPoint(x: place.x, y: (NSScreen.screens.first?.frame.height ?? 0) - place.y) }
+    return try #require(NSEvent(cgEvent: made))
+}
