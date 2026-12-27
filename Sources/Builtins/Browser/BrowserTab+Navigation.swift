@@ -39,6 +39,7 @@ extension BrowserTab {
             reader.left()
             words.left()
             pageWatch.left()
+            errors.left()
             wearLook()
         }
         drive?.nameDocument += 1

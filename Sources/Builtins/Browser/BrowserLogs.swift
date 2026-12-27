@@ -57,16 +57,19 @@ extension BrowserTab {
         return list.isEmpty ? (console ? "No console messages." : "No requests.") : list.joined(separator: "\n")
     }
 
-    static let watchJS = #"""
-        (() => { if (window.__kelpWatch) return; window.__kelpWatch = true;
-        const post = d => { try { window.webkit.messageHandlers.kelpWatch.postMessage(d); } catch (_) {} };
+    static let watchJS = watchJS(["log", "info", "warn", "error", "debug"], to: "kelpWatch")
+    /// Tells `handler` what the page prints at `levels`, and its errors and requests.
+    static func watchJS(_ levels: [String], to handler: String) -> String {
+        #"""
+        (() => { if (window.__\#(handler)) return; window.__\#(handler) = true;
+        const post = d => { try { window.webkit.messageHandlers.\#(handler).postMessage(d); } catch (_) {} };
         // An error as its kind and message (`TypeError: …`), then its stack without nameless frames (a lone "@" comes
         // from a timer or eval), and no stack when that is all it had.
         const stack = e => String(e.stack || '').split('\n').filter(l => l.trim() && l.trim() !== '@').join('\n');
         const str = v => { if (typeof v === 'string') return v; if (v instanceof Error) return String(v) + (stack(v) ? '\n' + stack(v) : '');
           try { return JSON.stringify(v) ?? String(v); } catch (_) { return String(v); } };
         const log = (level, text) => post({k: 'console', level, text});
-        for (const level of ['log', 'info', 'warn', 'error', 'debug']) {
+        for (const level of \#(levels)) {
           const f = console[level]; console[level] = function (...a) { log(level, a.map(str).join(' ')); return f.apply(this, a); };
         }
         addEventListener('error', e => {
@@ -94,12 +97,17 @@ extension BrowserTab {
         X.open = function (m, u) { this.__kelp = {method: String(m).toUpperCase(), url: abs(u)}; return open.apply(this, arguments); };
         X.send = function () {
           const r = this.__kelp, t = performance.now(), id = r && start();
-          const done = () => net('xhr', r.method, this.responseURL || r.url, t, this.status, '', id);
-          if (r) this.addEventListener('loadend', done);
+          let dropped = '';   // by the page itself, as a fetch says it
+          const done = () => net('xhr', r.method, this.responseURL || r.url, t, this.status, dropped, id);
+          if (r) {
+            this.addEventListener('abort', () => { dropped = 'AbortError' });
+            this.addEventListener('loadend', done);
+          }
           return send.apply(this, arguments);
         };
         })();
         """#
+    }
 }
 
 /// The state that an agent driving a page with `kelp browser` leaves on the page's tab. `BrowserTab.watch()` makes it,

@@ -128,6 +128,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     /// What the user selects on the page, to write to a chat about (PageWords.swift).
     @ObservationIgnored let words = PageWords()
     @ObservationIgnored let pageWatch = PageWatch()
+    @ObservationIgnored let errors = PageErrors()
     @ObservationIgnored var awake: Task<Void, Never>?   // `stayAwake`
     /// Over the page while Kelp signs the agent in and shuts it out (AgentLogins.swift). Nothing loads here meanwhile.
     @ObservationIgnored var signInCover: NSView?
@@ -216,7 +217,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
             ? toolbar.make(
                 .init(leading: [back, forward, reload, hostChip], address: address, tools: tools, paneOnly: [ext]))
             : placeBar.bar(
-                [back, forward, reload], address, [recordButton, reader.button, translation.button, more],
+                [back, forward, reload], address, [errors.pill, recordButton, reader.button, translation.button, more],
                 sight: app.workbench.sightButton(over: .web))
         let body = NSView(), stage = PageStage(for: web, in: body)
         body.pin(ports)
@@ -301,6 +302,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
             translation.follow(self)
             words.follow(self)
             pageWatch.follow(self)
+            errors.follow(self)
             if #available(macOS 15.4, *) {
                 followStores()
                 followExtensions(box)

@@ -7,6 +7,9 @@ import KelpKit
 @MainActor
 final class WordsField: NSView, NSTextFieldDelegate {
     private let icon = NSImageView(), field = NSTextField()
+    /// The errors it is about, over it.
+    private let column = NSStackView()
+    private var errors: [PageError] = []
     /// Whose chat it is. A click chooses another.
     let name = PointerButton(frame: .zero)
     var onSend: () -> Void = {}, onClose: () -> Void = {}, onName: () -> Void = {}
@@ -42,7 +45,10 @@ final class WordsField: NSView, NSTextFieldDelegate {
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        pin(FloatingCard(row))
+        (column.orientation, column.spacing) = (.vertical, 0)
+        column.addArrangedSubview(row)
+        row.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+        pin(FloatingCard(column))
         name.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, multiplier: 1 / 3).isActive = true
     }
     required init?(coder: NSCoder) { fatalError("not from a nib") }
@@ -62,16 +68,35 @@ final class WordsField: NSView, NSTextFieldDelegate {
             case .part: (String(localized: "Write about this part"), String(localized: "Send this part to \(chat)"))
             case .link: (String(localized: "Write about the link"), String(localized: "Send the link to \(chat)"))
             case .page: (String(localized: "Write about the page"), String(localized: "Send the page to \(chat)"))
+            case .errors:
+                (String(localized: "Write about these errors"), String(localized: "Send these errors to \(chat)"))
             }
+        if case .errors(let all) = bit, all != errors {
+            errors = all
+            list(all)
+            field.placeholderString = what
+        }
         field.setAccessibilityLabel(what)
         send.toolTip = tip
+    }
+    private func list(_ errors: [PageError]) {
+        for old in column.arrangedSubviews.dropLast() { old.removeFromSuperview() }
+        let line = NSBox()
+        line.boxType = .separator
+        for (index, part) in [ErrorList(errors), line].enumerated() {
+            column.insertArrangedSubview(part, at: index)
+            part.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+        }
     }
     func takeKeys() { window?.makeFirstResponder(field) }
 
     /// Under the words, or over them where there is no room, and never past the page's edges. The page's top is 0.
-    nonisolated static func stand(under words: NSRect, in page: NSSize, height: CGFloat) -> NSRect {
+    /// `hangs`: under the middle of something in the bar.
+    nonisolated static func stand(under words: NSRect, in page: NSSize, height: CGFloat, hangs: Bool = false) -> NSRect
+    {
         let inset = Metrics.inset, width = min(Metrics.codeCardWidth, page.width - 2 * inset)
-        let x = min(max(words.minX, inset), page.width - inset - width)
+        let x = min(max(words.minX - (hangs ? width / 2 : 0), inset), page.width - inset - width)
+        if hangs { return NSRect(x: x, y: Metrics.gapTight, width: width, height: height) }
         let under = words.maxY + Metrics.gap, over = words.minY - Metrics.gap - height
         let last = page.height - inset - height
         let y = under <= last ? under : over >= inset ? over : last
