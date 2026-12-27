@@ -66,7 +66,8 @@ extension TypedAgents {
         watch(ls)
         // Pi is handed the project's copies of Kelp's skills, as in `SessionSetup.launchArgv`; the record keeps Kelp's.
         let skills = manifest.pluginDirFlag == "--skill" ? setup.withProjectCopies(kelps, cwd: chat.cwd) : kelps
-        return .init(args: hooks + skills + line.run, env: env.filter { theirs[$0.key] == nil })
+        return .init(
+            args: hooks + setup.extensionArgs(manifest) + skills + line.run, env: env.filter { theirs[$0.key] == nil })
     }
 
     /// Follows the agent typed into `ls`, if one was, to its end. Its process tells, not the prompt's mark, which also

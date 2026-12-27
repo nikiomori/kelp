@@ -61,8 +61,16 @@ public struct BotsEvent: RPCEvent, Equatable {
     public var bots: [Bot]
     /// Whether OpenBot runs. While it doesn't, the chats can be read, and a message starts it.
     public var open: Bool
-    public init(bots: [Bot], open: Bool) {
+    /// The bots that let no program in, by name and color only, to connect them from.
+    public var others: [Bot]?
+    /// Whether one of them all works, by OpenBot's files: closing OpenBot would end that.
+    public var busy: Bool?
+    public init(bots: [Bot], open: Bool, others: [Bot]? = nil, busy: Bool? = nil) {
         self.bots = bots
         self.open = open
+        self.others = others
+        self.busy = busy
     }
+    /// The bot of this id, whether it lets programs in or not.
+    public func bot(_ id: String) -> Bot? { (bots + (others ?? [])).first { $0.id == id } }
 }

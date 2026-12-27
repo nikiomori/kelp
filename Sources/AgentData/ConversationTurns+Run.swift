@@ -1,0 +1,86 @@
+import Core
+import Foundation
+
+extension ConversationTurns {
+    /// Counts the tools an agent used in a row, grouped by what they did.
+    struct Run {
+        var patterns = 0, commands = 0, others = 0, helpers = 0
+        var read: [String] = [], edited: [String] = [], artifacts: [String] = []
+        /// The files it waits to be allowed to edit.
+        var wanted: [String] = []
+        /// The ids of the calls, and when the first was made.
+        var calls: [String] = [], at: String?
+
+        mutating func note(call id: Any?, at: String?) {
+            if self.at == nil { self.at = at }
+            if let id = id as? String { calls.append(id) }
+        }
+
+        mutating func usedPi(_ name: String?, _ arguments: Any?) {
+            if name == "edit", let patch = (arguments as? [String: Any])?["input"] as? String {
+                // oh-my-pi's default edit mode puts the paths in the hashline patch, not in a path argument.
+                for file in ConversationTurns.files(ofPatch: patch) { note(file, in: &edited) }
+            } else {
+                used(name, arguments)
+            }
+        }
+
+        /// Counts one tool call: Claude Code's Read/Grep/Glob/Edit/Write/Bash, or Codex's shell, exec_command,
+        /// apply_patch and exec. A plan or a to-do list doesn't count as work done.
+        mutating func used(_ name: String?, _ sent: Any?) {
+            guard let name = name?.lowercased() else { return }
+            if name.hasPrefix("mcp__claude-artifacts__"), let slug = (sent as? [String: Any])?["slug"] as? String {
+                return note(slug, in: &artifacts)
+            }
+            let args = sent as? [String: Any]
+            func path() -> String? { (args?["file_path"] ?? args?["notebook_path"] ?? args?["path"]) as? String }
+            switch name {
+            case "read": note(path(), in: &read)
+            case "grep", "glob", "find": patterns += 1
+            case "edit", "write", "multiedit", "notebookedit": note(path(), in: &edited)
+            case "apply_patch", "exec":
+                // Codex's code mode runs its tools from a script (`exec`). A patch in the script names the files it
+                // edits, and a script without a patch counts as a command.
+                let script = sent as? String ?? args?["input"] as? String ?? args?["patch"] as? String ?? ""
+                let files = script.matches(of: ConversationTurns.scriptFile.regex)
+                for file in files { note(String(file.1), in: &edited) }
+                if files.isEmpty, name == "exec" { commands += 1 }
+            case "bash", "shell", "shell_command", "exec_command", "local_shell": commands += 1
+            case "agent", "task": helpers += (args?["tasks"] as? [Any])?.count ?? 1
+            case "todowrite", "update_plan", "todo", "wait", "taskcreate", "taskupdate", "tasklist", "taskget": break
+            default: others += 1
+            }
+        }
+
+        private func note(_ path: String?, in list: inout [String]) {
+            if let path, !path.isEmpty, !list.contains(path) { list.append(path) }
+        }
+
+        /// The run as one line, such as "Searched for 2 patterns, read 4 files" or "Edited Queue.swift,
+        /// SyncTests.swift". It is nil when nothing was done.
+        var line: String? {
+            func count(_ number: Int, _ one: String, _ many: String) -> String? {
+                number == 0 ? nil : "\(number) \(number == 1 ? one : many)"
+            }
+            func names(_ files: [String]) -> String {
+                files.map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
+            }
+            var parts = [
+                count(patterns, "pattern", "patterns").map { "searched for " + $0 },
+                count(read.count, "file", "files").map { "read " + $0 },
+                count(edited.count, "file", "files").map { "edited " + $0 },
+                count(commands, "command", "commands").map { "ran " + $0 },
+                count(artifacts.count, "artifact", "artifacts").map { "used " + $0 },
+                count(helpers, "agent", "agents").map { "started " + $0 },
+                count(others, "tool", "tools").map { "used " + $0 },
+                wanted.isEmpty ? nil : "wants to edit " + names(wanted)
+            ].compactMap { $0 }
+            // When a few files changed and nothing else happened, their names say more than their number.
+            if parts.count == 1, (1...3).contains(edited.count) {
+                parts = ["edited " + names(edited)]
+            }
+            guard let first = parts.first else { return nil }
+            return ([first.prefix(1).uppercased() + first.dropFirst()] + parts.dropFirst()).joined(separator: ", ")
+        }
+    }
+}

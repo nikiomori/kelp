@@ -144,11 +144,36 @@ struct BotRig {
     #expect(refused.next == ["one more"] && refused.nextHeld == 1)
 }
 
+/// A window that helps to connect bots hears of those not let in yet, by name only, of one that works, and of the
+/// switch once it's on.
+@Test(.timeLimit(minutes: 1)) func aBotLetInIsTold() async throws {
+    let rig = try await BotRig()
+    defer { rig.d.stop() }
+    let told = OSAllocatedUnfairLock<BotsEvent?>(initialState: nil)
+    rig.c.onNotification = { name, params in
+        if name == BotsEvent.name { told.withLock { $0 = try? params.decode(BotsEvent.self) } }
+    }
+    rig.c.notify(WatchStart(.bots))
+    func tells(_ holds: (BotsEvent) -> Bool) async throws {
+        try await waitFor {
+            try await rig.look()
+            return told.withLock(\.self).map(holds) == true
+        }
+    }
+    try rig.openbot.add("juno", "Juno", ["allowAutomation": false, "title": "Releases"], order: 1)
+    try await tells { $0.others == [Bot(id: "juno", name: "Juno")] && $0.bots.count == 1 && $0.busy == false }
+    try rig.openbot.turn("t1", of: "juno", from: 1)
+    try await tells { $0.busy == true }
+    try rig.openbot.run("UPDATE projection_agents SET agent_json = json_remove(agent_json, '$.allowAutomation')")
+    try await tells { $0.others == [] && $0.bots.map(\.name) == ["Ada", "Juno"] }
+}
+
 /// OpenBot is started for a message when it's closed. Closed while a bot works, its chat says so.
 @Test(.timeLimit(minutes: 1)) func aMessageStartsOpenBot() async throws {
     let rig = try await BotRig(open: false)
     defer { rig.d.stop() }
-    #expect(rig.d.sessions.bots.event == BotsEvent(bots: [Bot(id: "ada", name: "Ada", routines: [])], open: false))
+    let ada = Bot(id: "ada", name: "Ada", routines: [])
+    #expect(rig.d.sessions.bots.event == BotsEvent(bots: [ada], open: false, others: [], busy: false))
     let started = OSAllocatedUnfairLock(initialState: 0)
     rig.d.sessions.bots.launch.withLock { $0 = { started.withLock { $0 += 1 } } }
     let chat = try await rig.c.call(SessionCreate(agent: "openbot:ada"))

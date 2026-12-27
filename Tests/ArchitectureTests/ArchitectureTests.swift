@@ -149,7 +149,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +3: whether a page has the window's keys (`placeInFront`, `placeHasKeys`), and what `kelp shot` paints over.
     // +3: the user's OpenBot bots (`BotsEvent`), which name and draw their chats, and going to one in OpenBot.
     // +4: the pages an agent works in, small over its chat: opening one, what stands there, showing it, and the corner.
-    #expect(declared == 694, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +2: a subagent's journal opened by its id, from its row in the chat (`SubagentWork.open`).
+    // +6: a plan's step and its mark, drawn the same on a hover card and in the chat (`PlanRow`).
+    #expect(declared == 702, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -575,7 +577,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
 /// a cleanup or a store change, which say what failed with `Log.attempt` instead. Each module's count is a ceiling.
 @Test func failuresAreNotSwallowed() throws {
     let ceilings = [
-        "Daemon": 37, "KelpKit": 36, "Core": 30, "GitKit": 13, "AgentData": 4, "Agents": 13, "kelp": 10,
+        "Daemon": 37, "KelpKit": 36, "Core": 31, "GitKit": 13, "AgentData": 4, "Agents": 13, "kelp": 10,
         "Builtins": 9,
         "Integrations": 7, "LSPKit": 2, "Markdown": 4, "TerminalKit": 3, "KelpVM": 9, "KelpGuest": 4, "EditorKit": 3,
         "KelpResume": 0, "KelpDockTile": 0,
@@ -671,7 +673,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             3, "a file from this Mac dropped or pasted for a host's session, and a pasted image or long text, saved"
         ),
         "Builtins/Agents/Chat/ChatPictures.swift": (
-            2, "a picture from a chat, in the temporary folder, for Quick Look to show"
+            5, "a picture from a chat, in the temporary folder for Quick Look, copied, or saved where the user picked"
         ),
         "Builtins/Agents/Chat/ChatBlock.swift": (2, "a picture an answer names, shown: its date, and an SVG's bytes"),
         "Builtins/Browser/BrowserTab+Navigation.swift": (1, "a local page, shown: it reloads as its folder changes"),

@@ -465,6 +465,8 @@ An update replaces the app bundle while kelpd keeps running the old binary. The 
 and runs the new kelpd at the same path in the same process (`posix_spawn` with `POSIX_SPAWN_SETEXEC`). The new kelpd gets
 the listening socket, the home's lock and each session's terminal fd (`Handover`, `kelpd --adopt`). The agents stay this
 process's children and keep working, and their output waits in the terminal for the few hundred milliseconds this takes.
+The program above kelpd (`KelpApp --service`) sees its file removed and runs the new one the same way, kelpd still its
+child: macOS can't check a program whose file is gone, and would refuse the terminals what the user allowed Kelp.
 Connections drop; the app reconnects and its terminals attach again, the history read back from each session's log. The
 new kelpd also reaps the old run's other programs (a git still running) once they end. Restart Background Service works
 the same way, with the same binary. Before anything is given up, the new kelpd is asked (`kelpd --can-adopt`, in a home
@@ -559,8 +561,9 @@ too. `client.revoke` takes the token back and hangs up; what the client started 
 nothing. kelpd reads what the bot does from OpenBot's database, never writing there (`AgentData/OpenBot`), and tells the
 session as an agent's hooks would, so its marks, its card, the strip and the phone follow by themselves. What is typed in
 the chat, and the answers to what the bot asks, go to OpenBot's own door for local programs on 127.0.0.1 (`OpenBotAPI`),
-which starts OpenBot when it is closed. Only bots whose Local scripts switch is on are read. The user's own chat with a bot
-is in no workspace (`Session.isBotChat`). A job an agent gives it (`kelp session new --agent openbot:<id>`) is a child of
+which starts OpenBot when it is closed. Only bots whose Local scripts switch is on are read; of the others, their
+names, to connect them from (`ConnectBots`). Kelp never turns that switch on itself. The user's own chat with a bot is in
+no workspace (`Session.isBotChat`). A job an agent gives it (`kelp session new --agent openbot:<id>`) is a child of
 that agent's and follows only what was sent for it; its answer goes back as any child's does. Agents reach the bots only
 that way: running a bot's routine is the user's (`BotsRunRoutine`).
 A program in a session can't sign in (`AgentRules`), and kelpd drops `KELP_CLIENT_TOKEN` from its own environment as it

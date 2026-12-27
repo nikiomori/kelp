@@ -72,6 +72,15 @@ private func chat(
         #expect(!Bots.menu(juno, app).items.contains { $0.title == "Run Routine" })
     }
 
+    /// The rest of the bots are a right-click away once the first is in.
+    @Test func moreBotsConnectFromAFace() {
+        let app = rig().app
+        func offers() -> Bool { Bots.menu(ada, app).items.contains { $0.title == "Connect More Bots…" } }
+        #expect(!offers())
+        app.land(BotsEvent(bots: [ada], open: true, others: [juno]))
+        #expect(offers() && app.catalog.name(juno.agent) == "Juno")   // its face stands in the window
+    }
+
     @Test(arguments: [(240.0, 1), (100, 2), (40, 6)]) func facesThatDontFitGoOnUnder(width: Double, lines: Int) {
         let size = NSSize(width: 16, height: 16)
         let (places, height) = BotFaces.places(Array(repeating: size, count: 6), in: width)
@@ -145,12 +154,12 @@ extension OpenBotTests {
     /// A message OpenBot didn't take is held over the field, not shown as sent too, and the chat says why.
     @Test func aMessageThatWasntTakenSaysWhy() {
         let app = rig([chat("a", ada)]).app, model = ChatModel(id: "a", app: app)
-        model.sending = .init(text: "one more", after: nil)
-        #expect(model.sent?.text == "one more" && !model.neverSent)
+        model.sending = ["one more"]
+        #expect(model.sent == ["one more"] && !model.neverSent)
         app.sessions[0].status = .error
         app.sessions[0].summary = "Not sent: 30 requests in the last hour."
         app.sessions[0].next = ["one more"]
-        #expect(model.sent == nil && model.neverSent)
+        #expect(model.sent.isEmpty && model.neverSent)
         #expect(model.stopped == "Not sent: 30 requests in the last hour.")
     }
 

@@ -279,7 +279,7 @@ public enum Hooks {
     /// The plugins' `report(state)`: it runs `kelp hook state` for each new state, one run after another, unless
     /// `skip`, and names the chat shown (`chat`). `say(message, words)` brings the words an answer goes on with, for
     /// the chat view: those that come while a run is on its way go together in the next one.
-    private static func reporter(skip: String) -> String {
+    static func reporter(skip: String) -> String {
         """
         let last, chat, lastChat, queue = Promise.resolve();
         const report = (state) => {

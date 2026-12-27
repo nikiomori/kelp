@@ -7,10 +7,14 @@ import SwiftUI
 /// The words the agent is saying, laid out as the answer they become, each line fading in as it comes.
 struct SayingText: View {
     let text: String, model: ChatModel
+    /// It is the last of them, so it may go on.
+    var open = true
     var body: some View {
         AnswerText(
-            turn: "saying", blocks: ChatMarkdown.blocks(text), code: Color(nsColor: model.app.themes.codeInk),
-            needle: model.found.needle, model: model, fades: true)
+            turn: "saying", blocks: model.told(text, open: open), code: Color(nsColor: model.app.themes.codeInk),
+            needle: model.found.needle, model: model, fades: true
+        )
+        .onChange(of: text, initial: true) { model.translateAll() }
     }
 }
 
@@ -24,24 +28,25 @@ struct FadesIn: ViewModifier {
     }
 }
 
-/// What the agent does now, with the working light over it: for a command how long it has run and what it prints, and
-/// a row for each of its subagents at work.
+/// What the agent does now and for how long, with the working light over it: for a command what it prints as well, and
+/// a row for each of its subagents at work that has none where it was started.
 struct ChatLive: View {
     let model: ChatModel
     @State private var watched: Watched?
-    /// A command this quick shows only its name, so a run of them doesn't flicker.
+    /// A step this quick shows only its name, so a run of them doesn't flicker.
     static let slow: TimeInterval = 2
 
     private var helpers: [Subagent] { model.session?.runningSubagents ?? [] }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
-            if let running = model.running {
-                TimelineView(.periodic(from: running.since, by: 1)) { now in
-                    let ran = now.date.timeIntervalSince(running.since)
+            let running = model.running
+            if let since = running?.since ?? model.stepNow?.since {
+                TimelineView(.periodic(from: since, by: 1)) { now in
+                    let ran = now.date.timeIntervalSince(since)
                     VStack(alignment: .leading, spacing: Metrics.gapWide) {
                         line(since: ran < Self.slow ? nil : ran)
-                        if ran >= Self.slow, let lines = running.lines, !lines.isEmpty { ChatPrinting(lines: lines) }
+                        if ran >= Self.slow, let lines = running?.lines, !lines.isEmpty { ChatPrinting(lines: lines) }
                     }
                 }
             } else if let since = helpers.map(\.started).min(), model.session?.stepWords == nil {
@@ -49,9 +54,10 @@ struct ChatLive: View {
             } else {
                 line(since: nil)
             }
-            if !helpers.isEmpty {
+            let told = model.toldRuns, untold = helpers.filter { !told.contains($0.id) }
+            if !untold.isEmpty {
                 VStack(alignment: .leading, spacing: Metrics.gapTight) {
-                    ForEach(helpers) { ChatHelperRow(run: $0, model: model) }
+                    ForEach(untold) { ChatHelperRow(run: $0, model: model) }
                 }
                 .padding(.leading, Metrics.inset)
             }
@@ -70,12 +76,14 @@ struct ChatLive: View {
     }
 
     private var words: String {
-        if let step = model.session?.stepWords { return step }
+        if let step = model.session?.stepWords ?? model.stepNow.map({ ChatSteps.words($0.tool, $0.detail) }) {
+            return step
+        }
         return helpers.isEmpty ? String(localized: "Working") : String(localized: "\(helpers.count) agents at work")
     }
 }
 
-private struct ChatTime: View {
+struct ChatTime: View {
     let seconds: TimeInterval
     var body: some View {
         Text(verbatim: ChatAnswer.took(seconds)).font(.ui(TextSize.row).monospacedDigit()).foregroundStyle(.secondary)
@@ -115,7 +123,7 @@ private struct ChatHelperRow: View {
         HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
             Text(verbatim: work.task).font(.ui(TextSize.row, weight: .medium))
                 .lineLimit(1).layoutPriority(1)
-            Text(verbatim: does).font(.ui(TextSize.row)).lineLimit(1).truncationMode(.middle)
+            Text(verbatim: work.words ?? "").font(.ui(TextSize.row)).lineLimit(1).truncationMode(.middle)
                 .foregroundStyle(run.asks == true ? Color.textOrange : .secondary)
             Spacer(minLength: 0)
             TimelineView(.periodic(from: run.started, by: 1)) {
@@ -123,13 +131,5 @@ private struct ChatHelperRow: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-    }
-
-    private var does: String {
-        if run.asks == true { return String(localized: "Asks for permission") }
-        return work.step { step in
-            SessionStep(tool: step.tool, detail: step.detail)?.words
-                ?? [ChatSteps.name(step.tool), step.detail].filter { !$0.isEmpty }.joined(separator: " ")
-        } ?? ""
     }
 }

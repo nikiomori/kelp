@@ -208,7 +208,7 @@ extension OneAtATime {
         try await take("/mod", #selector(NSResponder.insertTab(_:)))
         #expect(text.string == "/model " && model.menu == nil)
         try await take("/mod", #selector(NSResponder.insertNewline(_:)))
-        #expect(text.string.isEmpty && model.draft.isEmpty && model.sent == nil)
+        #expect(text.string.isEmpty && model.draft.isEmpty && model.sent.isEmpty)
         #expect(model.menu == .model)
         #expect(try await waitFor(5) { model.menu == nil })   // the line under the field took it, and opens it
         #expect(await model.commands().map(\.note).prefix(4) == ["About", "About", "About", "Opens in Terminal"])

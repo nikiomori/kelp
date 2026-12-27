@@ -43,10 +43,14 @@ extension SessionContextParts: Handled {
 extension SessionSubagentSteps: Handled {
     static let agents = AgentAccess.reads
     func handle(_ sessions: Sessions) throws -> Result {
-        guard let ls = sessions.existing(id), let parent = sessions.agentUsage.conversations.transcript(of: ls) else {
-            return [:]
-        }
+        guard let ls = sessions.existing(id) else { return [:] }
         var last: Result = [:]
+        guard let parent = sessions.agentUsage.conversations.transcript(of: ls) else {
+            for (id, file) in sessions.agentUsage.conversations.piHelpers(of: ls) {
+                last[id] = sessions.agentUsage.subagentTails.value(file.path, { Self.last(file) })
+            }
+            return last
+        }
         for run in ls.snapshot.runningSubagents {
             guard let file = SubagentTranscript.file(parent: parent, id: run.id),
                 let step = sessions.agentUsage.subagentTails.value(file.path, { Self.last(file) })
@@ -69,10 +73,9 @@ extension SessionSubagentJournal: Handled {
     static let agents = AgentAccess.reads
     func handle(_ sessions: Sessions) throws -> Result {
         let usage = sessions.agentUsage.conversations
+        let live = sessions.existing(id)
         guard
-            let parent = try sessions.existing(id).flatMap(usage.transcript(of:))
-                ?? sessions.store.session(id).flatMap(usage.transcript(of:)),
-            let file = SubagentTranscript.file(parent: parent, id: subagent),
+            let file = try usage.helper(subagent, of: live?.snapshot ?? sessions.store.session(id), live: live),
             FileManager.default.fileExists(atPath: file.path)
         else { return nil }
         return try SubagentTranscript.journal(file)
