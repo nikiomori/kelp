@@ -346,3 +346,16 @@ struct ChatFileRow: View {
         .accessibilityValue(isOpen ? String(localized: "Expanded") : String(localized: "Collapsed"))
     }
 }
+
+extension ChatModel {
+    func opened(_ part: String) -> ChatOpened {
+        if let opened = openedParts[part] { return opened }
+        let opened = ChatOpened()
+        openedParts[part] = opened
+        return opened
+    }
+    /// Opens the work `turn` is a part of, for find to go there.
+    func unfold(_ turn: String) {
+        for case .fold(let fold) in ChatItem.all(turns, answers) where fold.hides(turn) { unfolded.insert(fold.id) }
+    }
+}
