@@ -19,7 +19,7 @@ final class HiddenSignIn: NSObject, WKNavigationDelegate {
 
     init(origin: String, password: String, in store: WKWebsiteDataStore) {
         (self.origin, self.password) = (origin, password)
-        let setup = WKWebViewConfiguration()
+        let setup = WKWebViewConfiguration.ofBrowser()
         setup.websiteDataStore = store
         setup.applicationNameForUserAgent = BrowserTab.safariName
         web = WKWebView(frame: CGRect(x: 0, y: 0, width: 1280, height: 800), configuration: setup)
