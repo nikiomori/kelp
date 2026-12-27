@@ -5,9 +5,11 @@ import AppKit
 /// What is in sight of the window's two halves.
 package enum Sight: String { case chats, both, web }
 
-/// The rules of the room beside web pages. The chats stay in sight and get narrower first, down to a width to read and
-/// write at. As many pages stand open as have a width to read at, and the others are strips. Before a page folds, the
-/// list of chats and the panel fold: first the one opened longer ago, then the other. One opened again by hand stays.
+/// The rules of the room beside web pages. A page beside the chats comes first: it gets the width that sites have their
+/// desktop layout at, and the chats as much as their text needs. The panel stays only while there is room for it as
+/// well, and so does the list of chats, which goes after the panel. One opened by hand stays.
+/// Of more pages as many stand open as have a width to read at, and the others are strips. The chats get narrower for
+/// them, down to a width to read and write at, and before a page folds the panel does, and then the list.
 @MainActor
 struct Wall {
     enum Edge { case list, panel }
@@ -25,6 +27,9 @@ struct Wall {
     /// The least the chats and a page have by the rules, a gap beside each counted in: 440 and 560. And the least the
     /// chats keep when the wall is pulled by hand (a page: `PageRoom.least`).
     static let chat = 440 - Card.gap, page = 560 - Card.gap, leastChat: CGFloat = 330
+    /// What one page beside the chats gets first, what the chats have beside it while a side column stays, and the most
+    /// their text needs.
+    static let desktop: CGFloat = 1024, roomy: CGFloat = 640, widestChat: CGFloat = 776
     /// Pulled under this, a half goes, and the other has the window.
     static let foldsChats: CGFloat = 250, foldsWeb: CGFloat = 230
     /// The least the middle of the window needs for both halves, and for the chats alone beside the panels: their tabs
@@ -41,7 +46,7 @@ struct Wall {
     var isZoomed = false
     /// How many columns of pages there are, and what a note beside them takes.
     var columns = 1, note: CGFloat = 0
-    /// The side column opened last, and whether it stays, since the user opened it again.
+    /// The side column the user opened last, and whether it stays for that.
     var last = Edge.panel, isHeld = false
 
     /// How wide the middle of the window is then.
@@ -54,14 +59,19 @@ struct Wall {
         middle - note - Card.gap * CGFloat((sight == .both ? 3 : 2) + columns - 1)
             - PageRoom.strip * CGFloat(columns - open)
     }
-    /// How much more that is than so many open pages need.
+    /// Whether it is one page beside the chats, which has its room before the side columns.
+    private var isPair: Bool { sight == .both && columns == 1 }
+    /// How much more that is than so many open pages need, and the chats beside them.
     func spare(_ stand: Stand, _ open: Int) -> CGFloat {
-        free(in: middle(stand), open) - (sight == .both ? Self.chat : 0) - Self.page * CGFloat(open)
+        let free = free(in: middle(stand), open)
+        if isPair { return free - Self.roomy - Self.desktop }
+        return free - (sight == .both ? Self.chat : 0) - Self.page * CGFloat(open)
     }
 
     var stand: Stand {
         if sight == .chats { return alone }
-        let all = [(true, true), (last == .list, last == .panel), (false, false)].map { list, panel in
+        let one = !isHeld || last == .list   // the panel goes first: its icons stay
+        let all = [(true, true), (one, !one), (false, false)].map { list, panel in
             Stand(
                 list: list && self.list > 0 && (sight == .both || isHeld && last == .list),
                 panel: panel && self.panel.isWanted ? .whole : .folded)
@@ -90,7 +100,7 @@ struct Wall {
         guard sight == .both else { return (0, free / pages) }
         let chat =
             columns == 1
-            ? max(min(free / 2, free - Self.page), Self.chat)
+            ? max(min(Self.widestChat, free - Self.desktop), Self.chat)
             : Self.chat + max(free - Self.chat - Self.page * pages, 0) / (pages + 1)
         let page = ((free - chat) / pages).rounded(.down)
         return (free - page * pages, page)

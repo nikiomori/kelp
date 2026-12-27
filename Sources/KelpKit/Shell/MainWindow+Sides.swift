@@ -42,7 +42,7 @@ extension MainWindowController {
     }
     func foldInspector() {
         let alone = app.workbench.iconsAlone
-        inspector.isClosed = alone
+        if !inspector.isOver { inspector.isClosed = alone }
         right.fold(to: alone ? InspectorController.iconColumn : nil)
     }
     func setOwnScreen(_ on: Bool) {
@@ -238,14 +238,16 @@ extension MainWindowController {
     }
 
     func peek(_ side: Side) {
-        let isList = side === left && dock.isAside
-        guard hides(side) || isList, peeking !== side else { return }
+        let isList = side === left && dock.isAside, isPanel = side === right && panelComesOver
+        guard hides(side) || isList || isPanel, peeking !== side else { return }
         endPeek()
         peeking = side
         peekedAt = Date()
         peekReached = false
         if isList {
             slideList(out: false)
+        } else if isPanel {
+            panelOver.come(from: right.home, width: right.unfolded)
         } else {
             side.floater.slide(in: true, carrying: side === left ? lights : [])
         }
@@ -273,7 +275,8 @@ extension MainWindowController {
         }
         // A step past the window's side is still on the way to it.
         let past = root.bounds.contains(point) ? 0 : 5 * Metrics.gapWide
-        let panel = (side === left && dock.isAside ? dock.frame : side.floater.frame).insetBy(dx: -past, dy: 0)
+        let over = side === left ? dock.isAside ? dock.frame : nil : panelOver.isUp ? panelOver.frame : nil
+        let panel = (over ?? side.floater.frame).insetBy(dx: -past, dy: 0)
         if Self.overPeek(point, panel: panel, edge: side.edge.frame, cards: cards) || sidebar.isNaming {
             peekReached = true
             return
@@ -301,6 +304,7 @@ extension MainWindowController {
         guard let side = peeking else { return }
         peeking = nil
         if side === left, dock.isAside { return slideList(out: true, animated: animated) }
+        if side === right, panelOver.isUp { return panelOver.go(animated: animated) }
         side.floater.slide(in: false, animated: animated, carrying: side === left && hides(left) ? lights : [])
         followLights()
     }

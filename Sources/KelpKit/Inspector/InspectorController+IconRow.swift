@@ -74,7 +74,7 @@ extension InspectorController {
     func answer(_ event: NSEvent) -> Bool {
         guard let list = view.window?.firstResponder as? NSTableView, list.isDescendant(of: view) else { return false }
         switch event.keyCode {
-        case 53: app.workbench.focusTab()
+        case 53: cancelOperation(nil)
         case 36, 76:
             guard list.selectedRow >= 0, let action = list.action ?? list.doubleAction else { return false }
             NSApp.sendAction(action, to: list.target, from: list)
@@ -142,6 +142,17 @@ extension InspectorController {
         }
         // The » shows a dot when a folded panel has a badge, and the dot is red if any of those badges is an alert.
         moreBadge.badge = folds.isEmpty ? nil : PanelBadge(alert: folds.contains(where: \.alert))
+    }
+
+    @objc func selected(_ sender: Any) {
+        guard let tag = (sender as? NSButton)?.tag ?? (sender as? NSMenuItem)?.tag, panels.indices.contains(tag) else {
+            return
+        }
+        // A second click closes the panel, where the icons have a column to stay in.
+        let closes = app.workbench.hasIconColumn && !isClosed && shown?.id == panels[tag].id
+        app.workbench.inspectorPanel = panels[tag].id
+        app.workbench.setPanel(open: !closes)
+        showSelected()   // a click on the shown panel's icon keeps its state on
     }
 
     @objc func showMore(_ button: NSButton) { showMore(byHover: false) }

@@ -47,8 +47,11 @@ final class InspectorController: NSViewController {
     /// The panel's name in the inspector's top band, level with the traffic lights, because the icons alone don't say
     /// which panel is open.
     private let panelTitle = NSTextField(labelWithString: "")
-    private let empty = EmptyStateView(), card = SidebarCard()
+    private let empty = EmptyStateView()
+    let card = SidebarCard()
     private var hostLeading: NSLayoutConstraint?
+    /// The panel's edge beside a column of icons, or over a page that page's own.
+    private lazy var hostEnd = host.trailingAnchor.constraint(equalTo: bar.leadingAnchor)
     private lazy var hostWide = host.widthAnchor.constraint(equalToConstant: 0)
     private lazy var narrowest = view.widthAnchor.constraint(greaterThanOrEqualToConstant: Metrics.inspectorNarrowest)
     /// Whether only the icons show (`Workbench.iconsAlone`). The panel keeps its width out of sight, so nothing in it
@@ -59,6 +62,16 @@ final class InspectorController: NSViewController {
             hostWide.constant = host.frame.width
             NSLayoutConstraint.deactivate(isClosed ? [hostLeading, narrowest].compactMap(\.self) : [hostWide])
             NSLayoutConstraint.activate(isClosed ? [hostWide] : [hostLeading, narrowest].compactMap(\.self))
+            showSelected()
+        }
+    }
+    /// Whether the panel lies over a page (`PanelOver`): it shows all the same, on a ground of its own, and the band
+    /// over it is the page's.
+    var isOver = false {
+        didSet {
+            card.isOver = isOver
+            hostEnd.constant = isOver ? -Card.gap : 0
+            isClosed = !isOver && app.workbench.iconsAlone
             showSelected()
         }
     }
@@ -155,7 +168,7 @@ final class InspectorController: NSViewController {
             // A column of bare icons needs no capsule's room round them: an icon's own width parts it from the card.
             bar.widthAnchor.constraint(equalToConstant: Metrics.segment.width),
             bar.topAnchor.constraint(equalTo: under.topAnchor, constant: Metrics.insetTrailing),
-            host.trailingAnchor.constraint(equalTo: bar.leadingAnchor),
+            hostEnd,
             host.topAnchor.constraint(equalTo: under.topAnchor),
             host.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -Card.gap),
             card.topAnchor.constraint(equalTo: host.topAnchor), card.bottomAnchor.constraint(equalTo: host.bottomAnchor)
@@ -297,7 +310,7 @@ final class InspectorController: NSViewController {
     /// pages' tabs are no project's.
     private func showEmpty() {
         let none = !isClosed && !panels.isEmpty && app.workbench.workspaceId == nil && shown?.role != .pages
-        for part in [card, panelTitle] as [NSView] { part.isHidden = isClosed }
+        (card.isHidden, panelTitle.isHidden) = (isClosed, isClosed || isOver)
         host.isHidden = none || isClosed
         if panels.isEmpty {
             empty.show(
@@ -324,17 +337,6 @@ final class InspectorController: NSViewController {
         made[id] = nil
     }
 
-    @objc func selected(_ sender: Any) {
-        guard let tag = (sender as? NSButton)?.tag ?? (sender as? NSMenuItem)?.tag, panels.indices.contains(tag) else {
-            return
-        }
-        // A second click closes the panel, where the icons have a column to stay in.
-        let closes = app.workbench.hasIconColumn && !isClosed && shown?.id == panels[tag].id
-        app.workbench.inspectorPanel = panels[tag].id
-        app.workbench.setPanel(open: !closes)
-        showSelected()   // a click on the shown panel's icon keeps its state on
-    }
-
     /// Shows a panel by id (menus and commands use this too). With `keys` its list takes the keys once it is on
     /// screen, as ⌥⌘1–9 ask.
     func show(panel id: String, keys: Bool = false) {
@@ -346,7 +348,10 @@ final class InspectorController: NSViewController {
     }
     override func keyDown(with event: NSEvent) { if !answer(event) { super.keyDown(with: event) } }
     /// Esc, when the list passed it on as the command.
-    override func cancelOperation(_ sender: Any?) { app.workbench.focusTab() }
+    override func cancelOperation(_ sender: Any?) {
+        if isOver { app.workbench.setPanel(open: false) }
+        app.workbench.focusTab()
+    }
     /// Returns the panel's view controller if it was already built (panels are built when first shown).
     func built(_ id: String) -> NSViewController? { made[id] }
 

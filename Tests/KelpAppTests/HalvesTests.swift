@@ -18,7 +18,7 @@ extension OneAtATime {
             defer { rig.end() }
             rig.see(.both)
             let start = rig.wall
-            #expect(rig.page.width == rig.main.editors.view.frame.width - 2 * Card.gap)   // their cards are alike
+            #expect(rig.page.width == Wall.desktop)   // a site has its desktop layout, and the chats the rest
             #expect(rig.hand.hit(grip.spot()) === grip && grip.accessibilityRole() == .splitter)
 
             let from = grip.spot(), to = NSPoint(x: from.x + 100, y: from.y),
@@ -50,7 +50,7 @@ extension OneAtATime {
         }
 
         /// Pulled to an end, a half goes, and pulled on in the same go it is back. A step from an end comes back too.
-        @Test(arguments: [(200, Sight.web), (1450, .chats)] as [(CGFloat, Sight)])
+        @Test(arguments: [(200, Sight.web), (1700, .chats)] as [(CGFloat, Sight)])
         func aHalfGoesWhenItIsPulledShut(x: CGFloat, sight: Sight) throws {
             let rig = try HalvesRig(), grip = rig.main.halves.grip
             defer { rig.end() }
