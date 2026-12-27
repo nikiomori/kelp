@@ -26,6 +26,7 @@ extension OneAtATime {
             rig.bench.inspectorPanel = BrowserPlace.panel
             let other = place.tabs.open("http://127.0.0.1:9/tides"), side = place.side
             place.come(other)
+            rig.bench.showPanel(BrowserPlace.panel)   // over the page
             #expect(try await waitFor { side.tabs[other]?.window != nil })
             rig.halves.lay()
             let row = try #require(side.tabs[other]), hand = rig.halves.hand

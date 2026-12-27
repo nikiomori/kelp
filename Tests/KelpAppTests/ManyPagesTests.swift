@@ -251,14 +251,14 @@ extension OneAtATime {
         /// A side column pulled wider takes what the chats and the page can spare, and no more: it would fold itself, or
         /// the other, under the hand.
         @Test(arguments: [true, false]) func aColumnTakesOnlyTheSpareRoom(isList: Bool) throws {
-            let many = try Rig("a", width: 1650), main = many.rig.main, side = isList ? main.left : main.right
+            let many = try Rig("a", width: 2250), main = many.rig.main, side = isList ? main.left : main.right
             defer { many.end() }
             let before = side.column.frame.width
-            main.split.splitView.setPosition(isList ? 400 : 1650 - 520, ofDividerAt: isList ? 0 : 1)
+            main.split.splitView.setPosition(isList ? 400 : 2250 - 520, ofDividerAt: isList ? 0 : 1)
             many.rig.lay()
             let chats = main.editors.view.frame.width - 2 * Card.gap, page = many.page("a").width
             #expect(!main.dock.isAside && main.right.folded == nil && side.column.frame.width > before)
-            #expect(chats >= Wall.chat && page >= Wall.page && chats + page <= Wall.chat + Wall.page + 1)
+            #expect(chats >= Wall.roomy && page >= Wall.desktop && chats + page <= Wall.roomy + Wall.desktop + 1)
         }
 
         /// A page that came in front from the list or by a key is used by that, as one clicked in is.
@@ -282,10 +282,10 @@ extension OneAtATime {
             #expect(many.words == "a (b) (c)")
         }
 
-        /// The chats' list and the panel give way to a second page, and come back once it is gone. One the user opens
-        /// again stays, and the same key lets it go.
+        /// The panel and the chats' list give way to the pages, and come back once there is room. One the user opens
+        /// again by its key stays, and the same key lets it go. A panel's icon has it come over the pages.
         @Test func theColumnsGiveWayToThePages() async throws {
-            let many = try Rig("a"), rig = many.rig, main = rig.main
+            let many = try Rig("a", width: 2560), rig = many.rig, main = rig.main
             defer { many.end() }
             let wide = main.sides.map(\.column.frame.width), one = rig.wall
             func stand() -> String {
@@ -296,27 +296,34 @@ extension OneAtATime {
             }
             #expect(stand() == "list, panel, a")
             many.place.putBeside("b")
-            #expect(stand() == "page, panel, a b" && rig.window.frame.width == 2056)
-            main.toggleSidebarPanel()
+            #expect(stand() == "list, panel, a b" && rig.window.frame.width == 2560)
+            rig.window.setContentSize(NSSize(width: 2056, height: 900))
             #expect(stand() == "list, icons, a b" && main.left.column.frame.width == wide[0])
             #expect(rig.bench.panelGivesWay && rig.bench.panelBeside == nil)
-            main.toggleSidebarPanel()
+            main.toggleInspectorPanel()
             #expect(stand() == "page, panel, a b" && main.right.column.frame.width == wide[1])
+            main.toggleInspectorPanel()
+            #expect(stand() == "list, icons, a b")
 
             rig.window.setContentSize(NSSize(width: 1800, height: 900))
             #expect(stand() == "page, icons, a b")
+            main.toggleSidebarPanel()
+            #expect(stand() == "list, panel, (a) b")   // it costs a page its place
+            main.toggleSidebarPanel()
             click(try #require(zip(main.inspector.panels, main.inspector.buttons).first { $0.0.id == "files" }?.1))
-            #expect(try await waitFor { stand() == "list, panel, (a) b" })   // it costs a page its place
-            rig.window.setContentSize(NSSize(width: 2056, height: 900))
-            #expect(stand() == "page, panel, a b")
+            #expect(stand() == "page, icons, a b" && main.panelOver.isUp)
+            rig.window.setContentSize(NSSize(width: 2560, height: 900))
+            #expect(stand() == "list, panel, a b" && !main.panelOver.isUp)
             many.place.tabs.unsplit("b")
             #expect(stand() == "list, panel, b" && main.sides.map(\.column.frame.width) == wide && rig.wall == one)
         }
 
         /// On screen the two cards go to their new places with the column that folds, and stay short of the panels on
         /// the way. An edge that is pulled moves with the hand alone.
-        @Test func theCardsTravelAsAColumnFolds() throws {
-            let many = try Rig("a"), rig = many.rig, halves = rig.main.halves
+        @Test func theCardsTravelAsAColumnFolds() async throws {
+            let many = try Rig("a", width: 1800), rig = many.rig, halves = rig.main.halves
+            rig.main.toggleSidebarPanel()   // it stays for that, until it's let go
+            rig.lay()
             rig.window.orderFrontRegardless()
             defer { many.end() }
             func moves() -> [CGFloat?] {
@@ -328,10 +335,14 @@ extension OneAtATime {
             }
             _ = moves()
             let before = halves.starts.map(\.x)
-            many.place.putBeside("b")
-            #expect(rig.main.dock.isAside && moves() == zip(before, halves.starts).map { $0 - $1.x })
+            rig.main.toggleSidebarPanel()
+            rig.lay()
+            let after = zip(before, halves.starts).map { $0 - $1.x }
+            #expect(rig.main.dock.isAside && moves().map { $0 ?? 0 } == after)
             #expect(before[0] - halves.starts[0].x == rig.main.left.unfolded)
             #expect(halves.view.layer?.mask != nil)
+            await mainActorTurns()   // the hand comes later
+            _ = moves()
             rig.hand.drag(halves.grip.spot(), NSPoint(x: halves.grip.spot().x + 80, y: halves.grip.spot().y))
             #expect(moves() == [nil, nil])
             halves.grip.onDrag(halves.view.convert(NSPoint(x: rig.window.frame.width - 60, y: 0), from: nil))
@@ -469,7 +480,7 @@ extension OneAtATime {
             #expect(many.page("a") == a && many.page("b") == b)
         }
 
-        /// A note beside the page has room of its own: the chats and the page stay alike.
+        /// A note beside the page has room of its own, which the chats give.
         @Test func aNoteHasRoomOfItsOwn() throws {
             let many = try Rig("a", width: 2200), rig = many.rig, place = many.place
             defer { many.end() }
@@ -477,7 +488,7 @@ extension OneAtATime {
             place.show(beside: TabURI.file(Paths.notes.path + "/Whale.md"))
             rig.lay()
             #expect(rig.main.editors.view.frame.width < chats)
-            #expect(abs(many.page("a").width - (rig.main.editors.view.frame.width - 2 * Card.gap)) <= 1)
+            #expect(many.page("a").width == Wall.desktop)
             let wall = rig.wall, edge = place.beside.grip.spot()
             rig.hand.drag(edge, NSPoint(x: edge.x + 60, y: edge.y))
             rig.lay()
