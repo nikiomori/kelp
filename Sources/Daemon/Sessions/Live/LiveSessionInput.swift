@@ -162,6 +162,7 @@ extension LiveSession {
                 let re = try? NSRegularExpression(pattern: pattern),
                 lines.contains(where: { re.firstMatch(in: $0, range: NSRange($0.startIndex..., in: $0)) != nil })
             else { return nil }
+            state.approval = nil
             // tmux sends only the cells that changed, so the option a moving cursor reaches can't be read, and the
             // option's number picks it instead.
             let option = lines.first { re.firstMatch(in: $0, range: NSRange($0.startIndex..., in: $0)) != nil }

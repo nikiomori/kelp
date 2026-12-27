@@ -14,9 +14,9 @@ extension LiveSession.State {
         var before: AgentStatus?
         /// It is a sign-in, which only the terminal does.
         var isSignIn = false
-        /// The answer the cursor is moved to, or words of the user's own, what was on screen when the last key for it
-        /// was pressed, and when.
-        var goal: (answer: String, own: Bool, seen: AgentMenu?, at: Date)?
+        /// The answer the cursor is moved to, or words of the user's own, the question it is for, what was on screen
+        /// when the last key for it was pressed, and when.
+        var goal: (answer: String, own: Bool, of: AgentMenu, seen: AgentMenu?, at: Date)?
         /// The question whose last key was pressed, and when: the agent takes a moment to take it off the screen.
         var answered: (menu: AgentMenu, at: Date)?
         var isClosing: Bool { goal != nil || answered.map { Date().timeIntervalSince($0.at) < 1 } == true }
@@ -105,13 +105,20 @@ extension LiveSession.State {
         if dialog.before != nil || record.summary.isEmpty {
             record.summary = menu.question ?? menu.words.first ?? ProgramStatus.ask("question") ?? ""
         }
-        menuID = UUID()
+        if dialog.menu != nil { menuID = UUID() }   // its report, or its status, gave the first one its own
         dialog.menu = menu
         (record.choices, record.asksWhole) = (menu.labels, command)
         record.choiceNotes = menu.options.allSatisfy(\.note.isEmpty) ? nil : menu.options.map(\.note)
         let note = menu.words.filter { $0 != record.summary && $0 != command }.joined(separator: "\n")
         record.asksNote = note.isEmpty ? nil : note
         return true
+    }
+
+    /// Something else answered the question (`SessionDecide`): it isn't asked again while the agent takes it off.
+    mutating func dialogAnswered() {
+        guard let menu = dialog.menu else { return }
+        dialogOver()
+        dialog.answered = (menu, Date())
     }
 
     /// Forgets the question: it was answered, or is another now. One a hook told has its own end.
@@ -195,7 +202,7 @@ extension LiveSession {
             // Before its first prompt no turn goes on: "idle" after an answer there isn't one that ended.
             let before = st.dialog.before ?? (st.typedYet ? nil : .idle)
             st.dialogOver()
-            st.dialog.goal = (answer, own, nil, Date())
+            st.dialog.goal = (answer, own, now, nil, Date())
             (st.dialogSettled, st.record.unread) = (true, false)
             if let before {
                 st.record.summary = ""
@@ -219,7 +226,7 @@ extension LiveSession {
             let to = menu?.options.firstIndex { $0.label == goal.answer }
             let stuck = menu == nil || menu == goal.seen   // half drawn, or the key isn't taken yet
             if stuck, Date().timeIntervalSince(goal.at) < 2 { return false }
-            guard let menu, !stuck, goal.own ? menu.ownWords != nil : to != nil else {
+            guard let menu, !stuck, menu.isSame(as: goal.of), goal.own ? menu.ownWords != nil : to != nil else {
                 st.dialog.goal = nil
                 return true
             }
@@ -232,7 +239,7 @@ extension LiveSession {
             } else {
                 let step = at ?? 0 < to ?? 0 ? "\u{1B}[B" : "\u{1B}[A"
                 write(Data((menu.isAway ? "\t" : goal.own ? menu.ownWords ?? "" : step).utf8))
-                st.dialog.goal = (goal.answer, goal.own, menu, Date())
+                st.dialog.goal = (goal.answer, goal.own, goal.of, menu, Date())
                 return false
             }
             // Words take longer: their Return waits for them to show.

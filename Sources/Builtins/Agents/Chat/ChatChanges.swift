@@ -5,56 +5,6 @@ import KelpKit
 import SwiftUI
 import WorkbenchKit
 
-/// A file a turn changed. A click unfolds what changed in it; with ⌘ it opens beside the chat, where it can be undone.
-struct ChatFileRow: View {
-    let file: SessionTurn.Turn.File, turn: ChatModel.Turn, model: ChatModel
-    /// What changed in it, while that shows.
-    @State private var hunks: [Hunk]?
-    @State private var reading = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button {
-                let beside = NSEvent.modifierFlags.contains(.command)
-                Task { await click(beside: beside) }
-            } label: {
-                HStack(spacing: Metrics.gapWide) {
-                    Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny)).foregroundStyle(.secondary)
-                        .rotationEffect(.degrees(hunks == nil ? 0 : 90))
-                    Text(verbatim: (file.path as NSString).lastPathComponent).lineLimit(1).layoutPriority(1)
-                    Text(verbatim: model.folder(of: file.path)).foregroundStyle(.secondary)
-                        .lineLimit(1).truncationMode(.head)
-                    Spacer(minLength: 0)
-                    ChatCounts(added: file.added, removed: file.removed)
-                }
-                .font(.ui(TextSize.body).monospacedDigit())
-                .frame(minHeight: TextSize.of(Metrics.rowSection))
-            }
-            .buttonStyle(PointerButtonStyle(flush: true))
-            .help(file.path)
-            .accessibilityValue(hunks == nil ? String(localized: "Collapsed") : String(localized: "Expanded"))
-            if let hunks {
-                ChatDiff(lines: ChatDiff.lines(hunks), ground: model.app.themes.terminalBackground)
-                    .padding(.top, Metrics.lineGap).padding(.bottom, Metrics.gapWide)
-            }
-        }
-        // The agent changed it again in the same turn.
-        .onChange(of: file) { if hunks != nil { Task { hunks = await model.changes(in: file, of: turn) } } }
-    }
-
-    private func click(beside: Bool) async {
-        if beside { return await model.open(file, of: turn) }
-        guard !reading else { return }
-        reading = true
-        defer { reading = false }
-        let shown = hunks == nil ? await model.changes(in: file, of: turn) : nil
-        // A picture, a file too big to send, a turn Kelp kept no copy of: beside the chat it says which.
-        if hunks == nil, shown == nil { return await model.open(file, of: turn) }
-        model.holds = true
-        withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { hunks = shown }
-    }
-}
-
 /// How many lines were added and removed.
 struct ChatCounts: View {
     let added: Int, removed: Int
@@ -81,7 +31,7 @@ struct ChatDiff: View {
             }
         }
     }
-    let lines: [Line], ground: NSColor
+    let lines: [Line]
     @State private var whole = false
     /// The most lines shown before Show All.
     static let few = 20
@@ -98,24 +48,26 @@ struct ChatDiff: View {
             if !whole, lines.count > Self.few {
                 Button(String(localized: "Show All")) { whole = true }
                     .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.row)).foregroundStyle(.secondary)
-                    .padding(.horizontal, Metrics.gapWide).padding(.vertical, Metrics.lineGap)
+                    .padding(.horizontal, Metrics.chatGap).padding(.vertical, Metrics.lineGap)
             }
         }
-        .background(Color(nsColor: ground))
-        .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
     }
 }
 
 /// Changed lines, each on its colour.
 struct ChatDiffLines: View {
     let lines: [ChatDiff.Line]
+    /// Its words' sides: under a message they stand at the edge of its words.
+    var inset = Metrics.chatGap
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                 Text(verbatim: line.text).font(.uiMono(TextSize.row)).textSelection(.enabled)
+                    .foregroundStyle(line.line.kind == .context ? .secondary : .primary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, Metrics.gapWide).padding(.vertical, Metrics.hairline)
+                    .padding(.horizontal, inset).padding(.vertical, Metrics.hairline)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Self.tint(line.line.kind).map { Color(nsColor: $0) } ?? .clear)
                     .padding(.top, line.skips ? Metrics.gapWide : 0)

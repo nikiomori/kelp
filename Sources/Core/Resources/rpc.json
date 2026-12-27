@@ -2024,6 +2024,10 @@
       "ClientGrant" : {
         "description" : "A background client the user let in. Its token isn't here: Kelp keeps only the token's SHA-256.",
         "properties" : {
+          "approvals" : {
+            "description" : "Only true when the owner delegated one-time tool approvals in these projects.",
+            "type" : "boolean"
+          },
           "createdAt" : {
             "format" : "seconds-since-2001",
             "type" : "number"
@@ -6653,6 +6657,39 @@
         ],
         "type" : "object"
       },
+      "SessionApproval.Request" : {
+        "properties" : {
+          "agent" : {
+            "type" : "string"
+          },
+          "command" : {
+            "description" : "Only for a complete, single-line shell command. Never extract a command from `question`.",
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "question" : {
+            "description" : "The whole question to display and return unchanged.",
+            "type" : "string"
+          },
+          "questionId" : {
+            "description" : "The live instance, not a hash of the words: the same tool can ask the same thing twice.",
+            "type" : "string"
+          },
+          "worktreeId" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "agent",
+          "id",
+          "question",
+          "questionId",
+          "worktreeId"
+        ],
+        "type" : "object"
+      },
       "SessionAside.Answer" : {
         "properties" : {
           "conversation" : {
@@ -7104,6 +7141,14 @@
         "enum" : [
           "plain",
           "markdown"
+        ],
+        "type" : "string"
+      },
+      "SessionDecide.Answer" : {
+        "description" : "Once only: neither gives the tool or the session a standing permission.",
+        "enum" : [
+          "allow",
+          "deny"
         ],
         "type" : "string"
       },
@@ -11109,6 +11154,14 @@
       "name" : "client.create",
       "paramStructure" : "by-name",
       "params" : [
+        {
+          "description" : "Permit one-time tool decisions for OMP, Codex and Antigravity, including chats started in the IDE.",
+          "name" : "approvals",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        },
         {
           "name" : "name",
           "required" : true,
@@ -17312,6 +17365,33 @@
       "x-internal" : true
     },
     {
+      "description" : "Returns the one tool permission that can be answered now, or null. Use the session's current `worktreeId`. A background client needs the owner's explicit `approvals` grant in that project.",
+      "name" : "session.approval",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "worktreeId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/SessionApproval.Request"
+        }
+      }
+    },
+    {
       "description" : "Asks about a chat beside its work: a copy of its conversation answers, without tools (Codex reads files only), and the chat never hears of it. The words come as `AsideEvent`s while they are said. Only for agents that fork, on this Mac.",
       "name" : "session.aside",
       "paramStructure" : "by-name",
@@ -17786,6 +17866,54 @@
         "name" : "result",
         "schema" : {
           "$ref" : "#/components/schemas/Session"
+        }
+      }
+    },
+    {
+      "description" : "Answers exactly one `session.approval` with `allow` or `deny`. False means nothing was delivered. True means the decision reached the waiting hook or terminal, not that the tool completed. Never replay an uncertain write.",
+      "name" : "session.decide",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "answer",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/SessionDecide.Answer"
+          }
+        },
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "question",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "questionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "worktreeId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "boolean"
         }
       }
     },

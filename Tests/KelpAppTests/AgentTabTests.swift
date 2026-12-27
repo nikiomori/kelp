@@ -199,6 +199,27 @@ extension OneAtATime {
     }
 }
 
+/// Its edge is one smooth line at any size: each piece goes on the way the one before it went.
+@MainActor
+@Test(arguments: [CGSize(width: 20, height: 68), CGSize(width: 32, height: 82), CGSize(width: 8, height: 56)])
+func itsEdgeHasNoCorners(size: CGSize) {
+    var at = CGPoint.zero, way: CGVector?, corners: [CGPoint] = []
+    AgentTab.edge(size, middle: 0, flat: AgentTab.flat).applyWithBlock { step in
+        let points = step.pointee.points, isCurve = step.pointee.type == .addCurveToPoint
+        let first = points[0], end = isCurve ? points[2] : points[0], last = isCurve ? points[1] : at
+        defer { at = end }
+        guard step.pointee.type != .moveToPoint, hypot(end.x - at.x, end.y - at.y) > 0.01 else { return }
+        func toward(_ a: CGPoint, _ b: CGPoint) -> CGVector {
+            let long = hypot(b.x - a.x, b.y - a.y)
+            return CGVector(dx: (b.x - a.x) / long, dy: (b.y - a.y) / long)
+        }
+        let starts = toward(at, first)
+        if let way, way.dx * starts.dx + way.dy * starts.dy < 0.999 { corners.append(at) }
+        way = toward(last, end)
+    }
+    #expect(corners == [] && at.y == size.height / 2)
+}
+
 /// The list doesn't slide out over the tab. Off it, with the pointer still at the edge, it does.
 @MainActor @Test func theListWaitsWhileThePointerIsOnTheTab() async throws {
     let edge = EdgeTrigger(), free = EdgeTrigger()

@@ -90,12 +90,12 @@ extension LiveSession {
         /// Rotates when a terminal permission is reported, including a repeat of the same question.
         var menuID = UUID() { didSet { permissionHookAt = nil } }
         var permissionHookAt: TimeInterval?
+        var approval: ApprovalSource?
         /// The /goal set by the prompt that started this turn: its first Stop comes before a check is written.
         var goalAsked: String?
         /// When Esc or ⌃C was pressed while the agent worked. An idle it reports in the seconds after is that stop, not
         /// a finished turn.
         var stopKeyAt = Date.distantPast
-
         // Typing into it (LiveSessionInput).
         var autoAnswers: [(NSRegularExpression, AgentManifest.AutoAnswer)]
         /// Auto-answers whose key isn't pressed yet: text typed now would go into their question (`readyForText`).
@@ -275,7 +275,7 @@ extension LiveSession {
             }
             guard status != record.status, record.status != .exited, !defers(status) else { return said ? record : nil }
             trail.add("\(record.status.rawValue) → \(status.rawValue)  \(detector.source)")
-            if status == .waiting { menuID = UUID() }
+            if status == .waiting { menuID = UUID() } else { approval = nil }
             record.status = status
             if status != .working {
                 record.answered = nil

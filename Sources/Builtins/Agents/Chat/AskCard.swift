@@ -30,7 +30,7 @@ struct AskCard: View {
                 title(session.summary.isEmpty ? String(localized: "Needs your input") : session.summary)
                 if let bot = session.bot {
                     Text("Only OpenBot can take this answer.").font(.ui(TextSize.body)).foregroundStyle(.secondary)
-                        .padding(.horizontal, Metrics.inset)
+                        .padding(.horizontal, Metrics.gapWide)
                     look(String(localized: "Open in OpenBot")) { PreviewLinks.openInOpenBot(bot) }
                 } else {
                     look(String(localized: "Show Terminal")) { model.showTerminal() }
@@ -43,7 +43,7 @@ struct AskCard: View {
     private func title(_ text: String) -> some View { AskTitle(text: text) }
     private func look(_ title: String, _ action: @escaping () -> Void) -> some View {
         Button(title, action: action)
-            .frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, Metrics.inset)
+            .frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, Metrics.gapWide)
     }
 
     private func note(_ index: Int, of labels: [String]) -> String {
@@ -56,7 +56,7 @@ struct AskCard: View {
         if let whole = session.asksWhole {
             ScrollView {
                 Text(verbatim: whole).font(.uiMono(TextSize.row)).textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Metrics.inset)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Metrics.gapWide)
             }
             .scrollBounceBehavior(.basedOnSize)
             .frame(maxHeight: model.height / 2).fixedSize(horizontal: false, vertical: true)
@@ -65,12 +65,12 @@ struct AskCard: View {
         }
         if let note = session.asksNote {
             Text(verbatim: note).font(.ui(TextSize.body)).foregroundStyle(.secondary).textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true).padding(.horizontal, Metrics.inset)
+                .fixedSize(horizontal: false, vertical: true).padding(.horizontal, Metrics.gapWide)
         }
     }
 
     @ViewBuilder private var permission: some View {
-        let asked = StripModel.permission(session.summary)
+        let asked = StripModel.permission(session.summary), routine = RoutineAsk(session.summary)
         // A question that names only the tool, or was read off the screen, has no file under it.
         title(
             session.asksWhole != nil
@@ -78,22 +78,46 @@ struct AskCard: View {
                 : model.asking != nil && asked.detail == nil ? String(localized: "Allow editing?") : asked.title)
         if session.asksWhole != nil || model.asking != nil {
             self.asked
-        } else if let routine = RoutineAsk(session.summary) {
-            RoutineAsked(ask: routine).padding(.horizontal, Metrics.inset)
+        } else if let routine {
+            RoutineAsked(ask: routine).padding(.horizontal, Metrics.gapWide)
         } else if let detail = asked.detail {
-            Text(verbatim: detail).font(.uiMono(TextSize.row)).textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true).padding(.horizontal, Metrics.inset)
+            // The buttons stand on a command's own line where they fit.
+            ViewThatFits(in: .horizontal) {
+                if !detail.contains(where: \.isNewline) {
+                    HStack(alignment: .firstTextBaseline, spacing: Metrics.inset) {
+                        command(detail)
+                        Spacer(minLength: 0)
+                        HStack(spacing: Metrics.gapWide) { buttons }
+                    }
+                }
+                VStack(alignment: .leading, spacing: Metrics.gapWide) {
+                    command(detail)
+                    answers
+                }
+            }
+            .padding(.horizontal, Metrics.gapWide)
         }
         if let kept = session.allowsForSession {
             Text("This Session allows \(kept) until this chat ends.").font(.ui(TextSize.caption))
-                .foregroundStyle(.secondary).padding(.horizontal, Metrics.inset)
+                .foregroundStyle(.secondary).padding(.horizontal, Metrics.gapWide)
         }
-        // In a narrow pane the buttons stand one under another, so no word is cut.
+        if session.asksWhole != nil || model.asking != nil || routine != nil || asked.detail == nil {
+            answers.padding(.horizontal, Metrics.gapWide)
+        }
+    }
+
+    private func command(_ text: String) -> some View {
+        Text(verbatim: text).font(.uiMono(TextSize.row)).textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// The buttons on a line of their own. In a narrow pane they stand one under another, so no word is cut.
+    private var answers: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: Metrics.gapWide) { buttons }
             VStack(alignment: .trailing, spacing: Metrics.gap) { buttons }
         }
-        .frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, Metrics.inset)
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     @ViewBuilder private var buttons: some View {
@@ -155,7 +179,7 @@ struct AskTitle: View {
             Text(verbatim: text).font(.ui(TextSize.heading, weight: .semibold))
                 .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
         }
-        .padding(.horizontal, Metrics.inset)
+        .padding(.horizontal, Metrics.gapWide)
     }
 }
 
@@ -203,7 +227,7 @@ struct AnswerRow: View {
                 }
             }
             .font(.ui(TextSize.reading))
-            .padding(.horizontal, Metrics.inset).padding(.vertical, Metrics.gapWide)
+            .padding(.horizontal, Metrics.gapWide).padding(.vertical, Metrics.gapWide)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 Color(nsColor: chosen ? .fillSelected : hovering ? .fillHover : .clear),

@@ -31,7 +31,6 @@ struct ChatNoteLine: View {
 
     private var line: some View {
         HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
-            Image(systemName: symbol).font(.symbol(Metrics.iconSmall)).frame(width: Metrics.iconSlot)
             text.lineLimit(note.more == nil ? nil : 1)
                 .fixedSize(horizontal: false, vertical: true)
             if note.more != nil {
@@ -39,7 +38,7 @@ struct ChatNoteLine: View {
                     .rotationEffect(.degrees(open ? 90 : 0))
             }
         }
-        .font(.ui(TextSize.body)).foregroundStyle(color)
+        .font(.ui(TextSize.row)).foregroundStyle(color)
     }
 
     private var text: Text {
@@ -60,18 +59,6 @@ struct ChatNoteLine: View {
         }
     }
 
-    private var symbol: String {
-        switch note.kind {
-        case .goalChecked, .goalMet: "target"
-        case .finished, .failed, .heard: "bell"
-        case .message: "bubble.left"
-        case .compacted: "arrow.down.right.and.arrow.up.left"
-        case .model: "exclamationmark.triangle"
-        case .answered: "questionmark.bubble"
-        case .allowed: "checkmark"
-        case .denied: "xmark"
-        }
-    }
     private var color: Color {
         switch note.kind {
         case .goalMet: .textGreen

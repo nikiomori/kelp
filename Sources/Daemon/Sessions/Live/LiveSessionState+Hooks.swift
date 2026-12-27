@@ -15,6 +15,7 @@ extension LiveSession.State {
         dialog.isSignIn = report.state == "blocked" && report.kind == "auth"
         if report.state == "blocked" {
             menuID = UUID()
+            approval = ApprovalSource.report(report, agent: record.agent)
         } else {
             nothingAsked()
             record.questions = nil
@@ -73,6 +74,7 @@ extension LiveSession.State {
             guard !asked, detector.status != .waiting, record.subagents?[who] == nil, !answersItself else { return }
             dialogOver()
             dialog.isSignIn = report.kind == "auth"
+            approval = ApprovalSource.report(report, agent: record.agent)
             kept.reportAsked = .init(by: who, before: detector.status)
             kept.questionOpen = true
             record.summary = report.msg ?? ProgramStatus.ask(report.kind) ?? ""

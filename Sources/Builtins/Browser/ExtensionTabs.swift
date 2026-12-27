@@ -49,7 +49,7 @@ extension BrowserTab {
     static func isExtensions(_ url: URL?) -> Bool { url?.scheme.map(extensionSchemes.contains) == true }
     /// Only the browser's own tabs have its extensions: beside an agent a page is as the agent's work made it.
     static func setup(for address: String, home: BrowserPlace?) -> WKWebViewConfiguration {
-        guard #available(macOS 15.4, *), let home else { return WKWebViewConfiguration() }
+        guard #available(macOS 15.4, *), let home else { return .ofBrowser() }
         let all = WebExtensions.of(home.app)
         all.start(in: home)
         return all.setup(for: address)

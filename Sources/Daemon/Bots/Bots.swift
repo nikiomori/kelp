@@ -82,26 +82,34 @@ final class Bots: Sendable {
 
     /// Reads what every bot does and asks, and brings the chats to it.
     func look(_ sessions: Sessions) async throws {
-        let api = api(sessions), version = OpenBot.version(of: api.root)
+        let api = api(sessions)
+        var version = OpenBot.version(of: api.root)
+        // The sends before the jobs: a message that turns out to be a job's in between makes this look out of date.
+        let (sends, known) = state.withLock { [version] in ($0.sends, $0.version == version ? $0.found : nil) }
         let jobs = kept(sessions).jobs
-        let (sends, known) = state.withLock { ($0.sends, $0.version == version ? $0.found : nil) }
         var read = known
         if read == nil { read = try await sessions.offloads.run { OpenBot.found(in: api.root, jobs: jobs) } }
-        guard let found = read else {
-            // OpenBot was writing it, or it isn't the database Kelp knows. What was known stays till a later look.
-            return state.withLock { ($0.saw, $0.next) = (nil, Date().addingTimeInterval(5)) }
-        }
-        let looks = found.looks
         var asks: [String: [BotAsk]] = [:], open = api.door != nil, silent: Set<String> = []
-        for bot in looks.map(\.bot) where open {
+        for bot in read?.looks.map(\.bot) ?? [] where open {
             do { asks[bot.id] = try await api.asks(bot) } catch is OpenBotAPI.Closed { open = false } catch {
                 silent.insert(bot.id)   // too busy to answer: its chat stays as it is
                 Log.session.notice("asking what \(bot.id, privacy: .public) waits for: \(error)")
             }
         }
         if !open { asks = [:] }
+        // A turn that began since the bots were read may ask already, and only the database says whose it is.
+        let since = OpenBot.version(of: api.root)
+        if since != version, asks.values.contains(where: { !$0.isEmpty }) {
+            version = since
+            read = try await sessions.offloads.run { OpenBot.found(in: api.root, jobs: jobs) }
+        }
+        guard let found = read else {
+            // OpenBot was writing it, or it isn't the database Kelp knows. What was known stays till a later look.
+            return state.withLock { ($0.saw, $0.next) = (nil, Date().addingTimeInterval(5)) }
+        }
+        let looks = found.looks
         let listed = Set(asks.values.joined().map(\.id)), bots = looks.map(\.bot)
-        let was = state.withLock { [open] state -> (found: OpenBot.Found?, open: Bool) in
+        let was = state.withLock { [open, version] state -> (found: OpenBot.Found?, open: Bool) in
             defer {
                 // A send that ended meanwhile may have made one of these turns a job's, and then it is all read anew.
                 (state.found, state.version, state.open) = (found, state.sends == sends ? version : nil, open)

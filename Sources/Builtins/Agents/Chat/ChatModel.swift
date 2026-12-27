@@ -100,15 +100,10 @@ final class ChatModel {
     /// The turn to scroll to, asked for from outside the page.
     var seeks: String?
 
-    /// The finished turns whose work is open (`ChatFold`).
+    /// The work that is open (`ChatFold`).
     var unfolded: Set<String> = []
-    /// Opens the work `turn` is a part of, for find to go there.
-    func unfold(_ turn: String) {
-        for case .fold(let fold) in ChatItem.all(turns, answers)
-        where fold.work.contains(where: { $0.id == turn }) {
-            unfolded.insert(fold.id)
-        }
-    }
+    /// What of the work under a message is open, by the part's id (`ChatPart`).
+    @ObservationIgnored var openedParts: [String: ChatOpened] = [:]
 
     /// The answers that are over. Words an error cut short are none, so the work before them stays open.
     var answers: [String: ChatAnswer] { ChatAnswer.all(turns, working: working || stopped != nil) }

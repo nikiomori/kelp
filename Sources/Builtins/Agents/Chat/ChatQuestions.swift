@@ -81,7 +81,7 @@ struct QuestionsCard: View {
             }
             if let typed = sheet.typed {
                 Text(verbatim: typed).font(.ui(TextSize.reading)).textSelection(.enabled)
-                    .padding(.horizontal, Metrics.inset)
+                    .padding(.horizontal, Metrics.gapWide)
             }
             HStack(spacing: Metrics.gapWide) {
                 Spacer(minLength: 0)
@@ -89,7 +89,7 @@ struct QuestionsCard: View {
                 Button(sheet.isLast ? String(localized: "Send") : String(localized: "Next")) { model.nextQuestion() }
                     .buttonStyle(.borderedProminent).disabled(!sheet.isAnswered || !model.isArmed)
             }
-            .padding(.horizontal, Metrics.inset)
+            .padding(.horizontal, Metrics.gapWide)
         }
     }
 }

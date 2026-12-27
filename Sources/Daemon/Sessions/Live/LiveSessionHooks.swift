@@ -29,7 +29,7 @@ extension LiveSession {
         question: Bool = false,
         answered: Bool = false, goal: String? = nil, choices: [String]? = nil, notes: [String]? = nil,
         questions: [SessionQuestion]? = nil, allows: String? = nil, whole: String? = nil,
-        at: TimeInterval? = nil
+        at: TimeInterval? = nil, permission: JSONValue? = nil
     ) {
         state.withLock { st in
             if let at, at < st.newestHook { return }
@@ -43,7 +43,10 @@ extension LiveSession {
                 || st.record.choices != offered || st.record.allowsForSession != allowed
                 || st.record.answered != over
             let snapshot = st.sync() ?? (changed ? st.record : nil)
-            if event == .waiting, asker != nil { st.permissionHookAt = at }
+            if event == .waiting, asker != nil {
+                st.permissionHookAt = at
+                st.approval = permission.flatMap { ApprovalSource.hook($0, agent: st.record.agent) }
+            }
             emit(snapshot)
         }
     }
@@ -54,6 +57,7 @@ extension LiveSession {
     func askForKelp(_ question: String, id: UUID) {
         state.withLock { st in
             st.menuID = UUID()
+            st.approval = nil
             st.kelpQuestions.append((question, id))
             emit(st.sync() ?? st.record)
         }

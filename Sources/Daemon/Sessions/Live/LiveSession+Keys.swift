@@ -45,14 +45,15 @@ extension LiveSession {
     func userInput(_ keys: Data) {
         guard !state.withLock({ $0.letGo }) else { return }   // its program stopping or handed over: an attach's keys go nowhere
         let reply = TerminalReplies.isReply(keys)   // the terminal answering the agent, not the user typing
+        let pointer = reply ? nil : TerminalReplies.pointer(keys)
         state.withLock { st in   // under the lock: keys held for the first prompt go before these
+            if !reply, pointer != .passing { st.approval = nil }
             let send = reply ? keys : st.keysToSend(keys)
             if !send.isEmpty { write(send) }
         }
         guard !reply else { return }
         // The mouse over an agent that follows it isn't typing either: it counted as text in the box, so a child's
         // report was never typed, and as a look at a draft nobody had read.
-        let pointer = TerminalReplies.pointer(keys)
         guard pointer != .passing else { return }
         let firstPrompt = state.withLock { st -> String? in
             // Keys that answer a question or menu on screen ("1", Return on an option) aren't a line being written.

@@ -188,6 +188,19 @@ private let trust = """
     #expect(a.pressed == "E;[;B;")
 }
 
+/// An answer goes only to the question it was picked for: another with the same answers, come while the cursor moves
+/// (this one has it on the answer already), is asked anew.
+@Test func anAnswerIsForItsOwnQuestion() async throws {
+    let other = trust.replacingOccurrences(of: "contents", with: "tools")
+        .replacingOccurrences(of: "> Yes", with: "  Yes").replacingOccurrences(of: "  No", with: "> No")
+    let a = try await Asked(asker("asker", trust, then: other, ends: "RET"))
+    defer { a.w.d.stop() }
+    try #require(try await waitFor(15) { try await a.row()?.choices?.count == 2 })
+    #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "No, exit")))
+    #expect(try await waitFor(10) { try await a.row()?.summary == "Do you trust the tools of this project?" })
+    #expect(a.pressed == "E;[;B;")
+}
+
 /// Words of the user's own go into the row a question has for them, or after the "No" to a command.
 @Test func ownWordsAnswerTheQuestion() async throws {
     let question = """

@@ -13,9 +13,11 @@ enum ChatSteps {
         SessionStep(tool: tool, detail: detail)?.words
             ?? [name(tool), detail].filter { !$0.isEmpty }.joined(separator: " ")
     }
-    /// What a run of tools did first: a command, or anything else, which is mostly files.
-    static func symbol(_ steps: [SessionConversation.Step]?) -> String {
-        ["Bash", "shell", "exec_command", "bash"].contains(steps?.first?.tool) ? "terminal" : "doc.text"
+    /// A step in a list of them: the file or the command, which say what was done, and before anything else its tool.
+    static func row(_ tool: String, _ detail: String) -> String {
+        let plain = ["read", "edit", "write", "multiedit", "bash", "shell", "shell_command", "exec_command"]
+        return plain.contains(tool.lowercased()) && !detail.isEmpty
+            ? detail : [name(tool), detail].filter { !$0.isEmpty }.joined(separator: " ")
     }
     /// A file by its path in the project.
     static func detail(_ detail: String, in folder: String?) -> String {
@@ -38,21 +40,15 @@ struct ChatStepRow: View {
                 open.toggle()
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
-                    Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny)).foregroundStyle(.secondary)
-                        .rotationEffect(.degrees(open ? 90 : 0)).opacity(step.id == nil ? 0 : 1)
-                    Text(verbatim: ChatSteps.name(step.tool)).font(.ui(TextSize.row)).fixedSize()
-                    Text(verbatim: ChatSteps.detail(step.detail, in: model.session?.cwd)).font(
-                        .uiMono(TextSize.caption)
-                    ).foregroundStyle(.secondary)
+                    Text(verbatim: ChatSteps.row(step.tool, ChatSteps.detail(step.detail, in: model.session?.cwd)))
                         .lineLimit(1).truncationMode(.middle)
-                    if step.failed == true {
-                        Text("Failed").font(.ui(TextSize.caption)).foregroundStyle(Color.textRed).fixedSize()
-                    }
+                    if step.failed == true { Text("Failed").foregroundStyle(Color.textRed).fixedSize() }
                 }
+                .font(.ui(TextSize.row)).foregroundStyle(.secondary)
             }
             .buttonStyle(PointerButtonStyle(flush: true)).disabled(step.id == nil)
             .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
-            if open { opened.padding(.leading, Metrics.pageInset) }
+            if open { opened }
         }
         .task(id: open) {
             guard open, !read, let id = step.id else { return }

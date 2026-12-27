@@ -177,7 +177,7 @@ final class WebExtensions: NSObject {
         if let url = URL(string: address), let own = controller.extensionContext(for: url)?.webViewConfiguration {
             return own
         }
-        let usual = WKWebViewConfiguration()
+        let usual = WKWebViewConfiguration.ofBrowser()
         usual.webExtensionController = controller
         return usual
     }

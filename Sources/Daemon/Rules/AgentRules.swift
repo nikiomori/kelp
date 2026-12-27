@@ -81,6 +81,14 @@ struct FenceCheck {
                     + "a launchd job, a tmux pane out of sight), so it's held to an agent's rules: run it from a terminal of yours."
             )
         case .client(let grant):
+            // Only these two calls, never session.choose, raw input or a session-wide permission. Both handlers
+            // match the live session's workspace to the one checked here, including at the point of delivery.
+            if let workspace = (method as? SessionApproval)?.worktreeId ?? (method as? SessionDecide)?.worktreeId {
+                guard grant.approvals == true, try lets(grant, into: workspace) else {
+                    throw RPCError.refused("This client has no permission to answer tool requests in this project.")
+                }
+                return
+            }
             try allowAgent(
                 method, own: Caller.client + grant.id, grant: grant,
                 or: "“\(grant.name)” is a background client, held to an agent's rules in the projects the user let "
