@@ -14,6 +14,8 @@ struct PlaceTabs: Codable, Equatable {
         var group: String?
         /// The tab a link opened this one from.
         var opener: String?
+        /// The chat whose link brought it in front, which is back once it closes.
+        var chat: Chat?
         /// The same tab, while this one stands in its place among those shown together (`swap`).
         var instead: String?
         /// Where it was pinned or put in a folder, or the pull request or article a live folder has it for. Closed, the
@@ -36,7 +38,8 @@ struct PlaceTabs: Codable, Equatable {
 
         /// `tile` was kept as `pinned` when every pinned tab was one.
         enum CodingKeys: String, CodingKey {
-            case id, address, title, name, tile = "pinned", group, opener, instead, pinnedAt, project, beside, seen,
+            case id, address, title, name, tile = "pinned", group, opener, chat, instead, pinnedAt, project, beside,
+                seen,
                 came, out, at, half, left
         }
 
@@ -51,6 +54,12 @@ struct PlaceTabs: Codable, Equatable {
             guard project != nil, let home = pinnedAt, address.hasPrefix(home) else { return false }
             return address.dropFirst(home.count).first?.isNumber != true   // /pull/58 isn't /pull/585
         }
+    }
+    /// Where a link stood in a chat. `before`: the tab that was in front beside the chat, or nil when the chat had the
+    /// window to itself.
+    struct Chat: Codable, Hashable {
+        let session: String
+        var before: String?
     }
     /// What fills a live folder: a project's open pull requests, or with none named those of every project that are
     /// the user's or wait for their review. Or the open issues, those of every project assigned to the user. Or a

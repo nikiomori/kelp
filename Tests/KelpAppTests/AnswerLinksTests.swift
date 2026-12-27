@@ -85,6 +85,53 @@ extension OneAtATime {
             #expect(try await page.web.evaluateJavaScript("window.stays") as? Int == 1)
         }
 
+        /// Closed, a page that a chat's link opened gives way to the chat, not to another of the user's tabs.
+        @Test(arguments: [Sight.chats, .both, .web]) func closedItLeavesTheChat(from sight: Sight) async throws {
+            let rig = try ChatPagesRig(), link = "https://tides.invalid/a"
+            defer { rig.end() }
+            let own = rig.place.tabs.open("https://own.invalid")
+            let next = rig.place.tabs.open("https://next.invalid", inFront: false)
+            rig.place.come(own)
+            rig.halves.see(sight == .chats ? .chats : .both)
+            rig.bench.follow(link: link, of: "s1")
+            if sight == .web { rig.halves.see(.web) }
+            let page = try #require(rig.place.tabs.front)
+            #expect(rig.place.tabs[page]?.address == link && rig.bench.webHasKeys)
+            rig.place.finish(page)
+            #expect(try await waitFor { rig.place.tabs[page] == nil && !rig.bench.webHasKeys })
+            #expect(rig.bench.sight == (sight == .both ? .both : .chats))
+            #expect(try await waitFor { rig.bench.lastSession == "s1" })
+            if sight == .both { #expect(rig.place.tabs.front == own) }   // it was beside the chat before
+            #expect(rig.place.live[next] == nil)   // it loaded nothing on the way
+
+            rig.place.reopen()   // and so again
+            #expect(rig.place.tabs.front == page && rig.bench.webHasKeys)
+        }
+
+        /// It stays where the user is when the page isn't in front of them, stands beside another, or its chat is gone.
+        @Test(arguments: ["behind", "away", "beside", "gone"]) func closedElsewhereItStays(how: String) async throws {
+            let rig = try ChatPagesRig(), link = "https://tides.invalid/a"
+            defer { rig.end() }
+            let own = rig.place.tabs.open("https://own.invalid")
+            rig.bench.focus(session: "s1")
+            #expect(try await waitFor { rig.bench.lastSession == "s1" })
+            rig.bench.follow(link: link, of: "s1")
+            let page = try #require(rig.place.tabs.front)
+            switch how {
+            case "behind": rig.place.come(own)
+            case "away":
+                rig.halves.see(.chats)
+                rig.bench.focus(session: "s2")
+                #expect(try await waitFor { rig.bench.lastSession == "s2" })
+            case "beside": rig.place.tabs.split(page, with: own)
+            default: rig.halves.app.sessions.removeAll { $0.id == "s1" }
+            }
+            let sight = rig.bench.sight, hadKeys = rig.bench.webHasKeys, last = rig.bench.lastSession
+            rig.place.finish(page)
+            #expect(try await waitFor { rig.place.tabs[page] == nil })
+            #expect(rig.bench.sight == sight && rig.bench.webHasKeys == hadKeys && rig.bench.lastSession == last)
+        }
+
         /// A page the chat has open itself shows, not a tab of the user's; another chat's doesn't.
         @Test func theChatsOwnPageShowsIt() throws {
             let rig = try ChatPagesRig(), address = "https://shop.invalid/cart"

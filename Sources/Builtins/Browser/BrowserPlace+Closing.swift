@@ -43,6 +43,7 @@ extension BrowserPlace {
             guard await letGo(kept + gone), let space = (kept + gone).first.flatMap(all.space(of:)) else { return }
             var tabs = all.spaces[space].tabs   // in one change: no tab that goes comes in front on the way
             let id = all.spaces[space].id, wasFront = gone.contains { $0 == tabs.front }
+            let chat = wasFront && id == all.current ? chatBehind(gone) : nil
             // The page it stood in for gets the keys, or of those beside it the one used last.
             if wasFront, let front = tabs.front {
                 let opener = tabs.opener(of: front), all = [tabs.waiting(for: front)].compactMap(\.self)
@@ -54,6 +55,10 @@ extension BrowserPlace {
             }
             tabs.rest(kept)   // after, or the tab that opened one of the others would come in front
             let back = tabs.closed.map(\.id).filter(gone.contains)
+            if let chat {   // first: a page that comes in front in sight would load
+                goBack(to: chat)
+                if tabs[chat.before] != nil { tabs.front = chat.before }
+            }
             all.spaces[space].tabs = tabs   // a private space goes with its last tab
             if back.count > 1 {
                 offer(back: String(localized: "Closed \(back.count) tabs."), in: id) {
@@ -61,6 +66,14 @@ extension BrowserPlace {
                 }
             }
         }
+    }
+    /// The chat to go back to once `gone` closes: the page in front came from its link, is in sight, and leaves none
+    /// beside it.
+    private func chatBehind(_ gone: [String]) -> PlaceTabs.Chat? {
+        guard app.workbench.inPlace, guest == nil, let front = tabs.front, tabs.waiting(for: front) == nil,
+            tabs.unit(front).allSatisfy(gone.contains)
+        else { return nil }
+        return tabs[front]?.chat.flatMap { app.session($0.session) == nil ? nil : $0 }
     }
     /// The button on a folder's row. With its pages gone it folds.
     func finishFolder(_ id: String) {
