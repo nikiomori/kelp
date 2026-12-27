@@ -83,6 +83,8 @@ extension PlaceTabs.Split {
     func end() {
         // Kept for the next window, and for the next run.
         (bench.panelClosed, bench.inspectorPanel, bench.tabsClosed, bench.panelOfChats) = (false, "files", false, nil)
+        // A group's own window left open would take the sheets of the tests after it.
+        for group in app.worktrees where bench.inOwnWindow(group.id) { bench.returnToMain(group.id) }
         window.orderOut(nil)
         Motion.pinned = nil
     }
