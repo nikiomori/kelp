@@ -1168,6 +1168,22 @@
         ],
         "type" : "object"
       },
+      "AsideEvent" : {
+        "description" : "All that is said so far to a question asked aside, sent to the connection that asked.",
+        "properties" : {
+          "ask" : {
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "ask",
+          "text"
+        ],
+        "type" : "object"
+      },
       "AutoClean" : {
         "description" : "What cleaning by itself last did in a project, which the Disk Usage tab and the Files footer say.",
         "properties" : {
@@ -6583,6 +6599,22 @@
           "title",
           "titleManual",
           "unread"
+        ],
+        "type" : "object"
+      },
+      "SessionAside.Answer" : {
+        "properties" : {
+          "conversation" : {
+            "description" : "The copy's conversation: to ask more in, or to open as a chat (`SessionFork.earlier`).",
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "conversation",
+          "text"
         ],
         "type" : "object"
       },
@@ -17216,6 +17248,79 @@
       "x-internal" : true
     },
     {
+      "description" : "Asks about a chat beside its work: a copy of its conversation answers, without tools (Codex reads files only), and the chat never hears of it. The words come as `AsideEvent`s while they are said. Only for agents that fork, on this Mac.",
+      "name" : "session.aside",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "ask",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "The conversation an earlier answer came from, to go on in it.",
+          "name" : "conversation",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "The caller's own name for the question: its events carry it, and `SessionAsideStop` takes it.",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "question",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "The words of the chat it is about.",
+          "name" : "quote",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/SessionAside.Answer"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Stops a question asked aside.",
+      "name" : "session.asideStop",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "ask",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Follows a session. It answers {history}, what the session printed so far (base64), and then sends `event.output` to this connection.",
       "name" : "session.attach",
       "paramStructure" : "by-name",
@@ -17714,7 +17819,7 @@
           }
         },
         {
-          "description" : "Copies a conversation the chat left instead of the one it is in (`EarlierChat.conversation`).",
+          "description" : "Copies a conversation the chat left (`EarlierChat.conversation`), or one that answered aside (`SessionAside.Answer.conversation`), instead of the one it is in.",
           "name" : "earlier",
           "required" : false,
           "schema" : {
@@ -20926,6 +21031,13 @@
       "name" : "event.artifacts",
       "params" : {
         "$ref" : "#/components/schemas/ArtifactsEvent"
+      }
+    },
+    {
+      "description" : "All that is said so far to a question asked aside, sent to the connection that asked.",
+      "name" : "event.aside",
+      "params" : {
+        "$ref" : "#/components/schemas/AsideEvent"
       }
     },
     {

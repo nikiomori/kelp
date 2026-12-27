@@ -29,6 +29,13 @@ struct ChatView: View {
                 .overlay {
                     GeometryReader { room in
                         ChatCorner(app: model.app, session: model.id, room: room.size)
+                        if let aside = model.aside {
+                            ChatAsideCard(model: model, aside: aside, field: field, room: room.size.height / 2)
+                                .padding(.horizontal, Metrics.chatInset)
+                                .padding(.bottom, TextSize.of(Metrics.row) + 2 * Metrics.gapWide)   // over “Latest”
+                                .frame(maxWidth: Self.column + 2 * Metrics.chatInset, alignment: .trailing)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        }
                     }
                 }
             if model.session?.status != .exited {

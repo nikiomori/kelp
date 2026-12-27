@@ -511,8 +511,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     let held = property.numberOfMatches(
         in: sessions.text, range: NSRange(sessions.text.startIndex..., in: sessions.text))
     // 23: the user's OpenBot bots (`Bots`), told to their chats as hooks tell an agent's, and typed to through them.
-    #expect(held <= 23, "Sessions' stored properties: \(held)")
-    #expect(held >= 23, "fewer now: lower the ceiling")
+    // 24: questions asked beside the chats' work (`Asides`), answered by copies of their conversations.
+    #expect(held <= 24, "Sessions' stored properties: \(held)")
+    #expect(held >= 24, "fewer now: lower the ceiling")
     // Nor its methods: a feature gets a type of its own that's handed what it uses, not one more `extension Sessions`.
     let grown = try matches(#"^extension Sessions\b"#, in: ["Sources/Daemon"])
     #expect(grown.count <= 6, "extensions of Sessions: \(grown.count)")
