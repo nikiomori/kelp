@@ -36,7 +36,7 @@ struct ChatFoot: View {
         .padding(.horizontal, Metrics.chatInset).padding(.bottom, Metrics.chatInset)
         .task(id: model.session?.status) { await model.readComments() }
         .onChange(of: model.editing) { before, now in
-            if let draft = now?.draft ?? before?.former { field.put(draft, in: model) }
+            if before != nil, now == nil { field.focus() }
         }
         .onAppear { model.app.reviewComments.fields[model.id] = model.session?.worktreeId }
         .onDisappear { model.app.reviewComments.fields[model.id] = nil }
@@ -53,7 +53,6 @@ struct ChatFoot: View {
                     ScrollView { card }
                 }
             }
-            if model.editing != nil { ChatEditNote(model: model) }
             if !model.comments.isEmpty || !model.draft.files.isEmpty {
                 HStack(spacing: Metrics.gapWide) {
                     if !model.comments.isEmpty { ChatComments(model: model) }
@@ -108,7 +107,7 @@ struct ChatFoot: View {
 
     /// What is typed waits for the turn's end, unless ⌘↩ sends it.
     private var waits: Bool {
-        model.holdsMessages && model.asks == nil && !model.draft.isEmpty && model.editing == nil
+        model.holdsMessages && model.asks == nil && !model.draft.isEmpty
     }
     private var when: Text {
         Text(
@@ -199,11 +198,14 @@ struct ChatField: NSViewRepresentable {
             prompt.value = [text, prompt.value].filter { !$0.isEmpty }.joined(separator: "\n")
             prompt.focus()
         }
-        /// Puts `draft` in the place of what is typed.
-        func put(_ draft: ChatDraft, in model: ChatModel) {
-            prompt?.value = draft.text
-            model.draft = draft
-            prompt?.focus()
+        /// The field it is for, and the list over it.
+        func hold(_ prompt: StartPrompt, _ list: ChatPicker) {
+            (self.prompt, self.list) = (prompt, list)
+            prompt.onWindow = { [weak self, weak prompt] in
+                guard self?.wantsFocus == true else { return }
+                self?.wantsFocus = false
+                prompt?.focus()
+            }
         }
         func send() { if let prompt { prompt.onReturn?(prompt.value) } }
         fileprivate var now = false   // ⌘↩, while it sends
@@ -223,13 +225,7 @@ struct ChatField: NSViewRepresentable {
     func makeNSView(context: Context) -> StartPrompt {
         let prompt = StartPrompt(
             placeholder: placeholder, accessibilityLabel: String(localized: "Message"), size: TextSize.reading)
-        prompt.onWindow = { [weak prompt, handle] in
-            guard handle.wantsFocus else { return }
-            handle.wantsFocus = false
-            prompt?.focus()
-        }
-        handle.prompt = prompt
-        handle.list = picker
+        handle.hold(prompt, picker)
         prompt.value = model.draft.text
         prompt.onPaste = { [handle] in handle.paste?($0) ?? false }
         prompt.onChange = { [weak prompt, model, picker] text in
@@ -244,7 +240,7 @@ struct ChatField: NSViewRepresentable {
             guard !draft.isEmpty || !model.comments.isEmpty else {
                 return model.sheet == nil ? model.pick(model.chosen) : model.nextQuestion()
             }
-            let asksHere = draft.files.isEmpty && model.editing == nil
+            let asksHere = draft.files.isEmpty
             if asksHere, model.catches(draft.text) { return }
             let now = handle.now, words = model.misspelt != nil, here = asksHere && model.answersHere(draft.text)
             prompt?.value = ""
@@ -302,7 +298,7 @@ struct ChatField: NSViewRepresentable {
         return prompt
     }
 
-    private static func steer(_ picker: ChatPicker, _ command: Selector, _ handle: Handle) -> Bool {
+    static func steer(_ picker: ChatPicker, _ command: Selector, _ handle: Handle) -> Bool {
         switch command {
         case #selector(NSResponder.moveUp(_:)): picker.move(-1)
         case #selector(NSResponder.moveDown(_:)): picker.move(1)

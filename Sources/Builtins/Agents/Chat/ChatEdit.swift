@@ -3,16 +3,21 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// A message of the user's being asked another way. It goes to a new chat that knows what was said before it, and this
-/// chat stays as it is.
+/// A message of the user's being asked another way: here, where all that came after it leaves the chat (`goBack`), or in
+/// a new chat that knows what was said before it, and then this one stays as it is.
 struct ChatEdit: Equatable {
-    /// Where the new chat starts: with nothing said, or after an answer.
+    /// What the message comes after: nothing, or an answer.
     enum Place: Equatable { case start, after(ChatAnswer) }
     var turn: String, place: Place
     /// The message's words, and what went with them (the review comments), as it was sent.
     var draft: ChatDraft, rest: String?
-    /// What was typed before, which comes back.
-    var former: ChatDraft
+    /// The files that can be put back as they were before the message, and whether they are to be.
+    var files: Files?, putsBack = true
+    /// It is being sent: the agent makes the copy, which takes a moment.
+    var goes = false
+
+    /// `turn` is the one its undo starts from (`SessionTurns.Mark.id`). `why` says why they can't go back.
+    struct Files: Equatable { var turn: String, count: Int, databases = 0, why: String? = nil }
 
     /// The messages that can be asked another way, by id: those right after an answer, and the first. One typed while
     /// the agent worked, or after a turn that was stopped, isn't, as no copy can end there.
@@ -53,25 +58,37 @@ extension ChatModel {
         let words = PromptBand.split(text).words
         let rest = text.range(of: words).map { text[$0.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines) }
         editing = ChatEdit(
-            turn: turn.id, place: place, draft: ChatDraft(text: words), rest: rest.flatMap { $0.isEmpty ? nil : $0 },
-            former: editing?.former ?? draft)
+            turn: turn.id, place: place, draft: ChatDraft(text: words), rest: rest.flatMap { $0.isEmpty ? nil : $0 })
+        let files = await filesToPutBack(since: turn)
+        if editing?.turn == turn.id { editing?.files = files }
     }
 
-    /// Sends `text` to a new chat that goes on from before the edited message, and says whether it started.
-    func ask(_ text: String, inPlaceOf edit: ChatEdit) async -> Bool {
-        var point: String?
-        if case .after(let answer) = edit.place {
-            guard let points = await app.call(SessionForkPoints(id: id)) else { return false }
-            point = points.first { $0.at.map(answer.holds) == true }?.id   // newest first
-            guard point != nil else {
-                Banner.show(String(localized: "A new chat can’t start from this message any more."))
-                return false
-            }
+    /// The turn a copy ends with to go on from before the edited message, nil in it for a chat with nothing said.
+    /// nil when it can't be copied up to there; the banner says why.
+    func point(of edit: ChatEdit) async -> String?? {
+        guard case .after(let answer) = edit.place else { return .some(nil) }
+        guard let points = await app.call(SessionForkPoints(id: id)) else { return nil }
+        guard let point = points.first(where: { $0.at.map(answer.holds) == true })?.id else {   // newest first
+            Banner.show(String(localized: "This message can’t be changed any more."))
+            return nil
         }
+        return point
+    }
+
+    /// Sends the edited message, to a new chat with `apart`.
+    func sendEdited(apart: Bool = false) async {
+        guard let edit = editing, !edit.goes, !edit.draft.isEmpty else { return }
+        editing?.goes = true
+        defer { if editing?.turn == edit.turn { editing?.goes = false } }
+        guard let text = await written(edit.draft) else { return }
         let prompt = [text, edit.rest].compactMap(\.self).joined(separator: "\n\n")
-        guard await AgentActions(app).ask(prompt, forking: id, after: point) else { return false }
-        if editing?.turn == edit.turn { editing = nil }
-        return true
+        if apart {
+            guard let point = await point(of: edit), await AgentActions(app).ask(prompt, forking: id, after: point)
+            else { return }
+            if editing?.turn == edit.turn { editing = nil }
+        } else {
+            await goBack(edit, saying: prompt)
+        }
     }
 }
 
@@ -103,24 +120,5 @@ struct ChatEditRow: View {
         .opacity(pointed || over ? 1 : 0)
         .contentShape(Rectangle())   // after the fade: the pointer coming down from the message finds it
         .onHover { over = $0 }
-    }
-}
-
-/// Over the field while a message is edited: where it goes, and × to leave it.
-struct ChatEditNote: View {
-    let model: ChatModel
-    var body: some View {
-        HStack(spacing: Metrics.gapWide) {
-            Text("Starts a new chat from here. This one stays as it is.").font(.ui(TextSize.row))
-                .foregroundStyle(.secondary)
-            Spacer(minLength: 0)
-            Button {
-                model.editing = nil
-            } label: {
-                Image(systemName: "xmark")
-            }
-            .buttonStyle(IconButtonStyle(String(localized: "Cancel"), size: .row))
-        }
-        .padding(.horizontal, Metrics.gapWide)
     }
 }

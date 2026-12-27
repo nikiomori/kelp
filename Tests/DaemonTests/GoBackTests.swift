@@ -20,18 +20,18 @@ private struct Fixture {
     init() async throws {
         let file = dir.appendingPathComponent("claude")
         try #"""
-            #!/bin/sh
-            cd '\#(dir.path)'
-            if [ "$1" = "-p" ]; then
-              printf '%s\n' "$2" > named
-              [ -f broken ] && { echo "no such message" >&2; exit 1; }
-              echo '{"session_id":"\#(copy)"}'; exit 0
-            fi
-            echo "$@" >> log
-            case "$*" in *\#(copy)*) [ -f quits ] && exit 1;; esac
-            printf 'ready\n> '
-            exec cat > typed
-            """#.write(to: file, atomically: true, encoding: .utf8)
+        #!/bin/sh
+        cd '\#(dir.path)'
+        if [ "$1" = "-p" ]; then
+          printf '%s\n' "$2" > named
+          [ -f broken ] && { echo "no such message" >&2; exit 1; }
+          echo '{"session_id":"\#(copy)"}'; exit 0
+        fi
+        echo "$@" >> log
+        case "$*" in *\#(copy)*) [ -f quits ] && exit 1;; esac
+        printf 'ready\n> '
+        exec cat > typed
+        """#.write(to: file, atomically: true, encoding: .utf8)
         chmod(file.path, 0o755)
         var claude = AgentManifest(id: "claude", name: "claude", command: file.path)
         (claude.transcript, claude.sessionIdFlag, claude.resumeIdFlag) = (.claude, "--session-id", "--resume")
@@ -84,7 +84,8 @@ private struct Fixture {
     _ = try await f.c.call(SessionSend(id: f.chat.id, text: "Keep the timer", enter: true))
     #expect(
         try await waitFor(20) {
-            (try? String(contentsOf: f.dir.appendingPathComponent("typed"), encoding: .utf8))?.contains("Keep the timer")
+            (try? String(contentsOf: f.dir.appendingPathComponent("typed"), encoding: .utf8))?.contains(
+                "Keep the timer")
                 == true
         })
 

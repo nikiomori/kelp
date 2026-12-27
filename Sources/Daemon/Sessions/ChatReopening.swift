@@ -23,7 +23,8 @@ struct ChatReopening {
             asked.newer = try AgentsModels(agent: tuning.rawValue, worktreeId: ls.snapshot.worktreeId)
                 .newer(than: model, sessions.setup)
         }
-        return try startAgain(ls, tuning.argv(old, conversation: conversation, asked), started: { $0.transcriptPath = $1 })
+        return try startAgain(
+            ls, tuning.argv(old, conversation: conversation, asked), started: { $0.transcriptPath = $1 })
     }
 
     /// Takes the chat back to the end of the turn `back` names (`SessionGoBack`). False when the agent didn't come up
@@ -45,9 +46,11 @@ struct ChatReopening {
                 manifest.afresh(old.argv) + (manifest.sessionIdFlag.map { [$0, UUID().uuidString.lowercased()] } ?? [])
             }
         let left = EarlierChat(conversation: conversation, at: at, answers: back.answers, files: back.files)
-        return try startAgain(ls, argv, change: {
-            ($0.earlier, $0.plan) = (($0.earlier ?? []) + [left], nil)   // the plan was the turn's that left
-        })
+        return try startAgain(
+            ls, argv,
+            change: {
+                ($0.earlier, $0.plan) = (($0.earlier ?? []) + [left], nil)   // the plan was the turn's that left
+            })
     }
 
     /// Stops the agent of a resting chat and starts it with `argv` at once, as a pause and a wake do. Nobody hears of
@@ -82,7 +85,9 @@ struct ChatReopening {
         if let again, cameUp(again) { return true }
         try sessions.wakeLocks.withLock(old.id) {
             guard sessions.live[old.id] == nil else { return }   // someone started it meanwhile
-            try sessions.edit(old.id, held: true) { ($0.argv, $0.status, $0.earlier) = (old.argv, .paused, old.earlier) }
+            try sessions.edit(old.id, held: true) {
+                ($0.argv, $0.status, $0.earlier) = (old.argv, .paused, old.earlier)
+            }
             _ = try sessions.wake(old.id).transcriptPath = ls.transcriptPath
         }
         return false
