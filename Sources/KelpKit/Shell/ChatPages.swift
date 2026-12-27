@@ -14,6 +14,8 @@ struct PageFollowing {
     var chat: String?, workspace: String?
     /// The page seen last with each chat.
     var seen: [String: String] = [:]
+    /// The page the chat's link brought in sight while the chat had the window: that has it again once the page closes.
+    var byLink: String?
 }
 
 @MainActor
@@ -103,10 +105,13 @@ extension Workbench {
     /// Takes the chat's page out of the pages' half, for a pane to show it.
     func letGoOfPage() { if chatPage != nil { put(nil, in: "") } }
 
-    /// Closes the tab of the chat's page that shows, as ⌘W does.
+    /// Closes the tab of the chat's page that shows, as ⌘W does. One that a link brought leaves the chat as it was.
     package func closeChatPage() {
         guard let chatPage else { return }
+        let chat = chatPage.tab == following.byLink ? following.chat : nil
+        if chat != nil { see(.chats) }
         editors?.area(chatPage.workspace)?.closeTab(chatPage.tab)
+        chat.map(focus(session:))
     }
 
     private func put(_ tab: TabRef?, in workspace: String) {

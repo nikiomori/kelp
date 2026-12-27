@@ -98,14 +98,26 @@ extension BrowserPlace {
         opens(address)
     }
 
-    func open(fromChat address: String) {
-        guard let tab = openPages.first(where: { $0.address == address.withoutWords }) else {
-            return open(fromApp: address)
+    func open(fromChat address: String, of session: String?, alone: Bool) {
+        let before = tabs[tabs.front].flatMap { alone || $0.address == PlaceTabs.blank ? nil : $0.id }
+        if let tab = openPages.first(where: { $0.address == address.withoutWords }) {
+            if command != nil { closeCommand() }
+            closeGlance()
+            bring(tab.id)
+            goTo(words: address)
+        } else {
+            open(fromApp: address)
         }
-        if command != nil { closeCommand() }
-        closeGlance()
-        bring(tab.id)
-        goTo(words: address)
+        guard let session, let index = tabs.index(tabs.front) else { return }
+        let was = tabs.pages[index].chat, stays = tabs.front == before   // it was in front already
+        if !stays || was != nil {
+            tabs.pages[index].chat = .init(session: session, before: stays ? was?.before : before)
+        }
+    }
+    /// Shows the chat whose link brought a page that closes now, as the window was before it.
+    func goBack(to chat: PlaceTabs.Chat) {
+        if let before = chat.before, all.space(of: before) != nil { bring(before) } else { app.workbench.see(.chats) }
+        app.workbench.focus(session: chat.session)
     }
     /// The page stays loaded as it is: WebKit only scrolls there.
     func goTo(words address: String) { if address != address.withoutWords { frontPage?.load(address) } }

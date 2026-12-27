@@ -29,14 +29,16 @@ extension Workbench {
     /// Shows a chat's web link beside the chat: on the chat's own page at that address, or else in a tab of the user's.
     package func follow(link: String, of session: String?) {
         guard let place = makePlace() else { return }
+        let wasAlone = !inPlace
         if !inPlace { see(.both) }
         if let session, let workspace = app.session(session)?.worktreeId, hasPageBeside(workspace),
             let page = page(at: link, of: session, in: workspace)
         {
             show(page: page, in: workspace, keys: true)
             place.goTo(words: link)
+            if wasAlone { following.byLink = page.id }
         } else {
-            place.open(fromChat: link)
+            place.open(fromChat: link, of: session, alone: wasAlone)
             showWeb()
         }
     }

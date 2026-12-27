@@ -67,8 +67,9 @@ package protocol WindowPlace: AnyObject {
     func choose(_ tab: String, beside: Bool)
     /// Opens a web page another app sent.
     func open(fromApp address: String)
-    /// Shows a web page that a chat has a link to: in the user's tab that has it, or in a new one.
-    func open(fromChat address: String)
+    /// Shows a web page that a chat has a link to: in the user's tab that has it, or in a new one. Once that closes,
+    /// the chat `session` is back. `alone`: it had the window to itself.
+    func open(fromChat address: String, of session: String?, alone: Bool)
     /// The pages that are open, for a message to name.
     var named: [(title: String, address: String)] { get }
     /// What a page says: as the user has it open, or else as anybody sees it. nil when it can't be read.
