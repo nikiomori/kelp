@@ -152,7 +152,10 @@ extension BrowserTab {
 extension BrowserPlace {
     var lookedAt: (title: String, address: String)? {
         guard let page = frontPage, page.page.url?.host != nil else { return nil }
-        return (id(of: page).flatMap { tabs[$0]?.called } ?? page.page.title ?? "", BrowserTab.shared(page.page.url))
+        // As its tab is called in the list, but by the title it has now: the list hears of a new one a moment later.
+        var shown = id(of: page).flatMap { tabs[$0] } ?? PlaceTabs.Page(id: "", address: "", title: "")
+        (shown.address, shown.title) = (BrowserTab.shared(page.page.url), page.page.title ?? "")
+        return (shown.called, shown.address)
     }
     /// Limit: a page that sleeps by then goes by its address alone, as a closed one does.
     func text(ofPage address: String, to chat: String) async -> String? {

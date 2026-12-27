@@ -82,6 +82,9 @@ extension OneAtATime {
             let page = try #require(chats.place.frontPage), model = ChatModel(id: "s1", app: chats.halves.app)
             try await load(page, title, at: "https://charts.example/")
             #expect(model.pageToMention()?.extra?.word == word)
+            let at = try #require(chats.place.tabs.index(chats.place.tabs.front))
+            chats.place.tabs.pages[at].title = "The page before"   // the list hears of a new title a moment later
+            #expect(model.pageToMention()?.extra?.word == word)
         }
     }
 }
