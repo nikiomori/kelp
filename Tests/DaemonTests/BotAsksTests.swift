@@ -93,6 +93,20 @@ private func which(_ id: String, _ options: String) -> String {
     #expect(rig.door.asked.count == 1)
 }
 
+/// An answer given the moment the question shows is taken.
+@Test(.timeLimit(minutes: 1)) func aBotsQuestionTakesAnAnswerAtOnce() async throws {
+    let rig = try await BotRig()
+    defer { rig.d.stop() }
+    try rig.openbot.turn("t1", of: "ada", from: 1)
+    let chat = try await rig.chat { $0.status == .working }
+    for n in 1...20 {
+        let ask = try #require(
+            try asks(#"{"approvals":[\#(publish.replacingOccurrences(of: "ask", with: "ask\(n)"))]}"#).first)
+        try rig.d.sessions.bots.show(ask, of: Bot(id: "ada", name: "Ada"), in: chat.id, rig.d.sessions)
+        #expect(rig.d.sessions.permissions.answerPermission(chat.id, "allow"), "question \(n)")
+    }
+}
+
 /// The phone lists a bot's chat under the bot's name, and its Allow goes to OpenBot too.
 @Test(.timeLimit(minutes: 1)) func allowOnThePhoneGoesToOpenBot() async throws {
     let rig = try await BotRig(), phone = rig.d.sessions.phone
