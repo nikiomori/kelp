@@ -134,6 +134,11 @@ extension BrowserTab {
             }
             part.add(String(localized: "This Site"), submenu: siteMenu())
             addSend(.page, to: part, over: true)
+            if canSendPart {
+                part.add(String(localized: "Send Part of This Page…"), symbol: "rectangle.dashed") { [weak self] in
+                    self?.sendPart()
+                }
+            }
         }
     }
 

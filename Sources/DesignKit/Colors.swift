@@ -111,6 +111,8 @@ extension NSColor {
     public static let fillRest = grey(0.05)
     /// The plate of a button that lies on a picture, whatever is in it.
     public static let overPicture = NSColor(hex: 0x141618).withAlphaComponent(0.78)
+    /// What of a page lies outside the frame the user drags over it.
+    public static let overPage = NSColor(hex: 0x0A0E10).withAlphaComponent(0.32)
     public static let fillHover = grey(0.08)
     public static let fillSelected = grey(0.12)
     /// A step past the chosen grey: an option that's on (`fillSelected`) under the pointer and held.

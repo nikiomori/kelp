@@ -18,7 +18,10 @@ final class PageWords: NSObject, WKScriptMessageHandler {
     private(set) var field: WordsField?
     /// Round the picture the field is about.
     private(set) var ring: PictureRing?
-    /// What the field is about, and where that is, in the page's own points.
+    /// Over the page while a part of it is chosen and written about.
+    private(set) var cut: PageCut?
+    private var cutFill: [NSLayoutConstraint] = []
+    /// What the field is about, and where that is, in the page's own points (a part's: in the web view's).
     private var bit = PageBit.words(""), place = NSRect.zero
     /// Whom the field names, and who gets it.
     private(set) var target: AskChoices.Target?
@@ -34,11 +37,15 @@ final class PageWords: NSObject, WKScriptMessageHandler {
         var said = (selection: "", text: "")
         switch $1 {
         case .page, .words: if !isGone { said = await tab.said() }
-        case .link, .picture: break
+        case .link, .picture, .part: break
         }
-        let text = await tab.handover(
+        let given = await tab.handover(
             $0, about: $1, on: (page, said.selection, said.text), picture: await picture?.value, to: $2)
-        return await home.write(text, to: $2)
+        guard let given else {
+            Banner.show(String(localized: "Couldn’t get a picture of this part to the agent"))
+            return false
+        }
+        return await home.write(given, to: $2)
     }
 
     func follow(_ tab: BrowserTab) {
@@ -58,6 +65,7 @@ final class PageWords: NSObject, WKScriptMessageHandler {
     /// `said` has the place of what the field is about, with the words when they are selected, or nothing once the user
     /// is done with it on the page. A field with something typed in it stays then, about the same.
     func heard(_ said: [String: Any]) {
+        guard cut == nil else { return }   // the frame stays where it is
         guard let at = said["at"] as? [Double], at.count == 4 else {
             return field?.typed.isEmpty == true ? close() : ()
         }
@@ -96,6 +104,53 @@ final class PageWords: NSObject, WKScriptMessageHandler {
         }
     }
 
+    /// Asks for a frame over the page, and opens the field under it. Another one can be dragged in its place. Asked
+    /// again, it goes away.
+    func cut(for agent: AskChoices.Target) {
+        guard let tab, field?.isSending != true else { return }
+        if cut != nil { return leave() }
+        let typed = field?.typed ?? "", chosen = isAsked ? target : nil
+        close()
+        (bit, target, isAsked) = (.part, chosen ?? agent, true)
+        let cut = PageCut(over: tab.web)
+        cut.onCancel = { [weak self] in self?.leave() }
+        cut.onClick = { [weak self] in _ = self?.takeKeys() }
+        cut.canDrag = { [weak self] in self?.field?.isSending != true }
+        cut.onPart = { [weak self, weak tab] part in
+            guard let self, let tab else { return }
+            picture?.cancel()
+            picture = Task { await tab.look(at: part) }
+            let isFirst = field == nil
+            place = part
+            show()
+            page = tab.called   // a page can become another without loading
+            if isFirst { field?.typed = typed }
+            takeKeys()
+        }
+        cut.translatesAutoresizingMaskIntoConstraints = false
+        self.cut = cut
+        lay()
+        takeKeys()
+    }
+    /// Keeps the frame's view over the page, which can be taken out of the tab and put back (`PagePark`).
+    func lay() {
+        guard let cut, let web = tab?.web, let room = web.superview else { return }
+        if cut.superview !== room { room.addSubview(cut) }
+        NSLayoutConstraint.deactivate(cutFill)
+        cutFill = [
+            cut.leadingAnchor.constraint(equalTo: web.leadingAnchor),
+            cut.trailingAnchor.constraint(equalTo: web.trailingAnchor),
+            cut.topAnchor.constraint(equalTo: web.topAnchor), cut.bottomAnchor.constraint(equalTo: web.bottomAnchor)
+        ]
+        NSLayoutConstraint.activate(cutFill)
+    }
+    /// While a part of the page is chosen the keys are the field's or the frame's, not the page's.
+    @discardableResult func takeKeys() -> Bool {
+        guard let cut else { return false }
+        if let field { field.takeKeys() } else { cut.window?.makeFirstResponder(cut) }
+        return true
+    }
+
     /// Where the page says it is, or the click when it can't (a PDF, a frame inside the page).
     private func place(of bit: PageBit, in tab: BrowserTab, clicked: NSRect) async -> NSRect {
         do {
@@ -121,7 +176,8 @@ final class PageWords: NSObject, WKScriptMessageHandler {
         }
         guard let target else { return }
         if field == nil { (page, isGone) = (tab.called, false) }
-        let field = field ?? made(), there = scaled(place, by: tab.web.pageZoom * tab.web.magnification)
+        let field = field ?? made(), zoom = tab.web.pageZoom * tab.web.magnification
+        let there = bit == .part ? place : scaled(place, by: zoom)
         if case .picture = bit, there.width > 0 {
             let ring = ring ?? PictureRing()
             if ring.superview !== room { room.addSubview(ring) }
@@ -192,13 +248,15 @@ final class PageWords: NSObject, WKScriptMessageHandler {
         guard field?.isSending == true else { return close() }
         isGone = true
         ring?.removeFromSuperview()
-        ring = nil
+        cut?.removeFromSuperview()
+        (ring, cut) = (nil, nil)
     }
     func close() {
         field?.removeFromSuperview()
         ring?.removeFromSuperview()
+        cut?.removeFromSuperview()
         picture?.cancel()
-        (field, ring, picture, isAsked) = (nil, nil, nil, false)
+        (field, ring, cut, picture, isAsked) = (nil, nil, nil, nil, false)
     }
     /// The keys go back to the page.
     private func leave() {
@@ -261,89 +319,5 @@ extension BrowserPlace {
             ![.waiting, .exited].contains(session.status)
         else { return nil }
         return session
-    }
-}
-
-/// The field: whose chat it is, what to write, and Send. With nothing typed the part of the page goes alone.
-@MainActor
-final class WordsField: NSView, NSTextFieldDelegate {
-    private let icon = NSImageView(), field = NSTextField()
-    /// Whose chat it is. A click chooses another.
-    let name = PointerButton(frame: .zero)
-    var onSend: () -> Void = {}, onClose: () -> Void = {}, onName: () -> Void = {}
-    private(set) lazy var send = TextButton(String(localized: "Send")) { [weak self] in self?.onSend() }
-    var typed: String {
-        get { field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) }
-        set { field.stringValue = newValue }
-    }
-    var isSending = false {
-        didSet { (send.isEnabled, name.isEnabled, field.isEditable) = (!isSending, !isSending, !isSending) }
-    }
-
-    init() {
-        super.init(frame: .zero)
-        name.font = .ui(TextSize.row)
-        name.contentTintColor = .secondaryLabelColor
-        name.lineBreakMode = .byTruncatingTail
-        name.image = .symbol("chevron.down", "")
-        (name.imagePosition, name.imageHugsTitle) = (.imageTrailing, true)
-        name.symbolConfiguration = .chrome(Metrics.iconTiny)
-        name.onClick = { [weak self] in self?.onName() }
-        name.toolTip = String(localized: "Choose another chat")
-        field.placeholderString = String(localized: "Write about this")
-        field.font = .ui(TextSize.body)
-        (field.isBordered, field.drawsBackground, field.focusRingType) = (false, false, .none)
-        field.lineBreakMode = .byTruncatingTail
-        field.delegate = self
-        send.isMain = true
-        let row = NSStackView(views: [icon, name, field, send])
-        row.spacing = Metrics.gap
-        row.edgeInsets = NSEdgeInsets(
-            top: Metrics.gap, left: Metrics.gapWide, bottom: Metrics.gap, right: Metrics.gap)
-        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        pin(FloatingCard(row))
-        name.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, multiplier: 1 / 3).isActive = true
-    }
-    required init?(coder: NSCoder) { fatalError("not from a nib") }
-
-    func show(_ chat: String, _ logo: NSImage?, about bit: PageBit) {
-        name.title = chat
-        icon.image = logo
-        let (what, tip) =
-            switch bit {
-            case .words:
-                (
-                    String(localized: "Write about the selected words"),
-                    String(localized: "Send the selected words to \(chat)")
-                )
-            case .picture:
-                (String(localized: "Write about the picture"), String(localized: "Send the picture to \(chat)"))
-            case .link: (String(localized: "Write about the link"), String(localized: "Send the link to \(chat)"))
-            case .page: (String(localized: "Write about the page"), String(localized: "Send the page to \(chat)"))
-            }
-        field.setAccessibilityLabel(what)
-        send.toolTip = tip
-    }
-    func takeKeys() { window?.makeFirstResponder(field) }
-
-    /// Under the words, or over them where there is no room, and never past the page's edges. The page's top is 0.
-    nonisolated static func stand(under words: NSRect, in page: NSSize, height: CGFloat) -> NSRect {
-        let inset = Metrics.inset, width = min(Metrics.codeCardWidth, page.width - 2 * inset)
-        let x = min(max(words.minX, inset), page.width - inset - width)
-        let under = words.maxY + Metrics.gap, over = words.minY - Metrics.gap - height
-        let last = page.height - inset - height
-        let y = under <= last ? under : over >= inset ? over : last
-        return NSRect(x: x, y: max(y, inset), width: width, height: height)
-    }
-
-    func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
-        switch command {
-        case #selector(NSResponder.insertNewline(_:)): onSend()
-        case #selector(NSResponder.cancelOperation(_:)): onClose()
-        default: return false
-        }
-        return true
     }
 }

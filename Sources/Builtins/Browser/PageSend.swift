@@ -12,6 +12,8 @@ enum PageBit: Equatable {
     case page, words(String), link(String)
     /// By its address, or "" when that isn't one to fetch it from.
     case picture(String)
+    /// What is in the frame the user dragged (PageCut.swift).
+    case part
 
     /// What the page's script calls what is under the pointer (`PageSpot.script`).
     var name: String {
@@ -20,6 +22,7 @@ enum PageBit: Equatable {
         case .words: "words"
         case .link: "link"
         case .picture: "image"
+        case .part: "part"
         }
     }
 }
@@ -106,12 +109,13 @@ extension BrowserPlace {
 // MARK: what the agent gets
 
 extension BrowserTab {
+    /// nil: the part the user framed has no picture there, and nothing else says what it is.
     /// `page` is what the page was called when the user began to write, and what it said when they sent it: it may show
     /// another by now.
     func handover(
         _ typed: String, about bit: PageBit, on page: (name: String, selection: String, text: String),
         picture: PagePicture?, to target: AskChoices.Target
-    ) async -> String {
+    ) async -> String? {
         func with(_ picked: String) -> String {
             handover(typed, about: picked, on: page.name, said: (page.selection, page.text), texts: target.texts(app))
         }
@@ -123,6 +127,9 @@ extension BrowserTab {
         case .picture(let address):
             let file = await picture?.path(for: target, app), from = Self.shared(URL(string: address))
             about = Self.names(picture: file, from: from, claude: target.isClaude(app))
+        case .part:
+            guard let file = await picture?.path(for: target, app) else { return nil }
+            about = "I mean this part of it, as it looks there: \(target.isClaude(app) ? "@" : "")\(file)"
         }
         return Self.handover(typed, on: page.name, about: about)
     }
@@ -214,15 +221,17 @@ extension BrowserTab {
     /// seconds in all to give it.
     func picture(at address: String, standing place: NSRect, wait: TimeInterval = 10) async -> PagePicture? {
         // Taken at once: the page may scroll while the file comes.
-        let shot = WKSnapshotConfiguration()
-        shot.rect = place.intersection(web.bounds)
-        async let look = shot.rect.isEmpty ? nil : self.look(shot)
+        async let look = look(at: place)
         let data = await PictureFetch(web).data(address, wait: wait)
         let seen = await look
-        return data.flatMap(PagePicture.init) ?? seen.map(PagePicture.init(look:))
+        return data.flatMap(PagePicture.init) ?? seen
     }
-    private func look(_ shot: WKSnapshotConfiguration) async -> NSImage? {
-        do { return try await web.takeSnapshot(configuration: shot) } catch {
+    /// How the page looks there, in the web view's points.
+    func look(at place: NSRect) async -> PagePicture? {
+        let shot = WKSnapshotConfiguration()
+        shot.rect = place.intersection(web.bounds)
+        guard !shot.rect.isEmpty else { return nil }
+        do { return PagePicture(look: try await web.takeSnapshot(configuration: shot)) } catch {
             Logger.kelp("browser").error("a picture of a page's part: \(error)")
             return nil
         }
