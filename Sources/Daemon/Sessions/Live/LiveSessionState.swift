@@ -115,8 +115,7 @@ extension LiveSession {
         var heldKeys: Data?
         /// The shell's first prompt takes input: Kelp's own mark of where typing starts came.
         var promptReady = false
-        /// What its children said, for when it rests (`takesReport`).
-        var reports: [String] = []
+        var reports: [String] = []   // what its children said, for when it rests (`takesReport`)
         /// Someone answered the agent's first question (the user typed, or Kelp's auto-answer pressed its key). From
         /// then on, a trust dialog's words left in the scrollback no longer hold the launch prompt back.
         var dialogSettled = false
@@ -126,7 +125,7 @@ extension LiveSession {
         var typedYet = false
         /// Kelp has one of the agent's own screens open to change what the chat runs with (`tune`), so nothing else is
         /// typed.
-        var tuning = false
+        var tuning = false, dialog = Dialog()
         /// A menu answer in progress: it moves one step at a time, re-reading the screen, and presses Enter only on the
         /// wanted option. `screen` is what must still be on screen for each key (the dialog being answered); it is nil
         /// for a menu the user answers from a notification.
@@ -174,6 +173,7 @@ extension LiveSession {
             commandDue = record.shellCommand.flatMap {
                 $0.ended == nil && $0.long != true ? $0.started + ShellCommand.long : nil
             }
+            dialogOver()
         }
 
         /// The last `bytes` of what it printed, without escapes: what's on screen, near enough.
@@ -246,9 +246,9 @@ extension LiveSession {
         /// (working, waiting), nothing timed (the start-up wait, text or a report to type, a menu being walked, an
         /// interrupt watched, a continue, hooks awaited, a quiet working row), and nothing the record hasn't been told.
         var atRest: Bool {
-            startedUp && pendingPrompts.isEmpty && reports.isEmpty && steering == nil && interruptArmed == nil
-                && lineSentUp == nil && record.continueAt == nil && record.quietSince == nil && kelpQuestions.isEmpty
-                && commandDue == nil && (record.next == nil || !turnEnded)
+            startedUp && pendingPrompts.isEmpty && reports.isEmpty && steering == nil && !dialogAwaited
+                && interruptArmed == nil && lineSentUp == nil && record.continueAt == nil && record.quietSince == nil
+                && kelpQuestions.isEmpty && commandDue == nil && (record.next == nil || !turnEnded)
                 && kept.asking.isEmpty && heldKeys == nil && detector.status != .working && detector.status != .waiting
                 && (detector.status == record.status || record.status == .exited)
         }
@@ -273,7 +273,7 @@ extension LiveSession {
                 record.guessed = guessed
                 said = true
             }
-            guard status != record.status, record.status != .exited else { return said ? record : nil }
+            guard status != record.status, record.status != .exited, !defers(status) else { return said ? record : nil }
             trail.add("\(record.status.rawValue) → \(status.rawValue)  \(detector.source)")
             if status == .waiting { menuID = UUID() }
             record.status = status

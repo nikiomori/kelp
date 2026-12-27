@@ -23,6 +23,7 @@ extension LiveSession.State {
         for body in bodies {
             let text = "\u{1B}]7501;\(body)\u{1B}\\"
             _ = readReports(text, Data(text.utf8))
+            dialog.since = .distantPast   // the moment its answers are looked for is over (`defers`)
             _ = sync()
         }
     }
@@ -59,6 +60,19 @@ func aQuestionWithNoHookIsReadFromTheReport(kind: String, line: String) {
     trusted.ring = Data("Do you trust the contents of this directory?".utf8)
     trusted.reports("state=blocked:kind=permission:id=startup/trust:app=codex")
     #expect(trusted.record.status == .idle)
+}
+
+/// A question it reported stays asked however long no hook comes, since they may be off. Once it is over, the screen
+/// tells the rest.
+@Test func aReportedQuestionOutlastsHooksThatNeverCome() {
+    var s = hooked()
+    s.expectHook()
+    s.reports("state=blocked:kind=permission")
+    s.hooksSilent(at: 1e9)
+    #expect(s.sync()?.status ?? s.record.status == .waiting && s.asked)
+    s.reports("state=working")
+    s.hooksSilent(at: 1e9)
+    #expect(s.sync()?.status == .working && !s.asked && s.record.summary == LiveSession.State.noHooks)
 }
 
 /// A dialog a hook told of stays the hook's, whichever of the two comes first: it isn't asked twice, and it ends once.

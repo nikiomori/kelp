@@ -9,7 +9,7 @@ extension LiveSession {
     /// (`.waiting`, or a dialog a hook counted that nothing answered yet, `asked`), "trust this folder?" or a numbered
     /// menu on screen, said or not. An agent may not type into such a session (`typesInto`, an agent's attach).
     var asksSomething: Bool {
-        state.withLock { $0.record.status == .waiting || $0.asked || $0.trustQuestionOpen() || $0.menuOpen() }
+        state.withLock { $0.waits || $0.asked || $0.trustQuestionOpen() || $0.menuOpen() }
     }
 
     /// Whose turn runs (`TurnRights`).
@@ -31,8 +31,7 @@ extension LiveSession.State {
     /// because typed text's Enter would answer it. So does one that reports itself (Pi's "Trust project folder?"). A
     /// terminal's program doesn't: what is sent to it may be the answer.
     private var asks: Bool {
-        record.status == .waiting
-            && (reportsTurns || record.reportedBy != nil && (record.isAgent || record.typed != nil))
+        waits && (reportsTurns || record.reportedBy != nil && (record.isAgent || record.typed != nil))
     }
 
     /// Whether the session's status comes from the agent turn by turn: hooks, or what they write in tmux on a host
@@ -59,7 +58,7 @@ extension LiveSession.State {
     /// answered, and no unread draft is in the input box. For text that's sent (`submits`), the user must also have
     /// nothing typed and unsent, because the Enter would send their half line.
     func readyForText(submits: Bool) -> Bool {
-        steering == nil && !tuning && answersDue == 0 && !kept.draftWaiting
+        steering == nil && !dialog.isClosing && !tuning && answersDue == 0 && !kept.draftWaiting
             && !(submits && !kept.typing.isEmpty) && !asks && !trustQuestionOpen() && !menuOpen()
     }
 
@@ -140,7 +139,8 @@ extension LiveSession {
     /// on screen, or it isn't the one `question` was about, so a banner left from before never answers what came after
     /// it.
     func choose(_ answer: String, to question: String? = nil, menuID: UUID? = nil) -> Session? {
-        state.withLock { state in
+        if state.withLock({ $0.dialog.menu != nil }) { return pick(answer, to: question, menuID: menuID) }
+        return state.withLock { state in
             if let menuID, state.menuID != menuID || state.kelpQuestion != nil { return nil }
             if let question, !state.asksOnly(question) { return nil }
             let inTmux = state.record.tmux != nil,

@@ -220,8 +220,8 @@ enum StripCardKind: Equatable {
     case look
 
     @MainActor static func of(_ session: Session) -> StripCardKind {
-        if session.asksPermission { return .permission }
         if session.status == .waiting, let choices = session.choices, !choices.isEmpty { return .choices(choices) }
+        if session.asksPermission { return .permission }
         return QuickReply.fits(session) ? .reply : .look
     }
 }

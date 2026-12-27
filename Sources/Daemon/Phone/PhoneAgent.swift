@@ -26,6 +26,8 @@ enum PhoneAgent {
             // One question with one answer to pick: its answers are buttons, as on Kelp's own banner.
             ask["choices"] = .array(choices.map(JSONValue.string))
             if let notes = session.choiceNotes { ask["notes"] = .array(notes.map(JSONValue.string)) }
+            if let whole = session.asksWhole { ask["whole"] = .string(whole) }
+            if let note = session.asksNote { ask["note"] = .string(note) }
         } else if let questions = session.questions, !questions.isEmpty {
             ask["questions"] = .array(questions.map(\.shown))
         } else if let questionId, session.asksPermission {

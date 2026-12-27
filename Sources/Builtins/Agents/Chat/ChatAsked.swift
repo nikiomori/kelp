@@ -44,7 +44,7 @@ struct AskedChange: Equatable {
                 waiting.first {
                     path($0.detail) == path((String(what.dropFirst(verb.count)) as NSString).expandingTildeInPath)
                 }
-            } else if waiting.count == 1, what.map({ edits.contains($0.lowercased()) }) ?? true {
+            } else if waiting.count == 1, what.map({ edits.contains($0.prefix { $0 != " " }.lowercased()) }) ?? true {
                 waiting.first
             } else {
                 nil as SessionConversation.Step?
@@ -54,10 +54,17 @@ struct AskedChange: Equatable {
 }
 
 extension ChatModel {
+    /// Whether the agent asks something before it starts, so what is sent waits. One that quit there left nothing newer
+    /// to read, and asks no more.
+    var waitsToStart: Bool { conversation?.asksFirst == true && session?.status != .exited }
+    /// The same, with answers only its terminal has.
+    var asksFirst: Bool { waitsToStart && session?.choices == nil }
+
     /// The edit the agent waits to be allowed. nil for anything else it asks, and for an agent that writes a call down
     /// only once it is allowed.
     var wanted: SessionConversation.Step? {
-        guard asks == .permission, let session, let steps = turns.last?.steps else { return nil }
+        guard let session, asks == .permission || session.asksPermission, let steps = turns.last?.steps
+        else { return nil }
         return AskedChange.step(asked: session.summary, in: steps, path: fullPath)
     }
 

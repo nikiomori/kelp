@@ -94,12 +94,36 @@ extension OneAtATime {
         #expect(model.asks == .look)
         model.show(.init(turns: [], more: false, known: false, asksFirst: true))
         #expect(model.asks == nil && model.asksFirst)
+        app.sessions[0].choices = ["Yes", "No"]   // read off its screen: the chat asks it
+        #expect(model.asks == .choices(["Yes", "No"]) && !model.asksFirst && model.waitsToStart)
+        app.sessions[0].choices = nil
         app.sessions[0].status = .exited   // it was told No
         #expect(!model.asksFirst)
     }
 }
 
 extension AppOfItsOwn {
+    /// Words typed before the agent starts are a message, which waits in the chat for its question's answer. They close
+    /// nothing: ⎋ there quits the agent. Once it is answered they show as sent, though nothing is written yet to read.
+    @Test func wordsBeforeTheStartAreAMessage() async throws {
+        let rig = try await AppRig()
+        defer { rig.done() }
+        var session = try await rig.client.call(SessionCreate(cwd: rig.repo, command: "/bin/cat"))
+        (session.status, session.summary, session.choices) = (.waiting, "Trust this folder?", ["Yes", "No"])
+        rig.app.sessions = [session]
+        let model = ChatModel(id: session.id, app: rig.app)
+        model.show(.init(turns: [], more: false, known: false, asksFirst: true))
+        #expect(model.asks == .choices(["Yes", "No"]))
+        #expect(await model.send("Look at the queue"))
+        #expect(model.sent == ["Look at the queue"])
+        let live = try #require(rig.daemon.sessions.existing(session.id))
+        func screen() -> String { live.state.withLock { String(decoding: $0.ring, as: UTF8.self) } }
+        #expect(try await waitFor { screen().contains("Look at the queue") })
+        #expect(!screen().contains("^["))
+        await model.load()
+        #expect(!model.waitsToStart && model.sent == ["Look at the queue"])
+    }
+
     /// Words typed to one question are its answer: the hook that waits for it gets them, and nothing goes to the
     /// terminal, whose Esc would close the question.
     @Test func typedWordsAnswerOneQuestion() async throws {

@@ -85,7 +85,7 @@ public struct SessionConversation: InternalMethod {
         public var pages: [Page]?
         /// The agent's turn is what a slash command printed, not words of its own: as it stands, or as Markdown.
         public var printed: Printed?
-        /// `text` while the agent waits to be allowed the edits nothing came of yet: "Wants to edit App.swift".
+        /// `text` while the agent waits to be allowed what nothing came of yet: "Wants to edit App.swift".
         public var asking: String?
         /// What `text` and `asking` count, for a reader who says it in another language.
         public var deeds: [ChatDeed]?, askingDeeds: [ChatDeed]?
@@ -117,8 +117,8 @@ public struct SessionConversation: InternalMethod {
         /// Whether the file held anything Kelp knows. False for one with nothing said yet, and for a file written in a
         /// form Kelp can't read.
         public var known: Bool
-        /// Nothing is said yet, and the agent asks something in its terminal before it starts (whether to trust the
-        /// folder, a new MCP server). What is sent waits until that is answered.
+        /// The agent asks something before it starts (whether to trust the folder, a new MCP server), and what is sent
+        /// waits until that is answered. Without `turns` when only its terminal can answer it.
         public var asksFirst: Bool?
         /// What the chat runs with.
         public var setup: ChatSetup?

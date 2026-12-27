@@ -147,7 +147,9 @@ extension StripCard {
             }
             return [heading(title, red: false)] + (detail.map { [code($0)] } ?? []) + (command ?? []) + (kept ?? [])
         case .choices(let labels):
-            return [heading(session.summary, red: false), answers(labels)]
+            // A command too long for the card is allowed where all of it shows.
+            let about = (session.asksWhole.map { [code($0)] } ?? []) + (session.asksNote.map { [note($0)] } ?? [])
+            return [heading(session.summary, red: false)] + about + [answers(labels)]
         case .reply, .look:
             if session.status == .working { return [heading(session.displayTitle, red: false)] }
             let plain =
@@ -182,7 +184,7 @@ extension StripCard {
     private func code(_ text: String) -> NSView {
         let label = NSTextField(wrappingLabelWithString: text)
         label.font = .uiMono(TextSize.caption)
-        label.maximumNumberOfLines = 8
+        label.maximumNumberOfLines = Self.codeRows
         label.lineBreakMode = .byCharWrapping
         let inner = width - 2 * inset - 2 * Metrics.gapWide
         label.preferredMaxLayoutWidth = inner

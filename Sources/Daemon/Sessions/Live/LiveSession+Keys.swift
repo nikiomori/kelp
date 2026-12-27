@@ -58,7 +58,7 @@ extension LiveSession {
             // Keys that answer a question or menu on screen ("1", Return on an option) aren't a line being written.
             let answering =
                 st.trustQuestionOpen() || st.menuOpen()
-                || (st.record.status == .waiting && keys.count == 1 && (0x31...0x39).contains(keys[0]))
+                || (st.waits && keys.count == 1 && (0x31...0x39).contains(keys[0]))
             st.typedYet = true
             st.lastInputAt = Date()
             // Moving through "trust this folder?" doesn't answer it: a launch prompt typed then would land its Enter on
@@ -86,11 +86,11 @@ extension LiveSession {
             if st.saysItself {
                 // An answer to a question or a permission menu means the agent works again (Claude Code sends no hook
                 // for that).
-                if st.record.status == .waiting || st.asked, Self.answersMenu(keys) {
+                if st.waits || st.asked, Self.answersMenu(keys) {
                     st.interruptArmed = (Date(), "")
                     if st.answeredOne() { st.detector.override(.working, because: "an answer typed in the terminal") }
                 }
-            } else if st.record.status == .waiting, !st.asked,   // one a hook told has its end told too
+            } else if st.waits, !st.asked,   // one a hook told has its end told too
                 Self.answersMenu(keys) || Self.isStopKey(keys) || Self.saysYesOrNo(keys)
             {
                 st.detector.answered()

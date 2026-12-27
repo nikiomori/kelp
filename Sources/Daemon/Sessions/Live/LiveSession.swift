@@ -29,13 +29,12 @@ final class LiveSession: Sendable {
         var busyPort: (@Sendable (Int) -> Void)?
         /// Plan usage the agent printed (Claude Code's "used 80% of your weekly limit").
         var limits: (@Sendable ([LimitScreens.Reading]) -> Void)?
-        /// A turn began, with how its folder was and what was staged then (nil when there was nothing it could write),
-        /// to keep (`SessionTurns`).
+        /// A turn began, with how its folder was and what was staged then (nil: nothing to write), for `SessionTurns`.
         var turnStarted: (@Sendable (SessionTurns.Mark, String?) -> Void)?
         /// A turn kept by `turnStarted` stopped, leaving its folder as this snapshot.
         var turnStopped: (@Sendable (_ turn: String, _ tree: String) -> Void)?
-        /// A turn started by this prompt ended, so the pages its agent made keep a version (`Artifacts.keepVersions`).
-        /// A turn ended: the prompt that started it, and what was sent while it ran.
+        var openCommands: @Sendable (LiveSession) -> [String] = { _ in [] }   // `OpenCall`
+        /// A turn ended: the prompt that started it, and what was sent while it ran. Its pages keep a version.
         var turnEnded: (@Sendable (String, [String]) -> Void)?
         /// Takes the text sent to a bot's chat, where it goes to OpenBot and isn't typed (`Bots`).
         var say: (@Sendable (String) -> Void)?
@@ -303,6 +302,7 @@ final class LiveSession: Sendable {
     func tick() -> Bool {
         guard !state.withLock({ $0.atRest }) else { return false }
         steer()
+        readDialog()
         state.withLock { st in
             st.detector.tick()
             st.releaseStale()

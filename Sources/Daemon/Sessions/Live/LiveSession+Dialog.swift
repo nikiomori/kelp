@@ -1,0 +1,243 @@
+import AgentData
+import Agents
+import Core
+import Foundation
+
+// The question an agent has open in its terminal, for one whose hooks don't tell it: read off the screen as it is
+// drawn, shown with its answers wherever a question is, and answered with the agent's own keys.
+
+extension LiveSession.State {
+    /// What was read, and an answer on its way to it.
+    struct Dialog {
+        var menu: AgentMenu?
+        /// The status the question put aside, when only the screen says it is asked.
+        var before: AgentStatus?
+        /// It is a sign-in, which only the terminal does.
+        var isSignIn = false
+        /// The answer the cursor is moved to, or words of the user's own, what was on screen when the last key for it
+        /// was pressed, and when.
+        var goal: (answer: String, own: Bool, seen: AgentMenu?, at: Date)?
+        /// The question whose last key was pressed, and when: the agent takes a moment to take it off the screen.
+        var answered: (menu: AgentMenu, at: Date)?
+        var isClosing: Bool { goal != nil || answered.map { Date().timeIntervalSince($0.at) < 1 } == true }
+        /// It wasn't on the screen at the last look, which a screen half drawn looks like too.
+        var isMissing = false
+        /// What was printed by the last look, and when the next may be.
+        var read = -1, next = Date.distantPast
+        /// When the question came that isn't told yet (`defers`).
+        var since: Date?
+    }
+
+    private var readsDialogs: Bool { record.isAgent && record.bot == nil && record.tmux == nil }
+    /// Whether what the agent asks is looked for on its screen: no hook told it, and Kelp isn't in its menus itself.
+    private var looksForDialog: Bool {
+        readsDialogs && steering == nil && !tuning && kelpQuestion == nil && record.questions == nil
+            && (!asked || kept.reportAsked != nil)
+    }
+    /// Whether the agent asks something, told to the row yet or not.
+    var waits: Bool { record.status == .waiting || detector.status == .waiting }
+
+    /// Whether a question the agent reported, or its screen shows, isn't told yet. It is told once, with its answers,
+    /// which a look or two at the screen finds; after a moment it goes without them. One over by then (a sign-in the
+    /// agent says at every start, until it has read its key) isn't told at all.
+    mutating func defers(_ status: AgentStatus) -> Bool {
+        guard status == .waiting, looksForDialog, record.choices == nil,
+            detector.reported || detector.source.hasPrefix("screen")
+        else {
+            dialog.since = nil
+            return false
+        }
+        let since = dialog.since ?? Date()
+        dialog.since = since
+        return Date().timeIntervalSince(since) < 1.2
+    }
+
+    /// Before its first prompt an agent may ask without a word to its terminal.
+    private var asksAtStart: Bool {
+        !typedYet && readsDialogs && record.status == .idle && !answersItself && (trustQuestionOpen() || menuOpen())
+    }
+    /// Whether a tick has a question to read or an answer to give (`atRest`).
+    var dialogAwaited: Bool {
+        dialog.goal != nil || dialog.answered != nil || logSize != dialog.read && asksAtStart
+    }
+    var drawn: Data { historyModes.restore + ring.suffix(LiveSession.ringLimit) }
+
+    /// Returns what the screen is drawn from when it is time to look for a question. nil at any other time, and while
+    /// the agent's hooks have told the question.
+    mutating func dialogDue(now: Date = Date()) -> Data? {
+        guard looksForDialog, !dialog.isSignIn, now >= dialog.next else { return nil }
+        if dialog.goal == nil {
+            guard !dialog.isClosing, logSize != dialog.read || dialog.answered != nil || dialog.isMissing,
+                dialog.menu != nil || dialog.answered != nil || waits || asksAtStart
+            else { return nil }
+        }
+        dialog.read = logSize
+        dialog.next = now.addingTimeInterval(dialog.goal != nil ? 0.2 : dialog.menu == nil ? 0.3 : 1)
+        return drawn
+    }
+
+    /// Puts what was read on the record, `command` whole, and returns whether that changed anything.
+    mutating func show(_ menu: AgentMenu?, command: String?) -> Bool {
+        if let answered = dialog.answered {
+            dialog.answered = nil   // still there: its key wasn't taken, so it is asked again
+            guard menu?.isSame(as: answered.menu) == true || waits else { return false }
+        }
+        guard let menu else {
+            guard dialog.menu != nil else { return false }
+            guard dialog.isMissing else {
+                (dialog.isMissing, dialog.next) = (true, Date().addingTimeInterval(0.3))
+                return false
+            }
+            if let before = dialog.before {
+                record.summary = ""
+                detector.override(before, because: "the question on its screen is over")
+            }
+            dialogOver()
+            return true
+        }
+        dialog.isMissing = false
+        if dialog.menu?.isSame(as: menu) == true, record.asksWhole == command { return false }
+        if !waits {
+            dialog.before = record.status
+            detector.override(.waiting, because: "a question on its screen")
+        }
+        // A report's words for it stay, since the row and its banner say them already.
+        if dialog.before != nil || record.summary.isEmpty {
+            record.summary = menu.question ?? menu.words.first ?? ProgramStatus.ask("question") ?? ""
+        }
+        menuID = UUID()
+        dialog.menu = menu
+        (record.choices, record.asksWhole) = (menu.labels, command)
+        record.choiceNotes = menu.options.allSatisfy(\.note.isEmpty) ? nil : menu.options.map(\.note)
+        let note = menu.words.filter { $0 != record.summary && $0 != command }.joined(separator: "\n")
+        record.asksNote = note.isEmpty ? nil : note
+        return true
+    }
+
+    /// Forgets the question: it was answered, or is another now. One a hook told has its own end.
+    mutating func dialogOver() {
+        let left = readsDialogs && record.questions == nil && record.choices != nil   // by the agent's last run
+        guard dialog.menu != nil || dialog.goal != nil || dialog.answered != nil || left else { return }
+        dialog = Dialog()
+        (record.choices, record.choiceNotes, record.asksWhole, record.asksNote) = (nil, nil, nil, nil)
+    }
+}
+
+extension LiveSession {
+    /// Tells a question not told yet (`defers`): its row is all the kelpd that takes the session over has.
+    func tellNow() {
+        state.withLock { st in
+            st.dialog.since = .distantPast
+            _ = st.sync()
+        }
+    }
+
+    /// Looks at the screen for a question, on every tick, or moves on to the answer picked for it.
+    func readDialog() {
+        guard let size = pty.size, let drawn = state.withLock({ $0.dialogDue() }) else { return }
+        let read = Self.menu(drawn, size)
+        // A question whose answer didn't get through is asked again.
+        if state.withLock({ $0.dialog.goal != nil }), !walk(read) { return }
+        // The agent's file has all of a command its dialog cuts. One that can't be shown whole is the terminal's.
+        let command = read.flatMap { Self.whole($0, callbacks.openCommands(self)) }
+        let menu = read?.isCut == true && command == nil ? nil : read
+        state.withLock { st in
+            if st.dialog.goal == nil, st.show(menu, command: command) { emit(st.sync() ?? st.record) }
+        }
+    }
+
+    private static func menu(_ drawn: Data, _ size: (cols: UInt16, rows: UInt16)) -> AgentMenu? {
+        Log.session.attempt("reading a question off the screen") {
+            try AgentMenu.read(Screen.text(of: drawn, cols: size.cols, rows: size.rows))
+        } ?? nil
+    }
+
+    /// The commands the agent's own file says nothing came of yet.
+    func openCommands(_ usage: AgentUsage) -> [String] {
+        usage.conversations.chatFile(of: snapshot, live: self).map(OpenCall.commands) ?? []
+    }
+
+    /// The command `menu` asks about: of those with nothing come of them yet, the one it shows, or the only one. The
+    /// words as they are shown when all of them are and the file has none. nil when some are missing.
+    static func whole(_ menu: AgentMenu, _ open: [String]) -> String? {
+        func flat(_ text: String) -> String { text.filter { !$0.isWhitespace } }
+        guard let shown = menu.command.map(flat) else {
+            let said = flat(menu.words.joined())
+            return open.last { said.contains(flat($0)) } ?? (open.count == 1 ? open[0] : nil)
+        }
+        return open.last { menu.isCut ? flat($0).hasPrefix(shown) : flat($0) == shown }
+            ?? (menu.isCut ? nil : menu.command)
+    }
+
+    /// Gives the question read off the screen the user's own words: in its row for them, or as a prompt after its "No".
+    /// Before the first prompt they wait for the question's answer. Returns false when it takes none.
+    func say(_ words: String, to question: String) throws -> Bool {
+        let (shown, starts, asked) = state.withLock { ($0.dialog.menu, !$0.typedYet, $0.record) }
+        guard let shown else { return false }
+        if !starts, shown.ownWords != nil { return pick(words, own: true, to: question, menuID: nil) != nil }
+        if !starts {
+            guard pick("deny", to: question, menuID: nil) != nil else { return false }
+            note(asked, denied: true)
+        }
+        try submit(words, enter: true)
+        return true
+    }
+
+    /// Answers the question read off the screen, if it is still the one there. nil when it isn't.
+    func pick(_ answer: String, own: Bool = false, to question: String?, menuID: UUID?) -> Session? {
+        guard let size = pty.size, let now = Self.menu(state.withLock { $0.drawn }, size),
+            let answer = own ? answer : now.option(for: answer)?.label
+        else { return nil }
+        let session = state.withLock { st -> Session? in
+            guard let shown = st.dialog.menu, shown.isSame(as: now), menuID == nil || menuID == st.menuID,
+                question == nil || question == st.record.summary, st.kelpQuestion == nil
+            else { return nil }
+            // Before its first prompt no turn goes on: "idle" after an answer there isn't one that ended.
+            let before = st.dialog.before ?? (st.typedYet ? nil : .idle)
+            st.dialogOver()
+            st.dialog.goal = (answer, own, nil, Date())
+            (st.dialogSettled, st.record.unread) = (true, false)
+            if let before {
+                st.record.summary = ""
+                st.detector.override(before, because: "an answer from Kelp")
+            } else {
+                st.detector.input()
+                st.detector.answered()
+            }
+            return st.sync() ?? st.record
+        }
+        if session != nil { _ = walk(now) }
+        return session
+    }
+
+    /// One step to the answer picked: its key, or the cursor a row nearer, and Return once it is there. Each key waits
+    /// for the screen to show that the last one was taken, or Return could land a row too far. Returns whether the
+    /// answer was given up: no key is taken, or another question is there.
+    private func walk(_ menu: AgentMenu?) -> Bool {
+        state.withLock { st in
+            guard let goal = st.dialog.goal else { return false }
+            let to = menu?.options.firstIndex { $0.label == goal.answer }
+            let stuck = menu == nil || menu == goal.seen   // half drawn, or the key isn't taken yet
+            if stuck, Date().timeIntervalSince(goal.at) < 2 { return false }
+            guard let menu, !stuck, goal.own ? menu.ownWords != nil : to != nil else {
+                st.dialog.goal = nil
+                return true
+            }
+            let at = menu.options.firstIndex(where: \.marked)
+            let key = to.flatMap { menu.options[$0].key ?? (at == $0 ? "\r" : nil) }
+            if goal.own, menu.isTyping {
+                type(goal.answer, enter: true, paste: false, &st)
+            } else if !goal.own, !menu.isAway, let key {
+                write(Data(key.utf8))
+            } else {
+                let step = at ?? 0 < to ?? 0 ? "\u{1B}[B" : "\u{1B}[A"
+                write(Data((menu.isAway ? "\t" : goal.own ? menu.ownWords ?? "" : step).utf8))
+                st.dialog.goal = (goal.answer, goal.own, menu, Date())
+                return false
+            }
+            // Words take longer: their Return waits for them to show.
+            (st.dialog.goal, st.dialog.answered) = (nil, (menu, Date(timeIntervalSinceNow: goal.own ? 2 : 0)))
+            return false
+        }
+    }
+}

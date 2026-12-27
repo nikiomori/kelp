@@ -14,6 +14,7 @@ struct AskCard: View {
             case .permission: permission
             case .choices(let labels):
                 title(session.summary)
+                asked
                 VStack(spacing: 0) {
                     ForEach(Array(labels.enumerated()), id: \.offset) { index, label in
                         AnswerRow(
@@ -50,13 +51,8 @@ struct AskCard: View {
         return notes[index]
     }
 
-    @ViewBuilder private var permission: some View {
-        let asked = StripModel.permission(session.summary)
-        // A question that names only the tool, or was read off the screen, has no file under it.
-        title(
-            session.asksWhole != nil
-                ? String(localized: "Allow this command?")
-                : model.asking != nil && asked.detail == nil ? String(localized: "Allow editing?") : asked.title)
+    /// What it asks about, whole: a command, or the lines an edit changes, and what else the agent says of it.
+    @ViewBuilder private var asked: some View {
         if let whole = session.asksWhole {
             ScrollView {
                 Text(verbatim: whole).font(.uiMono(TextSize.row)).textSelection(.enabled)
@@ -66,6 +62,22 @@ struct AskCard: View {
             .frame(maxHeight: model.height / 2).fixedSize(horizontal: false, vertical: true)
         } else if let change = model.asking {
             AskedLines(model: model, change: change)
+        }
+        if let note = session.asksNote {
+            Text(verbatim: note).font(.ui(TextSize.body)).foregroundStyle(.secondary).textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true).padding(.horizontal, Metrics.inset)
+        }
+    }
+
+    @ViewBuilder private var permission: some View {
+        let asked = StripModel.permission(session.summary)
+        // A question that names only the tool, or was read off the screen, has no file under it.
+        title(
+            session.asksWhole != nil
+                ? String(localized: "Allow this command?")
+                : model.asking != nil && asked.detail == nil ? String(localized: "Allow editing?") : asked.title)
+        if session.asksWhole != nil || model.asking != nil {
+            self.asked
         } else if let routine = RoutineAsk(session.summary) {
             RoutineAsked(ask: routine).padding(.horizontal, Metrics.inset)
         } else if let detail = asked.detail {
