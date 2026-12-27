@@ -24,6 +24,7 @@ extension Hooks {
         {
             return question
         }
+        if tool == PlanAsk.tool { return PlanAsk.question }
         func field(_ key: String) -> String? { input[key]?.string.map(oneLine).flatMap { $0.isEmpty ? nil : $0 } }
         // A path reads relative to the session's folder when inside it, or from "~" when elsewhere in the home folder.
         func file(_ key: String) -> String? {
@@ -98,6 +99,17 @@ extension Hooks {
     /// Whether a permission's question shows everything it would allow. A question cut short, or a command of several
     /// lines, doesn't, so it is answered in the agent's own dialog, never with one click on a banner or the Dock.
     public static func shownWhole(_ question: String) -> Bool { !question.hasSuffix("…?") }
+
+    /// Returns the whole command a permission asks to run, when its question shows only a part. nil for one too long to
+    /// read on a card.
+    public static func asksWhole(_ notification: JSONValue) -> String? {
+        guard notification["notification_type"]?.string == "permission_request",
+            notification["tool_name"]?.string == "Bash", !shownWhole(permissionAsk(notification)),
+            let command = notification["tool_input"]?["command"]?.string?.trimmingCharacters(in: .newlines),
+            command.utf8.count <= 8 << 10
+        else { return nil }
+        return command
+    }
 
     /// An agent's own question as its row shows it.
     fileprivate static func asked(_ question: String) -> String {

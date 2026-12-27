@@ -52,8 +52,9 @@ extension ConversationTurns {
             }
         }
 
+        /// `local://` is where oh-my-pi keeps notes of its own, a plan among them: no file of the user's.
         private func note(_ path: String?, in list: inout [String]) {
-            if let path, !path.isEmpty, !list.contains(path) { list.append(path) }
+            if let path, !path.isEmpty, !path.hasPrefix("local://"), !list.contains(path) { list.append(path) }
         }
 
         /// The run as one line, such as "Searched for 2 patterns, read 4 files" or "Edited Queue.swift,

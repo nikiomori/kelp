@@ -11,8 +11,14 @@ public struct SessionChoose: RPCMethod {
     public var id: String, answer: String, question: String?, run: String?
     /// The instance of the permission shown on the phone. A newer question can have the same text.
     public var questionId: String?
-    public init(id: String, answer: String, question: String? = nil, run: String? = nil, questionId: String? = nil) {
-        self.questionId = questionId
+    /// The whole command (`Session.asksWhole`), from a card that showed all of it: without it, a question cut short is
+    /// answered in the agent alone.
+    public var whole: String?
+    public init(
+        id: String, answer: String, question: String? = nil, run: String? = nil, questionId: String? = nil,
+        whole: String? = nil
+    ) {
+        (self.questionId, self.whole) = (questionId, whole)
         self.id = id
         self.answer = answer
         self.question = question

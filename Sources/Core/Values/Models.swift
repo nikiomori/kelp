@@ -185,6 +185,8 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     public var nextHeld: Int?
     /// What `session.choose`'s "session" allows for this chat, in words ("npm test commands"), when the agent offers.
     public var allowsForSession: String?
+    /// The whole command a permission asks to run, when `summary` has only its first line.
+    public var asksWhole: String?
     /// True while the program waits for a password (its terminal reads without echo, as sudo, ssh and `read -s` do):
     /// the app types there in Secure Keyboard Entry and shows a lock. nil otherwise, and once the line is sent.
     public var passwordPrompt: Bool?

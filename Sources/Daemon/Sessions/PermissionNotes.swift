@@ -1,0 +1,29 @@
+import Agents
+import Core
+import Foundation
+
+extension LiveSession {
+    /// Notes what the user said to what `asked` asked. A plan needs no line: the work on it follows, or their words.
+    func note(_ asked: Session, denied: Bool) {
+        guard asked.summary != PlanAsk.question, !asked.summary.isEmpty else { return }
+        let noted = Kept.Permission(at: Date(), what: asked.asksWhole ?? asked.summary, denied: denied)
+        state.withLock { $0.kept.permissions = $0.kept.permissions.suffix(99) + [noted] }
+    }
+}
+
+extension SessionConversation.Conversation {
+    /// Puts what the user allowed or denied after the step that asked for it.
+    mutating func add(_ answered: [LiveSession.Kept.Permission]) {
+        for one in answered {
+            guard let index = turns.lastIndex(where: { ($0.at ?? .distantFuture) <= one.at }) else { continue }
+            var turn = SessionConversation.Turn(
+                id: "permission-\(one.at.timeIntervalSince1970)", role: .did, text: "", at: one.at)
+            let lines = one.what.split(whereSeparator: \.isNewline)
+            turn.note = ChatNotice(
+                one.denied ? .denied : .allowed, lines.first.map { lines.count > 1 ? $0 + " …" : String($0) },
+                more: lines.count > 1 ? one.what : nil)
+            turn.text = turn.note?.words ?? ""
+            turns.insert(turn, at: index + 1)
+        }
+    }
+}
