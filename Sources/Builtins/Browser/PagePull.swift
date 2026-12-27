@@ -94,6 +94,10 @@ extension BrowserTab {
             pull.couldGoBack = canGoBack
             if !canGoBack { pull.arrive() }
         }
+        // On macOS 27.0 WebKit keeps a swipe to itself while it may go back or on by one, so where there is neither it
+        // may not. Limit: with a page to go on to, two fingers lead to the agent only on a newer macOS (27.2 does).
+        let mayGo = !leadsToAgent || web.canGoForward
+        if web.allowsBackForwardNavigationGestures != mayGo { web.allowsBackForwardNavigationGestures = mayGo }
         // WebKit tells about a swipe only where the page doesn't bounce by itself: at the left, while it leads here.
         // Limit: the switch isn't public. Without it Back and the agent's tab are the ways.
         guard web.responds(to: Selector(("_setRubberBandingEnabled:"))) else { return }

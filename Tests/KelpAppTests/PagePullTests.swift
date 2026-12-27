@@ -179,10 +179,11 @@ extension OneAtATime {
             #expect(rig.bench.sight == (how == "beside" ? .both : .web) && !rig.tab.isPulled)
 
             guard how == "back" else { return }
-            #expect(page.back.isEnabled)
+            #expect(page.back.isEnabled && page.web.allowsBackForwardNavigationGestures)
             page.goBack()
             #expect(try await waitFor(40) { page.page.title == "One" && !page.canGoBack && !page.web.isLoading })
             #expect(rig.bench.sight == .web)
+            #expect(page.web.canGoForward && page.web.allowsBackForwardNavigationGestures)   // for the way on to "Two"
             page.goBack()   // at once: the run of presses stops at the first page
             #expect(rig.bench.sight == .web)
         }
@@ -202,6 +203,19 @@ extension OneAtATime {
             #expect(try await waitFor { !rig.page.back.isEnabled })   // the chat is beside it
             rig.chats.halves.see(.web)
             #expect(try await waitFor { rig.page.back.isEnabled })
+        }
+
+        /// The page's own swipe between pages is off only where it has nowhere to go: WebKit on macOS 27.0 tells nobody
+        /// about a move that it might take itself.
+        @Test(.timeLimit(minutes: 1)) func thePagesOwnSwipeStays() async throws {
+            let rig = try await Rig()
+            defer { rig.end() }
+            let web = rig.page.web
+            #expect(!web.allowsBackForwardNavigationGestures)
+            rig.chats.halves.see(.both)
+            #expect(try await waitFor { web.allowsBackForwardNavigationGestures })   // the chat is beside it
+            rig.chats.halves.see(.web)
+            #expect(try await waitFor { !web.allowsBackForwardNavigationGestures })
         }
 
         /// WebKit itself says so: for a plain page, but not where a part of it scrolls sideways.
