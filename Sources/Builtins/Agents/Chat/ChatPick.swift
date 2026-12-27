@@ -141,7 +141,8 @@ final class ChatPicker {
             let agent = model.session?.agent, (paths, fuzzy) = files ?? ([], [])
             let found = await Task.detached { ChatPick.files(paths, fuzzy, pick.query, to: agent) }.value
             return ChatPick.mentions(
-                bots: model.botsToMention(), files: found, symbols: symbols, chats: model.chatsToMention(),
+                bots: model.botsToMention(), pages: model.pagesToMention(), files: found, symbols: symbols,
+                chats: model.chatsToMention(),
                 project: model.projectToMention(),
                 pick.query)
         case .item: return model.itemsToMention(pick.query)

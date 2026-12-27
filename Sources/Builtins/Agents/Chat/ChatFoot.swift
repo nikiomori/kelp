@@ -236,7 +236,7 @@ struct ChatField: NSViewRepresentable {
             placeholder: placeholder, accessibilityLabel: String(localized: "Message"), size: TextSize.reading)
         handle.hold(prompt, picker)
         prompt.value = model.draft.text
-        prompt.onPaste = { [handle] in handle.paste?($0) ?? false }
+        prompt.takesPages(model, { [model] in model.draft.name($0) }, else: { [handle] in handle.paste?($0) ?? false })
         prompt.onChange = { [weak prompt, model, picker] text in
             model.draft.text = text
             if text.trimmingCharacters(in: .whitespacesAndNewlines) != model.misspelt?.text { model.misspelt = nil }

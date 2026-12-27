@@ -187,6 +187,7 @@ struct ChatEditField: NSViewRepresentable {
             placeholder: "", accessibilityLabel: String(localized: "Message"), size: TextSize.reading)
         handle.hold(prompt, picker)
         prompt.value = model.editing?.draft.text ?? ""
+        prompt.takesPages(model, { [model] in model.editing?.draft.name($0) }, else: nil)
         prompt.onChange = { [weak prompt, model, picker] text in
             model.editing?.draft.text = text
             if let prompt { picker.typed(text, caret: prompt.caret) }
