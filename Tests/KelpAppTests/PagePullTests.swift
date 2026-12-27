@@ -250,7 +250,14 @@ extension OneAtATime {
                 let left = try await web.evaluateJavaScript("a.scrollLeft") as? Int ?? 4000
                 return left < 4000 && !rig.tab.isPulled
             }
-            #expect(scrolls && told)
+            let heard = !rig.page.pull.hasRested(), edges = web.value(forKey: "rubberBandingEnabled") as? UInt
+            #expect(
+                scrolls && told,
+                """
+                WebKit's word \(heard ? "came" : "never came"), bouncing edges \(edges ?? 0), leads to the agent: \
+                \(rig.page.leadsToAgent), pulled \(rig.page.pull.travel ?? -1), \
+                \(ProcessInfo.processInfo.operatingSystemVersionString)
+                """)
         }
     }
 }
