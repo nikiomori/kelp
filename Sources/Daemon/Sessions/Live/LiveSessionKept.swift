@@ -46,6 +46,9 @@ extension LiveSession {
         var turnRights = TurnRights()
         /// What the last Stop said of the routine's run this chat is (`RunVerdict`), for the run's record.
         var verdict: RunVerdict?
+        /// Messages the user wrote that weren't typed yet, and what in them isn't theirs (`SessionSend.pasted`).
+        var ownWords: [OwnWords] = []
+        struct OwnWords: Codable, Sendable { let text: String, pasted: [String] }
 
         init() {}
 
@@ -68,6 +71,7 @@ extension LiveSession {
             hooksSpoke = try container.decodeIfPresent(Bool.self, forKey: .hooksSpoke) ?? kept.hooksSpoke
             turnRights = try container.decodeIfPresent(TurnRights.self, forKey: .turnRights) ?? kept.turnRights
             verdict = try container.decodeIfPresent(RunVerdict.self, forKey: .verdict)
+            ownWords = try container.decodeIfPresent([OwnWords].self, forKey: .ownWords) ?? kept.ownWords
         }
     }
 

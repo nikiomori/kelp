@@ -6,10 +6,13 @@ public struct SessionNext: InternalMethod {
     public static let name = "session.next"
     public typealias Result = Bool
     public var id: String, add: String?, take: String?
-    public init(id: String, add: String? = nil, take: String? = nil) {
+    /// As `SessionSend.pasted`, of `add`.
+    public var pasted: [String]?
+    public init(id: String, add: String? = nil, take: String? = nil, pasted: [String]? = nil) {
         self.id = id
         self.add = add
         self.take = take
+        self.pasted = pasted
     }
 }
 

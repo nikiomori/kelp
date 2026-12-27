@@ -114,8 +114,14 @@ extension SessionSend: SessionInput {
     /// An agent's send to a session that asks something (a hookless agent's "(y/n)" read off its screen included) is
     /// refused, not queued (`typesInto`), because `submit` holds text back only for a question an agent said, and the
     /// send's Enter would answer this one.
-    var fence: Fence { Fence(actsOn: id, typesInto: id) }
+    var fence: Fence {
+        Fence(
+            actsOn: id,
+            notForAgents: pasted.map { _ in "Only the user's own words are sent as theirs: leave out `pasted`." },
+            typesInto: id)
+    }
     func apply(to session: LiveSession) throws -> Done {
+        if let pasted { session.wrote(text, pasted: pasted) }
         // When the session is still starting (woken just now, by this send or anyone else), has a question open, an
         // unread draft in the box, or text still waiting ahead, the text is queued and typed once the program is ready
         // for it (`LiveSession.submit`). A paused session wakes on its lane, not on the reader thread (`SessionInput`).

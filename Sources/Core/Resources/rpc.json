@@ -18490,6 +18490,17 @@
           }
         },
         {
+          "description" : "As `SessionSend.pasted`, of `add`.",
+          "name" : "pasted",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        {
           "name" : "take",
           "required" : false,
           "schema" : {
@@ -18854,6 +18865,17 @@
           "required" : true,
           "schema" : {
             "type" : "string"
+          }
+        },
+        {
+          "description" : "Said of a message the user wrote: its parts that aren't their own words (what they pasted into it, an issue that goes with it). An agent that tells a paste from typing takes the rest as the user's. Agents may not say it.",
+          "name" : "pasted",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
           }
         },
         {
