@@ -20,7 +20,12 @@ extension ConversationTurns {
         switch (entry["type"] as? String, attached?["type"] as? String ?? entry["subtype"] as? String) {
         case ("attachment", "goal_status"?): return goal(attached ?? [:]).map { [($0, nil)] } ?? []
         case ("attachment", "queued_command"?): return sent(attached?["prompt"], attached?["origin"])
-        case ("user", _): return sent((entry["message"] as? [String: Any])?["content"], entry["origin"])
+        case ("user", _):
+            let result = entry["toolUseResult"] as? [String: Any]
+            if let answers = result?["answers"] as? [String: String] {
+                return answered(result?["questions"] as? [[String: Any]] ?? [], answers)
+            }
+            return sent((entry["message"] as? [String: Any])?["content"], entry["origin"])
         case ("system", "compact_boundary"?):
             let sizes = entry["compactMetadata"] as? [String: Any]
             return [(compacted(sizes?["preTokens"], sizes?["postTokens"]), nil)]
@@ -37,6 +42,22 @@ extension ConversationTurns {
             return (entry["model"] as? String).map { [(ChatNotice(.model, $0), nil)] } ?? []
         case ("custom_message", _): return jobs(entry)
         default: return []
+        }
+    }
+
+    private static func answered(
+        _ questions: [[String: Any]], _ answers: [String: String]
+    ) -> [(note: ChatNotice, call: String?)] {
+        questions.compactMap { asked in
+            guard let question = asked["question"] as? String, let answer = answers[question] else { return nil }
+            let offered = (asked["options"] as? [[String: Any]] ?? []).compactMap { option in
+                (option["label"] as? String).map { label in
+                    [label, option["description"] as? String].compactMap { $0 }.joined(separator: ": ")
+                }
+            }
+            var note = ChatNotice(.answered, question, more: rest(offered.joined(separator: "\n")))
+            note.answer = answer
+            return (note, nil)
         }
     }
 

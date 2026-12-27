@@ -32,7 +32,7 @@ struct ChatNoteLine: View {
     private var line: some View {
         HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
             Image(systemName: symbol).font(.symbol(Metrics.iconSmall)).frame(width: Metrics.iconSlot)
-            Text(verbatim: Self.words(note)).lineLimit(note.more == nil ? nil : 1)
+            text.lineLimit(note.more == nil ? nil : 1)
                 .fixedSize(horizontal: false, vertical: true)
             if note.more != nil {
                 Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny))
@@ -42,6 +42,19 @@ struct ChatNoteLine: View {
         .font(.ui(TextSize.body)).foregroundStyle(color)
     }
 
+    private var text: Text {
+        switch note.kind {
+        case .answered:
+            let answer = Text(verbatim: note.answer ?? "").fontWeight(.medium).foregroundStyle(.primary)
+            return Text("\(Text(verbatim: note.text ?? "")) \(answer)")
+        case .allowed:
+            let asked = StripModel.permission(note.text ?? "")
+            let what = asked.detail ?? note.text?.replacing(/^Allow (.*)\?$/) { $0.1 } ?? ""
+            return Text("Allowed \(Text(verbatim: what).font(.uiMono(TextSize.row)))")
+        default: return Text(verbatim: Self.words(note))
+        }
+    }
+
     private var symbol: String {
         switch note.kind {
         case .goalChecked, .goalMet: "target"
@@ -49,6 +62,8 @@ struct ChatNoteLine: View {
         case .message: "bubble.left"
         case .compacted: "arrow.down.right.and.arrow.up.left"
         case .model: "exclamationmark.triangle"
+        case .answered: "questionmark.bubble"
+        case .allowed: "checkmark"
         }
     }
     private var color: Color {
@@ -63,6 +78,7 @@ struct ChatNoteLine: View {
     static func words(_ note: ChatNotice) -> String {
         let text = note.text ?? ""
         switch note.kind {
+        case .answered, .allowed: return note.words   // drawn by `text`
         case .goalChecked: return String(localized: "Goal checked: not met yet. \(text)")
         case .goalMet:
             guard let checks = note.checks, let seconds = note.seconds else { return String(localized: "Goal met") }

@@ -260,7 +260,7 @@ extension StripCard {
             ]
         switch kind {
         case .permission:
-            let deny = isGroup ? String(localized: "Deny All") : String(localized: "Deny")
+            let deny = isGroup ? String(localized: "Deny All") : StripModel.deny(asks)
             views.append(CardButton(deny, key: "\u{8}", modifiers: .command) { [weak self] in self?.answer("deny") })
             var yes: [NSButton] = []
             if forSession != nil {

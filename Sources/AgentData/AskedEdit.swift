@@ -16,7 +16,9 @@ enum AskedEdit {
         func text(_ names: [String], in args: [String: Any]) -> String? {
             names.lazy.compactMap { args[$0] as? String }.first
         }
-        if let patch = (args["input"] ?? args["patch"]) as? String { return lines(ofPatch: patch) }
+        if let patch = (args["input"] ?? args["patch"]) as? String {
+            return patch.hasPrefix("@@:open ") ? lines(ofScript: patch) : lines(ofPatch: patch)
+        }
         let edits = (args["edits"] ?? args["ReplacementChunks"]) as? [[String: Any]] ?? [args]
         let places = edits.compactMap { edit in
             text(after, in: edit).map { changed(from: text(before, in: edit) ?? "", to: $0) }
@@ -33,6 +35,34 @@ enum AskedEdit {
         let lines = patch.split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("***") }
             .map { $0.hasPrefix("@@") ? "..." : String($0) }
         return Array(lines.drop { $0 == "..." })
+    }
+
+    /// oh-my-pi's own edits: under "@@:find" the old lines, then what is done to them.
+    private static func lines(ofScript script: String) -> [String]? {
+        guard ConversationTurns.files(ofPatch: script).count == 1 else { return nil }
+        var places: [[String]] = [], old = "", action = "", rows: [String] = []
+        func place() {
+            let text = rows.joined(separator: "\n")
+            switch action {
+            case "@@:find": old = text
+            case "@@:rep", "@@:repn": places.append(changed(from: old, to: text))
+            case "@@:before": places.append(changed(from: old, to: text + "\n" + old))
+            case "@@:after": places.append(changed(from: old, to: old + "\n" + text))
+            default: break
+            }
+        }
+        for row in script.split(separator: "\n", omittingEmptySubsequences: false) {
+            if row.hasPrefix("@@:") {
+                place()
+                (action, rows) = (String(row).trimmingCharacters(in: .whitespacesAndNewlines), [])
+            } else {
+                // A line that looks like a header has a backslash before it.
+                let isEscaped = row.hasPrefix("\\") && row.drop { $0 == "\\" }.hasPrefix("@@:")
+                rows.append(String(isEscaped ? row.dropFirst() : row))
+            }
+        }
+        place()
+        return places.isEmpty ? nil : Array(places.joined(separator: ["..."]))
     }
 
     private static func changed(from old: String, to new: String) -> [String] {

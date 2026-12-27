@@ -53,8 +53,18 @@ struct AskCard: View {
     @ViewBuilder private var permission: some View {
         let asked = StripModel.permission(session.summary)
         // A question that names only the tool, or was read off the screen, has no file under it.
-        title(model.asking != nil && asked.detail == nil ? String(localized: "Allow editing?") : asked.title)
-        if let change = model.asking {
+        title(
+            session.asksWhole != nil
+                ? String(localized: "Allow this command?")
+                : model.asking != nil && asked.detail == nil ? String(localized: "Allow editing?") : asked.title)
+        if let whole = session.asksWhole {
+            ScrollView {
+                Text(verbatim: whole).font(.uiMono(TextSize.row)).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Metrics.inset)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(maxHeight: model.height / 2).fixedSize(horizontal: false, vertical: true)
+        } else if let change = model.asking {
             AskedLines(model: model, change: change)
         } else if let routine = RoutineAsk(session.summary) {
             RoutineAsked(ask: routine).padding(.horizontal, Metrics.inset)
@@ -75,7 +85,7 @@ struct AskCard: View {
     }
 
     @ViewBuilder private var buttons: some View {
-        Button(String(localized: "Deny")) { model.answer("deny") }.fixedSize()
+        Button(StripModel.deny(session.summary)) { model.answer("deny") }.fixedSize()
         Group {
             if session.allowsForSession != nil {
                 Button(String(localized: "This Session")) { model.answer("session") }
