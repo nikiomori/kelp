@@ -11,20 +11,70 @@ enum ServiceHost {
     private static let flag = "--service"
     static var isAsked: Bool { CommandLine.arguments.contains(flag) }
 
-    /// Runs kelpd until it ends, and then ends as it did.
+    /// Runs kelpd until it ends, and then ends as it did. Past an update it goes on with the kelpd it had (`moveOn`).
     static func run() -> Never {
-        let kelpd = Process()
-        kelpd.executableURL = Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("kelpd")
         signal(SIGTERM, SIG_IGN)   // launchd's word to stop, passed on: kelpd puts its agents away first
-        let stop = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global())
-        stop.setEventHandler { kelpd.terminate() }
-        do { try kelpd.run() } catch {
-            NSLog("Kelp: the background service couldn't start: \(error)")
-            exit(1)
+        let started = Process(), kept = CommandLine.arguments.firstIndex(of: keeping)
+        if kept == nil {
+            started.executableURL = Bundle.main.executableURL?.deletingLastPathComponent()
+                .appendingPathComponent("kelpd")
+            do { try started.run() } catch {
+                NSLog("Kelp: the background service couldn't start: \(error)")
+                exit(1)
+            }
         }
+        let kelpd = kept.flatMap { pid_t(CommandLine.arguments[$0 + 1]) } ?? started.processIdentifier
+        let stop = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global())
+        stop.setEventHandler { kill(kelpd, SIGTERM) }
         stop.resume()
-        kelpd.waitUntilExit()
-        exit(kelpd.terminationStatus)
+        let ended = withExtendedLifetime((stop, moveOn(with: kelpd))) {
+            guard kept != nil else {
+                started.waitUntilExit()
+                return started.terminationStatus
+            }
+            var status: Int32 = 0
+            while waitpid(kelpd, &status, 0) < 0 && errno == EINTR {}
+            return status & 0x7F == 0 ? status >> 8 & 0xFF : 1
+        }
+        exit(ended)
+    }
+    private static let keeping = "--keeping"
+
+    /// Once an update has removed this program's file, runs the new one in this same process: kelpd stays its child,
+    /// and the agents don't notice. macOS can't check a program whose file is gone, and would refuse everything that
+    /// runs under this one what the user allowed Kelp: their folders, another app.
+    /// Limit: launchd's word to stop is lost in the moment the new program takes to start.
+    private static func moveOn(with kelpd: pid_t) -> DispatchSourceFileSystemObject? {
+        guard let program = Bundle.main.executableURL else { return nil }
+        let file = open(program.path, O_EVTONLY | O_CLOEXEC)
+        guard file >= 0 else { return nil }
+        let gone = DispatchSource.makeFileSystemObjectSource(
+            fileDescriptor: file, eventMask: .delete, queue: .global())
+        gone.setEventHandler {
+            // The new one can still be on its way, copied in file by file. After 5 minutes Kelp was removed.
+            var seconds = 0
+            while !isWhole(program) {
+                guard seconds < 300 else { return }
+                sleep(1)
+                seconds += 1
+            }
+            var none = sigset_t()
+            sigemptyset(&none)
+            // This queue's thread holds signals back, and the new program would start that way.
+            pthread_sigmask(SIG_SETMASK, &none, nil)
+            let arguments = [program.path, flag, keeping, String(kelpd)].map { strdup($0) } + [nil]
+            execv(program.path, arguments)
+            NSLog("Kelp: the background service couldn't move on to the update: \(String(cString: strerror(errno)))")
+        }
+        gone.resume()
+        return gone
+    }
+
+    /// Whether the app is all there: its signature covers each of its files.
+    private static func isWhole(_ program: URL) -> Bool {
+        var code: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(program as CFURL, [], &code) == errSecSuccess, let code else { return false }
+        return SecStaticCodeCheckValidity(code, [], nil) == errSecSuccess
     }
 
     /// Has launchd start it. False when it can't, and then the app starts kelpd itself: outside a bundle, or when the
