@@ -330,8 +330,8 @@ func aChatIsReadInTheMacsLanguageThatIsNotEnglish(mine: [String], language: Stri
 }
 
 extension OneAtATime {
-    /// A right-click on a message's words opens the chat's menu, not the text's. With words selected it is the text's,
-    /// so its Copy takes them, and a plain click still selects.
+    /// A right-click on a message's words opens the chat's menu, not the text's. With words selected it is about them,
+    /// and a plain click still selects.
     @Test(arguments: [true, false]) func rightClickOnTheWordsTranslates(mine: Bool) async throws {
         let app = BareApp().app, model = ChatModel(id: "a", app: app)
         app.sessions = [Session(id: "a", worktreeId: "w", cwd: "/p", command: "claude", agent: "claude")]
@@ -374,8 +374,10 @@ extension OneAtATime {
         plain.text.perform(#selector(NSText.selectAll(_:)), with: nil)
         #expect(
             try await waitFor(5) {
-                let selected = try click(.rightMouseDown)
-                return selected.hit === selected.text
+                try click(.rightMouseDown).menu.map(\.title) == ["Copy", "Ask Aside", "Quote in Message"]
             })
+        let about = try click(.rightMouseDown).menu
+        NSApp.sendAction(try #require(about[1].action), to: about[1].target, from: about[1])
+        #expect(model.aside?.quote == turn.text.uppercased())   // the words as they show, translated
     }
 }

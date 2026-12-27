@@ -76,13 +76,13 @@ extension Sessions {
 
     /// Brings a paused session back under the same id (layout and links stay), resuming its conversation, or one whose
     /// host connection dropped (`connectionLost`), attached again to its tmux session there with its turns kept.
-    func wake(_ id: String, cols: UInt16 = 120, rows: UInt16 = 32) throws -> LiveSession {
+    func wake(_ id: String, cols: UInt16 = 120, rows: UInt16 = 32, argv: [String]? = nil) throws -> LiveSession {
         wakeTries.withLock { $0 += 1 }
         guard var rec = try store.session(id) else { throw RPCError.noSession(id) }
         guard isPaused(rec) || rec.connectionLost else { throw RPCError.notRunning(id) }
         (rec.exitCode, rec.lastReport, rec.typed) = (nil, nil, nil)   // one typed into a terminal comes back by itself
         let manifest = try setup.manifest(rec.agent, command: nil, fallbackArgv: rec.argv)
-        let argv = setup.resumeArgv(rec, manifest)
+        let argv = argv ?? setup.resumeArgv(rec, manifest)
         rec.argv = argv   // the conversation it found is this session's from now on
         var env = setup.launchEnv(manifest, rec)
         rec.status = .idle

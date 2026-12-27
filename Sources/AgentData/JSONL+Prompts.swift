@@ -87,7 +87,8 @@ extension JSONL {
         "user_action", "skill", "codex_internal_context", "agent_message_board_notification", "image_resize_notice",
         "system-reminder", "task-notification", "teammate-message", "artifact-content-authored-by-others",
         "command-name", "command-message", "command-args", "local-command-caveat", "local-command-stdout",
-        "local-command-stderr", "bash-input", "bash-stdout", "bash-stderr", "ide_opened_file", "ide_selection"
+        "local-command-stderr", "bash-input", "bash-stdout", "bash-stderr", "ide_opened_file", "ide_selection",
+        "kelp-aside"   // how a question asked beside a chat is to be answered (`SessionAside`)
     ]
 
     /// Skips leading transcript wrappers. User text can follow a wrapper in the same block or start with markup itself.

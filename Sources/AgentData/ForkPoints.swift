@@ -7,6 +7,12 @@ import Foundation
 public enum ForkPoints {
     /// The end of a copy's title. Claude Code makes the copy as it answers a /rename to that title.
     public static let mark = "(fork)"
+    /// Ends the /rename that makes a copy: a word joiner, which nobody sees or types. Claude Code leaves it out of the
+    /// title and keeps it in the conversation, also when that is copied again.
+    public static let unseen = "\u{2060}"
+
+    /// Whether Kelp made a copy with the /rename to `title`, so it isn't the user's.
+    static func copied(_ title: String) -> Bool { title.hasSuffix(unseen) || title.hasSuffix(mark) }
 
     /// How much of the file's end is read, and how many turns are offered.
     /// Limit: earlier turns of a very long chat aren't offered.

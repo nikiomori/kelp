@@ -351,8 +351,8 @@ extension SessionSettleLimit: Handled {
 
 extension SessionLastReply: Handled {
     static let agents = AgentAccess.reads
-    func handle(_ sessions: Sessions) throws -> String? {
-        sessions.existing(id).flatMap(sessions.agentUsage.conversations.lastReply(of:))
+    func handle(_ turns: Turns) throws -> String? {
+        turns.live[id].flatMap(turns.setup.agentUsage.conversations.lastReply(of:))
     }
 }
 
@@ -360,8 +360,8 @@ extension Methods {
     static let sessionMethods: [any Answered.Type] = [
         SessionList.self, SessionAttach.self, SessionStream.self, SessionDetach.self, SessionWrite.self,
         SessionSend.self, SessionResize.self, SessionRedraw.self, SessionKill.self, SessionChoose.self,
-        SessionOffers.self, SessionTune.self, SessionPermissionWait.self, SessionGiven.self,
-        SessionNext.self, SessionAnswer.self,
+        SessionOffers.self, SessionTune.self, SessionGoBack.self, SessionPermissionWait.self, SessionGiven.self,
+        SessionAside.self, SessionAsideStop.self, SessionNext.self, SessionAnswer.self,
         AgentSetSecret.self, AgentSave.self, SessionBusy.self, SessionCommands.self, SessionWhy.self, SessionTrail.self,
         SessionRead.self, SessionFind.self, SessionContext.self, SessionMarkRead.self, SessionMarkUnread.self,
         SessionContinueAt.self, SessionSettleLimit.self, SessionLastReply.self, SessionHold.self, SessionUnhold.self

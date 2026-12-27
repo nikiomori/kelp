@@ -29,6 +29,13 @@ struct ChatView: View {
                 .overlay {
                     GeometryReader { room in
                         ChatCorner(app: model.app, session: model.id, room: room.size)
+                        if let aside = model.aside {
+                            ChatAsideCard(model: model, aside: aside, field: field, room: room.size.height / 2)
+                                .padding(.horizontal, Metrics.chatInset)
+                                .padding(.bottom, TextSize.of(Metrics.row) + 2 * Metrics.gapWide)   // over “Latest”
+                                .frame(maxWidth: Self.column + 2 * Metrics.chatInset, alignment: .trailing)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        }
                     }
                 }
             if model.session?.status != .exited {
@@ -108,7 +115,7 @@ struct ChatView: View {
         let answers = model.answers, stopped = model.stopped, edits = model.editable(answers)
         let items = ChatItem.all(stopped.map { model.turns(without: $0) } ?? model.turns, answers)
         let folded = Set(items.compactMap { if case .fold(let fold) = $0 { fold.id } else { nil } })
-        let prompts = model.marked
+        let prompts = model.marked, versions = model.versions
         let edited = model.editing.flatMap { edit in items.firstIndex { $0.id == edit.turn } } ?? items.endIndex
         let pale = edited < items.endIndex ? InkShade.other.rawValue : 1
         return GeometryReader { pane in
@@ -118,6 +125,11 @@ struct ChatView: View {
                         if model.conversation?.more == true { earlier(scroll) }
                         ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                             switch item {
+                            case .turn(let turn) where turn.id == model.editing?.turn:
+                                if let edit = model.editing {
+                                    ChatEditBox(model: model, edit: edit).id(turn.id).zIndex(1)
+                                    if index + 1 < items.count { ChatLeaves() }
+                                }
                             case .turn(let turn):
                                 TurnView(
                                     turn: turn, model: model, code: model.app.themes.codeInk,
@@ -129,6 +141,9 @@ struct ChatView: View {
                                     .opacity(index > edited ? pale : 1)
                                     .padding(.bottom, keepsRoom(edits, items, index) ? ChatEditRow.room : 0)
                                     .zIndex(edits[turn.id] == nil ? 0 : 1)   // Edit lies over what is under it
+                                ForEach(versions[turn.id] ?? [], id: \.conversation) {
+                                    ChatVersionLine(version: $0, model: model)
+                                }
                             case .fold(let fold):
                                 ChatFoldView(
                                     fold: fold, model: model, code: model.app.themes.codeInk,

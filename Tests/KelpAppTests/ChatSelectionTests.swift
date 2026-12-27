@@ -100,6 +100,22 @@ private final class Page: NSView { override var isFlipped: Bool { true } }
     window.close()
 }
 
+/// A right-click on what is selected in one text is about those words, and beside them it isn't.
+@Test @MainActor func aClickOnSelectedWordsKnowsThem() throws {
+    let (window, _, _, all) = page(ChatMarkdown.blocks("Tried again after 4 seconds"))
+    let field = all[0]
+    field.selectText(nil)
+    let editor = try #require(field.currentEditor() as? NSTextView)
+    editor.setSelectedRange((editor.string as NSString).range(of: "Tried again"))
+    func words(at x: CGFloat) -> String? {
+        ChatHost.selected(in: editor, at: editor.convert(NSPoint(x: x, y: editor.bounds.midY), to: nil))
+    }
+    #expect(words(at: 10) == "Tried again" && words(at: 300) == nil)
+    editor.setSelectedRange(NSRange(location: 0, length: 0))
+    #expect(words(at: 10) == nil)
+    window.close()
+}
+
 /// Fields that aren't those of the answer's words select nothing across it: each has its own words, as before.
 @Test @MainActor func otherFieldsAreLeftAlone() throws {
     let (window, host, area, all) = page(answer)

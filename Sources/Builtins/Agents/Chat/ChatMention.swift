@@ -2,16 +2,19 @@ import Core
 import Foundation
 import KelpKit
 
-/// A word that stands for text: after "@" what isn't committed, what a terminal printed or the problems of the open
-/// files, after "#" an issue or a pull request. The word stays in the sentence, and its text goes after the message.
+/// A word that stands for text: after "@" a web page, what isn't committed, what a terminal printed or the problems
+/// of the open files, after "#" an issue or a pull request. The word stays in the sentence, and its text goes after the
+/// message.
 struct ChatExtra: Equatable {
-    enum Kind: String { case problems, issue, pull, file }
+    enum Kind: String { case problems, issue, pull, file, page }
     var word: String
     /// The terminal. nil for the changes and for a `kind`.
     var terminal: String?
     /// The OpenBot bot it names, which the agent gives the job to.
     var bot: String?
     var kind: Kind?
+    /// The address of a web page.
+    var page: String?
     /// The number of an issue or a pull request, which its word is: "#212".
     var number: Int? { kind == .issue || kind == .pull ? Int(word.dropFirst()) : nil }
 
@@ -49,6 +52,11 @@ struct ChatExtra: Equatable {
     static func words(in end: String) -> String {
         end.prefix { !$0.isNewline }.dropFirst(heading.count).trimmingCharacters(in: .whitespaces)
     }
+    /// Those that aren't pages, which have lines of their own.
+    static func words(in end: String, but pages: [ChatWebPage]) -> String {
+        words(in: end).components(separatedBy: ", ").filter { word in !pages.contains { $0.address == word } }
+            .joined(separator: ", ")
+    }
 
     /// The changes as `git diff` prints them, whole lines up to `longest`.
     static func patch(_ files: [FileDiff], longest: Int = longest) -> String {
@@ -79,10 +87,11 @@ struct ChatExtra: Equatable {
 extension ChatPick {
     /// The sections of the list after "@", in order, and then of the one after "#".
     enum Section: CaseIterable {
-        case bots, files, symbols, chats, project, issues, pulls
+        case bots, pages, files, symbols, chats, project, issues, pulls
         var title: String {
             switch self {
             case .bots: String(localized: "Bots")
+            case .pages: String(localized: "Open pages")
             case .files: String(localized: "Files")
             case .symbols: String(localized: "Symbols")
             case .chats: String(localized: "Chats")
@@ -93,22 +102,27 @@ extension ChatPick {
         }
     }
     /// The files and the chats shown when there is more than files: letters typed find the rest.
-    static let fewFiles = 5, fewSymbols = 3, fewChats = 3, fewTerminals = 5
+    static let fewPages = 3, fewFiles = 5, fewSymbols = 3, fewChats = 3, fewTerminals = 5
 
-    /// What the list after "@" shows: the bots whose name starts so, a few of the files, symbols and chats that match,
-    /// and under them this project's own, which are always there while anything matches; those that match stand first,
-    /// so ↩ takes one of them.
+    /// What the list after "@" shows: the bots whose name starts so, a few of the open pages, files, symbols and chats
+    /// that match, and under them this project's own, which are always there while anything matches; those that match
+    /// stand first, so ↩ takes one of them.
     static func mentions(
-        bots: [Row] = [], files: [Row], symbols: [Row] = [], chats: [Row], project: [Row], _ query: String
+        bots: [Row] = [], pages: [Row] = [], files: [Row], symbols: [Row] = [], chats: [Row], project: [Row],
+        _ query: String
     ) -> [Row] {
         let words = ProjectFiles.fuzzyQuery(query)
         func matches(_ row: Row) -> Bool { ProjectFiles.fuzzyScore(.init(row.title), words) != nil }
         let chats = chats.filter(matches).prefix(fewChats), symbols = best(symbols, query)
         let bots = bots.filter { query.isEmpty || $0.title.lowercased().hasPrefix(query.lowercased()) }
-        guard !(chats.isEmpty && symbols.isEmpty && project.isEmpty && bots.isEmpty) else { return files }
+        let pages = pages.filter { matches($0) || $0.note.localizedCaseInsensitiveContains(query) }.prefix(fewPages)
+        guard !(chats.isEmpty && symbols.isEmpty && project.isEmpty && bots.isEmpty && pages.isEmpty) else {
+            return files
+        }
         let named = project.filter(matches)
-        guard !(bots.isEmpty && files.isEmpty && symbols.isEmpty && chats.isEmpty && named.isEmpty) else { return [] }
-        return bots + files.prefix(fewFiles) + symbols + chats + named + project.filter { !matches($0) }
+        guard !(bots.isEmpty && pages.isEmpty && files.isEmpty && symbols.isEmpty && chats.isEmpty && named.isEmpty)
+        else { return [] }
+        return bots + pages + files.prefix(fewFiles) + symbols + chats + named + project.filter { !matches($0) }
     }
 }
 
@@ -167,11 +181,10 @@ extension ChatModel {
     }
 
     /// A row of the list was put in the field.
-    func mentioned(_ row: ChatPick.Row) {
+    func mentioned(_ row: ChatPick.Row, inEdit: Bool = false) {
         if let chat = row.chat { Task { [app, id] in await app.call(SessionGive(id: chat, to: id)) } }
         if let extra = row.extra {
-            draft.extras.removeAll { $0.word == extra.word }
-            draft.extras.append(extra)
+            if inEdit { editing?.draft.name(extra) } else { draft.name(extra) }
         }
     }
 
@@ -188,6 +201,11 @@ extension ChatModel {
             draft.files = []
         }
         for extra in named(in: draft) {
+            if let page = extra.page {
+                draft.text = draft.text.replacingOccurrences(of: extra.word, with: page)
+                if let text = await text(ofPage: page) { texts.append((page, text)) }
+                continue
+            }
             guard let text = await text(of: extra) else { return nil }
             texts.append((extra.word, text))
         }

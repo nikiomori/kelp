@@ -139,6 +139,7 @@ extension SessionRestart: Handled {
             launch.given = old.given   // its conversation still holds their links
             launch.was = ((old.was ?? []) + [old.id]).suffix(20)   // and others hold links to it
             launch.pages = try sessions.pagesUsed(by: old)
+            launch.earlier = old.earlier
         }
         // The new session pins an id of its own, never the old one's.
         launch.argv = Self.withoutSessionId(
@@ -169,8 +170,17 @@ extension SessionFork: Handled {
             guard manifest.forks else { throw RPCError.invalidParams("\(manifest.name)'s chats can't be forked.") }
             launch.argv = manifest.afresh(old.argv)   // named after what it is asked, as any new chat
         } else {
-            launch.argv = try after.map { try copy.argv(after: $0, forking: whole) } ?? whole()
-            launch.title = (old.title.isEmpty ? manifest.name : old.title) + " " + ForkPoints.mark
+            let title = (old.title.isEmpty ? manifest.name : old.title) + " " + ForkPoints.mark
+            if let earlier {
+                let left = old.earlier?.contains { $0.conversation == earlier } == true
+                guard left || sessions.asides.answered(earlier, of: id) else {
+                    throw RPCError.invalidParams("The chat has no such earlier version.")
+                }
+                launch.argv = Self.argv(old, manifest, conversation: earlier)
+            } else {
+                launch.argv = try after.map { try copy.argv(after: $0, title: title, forking: whole) } ?? whole()
+            }
+            launch.title = title
         }
         launch.prompt = prompt
         launch.profile = old.profile   // the same account: its conversations are there
@@ -179,6 +189,13 @@ extension SessionFork: Handled {
         launch.kelpProfile = old.kelpProfile
         if let cols, let rows, cols > 0, rows > 0 { (launch.cols, launch.rows) = (UInt16(cols), UInt16(rows)) }
         return try sessions.spawn(cwd: old.cwd, manifest: manifest, worktreeId: old.worktreeId, launch)
+    }
+
+    /// The command that goes on from a copy of `conversation`, one the session was in before.
+    static func argv(_ old: Session, _ manifest: AgentManifest, conversation: String) -> [String] {
+        manifest.afresh(old.argv)
+            + (manifest.transcript == .codex
+                ? ["fork", conversation] : [manifest.resumeIdFlag ?? "--resume", conversation, "--fork-session"])
     }
 
     /// The command that resumes the session from a copy of its conversation. Claude Code's command pins one session id,

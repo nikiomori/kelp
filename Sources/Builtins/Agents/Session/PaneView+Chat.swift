@@ -22,6 +22,7 @@ struct ChatSurface {
 /// clicked takes them itself (the field, text being selected).
 final class ChatHost: NSHostingView<ChatView> {
     private var drag: ChatDrag?
+    private var pointed: String?   // the selected words a right-click is on
 
     override func mouseDown(with event: NSEvent) {
         super.mouseDown(with: event)
@@ -29,32 +30,52 @@ final class ChatHost: NSHostingView<ChatView> {
         rootView.field.focus()
     }
 
-    /// A right-click on words opens the message's menu. SwiftUI's selectable text would take it and open its own, which
-    /// it still does with some of it selected: that one's Copy takes the selection.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        let hit = super.hitTest(point), event = Builtins.currentEvent()
-        if let hit, let event { press(on: hit, event) }
-        if event?.type == .rightMouseDown, let place = event?.locationInWindow,
-            let area = window?.firstResponder as? ChatSelectionView, area.isSelected(at: place)
-        {
-            return area
+    func menu(for words: String) -> NSMenu { rootView.model.menu(for: words, rootView.field) }
+    override func menu(for event: NSEvent) -> NSMenu? { pointed.map { menu(for: $0) } ?? super.menu(for: event) }
+
+    /// What is selected of the text `view` is, under a right-click at `point` in the window.
+    static func selected(in view: NSView, at point: NSPoint) -> String? {
+        guard let editor = view as? NSTextView, !editor.isEditable, ChatSelectionView.field(of: editor) != nil else {
+            return nil
         }
-        guard let hit, !(hit is NSText), let event,
-            event.type == .rightMouseDown || event.type == .leftMouseDown && event.modifierFlags.contains(.control),
+        let range = editor.selectedRange(),
+            index = editor.characterIndexForInsertion(at: editor.convert(point, from: nil))
+        guard range.length > 0, index >= range.location, index <= NSMaxRange(range) else { return nil }
+        return (editor.string as NSString).substring(with: range)
+    }
+
+    /// A right-click on words opens the message's menu, and on selected ones theirs. SwiftUI's selectable text would
+    /// take it and open its own.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        pointed = nil
+        guard let hit = super.hitTest(point), let event = Builtins.currentEvent() else { return super.hitTest(point) }
+        press(on: hit, event)
+        guard event.type == .rightMouseDown || event.type == .leftMouseDown && event.modifierFlags.contains(.control)
+        else { return hit }
+        let place = event.locationInWindow
+        if let area = window?.firstResponder as? ChatSelectionView, area.isSelected(at: place) { return area }
+        pointed = Self.selected(in: hit, at: place)
+        if pointed != nil { return self }
+        guard !(hit is NSText),
             // The one way it says what is selected: to the Services menu.
             let text = hit.validRequestor(forSendType: .string, returnType: nil) as? NSServicesMenuRequestor,
             text === hit
         else { return hit }
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
-        if text.writeSelection?(to: board, types: [.string]) == true { return hit }
+        if text.writeSelection?(to: board, types: [.string]) == true {
+            pointed = board.string(forType: .string).flatMap { $0.isEmpty ? nil : $0 }
+            return pointed == nil ? hit : self
+        }
         return menu(for: event) == nil ? hit : self   // words with no menu of the chat's keep their own
     }
 
     /// Watches a press on an answer's words, for a drag that leaves the text it began in. What was selected across an
     /// answer isn't any more.
     private func press(on hit: NSView, _ event: NSEvent) {
-        guard event.type == .leftMouseDown, event.window === window else { return }
+        guard event.type == .leftMouseDown, event.window === window, !event.modifierFlags.contains(.control) else {
+            return
+        }
         if window?.firstResponder is ChatSelectionView { window?.makeFirstResponder(nil) }
         drag?.end()
         drag = event.clickCount == 1 ? ChatDrag(on: hit, at: event.locationInWindow, in: self) : nil

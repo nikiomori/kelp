@@ -48,8 +48,7 @@ struct Fence {
     /// A folder the method writes in (an artifact's `cwd`), held like `inWorkspace` to the workspace that holds it. A
     /// folder outside every workspace (a chat with no project) is open to anyone.
     var writesInFolder: String?
-    /// The sessions the method ends along with what it removes (a workspace, a project): an agent may end only its own
-    /// sessions and those it started, never the user's other agents.
+    /// The sessions the method ends with what it removes (a workspace): an agent may end only its own and its helpers'.
     var ends: Ending?
     /// Why agents and their programs may not call the method (deleting a routine, the user's own); nil if they may.
     var notForAgents: String?
@@ -120,6 +119,7 @@ extension VMService: DaemonService { static func of(_ daemon: Daemon) -> VMServi
 extension VMAsking: DaemonService {
     static func of(_ d: Daemon) -> VMAsking { .init(vms: d.vms, asks: d.sessions.asks, offloads: d.offloads) }
 }
+extension Asides: DaemonService { static func of(_ d: Daemon) -> Asides { d.sessions.asides } }
 extension PRFollows: DaemonService { static func of(_ daemon: Daemon) -> PRFollows { daemon.follows } }
 extension ForgeAsking: DaemonService { static func of(_ d: Daemon) -> Self { .init(d.forges, d.sessions.asks) } }
 extension ArchiveAsking: DaemonService { static func of(_ d: Daemon) -> Self { .init(.of(d), d.sessions.asks) } }

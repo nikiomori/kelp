@@ -25,6 +25,19 @@ func whatTheListAfterAtShows(query: String, files: Int, chats: [String], project
     #expect(rows.map(\.title) == shown)
 }
 
+/// The open pages come before the files, a few of them, by title or address.
+@Test(arguments: [
+    ("", ["Transfers", "Queue", "Icons", "f0", "f1", "Changes", "swift test"]),
+    ("5173", ["Queue", "Changes", "swift test"]), ("tra", ["Transfers", "f0", "f1", "Changes", "swift test"])
+])
+func openPagesComeBeforeTheFiles(query: String, shown: [String]) {
+    let pages = [("Transfers", "a.example"), ("Queue", "localhost:5173"), ("Icons", "b.example"), ("More", "c.example")]
+        .map { ChatPick.Row(title: $0, note: $1, insert: $0, section: .pages) }
+    let files = query == "5173" ? [] : [row("f0", .files), row("f1", .files)]
+    let rows = ChatPick.mentions(pages: pages, files: files, chats: [], project: [changes, terminal], query)
+    #expect(rows.map(\.title) == shown)
+}
+
 /// The words stay in the sentence, their texts go after it, and the chat shows the words alone.
 @Test func theTextOfAWordGoesAfterTheMessage() {
     let texts = [(word: "@Changes", text: "```\n@@ -1 +1 @@\n+a"), (word: "@swift test", text: "@main\n14 passed")]

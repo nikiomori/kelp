@@ -1,0 +1,142 @@
+import AgentData
+import Agents
+import Core
+import Foundation
+import TestSupport
+import Testing
+import os
+
+@testable import Daemon
+
+// Questions asked beside a chat's work (`session.aside`): a copy of its conversation answers.
+
+private let copy = "11111111-2222-4333-8444-555555555555"
+
+/// Claude Code's stand-in: in a terminal it waits. Asked with `-p`, it notes how and says two pieces of an answer, or
+/// fails with `broken`, or with `slow` says nothing until it is stopped.
+private struct Fixture {
+    let dir = tmp(), cwd = tmp().path, d: Daemon, c: RPCClient, chat: Session
+
+    init() async throws {
+        let file = dir.appendingPathComponent("claude")
+        try #"""
+        #!/bin/sh
+        cd '\#(dir.path)'
+        if [ "$1" = "-p" ]; then
+          printf '%s\n' "$@" > asked
+          [ -f broken ] && { echo "no such model" >&2; exit 1; }
+          [ -f slow ] && { touch began; exec sleep 60; }
+          echo '{"type":"system","subtype":"init","session_id":"\#(copy)"}'
+          echo '{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"text","text":""}}}'
+          echo '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"To spread "}}}'
+          sleep 0.3
+          echo '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"them out."}}}'
+          echo '{"type":"result","is_error":false,"result":"To spread them out."}'
+          exit 0
+        fi
+        printf 'ready\n> '
+        exec cat > typed
+        """#.write(to: file, atomically: true, encoding: .utf8)
+        chmod(file.path, 0o755)
+        var claude = AgentManifest(id: "claude", name: "Claude Code", command: file.path)
+        (claude.transcript, claude.sessionIdFlag, claude.resumeIdFlag) = (.claude, "--session-id", "--resume")
+        (d, c, _) = try daemon(agents: [claude])
+        let projects = dir.appendingPathComponent("projects"), sessions = dir.appendingPathComponent("sessions")
+        d.agentUsage.conversations.homes.withLock { $0 = (projects, sessions) }
+        chat = try await c.call(SessionCreate(cwd: cwd, agent: "claude", title: "Uploads"))
+        let folder = ClaudeHistory.folder(cwd: cwd, root: projects)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try #"{"type":"user","uuid":"u0","message":{"content":"Add a retry"}}"#
+            .write(to: folder.appendingPathComponent(conversation + ".jsonl"), atomically: true, encoding: .utf8)
+        let id = chat.id, live = d.sessions
+        #expect(try await waitFor(30) { live.existing(id)?.startedUp == true })
+    }
+    var conversation: String { chat.argv.last { UUID(uuidString: $0) != nil } ?? "" }
+    func put(_ name: String) throws { try Data().write(to: dir.appendingPathComponent(name)) }
+    var asked: [String] {
+        ((try? String(contentsOf: dir.appendingPathComponent("asked"), encoding: .utf8)) ?? "")
+            .components(separatedBy: "\n")
+    }
+}
+
+/// The words come while they are said, the chat hears nothing, and the copy can be asked more and opened as a chat.
+@Test func aQuestionIsAnsweredAside() async throws {
+    let f = try await Fixture()
+    defer { f.d.stop() }
+    let heard = OSAllocatedUnfairLock<[String]>(initialState: [])
+    f.c.onEvent = { if let said = $0 as? AsideEvent, said.ask == "1" { heard.withLock { $0.append(said.text) } } }
+    let answer = try await f.c.call(SessionAside(id: f.chat.id, ask: "1", question: "Why?", quote: "twice\nas long"))
+    #expect(answer == .init(text: "To spread them out.", conversation: copy))
+    #expect(heard.withLock(\.self).first == "To spread ")
+    #expect(f.asked.first == "-p" && f.asked[1].hasPrefix("<kelp-aside>"))
+    #expect(f.asked[2..<9] == ["", "> twice", "> as long", "", "Why?", "--resume", f.conversation])
+    #expect(f.asked.contains("--fork-session"))
+    #expect(f.asked.contains(#"{"disableAllHooks":true,"permissions":{"ask":["*"]}}"#))   // no tool runs
+    #expect(try Data(contentsOf: f.dir.appendingPathComponent("typed")).isEmpty)
+
+    _ = try await f.c.call(SessionAside(id: f.chat.id, ask: "2", question: "And then?", conversation: copy))
+    #expect(f.asked[2..<6] == ["", "And then?", "--resume", copy] && !f.asked.contains("--fork-session"))
+    let chat = try await f.c.call(SessionFork(id: f.chat.id, earlier: copy))
+    #expect(chat.argv.suffix(3) == ["--resume", copy, "--fork-session"])
+    for id in [f.chat.id, chat.id] { _ = try await f.c.call(SessionKill(id: id)) }
+}
+
+@Test func aQuestionAsideFailsWithTheReasonAndStops() async throws {
+    let f = try await Fixture()
+    defer { f.d.stop() }
+    // Only a conversation that answered here can be asked more.
+    await #expect(throws: RPCError.self) {
+        try await f.c.call(SessionAside(id: f.chat.id, ask: "0", question: "Why?", conversation: copy))
+    }
+    #expect(f.asked == [""])
+    try f.put("slow")
+    let asking = Task { try await f.c.call(SessionAside(id: f.chat.id, ask: "1", question: "Why?")) }
+    let began = f.dir.appendingPathComponent("began").path
+    #expect(try await waitFor(20) { FileManager.default.fileExists(atPath: began) })
+    _ = try await f.c.call(SessionAsideStop(ask: "1"))
+    await #expect(throws: RPCError.self) { try await asking.value }
+    try f.put("broken")
+    do {
+        _ = try await f.c.call(SessionAside(id: f.chat.id, ask: "2", question: "Why?"))
+        Issue.record("it answered")
+    } catch let error as RPCError { #expect(error.message.hasSuffix("didn't answer. no such model")) }
+    _ = try await f.c.call(SessionKill(id: f.chat.id))
+}
+
+@Test(
+    arguments: [
+        // Claude Code: cut in the middle of a line, with a tool refused between two messages
+        (
+            [
+                #"{"type":"system","session_id":"c"}"# + "\n" + #"{"type":"stream_event","event":{"type":"content_blo"#,
+                #"ck_start","content_block":{"type":"text"}}}"# + "\n",
+                #"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"text":"One."}}}"# + "\n",
+                #"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"partial_json":"{"}}}"# + "\n",
+                #"{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"text"}}}"#
+                    + "\n",
+                #"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"text":"Two."}}}"# + "\n"
+            ], "One.\n\nTwo.", "c", nil
+        ),
+        ([#"{"type":"result","is_error":true,"result":"Not logged in"}"# + "\n"], "", nil, "Not logged in"),
+        // Codex
+        (
+            [
+                #"{"type":"thread.started","thread_id":"t"}"# + "\n",
+                #"{"type":"item.completed","item":{"type":"command_execution","text":"x"}}"# + "\n",
+                #"{"type":"item.completed","item":{"type":"agent_message","text":"One."}}"# + "\n"
+            ], "One.", "t", nil
+        ),
+        ([#"{"type":"turn.failed","error":{"message":"No credits"}}"# + "\n"], "", nil, "No credits")
+    ] as [([String], String, String?, String?)])
+func whatIsSaidAsideIsRead(output: [String], text: String, conversation: String?, failure: String?) {
+    var words = AsideWords()
+    for piece in output { _ = words.hear(Data(piece.utf8)) }
+    #expect(words.text == text && words.conversation == conversation && words.failure == failure)
+}
+
+@Test func codexAnswersAsideWithoutWriting() {
+    let first = Asides.arguments("codex", codex: true, "id", "Why?", more: false)
+    #expect(
+        first.starts(with: ["codex", "exec", "--sandbox", "read-only"]) && first.suffix(3) == ["fork", "id", "Why?"])
+    #expect(Asides.arguments("codex", codex: true, "id", "And?", more: true).suffix(3) == ["resume", "id", "And?"])
+}
