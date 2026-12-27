@@ -150,8 +150,10 @@ func aStripOfChatsSettlesAtEveryWidth(tabWidth: String, control: Bool) {
     let strip = TabStrip()
     strip.tabWidth = tabWidth
     if control {
-        let wide = CapsuleSegments(labels: ["Chat", "Terminal"], name: "Show As")
-        strip.control = TabControl(wide: wide, narrow: NSView())
+        let language = TextButton("Russian", symbol: "translate") {}
+        let wide = NSStackView(views: [language, CapsuleSegments(labels: ["Chat", "Terminal"], name: "Show As")])
+        strip.control = TabControl(wide: wide, narrow: NSView(), setting: language)
+        strip.setNewAgent(icon: .symbol("sparkle"), grey: nil, name: "Claude Code")
     }
     strip.set(
         (0..<6).map { TabStrip.Item(id: "\($0)", title: "Some longer chat title \($0)", card: .agent("\($0)")) },
@@ -177,4 +179,35 @@ func aStripOfChatsSettlesAtEveryWidth(tabWidth: String, control: Bool) {
     label.stringValue = wholeTitle
     label.setFrameSize(NSSize(width: 60, height: 20))
     #expect(label.stringValue == wholeTitle)
+}
+
+/// The names come before the settings beside them: the words of the chosen tab's go first, then the new agent's button,
+/// which "+" offers as well. Only then are the names cut.
+@MainActor
+@Test(arguments: [(400.0, 0), (399, 1), (350, 1), (349, 2), (100, 2)])
+func settingsGiveTheNamesTheirRoom(room: Double, gone: Int) {
+    let needs = [180.0, 180].map { TabStrip.Need(parts: 20, least: 30, whole: $0, span: 0...300, forms: nil) }
+    #expect(TabStrip.settingsGone(needs, room: room, saves: (setting: 50, agent: 24)) == gone)
+}
+
+/// In the strip itself, pulled narrower and wider: whatever is left out comes back, and no name is cut before.
+@MainActor @Test func aStripsSettingsGoBeforeItsNames() {
+    let strip = TabStrip(), language = TextButton("Russian", symbol: "translate") {}
+    strip.control = TabControl(wide: NSStackView(views: [language]), narrow: NSView(), setting: language)
+    strip.setNewAgent(icon: .symbol("sparkle"), grey: nil, name: "Claude Code")
+    strip.set(
+        (0..<3).map { TabStrip.Item(id: "\($0)", title: "Tide tables \($0)", card: .agent("\($0)")) }, selected: "0")
+    let widths = Array(stride(from: 900.0, through: 380, by: -4))
+    var seen: [Int] = []
+    for width in widths + widths.reversed() {
+        strip.setFrameSize(NSSize(width: width, height: 40))
+        for pass in 0..<6 where pass == 0 || strip.measured == nil { strip.layout() }
+        strip.layoutSubtreeIfNeeded()
+        let gone = language.isGlyph ? strip.newAgent.isHidden ? 2 : 1 : 0
+        #expect(!strip.newAgent.isHidden || language.isGlyph, "\(width)")
+        let isCut = strip.buttons.contains { $0.title.stringValue != $0.title.whole }
+        #expect(!isCut || gone == 2, "\(width): a name is cut, \(gone) gone")
+        if seen.last != gone { seen.append(gone) }
+    }
+    #expect(seen == [0, 1, 2, 1, 0])
 }

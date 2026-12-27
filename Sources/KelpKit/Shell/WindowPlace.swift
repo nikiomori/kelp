@@ -302,8 +302,8 @@ extension Workbench {
         return next.flatMap { spots[$0]?.go }
     }
 
-    /// A button over a half that leaves it alone in sight, or puts the other one beside it. It is there while a
-    /// built-in brings pages.
+    /// The button at the end of a half's bar. Beside the other half it is the panes' zoom button, and leaves its own
+    /// alone in sight. Alone, it says what it puts beside it. It is there while a built-in brings pages.
     package func sightButton(over half: Sight) -> TextButton {
         let button = TextButton("", symbol: "rectangle.split.2x1") {}
         button.onClick = { [weak self] in
@@ -323,11 +323,14 @@ extension Workbench {
         let brings = app.extensions.all.place != nil, isWeb = half == .web
         if !isWeb { button.isHidden = !brings }
         guard brings else { return see(.chats) }
-        let words = sightWords(over: half), only = isWeb ? "rectangle.righthalf.filled" : "rectangle.lefthalf.filled"
-        button.title = words
-        button.image = .symbol(sight == .both ? only : "rectangle.split.2x1", size: Metrics.iconSmall)
+        let words = sightWords(over: half), zooms = sight == .both
+        button.title = zooms ? "" : words
+        button.image = .symbol(
+            zooms ? "arrow.up.left.and.arrow.down.right" : "rectangle.split.2x1", size: Metrics.iconSmall)
+        button.restFill = zooms ? nil : .fillRest
+        button.contentTintColor = zooms ? .secondaryLabelColor : nil
         button.setAccessibilityLabel(words)
-        button.toolTip = sight == .both ? words : app.extensions.hint(words, "browser.both")
+        button.toolTip = zooms ? words : app.extensions.hint(words, "browser.both")
     }
     /// What that button, and the menu's item, does from there.
     func sightWords(over half: Sight) -> String {

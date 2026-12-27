@@ -148,7 +148,8 @@ extension PlaceSidebar {
         let at = place.pages.convert(event.locationInWindow, from: nil)
         guard let lift, let tab = place.tabs[lift.id], place.pages.window === window,
             place.tabs.unit(tab.id).count == 1, lift.others.isEmpty,
-            place.pages.bounds.contains(at)
+            place.pages.bounds.contains(at),
+            !bounds.contains(convert(event.locationInWindow, from: nil))   // the list may lie over the page
         else { return nil }
         let other = lift.over ?? (pressedOver == tab.id ? place.tabs.seenLast(but: [tab.id]) : pressedOver)
         guard let other, place.tabs[other] != nil else { return nil }

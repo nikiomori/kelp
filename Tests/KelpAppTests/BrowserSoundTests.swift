@@ -34,7 +34,7 @@ func aPagesSpeaker(agent: Bool, plays: Bool, choice: Bool?, shows: TabSound?) {
     tab.frame.size = NSSize(width: 40, height: 24)
     let live = BrowserTab(uri: "about:blank", app: AppModel())
     live.heard.playing = true
-    tab.show(.init(id: "a", address: "about:blank"), selected: false, icon: NSImage(), live: live, mark: nil)
+    tab.show(.init(id: "a", address: "about:blank"), sight: .none, icon: NSImage(), live: live, mark: nil)
     tab.layoutSubtreeIfNeeded()
     let speaker = try #require(tab.subviews.first { $0.toolTip == TabSound.playing.action })
     #expect(speaker.isHidden)

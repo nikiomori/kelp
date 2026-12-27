@@ -172,7 +172,7 @@ extension OneAtATime {
             rig.page.park = try #require(PagePark(rig.page.web))
             rig.page.leavePark()
             let window = rig.chats.halves.window
-            window.setContentSize(NSSize(width: window.frame.width + 200, height: window.frame.height))
+            window.setContentSize(NSSize(width: window.frame.width + 600, height: window.frame.height))
             rig.chats.halves.lay()
             #expect(cut.frame == rig.page.web.frame && cut.frame.width > wide)
             #expect(rig.hand.hit(rig.at(150, 140)) === cut)

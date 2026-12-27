@@ -80,7 +80,9 @@ extension BrowserPlace {
             page.floatWatched(true)
         }
         for page in now where !inSight.contains(where: { $0 === page }) { page.floatWatched(false) }
+        let isNew = !now.elementsEqual(inSight, by: ===)
         inSight = now
+        if isNew { side.update() }   // the list underlines the pages in sight
     }
 
     /// What stands in a folded page's place: its row of the list, upright on a card.

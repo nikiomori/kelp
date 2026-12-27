@@ -12,93 +12,6 @@ extension PlaceTabs.Page {
     }
 }
 
-/// A row that can be dragged. It is a control, so a drag on it moves the row and not the window.
-@MainActor
-class PlaceRow: PointerControl {
-    var onDrag: ((NSEvent, _ ended: Bool) -> Void)?
-    var items: () -> NSMenu? = { nil }
-    /// Where it is held, in the window.
-    private(set) var pressedAt: NSPoint?
-    private var dragging = false
-
-    var onClose: () -> Void = {}
-    /// What its button does, which is there under the pointer: "−" lets go of what is open, "✕" closes the row itself.
-    var ending: BrowserPlace.Ending? {
-        didSet {
-            close.image = .symbol(ending == .sleep ? "minus" : "xmark", size: Metrics.iconTiny)
-            needsLayout = true
-        }
-    }
-    let close = IconButton(nil, tip: "", target: nil, action: nil)
-    /// Set while the row's name is typed over.
-    fileprivate(set) var naming: NameEditor?
-    /// `done` gets nil when the name stays: what it's called may have changed since.
-    func edit(_ label: NSTextField, _ done: @escaping (String?) -> Void) {
-        guard naming == nil else { return }
-        naming = NameEditor(label) { [weak self] name in
-            self?.naming = nil
-            done(name)
-        }
-    }
-    /// Whether the last click on any row's button put its page to sleep: that row can go, and another stand there.
-    private static var slept = false
-
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        close.onClick = { [weak self] in self?.end(NSApp.currentEvent) }
-        onHover = { [weak self] _ in self?.needsLayout = true }
-        addSubview(close)
-    }
-    required init?(coder: NSCoder) { fatalError("not from a nib") }
-
-    /// The second click of a double one doesn't close what the first put to sleep.
-    func end(_ event: NSEvent?) {
-        let again = event.map { [.leftMouseUp, .otherMouseUp].contains($0.type) && $0.clickCount > 1 } == true
-        if again, Self.slept { return }
-        Self.slept = ending == .sleep
-        if ending != nil { onClose() }
-    }
-    /// Puts the button at the row's end, and returns where what stands before it ends.
-    func layClose() -> CGFloat {
-        let slot = Metrics.iconSlot, end = bounds.width - Metrics.gap
-        close.isHidden = ending == nil || !hovering
-        close.frame = NSRect(x: end - slot, y: (bounds.height - slot) / 2, width: slot, height: slot)
-        return close.isHidden ? end : end - slot - Metrics.iconGap
-    }
-    override func otherMouseUp(with event: NSEvent) {
-        if event.buttonNumber == 2 { end(event) } else { super.otherMouseUp(with: event) }
-    }
-
-    /// The row takes the mouse itself, but on its buttons. The window sends a whole drag to what it began on, and when
-    /// that's hidden (a tile has no name, a page that loads no icon) nothing hears where it ends.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        if let name = naming?.hit(point, in: self) { return name }
-        let hit = super.hitTest(point)
-        return hit == nil || hit is NSButton ? hit : self
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        (pressedAt, dragging) = (event.locationInWindow, false)   // a chat takes a drag without a mouse-up here
-        super.mouseDown(with: event)
-    }
-    override func mouseDragged(with event: NSEvent) {
-        guard let from = pressedAt, let onDrag else { return super.mouseDragged(with: event) }
-        let now = event.locationInWindow
-        if !dragging {
-            guard hypot(now.x - from.x, now.y - from.y) >= Metrics.gapTight else { return }
-            dragging = true
-            letGo()
-        }
-        onDrag(event, false)
-    }
-    /// Let go after a drag, it isn't a click.
-    override func mouseUp(with event: NSEvent) {
-        defer { (dragging, pressedAt) = (false, nil) }
-        if dragging { onDrag?(event, true) } else { super.mouseUp(with: event) }
-    }
-    override func menu(for event: NSEvent) -> NSMenu? { items() }
-}
-
 /// One tab.
 @MainActor
 final class PlaceTab: PlaceRow {
@@ -112,6 +25,8 @@ final class PlaceTab: PlaceRow {
     /// Whether it stands for its folded page beside the open ones: a strip with the icon at its top and the name
     /// running down from it.
     var isUpright = false { didSet { setAccessibilityRole(.button) } }
+    /// Whether its page is the one in front.
+    var isFront = false
     /// Too narrow for its name, one of three or four on a plate shows only its icon, as a tile does.
     var bare: Bool { !isUpright && (tile || paired && bounds.width < Metrics.iconSlot * 5) }
     private let icon = NSImageView(), label = LitLabel(labelWithString: "")
@@ -124,6 +39,9 @@ final class PlaceTab: PlaceRow {
     private let speaker = IconButton(nil, tip: "", target: nil, action: nil)
     private let spinner = NSProgressIndicator()
     private var tile = false, away = false, isPlaying = false, isLit = false, hold: PageHold?
+    /// Under the name of a tab in sight, as a chat's row has it. A tile, with no name, has the chosen plate instead.
+    let line = NameLine()
+    private var look = NameLine.Look.none
 
     init() {
         super.init(frame: .zero)
@@ -138,6 +56,7 @@ final class PlaceTab: PlaceRow {
         spinner.isDisplayedWhenStopped = false
         bell.isHidden = true
         for part in [icon, agent, bell, spinner, label, speaker, back] as [NSView] { addSubview(part) }
+        layer?.addSublayer(line)
         setAccessibilityRole(.radioButton)
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -154,9 +73,10 @@ final class PlaceTab: PlaceRow {
 
     /// Whether it is one of several picked tabs.
     var picked = false
-    /// `live` is its page while that's loaded, `mark` how the pull request it stands for is doing.
+    /// `sight` is solid for the tab the keys are in, dotted for one only in sight. `live` is its page while that's
+    /// loaded, `mark` how the pull request it stands for is doing.
     func show(
-        _ page: PlaceTabs.Page, selected: Bool, icon image: NSImage, live: BrowserTab?, mark: LiveFolders.Mark?
+        _ page: PlaceTabs.Page, sight: NameLine.Look, icon image: NSImage, live: BrowserTab?, mark: LiveFolders.Mark?
     ) {
         let name = page.called
         let sound = live?.sound, loading = live?.loading == true
@@ -172,10 +92,10 @@ final class PlaceTab: PlaceRow {
         if loading { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
         if naming == nil { label.stringValue = name }
         label.font = .ui(TextSize.row)
-        isLit = selected || picked
+        let selected = sight != .none
+        (look, isLit) = (sight, selected || picked)
         paint()
         label.isHidden = bare
-        restFill = selected ? .fillSelected : picked && !paired ? .fillHover : tile && !paired ? .fillRest : nil
         isPlaying = sound != nil
         speaker.image = sound?.icon
         speaker.toolTip = sound?.action
@@ -208,6 +128,15 @@ final class PlaceTab: PlaceRow {
         super.showPointer(hovering: hovering, pressed: pressed)
         if isUpright { paint() }
     }
+    /// The name is laid out by hand, so the line follows each layout. With no name to underline, the page in front has
+    /// a plate under its icon.
+    private func showLine() {
+        if hold != .asks || !tile || isUpright {
+            let rest: NSColor? = picked && !paired ? .fillHover : tile && !paired ? .fillRest : nil
+            restFill = isFront && bare ? .fillSelected : rest
+        }
+        line.show(bare || isUpright || naming != nil ? .none : look, under: label, in: self)
+    }
 
     /// Types over its name where it stands; an empty one is its page's again.
     func rename(_ done: @escaping (String?) -> Void) { edit(label, done) }
@@ -238,6 +167,7 @@ final class PlaceTab: PlaceRow {
         let start = inset + slot + Metrics.gapWide, high = label.intrinsicContentSize.height
         label.frame = NSRect(
             x: start, y: (bounds.height - high) / 2, width: max(end - start - Metrics.gapTight, 0), height: high)
+        showLine()
     }
     /// The logo of the agent on its icon's corner, as on a tile, and the bell on the other.
     private func layCorner() {

@@ -95,9 +95,9 @@ func aTabQuietsBehindButItsCallStays(
     let words = try #require(all(NSTextField.self, in: tab).first { $0.stringValue == "One" })
     let glyph = try #require(all(NSImageView.self, in: tab).first { $0.image === icon })
     // No plate, in front or behind: the title's colour and the line under it say the state.
-    #expect(words.textColor == title && tab.layer?.backgroundColor == nil && tab.lineShown == line)
+    #expect(words.textColor == title && tab.layer?.backgroundColor == nil && tab.line.look == line)
     window.front(false)
-    #expect(words.textColor == behind && tab.lineShown == line)
+    #expect(words.textColor == behind && tab.line.look == line)
     #expect(glyph.contentTintColor == (selected ? .secondaryLabelColor : .tertiaryLabelColor))
     #expect(tab.layer?.backgroundColor == nil)
     window.front(true)

@@ -21,6 +21,14 @@ extension TabStrip {
         func width(_ share: CGFloat) -> CGFloat { min(max(parts + title(share), span.lowerBound), span.upperBound) }
     }
 
+    /// How many settings give the tabs' names their room: none, the words of the chosen tab's (`TabControl.setting`),
+    /// and the new agent's button too, which "+" offers as well. `room` is what the tabs have beside all of them, and
+    /// `saves` what each gives. It goes by the names whole, so what went doesn't change the answer.
+    static func settingsGone(_ needs: [Need], room: CGFloat, saves: (setting: CGFloat, agent: CGFloat)) -> Int {
+        let whole = needs.reduce(0) { $0 + $1.parts + $1.whole }
+        return whole <= room ? 0 : whole <= room + saves.setting ? 1 : 2
+    }
+
     /// How wide the tabs are at their narrowest: past that the strip scrolls.
     static func narrowest(_ needs: [Need]) -> CGFloat { needs.reduce(0) { $0 + $1.width(0) } }
 

@@ -191,10 +191,11 @@ extension BrowserTab {
 
     /// Shows the bar of a page an agent drives in its current state, and puts it away once none does.
     func showAgentBar() {
-        guard drive != nil || giving.signingIn else { return agentSlot.reveal(agentSlotHeight, open: false) }
+        guard drive != nil || giving.signingIn else {
+            show(hold: nil)
+            return agentSlot.reveal(agentSlotHeight, open: false)
+        }
         if agentSlot.subviews.isEmpty { makeAgentBar() }
-        changed.show([])   // this line says the page's conditions from now on
-        agentSlot.reveal(agentSlotHeight, open: true)   // the page under it moves down, as the pages' row does
         if drive != nil { watchUser() }
         let away = strayed, held = drive?.takenOver == true
         let pages = AgentPages.of(app)
@@ -208,6 +209,11 @@ extension BrowserTab {
         showLoginChip()
         followSteps()
         let look = stripLook()
+        // Over the pages' half the address's plate says it, and the page stays where it is. A question is a line of its
+        // own there too.
+        let inPlate = plate != nil && !look.asks
+        changed.show(inPlate ? conditions.words : [])   // the line says the page's conditions too
+        agentSlot.reveal(agentSlotHeight, open: !inPlate)   // the page under it moves down, as the pages' row does
         // While the agent acts, the second line says its last step, under the light a working name has.
         let step = look.takes == nil || !pages.lit.contains(pageId) ? nil : drive?.lastStep.map(Self.sentence)
         agentLabel.stringValue = look.text
@@ -229,6 +235,23 @@ extension BrowserTab {
         giving.second.title = look.second?.title ?? ""
         giving.second.toolTip = look.second?.tip
         for button in [giving.second, agentButton] { tint(button, asks: look.asks) }
+        show(hold: inPlate ? hold(look, step: step == nil ? nil : drive?.lastStep) : nil)
+    }
+
+    private func hold(_ look: StripLook, step: String?) -> PlaceAddress.Hold {
+        .init(
+            logo: agentIcon.image, words: step.map { driverName(drive?.subagent ?? "") + " " + $0 } ?? look.text,
+            tip: look.detail, acts: step != nil,
+            take: .init(title: look.button, tip: look.tip) { [weak self] in self?.toggleTakeOver() },
+            second: look.second.map { choice in
+                .init(title: choice.title, tip: choice.tip) { [weak self] in self?.secondChoice() }
+            }, hand: look.hand)
+    }
+    /// The site alone stands before what the plate says.
+    private func show(hold: PlaceAddress.Hold?) {
+        guard let plate else { return }
+        plate.show(hold: hold)
+        if address.currentEditor() == nil, previewFile == nil, let url = page.url { showAddress(url) }
     }
 
     /// The hand on Take Over and Take Back: the user's own, reaching into the page.

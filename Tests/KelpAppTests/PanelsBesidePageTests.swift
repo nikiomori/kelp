@@ -201,7 +201,7 @@ extension OneAtATime {
         /// A page that has the window has its tabs beside it. Another panel opened there says which project it's about,
         /// as nothing else does then.
         @Test func aPageAloneHasItsTabsBesideIt() async throws {
-            let rig = try HalvesRig(), inspector = rig.main.inspector
+            let rig = try HalvesRig(width: 2300), inspector = rig.main.inspector
             defer { rig.end() }
             func title() -> [String] { rig.main.right.panel.allSubviews(of: NSTextField.self).map(\.stringValue) }
             rig.see(.both)
@@ -213,6 +213,59 @@ extension OneAtATime {
             #expect(rig.bench.panelBeside == BrowserPlace.panel)
             click(try icon("files", rig))
             #expect(try await waitFor { title().contains("Files · Atlas") })
+        }
+
+        /// A panel with no room beside the page comes over it from its icon, as wide as it was, and nothing moves. The
+        /// icons stay where they stand. It goes once the pointer has left it, by its icon, and with Esc.
+        @Test(arguments: ["pointer", "icon", "Esc"]) func aPanelComesOverThePage(goes way: String) async throws {
+            let rig = try HalvesRig(width: 1600), main = rig.main, inspector = main.inspector, side = main.right
+            defer { rig.end() }
+            let wide = side.column.frame.width, git = try icon("git.changes", rig)
+            rig.see(.both)
+            #expect(side.folded != nil && main.dock.isAside && rig.page.width == Wall.desktop)
+            let page = rig.page, wall = rig.wall, spot = git.spot()
+            #expect(rig.hand.click(spot) === git)
+            rig.lay()
+            let over = main.panelOver, card = inspector.card
+            #expect(over.isUp && !inspector.panel.isHidden && git.state == .on && card.isOver)
+            #expect(rig.page == page && rig.wall == wall && git.spot() == spot)
+            let place = card.convert(card.bounds, to: nil)
+            #expect(place.maxX == page.maxX && place.width == wide - InspectorController.iconColumn)
+            let inside = NSPoint(x: rig.window.frame.width - wide + 40, y: 400), bar = NSPoint(x: inside.x, y: 890)
+            #expect(rig.hand.hit(inside)?.isDescendant(of: inspector.view) == true)
+            #expect(rig.hand.hit(bar)?.isDescendant(of: over) != true)   // the page's own bar
+
+            let files = try icon("files", rig)
+            #expect(rig.hand.click(files.spot()) === files && over.isUp && files.state == .on)
+            main.pointerMoved(to: inside)
+            switch way {
+            case "icon": rig.hand.click(files.spot())
+            case "Esc": inspector.cancelOperation(nil)
+            default:
+                main.peekedAt = .distantPast
+                main.pointerMoved(to: NSPoint(x: 700, y: 400))
+            }
+            #expect(!over.isUp && main.peeking == nil && rig.page == page)
+            #expect(try await waitFor { over.isHidden && inspector.view.superview === side.home })
+            rig.lay()
+            #expect(inspector.isClosed && files.state == .off && files.spot().x == spot.x && !rig.bench.panelClosed)
+        }
+
+        /// The panels' key has the panel stay beside the page, also one that came over it, until it is pressed again.
+        @Test func theKeyKeepsThePanelBesideThePage() throws {
+            let rig = try HalvesRig(width: 1600), main = rig.main, side = main.right, wide = side.column.frame.width
+            defer { rig.end() }
+            rig.see(.both)
+            click(try icon("files", rig))
+            #expect(main.panelOver.isUp)
+            main.toggleInspectorPanel()
+            rig.lay()
+            #expect(!main.panelOver.isUp && main.panelOver.isHidden && main.peeking == nil)
+            #expect(side.column.frame.width == wide && !main.inspector.isClosed && !main.inspector.isOver)
+            #expect(rig.page.maxX == rig.window.frame.width - wide - Card.gap)
+            main.toggleInspectorPanel()
+            rig.lay()
+            #expect(side.folded != nil && main.inspector.isClosed)
         }
 
         /// The web needs no project, so its tabs show without one.
