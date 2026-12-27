@@ -152,7 +152,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +2: a subagent's journal opened by its id, from its row in the chat (`SubagentWork.open`).
     // +6: a plan's step and its mark, drawn the same on a hover card and in the chat (`PlanRow`).
     // +1: opening a version the chat left, from the line under the changed message (`AgentActions.openEarlier`).
-    #expect(declared == 703, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +6: the pages open in the browser, and what one says, for a chat's message to name (`PageText`, `pagesToName`).
+    #expect(declared == 709, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's

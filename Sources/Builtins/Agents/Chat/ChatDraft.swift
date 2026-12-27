@@ -37,7 +37,7 @@ struct ChatDraft: Equatable {
             extra["word"]?.string.map {
                 ChatExtra(
                     word: $0, terminal: extra["terminal"]?.string, bot: extra["bot"]?.string,
-                    kind: extra["kind"]?.string.flatMap(ChatExtra.Kind.init))
+                    kind: extra["kind"]?.string.flatMap(ChatExtra.Kind.init), page: extra["page"]?.string)
             }
         }
         return ChatDraft(text: kept["text"]?.string ?? "", files: files, extras: extras ?? [])
@@ -52,7 +52,8 @@ struct ChatDraft: Equatable {
             JSONValue.object([
                 "word": .string(extra.word), "terminal": extra.terminal.map(JSONValue.string) ?? .null,
                 "bot": extra.bot.map(JSONValue.string) ?? .null,
-                "kind": extra.kind.map { .string($0.rawValue) } ?? .null
+                "kind": extra.kind.map { .string($0.rawValue) } ?? .null,
+                "page": extra.page.map(JSONValue.string) ?? .null
             ])
         }
         let draft = JSONValue.object([
