@@ -273,6 +273,7 @@ private func sources() -> [WorkMap.Source] {
         item(["type": "web_search_call", "id": "ws", "action": ["query": "swift regex"]], at(2, 2))
     ])
     #expect(rollout.cwd == "/p")
+    #expect(rollout.calls.first { $0.tool == "WebSearch" }?.done != nil)   // written once it is over
     // Kept small: a patch's file lines and one character of each changed line.
     #expect(rollout.calls[1].failed)   // its output in plain text, as newer Codex writes it
     #expect(rollout.calls[2].patch == "*** Begin Patch\n*** Update File: Sources/a.swift\n-\n+\n+\n*** End Patch")

@@ -25,7 +25,8 @@ private let talk = [
 ]
 
 /// The words being said show until the file has them, whole, cut to fit, or with more after them. A file that is
-/// behind by several messages takes none of them off the page, and one it never gets goes with the next.
+/// behind by several messages takes none of them off the page, and one it never gets goes with the next. A message that
+/// begins as an earlier one did isn't that one.
 @Test(
     arguments: [
         (["One.\nTwo.\n"], [], ["One.\nTwo."]), (["Two."], ["One."], ["Two."]),
@@ -33,7 +34,9 @@ private let talk = [
         ([" \n"], [], []), ([], [], []),
         ([String(repeating: "a", count: 500) + " end."], ["…" + String(repeating: "a", count: 300) + " end."], []),
         (["One.", "Two.", "Three."], [], ["One.", "Two.", "Three."]), (["One.", "Two."], ["One."], ["Two."]),
-        (["One.", "Two."], ["One.", "Two."], []), (["Lost", "One.", "Two."], ["One."], ["Two."])
+        (["One.", "Two."], ["One.", "Two."], []), (["Lost", "One.", "Two."], ["One."], ["Two."]),
+        (["Let me look.", "Then this.", "Let me"], ["Let me look."], ["Then this.", "Let me"]),
+        (["Done.", "Done."], ["Done."], ["Done."]), (["One.", "Two."], ["One.\n\nTwo."], [])
     ] as [([String], [String], [String])])
 @MainActor func whatIsBeingSaidShowsUntilTheFileHasIt(saying: [String], file: [String], shown: [String]) {
     let app = BareApp().app, model = ChatModel(id: "a", app: app)

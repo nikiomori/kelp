@@ -186,12 +186,17 @@ final class ChatModel {
     /// end, and one that was stopped has more in the file, so its last words are looked for.
     var saying: [String] {
         guard let event = app.latest(ConversationEvent.self, id) else { return [] }
-        let written = turns.reversed().prefix { $0.role != .user || $0.amid == true }.filter { $0.role == .agent }
+        let turn = turns.reversed().prefix { $0.role != .user || $0.amid == true }.filter { $0.role == .agent }
         let said = ((event.earlier ?? []) + [event.saying ?? ""])
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         // One before the last the file has is there as well, or was dropped, as a lost connection does to a message.
-        let last = said.lastIndex { text in written.contains { $0.text.contains(text.suffix(200)) } }
-        return Array(said.dropFirst(last.map { $0 + 1 } ?? 0))
+        // Each is looked for after the one before it: a new message may begin as an old one did.
+        var written = turn.reversed().map(\.text).joined(separator: "\n\n")[...], left = 0
+        for (index, text) in said.enumerated() {
+            guard let found = written.range(of: text.suffix(200), options: .literal) else { continue }
+            (written, left) = (written[found.upperBound...], index + 1)
+        }
+        return Array(said.dropFirst(left))
     }
 
     /// The command the agent runs now, and what it prints.

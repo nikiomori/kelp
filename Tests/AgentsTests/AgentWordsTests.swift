@@ -250,5 +250,14 @@ func aPluginPassesOnTheWordsOfAnAnswer(openCode2: Bool) throws {
         answer(hooks[5], { behavior: "allow", updatedInput });
         """)
     #expect(value("log.join()") == "steer Which?\nOne\n\nHow?\nslowly")
+
+    // A prompt that names no file or command is told in its own words.
+    js.evaluateScript(
+        """
+        heard.tool_execution_end({ toolCallId: "q" });
+        approve("e", "edit", "Allow tool: edit\\nEvery file in docs");
+        """)
+    #expect(
+        value(#"hooks.find(({ said }) => said.tool_name === "edit")?.said.tool_input.details"#) == "Every file in docs")
     #expect(js.exception == nil)
 }

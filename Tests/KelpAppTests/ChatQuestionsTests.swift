@@ -41,6 +41,16 @@ func theArrowsPickOneAnswer(several: Bool, keys: [Int], ticked: [Int]) {
     #expect((0..<3).filter(sheet.isTicked) == ticked && sheet.title == "One?")
 }
 
+/// A digit typed first picks its answer. One that is no answer's, or a question with none to pick, takes it as words.
+@Test(
+    arguments: [
+        ("1", 3, 0), ("3", 3, 2), ("4", 3, nil), ("0", 3, nil), ("3", 0, nil), ("a", 3, nil),
+        ("-9223372036854775808", 3, nil)
+    ] as [(String, Int, Int?)])
+func aDigitPicksItsAnswer(typed: String, count: Int, picked: Int?) {
+    #expect(ChatSheet.answer(typed, of: count) == picked)
+}
+
 extension OneAtATime {
     /// A message waits only while the agent is in the middle of a turn it hasn't answered.
     @Test func aMessageWaitsOnlyForATurnUnderWay() {

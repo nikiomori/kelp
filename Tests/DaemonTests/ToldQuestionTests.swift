@@ -86,6 +86,19 @@ private let which = JSONValue.obj([
     #expect(try await second.value == "allow")
 }
 
+/// The agent says it works between two dialogs, or while another of its tools runs: the one told stays.
+@Test func workBesideAToldQuestionLeavesItOpen() async throws {
+    let f = try await asking()
+    defer { f.w.d.stop() }
+    try await f.tell("AskUserQuestion", which)
+    let waiting = try await f.wait()
+    try await f.report("working")
+    let row = try await f.row()
+    #expect(row?.status == .waiting && row?.choices == ["One", "Two"] && row?.questions?.count == 1)
+    try #require(try await f.c.call(SessionChoose(id: f.id, answer: "One", question: "Which?")))
+    #expect(try await waiting.value == #"{"Which?":"One"}"#)
+}
+
 /// A form in the terminal takes many keys, so none of them ends a told question. Its end is told, also when it never
 /// opened.
 @Test func aKeyDoesNotEndAToldQuestion() async throws {

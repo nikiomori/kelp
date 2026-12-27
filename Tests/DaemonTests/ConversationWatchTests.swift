@@ -96,6 +96,14 @@ private final class Heard: Sendable {
     #expect(saying.text(start + 5) == "0 1 2 3 ")
 }
 
+/// It is put together at every look, several times a second, so a long one takes no longer than its length.
+@Test func aLongMessageIsPutTogetherInOneGo() {
+    var saying = LiveSession.Saying(message: "m")
+    for index in 0..<20_000 { saying.add(.init(message: "m", index: index, text: "a")) }
+    let took = ContinuousClock().measure { #expect(saying.text().count == 20_000) }
+    #expect(took < .seconds(5))
+}
+
 @Test(arguments: [
     (#"{"hook_event_name":"MessageDisplay","message_id":"m","index":3,"final":false,"delta":"Hi\n"}"#, true),
     (#"{"hook_event_name":"MessageDisplay","message_id":"m","index":3,"delta":"Hi\n","agent_id":"sub"}"#, false),

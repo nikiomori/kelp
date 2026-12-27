@@ -8,12 +8,13 @@ extension LiveSession.State {
     /// What the program says about itself (OSC 7501 or `kelp report`): its state, a message for its row, how far it got.
     mutating func apply(_ report: ProgramStatus.Report) {
         spoke()
+        // Its extension told the whole question (`Hooks.extensionJS`), and tells its end too: anything in the session
+        // can say "working", and the agent says it between two dialogs.
+        if ["blocked", "working"].contains(report.state), self.asked { return }
         if report.state == "blocked" {
-            guard !self.asked else { return }   // its extension told the whole question (`Hooks.extensionJS`)
             menuID = UUID()
         } else {
-            // "working" ends no told question, since anything in the session can say it (`hook`): its extension does.
-            if report.state != "working" { nothingAsked() }
+            nothingAsked()
             record.questions = nil
         }
         if report.state == "working", ![.working, .waiting].contains(detector.status) { kept.turnRights.began() }

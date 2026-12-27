@@ -69,6 +69,21 @@ private func asked(_ url: URL?) throws -> [String] {
     }
 }
 
+/// What was said before the copy stays as the copy grows, also while a call in it waits.
+@Test func aCodexCopyReadOnKeepsWhatWasSaidBeforeIt() throws {
+    let url = try #require(try chats()[third]), readings = ChatReadings()
+    func read() -> [String]? {
+        readings.chat(in: url, limit: 1 << 20)?.turns.filter { $0.role == .user }.map(\.text)
+    }
+    for more in [#""type":"function_call","name":"shell","call_id":"c","arguments":"{}""#, #""type":"reasoning""#] {
+        let file = try FileHandle(forWritingTo: url)
+        try file.seekToEnd()
+        try file.write(contentsOf: Data((line("response_item", more) + "\n").utf8))
+        try file.close()
+        #expect(read() == ["one", "two", "three again", "four again"])
+    }
+}
+
 /// The file of the chat it came from is gone: the copy's own words still show.
 @Test func aCodexCopyOfAChatThatIsGoneShowsItsOwnWords() throws {
     #expect(try asked(try chats(without: first)[second]) == ["three again", "four"])

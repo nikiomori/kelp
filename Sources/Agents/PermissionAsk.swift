@@ -19,10 +19,10 @@ extension Hooks {
     /// this returns its first question, not a permission.
     public static func permissionAsk(_ notification: JSONValue) -> String {
         let tool = notification["tool_name"]?.string ?? "", input = notification["tool_input"] ?? .null
-        if tool == "AskUserQuestion", let question = input["questions"]?.array?.first?["question"]?.string.map(oneLine),
+        if tool == "AskUserQuestion", let question = input["questions"]?.array?.first?["question"]?.string.map(asked),
             !question.isEmpty
         {
-            return question.count > 126 ? String(question.prefix(125)) + "…" : question
+            return question
         }
         func field(_ key: String) -> String? { input[key]?.string.map(oneLine).flatMap { $0.isEmpty ? nil : $0 } }
         // A path reads relative to the session's folder when inside it, or from "~" when elsewhere in the home folder.
@@ -99,6 +99,12 @@ extension Hooks {
     /// lines, doesn't, so it is answered in the agent's own dialog, never with one click on a banner or the Dock.
     public static func shownWhole(_ question: String) -> Bool { !question.hasSuffix("…?") }
 
+    /// An agent's own question as its row shows it.
+    fileprivate static func asked(_ question: String) -> String {
+        let line = oneLine(question)
+        return line.count > 126 ? String(line.prefix(125)) + "…" : line
+    }
+
     private static func oneLine(_ text: String) -> String {
         text.split(whereSeparator: \.isNewline).first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
     }
@@ -107,8 +113,9 @@ extension Hooks {
 extension Session {
     /// Whether the session waits on a permission, such as "Claude needs your permission to use Bash" or a blocked OSC
     /// report of kind permission. Only a permission whose question shows all of it gets Allow / Deny where it's shown
-    /// (`Hooks.shownWhole`).
+    /// (`Hooks.shownWhole`). A question of the agent's own is none, whatever it speaks of.
     public var asksPermission: Bool {
+        if let own = questions?.first, Hooks.asked(own.question) == summary { return false }
         let summary = summary.lowercased()
         return status == .waiting && Hooks.shownWhole(self.summary)
             && (["permission", "approve", "allow"].contains { summary.contains($0) } || PasswordAsk.asks(self.summary))

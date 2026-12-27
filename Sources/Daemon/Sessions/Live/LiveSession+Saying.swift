@@ -18,8 +18,10 @@ extension LiveSession {
         func text(_ now: Date = Date()) -> String {
             var text = "", next = 0
             for (index, piece) in pieces.sorted(by: { $0.key < $1.key }) {
-                let waited = pieces.lazy.filter { $0.key >= index }.map { now.timeIntervalSince($0.value.at) }.max()
-                guard index == next || (waited ?? 0) > Self.lost else { break }
+                if index != next {
+                    let came = pieces.lazy.filter { $0.key >= index }.map(\.value.at).min() ?? now
+                    guard now.timeIntervalSince(came) > Self.lost else { break }
+                }
                 text += piece.text
                 next = index + 1
             }

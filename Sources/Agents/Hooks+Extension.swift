@@ -34,7 +34,8 @@ extension Hooks {
             const { full, shellCommand: command, session } = prompt;
             const files = [...full.matchAll(/^(?:File|Path): (.*)$/gm)].map((line) => line[1]);
             return ask(id, {
-              tool_name: kinds[toolName] ?? toolName,
+              // One that names no file or command is told in the prompt's own words.
+              tool_name: (command || files.length) && kinds[toolName] || toolName,
               tool_input: {
                 command, file_path: (toolName === "edit" ? files : files.slice(0, 1)).join(", "),
                 details: full.split("\\n").slice(1).join("\\n"),

@@ -289,13 +289,14 @@ struct ChatField: NSViewRepresentable {
             }
         }
         prompt.onFirst = { [model] typed in
-            if let count = model.sheet?.question.options.count, let number = Int(typed), (1...count).contains(number) {
-                model.sheet?.tick(number - 1)
+            if let count = model.sheet?.question.options.count, let index = ChatSheet.answer(typed, of: count) {
+                model.sheet?.tick(index)
                 return true
             }
-            guard case .choices(let labels)? = model.asks, let number = Int(typed), (1...labels.count).contains(number)
-            else { return false }
-            model.pick(number - 1)
+            guard case .choices(let labels)? = model.asks, let index = ChatSheet.answer(typed, of: labels.count) else {
+                return false
+            }
+            model.pick(index)
             return true
         }
         return prompt

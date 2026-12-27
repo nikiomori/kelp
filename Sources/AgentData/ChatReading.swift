@@ -46,10 +46,12 @@ struct ChatReading: Sendable {
             lines = lines.firstIndex(of: 10).map { Data(lines[($0 + 1)...]) } ?? Data()
             read(lines, rest, to: size)
         } else {
-            var (lines, rest) = try Self.lines(of: handle, from: 0, to: size)
+            let (lines, rest) = try Self.lines(of: handle, from: 0, to: size)
             if UsageFormat.codex.reads(url) {
                 let copy = CodexCopy.read(url, own: lines, count: back)
-                (lines, cut) = (ChatTail.withoutPictures(copy.data), !copy.whole)
+                // The chats before it don't change, and `end` is a place in this file.
+                kept.read(ChatTail.withoutPictures(copy.data.dropLast(lines.count)))
+                cut = !copy.whole
             }
             read(lines, rest, to: size)
         }

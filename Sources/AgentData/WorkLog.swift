@@ -220,6 +220,7 @@ public struct WorkLog: Sendable {
         case "web_search_call":
             var call = Call(id: payload["id"] as? String ?? UUID().uuidString, tool: "WebSearch", at: at, cwd: cwd)
             call.query = (payload["action"] as? [String: Any])?["query"] as? String
+            call.done = at   // written once it is over
             add(call)
         default: break
         }
