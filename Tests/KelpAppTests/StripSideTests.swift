@@ -19,9 +19,9 @@ private final class Taps: NSObject, NSHapticFeedbackPerformer {
     let rig = BareApp(), strip: AgentStrip, taps = Taps()
     var app: AppModel { rig.app }
 
-    init() {
+    init(y: CGFloat = 200) {
         _ = NSApplication.shared
-        StripPlace.save(StripPlace(corner: .bottomLeft, display: nil, edge: .left, y: 200))
+        StripPlace.save(StripPlace(corner: .bottomLeft, display: nil, edge: .left, y: y))
         strip = AgentStrip(app: rig.app)
         strip.front = { false }
         strip.animates = false
@@ -264,6 +264,40 @@ extension StripPlaceTests {
         // Let go where it is while touched, it doesn't sink by what the touch added.
         side.strip.hoverSide(true)
         #expect(side.strip.tucked()?.y == side.strip.place?.y)
+    }
+
+    /// The strip changes size under the pointer, and AppKit may say the pointer left while it is still there. The strip
+    /// stays out and opens in its time, and goes back once the pointer is really away, even if no other exit comes.
+    @Test func anExitWithThePointerStillOnTheStripIsNotOne() async throws {
+        let side = Side()
+        defer { side.end() }
+        try await side.shows([side.chat("site", .waiting, "Allow npm test?")])
+        side.strip.lineOver()
+        let rest = try #require(side.strip.frame), hover = try #require(side.strip.side.view.onHover)
+        side.strip.pointer = { NSPoint(x: rest.midX, y: rest.midY) }
+        hover(true)
+        let touched = side.strip.frame, opens = side.strip.side.hovering
+        for _ in 0..<3 {
+            hover(false)
+            #expect(side.strip.frame == touched)
+            hover(true)
+        }
+        hover(false)
+        #expect(side.strip.side.hovering === opens && opens?.isValid == true)   // the wait to open didn't start again
+        #expect(try await waitFor { side.face == .card("site") })
+        side.strip.pointer = { NSPoint(x: rest.midX + 2 * StripSide.cardWidth, y: rest.midY) }
+        #expect(try await waitFor { side.face == .tab && side.strip.frame == rest })
+    }
+
+    /// Wherever along the edge the strip stands, touched it still covers where it rested: at the top of the screen it
+    /// slid out from under the pointer and back.
+    @Test(arguments: [0, 200, 100_000]) func aTouchedTabStaysUnderThePointer(_ y: CGFloat) async throws {
+        let side = Side(y: y)
+        defer { side.end() }
+        try await side.shows([side.chat("site", .working)])
+        let rest = try #require(side.strip.frame)
+        side.strip.hoverSide(true)
+        #expect(side.strip.frame?.contains(rest) == true)
     }
 
     /// A line comes out a little further under the pointer too, and stays as tall.
