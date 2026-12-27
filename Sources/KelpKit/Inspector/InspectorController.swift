@@ -342,9 +342,8 @@ final class InspectorController: NSViewController {
     func show(panel id: String, keys: Bool = false) {
         app.workbench.inspectorPanel = id
         app.workbench.setPanel(open: true)
-        guard keys else { return }
-        takesKeys = true
-        showSelected()   // now, not when the change is heard: an inspector that is sliding in shows it on arrival
+        if keys { takesKeys = true }   // an inspector that is sliding in gives them on arrival
+        showSelected()   // now: a panel left and chosen again in one go is no change to hear of
     }
     override func keyDown(with event: NSEvent) { if !answer(event) { super.keyDown(with: event) } }
     /// Esc, when the list passed it on as the command.
