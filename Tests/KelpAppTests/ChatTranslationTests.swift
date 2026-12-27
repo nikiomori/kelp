@@ -274,6 +274,26 @@ private let second = Turn(id: "2", role: .agent, text: "Now all of the tests pas
     #expect(chat.model.translations.isEmpty && !ChatModel(id: "a", app: chat.app).translates)
 }
 
+/// The steps of its plan and what its agents reported are in no message, and show translated as its messages do: in
+/// their original until all of one is.
+@MainActor @Test func thePlanAndTheAgentsWordsAreTranslatedToo() async throws {
+    let chat = Reading([first]), step = AttributedString("Put a failed file back at the front")
+    let report = ChatMarkdown.blocks("The second retry should wait. Four seconds are enough.")
+    let russian = AttributedString("Проверить очередь на медленной сети")
+    for line in [step, russian] { chat.model.sees([.text(line, heading: nil)]) }
+    chat.model.sees(report)
+    #expect(chat.asked.isEmpty && chat.model.said(step) == step)   // the switch is off
+    chat.model.translate(all: true)
+    #expect(try await waitFor(5) { chat.model.translating == nil && chat.model.inSight.isEmpty })
+    #expect(String(chat.model.said(step).characters) == "PUT A FAILED FILE BACK AT THE FRONT")
+    #expect(ChatMarkdown.source(chat.model.said(report)) == ChatMarkdown.source(report).uppercased())
+    #expect(chat.model.said(russian) == russian)
+    let half = ChatMarkdown.blocks("The second retry should wait. This is new.")
+    #expect(chat.model.said(half) == half)
+    chat.model.translate(all: false)
+    #expect(chat.model.said(step) == step)
+}
+
 /// A new text goes on in the translation it had while it was written, with no word of its original in between, and
 /// nothing is translated twice.
 @MainActor @Test func aNewTextNeverShowsItsOriginal() async throws {

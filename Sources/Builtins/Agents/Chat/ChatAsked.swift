@@ -74,7 +74,9 @@ extension ChatModel {
 
     /// The line of a run of tools: what it did, and what it waits to be allowed.
     func line(of turn: Turn) -> String {
-        turn.id == turns.last?.id && session?.status == .waiting ? turn.asking ?? turn.text : turn.text
+        let asks = turn.id == turns.last?.id && session?.status == .waiting && turn.asking != nil
+        // A chat that another version of Kelp's daemon read has the English words alone.
+        return (asks ? turn.askingDeeds : turn.deeds).map(ChatDeed.line) ?? (asks ? turn.asking : nil) ?? turn.text
     }
 }
 

@@ -151,7 +151,7 @@ struct ChatThought: View {
             .buttonStyle(PointerButtonStyle(flush: true))
             .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
             if open {
-                Text(verbatim: thought.text).font(.ui(TextSize.row)).foregroundStyle(.secondary)
+                ChatSaid(thought.text, model).font(.ui(TextSize.row)).foregroundStyle(.secondary)
                     .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, Metrics.inset)
             }
