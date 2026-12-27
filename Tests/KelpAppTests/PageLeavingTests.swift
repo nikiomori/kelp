@@ -110,6 +110,11 @@ extension OneAtATime {
 
         /// With several tabs closing, one that stays keeps the others too.
         @Test(.timeLimit(minutes: 1)) func allTabsStayWithTheOneThatDoes() async throws {
+            // Kelp has another window, the first macOS names. The question of a tab behind another isn't put there.
+            let small = NSWindow(contentRect: .zero, styleMask: .titled, backing: .buffered, defer: false)
+            small.isReleasedWhenClosed = false
+            small.orderFront(nil)
+            defer { small.orderOut(nil) }
             let (rig, server, address) = try await drafted(), place = rig.place
             defer {
                 server.cancel()
@@ -183,12 +188,15 @@ extension OneAtATime {
             downloads.began(ObjectIdentifier(one), Progress(totalUnitCount: 100), to: file) {}
             async let quits = place.mayQuit()
             // It's about all of Kelp, so it comes on the window in front, which another test may have left.
-            #expect(try await waitFor { NSApp.windows.contains { $0.attachedSheet != nil } })
-            let asks = try #require(NSApp.windows.first { $0.attachedSheet != nil }),
-                sheet = try #require(asks.attachedSheet)
-            let words = sheet.contentView?.allSubviews(of: NSTextField.self).map(\.stringValue) ?? []
-            #expect(words.contains("Quit while files are downloading?"))
-            asks.endSheet(sheet, returnCode: .alertFirstButtonReturn)
+            func asking() -> NSWindow? {
+                NSApp.windows.first {
+                    $0.attachedSheet?.contentView?.allSubviews(of: NSTextField.self).map(\.stringValue)
+                        .contains("Quit while files are downloading?") == true
+                }
+            }
+            #expect(try await waitFor { asking() != nil })
+            let asks = try #require(asking())
+            asks.endSheet(try #require(asks.attachedSheet), returnCode: .alertFirstButtonReturn)
             #expect(await quits == .quit)
             downloads.quit()
             #expect(!FileManager.default.fileExists(atPath: file.path) && !downloads.areComing)

@@ -77,8 +77,9 @@ extension BrowserTab {
             question: question, detail: String(localized: "What you changed on it may not be saved."),
             action: String(localized: "Leave"), cancel: String(localized: "Stay"))
         (leaving.asks, leaving.asked) = (true, true)
-        // One out of sight, as an agent has it, asks on the main window.
-        let window = park == nil && web.window?.isVisible == true ? web.window : nil
+        // One out of sight, behind another tab or as an agent has it, asks on the main window.
+        let window = [park == nil ? web.window : nil, app.workbench.mainWindow].compactMap(\.self).first(
+            where: \.isVisible)
         Task {
             let goes = await runSheet(alert, on: window) == .alertFirstButtonReturn
             leaving.asks = false
