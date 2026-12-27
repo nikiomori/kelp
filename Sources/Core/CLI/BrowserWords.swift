@@ -244,10 +244,16 @@ public enum BrowserWords {
         return ["localhost", "127.0.0.1", "0.0.0.0", "::1", "[::1]"].contains(host) || host.hasSuffix(".localhost")
     }
 
-    /// Returns the URL for an address as typed. `localhost:3000` and `127.0.0.1:8080` become http, and a bare host
-    /// becomes https.
+    /// Whether a host is digits and dots alone.
+    public static func isNumber(_ host: Substring) -> Bool {
+        !host.isEmpty && host.allSatisfy { $0.isNumber || $0 == "." }
+    }
+
+    /// Returns the URL for an address as typed. A server on this Mac (`localhost:3000`, `app.localhost`) and a bare
+    /// number (`192.168.1.4`) become http, and any other host https, one that begins with a digit (`9gag.com`) too.
     public static func address(_ typed: String) -> String {
         if typed.contains("://") || typed.hasPrefix("about:") || typed.hasPrefix("preview:") { return typed }
-        return (typed.hasPrefix("localhost") || typed.first?.isNumber == true ? "http://" : "https://") + typed
+        let host = typed.prefix { !":/?#".contains($0) }
+        return (isLoopback(host: String(host)) || isNumber(host) ? "http://" : "https://") + typed
     }
 }
