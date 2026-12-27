@@ -55,7 +55,7 @@ jobs:
             for wf in ci.yml nightly.yml; do
               run=$(gh api --method GET "repos/$GH_REPO/actions/workflows/$wf/runs" \
                 -f branch=main -f head_sha="$sha" -F per_page=1 --jq '.workflow_runs[0].id // empty')
-              [ -n "$run" ] && retry "$run"
+              if [ -n "$run" ]; then retry "$run"; fi
             done
           else
             retry "$RUN"
