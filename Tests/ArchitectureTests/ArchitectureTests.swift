@@ -703,6 +703,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Browser/PageSend.swift": (
             1, "a page's picture on its way to an agent, downloaded to the temporary folder and removed once it's read"
         ),
+        "Builtins/Browser/PageStates.swift": (4, "where each tab was, kept in Kelp's home until the tab is forgotten"),
         "Builtins/Browser/PlaceNotes.swift": (3, "the notes beside pages, in Kelp's own folder"),
         "Builtins/Browser/SiteIcons.swift": (4, "the sites' icons, kept in Kelp's home until the history is cleared"),
         "Builtins/Browser/WebExtensionFiles.swift": (

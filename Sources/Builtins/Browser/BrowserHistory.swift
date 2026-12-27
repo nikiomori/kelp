@@ -161,8 +161,10 @@ enum BrowserHistory {
         if sure { clear(in: app) }
     }
     /// With the tabs and folders that were closed in every space: they are pages gone to as well.
+    /// Limit: a tab that is open keeps its Back list.
     @MainActor static func clear(in app: AppModel) {
         clear()
+        PageStates.of(app).keep(only: [])
         BrowserPlace.change(app) { all in
             for index in all.spaces.indices {
                 (all.spaces[index].tabs.closed, all.spaces[index].tabs.closedFolders) = ([], nil)

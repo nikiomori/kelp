@@ -55,6 +55,7 @@ extension BrowserTab {
             serving.key = nil
             readNext()
             holds = PageHolds(posted: sendsForm)
+            if sendsForm { asked.sentForm = true }
         }
         if !ports.isHidden || !meter.cover.plate.isHidden { hideUndrawn(answered: true) }
         slowDown()   // another site's document comes in a process of its own
@@ -83,10 +84,7 @@ extension BrowserTab {
         awake = nil   // it was the last document's
         stayAwake()
         key.read()
-        if !agent, !isPrivate, home?.remembers(self) != false, let url = webView.url?.withoutWords {
-            BrowserHistory.visited(url, title: webView.title)
-            SiteIcons.of(app).learn(from: self)
-        }
+        remember()
         if home != nil {
             Task { await translation.arrived() }
             Task { await reader.arrived() }
