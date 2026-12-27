@@ -165,6 +165,8 @@ extension OneAtATime {
         @Test func theListsLineIsWhereTheKeysAre() async throws {
             let rig = try ChatPagesRig(), list = rig.halves.main.sidebar
             defer { rig.end() }
+            rig.halves.main.open(rig.halves.main.left)   // by hand: it would leave the page its room, its rows undrawn
+            #expect(try await waitFor { !list.outline.visibleRect.isEmpty })
             try rig.opens(ones)
             let id = try rig.tab(ones).id
             func isSolid(_ key: String) -> Bool? {

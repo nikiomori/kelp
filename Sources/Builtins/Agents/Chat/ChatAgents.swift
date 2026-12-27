@@ -158,15 +158,18 @@ struct ChatAgentRow: View {
     private func head(_ state: ChatHelperState) -> some View {
         VStack(alignment: .leading, spacing: Metrics.lineGap) {
             HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
-                Text(verbatim: helper.task.isEmpty ? helper.kindName : helper.task)
-                    .font(.ui(TextSize.body, weight: .medium)).lineLimit(1)
+                Group {
+                    if helper.task.isEmpty { Text(verbatim: helper.kindName) } else { ChatSaid(helper.task, model) }
+                }
+                .font(.ui(TextSize.body, weight: .medium)).lineLimit(1)
                 Spacer(minLength: 0)
                 ChatHelperTime(helper: helper, state: state)
                 Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny)).foregroundStyle(.secondary)
                     .rotationEffect(.degrees(open ? 90 : 0))
             }
             if !open, let line = line(state) {
-                Text(line).font(.ui(TextSize.row)).lineLimit(1).truncationMode(.tail)
+                Group { if line == report { ChatSaid(line, model) } else { Text(line) } }
+                    .font(.ui(TextSize.row)).lineLimit(1).truncationMode(.tail)
                     .foregroundStyle(state.asks ? Color.textOrange : state == .failed ? .textRed : .secondary)
             }
         }
@@ -178,10 +181,12 @@ struct ChatAgentRow: View {
         case .working: return model.does(helper, state).map { AttributedString($0) }
         case .left: return AttributedString(String(localized: "Didn’t finish"))
         case .done, .failed:
-            // Its Markdown's marks are read, not shown.
-            let said = helper.report.flatMap { ChatMarkdown.blocks($0).first?.texts.first }
-            return said ?? (state == .failed ? AttributedString(String(localized: "Failed")) : nil)
+            return report ?? (state == .failed ? AttributedString(String(localized: "Failed")) : nil)
         }
+    }
+    /// How its report begins. Its Markdown's marks are read, not shown.
+    private var report: AttributedString? {
+        helper.report.flatMap { ChatMarkdown.blocks($0).first?.texts.first }
     }
 }
 
@@ -217,13 +222,16 @@ private struct ChatAgentReport: View {
             if read || journal != nil {
                 Text(verbatim: facts).font(.ui(TextSize.row)).foregroundStyle(.secondary).lineLimit(1)
                 if let told = journal?.told {
-                    Text(verbatim: told).font(.ui(TextSize.row)).foregroundStyle(.secondary)
+                    ChatSaid(told, model).font(.ui(TextSize.row)).foregroundStyle(.secondary)
                         .lineLimit(Self.told).textSelection(.enabled).help(told)
                 }
                 if !state.works, let report = journal?.report ?? helper.report {
+                    let blocks = ChatMarkdown.blocks(report)
                     AnswerText(
-                        turn: "agent " + helper.id, blocks: ChatMarkdown.blocks(report),
-                        code: Color(nsColor: model.app.themes.codeInk), needle: "", model: model)
+                        turn: "agent " + helper.id, blocks: model.said(blocks),
+                        code: Color(nsColor: model.app.themes.codeInk), needle: "", model: model
+                    )
+                    .onChange(of: blocks, initial: true) { model.sees(blocks) }
                 }
                 if let failed { Text(verbatim: failed).font(.ui(TextSize.row)).foregroundStyle(Color.textRed) }
                 if journal != nil {

@@ -38,6 +38,21 @@ func openPagesComeBeforeTheFiles(query: String, shown: [String]) {
     #expect(rows.map(\.title) == shown)
 }
 
+/// A page is found by the start of a word, in its title or its address: letters found here and there in a long title
+/// would put it over the file that is typed, and ↩ would take the page.
+@Test(arguments: [
+    ("mer", true), ("PULL", true), ("693", true), ("github.com/kel", true), ("kelp", true), ("прил", true),
+    ("設定", true),   // written without spaces
+    ("test", false), ("erge", false), ("ithub", false), ("93", false), ("иложения", false), (".*", false)
+])
+func aPageIsFoundByTheStartOfAWord(query: String, found: Bool) {
+    let page = ChatPick.Row(
+        title: "Merge pull request by the setup bot: Приложения, アプリの設定", note: "github.com/kelp/pull/693",
+        insert: "", section: .pages)
+    let rows = ChatPick.mentions(pages: [page], files: [row("f0", .files)], chats: [], project: [], query)
+    #expect(rows.map(\.section) == (found ? [.pages, .files] : [.files]))
+}
+
 /// The words stay in the sentence, their texts go after it, and the chat shows the words alone.
 @Test func theTextOfAWordGoesAfterTheMessage() {
     let texts = [(word: "@Changes", text: "```\n@@ -1 +1 @@\n+a"), (word: "@swift test", text: "@main\n14 passed")]

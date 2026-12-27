@@ -130,9 +130,10 @@ final class ChatModel {
     var known: [Locale.Language: ChatTranslation.Known] = [:]
     /// macOS couldn't translate, so all shows as it was written.
     var stuck = false
-    /// The texts the switch is done with, those on the page now, and languages this Mac can't read.
+    /// The texts the switch is done with, those on the page, the words outside them, and languages it can't read.
     @ObservationIgnored var settled: [String: String] = [:]
     @ObservationIgnored var onPage: Set<String> = []
+    @ObservationIgnored var inSight: [[ChatMarkdown.Block]] = []
     @ObservationIgnored var unread: Set<Locale.Language> = []
     /// Older texts that are translated and wait to be shown together, and when some last were.
     @ObservationIgnored var made: [String: ChatTranslation] = [:]
