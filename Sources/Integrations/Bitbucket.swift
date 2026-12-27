@@ -62,11 +62,14 @@ public struct BitbucketClient: Sendable {
         }
         return vals.compactMap { pr in
             guard let id = pr["id"]?.int else { return nil }
-            return GitHub.PullRequest(
+            var made = GitHub.PullRequest(
                 number: id, title: pr["title"]?.string ?? "", url: pr["links"]?["html"]?["href"]?.string ?? "",
                 author: pr["author"]?["display_name"]?.string ?? "",
                 headRefName: pr["source"]?["branch"]?["name"]?.string ?? "", isDraft: pr["draft"]?.bool ?? false,
                 state: pr["state"]?.string ?? "OPEN", reviewDecision: nil, checks: .init())
+            made.createdAt = pr["created_on"]?.string
+            made.agent = PRAgent.named(body: pr["description"]?.string, branch: made.headRefName)
+            return made
         }
     }
 }

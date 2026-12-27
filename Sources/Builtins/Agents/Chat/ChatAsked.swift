@@ -1,0 +1,111 @@
+import AppKit
+import Core
+import DesignKit
+import KelpKit
+import SwiftUI
+
+/// The change an agent asks to make, read from its call, so it is seen before it is allowed.
+struct AskedChange: Equatable {
+    /// The call, and the file it edits, from the chat's folder.
+    let step: String, path: String
+    let lines: [ChatDiff.Line]
+    /// Show All was clicked.
+    var whole = false
+    /// The most lines shown before that.
+    static let few = 8
+
+    var added: Int { lines.count { $0.line.kind == .add } }
+    var removed: Int { lines.count { $0.line.kind == .del } }
+
+    /// The call's lines, each with its "+", "-" or " ", and "..." where some were left out.
+    static func lines(_ lines: [String]) -> [ChatDiff.Line] {
+        var skips = false
+        return lines.compactMap { line in
+            if line == "..." {
+                skips = true
+                return nil
+            }
+            defer { skips = false }
+            let kind: DiffLine.Kind = line.hasPrefix("+") ? .add : line.hasPrefix("-") ? .del : .context
+            return .init(line: DiffLine(kind: kind, text: String(line.dropFirst())), skips: skips)
+        }
+    }
+
+    /// The edit among `steps` that `question` asks to allow. One that names its file is matched by it. One that names
+    /// only the tool, or nothing (read off the agent's screen), is about the one call that waits.
+    static func step(
+        asked question: String, in steps: [SessionConversation.Step], path: (String) -> String
+    ) -> SessionConversation.Step? {
+        let waiting = steps.filter { $0.waits == true }
+        let edits = ["edit", "write", "multiedit", "apply_patch", "applypatch", "create", "write_file"]
+        let what = question.hasPrefix("Allow ") ? question.dropFirst(6).dropLast() : nil
+        let found =
+            if let what, let verb = ["editing ", "writing "].first(where: what.hasPrefix) {
+                waiting.first {
+                    path($0.detail) == path((String(what.dropFirst(verb.count)) as NSString).expandingTildeInPath)
+                }
+            } else if waiting.count == 1, what.map({ edits.contains($0.lowercased()) }) ?? true {
+                waiting.first
+            } else {
+                nil as SessionConversation.Step?
+            }
+        return found.flatMap { edits.contains($0.tool.lowercased()) ? $0 : nil }
+    }
+}
+
+extension ChatModel {
+    /// The edit the agent waits to be allowed. nil for anything else it asks, and for an agent that writes a call down
+    /// only once it is allowed.
+    var wanted: SessionConversation.Step? {
+        guard asks == .permission, let session, let steps = turns.last?.steps else { return nil }
+        return AskedChange.step(asked: session.summary, in: steps, path: fullPath)
+    }
+
+    /// The change on the card.
+    var asking: AskedChange? { change.flatMap { $0.step == wanted?.id ? $0 : nil } }
+
+    func readChange() async {
+        guard let wanted, let step = wanted.id, change?.step != step else { return }
+        let lines = (await app.quiet(SessionStepResult(id: id, step: step)) ?? nil)?.lines ?? []
+        guard !lines.isEmpty, !Task.isCancelled else { return }
+        change = AskedChange(
+            step: step, path: ChatSteps.detail(wanted.detail, in: session?.cwd), lines: AskedChange.lines(lines))
+    }
+
+    /// The line of a run of tools: what it did, and what it waits to be allowed.
+    func line(of turn: Turn) -> String {
+        turn.id == turns.last?.id && session?.status == .waiting ? turn.asking ?? turn.text : turn.text
+    }
+}
+
+/// The file an agent asks to edit, how much changes in it, and the lines.
+struct AskedLines: View {
+    let model: ChatModel, change: AskedChange
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.gapWide) {
+            HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
+                Text(verbatim: change.path).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                ChatCounts(added: change.added, removed: change.removed)
+            }
+            .font(.uiMono(TextSize.row))
+            VStack(alignment: .leading, spacing: 0) {
+                // The buttons under it stay in sight, however much changes.
+                ScrollView { ChatDiffLines(lines: change.whole ? change.lines : Array(change.lines.prefix(few))) }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(maxHeight: model.height / 2).fixedSize(horizontal: false, vertical: true)
+                if !change.whole, change.lines.count > few {
+                    Button(String(localized: "Show All (\(change.lines.count) lines)")) { model.change?.whole = true }
+                        .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.row))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, Metrics.gapWide).padding(.vertical, Metrics.gap)
+                }
+            }
+            .background(Color(nsColor: model.app.themes.terminalBackground))
+            .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous))
+        }
+        .padding(.horizontal, Metrics.inset)
+    }
+    private var few: Int { AskedChange.few }
+}

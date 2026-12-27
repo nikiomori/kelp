@@ -1,4 +1,5 @@
 import AgentData
+import Agents
 import Core
 import Foundation
 
@@ -42,10 +43,14 @@ extension SessionContextParts: Handled {
 extension SessionSubagentSteps: Handled {
     static let agents = AgentAccess.reads
     func handle(_ sessions: Sessions) throws -> Result {
-        guard let ls = sessions.existing(id), let parent = sessions.agentUsage.conversations.transcript(of: ls) else {
-            return [:]
-        }
+        guard let ls = sessions.existing(id) else { return [:] }
         var last: Result = [:]
+        guard let parent = sessions.agentUsage.conversations.transcript(of: ls) else {
+            for (id, file) in sessions.agentUsage.conversations.piHelpers(of: ls) {
+                last[id] = sessions.agentUsage.subagentTails.value(file.path, { Self.last(file) })
+            }
+            return last
+        }
         for run in ls.snapshot.runningSubagents {
             guard let file = SubagentTranscript.file(parent: parent, id: run.id),
                 let step = sessions.agentUsage.subagentTails.value(file.path, { Self.last(file) })
@@ -68,10 +73,9 @@ extension SessionSubagentJournal: Handled {
     static let agents = AgentAccess.reads
     func handle(_ sessions: Sessions) throws -> Result {
         let usage = sessions.agentUsage.conversations
+        let live = sessions.existing(id)
         guard
-            let parent = try sessions.existing(id).flatMap(usage.transcript(of:))
-                ?? sessions.store.session(id).flatMap(usage.transcript(of:)),
-            let file = SubagentTranscript.file(parent: parent, id: subagent),
+            let file = try usage.helper(subagent, of: live?.snapshot ?? sessions.store.session(id), live: live),
             FileManager.default.fileExists(atPath: file.path)
         else { return nil }
         return try SubagentTranscript.journal(file)
@@ -84,6 +88,7 @@ extension SessionConversation: Handled {
         let live = reader.live[id]
         guard let session = try reader.session(id) else { return nil }
         var chat = reader.usage.conversations.chat(of: session, live: live, limit: limit)
+        if let answered = live?.state.withLock({ $0.kept.permissions }) { chat?.add(answered) }
         if session.agent == Session.claudeAgent {
             // A chat with nothing said has no file yet, and its screen says what it runs with.
             var setup = chat?.setup ?? ChatSetup()
@@ -97,7 +102,13 @@ extension SessionConversation: Handled {
                 chat?.setup = setup
             }
         }
-        guard chat?.turns.isEmpty != false, live?.asksSomething == true else { return chat }
+        var starting = chat?.turns.isEmpty != false   // nothing was said since it started
+        if let tuning = AgentTuning(agent: session.agent), let live, let last = chat?.turns.last?.at {
+            starting = live.state.withLock(\.started) > last
+            let setup = tuning.setup(chat?.setup, argv: session.argv, startedSince: starting)
+            chat?.setup = setup
+        }
+        guard starting, live?.asksSomething == true else { return chat }
         return .init(turns: [], more: false, known: chat?.known ?? false, asksFirst: true, setup: chat?.setup)
     }
 }
@@ -113,7 +124,7 @@ extension SessionStepResult: Handled {
             }
         }
         return conversations.chatFile(of: session, live: live).flatMap {
-            StepResult.read(step, picture: picture, in: $0)
+            StepResult.read(step, picture: picture, in: $0, folder: session.currentDir)
         }
     }
 }

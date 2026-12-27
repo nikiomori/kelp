@@ -5,6 +5,15 @@ import Foundation
 /// count, because a copy cut in the middle of a tool call can't go on. The last turn isn't one: a plain fork goes on
 /// from there.
 public enum ForkPoints {
+    /// The end of a copy's title. Claude Code makes the copy as it answers a /rename to that title.
+    public static let mark = "(fork)"
+    /// Ends the /rename that makes a copy: a word joiner, which nobody sees or types. Claude Code leaves it out of the
+    /// title and keeps it in the conversation, also when that is copied again.
+    public static let unseen = "\u{2060}"
+
+    /// Whether Kelp made a copy with the /rename to `title`, so it isn't the user's.
+    static func copied(_ title: String) -> Bool { title.hasSuffix(unseen) || title.hasSuffix(mark) }
+
     /// How much of the file's end is read, and how many turns are offered.
     /// Limit: earlier turns of a very long chat aren't offered.
     static let tailBytes = 16 << 20, most = 20
@@ -16,9 +25,8 @@ public enum ForkPoints {
     }
 
     /// The turns of Codex's thread in `url`, newest first. `id` is Codex's own turn id (`thread/fork`'s `lastTurnId`).
-    /// Limit: a forked thread's file holds only its own turns, so those from before its fork aren't offered.
     public static func codex(_ url: URL) -> [SessionForkPoints.Point] {
-        Data(tail: tailBytes, of: url).map(codex(tail:)) ?? []
+        ChatLines.read(url, count: tailBytes).map { codex(tail: $0.data) } ?? []
     }
 
     private struct Turn {

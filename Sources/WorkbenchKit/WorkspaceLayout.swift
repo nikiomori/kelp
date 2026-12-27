@@ -1,6 +1,6 @@
 import Foundation
 
-public struct TabRef: Codable, Hashable {
+public struct TabRef: Codable, Hashable, Sendable {
     public var id = UUID().uuidString
     public var uri: String
     /// The sessions that asked Kelp to open this tab or bring it forward (`kelp open`, a page with the user's login,
@@ -32,10 +32,21 @@ public struct WorkspaceLayout: Codable, Equatable {
     /// Whether the panes are the user's (split or dragged by hand, or agents switched to tabs), in which case agents
     /// aren't put side by side.
     public var manual: Bool?
+    /// Whether every pane shows beside a web page too, as the user asked for there. Panes that Kelp put side by side
+    /// are one there otherwise (`fold`).
+    public var allBesidePage: Bool?
+    /// The panes as they were before they became one.
+    public var folded: Panes?
+    /// The pages agents work in, each with its chat (`TabRef.by`). They stand in no pane: a small picture over the chat
+    /// shows them, until the user opens one.
+    public var small: [TabRef]?
 
     public init() {}
 
-    public var allTabs: [TabRef] { (root?.sessions ?? []).compactMap { groups[$0] }.flatMap(\.tabs) }
+    /// Every tab, in reading order, then the pages that stand small.
+    public var allTabs: [TabRef] { paneTabs + (small ?? []) }
+    public var paneTabs: [TabRef] { (root?.sessions ?? []).compactMap { groups[$0] }.flatMap(\.tabs) }
+    public func isSmall(_ tab: String) -> Bool { small?.contains { $0.id == tab } == true }
     public var focusedGroup: GroupModel? {
         focused.flatMap { groups[$0] } ?? root?.sessions.first.flatMap { groups[$0] }
     }
@@ -62,6 +73,14 @@ public struct WorkspaceLayout: Codable, Equatable {
         if let dup = tab(uri: new) { remove(dup.id) }
         guard let gid = group(of: ref.id), let position = groups[gid]?.tabs.firstIndex(of: ref) else { return nil }
         groups[gid]?.tabs[position].uri = new
+        if TabURI.scheme(old) == "session", TabURI.scheme(new) == "session" {   // its pages stay with the chat
+            let (was, now) = (TabURI.body(old), TabURI.body(new))
+            small = small?.map { page in
+                var page = page
+                if page.by?.contains(was) == true { page.opened(by: now) }
+                return page
+            }
+        }
         return ref
     }
 
@@ -88,6 +107,32 @@ public struct WorkspaceLayout: Codable, Equatable {
         if groups[gid]?.selected == nil { groups[gid]?.selected = tab.id }
     }
 
+    /// Adds a page that `chat` opened to work in.
+    public mutating func addSmall(_ uri: String, by chat: String) -> TabRef {
+        var page = TabRef(uri: uri)
+        page.opened(by: chat)
+        keepSmall(page)
+        return page
+    }
+
+    /// Keeps a page small, as it is.
+    public mutating func keepSmall(_ page: TabRef) { small = (small ?? []).filter { $0.id != page.id } + [page] }
+
+    /// The pages `chat` works in: those that stand small, and one the user took into a pane.
+    public func pages(of chat: String) -> [TabRef] {
+        smallPages(of: chat) + paneTabs.filter { TabURI.agentPageSession($0.uri) == chat }
+    }
+    public func smallPages(of chat: String) -> [TabRef] { small?.filter { $0.by?.last == chat } ?? [] }
+
+    /// Follows a page to another address.
+    public mutating func follow(_ tab: String, to uri: String) {
+        if let index = small?.firstIndex(where: { $0.id == tab }) {
+            small?[index].uri = uri
+        } else if let gid = group(of: tab), let index = groups[gid]?.tabs.firstIndex(where: { $0.id == tab }) {
+            groups[gid]?.tabs[index].uri = uri
+        }
+    }
+
     /// A new empty group next to `beside` (the right / below), or the first one.
     @discardableResult
     public mutating func newGroup(beside: String?, vertical: Bool, before: Bool = false) -> String {
@@ -112,6 +157,11 @@ public struct WorkspaceLayout: Codable, Equatable {
 
     /// Removes a tab; an emptied group disappears unless it's the last one.
     public mutating func remove(_ tab: String) {
+        if isSmall(tab) {
+            small?.removeAll { $0.id == tab }
+            if small?.isEmpty == true { small = nil }
+            return
+        }
         guard let gid = group(of: tab), var model = groups[gid],
             let position = model.tabs.firstIndex(where: { $0.id == tab })
         else {

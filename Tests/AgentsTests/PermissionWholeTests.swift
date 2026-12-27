@@ -18,6 +18,20 @@ import Testing
     #expect(!Hooks.shownWhole(ask("echo " + String(repeating: "x", count: 200))))
 }
 
+/// A tool Kelp has no words for is asked about in the agent's own, and shown whole only when they are one line.
+@Test(arguments: [
+    ("Path: a.txt", "Allow eval: Path: a.txt?"), ("Language: python\nCode:", "Allow eval: Language: python …?"),
+    ("", "Allow eval?")
+])
+func anotherToolIsAskedAboutInItsAgentsWords(details: String, asks: String) {
+    #expect(
+        Hooks.permissionAsk(
+            .obj([
+                "notification_type": "permission_request", "tool_name": "eval",
+                "tool_input": .obj(["details": .string(details)])
+            ])) == asks)
+}
+
 /// One question with one answer to pick lists its answers for a click; several questions or answers don't.
 @Test func aQuestionOffersItsAnswersOnlyWhenOneClickSaysAll() {
     func ask(_ questions: [JSONValue]) -> JSONValue {
@@ -40,8 +54,8 @@ import Testing
     #expect(Hooks.choices(.obj(["notification_type": "permission_request", "tool_name": "Bash"])) == nil)
 }
 
-/// What `choices` can't answer with one click is asked whole, one question after another, unless an answer couldn't say
-/// which question it is for or what was picked.
+/// A dialog is asked whole, one question after another, unless an answer couldn't say which question it is for or what
+/// was picked. One with nothing to pick takes the user's own words.
 @Test func severalQuestionsAreAskedWhole() {
     func ask(_ questions: [JSONValue]) -> [SessionQuestion]? {
         Hooks.questions(
@@ -59,9 +73,9 @@ import Testing
         ask([question("A?"), question("B?", several: true)])
             == [.init(question: "A?", options: options), .init(question: "B?", options: options, several: true)])
     #expect(ask([question("A?", several: true)])?.count == 1)
-    #expect(ask([question("A?")]) == nil)   // one click says it
+    #expect(ask([question("A?")]) == [.init(question: "A?", options: options)])
+    #expect(ask([question("A?", [])]) == [.init(question: "A?", options: [])])
     #expect(ask([question("A?"), question("A?")]) == nil)
-    #expect(ask([question("A?"), question("B?", [])]) == nil)
     #expect(ask([question("A?"), question("B?", ["Grid", ""])]) == nil)
     #expect(ask([]) == nil)
 }

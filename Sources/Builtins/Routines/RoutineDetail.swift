@@ -13,10 +13,10 @@ struct RoutineDetail: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.inset) {
             HStack(spacing: Metrics.gapWide) {
-                if let icon = app.catalog.icon(routine.agent, size: 28) { Image(nsImage: icon) }
+                if let icon = app.catalog.icon(agent, size: 28) { Image(nsImage: icon) }
                 VStack(alignment: .leading, spacing: Metrics.lineGap) {
                     Text(routine.name).font(.ui(TextSize.body, weight: .semibold))
-                    Text([app.catalog.name(routine.agent), routine.model].compactMap { $0 }.joined(separator: " · "))
+                    Text([app.catalog.name(agent), routine.model].compactMap { $0 }.joined(separator: " · "))
                         .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -34,10 +34,27 @@ struct RoutineDetail: View {
             // and the labels were cut at the page's edge.
             Form { RepeatFields(routine: Binding(get: { routine }, set: { save($0) })) }.formStyle(.columns)
                 .fixedSize(horizontal: true, vertical: false).controlSize(.small)   // a page's controls are small
+            if let command = routine.onlyIf { onlyIf(command) }
             facts
             if let run = runs.first(where: { $0.id == picked }) ?? runs.first { RunResult(app: app, run: run) }
         }
         .padding(.horizontal, Metrics.pageInset).padding(.vertical, Metrics.pageTop)
+    }
+
+    /// What Agents Overview comes back to is answered by whoever answers there now.
+    private var agent: String {
+        routine.chore == .overview ? app.settings[SettingKeys.overviewAgent] : routine.agent
+    }
+
+    /// The command that says whether the agent starts, whole: Edit… changes it.
+    private func onlyIf(_ command: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
+            Text("Only If").frame(width: Metrics.formLabel, alignment: .trailing)
+            Text(verbatim: command).font(.uiMono(TextSize.row)).textSelection(.enabled)
+                .padding(.horizontal, Metrics.gapWide).padding(.vertical, Metrics.gapTight).groupCard()
+            Text("prints something").foregroundStyle(.secondary).fixedSize()
+        }
+        .font(.ui(TextSize.row))
     }
 
     /// The next run, where the routine runs, and what a missed run does.
@@ -154,6 +171,7 @@ struct RunResult: View {
             case .asked: String(localized: "Needs you")
             case .done: String(localized: "Done")
             case .failed: String(localized: "Failed")
+            case .quiet: String(localized: "Nothing new")
             case .missed: String(localized: "Missed")
             }
         let when = run.due.formatted(.dateTime.weekday(.abbreviated).hour().minute())

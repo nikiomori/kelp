@@ -71,6 +71,8 @@ extension AppOfItsOwn {
         shown.controller.showPage(.task(try #require(shown.row("Other")).id))
         #expect(shown.words.field !== field && shown.editor?.text == "")
         #expect(try await waitFor(10) { try String(contentsOfFile: path, encoding: .utf8).contains("the call!") })
+        // The tab hears of it a moment later. With the daemon gone before that, it would ask whether to save.
+        #expect(try await waitFor(10) { !field.isEdited })
     }
 
     /// Files dropped on the page of a task that's a line make its page too, and the words written next go into it.

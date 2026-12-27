@@ -355,43 +355,7 @@ extension Store {
         migrator.registerMigration("session.typed") { db in   // an agent typed into a terminal (`Session.typed`)
             try db.alter(table: "session") { t in t.add(column: "typed", .text) }
         }
-        migrator.registerMigration("session.plan") { db in   // the plan its agent keeps (`Session.plan`)
-            try db.alter(table: "session") { t in t.add(column: "plan", .text) }
-        }
-        migrator.registerMigration("turn.endTree") { db in   // the folder as a turn left it (`Mark.endTree`)
-            try db.alter(table: "turn") { t in t.add(column: "endTree", .text) }
-        }
-        // What the agent's own "don't ask again" would allow for this chat (`Session.allowsForSession`).
-        migrator.registerMigration("session.allowsForSession") { db in
-            try db.alter(table: "session") { t in t.add(column: "allowsForSession", .text) }
-        }
-        migrator.registerMigration("session.lineSent") { db in   // `Session.lineSent`
-            try db.alter(table: "session") { t in t.add(column: "lineSent", .boolean) }
-        }
-        migrator.registerMigration("session.answered") { db in   // `Session.answered`
-            try db.alter(table: "session") { t in t.add(column: "answered", .boolean) }
-        }
-        migrator.registerMigration("session.choiceNotes") { db in   // `Session.choiceNotes`
-            try db.alter(table: "session") { t in t.add(column: "choiceNotes", .text) }
-        }
-        migrator.registerMigration("session.given") { db in   // the chats it may read, the ids it had
-            try db.alter(table: "session") { t in
-                t.add(column: "given", .text)
-                t.add(column: "was", .text)
-            }
-        }
-        migrator.registerMigration("session.next") { db in   // messages held for its turn's end, and what it asks
-            try db.alter(table: "session") { t in
-                t.add(column: "next", .text)
-                t.add(column: "questions", .text)
-            }
-        }
-        migrator.registerMigration("session.nextHeld") { db in   // `Session.nextHeld`
-            try db.alter(table: "session") { t in t.add(column: "nextHeld", .integer) }
-        }
-        migrator.registerMigration("session.follow") { db in   // the pull request seen through to its merge
-            try db.alter(table: "session") { t in t.add(column: "follow", .text) }
-        }
+        Self.addLater(to: &migrator)
         return migrator
     }
 }

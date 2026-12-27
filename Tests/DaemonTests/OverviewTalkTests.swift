@@ -10,6 +10,9 @@ import Testing
 private let fake = AgentManifest(
     id: "fake", name: "Fake", command: "/bin/zsh", args: ["-c", "cat"], resumeArgs: ["--resume"])
 
+private let other = AgentManifest(
+    id: "other", name: "Other", command: "/bin/zsh", args: ["-c", "cat"], resumeArgs: ["--resume"])
+
 private struct Rig {
     let w: World, workspace: Worktree, chat: Session, other: Session
     var live: LiveSession { get throws { try #require(w.d.sessions.existing(chat.id)) } }
@@ -25,7 +28,7 @@ private struct Rig {
 
 /// Overview's chat, just started by the user's first message, and an agent's chat it has nothing to do with.
 private func rig() async throws -> Rig {
-    let w = try await world(agents: [fake])
+    let w = try await world(agents: [fake, other])
     _ = try w.d.settings.set(SettingKeys.overviewTalk.key, .string("everywhere"))
     _ = try w.d.settings.set(SettingKeys.overviewAgent.key, .string("fake"))
     let workspace = try await firstWorkspace(w)
@@ -90,6 +93,79 @@ private func rig() async throws -> Rig {
     _ = try await r.w.c.call(SessionKill(id: r.chat.id))
     #expect(try await waitFor(10) { try r.w.d.store.overviewSession() == nil })
     #expect(try await r.w.c.call(OverviewSend(text: "again")).id != r.chat.id)
+}
+
+/// Another agent picked answers from the next message on, in a chat of its own; the old one's ends. What the old one is
+/// at, a turn or a question, it finishes first. An agent that can't start leaves the old chat there.
+@Test func anotherAgentAnswersFromTheNextMessage() async throws {
+    let r = try await rig(), store = r.w.d.store
+    defer { r.w.d.stop() }
+    func pick(_ agent: String) throws { _ = try r.w.d.settings.set(SettingKeys.overviewAgent.key, .string(agent)) }
+    func report(_ event: String) async throws {
+        _ = try await r.w.c.call(SessionReport(id: r.chat.id, state: event))
+    }
+    let started = try Sessions.$asker.withValue(r.chat.id) {
+        try SessionCreate(worktreeId: r.workspace.id, agent: "fake", title: "Login").handle(r.w.d.sessions)
+    }
+    try pick("other")
+    try await report("working")
+    await #expect { _ = try await r.w.c.call(OverviewSend(text: "and docs?")) } throws: {
+        "\($0)".contains("Fake is still answering")
+    }
+    try await report("blocked")
+    await #expect { _ = try await r.w.c.call(OverviewSend(text: "and docs?")) } throws: {
+        "\($0)".contains("answer that first")
+    }
+    try await report("idle")
+    #expect(try store.overviewSession()?.id == r.chat.id)
+    try pick("missing")
+    await #expect(throws: RPCError.self) { try await r.w.c.call(OverviewSend(text: "and docs?")) }
+    #expect(try store.overviewSession()?.id == r.chat.id)
+
+    try pick("other")
+    let next = try await r.w.c.call(OverviewSend(text: "and docs?"))
+    #expect(next.id != r.chat.id && next.agent == "other" && next.role == .overview)
+    #expect(try await waitFor(10) { try store.session(r.chat.id)?.status == .exited })
+    #expect(try await r.w.c.call(OverviewSend(text: "go on")).id == next.id)
+    // What the old one had started tells the one that answers now.
+    var hook = SessionHook(id: started.id, event: "done")
+    hook.reply = "The login works."
+    _ = try await r.w.c.call(hook)
+    #expect(try await waitFor(15) { try await r.w.c.call(SessionRead(id: next.id)).contains("The login works.") })
+}
+
+/// An agent without hooks says itself that it works. A line sent into its running turn, which it takes up after that,
+/// is still the user's; what wakes it by itself isn't.
+@Test func aLineSentIntoARunningTurnIsTheUsersWithoutHooks() async throws {
+    let r = try await rig()
+    defer { r.w.d.stop() }
+    func says(_ state: String) async throws -> Bool {
+        _ = try await r.w.c.call(SessionReport(id: r.chat.id, state: state))
+        return try r.live.turnRights.users
+    }
+    try r.rights { $0.reportSent() }
+    #expect(try await says("working") == false)
+    try r.rights { $0.userSent() }
+    #expect(try await says("idle") == false)
+    #expect(try await says("working"))
+    #expect(try await says("idle") == false)
+    #expect(try await says("working") == false)
+}
+
+/// Whoever answers runs `kelp` unasked and nothing else, and has no tool that edits files or plans by itself.
+@Test(arguments: [
+    ("claude", ["--allowedTools=Bash(kelp:*)"], ["Edit", "Write", "NotebookEdit", "CronCreate"]),
+    (
+        "grok", ["--permission-mode default", "--allow Bash(kelp *)", "--deny Edit"],
+        ["write", "search_replace", "scheduler_create"]
+    )
+])
+func overviewsAgentEditsNoFiles(id: String, asks: [String], without: [String]) throws {
+    let flags = OverviewChat.flags(try #require(AgentManifest.presets.first { $0.id == id }))
+    let line = flags.joined(separator: " ")
+    for part in asks { #expect(line.contains(part)) }
+    let tools = try #require(flags.last).split(separator: "=").last?.split(separator: ",").map(String.init) ?? []
+    #expect(Set(without).isSubset(of: tools))
 }
 
 @Test func overviewTalksOnlyWhenTheUserTurnedItOn() async throws {

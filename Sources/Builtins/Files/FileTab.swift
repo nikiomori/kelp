@@ -38,7 +38,8 @@ final class FileTab: SavableTab {
     /// The number of edits so far, so a save can tell whether the buffer still holds the text it wrote.
     var edits = 0
     var comparing: Task<Void, Never>?
-    var autosave: Bool { isField || app.settings[SettingKeys.autoSave] }
+    var autosave: Bool { isField || app.settings[SettingKeys.autoSave] || isNote }
+    @ObservationIgnored private lazy var isNote = Paths.isNote(path)
     let autosaving = Debounce()
     var lspTask: Task<Void, Never>?
     /// Text typed but not yet sent to the language server (changes are sent a moment after the last key).
@@ -216,7 +217,6 @@ final class FileTab: SavableTab {
         known = (file.stamp, text)
         let bar = EditorStatusBar(url: url, language: codeEditor.languageId)
         wire(bar, to: codeEditor)
-        bar.show(cursor: codeEditor.cursor)
         bar.show(readOnly: !editable)
         statusBar = bar
         let crumbs = inPage ? NSView() : Breadcrumbs(app: app, path: inside, root: root, editor: codeEditor)
@@ -264,6 +264,7 @@ final class FileTab: SavableTab {
             bar?.show(cursor: codeEditor?.cursor)
             bar?.show(problem: codeEditor?.problemAtCursor?.message)
         }
+        bar.show(cursor: codeEditor.cursor)   // now, as opening on its page moved the caret past a heading's mark
         codeEditor.onChange = { [weak self] t in self?.edited(t) }
         if let kept = backup.text {   // the unsaved text a crash left behind
             if kept == text {

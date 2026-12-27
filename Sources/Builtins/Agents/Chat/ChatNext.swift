@@ -20,7 +20,8 @@ struct ChatNext: View {
         HStack(spacing: Metrics.gapWide) {
             Text("Next", comment: "Before a message that waits for the agent's turn to end").foregroundStyle(.secondary)
                 .opacity(first ? 1 : 0).accessibilityHidden(!first)
-            Text(verbatim: text.split(whereSeparator: \.isNewline).joined(separator: " ")).lineLimit(1).help(text)
+            Text(verbatim: PromptBand.split(text).words.split(whereSeparator: \.isNewline).joined(separator: " "))
+                .lineLimit(1).help(text)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button(String(localized: "Edit")) {
                 Task { if await model.takeBack(text) { field.edit(text) } }

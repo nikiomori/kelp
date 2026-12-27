@@ -114,11 +114,15 @@ final class PanelIcon: NSButton {
     private var hover = false { didSet { needsDisplay = true } }
 
     convenience init(_ symbol: String, _ label: String) {
+        self.init(.symbol(symbol, label, size: Metrics.segmentPoint), label)
+    }
+    convenience init(_ picture: NSImage, _ label: String) {
         self.init(frame: .zero)
-        image = .symbol(symbol, label, size: Metrics.segmentPoint)
+        image = picture
         imagePosition = .imageOnly
         title = ""
         toolTip = label
+        setAccessibilityLabel(label)
         isBordered = false
         setButtonType(.pushOnPushOff)
         wantsLayer = true
@@ -203,10 +207,12 @@ final class PanelIcon: NSButton {
 
 /// A panel's mark on its icon (`PanelBadge`): its number in bare digits (`CountCapsule.icon`), or a `Dot`, red for a
 /// failure. A new number rolls in while the digits stay in place.
-/// Limit: at the Larger Text size a "99+" doesn't fit between its glyph and the next icon, and its "9" stands up to
-/// 3 pt over the glyph's edge, with nothing behind it. Two digits fit at every size.
+/// Limit: at the Larger Text size a "99+" doesn't fit between its glyph and the next icon in a row, and its "9" stands
+/// up to 3 pt over the glyph's edge, with nothing behind it. Two digits fit at every size, and a column has the room.
 final class CountBadge: NSView {
     private let capsule = CountCapsule(.icon), dot = Dot(.systemGray)
+    /// Keeps the count off the next icon in a row. Off in a column, which has no icon beside it.
+    var beforeNext: NSLayoutConstraint?
     var badge: PanelBadge? {
         didSet {
             guard badge != oldValue else { return }

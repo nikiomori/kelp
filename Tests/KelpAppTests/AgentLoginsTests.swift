@@ -36,6 +36,12 @@ final class LoginSite: @unchecked Sendable {   // its state is only touched on `
         }
         listener.start(queue: queue)
         #expect(try await waitFor { listener.port.map { $0.rawValue != 0 } == true })
+        guard secure, let port = listener.port?.rawValue else { return }
+        var certificate: SecCertificate?
+        SecIdentityCopyCertificate(try Self.identity.get(), &certificate)
+        let own = SecCertificateCopyData(try #require(certificate)) as Data
+        // As if the user had opened the site though its certificate can't be checked.
+        await MainActor.run { BrowserTab.trusted["localhost:\(port)"] = own }
     }
     func stop() { listener.cancel() }
     var seen: [String] { queue.sync { requests } }
@@ -178,8 +184,8 @@ final class LoginSite: @unchecked Sendable {   // its state is only touched on `
         """
 }
 
-/// Lets Kelp's pages take this Mac's made-up certificate, in the test process alone: the app has no such method, so a
-/// wrong certificate stays an error there.
+/// Lets the hidden sign-in take this Mac's made-up certificate, in the test process alone: the app has no such method,
+/// so a wrong certificate stays an error there.
 @MainActor let trustsLocalhost: Void = {
     typealias Answer = @convention(block) (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
     let take: @convention(block) (AnyObject, WKWebView, URLAuthenticationChallenge, Answer) -> Void = {
@@ -191,9 +197,7 @@ final class LoginSite: @unchecked Sendable {   // its state is only touched on `
         answer(.useCredential, URLCredential(trust: trust))
     }
     let name = NSSelectorFromString("webView:didReceiveAuthenticationChallenge:completionHandler:")
-    for type in [BrowserTab.self, HiddenSignIn.self] as [AnyClass] {
-        class_addMethod(type, name, imp_implementationWithBlock(take), "v@:@@@?")
-    }
+    class_addMethod(HiddenSignIn.self, name, imp_implementationWithBlock(take), "v@:@@@?")
 }()
 
 /// An agent's page at a site, whose passwords are gone once `body` is done.

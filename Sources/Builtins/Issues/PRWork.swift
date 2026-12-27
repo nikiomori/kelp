@@ -173,15 +173,3 @@ struct PRWork {
         return pr.checks.failed > 0 ? .fix : .merge
     }
 }
-
-/// Who `gh` is signed in as, which says whose PRs are "yours" and whose review is asked for. It is asked once a run.
-@MainActor
-enum Viewer {
-    private static var login: String?
-    static func get(_ app: AppModel) async -> String? {
-        if let login { return login }
-        // When not signed in, it's asked again next time, and the list says why.
-        login = await app.quiet(GitHubStatus())?.user
-        return login
-    }
-}

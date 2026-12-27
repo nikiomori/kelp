@@ -105,7 +105,9 @@ final class PageGrid {
             used.size.height = 0
             return true
         }
-        let isFirst = characters.location <= cell.words.location, isLast = NSMaxRange(characters) > end
+        // A cell that starts with hidden marks (a bold word) can have them on the line before.
+        let isFirst = !(min(cell.words.location, characters.location)..<characters.location).contains { !isHidden($0) }
+        let isLast = NSMaxRange(characters) > end
         if isFirst {
             if place.column == 0 { row = (rect.minY + (place.row == 0 ? space : 0), high) }
             used.origin.y += row.top + over - rect.minY
@@ -172,9 +174,16 @@ extension EditorLayoutManager {
     private func gridTop(isAsked: Bool) -> CGFloat? {
         guard let grid, let first = grid.table.rows[0].first else { return nil }
         let line = lineFragmentRect(
-            forGlyphAt: glyphIndexForCharacter(at: first.words.location), effectiveRange: nil,
+            forGlyphAt: glyphIndexForCharacter(at: shown(from: first.words.location)), effectiveRange: nil,
             withoutAdditionalLayout: isAsked)
         return line.isEmpty ? nil : line.minY - grid.over
+    }
+
+    /// Past the hidden marks at `location`: those a cell starts with can be on the line of the cell before.
+    private func shown(from location: Int) -> Int {
+        var at = location
+        while page?.isHidden(at) == true { at += 1 }
+        return at
     }
 
     /// The glyph under a point of the table, and how much of it is before the point; nil outside of the table.
@@ -273,7 +282,20 @@ extension EditorLayoutManager {
     /// Where a caret in a cell stands. The layout manager would put one at a cell's start after the cell before.
     func cellCaret(at location: Int) -> NSRect? {
         guard let grid, grid.table.cell(at: location) != nil else { return nil }
-        let end = location >= (textStorage?.length ?? 0), glyph = glyphIndexForCharacter(at: location - (end ? 1 : 0))
+        return caret(at: shown(from: location))
+    }
+
+    /// Where a page's caret stands before a line break. The layout manager would put one halfway to a break that's
+    /// hidden, and in a heading with no words yet at the end of the row above.
+    func rowEndCaret(at location: Int) -> NSRect? {
+        guard page?.isOn == true, let text = textStorage?.mutableString, location < text.length,
+            text.character(at: location) == 10
+        else { return nil }
+        return caret(at: location)
+    }
+    private func caret(at location: Int) -> NSRect {
+        let end = location >= (textStorage?.length ?? 0),
+            glyph = glyphIndexForCharacter(at: location - (end ? 1 : 0))
         var rect = lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
         let used = lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil)
         rect.origin.x +=

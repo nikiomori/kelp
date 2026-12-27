@@ -38,8 +38,15 @@ public enum Paths {
     public static func agents(in root: URL) -> URL { root.appendingPathComponent("agents") }
     public static func extensions(in root: URL) -> URL { root.appendingPathComponent("extensions") }
     public static func agentSkills(in root: URL) -> URL { root.appendingPathComponent("agent-skills") }
+    /// The notes written beside web pages, Markdown files that agents can read too.
+    public static var notes: URL { root.appendingPathComponent("notes") }
+    /// Whether a file is one of them: it is written in more than read, and has no Save to think of.
+    public static func isNote(_ path: String) -> Bool { inside(path, notes.path) }
     /// A folder for agents and terminals outside any project (Window › Scratch). It isn't listed with the projects.
     public static var scratch: URL { root.appendingPathComponent("scratch") }
+    /// The folder Agents Overview's chat runs in.
+    public static var overview: URL { overview(in: root) }
+    public static func overview(in root: URL) -> URL { root.appendingPathComponent("overview") }
     /// The file that says why kelpd last failed to start. kelpd writes it, it is removed once a kelpd starts, and the
     /// app's banner shows it.
     public static func daemonError(in root: URL) -> URL { root.appendingPathComponent("kelpd.err") }

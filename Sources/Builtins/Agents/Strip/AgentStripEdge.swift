@@ -10,16 +10,19 @@ enum StripEdge: String, Codable { case left, right }
 /// The geometry of a strip behind an edge, worked out without a window.
 @MainActor
 extension StripModel {
-    /// How much of a hidden strip stays out: its handle, with the glint on it.
-    static let sliver: CGFloat = 18
-    /// The room the handle takes in the strip, on the side away from the edge.
-    static let handle: CGFloat = 20
-    /// How long a question's line stays out beside the sliver; a failure's line stays out for less time, since it waits
-    /// for nothing.
+    /// How far a strip at rest behind an edge stands out of it: a thin tab with the glint on it. It is still easy to
+    /// hit, because the pointer stops at the edge of the screen.
+    static let sliver: CGFloat = 12
+    /// How long the pointer rests on the tab before it opens, so brushing past the edge opens nothing.
+    static let opensAfter: TimeInterval = 0.3
+    /// How long a question's line stays out; a failure's line stays out for less time, since it waits for nothing.
     static let questionStays: TimeInterval = 6, failureStays: TimeInterval = 4, doneStays: TimeInterval = 3
 
     /// Returns the side to hide behind when the strip is let go more than a third past it.
-    static func edge(dropped frame: NSRect, in area: NSRect) -> StripEdge? {
+    /// One already behind an edge (`from`) stays there, at its new height, unless it is dragged clear of it.
+    static func edge(dropped frame: NSRect, in area: NSRect, from: StripEdge? = nil) -> StripEdge? {
+        if from == .right, area.maxX - frame.maxX < StripButton.stripHeight { return .right }
+        if from == .left, frame.minX - area.minX < StripButton.stripHeight { return .left }
         if frame.maxX - area.maxX > frame.width / 3 { return .right }
         if area.minX - frame.minX > frame.width / 3 { return .left }
         return nil
@@ -37,27 +40,14 @@ extension StripModel {
         }
     }
 
-    /// Returns the frame of a strip behind `edge` with only its sliver out, or all of it out when `out` is set (the
-    /// pointer is on it). `y` is measured up from the bottom of the area.
-    static func tucked(_ size: NSSize, in area: NSRect, edge: StripEdge, y: CGFloat, out: Bool) -> NSRect {
-        let originX =
-            switch edge {
-            case .right: out ? area.maxX - size.width - margin : area.maxX - sliver
-            case .left: out ? area.minX + margin : area.minX + sliver - size.width
-            }
-        let top = max(area.minY + margin, min(area.minY + y, area.maxY - size.height - margin))
-        return NSRect(x: originX, y: top, width: size.width, height: size.height)
-    }
-
-    /// Whether the point is in the gap between a strip that's out and the edge it came from. A pointer pushed against
-    /// the edge there is still on the strip in all but name.
-    static func inGap(_ point: NSPoint, beside strip: NSRect, edge: StripEdge) -> Bool {
-        let withinX =
-            switch edge {
-            case .right: point.x >= strip.maxX && point.x <= strip.maxX + margin + 1
-            case .left: point.x <= strip.minX && point.x >= strip.minX - margin - 1
-            }
-        return withinX && point.y >= strip.minY && point.y <= strip.maxY
+    /// Returns the frame of a strip behind `edge`, `size` of it out. It stands on the edge itself, a hairline past it,
+    /// so its border isn't drawn there. `y` is measured up from the bottom of the area, and what is out grows up from
+    /// it.
+    static func tucked(_ size: NSSize, in area: NSRect, edge: StripEdge, y: CGFloat) -> NSRect {
+        let width = size.width + Metrics.hairline
+        let originX = edge == .right ? area.maxX - size.width : area.minX - Metrics.hairline
+        let bottom = max(area.minY + margin, min(area.minY + y, area.maxY - size.height - margin))
+        return NSRect(x: originX, y: bottom, width: width, height: size.height)
     }
 
     /// Returns the news that comes out of the edge as a line or flashes its tile. That is each item not told yet that
@@ -78,8 +68,9 @@ extension StripModel {
     static func newsKey(_ item: StripItem) -> String { "\(item.session)|\(item.since.timeIntervalSince1970)" }
 }
 
-/// The one mark on the sliver of a hidden strip. It is a short bar in the state's colour that glows for a question or a
-/// failure (and breathes for a question), a dot when something finished, and a still grey bar while the agents work.
+/// The one mark on the tab of a strip behind an edge. It is a short bar in the state's colour that glows for a question
+/// or a failure (and breathes for a question), a dot when something finished, and a still grey bar while the agents
+/// work.
 final class StripGlint: NSView {
     static let size = NSSize(width: 6, height: 14)
     private let mark = CALayer(), second = CALayer()
@@ -155,137 +146,4 @@ final class StripGlint: NSView {
         super.viewDidMoveToWindow()
         needsDisplay = true
     }   // animations stop when a view leaves a window
-}
-
-/// One line that comes out of the edge beside a hidden strip, with the project and what its agent wants. A click opens
-/// the agent's card, or brings the strip out when the agent is still at work.
-@MainActor
-final class StripLine {
-    private static let height: CGFloat = 30, icon: CGFloat = 20
-    private let button = LineButton()
-    private lazy var panel: StripPanel = StripPanel.floating(button, radius: Self.height / 2, fullScreen: true)
-    private var ends: Timer?
-    private var stays: TimeInterval = 0
-    /// Called when the line went away by itself because its time was up, so the next news can come out.
-    var onGone: (() -> Void)?
-
-    var onClick: (() -> Void)? {
-        get { button.onClick }
-        set { button.onClick = newValue }
-    }
-
-    var frame: NSRect { panel.frame }
-
-    /// Shows the line out of `edge`, beside the sliver of the strip whose frame is `strip`. It stays as long as its
-    /// news lasts (`StripModel.stays`) or while the pointer is on it. `more` is how much news waits behind it.
-    func show(_ item: StripItem, more: Int, app: AppModel, by strip: NSRect, edge: StripEdge) {
-        button.show(item, more: more, app: app)
-        button.onHover = { [weak self] on in self?.hold(on) }
-        stays = StripModel.stays(item.cell)
-        let content = panel.contentView
-        content?.layoutSubtreeIfNeeded()
-        let size = NSSize(width: content?.fittingSize.width ?? 0, height: Self.height)
-        // Next to the sliver, which is the strip's inner end, because the rest of the strip is past the edge.
-        let originX = edge == .right ? strip.minX - Metrics.gapWide - size.width : strip.maxX + Metrics.gapWide
-        let frame = NSRect(x: originX, y: strip.midY - size.height / 2, width: size.width, height: size.height)
-        let from = Motion.reduced ? 0 : (edge == .right ? 1 : -1) * StripModel.handle
-        panel.slideIn(to: frame, by: CGVector(dx: from, dy: 0))
-        hold(false)
-    }
-
-    /// Keeps the line out while the pointer is on it. Once the pointer leaves, the line goes after its time, or after a
-    /// moment if its time is already up.
-    private func hold(_ on: Bool) {
-        ends?.invalidate()
-        guard !on else { return }
-        ends = Timer.scheduledTimer(withTimeInterval: max(stays, Motion.linger), repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated {   // the main run loop's timer
-                self?.hide()
-                self?.onGone?()
-            }
-        }
-        stays = 0
-    }
-
-    var isShowing: Bool { panel.isVisible }
-    func apply(fullScreen: Bool) { panel.apply(fullScreen: fullScreen) }
-
-    func hide() {
-        ends?.invalidate()
-        guard panel.isVisible else { return }
-        let shown = panel
-        shown.fadeOut { shown.alphaValue != 0 }
-    }
-
-    /// The whole line is one button, and it takes a click even while Kelp is behind other apps.
-    private final class LineButton: PointerControl {
-        private static let wordsWidest: CGFloat = 280   // the most the words run before they truncate
-        private let icon = NSImageView(), words = NSTextField(labelWithString: "")
-
-        override init(frame: NSRect) {
-            super.init(frame: frame)
-            tracksAlways = true   // so a line under the pointer stays out while Kelp is behind other apps
-            layer?.cornerRadius = StripLine.height / 2
-            icon.wantsLayer = true
-            icon.layer?.cornerRadius = Metrics.radiusXS
-            icon.layer?.masksToBounds = true
-            icon.imageScaling = .scaleProportionallyUpOrDown
-            words.lineBreakMode = .byTruncatingTail
-            words.maximumNumberOfLines = 1
-            let row = NSStackView(views: [icon, words])
-            row.spacing = Metrics.gapWide
-            row.translatesAutoresizingMaskIntoConstraints = false
-            addSubview(row)
-            NSLayoutConstraint.activate([
-                heightAnchor.constraint(equalToConstant: StripLine.height),
-                icon.widthAnchor.constraint(equalToConstant: StripLine.icon),
-                icon.heightAnchor.constraint(equalToConstant: StripLine.icon),
-                row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: (StripLine.height - StripLine.icon) / 2),
-                row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Metrics.inset),
-                row.centerYAnchor.constraint(equalTo: centerYAnchor),
-                words.widthAnchor.constraint(lessThanOrEqualToConstant: Self.wordsWidest)
-            ])
-        }
-        required init?(coder: NSCoder) { fatalError() }
-
-        func show(_ item: StripItem, more: Int, app: AppModel) {
-            if let repo = item.repo { ProjectIcon.show(repo, in: icon, app: app) }
-            fillIcon()
-            let line = NSMutableAttributedString(
-                string: item.name,
-                attributes: [.font: NSFont.ui(TextSize.row), .foregroundColor: NSColor.labelColor])
-            line.append(
-                NSAttributedString(
-                    string: "  " + StripModel.brief(item.words ?? ""),
-                    attributes: [.font: NSFont.ui(TextSize.row), .foregroundColor: item.cell.wordsColor]))
-            if more > 0 {
-                line.append(
-                    NSAttributedString(
-                        string: "  +\(more)",
-                        attributes: [
-                            .font: NSFont.uiDigits(TextSize.caption), .foregroundColor: NSColor.secondaryLabelColor
-                        ]))
-            }
-            words.attributedStringValue = line
-            let says = [item.name, item.words].compactMap { $0 }.joined(separator: ", ")
-            setAccessibilityElement(true)
-            setAccessibilityRole(.button)
-            setAccessibilityLabel(says)
-        }
-
-        /// The fill behind the icon is a layer's colour, which keeps the appearance it was set in, so it is set again
-        /// at the moment the Mac goes light or dark with the line out.
-        private func fillIcon() {
-            effectiveAppearance.performAsCurrentDrawingAppearance {
-                icon.layer?.backgroundColor = NSColor.fillHover.cgColor
-            }
-        }
-        override func viewDidChangeEffectiveAppearance() {
-            super.viewDidChangeEffectiveAppearance()
-            fillIcon()
-        }
-
-        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-        override func hitTest(_ point: NSPoint) -> NSView? { frame.contains(point) ? self : nil }
-    }
 }

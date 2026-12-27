@@ -27,7 +27,8 @@ public protocol LaunchOptions {
 /// the agent's own (Claude Code on a local model's server, say) and stay the session's (`Session.env`).
 /// `kelpProfile` is the Kelp profile a chat outside every project (No Project) starts under (`Session.kelpProfile`);
 /// a session in a project starts under the project's, whatever is asked. `cwdOf` names a terminal: a new one starts in
-/// the folder its shell is in, when that's inside the workspace (a terminal opened from it).
+/// the folder its shell is in, when that's inside the workspace (a terminal opened from it). An OpenBot bot (`Bot`) has
+/// one chat: named as the `agent`, that chat is opened, started if there is none, and no agent may.
 public struct SessionCreate: RPCMethod, LaunchOptions, StartsSized {
     public static let name = "session.create"
     public typealias Result = Session
@@ -52,6 +53,17 @@ public struct SessionCreate: RPCMethod, LaunchOptions, StartsSized {
         self.profile = profile
         self.draft = draft
         self.openURLs = openURLs
+    }
+}
+
+/// Has an OpenBot bot do one of its routines now. Starts OpenBot when it is closed.
+public struct BotsRunRoutine: InternalMethod {
+    public static let name = "bots.runRoutine"
+    public typealias Result = Done
+    public var bot: String, routine: String
+    public init(bot: String, routine: String) {
+        self.bot = bot
+        self.routine = routine
     }
 }
 
@@ -92,9 +104,21 @@ public struct SessionFork: RPCMethod {
     public var id: String, cols: Int?, rows: Int?
     /// The turn the copy ends with, answer included (`SessionForkPoints.Point.id`). nil copies the whole conversation.
     public var after: String?
-    public init(id: String, after: String? = nil) {
+    /// Copies none of the conversation: a new chat with this one's settings, for its first message asked another way.
+    public var fromStart: Bool?
+    /// Copies a conversation the chat left (`EarlierChat.conversation`), or one that answered aside
+    /// (`SessionAside.Answer.conversation`), instead of the one it is in.
+    public var earlier: String?
+    /// Sent to the new chat once it is ready.
+    public var prompt: String?
+    public init(
+        id: String, after: String? = nil, fromStart: Bool? = nil, earlier: String? = nil, prompt: String? = nil
+    ) {
         self.id = id
         self.after = after
+        self.fromStart = fromStart
+        self.earlier = earlier
+        self.prompt = prompt
     }
 }
 
@@ -239,8 +263,8 @@ public struct AgentsVersions: InternalMethod {
     public static let name = "agents.versions"
     public typealias Result = [Item]
     public struct Item: Codable, Sendable, Equatable {
-        /// `version` is nil when the agent wasn't found or printed no version. `latest` is nil when it isn't on npm, or
-        /// npm isn't installed.
+        /// `version` is nil when the agent wasn't found or printed no version. `latest` is nil when nothing says which
+        /// is newest: npm (when it is installed), or the page the agent's manifest names.
         public var id: String, version: String?, latest: String?
         public init(id: String, version: String?, latest: String?) {
             self.id = id

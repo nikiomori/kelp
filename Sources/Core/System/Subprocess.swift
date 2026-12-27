@@ -71,12 +71,12 @@ public enum Subprocess {
     }
 
     /// `argv[0]` is a path, and `env` is the whole environment. After `limit` bytes a stream is still read to its end,
-    /// so the program ends as it would have (its exit status, whatever it does besides printing). The rest is dropped
-    /// and the output is marked `truncated`. A caller that needs all of it then fails, and one that can show a part
-    /// says so. `started` gets the pid once the program runs, for a caller that may stop it with `stopTree`.
+    /// so the program ends as it would have, but the rest is dropped and the output is marked `truncated`: a caller
+    /// that needs all of it fails, and one that can show a part says so. `started` gets the pid once the program runs,
+    /// to stop it with `stopTree`, and `heard` each piece of its output as it comes, on the thread that reads it.
     public static func run(
         _ argv: [String], cwd: String, env: [String: String], stdin: Data? = nil, timeLimit: TimeInterval,
-        limit: Int = outputLimit, started: ((pid_t) -> Void)? = nil
+        limit: Int = outputLimit, started: ((pid_t) -> Void)? = nil, heard: (@Sendable (Data) -> Void)? = nil
     ) throws -> Output {
         if Thread.current.threadDictionary[quickOnlyKey] != nil {
             let name = argv.first.map { ($0 as NSString).lastPathComponent } ?? "A program"
@@ -87,9 +87,8 @@ public enum Subprocess {
         process.arguments = Array(argv.dropFirst())
         process.currentDirectoryURL = URL(fileURLWithPath: cwd)
         process.environment = env
-        let out = Reader(limit), err = Reader(limit), inp = stdin.map { _ in Pipe() }
-        process.standardOutput = out.pipe
-        process.standardError = err.pipe
+        let out = Reader(limit, heard), err = Reader(limit), inp = stdin.map { _ in Pipe() }
+        (process.standardOutput, process.standardError) = (out.pipe, err.pipe)
         process.standardInput = inp ?? FileHandle.nullDevice
         let exited = DispatchSemaphore(value: 0)
         // Set before the program starts, so a program that exits at once isn't missed.
@@ -348,11 +347,11 @@ public enum Subprocess {
     private final class Reader: Sendable {
         let pipe = Pipe()
         let done = DispatchSemaphore(value: 0)
-        let limit: Int
+        let limit: Int, heard: (@Sendable (Data) -> Void)?
         private struct Kept { var data = Data(), truncated = false }
         private let kept = OSAllocatedUnfairLock(initialState: Kept())
         private let abandoned = OSAllocatedUnfairLock(initialState: false)
-        init(_ limit: Int) { self.limit = limit }
+        init(_ limit: Int, _ heard: (@Sendable (Data) -> Void)? = nil) { (self.limit, self.heard) = (limit, heard) }
         /// Stops reading within half a second and closes the pipe. The close happens on the reader's thread, never
         /// during a read, so no fd is reused under it.
         func abandon() { abandoned.withLock { $0 = true } }
@@ -360,7 +359,7 @@ public enum Subprocess {
         var truncated: Bool { kept.withLock { $0.truncated } }
         func start() {
             let fd = pipe.fileHandleForReading.fileDescriptor
-            Thread.detachNewThread { [pipe, kept, done, limit, abandoned] in
+            Thread.detachNewThread { [pipe, kept, done, limit, abandoned, heard] in
                 // This uses read(2), not FileHandle.read(upToCount:), because that one waits for the whole count.
                 // Output would then never arrive while a lingering child keeps the pipe open.
                 var buf = [UInt8](repeating: 0, count: 1 << 16), room = limit
@@ -384,6 +383,7 @@ public enum Subprocess {
                         if keep > 0 {
                             let chunk = Data(buf[0..<keep])
                             kept.withLock { $0.data.append(chunk) }
+                            heard?(chunk)
                         }
                         if keep < count { kept.withLock { $0.truncated = true } }
                     } else if count < 0, errno == EINTR {

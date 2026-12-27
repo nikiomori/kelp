@@ -15,6 +15,7 @@ final class SessionSetup: Sendable {
     let settings: SettingsStore
     let remotes: Remotes
     let agentUsage: AgentUsage   // where the agents keep their conversations
+    let bots: Bots   // what OpenBot calls them
     /// What Claude Code's /context counted, by folder and flags, and when (`claudeSetup`).
     let contextSetups = OSAllocatedUnfairLock<[String: (at: Date, setup: SessionContextParts.Setup?)]>(initialState: [:]
     )
@@ -27,7 +28,8 @@ final class SessionSetup: Sendable {
     let profiles: Profiles
 
     init(
-        root: URL, socketPath: String, store: Store, settings: SettingsStore, remotes: Remotes, agentUsage: AgentUsage
+        root: URL, socketPath: String, store: Store, settings: SettingsStore, remotes: Remotes, agentUsage: AgentUsage,
+        bots: Bots
     ) {
         self.root = root
         self.socketPath = socketPath
@@ -35,6 +37,7 @@ final class SessionSetup: Sendable {
         self.settings = settings
         self.remotes = remotes
         self.agentUsage = agentUsage
+        self.bots = bots
         hostBrowser = HostBrowser(root: root, remotes: remotes, forwards: Forwards(store: store), store: store)
         profiles = Profiles(root: root, store: store, settings: settings)
     }
@@ -103,12 +106,17 @@ final class SessionSetup: Sendable {
         {
             run = inside
         }
+        let added = run == argv ? extensionArgs(manifest) : []
         if run == argv, manifest.pluginDirFlag == "--skill" { run = withProjectCopies(argv, cwd: cwd) }
+        // A command here already has what the login shell exports (`launchEnv`). A login shell of its own would put the
+        // system's folders and Homebrew's first on PATH again (macOS's path_helper), and the command would find another
+        // copy of a program than the user's terminal does.
+        if run == argv, Session.customCommand(agent: manifest.id, argv) != nil { run[1] = "-c" }
         guard let exe = run.first else { throw RPCError.invalidParams("empty command") }
         let resolved = try LoginPath.resolve(exe)
         // Codex's hooks are added here, not stored in the record (as on a host), so a wake gets this kelpd's hooks.
         let hooks = tmux == nil && box == nil && codexHooksOn(manifest, argv: argv, cwd: cwd) ? CodexHooks.args : []
-        return [resolved] + hooks + run.dropFirst()
+        return [resolved] + hooks + added + run.dropFirst()
     }
 
     /// What an agent on a host gets for `kelp browser`: the folder Kelp keeps there, the socket in it, and whether it
@@ -323,7 +331,10 @@ final class SessionSetup: Sendable {
 
     /// The agent's manifest: nil for a terminal or a command, or an agent whose file is gone.
     func agent(_ id: String?) -> AgentManifest? {
-        AgentManifest.load(dir: Paths.agents(in: root)).first { $0.id == id }
+        if let id, let bot = Bot.id(ofAgent: id) {
+            return .bot(id, name: bots.event?.bots.first { $0.id == bot }?.name)
+        }
+        return AgentManifest.load(dir: Paths.agents(in: root)).first { $0.id == id }
     }
 
     /// The conversation `agent` keeps on disk, as its manifest says.

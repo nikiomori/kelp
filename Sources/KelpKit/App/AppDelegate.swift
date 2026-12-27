@@ -9,6 +9,7 @@ import WorkbenchKit
 /// Runs the app with these built-in extensions. The app's target lists them, so KelpKit names none. Never returns.
 @MainActor
 package func runApp(builtins: [Builtin]) -> Never {
+    if ServiceHost.isAsked { ServiceHost.run() }   // launchd runs this same program, for kelpd alone
     // Holding a key repeats it (j in vim, ← in an agent's prompt) instead of opening the accent picker, as in Terminal.
     UserDefaults.standard.register(defaults: ["ApplePressAndHoldEnabled": false])
     // Kelp has its own tabs, so AppKit's window tabbing ("Show Tab Bar", "Merge All Windows") is turned off.
@@ -43,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let app = self.app
         NSApp.setActivationPolicy(.regular)
         Self.watchHangs()
+        FreezeWatch.start()
         LatinShortcuts.install()
         SideButtons.install(app)
         app.extensions.reload()
@@ -71,13 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         followSight()
         sight.append(NSWindow.keptOnScreen())
-        track(owner: self) { [app] in
-            MenuSources(
-                revision: app.extensions.revision, agents: app.availability.ids, keys: app.settings[SettingKeys.keys],
-                update: app.updates.ready, panels: InspectorController.shown(app).map(\.id))
-        } changed: { [weak self] _ in
-            self?.buildMenu()
-        }
+        followMenus()
         app.extensions.watch()
         Task {
             await app.daemon.connect()
@@ -256,6 +252,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Runs the command that a menu item's identifier names (for the menu bar and the sidebar's Add Project menu).
     @objc func runCommand(_ sender: Any?) {
         guard let id = (sender as? NSUserInterfaceItemIdentification)?.identifier?.rawValue else { return }
+        let picks = app.switcher.isOpen && id.hasPrefix("workspace.select.")   // ⌃1–9 pick a row of ⌃Tab's list
+        if !picks, app.workbench.placeHasKeys, let place = app.workbench.place, place.name(of: id) != nil {
+            return place.run(id)
+        }
         app.extensions.command(id)?.run([:])
     }
 
@@ -276,18 +276,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-/// What the menu bar is built from. The menu bar is built again when any of this changes.
-private struct MenuSources: Equatable {
-    let revision: Int, agents: Set<String>, keys: JSONValue?, update: Updates.Ready?
-    /// The inspector's icons in their order: View numbers the panels by it.
-    let panels: [String]
-}
-
 extension AppDelegate: NSMenuItemValidation {
     /// Show/Hide items say what choosing them does, as ⇧⌘U's says where it goes, Focus Mode is ticked while it is on,
     /// Stop needs something running, and the file commands need a file. The window is asked as `main?`, because there
     /// is none until launch and a test checks the menu bar without one.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if let id = item.identifier?.rawValue, let command = app.extensions.command(id) {
+            if let there = app.workbench.place?.name(of: id) {
+                item.title = app.workbench.placeHasKeys ? there : loc(command.title)
+            }
+            if let allowed = app.workbench.placeAllows(id) { return allowed }
+        }
         switch item.identifier?.rawValue {
         case "workbench.toggleSidebar":
             item.title =
@@ -297,6 +296,10 @@ extension AppDelegate: NSMenuItemValidation {
                 main?.inspectorShown == true
                 ? String(localized: "Hide Inspector") : String(localized: "Show Inspector")
         case "agents.nextNeedingYou": item.title = app.workbench.needingYouTitle
+        case "browser.switch":
+            item.title =
+                app.workbench.placeInFront ? String(localized: "Go to Agents") : String(localized: "Go to Browser")
+        case "browser.both": item.title = app.workbench.sightWords(over: app.workbench.placeInFront ? .web : .chats)
         case "agents.muteTab":
             let tab = Builtins.sessionInFront(app)
             item.title =

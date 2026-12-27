@@ -71,7 +71,7 @@ package enum LanguageName {
     package static func of(_ id: String) -> String {
         [
             "plaintext": "Plain Text", "javascript": "JavaScript", "typescript": "TypeScript", "tsx": "TSX",
-            "json": "JSON", "yaml": "YAML",
+            "jsx": "JSX", "json": "JSON", "yaml": "YAML",
             "html": "HTML", "css": "CSS", "toml": "TOML", "sql": "SQL", "php": "PHP", "cpp": "C++", "c-sharp": "C#",
             "objc": "Objective-C", "ocaml": "OCaml", "go-mod": "go.mod"
         ][id]

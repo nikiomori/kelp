@@ -34,7 +34,9 @@ import Testing
 /// A finish is told apart from what needs you: a phone hears of it only if it asks to. One from before the choice, or
 /// an older page's, hears what it always did.
 @Test func aPhoneHearsOfAFinishOnlyIfItAsks() throws {
-    let done = Session(cwd: "/", command: "x", status: .done)
+    var done = Session(cwd: "/", command: "x", status: .done)
+    #expect(!PhonePush.finished(done))   // read as it finished: a routine's quiet run
+    done.unread = true
     #expect(PhonePush.finished(done) && !PhonePush.worthTelling(done))
     for status in [AgentStatus.waiting, .error, .working, .idle] {
         #expect(!PhonePush.finished(Session(cwd: "/", command: "x", status: status)))

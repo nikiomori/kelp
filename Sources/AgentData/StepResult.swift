@@ -4,26 +4,41 @@ import Foundation
 /// What one tool call of a conversation came to, found by the call's id in the file its agent keeps. A prompt's
 /// pictures are found by when it was sent.
 public enum StepResult {
-    /// Reads `url` from its end, further back until the call's result is in what was read.
-    public static func read(_ step: String, picture: Int?, in url: URL) -> SessionStepResult.Output? {
+    /// Reads `url` from its end, further back until the call's result is in what was read. `folder` is where the agent
+    /// works, for the files it names from there.
+    public static func read(
+        _ step: String, picture: Int?, in url: URL, folder: String? = nil
+    ) -> SessionStepResult.Output? {
         var back = 1 << 20
         while true {
             guard let (tail, whole) = ChatLines.read(url, count: back) else { return nil }
             // oh-my-pi keeps pictures as files of their own, beside its folder of sessions.
             let blobs = url.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
                 .appendingPathComponent("blobs")
-            if let found = read(step, picture: picture, inTail: tail, blobs: blobs) { return found }
+            let found = read(step, picture: picture, inTail: tail, blobs: blobs) { path in
+                text(at: path.hasPrefix("/") ? path : (folder ?? "/") + "/" + path)
+            }
+            if let found { return found }
             guard !whole, back < ChatTail.most else { return nil }
             back = min(back * 4, ChatTail.most)
         }
     }
 
-    /// Does the same with the last bytes of a conversation that were read elsewhere.
+    /// What a file holds now: "" for one that isn't there, nil for one that can't be read or is over a megabyte.
+    private static func text(at path: String) -> String? {
+        let url = URL(fileURLWithPath: path)
+        guard FileManager.default.fileExists(atPath: path) else { return "" }
+        guard let data = Data(tail: 1 << 20, of: url), data.count < 1 << 20 else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    /// Does the same with the last bytes of a conversation that were read elsewhere. An edit nothing came of yet has
+    /// the lines it would change, and `file` gives what a file it would write holds now.
     public static func read(
-        _ step: String, picture: Int?, inTail data: Data, blobs: URL? = nil
+        _ step: String, picture: Int?, inTail data: Data, blobs: URL? = nil, file: (String) -> String? = { _ in nil }
     ) -> SessionStepResult.Output? {
         let id = Data("\"\(step)\"".utf8)
-        var patch: String?, found: SessionStepResult.Output?
+        var patch: String?, asked: [String]?, found: SessionStepResult.Output?
         for line in JSONL.lines(data) where line.range(of: id) != nil {
             guard let entry = JSONL.object(line) else { continue }
             if let payload = entry["payload"] as? [String: Any], payload["call_id"] as? String == step {
@@ -31,6 +46,8 @@ public enum StepResult {
                     found = made(output, picture: picture)
                 } else {
                     patch = patchText(payload)
+                    let script = payload["input"] as? String
+                    asked = (patch ?? script.flatMap(WorkLog.patch)).flatMap(AskedEdit.lines(ofPatch:))
                 }
             } else if entry["timestamp"] as? String == step, let picture {
                 let content = (entry["message"] ?? entry["payload"]) as? [String: Any]
@@ -47,10 +64,16 @@ public enum StepResult {
                 if let hunks = detail?["structuredPatch"] as? [[String: Any]], !hunks.isEmpty {
                     found?.lines = hunks.flatMap { $0["lines"] as? [String] ?? [] }
                 }
+            } else if let content = (entry["message"] as? [String: Any])?["content"] as? [[String: Any]],
+                let call = content.first(where: { $0["id"] as? String == step }),
+                let args = (call["input"] ?? call["arguments"]) as? [String: Any]
+            {
+                asked = AskedEdit.lines(args, file: file)
             }
         }
-        if picture == nil, let patch, found != nil { found?.lines = lines(ofPatch: patch) }
-        return found
+        guard picture == nil else { return found }
+        if let patch { found?.lines = lines(ofPatch: patch) }
+        return found ?? asked.flatMap { $0.isEmpty ? nil : .init(lines: $0) }
     }
 
     private static func made(_ content: Any?, picture: Int?, blobs: URL? = nil) -> SessionStepResult.Output? {

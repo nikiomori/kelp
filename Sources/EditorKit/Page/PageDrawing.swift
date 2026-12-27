@@ -63,7 +63,9 @@ extension EditorTextView {
                 x: origin.x + caret.minX, y: origin.y + caret.midY - page.look.sizes.line / 2, width: caret.width,
                 height: page.look.sizes.line)
         }
-        let glyph = lm.glyphIndexForCharacter(at: min(location, length - 1))
+        let row = page.map.rows[page.map.row(at: location)]
+        let shown = location == row.text.location ? page.start(of: row) : location
+        let glyph = lm.glyphIndexForCharacter(at: min(shown, length - 1))
         var glyphs = NSRange()
         let whole = lm.lineFragmentRect(forGlyphAt: glyph, effectiveRange: &glyphs)
         let words = lm.lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil)

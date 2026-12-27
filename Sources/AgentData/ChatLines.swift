@@ -1,23 +1,38 @@
 import Core
 import Foundation
 
-/// The lines of a conversation as Kelp's readers know them. Grok's updates, Copilot's events, and Antigravity's and
-/// OpenCode's rows are rewritten as pi's messages, so whatever reads a pi chat (the chat view, a step's output, the
-/// phone) reads theirs too.
+/// The lines of a conversation as Kelp's readers know them. Grok's updates, Copilot's events, Droid's and Qwen Code's
+/// lines, and Antigravity's, OpenCode's, Kilo's, Crush's, Cursor's and OpenBot's rows are rewritten as pi's messages,
+/// so whatever reads a pi chat (the chat view, a step's output, the phone) reads theirs too.
 public enum ChatLines {
     /// Returns the end of the conversation in `url`, and whether that is all of it. A file is read by its last `count`
     /// bytes. nil when there is no such file. `slim` leaves out the pictures' bytes.
     public static func read(_ url: URL, count: Int, slim: Bool = false) -> (data: Data, whole: Bool)? {
+        if url.lastPathComponent == CrushChat.file { return CrushChat.read(url, count: count, slim: slim) }
+        if url.lastPathComponent == CursorChat.file { return CursorChat.read(url, count: count, slim: slim) }
+        if url.lastPathComponent == OpenBot.file { return OpenBotChat.read(url, count: count) }
         if url.fragment != nil { return OpenCodeChat.read(url, count: count, slim: slim) }
         if url.pathExtension == "db" { return AntigravityChat.read(url, count: count) }
         guard var tail = Data(tail: count, of: url) else { return nil }
-        let whole = tail.count < count
+        var whole = tail.count < count
         if !whole { tail = tail.firstIndex(of: 10).map { tail[($0 + 1)...] } ?? Data() }
+        if whole, UsageFormat.codex.reads(url) { (tail, whole) = CodexCopy.read(url, own: tail, count: count) }
         if slim { tail = ChatTail.withoutPictures(tail) }
         if url.lastPathComponent == CopilotChat.file { return (CopilotChat.messages(tail), whole) }
+        if DroidChat.reads(url) {
+            let settings = FileManager.default.contents(atPath: DroidChat.settings(url).path)
+            return (DroidChat.messages(tail, settings: settings), whole)
+        }
+        if UsageFormat.qwen.reads(url) { return (QwenChat.messages(tail), whole) }
         guard UsageFormat.grok.reads(url) else { return (tail, whole) }
         let summary = url.deletingLastPathComponent().appendingPathComponent("summary.json")
         return (GrokChat.messages(tail, summary: FileManager.default.contents(atPath: summary.path)), whole)
+    }
+
+    /// Whether the file's lines are read as they are, so it can be read on as it grows (`ChatReading`).
+    static func plain(_ url: URL) -> Bool {
+        url.pathExtension == "jsonl" && url.fragment == nil && url.lastPathComponent != CopilotChat.file
+            && !DroidChat.reads(url) && !UsageFormat.qwen.reads(url) && !UsageFormat.grok.reads(url)
     }
 
     /// The same for Grok's updates that were read elsewhere (for a remote project, on its host).
@@ -34,14 +49,22 @@ public enum ChatLines {
         "read_url_content": "web_extract", "invoke_subagent": "task", "update_steps": "todo",
         // Copilot and OpenCode
         "view": "read", "create": "write", "rg": "grep", "apply_patch": "edit", "shell": "bash",
-        "webfetch": "web_extract", "websearch": "web_search", "todowrite": "todo"
+        "webfetch": "web_extract", "websearch": "web_search", "todowrite": "todo",
+        // Droid and Qwen Code
+        "Execute": "bash", "Create": "write", "ApplyPatch": "edit", "LS": "ls", "FetchUrl": "web_extract",
+        "Task": "task", "TodoWrite": "todo", "run_shell_command": "bash", "list_directory": "ls", "agent": "task",
+        // Crush
+        "multiedit": "edit", "fetch": "web_extract", "agentic_fetch": "web_extract", "todos": "todo",
+        // Cursor
+        "Shell": "bash", "StrReplace": "edit", "WebFetch": "web_extract"
     ]
     /// The names of pi's arguments for theirs.
     private static let arguments = [
         "target_file": "path", "file_path": "path", "target_directory": "path", "description": "title",
         "Path": "path", "AbsolutePath": "path", "TargetFile": "path", "DirectoryPath": "path",
         "CommandLine": "command", "Cwd": "cwd", "Query": "pattern", "Pattern": "pattern", "Url": "url",
-        "toolSummary": "title", "Role": "title", "filePath": "path", "patchText": "input"
+        "toolSummary": "title", "Role": "title", "filePath": "path", "patchText": "input",
+        "glob_pattern": "pattern", "search_term": "query", "working_directory": "cwd"
     ]
 
     static func call(_ id: String, _ name: String, _ sent: [String: Any]) -> [String: Any] {
@@ -59,11 +82,15 @@ public enum ChatLines {
         ]
     }
 
-    /// What a chat runs on now, as pi's lines.
-    static func setup(model: String?, effort: String?) -> [[String: Any]] {
+    /// What a chat runs on now, as pi's lines, and how full its context is.
+    static func setup(
+        model: String?, effort: String?, mode: ChatSetup.Mode? = nil, used: Int? = nil, window: Int? = nil
+    ) -> [[String: Any]] {
         [
+            mode.map { ["type": "mode", "permissionMode": $0.rawValue] },
             model.map { ["type": "model_change", "modelId": $0] },
-            effort.map { ["type": "thinking_level_change", "thinkingLevel": $0] }
+            effort.map { ["type": "thinking_level_change", "thinkingLevel": $0] },
+            used.flatMap { used in window.map { ["type": "context", "used": used, "window": $0] } }
         ]
         .compactMap { $0 }
     }
@@ -90,6 +117,44 @@ public enum ChatLines {
             out.append("\(sign)\(number) \(line.dropFirst())")
         }
         return out
+    }
+
+    /// The lines that differ between two versions of a file, each with three lines around it, as pi has them.
+    static func numbered(from old: String, to new: String) -> [String] {
+        func lines(_ text: String) -> [Substring] {
+            var all = text.split(separator: "\n", omittingEmptySubsequences: false)
+            if all.last?.isEmpty == true { all.removeLast() }   // after the last newline
+            return all
+        }
+        let before = lines(old), after = lines(new)
+        var gone = IndexSet(), came = IndexSet()
+        for change in after.difference(from: before) {
+            switch change {
+            case .remove(let place, _, _): gone.insert(place)
+            case .insert(let place, _, _): came.insert(place)
+            }
+        }
+        var all: [(sign: String, number: Int, line: Substring)] = [], i = 0, j = 0
+        while i < before.count || j < after.count {
+            if gone.contains(i) {
+                all.append(("-", i + 1, before[i]))
+                i += 1
+            } else if came.contains(j) {
+                all.append(("+", j + 1, after[j]))
+                j += 1
+            } else {
+                all.append((" ", j + 1, after[j]))
+                (i, j) = (i + 1, j + 1)
+            }
+        }
+        var shown = IndexSet()
+        for (place, line) in all.enumerated() where line.sign != " " {
+            shown.insert(integersIn: max(0, place - 3)...min(all.count - 1, place + 3))
+        }
+        return Array(
+            shown.rangeView.map { $0.map { "\(all[$0].sign)\(all[$0].number) \(all[$0].line)" } }.joined(separator: [
+                "..."
+            ]))
     }
 
     static func text(_ words: String) -> [String: Any] { ["type": "text", "text": words] }

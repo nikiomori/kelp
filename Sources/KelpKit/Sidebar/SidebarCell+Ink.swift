@@ -68,11 +68,11 @@ extension SidebarCell {
     }
 
     /// Whether a chat that the sidebar lists works: any in Chats, which lists every profile's, and in a project one of
-    /// the profile the sidebar lists (every chat with one profile).
+    /// the profile the sidebar lists (every chat with one profile). A bot's own chat is in neither.
     static func anyWorking(_ sessions: [Session], _ app: AppModel) -> Bool {
         let shown = app.arrangement.shownProfile
         return sessions.contains {
-            $0.isAgent && $0.shownStatus == .working
+            $0.isAgent && !$0.isBotChat && $0.shownStatus == .working
                 && (NoProject.holds(app.repo(app.worktree($0.worktreeId)?.repoId))
                     || app.arrangement.profileId(of: $0) == shown)
         }
@@ -108,11 +108,20 @@ extension SidebarCell {
         title.textColor = shimmering ? title.lit(shown) : shown
     }
 
+    /// Whether the keys are in what the row stands for: a chat's page has them in the pages' half, not its chat.
+    private var hasKeys: Bool {
+        let bench = app.workbench, away = bench.webHasKeys && !bench.inOwnWindow(bench.workspaceId)
+        if case .page = node.kind, onScreen, away { return true }
+        return selected && !away
+    }
+
     /// Draws the line under the name: solid in the name's colour on the row you're on (faint while the window is
-    /// behind another), dotted under a chat on screen in another pane, none otherwise. It is as wide as the name.
+    /// behind another), dotted under a chat on screen beside it, none otherwise. It is as wide as the name.
     func showUnderline() {
         guard !leaving else { return }
-        let solid = selected, dotted = !selected && onScreen
+        let isPage = if case .page = node.kind { true } else { false }
+        let solid = hasKeys
+        let dotted = !solid && (selected || onScreen) && (isPage || app.workbench.chatsInSight)
         underline.isHidden = !(solid || dotted) || title.isEditable
         guard !underline.isHidden else { return }
         if underline.superlayer == nil {

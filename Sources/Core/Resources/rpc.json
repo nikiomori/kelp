@@ -646,7 +646,7 @@
       "AgentsVersions.Item" : {
         "properties" : {
           "id" : {
-            "description" : "`version` is nil when the agent wasn't found or printed no version. `latest` is nil when it isn't on npm, or npm isn't installed.",
+            "description" : "`version` is nil when the agent wasn't found or printed no version. `latest` is nil when nothing says which is newest: npm (when it is installed), or the page the agent's manifest names.",
             "type" : "string"
           },
           "latest" : {
@@ -1168,6 +1168,22 @@
         ],
         "type" : "object"
       },
+      "AsideEvent" : {
+        "description" : "All that is said so far to a question asked aside, sent to the connection that asked.",
+        "properties" : {
+          "ask" : {
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "ask",
+          "text"
+        ],
+        "type" : "object"
+      },
       "AutoClean" : {
         "description" : "What cleaning by itself last did in a project, which the Disk Usage tab and the Files footer say.",
         "properties" : {
@@ -1264,6 +1280,88 @@
         },
         "required" : [
           "connected"
+        ],
+        "type" : "object"
+      },
+      "Bot" : {
+        "description" : "One of the user's OpenBot agents (a \"bot\"), as Kelp shows it: a face at the sidebar's foot and a chat. The bot runs in OpenBot. Its chat here is a session of the agent `openbot:<id>`, in no workspace, which kelpd drives.",
+        "properties" : {
+          "color" : {
+            "description" : "The `#rrggbb` color of its tile. nil takes one from the name.",
+            "type" : "string"
+          },
+          "id" : {
+            "description" : "Its id in OpenBot.",
+            "type" : "string"
+          },
+          "model" : {
+            "description" : "The id of the model it runs, which only OpenBot changes.",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "routines" : {
+            "description" : "What it does on a schedule, and when asked.",
+            "items" : {
+              "$ref" : "#/components/schemas/Bot.Routine"
+            },
+            "type" : "array"
+          },
+          "title" : {
+            "description" : "What it is, in the user's words (\"Code reviewer\").",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "id",
+          "name"
+        ],
+        "type" : "object"
+      },
+      "Bot.Routine" : {
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "id",
+          "name"
+        ],
+        "type" : "object"
+      },
+      "BotsEvent" : {
+        "description" : "The bots OpenBot lets programs on this Mac talk to, in its order.",
+        "properties" : {
+          "bots" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Bot"
+            },
+            "type" : "array"
+          },
+          "busy" : {
+            "description" : "Whether one of them all works, by OpenBot's files: closing OpenBot would end that.",
+            "type" : "boolean"
+          },
+          "open" : {
+            "description" : "Whether OpenBot runs. While it doesn't, the chats can be read, and a message starts it.",
+            "type" : "boolean"
+          },
+          "others" : {
+            "description" : "The bots that let no program in, by name and color only, to connect them from.",
+            "items" : {
+              "$ref" : "#/components/schemas/Bot"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "bots",
+          "open"
         ],
         "type" : "object"
       },
@@ -1719,6 +1817,121 @@
         ],
         "type" : "string"
       },
+      "ChatAims" : {
+        "description" : "What a chat's agent works toward, as its conversation's file says: the goal it was set and the plan it keeps.",
+        "properties" : {
+          "goal" : {
+            "$ref" : "#/components/schemas/ChatAims.Goal"
+          },
+          "plan" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ChatAims.Phase"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "plan"
+        ],
+        "type" : "object"
+      },
+      "ChatAims.Goal" : {
+        "properties" : {
+          "paused" : {
+            "description" : "How long was worked on it, while it is paused.",
+            "type" : "number"
+          },
+          "since" : {
+            "description" : "When the work on it began, with the time it stood still left out.",
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "text" : {
+            "type" : "string"
+          },
+          "tokens" : {
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "text"
+        ],
+        "type" : "object"
+      },
+      "ChatAims.Phase" : {
+        "description" : "A part of the plan. Only oh-my-pi names its parts; another agent's plan is one part with no name.",
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SessionPlan.Item"
+            },
+            "type" : "array"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "items"
+        ],
+        "type" : "object"
+      },
+      "ChatNotice" : {
+        "description" : "A line of a chat that neither the user nor the agent wrote: what the agent's program said about the work.",
+        "properties" : {
+          "after" : {
+            "type" : "integer"
+          },
+          "answer" : {
+            "type" : "string"
+          },
+          "before" : {
+            "type" : "integer"
+          },
+          "busy" : {
+            "type" : "boolean"
+          },
+          "checks" : {
+            "type" : "integer"
+          },
+          "from" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "$ref" : "#/components/schemas/ChatNotice.Kind"
+          },
+          "more" : {
+            "description" : "What it unfolds to.",
+            "type" : "string"
+          },
+          "seconds" : {
+            "type" : "number"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "kind"
+        ],
+        "type" : "object"
+      },
+      "ChatNotice.Kind" : {
+        "enum" : [
+          "goalChecked",
+          "goalMet",
+          "finished",
+          "failed",
+          "heard",
+          "message",
+          "compacted",
+          "model",
+          "answered",
+          "allowed",
+          "denied"
+        ],
+        "type" : "string"
+      },
       "ChatSetup" : {
         "description" : "What an agent's chat runs with now, as far as its file and its screen say.",
         "properties" : {
@@ -1743,7 +1956,7 @@
         "type" : "object"
       },
       "ChatSetup.Mode" : {
-        "description" : "How much the agent does without asking, as Claude Code names its modes.",
+        "description" : "How much the agent does without asking, as Claude Code names its modes. Another agent's mode that does the same goes by the same case, and the app says it in that agent's own words.",
         "enum" : [
           "manual",
           "acceptEdits",
@@ -2090,6 +2303,13 @@
       "ConversationEvent" : {
         "description" : "A watched chat's conversation changed: `version` is new each time its file is.",
         "properties" : {
+          "earlier" : {
+            "description" : "The messages before that one, oldest first: the file can be behind by several.",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "running" : {
             "$ref" : "#/components/schemas/ConversationEvent.Running",
             "description" : "The command the agent itself runs now, not one of its subagents'."
@@ -2790,6 +3010,34 @@
         ],
         "type" : "object"
       },
+      "EarlierChat" : {
+        "description" : "A conversation the chat was in before one of its messages was changed (`SessionGoBack`). The agent still has it.",
+        "properties" : {
+          "answers" : {
+            "description" : "How many answers left the chat with it, and how many files were put back.",
+            "type" : "integer"
+          },
+          "at" : {
+            "description" : "When the chat left it: the next message is the changed one.",
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "conversation" : {
+            "description" : "The agent's own id of the conversation.",
+            "type" : "string"
+          },
+          "files" : {
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "answers",
+          "at",
+          "conversation",
+          "files"
+        ],
+        "type" : "object"
+      },
       "EditsEvent" : {
         "description" : "The file an agent's tools changed last. `count` counts the agent's edits, so the same file edited again is news too.",
         "properties" : {
@@ -3444,11 +3692,19 @@
       },
       "GitHub.PullRequest" : {
         "properties" : {
+          "agent" : {
+            "description" : "The coding agent that made it, by its id (`claude`): the agent of the chat its branch was made in, else the one its description or its branch's name says. nil when nothing says, which a person's pull request is too.",
+            "type" : "string"
+          },
           "author" : {
             "type" : "string"
           },
           "checks" : {
             "$ref" : "#/components/schemas/GitHub.PullRequest.Checks"
+          },
+          "createdAt" : {
+            "description" : "When it was opened, in ISO 8601.",
+            "type" : "string"
           },
           "headRefName" : {
             "type" : "string"
@@ -4802,6 +5058,21 @@
         ],
         "type" : "object"
       },
+      "NativeHostEvent" : {
+        "description" : "What a helper said, as JSON text, sent to the window that started it. With no message, the helper has ended. A helper ends with the window's connection too.",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "id"
+        ],
+        "type" : "object"
+      },
       "NextEditChange" : {
         "description" : "An edit made: its lines before and after.",
         "properties" : {
@@ -5012,6 +5283,18 @@
         },
         "required" : [
           "state"
+        ],
+        "type" : "object"
+      },
+      "PhoneLinkEvent" : {
+        "description" : "Sent to Kelp's windows when a phone opens a link here: it becomes a tab of the browser, behind the one in front.",
+        "properties" : {
+          "url" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "url"
         ],
         "type" : "object"
       },
@@ -5593,6 +5876,10 @@
           "agent" : {
             "type" : "string"
           },
+          "allProjects" : {
+            "description" : "Whether what Agents Overview comes back to is about every project, so `repoId` only says where it is kept.",
+            "type" : "boolean"
+          },
           "checked" : {
             "description" : "Due times up to this date are handled: run, missed, or from before the routine was on.",
             "format" : "seconds-since-2001",
@@ -5625,6 +5912,15 @@
           "onWake" : {
             "description" : "What happens to a run missed while the Mac slept or Kelp wasn't running. True runs it once when Kelp is back, and false skips it.",
             "type" : "boolean"
+          },
+          "once" : {
+            "description" : "The one time it is due, for what Agents Overview comes back to once (`Chore.overview`): `every`, `time` and `weekday` then say nothing, and it is off once that time has come.",
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "onlyIf" : {
+            "description" : "A command Kelp runs at each due time, in the project's folder. The agent starts only when it prints something, and gets what it printed. nil always starts the agent.",
+            "type" : "string"
           },
           "prompt" : {
             "type" : "string"
@@ -5664,7 +5960,8 @@
       "Routine.Chore" : {
         "description" : "What Kelp itself keeps on a schedule.",
         "enum" : [
-          "artifactSync"
+          "artifactSync",
+          "overview"
         ],
         "type" : "string"
       },
@@ -5699,6 +5996,7 @@
             "type" : "string"
           },
           "sessionId" : {
+            "description" : "nil when no agent started: the run was missed, couldn't start, or its routine's command (`onlyIf`) is still running or found nothing to do.",
             "type" : "string"
           },
           "started" : {
@@ -5726,6 +6024,7 @@
           "asked",
           "done",
           "failed",
+          "quiet",
           "missed"
         ],
         "type" : "string"
@@ -6029,6 +6328,10 @@
             },
             "type" : "array"
           },
+          "asksWhole" : {
+            "description" : "The whole command a permission asks to run, when `summary` has only its first line.",
+            "type" : "string"
+          },
           "awaiting" : {
             "description" : "The background command the agent waits for (a test run, not a server). The session's tab glows while that command runs. A Stop hook names the command. Until then, a command sent to the background mid-turn counts, unless it looks like a server. nil when the agent waits for no command.",
             "type" : "string"
@@ -6080,6 +6383,13 @@
           },
           "cwd" : {
             "type" : "string"
+          },
+          "earlier" : {
+            "description" : "The conversations it left when a message was changed in it, latest last (`session.goBack`).",
+            "items" : {
+              "$ref" : "#/components/schemas/EarlierChat"
+            },
+            "type" : "array"
           },
           "env" : {
             "additionalProperties" : {
@@ -6302,6 +6612,22 @@
         ],
         "type" : "object"
       },
+      "SessionAside.Answer" : {
+        "properties" : {
+          "conversation" : {
+            "description" : "The copy's conversation: to ask more in, or to open as a chat (`SessionFork.earlier`).",
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "conversation",
+          "text"
+        ],
+        "type" : "object"
+      },
       "SessionAttach.Result" : {
         "properties" : {
           "history" : {
@@ -6492,6 +6818,10 @@
       },
       "SessionConversation.Conversation" : {
         "properties" : {
+          "aims" : {
+            "$ref" : "#/components/schemas/ChatAims",
+            "description" : "Its goal and its plan."
+          },
           "asksFirst" : {
             "description" : "Nothing is said yet, and the agent asks something in its terminal before it starts (whether to trust the folder, a new MCP server). What is sent waits until that is answered.",
             "type" : "boolean"
@@ -6520,6 +6850,42 @@
           "known",
           "more",
           "turns"
+        ],
+        "type" : "object"
+      },
+      "SessionConversation.Helper" : {
+        "description" : "An agent that a call started, as the conversation's file tells of it. What it did is in a file of its own (`SessionSubagentJournal`).",
+        "properties" : {
+          "ended" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "failed" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "description" : "Its id in its agent's files. The call's until that is told.",
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "report" : {
+            "description" : "The first line of its report.",
+            "type" : "string"
+          },
+          "started" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "task" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "id",
+          "started",
+          "task"
         ],
         "type" : "object"
       },
@@ -6556,6 +6922,13 @@
           "failed" : {
             "type" : "boolean"
           },
+          "helpers" : {
+            "description" : "The agents the call started to do a part of the work.",
+            "items" : {
+              "$ref" : "#/components/schemas/SessionConversation.Helper"
+            },
+            "type" : "array"
+          },
           "id" : {
             "description" : "The call's own id, and how many pictures it showed the agent. nil when it showed none.",
             "type" : "string"
@@ -6563,8 +6936,17 @@
           "pictures" : {
             "type" : "integer"
           },
+          "since" : {
+            "description" : "When it began, while nothing came of it.",
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
           "tool" : {
             "type" : "string"
+          },
+          "waits" : {
+            "description" : "Nothing came of it yet: it runs, or waits to be allowed.",
+            "type" : "boolean"
           }
         },
         "required" : [
@@ -6591,6 +6973,14 @@
       },
       "SessionConversation.Turn" : {
         "properties" : {
+          "amid" : {
+            "description" : "The user sent it while the agent worked, and the turn goes on after it.",
+            "type" : "boolean"
+          },
+          "asking" : {
+            "description" : "`text` while the agent waits to be allowed the edits nothing came of yet: \"Wants to edit App.swift\".",
+            "type" : "string"
+          },
           "at" : {
             "description" : "When it began, if the file says.",
             "format" : "seconds-since-2001",
@@ -6610,6 +7000,14 @@
           "id" : {
             "description" : "Stays the same while the conversation grows, and when more of its start is read.",
             "type" : "string"
+          },
+          "note" : {
+            "$ref" : "#/components/schemas/ChatNotice",
+            "description" : "The `did` turn is what the agent's program said about the work, with no steps."
+          },
+          "over" : {
+            "description" : "The agent ended its turn with these words. Work it left in the background may go on, and wake it.",
+            "type" : "boolean"
           },
           "pages" : {
             "description" : "The artifact pages a `did` turn used, each once, in the order it reached them.",
@@ -7041,6 +7439,10 @@
             "type" : "array"
           },
           "task" : {
+            "type" : "string"
+          },
+          "told" : {
+            "description" : "What it was started with, in its agent's words.",
             "type" : "string"
           }
         },
@@ -9111,6 +9513,7 @@
           "artifacts",
           "databases",
           "agentDatabases",
+          "bots",
           "phone",
           "shares",
           "prs",
@@ -10301,6 +10704,34 @@
           "$ref" : "#/components/schemas/BitbucketStatus.Result"
         }
       }
+    },
+    {
+      "description" : "Has an OpenBot bot do one of its routines now. Starts OpenBot when it is closed.",
+      "name" : "bots.runRoutine",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "bot",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "routine",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
     },
     {
       "description" : "Stops `run`.",
@@ -15390,6 +15821,90 @@
       "x-internal" : true
     },
     {
+      "description" : "Ends a helper, once it has read what it was sent.",
+      "name" : "nativeHost.close",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Starts the helper registered as `name`, for the extension `caller`: `chrome-extension://<id>/`, or a Firefox add-on's id. `id` is the caller's own name for this run, so what the helper says (`NativeHostEvent`) can't come before the window knows whose it is. It throws when no app registered one that lets this extension in.",
+      "name" : "nativeHost.open",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "caller",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "name",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Sends a running helper a message, which is JSON of any kind as text. It throws once the helper has ended.",
+      "name" : "nativeHost.send",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "message",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Returns the file where the user writes what Agents Overview's agent should know (\"reviews go to Codex\"), made if it isn't there.",
       "name" : "overview.notes",
       "paramStructure" : "by-name",
@@ -16743,6 +17258,79 @@
       "x-internal" : true
     },
     {
+      "description" : "Asks about a chat beside its work: a copy of its conversation answers, without tools (Codex reads files only), and the chat never hears of it. The words come as `AsideEvent`s while they are said. Only for agents that fork, on this Mac.",
+      "name" : "session.aside",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "ask",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "The conversation an earlier answer came from, to go on in it.",
+          "name" : "conversation",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "The caller's own name for the question: its events carry it, and `SessionAsideStop` takes it.",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "question",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "The words of the chat it is about.",
+          "name" : "quote",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/SessionAside.Answer"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Stops a question asked aside.",
+      "name" : "session.asideStop",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "ask",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Follows a session. It answers {history}, what the session printed so far (base64), and then sends `event.output` to this connection.",
       "name" : "session.attach",
       "paramStructure" : "by-name",
@@ -16818,6 +17406,14 @@
         },
         {
           "name" : "run",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "The whole command (`Session.asksWhole`), from a card that showed all of it: without it, a question cut short is answered in the agent alone.",
+          "name" : "whole",
           "required" : false,
           "schema" : {
             "type" : "string"
@@ -16981,7 +17577,7 @@
       "x-internal" : true
     },
     {
-      "description" : "Starts a session in `cwd`, or else the folder of `worktreeId`, running `agent` or else the shell command `command`. `tmux` attaches the terminal to that tmux session, started if missing (see `Tmux`). `parent` is the agent session that started this one, if an agent did (see `Session.parent`, `Session.startedBy`). `env` and `args` go on top of the agent's own (Claude Code on a local model's server, say) and stay the session's (`Session.env`). `kelpProfile` is the Kelp profile a chat outside every project (No Project) starts under (`Session.kelpProfile`); a session in a project starts under the project's, whatever is asked. `cwdOf` names a terminal: a new one starts in the folder its shell is in, when that's inside the workspace (a terminal opened from it).",
+      "description" : "Starts a session in `cwd`, or else the folder of `worktreeId`, running `agent` or else the shell command `command`. `tmux` attaches the terminal to that tmux session, started if missing (see `Tmux`). `parent` is the agent session that started this one, if an agent did (see `Session.parent`, `Session.startedBy`). `env` and `args` go on top of the agent's own (Claude Code on a local model's server, say) and stay the session's (`Session.env`). `kelpProfile` is the Kelp profile a chat outside every project (No Project) starts under (`Session.kelpProfile`); a session in a project starts under the project's, whatever is asked. `cwdOf` names a terminal: a new one starts in the folder its shell is in, when that's inside the workspace (a terminal opened from it). An OpenBot bot (`Bot`) has one chat: named as the `agent`, that chat is opened, started if there is none, and no agent may.",
       "name" : "session.create",
       "paramStructure" : "by-name",
       "params" : [
@@ -17241,8 +17837,32 @@
           }
         },
         {
+          "description" : "Copies a conversation the chat left (`EarlierChat.conversation`), or one that answered aside (`SessionAside.Answer.conversation`), instead of the one it is in.",
+          "name" : "earlier",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "Copies none of the conversation: a new chat with this one's settings, for its first message asked another way.",
+          "name" : "fromStart",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        },
+        {
           "name" : "id",
           "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "Sent to the new chat once it is ready.",
+          "name" : "prompt",
+          "required" : false,
           "schema" : {
             "type" : "string"
           }
@@ -17309,6 +17929,71 @@
         "name" : "result",
         "schema" : {
           "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Returns what a chat's agent isn't told yet of the pages the user gave its project, in words for the agent, or nil. `kelp hook` asks at each prompt, and after the conversation was compacted.",
+      "name" : "session.given",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "string"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Takes a resting chat back to the end of an earlier turn, for a changed message to be sent next: the agent is opened again under the same id, in a copy of its conversation that ends there. The one it leaves is kept (`Session.earlier`). It returns false when the agent didn't come up; the chat then goes on as it was. Only for agents that fork, on this Mac.",
+      "name" : "session.goBack",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "after",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "How many answers leave the chat, and how many files were put back, for the line that names the earlier version.",
+          "name" : "answers",
+          "required" : true,
+          "schema" : {
+            "type" : "integer"
+          }
+        },
+        {
+          "name" : "files",
+          "required" : true,
+          "schema" : {
+            "type" : "integer"
+          }
+        },
+        {
+          "description" : "The turn the chat ends with then (`SessionForkPoints.Point.id`). nil: nothing said yet.",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "boolean"
         }
       },
       "x-internal" : true
@@ -17823,6 +18508,17 @@
           }
         },
         {
+          "description" : "As `SessionSend.pasted`, of `add`.",
+          "name" : "pasted",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        {
           "name" : "take",
           "required" : false,
           "schema" : {
@@ -18190,6 +18886,17 @@
           }
         },
         {
+          "description" : "Said of a message the user wrote: its parts that aren't their own words (what they pasted into it, an issue that goes with it). An agent that tells a paste from typing takes the rest as the user's. Agents may not say it.",
+          "name" : "pasted",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        {
           "name" : "text",
           "required" : true,
           "schema" : {
@@ -18226,7 +18933,7 @@
       "x-internal" : true
     },
     {
-      "description" : "Returns what a step of a chat printed or changed (`SessionConversation.Step.id`), or one of its pictures. nil when the conversation no longer has it.",
+      "description" : "Returns what a step of a chat printed or changed (`SessionConversation.Step.id`), or one of its pictures. An edit that waits to be allowed has the lines it would change. nil when the conversation has nothing of it.",
       "name" : "session.stepResult",
       "paramStructure" : "by-name",
       "params" : [
@@ -18325,7 +19032,7 @@
       "x-internal" : true
     },
     {
-      "description" : "Returns what each of an agent's working subagents did last, by id. Empty for an agent that keeps no transcript of its subagents, because only Claude Code does.",
+      "description" : "Returns what each of an agent's working subagents did last, by id. Empty for an agent that keeps no transcript of its subagents: only Claude Code and oh-my-pi do.",
       "name" : "session.subagentSteps",
       "paramStructure" : "by-name",
       "params" : [
@@ -18396,7 +19103,7 @@
       }
     },
     {
-      "description" : "Changes one of a resting chat's model, effort or permission mode, for that chat only, on the agent's own screen. It returns false when that screen didn't do as expected; it is closed then, with nothing changed.",
+      "description" : "Changes one of a resting chat's model, effort or permission mode, for that chat only: Claude Code's on its own screen, another agent's by opening the same conversation again with it. It returns false when that screen didn't do as expected, or the agent didn't come up; the chat then goes on as it was.",
       "name" : "session.tune",
       "paramStructure" : "by-name",
       "params" : [
@@ -20367,10 +21074,24 @@
       }
     },
     {
+      "description" : "All that is said so far to a question asked aside, sent to the connection that asked.",
+      "name" : "event.aside",
+      "params" : {
+        "$ref" : "#/components/schemas/AsideEvent"
+      }
+    },
+    {
       "description" : "Sent when Kelp cleaned a project by itself, or failed to.",
       "name" : "event.autoClean",
       "params" : {
         "$ref" : "#/components/schemas/AutoCleanEvent"
+      }
+    },
+    {
+      "description" : "The bots OpenBot lets programs on this Mac talk to, in its order.",
+      "name" : "event.bots",
+      "params" : {
+        "$ref" : "#/components/schemas/BotsEvent"
       }
     },
     {
@@ -20509,6 +21230,13 @@
       }
     },
     {
+      "description" : "What a helper said, as JSON text, sent to the window that started it. With no message, the helper has ended. A helper ends with the window's connection too.",
+      "name" : "event.nativeHost",
+      "params" : {
+        "$ref" : "#/components/schemas/NativeHostEvent"
+      }
+    },
+    {
       "description" : "What a session printed, sent to a client that attached with JSON (`session.attach`) rather than as a byte pipe.",
       "name" : "event.output",
       "params" : {
@@ -20520,6 +21248,13 @@
       "name" : "event.phone",
       "params" : {
         "$ref" : "#/components/schemas/PhoneEvent"
+      }
+    },
+    {
+      "description" : "Sent to Kelp's windows when a phone opens a link here: it becomes a tab of the browser, behind the one in front.",
+      "name" : "event.phoneLink",
+      "params" : {
+        "$ref" : "#/components/schemas/PhoneLinkEvent"
       }
     },
     {

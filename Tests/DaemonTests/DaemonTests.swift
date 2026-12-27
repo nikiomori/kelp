@@ -462,6 +462,25 @@ final class NoteBox: @unchecked Sendable {
     #expect(screen.contains("BOTH-IN-ORDER"), "\(screen)")
 }
 
+/// An agent that asks where the cursor is and says nothing until it hears (Muse) gets its launch prompt: with no terminal
+/// attached the daemon answers, or the silence reads as ready and the prompt goes where nobody reads it.
+@Test func anAgentThatAsksForTheCursorGetsItsPrompt() async throws {
+    let script =
+        #"stty -icanon -echo; printf '\033[6n'; IFS= read -r -t \#(scaled(5)) -d R at; "#
+        + #"[[ $at == *'[1;1' ]] || { echo LOST; sleep 30; }; echo ready; IFS= read -r line; echo "got $line"; sleep 30"#
+    let p = try await world(agents: [
+        AgentManifest(id: "asks", name: "Asks", command: "/bin/bash", args: ["-c", script])
+    ])
+    defer { p.d.stop() }
+    let c = p.c, w = try await firstWorkspace(p)
+    let s: Session = try await c.call(
+        "session.create", .obj(["worktreeId": .string(w.id), "agent": "asks", "prompt": "fix it"]), as: Session.self)
+    #expect(
+        try await waitFor(15) {
+            try await c.call("session.read", .obj(["id": .string(s.id)])).string?.contains("got fix it") == true
+        })
+}
+
 /// The daemon's own replies (OSC 7501's answer, an auto-answer) wait behind a send: a probe printed between the text and
 /// its Enter gets its answer after the Enter, not inside the line being typed.
 @Test func aReplyDoesntLandInsideASend() async throws {

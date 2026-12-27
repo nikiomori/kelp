@@ -69,7 +69,10 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   `worktree.archive`, only of a merged branch with nothing uncommitted and nobody at work. A chat's pull
   request can be followed to its merge (`session.follow`, `PRFollows`): kelpd reads it every 30 s, hands the chat each
   failed check's log and any conflict with the base, three times at most, and asks the user once it's green. What
-  reviewers write never goes to the chat by itself. Overview's Today and 7 Days say what got done and what it
+  reviewers write never goes to the chat by itself. What Overview is to come back to is a routine of
+  its own (`Routine.Chore.overview`, `Routines+Overview.swift`), planned with `kelp routine add` in a turn of the user's
+  and asked about when it repeats. At its time the one chat is told it as it is told a report, so it only reads and
+  tells; the run follows that turn, and a time waits while the chat is busy or can't be talked to. Overview's Today and 7 Days say what got done and what it
   cost (`usage.tasks`, `OverviewCosts`). A piece of work is a branch with every chat that worked on it, or a chat on the
   main branch; it is done once its pull request is merged, or its work committed where there is none. Its cost comes
   from the agents' logs, call by call at the API's price: dollars where the API is paid (`PaidBy`: a provider's key, or
@@ -86,7 +89,9 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   WorkbenchKit holds the shell's model and what two built-ins share; a built-in's own pure logic sits in its folder
   (`DiffRows` in Git, `FileSync` in Files), tested in KelpAppTests.
 - **Browser ownership**: a `kelp browser` page belongs to the chat kelpd says sent the command; its tab keeps that
-  owner in its URI (`agentweb:?session=…&url=…`), so it is found again after a restart. A subagent gets a page of its
+  owner in its URI (`agentweb:?session=…&url=…`), so it is found again after a restart. It stands in no pane
+  (`WorkspaceLayout.small`): a small live picture over its chat, until the user opens it beside. It is closed, moved and
+  reopened with its chat. A subagent gets a page of its
   own on its `open`: Codex says which thread and call it is (`CODEX_THREAD_ID`, `CODEX_TOOL_CALL_ID`), Claude Code's
   is the running `kelp browser` command with those words. The user's login from Kelp's browser goes only to a site the
   user allowed (`browser.agentSites`, which agents can't set): `open --shared` asks on the agent's row, Allow keeps the
@@ -155,6 +160,7 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
 | launched (built-ins only) | run once when Kelp has started, its window up: what a built-in keeps going by itself (Agents' strip over the Dock) |
 | dockMenu (built-ins only) | items of its own in the Dock icon's menu, under New Chat (hide the agent strip for an hour, or bring it back) |
 | dockUsage (built-ins only) | the Dock icon's Plan Usage face, the fullest limit (Agents'); none, and the plain icon |
+| place (built-ins only) | the user's web pages in the main window (`WindowPlace`, `Halves`): a click on a tab gives them all of it and a click on a chat gives it to the chats; side by side, with a wall between the two, both stand when asked for (a key, ⌥, a button in each half's bar), and then a click changes only its own half; who gives way when there isn't room for all of it are the rules in `Wall`, which give the pages their room (`PageRoom`); its tabs are a panel (`PanelRole.pages`) that leads the inspector's icons, with the pages used last under them (Browser's); none, and the window has the chats alone |
 | runs (built-ins only) | what runs in a workspace (Run): the window bar's run chip and the page it serves, the Run menu's project commands, a run's tab (its look, port and Hide in Run Menu), the "+" menu's and the empty workspace's Run rows, the hover card's pages, a run's printed page, a new workspace's setup; none, and every session is a row and a tab |
 | statistics (built-ins only) | what went on in a project, at the foot of its empty workspace (Agents'): a view, read after the page is shown, or none when there is nothing to count; not asked for a project on a server |
 | fileView (built-ins only) | a file shown inside another built-in's page, to read and not to change, as a tab shows it (Files'; Servers' page shows a server's files with it) |
@@ -268,7 +274,8 @@ and tools: another client gets no promise about it.
 What it restores that names the daemon's records — each workspace's layout (`layout/<id>`), the sidebar's order, pins
 and folds, the last workspace — is in the daemon's database (`state.get` / `state.set`, the app's `UIState`), like Zed's
 workspace DB: each `KELP_HOME` has its own, and removing a workspace removes its layout. Per-Mac view preferences
-(panel sizes, inline diffs…) stay in UserDefaults.
+(panel sizes, inline diffs…) stay in UserDefaults. An agent may read it (`StateGet.fence`), but not which pages the user
+has open (`browser.…`).
 
 The app doesn't ask the daemon again and again: it watches. Records come as they change — `event.session`,
 `event.repo`, `event.worktree`, `event.removed` (every write of the store reports itself, `Store.changed`; a deleted
@@ -376,6 +383,12 @@ seven runs, so a slowdown of half fails the step. A local run under load can rai
 `KELP_SWITCH_BUDGET_MS`). What a time can't hold, ArchitectureTests does: the app doesn't poll the daemon (each clock
 is listed). `KELP_HANG_WATCH=1` logs main-thread stalls when looking for one by hand.
 
+When Kelp in front stops answering for 4 to 6 seconds, it writes where its main thread is to `<KELP_HOME>/freezes`, a
+file per freeze, the last five kept (`FreezeWatch`): a force quit leaves no crash report. It reads that stack itself
+(`ThreadStack`); all threads follow once macOS's `sample` is done, which can take long. The files stay on this Mac.
+`log show --predicate 'subsystem == "dev.kelp" && category == "freeze"'` says when each began, and how long it took if
+Kelp came back.
+
 Two interactive paths are sensitive to the amount of data on screen. Browser action replies must not walk back
 through the snapshot for each changed line: find their enclosing lines in linear time, outside the UI thread.
 Rendering a server's projects and agents must not read `.kelp-remote` files or rebuild the set of workspaces
@@ -438,12 +451,22 @@ refused by their text the same way. A production Postgres reached as a superuser
 a project's files (a cloned repo's `.env`) on a host that isn't this Mac is dialled neither by the panel nor by an
 agent's call until the user opens it (since kelpd started), and never gets the user's `~/.pgpass`.
 
+## Who runs kelpd
+launchd does, for a bundled Kelp (`ServiceHost`): the app hands it a job for this login, which runs Kelp's own program with
+no window (`KelpApp --service`), and that runs kelpd. A kelpd the app starts itself is in the app's process group for macOS, and a
+Force Quit from the Dock ends the whole group, agents included. kelpd runs under Kelp's program because macOS gives folder
+access to the program it holds responsible, so the access stays Kelp's. The app still starts kelpd itself when launchd
+can't, when Kelp is turned off in Login Items, and in a build outside a bundle. A kelpd that runs already is kept as it is:
+one from before this moves under launchd the next time it starts afresh.
+
 ## Updates
 An update replaces the app bundle while kelpd keeps running the old binary. The relaunched app sees that
 (`daemon.info`'s `binaryMTime`) and calls `daemon.upgrade`: kelpd stops serving, saves each running session's record,
 and runs the new kelpd at the same path in the same process (`posix_spawn` with `POSIX_SPAWN_SETEXEC`). The new kelpd gets
 the listening socket, the home's lock and each session's terminal fd (`Handover`, `kelpd --adopt`). The agents stay this
 process's children and keep working, and their output waits in the terminal for the few hundred milliseconds this takes.
+The program above kelpd (`KelpApp --service`) sees its file removed and runs the new one the same way, kelpd still its
+child: macOS can't check a program whose file is gone, and would refuse the terminals what the user allowed Kelp.
 Connections drop; the app reconnects and its terminals attach again, the history read back from each session's log. The
 new kelpd also reaps the old run's other programs (a git still running) once they end. Restart Background Service works
 the same way, with the same binary. Before anything is given up, the new kelpd is asked (`kelpd --can-adopt`, in a home
@@ -492,7 +515,8 @@ hand is held to an agent's rules as its terminal's session (`Caller.typedAgent`)
 (`typed:` on its line) and never typing into that terminal itself; and a job left in a Kelp terminal (its line cut at
 launchd) is held so too, as who left it can't be told. Agents are known by name only (Kelp's presets): one run under
 another name, or by a wrapper that doesn't keep it in its command line, is taken for what runs it. An agent may switch
-the window to another workspace and take its picture (`kelp shot`, which the extensions skill uses to look at what it
+the window to another workspace and take its picture (`kelp shot`, with the browser's pages and tabs painted over
+(`keepFromAgents`), which the extensions skill uses to look at what it
 built): what another session's terminal shows there, it sees. With tmux, a pane counts for the user's terminal attached
 only while it's the one shown there, so an agent that types into the user's tmux (`tmux send-keys`) runs as the user,
 and a script of the user's in a pane out of sight is held to an agent's rules. An agent another app runs (an editor's
@@ -532,6 +556,16 @@ sessions it started (`client:<id>` on their line), and works in the workspaces i
 projects it was let into it also starts sessions and workspaces, and reads and shows any session. What it starts is an
 agent's, as ever (`Store.forAnAgent`). What any agent may read of other projects (their lists, a workspace's diff), it may
 too. `client.revoke` takes the token back and hangs up; what the client started goes on.
+
+**An OpenBot bot's chat is a session of the agent `openbot:<id>` (`Bots`).** The bot runs in OpenBot, so the session runs
+nothing. kelpd reads what the bot does from OpenBot's database, never writing there (`AgentData/OpenBot`), and tells the
+session as an agent's hooks would, so its marks, its card, the strip and the phone follow by themselves. What is typed in
+the chat, and the answers to what the bot asks, go to OpenBot's own door for local programs on 127.0.0.1 (`OpenBotAPI`),
+which starts OpenBot when it is closed. Only bots whose Local scripts switch is on are read; of the others, their
+names, to connect them from (`ConnectBots`). Kelp never turns that switch on itself. The user's own chat with a bot is in
+no workspace (`Session.isBotChat`). A job an agent gives it (`kelp session new --agent openbot:<id>`) is a child of
+that agent's and follows only what was sent for it; its answer goes back as any child's does. Agents reach the bots only
+that way: running a bot's routine is the user's (`BotsRunRoutine`).
 A program in a session can't sign in (`AgentRules`), and kelpd drops `KELP_CLIENT_TOKEN` from its own environment as it
 starts, so sessions don't inherit the token. Limit: a program that leaves its session behind (a double fork with
 `setsid`) is `detached` like the client itself, so an agent set on it that finds the token signs in with it.

@@ -21,7 +21,12 @@ extension SessionHook: Handled {
         }
         // Before the status its report goes out on.
         if let reply, ls.snapshot.parent != nil || ls.snapshot.origin != nil { sessions.reports.said(reply, by: id) }
-        if let cwd, ls.workIn(cwd) != nil { sessions.publish(ls) }
+        if let cwd, let chat = ls.workIn(cwd) {
+            sessions.publish(ls)
+            // Noted now as well as at the turn's end, when the agent may be on its next branch, or done with this one.
+            let began = ls.turnStarted ?? Date(), turns = sessions.turns
+            ls.turnWork.async { turns.noteBranch(of: chat, since: began) }
+        }
         if let notification, Hooks.isInformational(notification) {
             ls.trail.add("\(trailLine): asks nothing")
             if Hooks.atPrompt(notification), ls.newest(at, says: true) { ls.atPrompt() }
@@ -68,7 +73,7 @@ extension SessionHook: Handled {
                 notes: notification.flatMap(Hooks.choiceNotes), questions: notification.flatMap(Hooks.questions),
                 allows: notification.flatMap {
                     Hooks.allowsForSession($0, codex: ls.snapshot.agent == Session.codexAgent)
-                }, at: at)
+                }, whole: notification.flatMap(Hooks.asksWhole), at: at)
             return Done()
         }
         // The turn is over, and so is every command of it, so a question Kelp asked for one of them goes unanswered. A
@@ -80,11 +85,15 @@ extension SessionHook: Handled {
         let last = path.flatMap(GoalStatus.last(inFile:))
         let asked = ls.takeGoalAsked().map { GoalStatus(met: false, condition: $0, id: "") }   // its first check isn't written yet
         let failure = limit == nil ? notification.flatMap(Hooks.failure) : nil
+        let isRun = reply != nil && sessions.store.isOpenRun(id)
         guard
             let (verdict, stoppedAt) = ls.stop(
                 backgroundTasks ?? [], crons: sessionCrons ?? [], goal: asked ?? last,
                 serving: ls.serving(backgroundTasks ?? []), failure: failure,
-                passes: notification.map(Hooks.passes) ?? false, asks: reply.map(TurnEnd.asks) ?? false, at: at)
+                passes: notification.map(Hooks.passes) ?? false, asks: reply.map(TurnEnd.asks) ?? false,
+                run: isRun ? reply.flatMap(RunVerdict.init) : nil,
+                // What Agents Overview says by itself is told as it stands, on the phone too.
+                says: isRun && ls.snapshot.role == .overview ? reply.map(Routines.firstLine) : nil, at: at)
         else {
             return Done()
         }

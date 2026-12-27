@@ -8,9 +8,10 @@ import GitKit
 extension UsageTasks: Handled {
     static let agents = AgentAccess.reads
     func handle(_ work: WorkReader) throws -> Result {
-        let usage = work.usage, sessions = try usage.store.sessions(), places = try WorkPlaces(usage.store)
+        let usage = work.usage, sessions = try usage.store.sessions()
         let known = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let rows = usage.agentRows(since: AgentUsage.since(days: Self.counted))
+        let places = try WorkPlaces(usage.store, rows)
         let chats = Self.chats(sessions, rows, work), paid = PaidBy(usage)
         let parts = Dictionary(grouping: rows) { row in
             Key(chat: Self.chat(row), agent: row.agent, place: places.place(row.row.cwd, branch: row.row.branch))
@@ -123,25 +124,57 @@ private final class WorkPlaces {
     struct Place: Hashable { var project: String, repo: String?, branch: String? }
     private let repos: [String: Repo], worktrees: [Worktree]
     private var found: [String: (repo: Repo?, branch: String?)] = [:]   // rows share a few folders
+    /// The branch most of the work in each worktree folder was logged on, by the folder's path.
+    private var worked: [String: String] = [:]
 
-    init(_ store: Store) throws {
+    init(_ store: Store, _ rows: [AgentUsage.AgentRow]) throws {
         repos = Dictionary(try store.repos().map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         worktrees = try store.worktrees().sorted { $0.path.count > $1.path.count }
+        var costs: [String: [String: Double]] = [:]
+        for (_, row) in rows {
+            guard let folder = linked(row.cwd), let branch = task(row.branch, in: look(row.cwd).repo) else { continue }
+            costs[folder, default: [:]][branch, default: 0] += row.tally.cost
+        }
+        worked = costs.compactMapValues { $0.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key }
     }
 
-    /// `branch` is what the log says. Where it doesn't, the folder's workspace tells.
-    /// Limit: that is the workspace's branch now, not when the call was made.
+    /// `branch` is what the log says. Where it doesn't, the folder's workspace tells. In a worktree's folder the main
+    /// branch or none is what Claude Code still logs from the folder it came from, for some calls after it moved: that
+    /// work is the folder's own branch's.
+    /// Limit: that is the workspace's branch now, not when the call was made, and the folder's most used one.
     func place(_ cwd: String, branch: String?) -> Place {
-        let (repo, own) = found[cwd] ?? look(cwd)
-        found[cwd] = (repo, own)
+        let (repo, own) = look(cwd)
         let name = repo?.name ?? (cwd.isEmpty ? "Other" : (cwd as NSString).lastPathComponent)
         return Place(
             project: name, repo: repo?.id,
-            branch: (branch ?? own).flatMap { ["", "HEAD", "main", "master", repo?.baseBranch].contains($0) ? nil : $0 }
-        )
+            branch: task(branch, in: repo) ?? linked(cwd).flatMap { worked[$0] }
+                ?? (branch == nil ? task(own, in: repo) : nil))
     }
 
-    private func look(_ cwd: String) -> (Repo?, String?) {
+    /// The branch when it is a task's: not the project's main one, nor none.
+    private func task(_ branch: String?, in repo: Repo?) -> String? {
+        ["", "HEAD", "main", "master", repo?.baseBranch].contains(branch) ? nil : branch
+    }
+
+    /// The worktree's folder that `cwd` is in, also one that is gone by now: Claude Code's, or a workspace of Kelp's
+    /// beside the project's own folder.
+    private func linked(_ cwd: String) -> String? {
+        if let made = cwd.range(of: "/.claude/worktrees/") {
+            let name = cwd[made.upperBound...].prefix { $0 != "/" }
+            return name.isEmpty ? nil : String(cwd[..<made.upperBound] + name)
+        }
+        let worktree = worktrees.first { Paths.inside(cwd, $0.path) }
+        return worktree.flatMap { $0.path == repos[$0.repoId]?.path ? nil : $0.path }
+    }
+
+    private func look(_ cwd: String) -> (repo: Repo?, branch: String?) {
+        if let known = found[cwd] { return known }
+        let place = read(cwd)
+        found[cwd] = place
+        return place
+    }
+
+    private func read(_ cwd: String) -> (repo: Repo?, branch: String?) {
         guard !cwd.isEmpty else { return (nil, nil) }
         let worktree = worktrees.first { Paths.inside(cwd, $0.path) }
         let repo =

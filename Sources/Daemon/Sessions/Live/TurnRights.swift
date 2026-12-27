@@ -23,7 +23,7 @@ struct TurnRights: Codable, Sendable, Equatable {
         users = last == true
         asked = users
     }
-    /// The agent took a prompt (its hook says so).
+    /// The agent took a prompt (its hook says so, or its own report that it works again).
     mutating func began() {
         users = users || asked
         asked = false

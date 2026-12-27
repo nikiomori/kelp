@@ -43,7 +43,24 @@ final class StripCard {
     static var choose: @MainActor (AppModel, SessionChoose) async -> Bool = { app, choose in
         await app.call(choose) ?? false
     }
+    /// Sends words to an agent, and returns what kept them from it: tests say.
+    static var deliver: @MainActor (AppModel, SessionSend) async -> Error? = { app, send in
+        do { _ = try await app.get(send) } catch { return error }
+        return nil
+    }
+    private var sending = false, closed = false
+    /// Why the reply wasn't sent, under it.
+    private(set) var unsent: NSTextField?
+    /// Called when a card in a strip behind an edge has grown or shrunk.
+    var onResize: (() -> Void)?
     private var panel: StripPanel?
+    /// Builds what a card in a strip behind an edge has for a header: the strip's projects (`StripHeads`). Such a card
+    /// has no panel of its own: the strip shows its `content`, and says when it goes.
+    let heads: (() -> NSView)?
+    private(set) var content: NSView?
+    /// Whether the card came by itself in Kelp's window (`show(beside:over:)`). It leaves the keys where they are until
+    /// a click in its field.
+    let quiet: Bool
     /// Whether the card hangs below what it opened by, so it grows downwards when a chat joins.
     private var hangs = false
     private var watchers: [Any] = []
@@ -62,7 +79,8 @@ final class StripCard {
     /// is the chats asking the same as `s`, `s` among them: with two or more, one card answers them all.
     init(
         _ s: Session, app: AppModel, fullScreen: Bool, position: (Int, Int)? = nil, group: [Session] = [],
-        step: ((Int) -> Void)? = nil, onEnd: @escaping (End) -> Void
+        quiet: Bool = false, step: ((Int) -> Void)? = nil, heads: (() -> NSView)? = nil,
+        onEnd: @escaping (End) -> Void
     ) {
         session = s.id
         question = s.summary
@@ -72,6 +90,12 @@ final class StripCard {
         self.app = app
         self.onEnd = onEnd
         self.step = step
+        self.heads = heads
+        self.quiet = quiet
+        guard heads == nil else {
+            content = build(armed: false)
+            return
+        }
         let made = StripPanel.floating(build(armed: false), radius: Metrics.radiusXL, fullScreen: fullScreen)
         made.takesKeys()
         made.onCancel = { [weak self] in self?.onEnd(.left) }
@@ -83,7 +107,13 @@ final class StripCard {
     /// asking for it (`Session.allowsForSession`). A group's card has Allow All alone.
     var forSession: String? { isGroup ? nil : shown.allowsForSession }
     /// The card's width: wider when its answers are three.
-    var width: CGFloat { forSession == nil ? Self.width : Metrics.codeCardWidth }
+    var width: CGFloat {
+        forSession != nil ? Metrics.codeCardWidth : heads == nil ? Self.width : StripSide.cardWidth
+    }
+    /// Its content's distance from its sides.
+    var inset: CGFloat { heads == nil ? Metrics.inset : StripSide.inset }
+    /// The state of the agent the card was made for.
+    var status: AgentStatus { shown.status }
 
     private func build(armed: Bool) -> NSView {
         let kind = StripCardKind.of(shown)
@@ -92,13 +122,13 @@ final class StripCard {
         stack.alignment = .leading
         stack.spacing = Metrics.gapWide
         stack.edgeInsets = NSEdgeInsets(
-            top: Metrics.inset, left: Metrics.inset, bottom: Metrics.inset, right: Metrics.inset)
+            top: Metrics.inset, left: inset, bottom: Metrics.inset, right: inset)
         let list = isGroup ? [chats()] : []
-        for part in [header(shown, position: position)] + body(shown, kind) + list + [
+        for part in [heads?() ?? header(shown, position: position)] + body(shown, kind) + list + [
             footer(kind, asks: shown.summary, armed: armed)
         ] {
             stack.addArrangedSubview(part)
-            part.widthAnchor.constraint(equalToConstant: width - 2 * Metrics.inset).isActive = true
+            part.widthAnchor.constraint(equalToConstant: width - 2 * inset).isActive = true
         }
         stack.widthAnchor.constraint(equalToConstant: width).isActive = true
         if let (index, count) = position { self.count(index, of: count) }
@@ -109,11 +139,15 @@ final class StripCard {
     /// no chat is allowed unseen. One answered elsewhere leaves the list, and the last one left has the usual card.
     func regroup(_ group: [Session]) {
         let now = group.count > 1 ? group : group.filter { $0.id == session }
-        guard let panel, !now.isEmpty, now.map(\.id) != members.map(\.id) else { return }
+        guard !now.isEmpty, now.map(\.id) != members.map(\.id) else { return }
         let joined = !Set(now.map(\.id)).isSubset(of: members.map(\.id))
         members = now
         arm?.cancel()
         (counter, counted) = (nil, [])
+        guard let panel else {
+            content = build(armed: !joined)
+            return
+        }
         let content = FloatingCard.ground(build(armed: !joined), radius: Metrics.radiusXL)
         panel.contentView = content
         content.layoutSubtreeIfNeeded()
@@ -180,7 +214,8 @@ final class StripCard {
     }
 
     func say(_ text: String) {
-        guard !text.isEmpty else { return }
+        guard !text.isEmpty, !sending else { return }
+        guard heads == nil else { return sayHere(text) }
         let id = session, app = app
         Task {
             if await app.call(SessionSend(id: id, text: text, enter: true)) == nil {
@@ -189,6 +224,58 @@ final class StripCard {
             }
         }
         onEnd(.answered)
+    }
+
+    /// Sends words from a card behind an edge, which stays until the agent has them. If they can't be sent, they stay
+    /// in the card with the reason under them, and Kelp stays behind.
+    private func sayHere(_ text: String) {
+        sending = true
+        Task {
+            let error = await Self.deliver(app, SessionSend(id: session, text: text, enter: true))
+            sending = false
+            guard let error else { return onEnd(.answered) }
+            let place = app.worktree(shown.worktreeId).flatMap { app.groupName($0) ?? app.projectName($0.repoId) } ?? ""
+            let why =
+                (error as? RPCError)?.isHalfTyped == true
+                ? String(localized: "Not sent: \(place) has a line you typed and haven’t sent.")
+                : String(localized: "Not sent: \(AppModel.message(error))")
+            // The card went back meanwhile: the strip keeps the words, and Kelp says why when it is next looked at.
+            guard !closed else { return Banner.show(why, style: .error) }
+            tell(why)
+        }
+    }
+
+    private func tell(_ why: String) {
+        if let unsent {
+            unsent.stringValue = why
+        } else if let stack = reply.superview as? NSStackView, let at = stack.arrangedSubviews.firstIndex(of: reply) {
+            let label = NSTextField(wrappingLabelWithString: why)
+            label.font = .ui(TextSize.row)
+            label.textColor = .textRed
+            label.preferredMaxLayoutWidth = width - 2 * inset
+            stack.insertArrangedSubview(label, at: at + 1)
+            label.widthAnchor.constraint(equalToConstant: width - 2 * inset).isActive = true
+            unsent = label
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(edited), name: NSControl.textDidChangeNotification, object: reply)
+        }
+        // ⏎ selects the whole reply, and the next key would replace it.
+        reply.currentEditor()?.selectedRange = NSRange(location: (reply.stringValue as NSString).length, length: 0)
+        onResize?()
+        guard let window = reply.window else { return }
+        NSAccessibility.post(
+            element: window, notification: .announcementRequested,
+            userInfo: [.announcement: why, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+    }
+
+    /// The reply is being changed, so what was wrong with the last one goes.
+    @objc private func edited() {
+        guard let unsent else { return }
+        NotificationCenter.default.removeObserver(
+            self, name: NSControl.textDidChangeNotification, object: reply)
+        unsent.removeFromSuperview()
+        self.unsent = nil
+        onResize?()
     }
 
     /// Shows the card above the strip, or below it when the strip is at the top of a screen, lined up with the strip's
@@ -211,6 +298,20 @@ final class StripCard {
         watch()
     }
 
+    /// Shows the card beside a chat's row or name in Kelp's `window`, which takes it along. The keys stay where they
+    /// are.
+    func show(beside side: NSRect, over window: NSWindow?) {
+        hangs = true
+        panel?.stand(beside: side, over: window)
+        Banner.speak([app.catalog.displayName(shown), question].joined(separator: ": "), urgent: true)
+    }
+    /// Goes where the chat went.
+    func follow(_ side: NSRect, in window: NSWindow?) {
+        guard let panel, let window else { return }
+        let to = StripPanel.frame(panel.frame.size, beside: side, in: window.frame)
+        if !panel.isGoing(to: to) { panel.go(to: to) }
+    }
+
     /// A click in another app, or on another Space, closes the card, as it would close a popover. Clicks on the strip
     /// itself go to Kelp and aren't handled here.
     private func watch() {
@@ -226,6 +327,7 @@ final class StripCard {
     }
 
     func close() {
+        closed = true
         arm?.cancel()
         watchers.forEach(NSEvent.removeMonitor)
         watchers = []

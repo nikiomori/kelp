@@ -545,9 +545,9 @@ private func sessions(_ c: RPCClient) async throws -> [Session] { try await c.ca
 }
 
 @Test func agentVersionsAreTheFirstSemver() throws {
-    #expect(AgentsVersions.semver("claude 2.1.3 (Claude Code)") == "2.1.3")
-    #expect(AgentsVersions.semver("codex-cli v0.4.12-beta") == "0.4.12")
-    #expect(AgentsVersions.semver("version 3.1") == nil && AgentsVersions.semver("") == nil)
+    #expect(AgentManifest.semver("claude 2.1.3 (Claude Code)") == "2.1.3")
+    #expect(AgentManifest.semver("codex-cli v0.4.12-beta") == "0.4.12")
+    #expect(AgentManifest.semver("version 3.1") == nil && AgentManifest.semver("") == nil)
 }
 
 /// A program in one session reports only that session's status: an agent can't mark another one done or asking. From

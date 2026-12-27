@@ -114,8 +114,14 @@ extension SessionSend: SessionInput {
     /// An agent's send to a session that asks something (a hookless agent's "(y/n)" read off its screen included) is
     /// refused, not queued (`typesInto`), because `submit` holds text back only for a question an agent said, and the
     /// send's Enter would answer this one.
-    var fence: Fence { Fence(actsOn: id, typesInto: id) }
+    var fence: Fence {
+        Fence(
+            actsOn: id,
+            notForAgents: pasted.map { _ in "Only the user's own words are sent as theirs: leave out `pasted`." },
+            typesInto: id)
+    }
     func apply(to session: LiveSession) throws -> Done {
+        if let pasted { session.wrote(text, pasted: pasted) }
         // When the session is still starting (woken just now, by this send or anyone else), has a question open, an
         // unread draft in the box, or text still waiting ahead, the text is queued and typed once the program is ready
         // for it (`LiveSession.submit`). A paused session wakes on its lane, not on the reader thread (`SessionInput`).
@@ -192,12 +198,23 @@ extension SessionChoose: Handled {
                 sessions.permissions.questionId(ls, for: question) == token
             else { return false }
         }
-        // Not Allow, Deny or This Session but one of a question's answers (`Session.choices`): picked in its menu, by
-        // its label.
+        // Not Allow, Deny or This Session but one of a question's answers (`Session.choices`): it goes to the hook that
+        // waits for it, or is picked in its menu, by its label.
         guard ["allow", "deny", "session"].contains(answer) else {
-            guard ls.choose(answer, to: question) != nil else { return false }
-            sessions.publish(ls)
-            return true
+            if ls.snapshot.bot == nil, question == nil || question == ls.snapshot.summary,
+                let asked = ls.snapshot.questions, asked.count == 1,
+                try SessionAnswer(id: id, answers: [asked[0].question: [answer]]).handle(sessions.permissions)
+            {
+                return true
+            }
+            // A bot has no menu: its answer goes the way Allow does.
+            let words = try SessionPermissionWait.encoded([ls.snapshot.summary: [answer]])
+            let picked =
+                ls.snapshot.bot == nil
+                ? ls.choose(answer, to: question) != nil
+                : ls.answeredThroughHook(question) { _ in sessions.permissions.answerPermission(id, words) }
+            if picked { sessions.publish(ls) }
+            return picked
         }
         // Kelp's own question (a database change): its command waits on it, whatever the screen says meanwhile. An
         // answer shown for one run's change goes to that change alone.
@@ -206,7 +223,15 @@ extension SessionChoose: Handled {
             return true
         }
         // A question cut short (a long or many-line command) is answered where it shows whole: in the agent's dialog.
-        if let question, !Hooks.shownWhole(question) { return false }
+        if let question, !Hooks.shownWhole(question), whole == nil || whole != ls.snapshot.asksWhole { return false }
+        // oh-my-pi has no "no" to its plan but Esc, which closes its review: the agent waits for what the user says.
+        if answer == "deny", ls.snapshot.agent == "omp", ls.snapshot.summary == PlanAsk.question,
+            question == nil || question == PlanAsk.question
+        {
+            ls.write(Data([0x1B]))
+            return true
+        }
+        let asked = ls.snapshot
         // The session's hook waits for the answer (`session.permissionWait`), so the answer goes there, not into the
         // menu. A banner's answer goes only to the question it showed, since the hook waiting now may be a newer one's.
         if ls.answeredThroughHook(
@@ -215,10 +240,12 @@ extension SessionChoose: Handled {
                 sessions.permissions.answerPermission(id, answer, only: token, menuID: token == nil ? nil : menuID)
             })
         {
+            ls.note(asked, denied: answer == "deny")
             sessions.publish(ls)
             return true
         }
         guard ls.choose(answer, to: question, menuID: token) != nil else { return false }
+        ls.note(asked, denied: answer == "deny")
         sessions.publish(ls)
         return true
     }
@@ -275,7 +302,7 @@ extension SessionCommands: Handled {
 extension SessionWhy: Handled {
     static let agents = AgentAccess.reads
     static var quick: Bool { true }
-    func handle(_ sessions: Sessions) throws -> String? { sessions.existing(id)?.statusWhy }
+    func handle(_ table: SessionTable) throws -> String? { table[id]?.statusWhy }
 }
 extension SessionTrail: Handled {
     static let agents = AgentAccess.reads
@@ -334,8 +361,8 @@ extension SessionSettleLimit: Handled {
 
 extension SessionLastReply: Handled {
     static let agents = AgentAccess.reads
-    func handle(_ sessions: Sessions) throws -> String? {
-        sessions.existing(id).flatMap(sessions.agentUsage.conversations.lastReply(of:))
+    func handle(_ turns: Turns) throws -> String? {
+        turns.live[id].flatMap(turns.setup.agentUsage.conversations.lastReply(of:))
     }
 }
 
@@ -343,8 +370,8 @@ extension Methods {
     static let sessionMethods: [any Answered.Type] = [
         SessionList.self, SessionAttach.self, SessionStream.self, SessionDetach.self, SessionWrite.self,
         SessionSend.self, SessionResize.self, SessionRedraw.self, SessionKill.self, SessionChoose.self,
-        SessionOffers.self, SessionTune.self, SessionPermissionWait.self,
-        SessionNext.self, SessionAnswer.self,
+        SessionOffers.self, SessionTune.self, SessionGoBack.self, SessionPermissionWait.self, SessionGiven.self,
+        SessionAside.self, SessionAsideStop.self, SessionNext.self, SessionAnswer.self,
         AgentSetSecret.self, AgentSave.self, SessionBusy.self, SessionCommands.self, SessionWhy.self, SessionTrail.self,
         SessionRead.self, SessionFind.self, SessionContext.self, SessionMarkRead.self, SessionMarkUnread.self,
         SessionContinueAt.self, SessionSettleLimit.self, SessionLastReply.self, SessionHold.self, SessionUnhold.self

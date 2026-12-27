@@ -32,6 +32,10 @@ extension PageReader {
         case is Strikethrough: return span(node, range, .strike, words, ["~~", "~"])
         case is InlineCode: return code(range, words)
         case let link as Link: return self.link(link, range, words)
+        case let picture as Image where !draws: return self.picture(picture, range, words)
+        case is InlineHTML where !draws:
+            hide(range.location, NSMaxRange(range))
+            return true
         default: return true
         }
     }
@@ -76,6 +80,13 @@ extension PageReader {
         let inner = NSRange(location: range.location + 1, length: length)
         add(range, inner, .link(address))
         for child in link.children { read(child, inside: inner) }
+        return true
+    }
+
+    /// `![words](address)`, as it's written: a link with one more mark.
+    private mutating func picture(_ picture: Image, _ range: NSRange, _ words: String) -> Bool {
+        guard words.hasPrefix("!["), let length = Self.label(String(words.dropFirst())) else { return false }
+        add(range, NSRange(location: range.location + 2, length: length), .link(picture.source ?? ""))
         return true
     }
 

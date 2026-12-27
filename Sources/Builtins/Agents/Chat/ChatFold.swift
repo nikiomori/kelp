@@ -13,26 +13,45 @@ enum ChatItem: Equatable, Identifiable {
         }
     }
 
+    func holds(_ turn: String) -> Bool {
+        if case .fold(let fold) = self { fold.work.contains { $0.id == turn } } else { id == turn }
+    }
+
     /// `turns` with the work before each answer that is over folded. One stopped before an answer stays as it is, and
-    /// so does one whose prompt isn't read yet: how long it took can't be told.
+    /// so does one whose prompt isn't read yet: how long it took can't be told. What the user sent amid the work stays
+    /// in sight, between the pieces of it.
     static func all(_ turns: [SessionConversation.Turn], _ answers: [String: ChatAnswer]) -> [ChatItem] {
         var items: [ChatItem] = [], work: [SessionConversation.Turn] = [], asked = false
         func end() {
             defer { work = [] }
-            if asked, let last = work.last, let answer = answers[last.id], work.contains(where: { $0.role == .did }) {
-                items.append(.fold(ChatFold(work: Array(work.dropLast()), answer: answer, of: last.id)))
-                items.append(.turn(last))
-            } else {
+            guard asked, let last = work.last, let answer = answers[last.id] else {
                 items += work.map(ChatItem.turn)
+                return
+            }
+            var piece: [SessionConversation.Turn] = [], began = answer.began ?? work.first?.at
+            for turn in work {
+                guard turn.role == .user || turn.id == last.id else {
+                    piece.append(turn)
+                    continue
+                }
+                let until = turn.role == .user ? turn.at : answer.ended
+                if piece.contains(where: { $0.role == .did && $0.note == nil }) {
+                    items.append(.fold(ChatFold(work: piece, began: began, ended: until, before: turn.id)))
+                } else {
+                    items += piece.map(ChatItem.turn)
+                }
+                items.append(.turn(turn))
+                (piece, began) = ([], until)
             }
         }
         for turn in turns {
-            if turn.role == .user {
+            if turn.role == .user, turn.amid != true {
                 end()
                 asked = true
                 items.append(.turn(turn))
             } else {
                 work.append(turn)
+                if answers[turn.id] != nil { end() }
             }
         }
         end()
@@ -40,16 +59,16 @@ enum ChatItem: Equatable, Identifiable {
     }
 }
 
-/// The work that led to an answer.
+/// The work that led to an answer, or to a message the user sent amid it.
 struct ChatFold: Equatable {
     let work: [SessionConversation.Turn], id: String, seconds: Double?
-    init(work: [SessionConversation.Turn], answer: ChatAnswer, of turn: String) {
+    init(work: [SessionConversation.Turn], began: Date?, ended: Date?, before turn: String) {
         self.work = work
         id = Self.id(of: turn)
-        seconds = (answer.began ?? work.first?.at).map { answer.ended.timeIntervalSince($0) }
+        seconds = began.flatMap { ended?.timeIntervalSince($0) }
     }
 
-    /// The line's id, by the turn its answer is.
+    /// The line's id, by the turn it stands over.
     static func id(of turn: String) -> String { "work " + turn }
 
     private var steps: [SessionConversation.Step] { work.flatMap { $0.role == .did ? $0.steps ?? [] : [] } }
@@ -67,6 +86,8 @@ struct ChatFold: Equatable {
         ]
         return parts.compactMap(\.self).joined(separator: ", ")
     }
+    /// The agents it started.
+    var helpers: [SessionConversation.Helper] { steps.flatMap { $0.helpers ?? [] } }
     var failed: Int { steps.count { $0.failed == true } }
 
     /// The files and pages of all its runs, each once, as one run that did it all.
@@ -119,6 +140,7 @@ struct ChatFoldView: View {
                     TurnView(turn: $0, model: model, code: code, needle: needle).equatable().id($0.id)
                 }
             } else {
+                if !fold.helpers.isEmpty { ChatAgents(helpers: fold.helpers, model: model, folded: true) }
                 ChatMade(turn: fold.made, model: model, page: nil)
             }
         }
@@ -153,7 +175,7 @@ struct ChatStopped: View {
             Spacer(minLength: 0)
             if session.agent == Session.claudeAgent, Self.wantsLogin(reason) {
                 Button(String(localized: "Sign In in Terminal")) { Task { await model.send("/login") } }.fixedSize()
-            } else {
+            } else if !model.neverSent {   // the message held over the field has Send Now
                 Button(String(localized: "Try Again")) { Task { await model.send("continue") } }.fixedSize()
             }
         }

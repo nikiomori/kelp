@@ -4,7 +4,7 @@ import Foundation
 
 /// Groups the chats that ask the same permission: the same words, case and runs of spaces aside, in the same project.
 /// The same command in another project runs other code, so it never joins. A question with answers to pick, or one
-/// waiting for a reply, keeps its own card, as its answer can differ by chat.
+/// waiting for a reply, keeps its own card, as its answer can differ by chat, and so does a plan.
 @MainActor
 enum SameQuestion {
     static func words(_ question: String) -> String {
@@ -19,7 +19,9 @@ enum SameQuestion {
     ) -> [[Session]] {
         var places: [[Session]] = [], at: [String: Int] = [:]
         for s in asking.sorted(by: { ($0.since) < ($1.since) }) {
-            guard StripCardKind.of(s) == .permission, apart[s.id] != s.summary, let project = project(s) else {
+            guard StripCardKind.of(s) == .permission, s.summary != PlanAsk.question, apart[s.id] != s.summary,
+                let project = project(s)
+            else {
                 places.append([s])
                 continue
             }

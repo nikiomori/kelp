@@ -228,13 +228,12 @@ extension PhoneBridge {
     /// Limit: the fingerprint is the daemon's own hash, so a restart sends the conversation once more.
     func conversationFields(of session: Session, seen: String? = nil) async -> [String: JSONValue] {
         let conversations = conversations, running = live[session.id]
-        guard let detail = await offloaded({ conversations.phoneConversation(of: session, live: running) }) else {
-            return ["lastReply": .null]
-        }
+        let read = await offloaded { conversations.phoneConversation(of: session, live: running, steps: true) }
+        guard let detail = read else { return ["lastReply": .null] }
         let reply = detail.reply.map { JSONValue.string(String($0.suffix(200_000))) }
         var fields: [String: JSONValue] = ["lastReply": reply ?? .null]
         if !detail.turns.isEmpty {
-            fields["turns"] = .array(detail.turns.map(\.shown))
+            fields["turns"] = .array(Self.shown(detail.turns, in: session.cwd))
         }
         // Nothing to show: the page says Kelp can't read this agent's conversation, unless it is one Kelp reads and
         // there is nothing in it yet.
@@ -246,6 +245,27 @@ extension PhoneBridge {
         if print == seen { return ["conversation": .string(print), "same": .bool(true)] }
         fields["conversation"] = .string(print)
         return fields
+    }
+
+    /// The turns as the page reads them, each run of tools with its steps: the tool, and what it was given on one line,
+    /// a file by its path in the project (`folder`).
+    /// Limit: 64 KB of steps, the newest runs' first, so a long conversation still fits the relay's megabyte. An older
+    /// run has its line alone.
+    static func shown(_ turns: [ConversationTurns.Turn], in folder: String, room: Int = 64 << 10) -> [JSONValue] {
+        var left = room
+        return turns.reversed().map { turn -> JSONValue in
+            guard case .object(var fields) = turn.shown, let steps = turn.steps, left > 0 else { return turn.shown }
+            let lines = steps.map { step -> JSONValue in
+                let detail = String((Paths.relative(step.detail, to: folder) ?? step.detail).prefix(200))
+                left -= step.tool.utf8.count + detail.utf8.count + 32   // the names of its fields
+                var line: [String: JSONValue] = ["tool": .string(step.tool), "detail": .string(detail)]
+                if step.failed == true { line["failed"] = .bool(true) }
+                return .object(line)
+            }
+            guard left >= 0 else { return turn.shown }
+            fields["steps"] = .array(lines)
+            return .object(fields)
+        }.reversed()
     }
 }
 

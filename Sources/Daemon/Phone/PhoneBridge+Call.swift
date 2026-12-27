@@ -116,6 +116,8 @@ extension PhoneBridge {
         let method = ask.method ?? "GET", path = ask.path ?? "", sent = ask.body
         switch (method, path) {
         case ("GET", "agents"): return await agentList()
+        case ("GET", "tabs"): return tabs()
+        case ("POST", "tabs"): return openTab(sent)
         case ("POST", "overview"):
             // What the user typed for Agents Overview. kelpd refuses it while Settings › Agents keeps that off.
             guard let text = sent?["text"]?.string else { return .failed(400, "Send {\"text\"}.") }
@@ -256,6 +258,12 @@ extension PhoneBridge {
     /// slash command, nor for an agent whose turns Kelp can't read: it may never hear that the turn ended.
     private func say(_ text: String, to session: Session) async throws {
         let command = text.hasPrefix("/") && !text.contains("\n")
+        // An answer of the user's own to a question with answers to pick, as in Kelp's chat.
+        if !command, session.status == .waiting, let asked = session.questions, asked.count == 1,
+            try await call(SessionAnswer(id: session.id, answers: [asked[0].question: [text]]))
+        {
+            return
+        }
         if session.status == .working, !session.answeredAtWork, !command, Session.readsTurns(of: session.agent) {
             _ = try await call(SessionNext(id: session.id, add: text))
         } else {
@@ -298,6 +306,7 @@ extension PhoneBridge {
         body["overview"] = .bool(settings[SettingKeys.overviewTalk] != "off")
         body.merge(await projectsAndKinds()) { _, new in new }
         body["limits"] = .array(await limits())
+        body["tabs"] = .bool(keptTabs != nil)
         body["panels"] = .array(
             await panels().map { .object(["id": .string($0.id), "title": .string($0.title)]) })
         return Reply(status: 200, body: .object(body))

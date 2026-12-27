@@ -64,9 +64,13 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
     public var pluginDirFlag: String?
     /// If set, `{contextFlag} <text>` tells the agent it runs inside Kelp and which skills to use for it.
     public var contextFlag: String?
+    /// If set, `{extensionFlag} <file>` loads the extension that brings its words and questions (`Hooks.extensionJS`).
+    public var extensionFlag: String?
     /// The agent's own install / update commands (run in a terminal you can watch), and its npm package for
     /// "is there a newer version".
     public var install: String?, update: String?, npm: String?
+    /// For an agent that isn't on npm: a page whose first version number is the newest one's (its installer).
+    public var newestAt: String?
     /// What the agent is, in a few English words. Settings and the empty workspace show it, translated, beside the
     /// name.
     public var about: String?
@@ -125,13 +129,12 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
     public init(
         id: String, name: String, command: String, args: [String] = [], env: [String: String] = [:],
         waitingPatterns: [String] = AgentManifest.defaultWaiting, quietSeconds: Double = 3, tracksStatus: Bool = true,
-        hooks: HookTransport? = nil,
-        modelFlag: String? = nil, models: [String] = [], effortArgs: [String: [String]] = [:],
-        autoAnswers: [AutoAnswer] = [], resumeArgs: [String] = [], pluginDirFlag: String? = nil,
-        contextFlag: String? = nil,
+        hooks: HookTransport? = nil, modelFlag: String? = nil, models: [String] = [],
+        effortArgs: [String: [String]] = [:], autoAnswers: [AutoAnswer] = [], resumeArgs: [String] = [],
+        pluginDirFlag: String? = nil, contextFlag: String? = nil, extensionFlag: String? = nil,
         sessionIdFlag: String? = nil, resumeIdFlag: String? = nil,
-        install: String? = nil, update: String? = nil, npm: String? = nil, about: String? = nil,
-        color: String? = nil, apps: [String] = [], site: String? = nil, featured: Int? = nil,
+        install: String? = nil, update: String? = nil, npm: String? = nil, newestAt: String? = nil,
+        about: String? = nil, color: String? = nil, apps: [String] = [], site: String? = nil, featured: Int? = nil,
         transcript: Transcript? = nil, limitScreen: LimitScreen? = nil, profiles: Bool = false,
         providers: [Provider] = []
     ) {
@@ -151,11 +154,13 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
         self.resumeArgs = resumeArgs
         self.pluginDirFlag = pluginDirFlag
         self.contextFlag = contextFlag
+        self.extensionFlag = extensionFlag
         self.sessionIdFlag = sessionIdFlag
         self.resumeIdFlag = resumeIdFlag
         self.install = install
         self.update = update
         self.npm = npm
+        self.newestAt = newestAt
         self.about = about
         self.color = color
         self.apps = apps
@@ -190,6 +195,8 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
         modelFlag =
             try container.contains(.modelFlag)
             ? container.decodeIfPresent(String.self, forKey: .modelFlag) : modelPreset?.modelFlag
+        extensionFlag =
+            try container.decodeIfPresent(String.self, forKey: .extensionFlag) ?? modelPreset?.extensionFlag
         models = try container.decodeIfPresent([String].self, forKey: .models) ?? modelPreset?.models ?? []
         effortArgs = try container.decodeIfPresent([String: [String]].self, forKey: .effortArgs) ?? [:]
         autoAnswers = try container.decodeIfPresent([AutoAnswer].self, forKey: .autoAnswers) ?? []
@@ -201,6 +208,7 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
         install = try container.decodeIfPresent(String.self, forKey: .install) ?? preset?.install
         update = try container.decodeIfPresent(String.self, forKey: .update) ?? preset?.update
         npm = try container.decodeIfPresent(String.self, forKey: .npm) ?? preset?.npm
+        newestAt = try container.decodeIfPresent(String.self, forKey: .newestAt) ?? preset?.newestAt
         about = try container.decodeIfPresent(String.self, forKey: .about) ?? preset?.about
         color = try container.decodeIfPresent(String.self, forKey: .color) ?? preset?.color
         apps = try container.decodeIfPresent([String].self, forKey: .apps) ?? preset?.apps ?? []
@@ -220,7 +228,7 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
     enum CodingKeys: String, CodingKey {
         case id, name, command, args, env, waitingPatterns, quietSeconds, tracksStatus, modelFlag, models, effortArgs,
             autoAnswers, resumeArgs
-        case sessionIdFlag, resumeIdFlag, pluginDirFlag, contextFlag, install, update, npm
+        case sessionIdFlag, resumeIdFlag, pluginDirFlag, contextFlag, extensionFlag, install, update, npm, newestAt
         case about, color, apps, site, featured, transcript, limitScreen, profiles, providers
         // The keys that `hooks` is stored under in agent files.
         case hooksSettingsFlag, hooksConfigDirEnv, hooksSettingsEnv, hooksHerdr, hooksCodexConfig
@@ -253,9 +261,11 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
         func fact<T: Encodable & Equatable>(_ value: T, _ base: T, _ key: CodingKeys) throws {
             if value != base { try container.encode(value, forKey: key) }
         }
+        try fact(extensionFlag, preset?.extensionFlag, .extensionFlag)
         try fact(install, preset?.install, .install)
         try fact(update, preset?.update, .update)
         try fact(npm, preset?.npm, .npm)
+        try fact(newestAt, preset?.newestAt, .newestAt)
         try fact(about, preset?.about, .about)
         try fact(color, preset?.color, .color)
         try fact(apps, preset?.apps ?? [], .apps)
@@ -281,14 +291,6 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
                 kv.value == Self.keychainValue
                 ? Keychain.get(Self.secretAccount(agent: id, key: kv.key)) ?? "" : kv.value
         }
-    }
-
-    /// The package manager that the install command needs, when it isn't one every Mac has (npm, Homebrew).
-    public var installNeeds: String? {
-        guard let first = install?.split(separator: " ").first.map(String.init), ["npm", "brew"].contains(first) else {
-            return nil
-        }
-        return first
     }
 
     public static let defaultWaiting = [
@@ -319,6 +321,7 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
     /// True when `argv` already names the conversation to continue.
     public func resumes(_ argv: [String]) -> Bool {
         resumeIdFlag.map(argv.contains) == true || (!resumeArgs.isEmpty && argv.contains(where: resumeArgs.contains))
+            || AgentTuning(agent: id)?.conversation(in: argv) != nil
     }
 
     /// Returns `argv` changed to continue its conversation: by the pinned id when there is one, or else by the agent's

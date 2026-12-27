@@ -9,44 +9,30 @@ import SwiftUI
 /// got done in each project and what waits there (`OverviewToday`), "7 Days" what each piece of work cost
 /// (`OverviewWeek`).
 struct OverviewView: View {
-    enum Page: Int, CaseIterable {
-        case now, today, week
-        var title: String {
-            switch self {
-            case .now: String(localized: "Now")
-            case .today: String(localized: "Today")
-            case .week: String(localized: "7 Days")
-            }
-        }
-    }
     let app: AppModel
     /// What starts or asks for something, at the top of Now while it can be used here (`OverviewTab.showsField`).
     let field: OverviewField?
     @State private var model: OverviewModel
-    @State private var page = Page.now
+    /// The page shown.
+    let place: OverviewPlace
+    private var page: OverviewPlace.Page { place.page }
 
     /// Whether the tab reads the history and turns from the daemon; a picture of a made-up day doesn't.
     private let reads: Bool
 
-    init(app: AppModel, model: OverviewModel? = nil, page: Page = .now, field: OverviewField? = nil) {
+    init(
+        app: AppModel, model: OverviewModel? = nil, place: OverviewPlace = OverviewPlace(), field: OverviewField? = nil
+    ) {
         self.app = app
         self.field = field
+        self.place = place
         reads = model == nil
         _model = State(initialValue: model ?? OverviewModel(app: app))
-        _page = State(initialValue: page)
-    }
-
-    /// The page as a view that fills the room it's given and asks for none.
-    static func hosted(_ app: AppModel, field: OverviewField) -> NSView {
-        let page = NSHostingView(
-            rootView: OverviewView(app: app, field: field)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading))
-        page.sizingOptions = []
-        return page
     }
 
     var body: some View {
-        let cards = model.cards, now = NowGroups(cards, needing: Session.needingYou(app), beside: beside)
+        let cards = model.cards, told = model.told(beside: beside).map { [$0] } ?? []
+        let now = NowGroups(cards + told, needing: Session.needingYou(app), beside: beside)
         let costs = model.costs, talks = field != nil && OverviewTab.showsField(app)
         VStack(spacing: 0) {
             bar(facts(now, costs))
@@ -102,14 +88,25 @@ struct OverviewView: View {
 
     private func bar(_ facts: String) -> some View {
         ContentBar {
+            if place.fromNow {
+                Button {
+                    place.back()
+                } label: {
+                    HStack(spacing: Metrics.gapTight) {
+                        Image(systemName: "chevron.left").font(.symbol(Metrics.iconTiny))
+                        Text("Now")
+                    }
+                }
+                .help(Text("Back"))
+            }
             Text(facts).font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(1)
             Spacer()
             Segments(
-                labels: Page.allCases.map(\.title), name: String(localized: "Period"),
+                labels: OverviewPlace.Page.allCases.map(\.title), name: String(localized: "Period"),
                 selection: Binding {
                     page.rawValue
                 } set: {
-                    page = Page(rawValue: $0) ?? .now
+                    place.show(OverviewPlace.Page(rawValue: $0) ?? .now)
                 }
             )
             .fixedSize()
@@ -128,7 +125,7 @@ struct OverviewView: View {
 
     private func isEmpty(_ now: NowGroups, _ costs: OverviewCosts?) -> Bool {
         switch page {
-        case .now: now.isEmpty && !OverviewDone.shows(costs, since: model.today)
+        case .now: now.isEmpty && model.later.isEmpty && !OverviewDone.shows(costs, since: model.today)
         case .today: costs?.projects(since: model.today).isEmpty ?? true
         case .week: costs?.groups.isEmpty ?? true
         }
@@ -171,9 +168,9 @@ struct OverviewView: View {
 
     @ViewBuilder private func now(_ groups: NowGroups, _ costs: OverviewCosts?) -> some View {
         if let costs, OverviewDone.shows(costs, since: model.today) {
-            OverviewDone(costs: costs, since: model.today) { page = .today }
+            OverviewDone(costs: costs, since: model.today) { place.openToday() }
         }
-        OverviewNow(groups: groups, app: app, costs: costs, project: model.project(of:))
+        OverviewNow(groups: groups, later: model.later, app: app, costs: costs, project: model.project(of:))
     }
 }
 

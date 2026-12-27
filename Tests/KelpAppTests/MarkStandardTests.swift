@@ -70,10 +70,8 @@ func aFilesRowShowsItsLetterOrTheChangedDot(mark: String, letter: String, dot: B
     if dot { #expect(shown.accessibilityLabel() == "Has changes") }
 }
 
-/// A panel icon's count is whole wherever the icons sit: in a column at the window's edge it moves left over the icon
-/// rather than past that edge.
-@MainActor @Test(arguments: ["side", "top", "bottom"], [3, 17, 120])
-func aPanelsCountStaysInsideTheWindow(position: String, count: Int) throws {
+/// An inspector 300 pt wide with one panel, whose icon counts to `count`.
+@MainActor private func counting(_ count: Int, at position: String) -> InspectorController {
     let panels = Builtin("test.panels", "Panels", "", icon: "doc") { _ in
         Contributions(panels: [
             PanelSpec(
@@ -87,18 +85,49 @@ func aPanelsCountStaysInsideTheWindow(position: String, count: Int) throws {
         SettingKeys.inspectorIconsPosition.key: .string(position), SettingKeys.inspectorIcons.key: .string("right")
     ])
     app.extensions.reload()
-    let inspector = InspectorController(app: app), root = inspector.view
-    root.frame = NSRect(x: 0, y: 0, width: 300, height: 500)
+    let inspector = InspectorController(app: app)
+    inspector.view.frame = NSRect(x: 0, y: 0, width: 300, height: 500)
+    return inspector
+}
+
+/// Where the count and its icon's button are drawn in the inspector.
+@MainActor private func places(_ root: NSView) throws -> (count: NSRect, button: NSRect) {
     root.layoutSubtreeIfNeeded()
     let badge = try #require(all(root).compactMap { $0 as? CountBadge }.first { $0.badge != nil })
-    let drawn = badge.convert(badge.bounds, to: root)
-    let icon = try #require(badge.superview)
-    #expect(drawn.maxX <= root.bounds.maxX - Metrics.iconGap)
-    let gap = Card.gap + (position == "side" ? 0 : Metrics.insetTrailing + Metrics.iconGap)
-    #expect(icon.convert(icon.bounds, to: root).maxX == root.bounds.maxX - gap)   // the icon keeps its place
-    let alone = CountBadge()
-    alone.badge = PanelBadge(count: count)
-    #expect(drawn.width > alone.fittingSize.width - 1)   // all its digits; a fitting size is rounded up
+    let button = try #require(badge.superview)
+    return (badge.convert(badge.bounds, to: root), button.convert(button.bounds, to: root))
+}
+
+/// A panel icon's count is whole and inside the window wherever the icons sit. In a column at the window's edge it is
+/// also clear of its icon, at every text size, and the icon stands in the same place whatever the count.
+@MainActor @Test(arguments: ["side", "top", "bottom"], [3, 17, 120])
+func aPanelsCountStaysInsideTheWindow(position: String, count: Int) throws {
+    defer { TextSize.apply(nil) }
+    for size in [nil, "large", "larger"] {
+        TextSize.apply(size)
+        let root = counting(count, at: position).view, (drawn, button) = try places(root)
+        #expect(drawn.maxX <= root.bounds.maxX - Metrics.iconGap)
+        if position == "side" {
+            #expect(drawn.minX > button.midX + Metrics.segmentPoint / 2)   // past the glyph, not over it
+            #expect(button.maxX == root.bounds.maxX - InspectorController.columnEdge)
+        } else {
+            #expect(button.maxX == root.bounds.maxX - Card.gap - Metrics.insetTrailing - Metrics.iconGap)
+        }
+        let alone = CountBadge()
+        alone.badge = PanelBadge(count: count)
+        #expect(drawn.width > alone.fittingSize.width - 1)   // all its digits; a fitting size is rounded up
+    }
+}
+
+/// A column takes a new text size while it is on screen: its digits and the room for them.
+@MainActor @Test func aColumnsCountFollowsTheTextSize() throws {
+    defer { TextSize.apply(nil) }
+    let inspector = counting(120, at: "side"), before = try places(inspector.view)
+    TextSize.apply("larger")
+    inspector.takeTextSize()
+    let larger = try places(inspector.view)
+    #expect(larger.count.width > before.count.width && larger.button.maxX < before.button.maxX)
+    #expect(larger.count.minX > larger.button.midX + Metrics.segmentPoint / 2)
 }
 
 /// The inspector narrows to its least however many icons its row shows: they fold into » as it does, and come back when

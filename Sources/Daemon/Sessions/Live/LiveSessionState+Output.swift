@@ -40,7 +40,8 @@ extension LiveSession.State {
             modes.read(ring)
             return modes.keyboardFlags
         }
-        return attached.isEmpty ? TerminalReplies.answers(to: chunk, keyboard: keyboard()) : Data()
+        return attached.isEmpty
+            ? TerminalReplies.answers(to: chunk, keyboard: keyboard(), agent: record.isAgent) : Data()
     }
 
     /// A desktop notification from a program in a terminal or a command (OSC 9, 777 or 99) is its news: a done report

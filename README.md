@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/screenshots/hero.webp" alt="Kelp, a native macOS IDE for coding agents. “Real artists ship.” Steve Jobs. Kelp plants growing into agents reach for the light beside the Kelp window" />
+<img src="docs/screenshots/hero.webp" alt="Kelp, a native macOS IDE for coding agents. “Real artists ship.” Steve Jobs. The Kelp window stands between two large braces of smoked glass, a lit text cursor behind it" />
 
 **Run Claude Code, Codex, Antigravity or any other CLI agent side by side in a native Mac app.**<br/>
 See who needs you at a glance, and read every change right beside the agent that made it.<br/>
@@ -61,7 +61,7 @@ the app. No Electron, no account, no cloud, no telemetry.
 
 <p align="center"><sub>
 Claude Code · Codex · Gemini CLI · Antigravity · OpenCode · Cursor Agent · GitHub Copilot · Grok · Amp · Aider · Goose ·
-Droid · Kilo Code · Qwen Code · Kimi · Pi · oh-my-pi · Crush · Hermes · Augment · Kiro · fx
+Droid · Kilo Code · Qwen Code · Kimi · Muse · Pi · oh-my-pi · Crush · Hermes · Augment · Kiro · fx
 </sub></p>
 
 ## How it works
@@ -305,7 +305,7 @@ kelp open Sources/App.swift:42 --split right           # a tab in the app
 kelp worktree create feat/login | list | current | note "half done"
 kelp terminal list | read <id> | send <id> "run the tests" | context <id>
 kelp wait --children all                               # inside an agent: until the agents it started are done
-kelp browser open http://localhost:3000 | snapshot | click e12  # a page in a tab beside you
+kelp browser open http://localhost:3000 | snapshot | click e12  # a small live page over the chat
 kelp vm run linux -- make test                         # in a machine, in this project's folder
 kelp task add | group | attach                         # the project's task list
 kelp artifact new doc "Release plan"                   # a page in .kelp/artifacts, opened beside you

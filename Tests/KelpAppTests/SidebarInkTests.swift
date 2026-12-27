@@ -456,8 +456,9 @@ extension OneAtATime {
 
 extension OneAtATime {
     /// Chats' rows follow a new theme as the projects' do: a working chat's name, white on the dark theme, stayed white
-    /// on the light one's panel, and was gone.
-    @Test func chatsNamesFollowTheTheme() async throws {
+    /// on the light one's panel, and was gone. With the theme left to Ghostty, they follow macOS's own switch.
+    @Test(arguments: [("kelp.dark", "kelp.light"), ("ghostty", "ghostty")])
+    func chatsNamesFollowTheTheme(dark: String, light: String) async throws {
         _ = NSApplication.shared
         let appearance = NSApp.appearance
         defer { NSApp.appearance = appearance }
@@ -465,8 +466,14 @@ extension OneAtATime {
             worktreeId: "wn", cwd: NoProject.path, command: "claude", agent: "claude", status: .working, title: "Trip")
         let (vc, _, window) = try makeSidebar(
             repos: [loose], worktrees: [looseHome], sessions: [chat],
-            settings: ["workbench.theme": .string("kelp.dark")])
+            settings: ["workbench.theme": .string(dark)])
         defer { withExtendedLifetime(window) {} }
+        /// Paints the theme, as macOS looks then.
+        func show(_ theme: String, _ look: NSAppearance.Name) {
+            vc.app.settings.apply(["workbench.theme": .string(theme)])
+            vc.app.themes.apply()
+            if theme == "ghostty" { NSApp.appearance = NSAppearance(named: look) }
+        }
         let list = try #require(vc.chats).outline
         list.layoutSubtreeIfNeeded()
         // The rows as they stand: asking for them to be made would make them in the new theme.
@@ -478,11 +485,10 @@ extension OneAtATime {
         }
         // The first look sets the text size too, which makes the rows again by itself: over before the switch.
         let first = list.allSubviews(of: SidebarCell.self).first
-        vc.app.themes.apply()
+        show(dark, .darkAqua)
         #expect(try await waitFor(3) { list.allSubviews(of: SidebarCell.self).first !== first })
         #expect(try await waitFor(3) { !names().isEmpty && names().allSatisfy { $0 > 0.6 } })
-        vc.app.settings.apply(["workbench.theme": .string("kelp.light")])
-        vc.app.themes.apply()
+        show(light, .aqua)
         #expect(try await waitFor(3) { !names().isEmpty && names().allSatisfy { $0 < 0.4 } })
     }
 }

@@ -63,7 +63,7 @@ func hooklessCodex() throws -> AgentManifest {
 }
 
 @Test func installedAgentsKeepTheirModelAndContinueFlags() throws {
-    for id in ["pi", "grok", "antigravity", "qwen", "kilo", "crush", "droid", "copilot", "kimi"] {
+    for id in ["pi", "grok", "antigravity", "qwen", "kilo", "crush", "droid", "copilot", "kimi", "muse"] {
         let m = try #require(AgentManifest.presets.first { $0.id == id })
         #expect(m.argv(resume: true) != m.argv(), "\(id) resumes")
     }
@@ -72,6 +72,10 @@ func hooklessCodex() throws -> AgentManifest {
     let agy = try #require(AgentManifest.presets.first { $0.id == "antigravity" })
     #expect(
         agy.argv(model: "m", effort: "high", resume: true) == ["agy", "--model", "m", "--effort", "high", "--continue"])
+    let muse = try #require(AgentManifest.presets.first { $0.id == "muse" })
+    #expect(
+        muse.argv(model: "m", effort: "high", resume: true)
+            == ["muse", "--model", "m", "--reasoning-effort", "high", "resume", "--last"])
 }
 
 @Test func commitModelLaunchSelectors() throws {
@@ -92,6 +96,15 @@ func hooklessCodex() throws -> AgentManifest {
     #expect(disabled.modelFlag == nil)
     let replacement = Data(#"{"id":"hermes","name":"Hermes","command":"different-program"}"#.utf8)
     #expect(try JSONDecoder().decode(AgentManifest.self, from: replacement).modelFlag == nil)
+}
+
+/// An agent file from before the extension gets it, unless it runs another program, which may not take one.
+@Test(arguments: [("/opt/bin/omp", "-e"), ("omp-of-mine", nil)] as [(String, String?)])
+func anOverrideOfPisFamilyTakesTheExtension(command: String, flag: String?) throws {
+    let file = Data(#"{"id":"omp","name":"oh-my-pi","command":"\#(command)"}"#.utf8)
+    let read = try JSONDecoder().decode(AgentManifest.self, from: file)
+    #expect(read.extensionFlag == flag)
+    #expect(try JSONDecoder().decode(AgentManifest.self, from: JSONEncoder().encode(read)) == read)
 }
 
 @Test func hooksSettingsIsValidJSON() throws {
@@ -324,7 +337,10 @@ func hooklessCodex() throws -> AgentManifest {
 /// which would count as answering "trust this folder?".
 @Test func terminalRepliesAreNotTyping() {
     let replayed = [
-        ("\u{1B}[>0q\u{1B}[c\u{1B}[?u\u{1B}]11;?\u{07}\u{1B}[1mGrok\u{1B}[0m \u{1B}[6n", "\u{1B}[1mGrok\u{1B}[0m "),
+        (
+            "\u{1B}[>0q\u{1B}[c\u{1B}[?u\u{1B}[?4m\u{1B}]11;?\u{07}\u{1B}[1mGrok\u{1B}[0m \u{1B}[6n",
+            "\u{1B}[1mGrok\u{1B}[0m "
+        ),
         ("a\u{1B}]52;c;aGk=\u{07}b\u{1B}]52;c;aGk=\u{1B}\\c", "abc"),   // Claude Code's copies over ssh
         ("a\u{1B}_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\u{1B}\\b", "ab")   // its image question at start
     ]
@@ -335,6 +351,7 @@ func hooklessCodex() throws -> AgentManifest {
         ("\u{1B}P>|ghostty 1.3.2\u{1B}\\\u{1B}[?62;22c\u{1B}[?1u\u{1B}[12;5R", true),
         ("\u{1B}]11;rgb:1e1e/1e1e/2222\u{07}", true),
         ("\u{1B}_Gi=31;OK\u{1B}\\", true), ("\u{1B}_Gi=31;EINVAL:unsupported\u{1B}\\\u{1B}[?62;22c", true),
+        ("\u{1B}[>4;2m\u{1B}[?1004;2$y", true),   // as Crush hears it
         ("\u{1B}[A", false),   // arrow key
         ("\u{1B}[97;5u", false),   // kitty key press
         ("fix it\r", false)

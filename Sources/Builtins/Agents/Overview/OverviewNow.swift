@@ -69,11 +69,12 @@ final class NowAnswers {
 }
 
 /// Now: what needs the user, answered on its row, then what finished and what is at work. A click on a row opens its
-/// chat, and a group with nothing in it isn't there.
+/// chat, and a group with nothing in it isn't there. Last is what Agents Overview comes back to by itself.
 struct OverviewNow: View {
     static let column: CGFloat = 720   // the page's one column: a question and its answers read as one
     static let fold = 5   // the finished chats shown before the rest fold, so Working stays in sight
     let groups: NowGroups
+    var later: [Routine] = []
     let app: AppModel
     /// What each chat at work has cost so far, once that is read.
     var costs: OverviewCosts?
@@ -107,10 +108,11 @@ struct OverviewNow: View {
             }
             if !groups.finished.isEmpty {
                 let most = max(Self.fold, groups.finished.count { $0.session.isNews })
-                let shown = unfolded ? groups.finished : Array(groups.finished.prefix(most))
+                let count = groups.finished.count,
+                    shown = unfolded ? groups.finished : Array(groups.finished.prefix(most))
                 group(String(localized: "Finished"), groups.finished.count) {
                     rows(shown) { FinishedRow(card: $0, app: app) }
-                    if shown.count < groups.finished.count { more(groups.finished.count - shown.count) }
+                    if count > most { more(count - shown.count) }
                 }
             }
             if !groups.working.isEmpty {
@@ -118,10 +120,14 @@ struct OverviewNow: View {
                     rows(groups.working) { WorkingRow(card: $0, app: app, dollars: costs?.dollars(of: $0.id) ?? 0) }
                 }
             }
+            if !later.isEmpty {
+                group(String(localized: "Later"), later.count) { rows(later) { LaterRow(routine: $0, app: app) } }
+            }
         }
         .onChange(of: groups.needs.map { $0.id + NowAnswers.question($0) }) { answers.moved = Date() }
         .animation(
-            Motion.reduced ? nil : .easeOut(duration: Motion.appear), value: groups.sessions.map(\.id))
+            Motion.reduced ? nil : .easeOut(duration: Motion.appear), value: groups.sessions.map(\.id) + later.map(\.id)
+        )
     }
 
     private func group(
@@ -158,14 +164,9 @@ struct OverviewNow: View {
     private func more(_ count: Int) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Divider().padding(.leading, NowRow<EmptyView>.indent)
-            Button {
-                unfolded = true
-            } label: {
-                Text("\(count) more").font(.ui(TextSize.caption)).foregroundStyle(.secondary)
-                    .padding(.leading, NowRow<EmptyView>.indent).padding(.vertical, Metrics.gapWide)
-                    .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+            FoldLine(rest: count, indent: NowRow<EmptyView>.indent, height: TextSize.of(Metrics.rowSection)) {
+                unfolded.toggle()
             }
-            .buttonStyle(PointerButtonStyle(flush: true))
         }
     }
 }

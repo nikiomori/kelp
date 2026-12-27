@@ -1,0 +1,59 @@
+import Core
+import Foundation
+import Testing
+
+@testable import Daemon
+
+private func p(_ text: String) -> String { "\u{1B}[200~" + text + "\u{1B}[201~" }
+
+/// The user's words go in pieces Claude Code takes as typed (under four lines and 800 characters), what they pasted and
+/// what goes with the message in one paste each. Nothing in them ends a paste early.
+@Test(arguments: [
+    ("a\nb\nc\nd", [], [p("a\n"), p("b\n"), p("c\n"), p("d")]),
+    ("see\nlog 1\nlog 2\nwhy?", ["log 1\nlog 2"], [p("see\n"), p("log 1\nlog 2"), p("\n"), p("why?")]),
+    ("fix\n\nIt stands for: x", ["\n\nIt stands for: x"], [p("fix"), p("\n\nIt stands for: x")]),
+    ("a b", ["b", "b c", ""], [p("a "), p("b")]), ("a\u{1B}[201~\r\nb", [], [p("a[201~\n"), p("b")])
+])
+func theUsersWordsGoInPieces(text: String, pasted: [String], body: [String]) {
+    #expect(LiveSession.body(text, pasted: pasted) == body.joined())
+}
+
+@Test func aLongLineIsCutWithNothingLost() {
+    let line = String(repeating: "слово 🙂 ", count: 400), pieces = LiveSession.pieces(line)
+    #expect(pieces.joined() == line && pieces.allSatisfy { $0.utf16.count < 800 })
+}
+
+/// A message is the user's once, however the space round it changed on the way. Any other text, and one that would
+/// start a command or a mode, goes in one paste.
+@Test func onlyWhatTheChatToldOfIsTheUsers() async throws {
+    let w = try daemon()
+    defer { w.d.stop() }
+    let c = w.c
+    let id = try await c.call(
+        SessionCreate(cwd: w.root.path, command: "printf '\\033[?2004h'; stty -echo; echo ready; cat -v")
+    ).id
+    #expect(try await waitFor(10) { try await c.call(SessionRead(id: id)).contains("ready") })
+    let live = try #require(w.d.sessions.existing(id))
+    #expect(try await waitFor(5) { live.takesPastes })
+    func send(_ text: String, own: Bool) async throws {
+        _ = try await c.call(SessionSend(id: id, text: text, enter: true, pasted: own ? [] : nil))
+    }
+    try await send("mine\nstill mine", own: true)
+    try await send("mine\nstill mine", own: false)
+    try await send("/mine\nstill mine", own: true)
+    try await send("one line", own: true)
+    #expect(
+        try await waitFor(10) {
+            let shown = try await c.call(SessionRead(id: id)).split(whereSeparator: \.isNewline).map(String.init)
+            return shown.suffix(7) == [
+                "^[[200~mine", "^[[201~^[[200~still mine^[[201~", "^[[200~mine", "still mine^[[201~",
+                "^[[200~/mine", "still mine^[[201~", "^[[200~one line^[[201~"
+            ]
+        })
+}
+
+/// An agent sends to the chats it started, but not in the user's name.
+@Test func noAgentSaysItsWordsAreTheUsers() {
+    #expect(SessionSend(id: "s", text: "a\nb", pasted: []).fence.notForAgents != nil)
+    #expect(SessionSend(id: "s", text: "a\nb").fence.notForAgents == nil && SessionNext.agents == .none)
+}

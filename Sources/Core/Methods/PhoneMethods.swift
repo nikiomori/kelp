@@ -95,6 +95,15 @@ public struct PhonePairedEvent: RPCEvent, Equatable {
     }
 }
 
+/// Sent to Kelp's windows when a phone opens a link here: it becomes a tab of the browser, behind the one in front.
+public struct PhoneLinkEvent: RPCEvent, Equatable {
+    public static let name = "event.phoneLink"
+    public var url: String
+    public init(url: String) {
+        self.url = url
+    }
+}
+
 /// Returns the bridge to phones as it is now.
 public struct PhoneStatus: InternalMethod {
     public static let name = "phone.status"
@@ -181,9 +190,11 @@ public struct PhoneUnshare: InternalMethod {
 }
 
 extension Session {
-    /// Whether Kelp reads the turns of this agent's conversations: Claude Code, Codex, pi, oh-my-pi,
-    /// Grok and Antigravity.
+    /// Whether Kelp reads the turns of this agent's conversations.
     public static func readsTurns(of agent: String?) -> Bool {
-        [claudeAgent, codexAgent, "omp", "pi", "grok", "antigravity", "copilot", "opencode"].contains(agent)
+        [
+            claudeAgent, codexAgent, "omp", "pi", "grok", "antigravity", "copilot", "opencode", "kilo", "droid", "qwen",
+            "crush", "cursor"
+        ].contains(agent) || Bot.id(ofAgent: agent) != nil
     }
 }

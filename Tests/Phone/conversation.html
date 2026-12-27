@@ -205,7 +205,7 @@ async function run() {
   const running = { ...renamed, running: 'swift test' };
   event(running);
   advance(5);
-  check(document.getElementById('a-live-text').textContent === running.running && reads.length === 1,
+  check(document.getElementById('a-run').firstChild.textContent === running.running && reads.length === 1,
     'A command-only change should update what it runs without fetching detail');
   const progressing = { ...running, progress: 37 };
   event(progressing);
@@ -445,7 +445,7 @@ async function run() {
   await settle();
   check(transcript.textContent.endsWith('OMP answer'), 'The open OMP chat should show its new answer');
 
-  // A one-pick question: its answers are buttons, the first in the accent, and a tap answers with its label.
+  // A one-pick question: its answers are numbered rows, and a tap answers with its label.
   window.chosen = [];
   const asking = {
     ...codex, id: 'asks', agent: 'claude', status: 'waiting',
@@ -456,9 +456,8 @@ async function run() {
   reads.at(-1).resolve({ ...asking, turns });
   await settle();
   const picks = [...document.querySelectorAll('#a-choices button')];
-  check(!document.getElementById('a-choices').hidden && picks.map(b => b.textContent).join() === 'Redis,SQLite,In memory'
-    && picks[0].classList.contains('primary') && !picks[1].classList.contains('primary'),
-    'A question should list its answers as buttons, the first in the accent');
+  check(!document.getElementById('a-choices').hidden && picks.map(b => b.textContent).join() === '1Redis,2SQLite,3In memory',
+    `A question should list its answers by number (${picks.map(b => b.textContent).join()})`);
   check(!document.getElementById('a-choices').textContent.includes('undefined'), 'Answers without a note should show nothing else');
   check(field.placeholder === (ru ? 'Или напишите ответ' : 'Or type an answer'), 'Typing should still answer a question');
   picks[1].click();
@@ -496,21 +495,14 @@ async function run() {
   await settle();
   check(pill.hidden && atEnd(), 'A reader at the end follows new turns, with no pill');
 
-  // Copy on a code block, and on the command a permission asks about.
+  // Copy on a code block.
   const copied = [];
   Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { copied.push(text); } } });
   const copy = document.querySelector('#a-reply .code > button.copy');
   check(copy?.textContent === (ru ? 'Скопировать' : 'Copy'), 'A code block should have Copy');
   copy.click();
-  event({ ...asking, status: 'waiting', ask: { kind: 'permission', id: 'q1', text: 'Allow npm run build?' } });
-  const askCopy = document.getElementById('a-ask-copy');
-  check(!askCopy.hidden, 'The command a permission asks about should have Copy');
-  const command = document.getElementById('a-ask-text'), room = command.getBoundingClientRect();
-  check(askCopy.getBoundingClientRect().left >= room.right - parseFloat(getComputedStyle(command).paddingRight),
-    'Copy should sit beside the command, not over its end');
-  askCopy.click();
   await settle();
-  check(copied.join('|') === 'make test|npm run build', `Copy should take the code and the command (${copied.join('|')})`);
+  check(copied.join('|') === 'make test', `Copy should take the code (${copied.join('|')})`);
 
   // An agent Kelp can't read says so; one with nothing in it yet is an empty page.
   const other2 = { ...codex, id: 'aider', agent: 'aider', status: 'idle' };

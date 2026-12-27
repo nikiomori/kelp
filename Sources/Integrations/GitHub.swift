@@ -35,7 +35,7 @@ extension GitHub {
 
     static let prFields =
         "number,title,url,author,headRefName,headRefOid,isDraft,state,reviewDecision,statusCheckRollup,mergeStateStatus,"
-        + "updatedAt,reviewRequests"
+        + "updatedAt,reviewRequests,createdAt,body"
     static let issueFields = "number,title,body,url,labels,assignees,state,author,updatedAt"
 
     /// Where the user's shell finds gh (MacPorts, nix, mise… too), not only in the daemon's own PATH. `KELP_GH` names
@@ -142,7 +142,7 @@ extension GitHub {
     public static func pullRequestView(cwd: String, number: Int) throws -> PRView {
         try parsePRView(
             gh(
-                ["pr", "view", String(number), "--json", prFields + ",body,baseRefName,files,comments,reviews"],
+                ["pr", "view", String(number), "--json", prFields + ",baseRefName,files,comments,reviews"],
                 cwd: cwd))
     }
 
@@ -223,7 +223,8 @@ extension GitHub {
     private struct RawPR: Decodable {
         var number: Int, title: String, url: String, author: Login, headRefName: String, headRefOid: String?
         var isDraft: Bool, state: String, reviewDecision: String?, statusCheckRollup: [RawRollup]?,
-            mergeStateStatus: String?, updatedAt: String?, reviewRequests: [Reviewer]?, mergedAt: String?
+            mergeStateStatus: String?, updatedAt: String?, reviewRequests: [Reviewer]?, mergedAt: String?,
+            createdAt: String?, body: String?
 
         var pullRequest: PullRequest {
             var pr = PullRequest(
@@ -234,6 +235,8 @@ extension GitHub {
             pr.mergeState = mergeStateStatus
             pr.updatedAt = updatedAt
             pr.mergedAt = mergedAt
+            pr.createdAt = createdAt
+            pr.agent = PRAgent.named(body: body, branch: headRefName)
             pr.reviewRequests = reviewRequests?.compactMap { $0.login ?? $0.name }
             return pr
         }

@@ -8,10 +8,11 @@ import Markdown
 /// through `MarkdownHTML`, which escapes raw HTML.
 @MainActor
 enum ForgePage {
-    static func pr(_ view: GitHub.PRView, checks: [GitHub.Check]?, block: String?) -> String {
+    /// `maker` is the agent that made it, as HTML (`PRMaker.html`).
+    static func pr(_ view: GitHub.PRView, checks: [GitHub.Check]?, block: String?, maker: String? = nil) -> String {
         let pr = view.pr
         let state = pr.isDraft ? ("draft", String(localized: "Draft")) : stateWords(pr.state)
-        var meta = [esc(pr.author)]
+        var meta = [maker, esc(pr.author)].compactMap { $0 }
         if let updated = pr.updatedAt.map(CIRunLook.ago), !updated.isEmpty {
             meta.append(String(localized: "updated \(updated) ago"))
         }
@@ -141,6 +142,7 @@ enum ForgePage {
         @media (max-width:720px){.cols{display:block}aside{width:auto;position:static}}
         h1.title{font-size:20px;border:0;margin:0 0 6px;padding:0}.num{color:var(--muted);font-weight:400}
         .meta{color:var(--muted);font-size:12px;margin:0 0 10px}
+        .meta .logo{width:13px;height:13px;vertical-align:-2px}
         .state{display:inline-block;padding:0 7px;border-radius:9px;border:1px solid currentColor;font-size:11px}
         .state.open{color:var(--tip)}.state.draft{color:var(--muted)}.state.merged{color:var(--important)}
         .state.closed{color:var(--muted)}

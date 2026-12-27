@@ -20,7 +20,10 @@ final class WrappingContainer: NSTextContainer {
     /// The page with an open table, whose cells are each a column of their own.
     private var page: PageLayout? { (layoutManager as? EditorLayoutManager)?.page.flatMap { $0.isOn ? $0 : nil } }
 
-    override var isSimpleRectangularTextContainer: Bool { hanging == .none && page?.grid == nil }
+    /// Whether the lines are Markdown's as it's written, each as wide as it may be (`EditorTextView.styleWritten`).
+    private var isWritten: Bool { (layoutManager as? EditorLayoutManager)?.page?.isWritten == true }
+
+    override var isSimpleRectangularTextContainer: Bool { hanging == .none && page?.grid == nil && !isWritten }
 
     override func lineFragmentRect(
         forProposedRect proposed: NSRect, at index: Int, writingDirection: NSWritingDirection,
@@ -32,6 +35,14 @@ final class WrappingContainer: NSTextContainer {
             remaining?.pointee = .zero
             let (x, width) = grid.span(at: index) ?? (rect.minX, max(1, page.column - rect.minX))
             return NSRect(x: x, y: rect.minY, width: width, height: rect.height)
+        }
+        if isWritten, let storage = layoutManager?.textStorage, index < storage.length {
+            // A line its author broke stays whole while there's room; a longer one wraps at the page's column.
+            guard let width = storage.attribute(.writtenWidth, at: index, effectiveRange: nil) as? CGFloat,
+                width > size.width
+            else { return rect }
+            rect.size.width = min(rect.width, PageLook.column - rect.minX)
+            return rect
         }
         guard hanging != .none, index > 0, let string = layoutManager?.textStorage?.string as NSString?,
             index <= string.length,

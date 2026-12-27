@@ -66,9 +66,10 @@ enum StripModel {
     static let recent: TimeInterval = 600
 
     /// Returns the agent's state on the strip. It matches the Dock icon, except that finished work stays a while after
-    /// it was read.
-    static func cell(_ session: Session, now: Date) -> DockFace.Cell? {
+    /// it was read, unless `keepsRead` is off.
+    static func cell(_ session: Session, now: Date, keepsRead: Bool = true) -> DockFace.Cell? {
         if let dockCell = DockIcon.cell(session) { return dockCell }
+        guard keepsRead else { return nil }
         let finished = session.isChat && session.parent == nil && session.shownStatus == .done
         return finished && now.timeIntervalSince(session.statusAt ?? .distantPast) < recent ? .done : nil
     }
@@ -88,15 +89,16 @@ enum StripModel {
     }
 
     static func items(
-        _ sessions: [Session], workspaces: [(id: String, name: String, repo: String?)], now: Date = Date()
+        _ sessions: [Session], workspaces: [(id: String, name: String, repo: String?)], now: Date = Date(),
+        keepsRead: Bool = true
     ) -> [StripItem] {
-        let byWorkspace = Dictionary(grouping: sessions) { $0.worktreeId }   // once, not a scan per workspace
+        let byWorkspace = Dictionary(grouping: sessions) { $0.place }   // once, not a scan per workspace
         return workspaces.compactMap { workspace in
             func rank(_ entry: (Session, DockFace.Cell)) -> (Int, Date) {
                 (inWorkspace.firstIndex(of: entry.1) ?? 0, entry.0.statusAt ?? entry.0.createdAt)
             }
             let own = (byWorkspace[workspace.id] ?? []).compactMap { session in
-                cell(session, now: now).map { (session, $0) }
+                cell(session, now: now, keepsRead: keepsRead).map { (session, $0) }
             }
             .sorted { rank($0) < rank($1) }
             guard let (lead, worst) = own.first else { return nil }
@@ -121,6 +123,24 @@ enum StripModel {
                 since: lead.since,
                 form: "\(lead.limitHit != nil) \(lead.compacting) \(lead.waitsForCommand) \(lead.guessed == true) "
                     + "\(lead.progress ?? -1)")
+        }
+    }
+
+    /// The bots' own chats, which are in no workspace: each stands on the strip as itself (`Session.place`).
+    static func bots(_ app: AppModel) -> [(id: String, name: String, repo: String?)] {
+        app.sessions.filter(\.isBotChat).map { ($0.id, app.catalog.displayName($0), nil) }
+    }
+    static func show(_ item: StripItem, _ app: AppModel) {
+        if app.session(item.session)?.isBotChat == true { return app.workbench.focus(session: item.session) }
+        app.workbench.show(workspace: item.workspace)
+    }
+
+    /// The project's icon, or the face of a bot.
+    static func showIcon(_ item: StripItem, in view: NSImageView, _ app: AppModel) {
+        if let repo = item.repo {
+            ProjectIcon.show(repo, in: view, app: app)
+        } else if let chat = app.session(item.session), chat.isBotChat {
+            view.image = app.catalog.icon(chat.agent, size: Metrics.appIcon)
         }
     }
 
@@ -209,23 +229,32 @@ enum StripCardKind: Equatable {
 extension StripModel {
     /// The answer that lets the agent go on, on every card: what Agents Overview asks for by its own word, "Allow" for
     /// the rest.
-    static func allow(_ summary: String) -> String { OverviewAsk(summary)?.button ?? String(localized: "Allow") }
+    static func allow(_ summary: String) -> String {
+        if summary == PlanAsk.question { return String(localized: "Start") }
+        return OverviewAsk(summary)?.button ?? String(localized: "Allow")
+    }
+    static func deny(_ summary: String) -> String {
+        summary == PlanAsk.question ? String(localized: "Keep Planning") : String(localized: "Deny")
+    }
 
     /// Splits a permission's question the way the card shows it: the kind of thing it allows, above the thing itself in
     /// full. "Allow npm test?" becomes "Allow this command?" above `npm test`, and "Allow editing App.swift?" becomes
     /// "Allow editing?" above the path. A bare tool ("Allow github: create_issue?") stays as it is. For a routine an
-    /// agent asks for, the detail is all of it, as the daemon wrote it.
+    /// agent asks for, the detail is all of it but its command, which every card shows under it (`RoutineAsk`).
     static func permission(_ summary: String) -> (title: String, detail: String?) {
+        if summary == PlanAsk.question { return (String(localized: "Start with this plan?"), nil) }
         if let ask = OverviewAsk(summary) {
             return ([ask.title, ask.note].compactMap { $0 }.joined(separator: " "), ask.detail)
+        }
+        if let ask = RoutineAsk(summary) {   // its command stands on its own under this
+            return (String(localized: "Allow this routine?"), "\(ask.name): “\(ask.prompt)” (\(ask.who))")
         }
         guard summary.hasPrefix("Allow "), summary.hasSuffix("?") else { return (summary, nil) }
         let what = String(summary.dropFirst(6).dropLast())
         let kinds = [
             ("editing", String(localized: "Allow editing?")), ("writing", String(localized: "Allow writing?")),
             ("reading", String(localized: "Allow reading?")), ("fetching", String(localized: "Allow fetching?")),
-            ("searching the web for", String(localized: "Allow a web search?")),
-            ("a routine,", String(localized: "Allow this routine?"))
+            ("searching the web for", String(localized: "Allow a web search?"))
         ]
         for (verb, title) in kinds where what.hasPrefix(verb + " ") {
             return (title, what.dropFirst(verb.count + 1).trimmingCharacters(in: CharacterSet(charactersIn: "“”")))
@@ -233,4 +262,9 @@ extension StripModel {
         guard what.contains(" "), !what.contains(": ") else { return (summary, nil) }
         return (String(localized: "Allow this command?"), what)
     }
+}
+
+extension Session {
+    /// Where the chat stands on the strip: its workspace, or for a bot's own chat, which is in none, itself.
+    var place: String? { worktreeId ?? (isBotChat ? id : nil) }
 }

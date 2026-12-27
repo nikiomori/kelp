@@ -76,6 +76,7 @@ extension SidebarCell {
     func showPage(_ tab: String, on screen: String) {
         let look = app.workbench.pageLooks[tab]
         title.stringValue = Self.pageTitle(tab, on: screen, app)
+        onScreen = owner?.onScreen.contains(tab) == true
         paint(ink(.full))
         icon.image = look?.icon ?? .symbol("safari")
         showDriver(Self.drivers(on: screen, app)[tab])

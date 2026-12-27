@@ -28,18 +28,30 @@ public struct Routine: Codable, Sendable, Equatable, Identifiable {
     /// The chore it is when Kelp keeps it for itself rather than for its project; nil for a project's routine. A
     /// chore's group shows in no list and on no Routines tab, and its agent is paused once a run is done.
     public var chore: Chore?
+    /// A command Kelp runs at each due time, in the project's folder. The agent starts only when it prints something,
+    /// and gets what it printed. nil always starts the agent.
+    public var onlyIf: String?
+    /// The one time it is due, for what Agents Overview comes back to once (`Chore.overview`): `every`, `time` and
+    /// `weekday` then say nothing, and it is off once that time has come.
+    public var once: Date?
+    /// Whether what Agents Overview comes back to is about every project, so `repoId` only says where it is kept.
+    public var allProjects: Bool?
 
     /// What Kelp itself keeps on a schedule.
     public enum Chore: String, Codable, Sendable, CaseIterable {
         /// Saves the pages on claude.ai whole on this Mac every night (Artifacts Overview's Sync…).
         case artifactSync
+        /// Agents Overview comes back to something by itself: its one chat is told `prompt` at each time, as it is told
+        /// another agent's report, so in that turn it only reads and tells. It is planned by asking Overview for it.
+        case overview
     }
 
     public init(
         id: String = "", name: String, repoId: String, agent: String, model: String? = nil, prompt: String,
         every: Every = .weekdays,
         time: Int = 9 * 60, weekday: Int = 2, enabled: Bool = true, onWake: Bool = true, worktreeId: String? = nil,
-        checked: Date = Date(), createdAt: Date = Date(), chore: Chore? = nil
+        checked: Date = Date(), createdAt: Date = Date(), chore: Chore? = nil, onlyIf: String? = nil,
+        once: Date? = nil, allProjects: Bool? = nil
     ) {
         self.id = id
         self.name = name
@@ -56,6 +68,9 @@ public struct Routine: Codable, Sendable, Equatable, Identifiable {
         self.checked = checked
         self.createdAt = createdAt
         self.chore = chore
+        self.onlyIf = onlyIf
+        self.once = once
+        self.allProjects = allProjects
     }
 
     /// The nightly artifact sync, kept in `repoId` (the project on screen when it was asked for): Claude Code at 3:00,
@@ -78,11 +93,16 @@ public struct Routine: Codable, Sendable, Equatable, Identifiable {
             /// The agent waits for an answer (a permission, a question), and `summary` is what it asks.
             case asked
             case done, failed
+            /// The agent found nothing new to tell, so nobody is told of the run and its chat closes by itself.
+            /// `summary` is what it looked at.
+            case quiet
             /// The run was due while the Mac slept or Kelp wasn't running, and the routine skips such runs.
             case missed
         }
         public var id: String
         public var routineId: String
+        /// nil when no agent started: the run was missed, couldn't start, or its routine's command (`onlyIf`) is still
+        /// running or found nothing to do.
         public var sessionId: String?
         /// When the run was due, or for Run Now, when it was asked for.
         public var due: Date
@@ -115,6 +135,7 @@ public struct Routine: Codable, Sendable, Equatable, Identifiable {
     /// Returns the first time the routine is due after `date`. The same function plans the runs and draws the week
     /// ahead.
     public func next(after date: Date, calendar: Calendar = .current) -> Date? {
+        if let once { return once > date ? once : nil }
         let at = DateComponents(
             hour: every == .hourly ? nil : time / 60, minute: time % 60, weekday: every == .weekly ? weekday : nil)
         var cursor = date
@@ -148,6 +169,17 @@ public struct RoutinesEvent: RPCEvent, Equatable {
     public init(routines: [Routine], runs: [Routine.Run]) {
         self.routines = routines
         self.runs = runs
+    }
+
+    /// The runs that no chat tells of, so Kelp does: the missed ones, and those that failed with no agent started. A
+    /// routine that fails that way again and again (every hour, not signed in) is told of the first time only.
+    public var tellable: [Routine.Run] {
+        func neverStarted(_ run: Routine.Run) -> Bool { run.outcome == .failed && run.sessionId == nil }
+        return runs.enumerated().filter { index, run in
+            run.outcome == .missed
+                || neverStarted(run)
+                    && runs[(index + 1)...].first { $0.routineId == run.routineId }.map(neverStarted) != true
+        }.map(\.element)
     }
 }
 

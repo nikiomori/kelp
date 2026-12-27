@@ -69,21 +69,34 @@ extension PaneView {
 /// Tasks) may have had it since.
 @MainActor
 enum PathQuickLook {
-    private static var files: [URL] = []
+    private static var files: [URL?] = []
+    /// How many times files were shown: the last of these looks is the one on screen.
+    private(set) static var looks = 0
     private static let source = QuickLookList(urls: { PathQuickLook.files }) { PathQuickLook.closes($0) }
 
     static var isShown: Bool { QLPreviewPanel.sharedPreviewPanelExists() && QLPreviewPanel.shared().isVisible }
 
     static func show(_ url: URL) { show([url], at: 0) }
 
-    /// Shows `urls`, the one at `index` first.
-    static func show(_ urls: [URL], at index: Int) {
+    /// Shows `urls`, the one at `index` first. The others may come later (`came`).
+    static func show(_ urls: [URL?], at index: Int) {
         guard let panel = QLPreviewPanel.shared() else { return }
-        files = urls
+        (files, looks) = (urls, looks + 1)
         source.control(panel)
         panel.reloadData()
         panel.currentPreviewItemIndex = index
         panel.makeKeyAndOrderFront(nil)
+    }
+
+    /// One of the files of `look` is there now. What is on screen stays as it is, unless it waited for this one.
+    /// Returns false once nobody looks any more, or at other files.
+    static func came(_ url: URL, at index: Int, of look: Int) -> Bool {
+        guard look == looks, isShown, files.indices.contains(index) else { return false }
+        files[index] = url
+        if let panel = QLPreviewPanel.shared(), panel.currentPreviewItemIndex == index {
+            panel.refreshCurrentPreviewItem()
+        }
+        return true
     }
 
     static func close() { if isShown { QLPreviewPanel.shared().orderOut(nil) } }

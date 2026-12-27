@@ -4,8 +4,8 @@ import DesignKit
 /// The scroll view of the sidebar's list, with a thin knob and no track, because the system's wide, light overlay knob
 /// lay across the right edge of the project cards. The knob stands in the room to the right of the cards when the
 /// sidebar has some (`SidebarController.gutter`), or else on the cards' own right margin, clear of their text.
-final class SidebarScrollView: NSScrollView {
-    override init(frame: NSRect) {
+package final class SidebarScrollView: NSScrollView {
+    package override init(frame: NSRect) {
         super.init(frame: frame)
         verticalScroller = SidebarScroller()
         hasVerticalScroller = true
@@ -14,7 +14,7 @@ final class SidebarScrollView: NSScrollView {
 
     /// Told 1 (the next) or -1 (the one before) once a two-finger swipe went far enough sideways, as Arc's sidebar
     /// goes to another space: the fingers going left bring the next. Up and down still scroll the list.
-    var swiped: ((Int) -> Void)?
+    package var swiped: ((Int) -> Void)?
     /// How far the swipe under way went sideways, in the fingers' direction. nil once it was told, or once the
     /// gesture drifted up or down.
     private var sideways: CGFloat?
@@ -27,7 +27,7 @@ final class SidebarScrollView: NSScrollView {
     /// whenever the main thread was busy. A monitor leaves the scrolling to AppKit's own thread.
     private var swipeWatch: Any?
 
-    override func viewDidMoveToWindow() {
+    package override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         swipeWatch.map(NSEvent.removeMonitor)
         swipeWatch = window.flatMap { _ in
@@ -73,7 +73,7 @@ final class SidebarScrollView: NSScrollView {
 
     /// Always overlay, because with "Always show scroll bars" a legacy scroller took 15 pt from the cards and drew an
     /// empty track.
-    override var scrollerStyle: NSScroller.Style {
+    package override var scrollerStyle: NSScroller.Style {
         get { .overlay }
         set { super.scrollerStyle = newValue == .legacy ? .overlay : newValue }
     }

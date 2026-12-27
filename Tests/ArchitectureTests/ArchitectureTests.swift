@@ -121,11 +121,40 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +1: a tab's control in its wide or narrow form, in a tab strip and in Agents Overview's pane (`TabControl.fit`).
     // +8: the comments that wait in a chat's field, which the diff (Git) and the chat (Agents) share (`ReviewComments`),
     // and a group's only chat, whose name stands for it.
+    // +11: the window's other place, which a built-in brings (`WindowPlace`, the browser): going there and back, its
+    // card and its title bar, a chat started without leaving it, and a sound's icon and action on its tabs.
+    // +5: the sidebar's list with its sideways swipe, which goes between the browser's spaces too.
+    // +1: the Mac's other browser, which a page opens in when Kelp is the Mac's own (`PreviewLinks.otherBrowser`).
+    // +1: whether a project is on this Mac, for what mustn't reach a host by itself (`Repo.isOnThisMac`).
+    // +1: what a tab's address shows, which the browser puts beside a page.
+    // +1: taking a notification back, as a web page does with its own (`Notifications.takeBack`).
     // +6: a subagent at work, on its agent's card and in the chat (`SubagentWork`), and a step in words.
     // +1: whether a plan limit stopped a chat and nobody has said how it goes on (`Session.stoppedAtLimit`).
     // +3: what a chat says of its followed pull request, on its row and card, and since when (`Session.since`).
     // +8: the words of a page as a field on another built-in's page (`PageField`), which Files makes and Tasks shows.
-    #expect(declared == 615, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +1: a banner with content of its own, for the agents to update (`Banner.show(_:spoken:closed:)`).
+    // +3: when a routine runs, in words, and what Agents Overview tells by itself, which its page and Routines share.
+    // +17: the window's two halves (`Sight`) and what brings one in sight, the card a page stands on (`Card`), and a
+    // page's icon among the panels (`PageSite`).
+    // +2: a chat's page in the browser's half: closing it, and going back to the user's own tab.
+    // +1: a new chat that starts with its first task, which the browser's line gives it (`newChat`).
+    // +3: an agent's card beside a page: where its chat stands at the window's side (`AnswerPlace`), said aloud.
+    // +1: the shell's command a page's own stands for (`CommandSpec.standsFor`).
+    // +5: the room the window gives the pages in sight (`PageRoom`), and asking for it anew.
+    // +2: a page alone in the window for a time, and back (`toggleZoom`, `PageRoom.isZoomed`).
+    // +1: the main window, which the agents' card at a page hangs on.
+    // +5: a chat's web link beside it, at the words it leads to (`Workbench.takesLinks`, `follow`).
+    // +1: asking a message another way in a new chat (`AgentActions.ask`).
+    // +7: what a chat's message can name: a project's open issues, whose they are (`Viewer`) and the open files' problems.
+    // +3: whether a page has the window's keys (`placeInFront`, `placeHasKeys`), and what `kelp shot` paints over.
+    // +3: the user's OpenBot bots (`BotsEvent`), which name and draw their chats, and going to one in OpenBot.
+    // +4: the pages an agent works in, small over its chat: opening one, what stands there, showing it, and the corner.
+    // +2: a subagent's journal opened by its id, from its row in the chat (`SubagentWork.open`).
+    // +6: a plan's step and its mark, drawn the same on a hover card and in the chat (`PlanRow`).
+    // +1: opening a version the chat left, from the line under the changed message (`AgentActions.openEarlier`).
+    // +6: the pages open in the browser, and what one says, for a chat's message to name (`PageText`, `pagesToName`).
+    // +3: whether Back leads from a page to the user's agent, going there, and two fingers pulling its tab.
+    #expect(declared == 712, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -193,8 +222,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             l.count > 120 && longString.firstMatch(in: String(l), range: NSRange(l.startIndex..., in: l)) == nil
         }
     }.count
-    #expect(over120 <= 345, "lines over 120: \(over120)")
-    #expect(over120 >= 345, "fewer now (\(over120)): lower the ceiling")
+    #expect(over120 <= 343, "lines over 120: \(over120)")
+    #expect(over120 >= 343, "fewer now (\(over120)): lower the ceiling")
 }
 
 /// A setting is declared once, its default with it (`SettingKeys`), and read by that declaration: a key spelled out
@@ -221,12 +250,12 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     let over400 = sources(["Sources"]).filter { f in
         f.text.split(separator: "\n", omittingEmptySubsequences: false).count > 400
     }.count
-    #expect(over400 == 10, "files over 400 lines: \(over400); fewer now: lower the count")
+    #expect(over400 == 9, "files over 400 lines: \(over400); fewer now: lower the count")
 }
 
 /// The daemon starts every program (an extension's command, a formatter, a notebook run, an agent's --version:
 /// `process.run`), with its time limits, its process-tree kill and its trust checks; the app starts none. Two exceptions:
-/// the app launching kelpd itself, and DevAids' `sample` of a stuck main thread (a developer's tool). Core's helpers that
+/// the app launching kelpd itself, and FreezeWatch's `sample` of a stuck main thread, which can't ask kelpd. Core's helpers that
 /// start one count too: LoginPath runs the login shell (the app asks the daemon: `process.which`), the library's index and
 /// download run curl and tar.
 /// The daemon runs a program through `offload` (its slots cap how many at once), or VM making's `blocking`: never the
@@ -241,7 +270,11 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
 }
 
 @Test func theAppStartsNoPrograms() throws {
-    let allowed = ["Sources/KelpKit/Model/DaemonLink.swift", "Sources/KelpKit/DevAids/DevAids.swift"]
+    // DaemonLink and ServiceHost start kelpd, which starts everything else.
+    let allowed = [
+        "Sources/KelpKit/Model/DaemonLink.swift", "Sources/KelpKit/App/ServiceHost.swift",
+        "Sources/KelpKit/App/FreezeWatch.swift"
+    ]
     let starter =
         #"\bProcess\(\)|\bProcess\.run\(|\blaunchedProcess\(|posix_spawn|\bNSTask\b|(?<![.\w])(?:popen|system)\("#
     let found = try matches(
@@ -320,6 +353,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         ),
         "DesignKit/LoadingView.swift": (1, "how long the loading note can stay"),
         "KelpKit/App/AppDelegate.swift": (1, "a finished agent counts as read after a second on screen"),
+        "KelpKit/App/FreezeWatch.swift": (1, "whether the main thread answers, while Kelp is in front: asks no daemon"),
         "KelpKit/App/AppDelegate+Opening.swift": (1, "a 30 ms wait for the window at launch"),
         "KelpKit/Sidebar/SidebarController.swift": (1, "relative times on the rows (\"now\" becomes \"1m\")"),
         "KelpKit/Model/AppModel.swift": (1, "things asked for at launch wait for the first connection, up to 5 s"),
@@ -399,6 +433,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "KelpKit/Shell/WorkspaceActions+Idle.swift": (
             1, "an empty group's row shows its sand run out for a moment before the group goes"
         ),
+        "KelpKit/App/ServiceHost.swift": (
+            1, "launchd takes the new job for kelpd once the last one is gone, and doesn't say when that is"
+        ),
         "KelpKit/Shell/ClosedGroups.swift": (1, "a closed group is removed once its minute for Undo and ⇧⌘T is over"),
         "Builtins/Servers/ServerHeader.swift": (
             1, "this Mac's heading reads its own CPU, memory and disk every 10 s while it shows: no daemon says them"
@@ -475,8 +512,10 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         sources(["Sources/Daemon"]).first { $0.path == "Sources/Daemon/Sessions/Sessions.swift" })
     let held = property.numberOfMatches(
         in: sessions.text, range: NSRange(sessions.text.startIndex..., in: sessions.text))
-    #expect(held <= 22, "Sessions' stored properties: \(held)")
-    #expect(held >= 22, "fewer now: lower the ceiling")
+    // 23: the user's OpenBot bots (`Bots`), told to their chats as hooks tell an agent's, and typed to through them.
+    // 24: questions asked beside the chats' work (`Asides`), answered by copies of their conversations.
+    #expect(held <= 24, "Sessions' stored properties: \(held)")
+    #expect(held >= 24, "fewer now: lower the ceiling")
     // Nor its methods: a feature gets a type of its own that's handed what it uses, not one more `extension Sessions`.
     let grown = try matches(#"^extension Sessions\b"#, in: ["Sources/Daemon"])
     #expect(grown.count <= 6, "extensions of Sessions: \(grown.count)")
@@ -542,7 +581,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
 /// a cleanup or a store change, which say what failed with `Log.attempt` instead. Each module's count is a ceiling.
 @Test func failuresAreNotSwallowed() throws {
     let ceilings = [
-        "Daemon": 37, "KelpKit": 36, "Core": 30, "GitKit": 13, "AgentData": 4, "Agents": 13, "kelp": 10,
+        "Daemon": 37, "KelpKit": 36, "Core": 31, "GitKit": 13, "AgentData": 4, "Agents": 13, "kelp": 10,
         "Builtins": 9,
         "Integrations": 7, "LSPKit": 2, "Markdown": 4, "TerminalKit": 3, "KelpVM": 9, "KelpGuest": 4, "EditorKit": 3,
         "KelpResume": 0, "KelpDockTile": 0,
@@ -582,8 +621,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     #expect(
         reads.map { $0.split(separator: ":")[0] } == ["Sources/Daemon/Sessions/SessionLanes.swift"],
         "params read without the caller check: \(reads)")
-    // ui.publish, scripts.trust, state.set, session.annotate, ui.browser.reply, settings.declare
-    #expect(try matches(#"Fence\(\s*onlyFromKelp:"#, in: ["Sources/Daemon"]).count == 6)
+    // ui.publish, scripts.trust, state.set, session.annotate, ui.browser.reply, settings.declare, nativeHost.*
+    #expect(try matches(#"Fence\(\s*onlyFromKelp:"#, in: ["Sources/Daemon"]).count == 9)
 }
 
 /// Who may call a method is its `fence` (`Fence`, whose gates are labels the compiler checks); what else a protocol
@@ -638,12 +677,36 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             3, "a file from this Mac dropped or pasted for a host's session, and a pasted image or long text, saved"
         ),
         "Builtins/Agents/Chat/ChatPictures.swift": (
-            2, "a picture from a chat, in the temporary folder, for Quick Look to show"
+            5, "a picture from a chat, in the temporary folder for Quick Look, copied, or saved where the user picked"
         ),
+        "Builtins/Agents/Chat/ChatBlock.swift": (2, "a picture an answer names, shown: its date, and an SVG's bytes"),
         "Builtins/Browser/BrowserTab+Navigation.swift": (1, "a local page, shown: it reloads as its folder changes"),
         "Builtins/Browser/BrowserDownloads.swift": (
             2, "a download's folder (~/Downloads, or Kelp's temporary one) and a name not taken there"
         ),
+        "Builtins/Browser/AskAgent.swift": (2, "a long page's text for a chat to read, in the temporary folder"),
+        "Builtins/Browser/BrowserImport.swift": (
+            8, "another browser's own files, or the bookmarks file the user picked, read to bring them here"
+        ),
+        "Builtins/Browser/BrowserTab+Menu.swift": (1, "a page as a PDF, where the user said"),
+        "Builtins/Browser/ExtensionShim.swift": (11, "Kelp's copy of a browser extension, given what WebKit lacks"),
+        "Builtins/Browser/ExtensionRemoval.swift": (
+            2, "an extension with nothing in it, in the temporary folder, to clear what a removed one kept"
+        ),
+        "Builtins/Browser/ExtensionUpdates.swift": (2, "what a store sent of an extension, gone once it's read"),
+        "Builtins/Browser/OtherMacs.swift": (
+            10, "the Macs' lists of tabs, in a folder the user picked: the daemon has no part in it"
+        ),
+        "Builtins/Browser/PlaceDownloads.swift": (1, "the part that came of a download the user stopped, removed"),
+        "Builtins/Browser/PageSend.swift": (
+            1, "a page's picture on its way to an agent, downloaded to the temporary folder and removed once it's read"
+        ),
+        "Builtins/Browser/PlaceNotes.swift": (3, "the notes beside pages, in Kelp's own folder"),
+        "Builtins/Browser/SiteIcons.swift": (4, "the sites' icons, kept in Kelp's home until the history is cleared"),
+        "Builtins/Browser/WebExtensionFiles.swift": (
+            11, "browser extensions: those in the Mac's apps, and files the user picked, copied into Kelp's home"
+        ),
+        "Builtins/Browser/ProjectPages.swift": (1, "a given page's text in Kelp's home, gone once it's taken back"),
         "Builtins/Browser/PasswordImport.swift": (
             2,
             "another manager's exported passwords, a file the user picked, read and deleted: the daemon never sees one"
@@ -661,6 +724,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         ),
         "Builtins/Files/Artifacts/Overview/ArtifactPictures.swift": (2, "pages' pictures, kept in Kelp's home"),
         "Builtins/Databases/DatabaseTab+Copy.swift": (1, "rows exported to a file the user picked in a save panel"),
+        "KelpKit/App/FreezeWatch.swift": (4, "the reports of Kelp's freezes, in Kelp's home"),
+        "KelpKit/App/ServiceHost.swift": (1, "launchd's job for kelpd, in the temporary folder: no kelpd runs yet"),
         "KelpKit/Shell/Halftone.swift": (1, "the desktop's picture macOS shows, read to draw it in dots")
     ]
     .merging(artifactPagesTouchFiles) { own, _ in own }

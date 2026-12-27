@@ -164,13 +164,7 @@ extension AgentsSettings {
 
     /// Runs the agent's own command in a terminal in the workspace on screen, so what it does is in plain sight.
     private func run(_ cmd: String, _ title: String, in folder: String? = nil) {
-        guard let starter = app.workbench.starter else {
-            copyText(cmd)
-            Banner.show(String(localized: "Open a chat to run it there — the command is on the clipboard: \(cmd)"))
-            return
-        }
-        starter.run(command: cmd, title: title, cwd: folder)
-        app.workbench.bringToFront()
+        UpdateNotices.runInTab(cmd, title: title, in: folder, app)
     }
 
     func loadVersions() async {

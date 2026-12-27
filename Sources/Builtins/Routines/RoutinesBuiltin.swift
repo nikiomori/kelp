@@ -58,8 +58,12 @@ extension Builtins {
             CommandSpec(
                 id: "routines.stop", title: "Stop Routine", enabled: { chosen().map { pick.isOpen($0, app) } ?? false },
                 run: runOrStop),
-            CommandSpec(id: "routines.edit", title: "Edit Routine…", enabled: { chosen() != nil }) { _ in
-                if let routine = chosen() { actions.edit(routine) }
+            // With an `id`, that routine: Agents Overview's page edits its own so.
+            CommandSpec(id: "routines.edit", title: "Edit Routine…", enabled: { chosen() != nil }) { args in
+                let named = args["id"]?.string.flatMap { id in
+                    app.latest(RoutinesEvent.self)?.routines.first { $0.id == id }
+                }
+                if let routine = named ?? chosen() { actions.edit(routine) }
             },
             CommandSpec(id: "routines.turnOff", title: "Turn Routine Off", enabled: { chosen()?.enabled == true }) {
                 _ in

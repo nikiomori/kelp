@@ -130,3 +130,20 @@ import AppKit
         return min(below + column, lineEnd(string, below))
     }
 }
+
+extension EditorTextView {
+    /// Only the carets in what's drawn are drawn, because ⇧⌘L on a common word in a big file makes thousands.
+    func drawExtraCarets(in dirtyRect: NSRect) {
+        guard !extraCarets.isEmpty, layoutManager != nil, textContainer != nil else { return }
+        let shown = characters(in: dirtyRect.insetBy(dx: 0, dy: -20))
+        insertionPointColor.setFill()
+        for caret in extraCarets where caret >= shown.location && caret <= NSMaxRange(shown) {
+            var line = caretRect(at: caret)
+            if page.isWritten {   // as high as the words, as the first one is
+                let words = PageLook.caret(textLook(at: caret).attributes[.font] as? NSFont ?? page.look.font(.text))
+                line = line.insetBy(dx: 0, dy: max(0, (line.height - words) / 2))
+            }
+            line.intersection(dirtyRect).fill()
+        }
+    }
+}

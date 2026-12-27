@@ -48,9 +48,18 @@ public enum Metrics {
     // A chat: its words' and its field's sides and the field's foot, the space between two turns, and the
     // send button.
     public static let chatInset: CGFloat = 28
+    public static let smallPage = CGSize(width: 150, height: 92)   // the picture of an agent's page over its chat
     public static let chatGap: CGFloat = 14
+    public static let asideCard: CGFloat = 330   // the card of a question asked beside the chat
     public static let sendButton: CGFloat = 28
+    // The marks at a chat's edge, one for each of the user's messages: a mark's size, the one read now, and the space
+    // each has.
+    public static let chatMark = CGSize(width: 10, height: 2.5)
+    public static let chatMarkNow: CGFloat = 18
+    public static let chatMarkStep: CGFloat = 12
     public static let readingGap: CGFloat = 5   // between lines of `TextSize.reading`, 22 pt a line
+    public static let chatPicture: CGFloat = 320   // the tallest a picture alone in the chat is drawn
+    public static let chatPictureRow: CGFloat = 160   // the height of several in a row
     public static let commentCard: CGFloat = 500   // the widest a comment's card under a line of a diff grows
     public static let diffNumber: CGFloat = 52   // a diff's column of line numbers
     public static let menuDrop: CGFloat = 4   // how far under its button a menu opens (`popUpMenuBelow`)
@@ -103,6 +112,7 @@ public enum Metrics {
     public static let unlit: CGFloat = 0.25   // off the pointer's path in a drawn map; a lapsed pairing code
     public static let stroke: CGFloat = 1.4   // a drawn ring or curve: a map's nodes, a list's lanes
     public static let hairline: CGFloat = 1   // the thinnest drawn line: hatching
+    public static let handle = CGSize(width: 4, height: 46)   // what an edge between two cards is pulled by
     public static let sheetEdge: CGFloat = 0.5   // the line round a chat's field, a pixel on a Retina screen
     public static let underline: CGFloat = 1.5   // the line under what is chosen: a tab, a page's name in a bar
     public static let strokeBold: CGFloat = 2   // a drawn line that stands out: a lit path, a selection ring

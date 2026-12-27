@@ -105,3 +105,23 @@ private func twoPanes() throws -> (WorkspaceLayout, left: String, right: String,
     #expect(order == ["b", "a", "host:atlas", "d", "c"])   // closed ones out, none twice
     #expect(RecentScreens.order(current: nil, recent: [], stirred: [], live: ["a"]).isEmpty)
 }
+
+/// Each row: screens and tabs with how long ago they were used ("-": not known), what is in front, and the one list.
+@Test(arguments: [
+    ("A0 B5 C9", "p2 q7", false, "A p B q C"),
+    ("A3 B5", "p0 q4", true, "p A q B"),
+    ("A0 B- C9", "p2", false, "A B p C"),   // right after the one before it
+    ("A5 B1", "p3", false, "A p B"),   // a later date doesn't move it up
+    ("A- B-", "p1", true, "p A B"),
+    ("", "p1 q2", false, "p q"), ("A1", "", true, "A")
+])
+func ctrlTabHasScreensAndTabsInOneList(_ screens: String, _ tabs: String, _ tabFirst: Bool, _ list: String) {
+    let now = Date()
+    func rows(_ words: String) -> [(row: String, at: Date?)] {
+        words.split(separator: " ").map { word in
+            (String(word.prefix(1)), Double(word.dropFirst()).map { now.addingTimeInterval(-$0) })
+        }
+    }
+    #expect(
+        RecentScreens.together(rows(screens), rows(tabs), tabFirst: tabFirst).joined(separator: " ") == list)
+}

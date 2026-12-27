@@ -11,6 +11,7 @@ public protocol RPCEvent: Codable, Sendable {
 /// Every event the daemon sends.
 public let rpcEvents: [any RPCEvent.Type] = [
     Session.self, OutputEvent.self, DevServerEvent.self, PortBusyEvent.self, ChangedEvent.self, CloneEvent.self,
+    AsideEvent.self,
     DiskCleanEvent.self, AutoCleanEvent.self,
     SettingsEvent.self, SettingsProblemEvent.self, UIEvent.self, UIBrowserEvent.self, Repo.self, Worktree.self,
     RemovedEvent.self,
@@ -21,8 +22,9 @@ public let rpcEvents: [any RPCEvent.Type] = [
     HostEvent.self,
     RoutinesEvent.self, ArtifactsEvent.self, MachinesEvent.self, MachineEvent.self, DatabasesEvent.self,
     ArtifactCheckEvent.self, PhoneEvent.self, PhonePairedEvent.self, SharedChatsEvent.self, PRsEvent.self,
-    SuggestPullEvent.self,
-    LSPServerEvent.self, TasksEvent.self, AgentDatabasesEvent.self, IssuesEvent.self
+    PhoneLinkEvent.self, SuggestPullEvent.self,
+    LSPServerEvent.self, TasksEvent.self, AgentDatabasesEvent.self, IssuesEvent.self, NativeHostEvent.self,
+    BotsEvent.self
 ]
 
 /// Sent when a session's record changed. The record itself is the event.

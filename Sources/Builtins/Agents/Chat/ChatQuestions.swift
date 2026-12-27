@@ -36,6 +36,10 @@ struct ChatSheet: Equatable {
             ticked[index] = [option]
         }
     }
+    /// The answer a digit picks, of the `count` a question has.
+    static func answer(_ typed: String, of count: Int) -> Int? {
+        Int(typed).flatMap { $0 > 0 && $0 <= count ? $0 - 1 : nil }
+    }
     /// The arrows pick in a question of one answer, starting with the first. With several to tick they do nothing.
     mutating func move(_ by: Int) {
         guard !question.several else { return }

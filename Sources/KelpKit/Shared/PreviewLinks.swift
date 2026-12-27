@@ -90,13 +90,37 @@ package final class PreviewLinks: NSObject, WKNavigationDelegate {
         return components.string
     }
 
-    /// Opens an HTML file Kelp wrote (a page exported to show it at its own width) in the default web browser, as that
-    /// browser's page: never by the file's own handler, so nothing else runs it.
-    package static func openInBrowser(_ file: URL) {
-        guard file.isFileURL, file.pathExtension == "html", let web = URL(string: "https://example.com"),
-            let browser = NSWorkspace.shared.urlForApplication(toOpen: web)
-        else { return refuse(file) }
-        NSWorkspace.shared.open([file], withApplicationAt: browser, configuration: NSWorkspace.OpenConfiguration())
+    /// Opens a web page, or an HTML file Kelp wrote (a page exported to show it at its own width), in the Mac's other
+    /// browser, as that browser's page: never by the file's own handler, so nothing else runs it.
+    package static func openInBrowser(_ url: URL) {
+        guard url.isFileURL ? url.pathExtension == "html" : ["http", "https"].contains(url.scheme?.lowercased()),
+            let browser = otherBrowser
+        else { return refuse(url) }
+        handToBrowser(url, browser)
+    }
+    /// A test's stands in for the Mac's.
+    static var handToBrowser: (_ url: URL, _ browser: URL) -> Void = {
+        NSWorkspace.shared.open([$0], withApplicationAt: $1, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    /// Whether the Mac opens web links in Kelp.
+    package static var kelpOpensLinks: Bool {
+        guard let web = URL(string: "https://example.com"), let now = NSWorkspace.shared.urlForApplication(toOpen: web)
+        else { return false }
+        return Bundle(url: now)?.bundleIdentifier == Bundle.main.bundleIdentifier
+    }
+
+    /// The Mac's web browser, or another one there is while that is Kelp itself.
+    package static var otherBrowser: URL? {
+        guard let web = URL(string: "https://example.com") else { return nil }
+        let all = NSWorkspace.shared.urlsForApplications(toOpen: web)
+        return other(than: NSWorkspace.shared.urlForApplication(toOpen: web), among: all) {
+            Bundle(url: $0)?.bundleIdentifier
+        }
+    }
+    static func other(than usual: URL?, among all: [URL], id: (URL) -> String?) -> URL? {
+        let others = ([usual].compactMap { $0 } + all).filter { id($0)?.hasPrefix("dev.kelp.app") != true }
+        return others.first == usual ? usual : others.first { id($0) == "com.apple.Safari" } ?? others.first
     }
 
     /// The one place Kelp hands a URL to macOS to open in another app (ArchitectureTests enforces that). It opens a web
@@ -107,6 +131,8 @@ package final class PreviewLinks: NSObject, WKNavigationDelegate {
         hand(url)
     }
     private static func hand(_ url: URL) { NSWorkspace.shared.open(url) }
+    /// Shows a bot's chat in OpenBot, which a button that says so asks for.
+    package static func openInOpenBot(_ bot: String) { if let link = Bot.link(bot) { hand(link) } }
 
     /// Opens a link to another app (vscode://, linear://), from a terminal's ⌘-click or an agent's `kelp open`, once
     /// the user says so in a sheet naming the app macOS would use. Its Always keeps the answer for that kind of link

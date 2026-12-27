@@ -2,60 +2,38 @@ import Core
 import Foundation
 
 extension ConversationTurns {
-    /// The conversation as Kelp's chat view draws it, from the last bytes of its file: the phone's turns, with each
-    /// run of tools' calls and the files they changed. `cut` says the file has more before `data`, and `page` finds the
-    /// artifact page a call used.
+    /// The conversation as Kelp's chat view draws it, from the last bytes of its file (`ChatReader`). `cut` says the
+    /// file has more before `data`, and `page` finds the artifact page a call used.
     public static func chat(
         inTail data: Data, cut: Bool, limit: Int = 64 << 10,
         page: (SessionHook.PageTouch) -> SessionConversation.Page? = { _ in nil }
     ) -> SessionConversation.Conversation {
-        var reader = Reader(), log = WorkLog(), setup = ChatSetupReader()
-        reader.commands = true
-        for line in JSONL.lines(data) {
-            guard let entry = JSONL.object(line) else { continue }
-            reader.read(entry)
-            setup.read(entry)
-        }
-        reader.endRun()
-        log.read(data)
-        let calls = Dictionary(log.calls.map { ($0.id, $0) }) { first, _ in first }
-        let kept = fitting(reader.turns, limit: limit), dropped = reader.turns.count - kept.count
-        var seen: [String: Int] = [:]
-        let turns = zip(kept, reader.sources.dropFirst(dropped)).map { turn, source in
-            let base = (source.at ?? "") + turn.role.rawValue
-            seen[base, default: 0] += 1
-            let count = seen[base] ?? 1
-            let steps = source.calls.compactMap { calls[$0] }
-            var made = SessionConversation.Turn(
-                id: count == 1 ? base : "\(base)-\(count)", role: .init(rawValue: turn.role.rawValue) ?? .agent,
-                text: turn.text, at: JSONL.date(source.at),
-                steps: turn.role == .did ? steps.map(step) : nil,
-                files: turn.role == .did ? files(source.edited, steps) : nil,
-                pages: turn.role == .did ? pages(steps, page) : nil)
-            made.ended = turn.role == .agent ? JSONL.date(source.ended) : nil
-            made.thought = source.thought
-            made.printed = source.printed
-            if source.pictures > 0 {
-                made.steps = source.at.map { [.init(tool: "", detail: "", id: $0, pictures: source.pictures)] }
-            }
-            return made
-        }
-        // A long answer cut to fit has more of it to read as well.
-        let whole = dropped == 0 && zip(kept, reader.turns).allSatisfy { $0.text == $1.text }
-        return .init(turns: turns, more: cut || !whole, known: reader.known, setup: setup.setup)
+        var chat = ChatReader()
+        chat.read(data)
+        return chat.conversation(cut: cut, limit: limit, page: page)
     }
 
-    private static func step(_ call: WorkLog.Call) -> SessionConversation.Step {
+    /// The tool calls in the last bytes of a conversation's file, by id.
+    static func calls(in data: Data) -> [String: WorkLog.Call] {
+        var log = WorkLog()
+        log.read(data)
+        return Dictionary(log.calls.map { ($0.id, $0) }) { first, _ in first }
+    }
+
+    static func step(_ call: WorkLog.Call) -> SessionConversation.Step {
         let detail = call.command ?? call.path ?? call.pattern ?? call.query ?? call.url ?? call.task
         let patched = call.patch.map { WorkMap.Builder.patchFiles($0).map(\.0).joined(separator: ", ") }
         let line = (detail ?? patched ?? "").split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
-        return .init(
+        var step = SessionConversation.Step(
             tool: call.tool, detail: String(line.prefix(300)), failed: call.failed ? true : nil, id: call.id,
-            pictures: call.pictures > 0 ? call.pictures : nil)
+            pictures: call.pictures > 0 ? call.pictures : nil, waits: call.done == nil ? true : nil)
+        step.since = call.done == nil ? call.at : nil
+        step.helpers = call.helpers.isEmpty ? nil : call.helpers
+        return step
     }
 
     /// The pages a run used, each once with what was last done on it. A failed call used none.
-    private static func pages(
+    fileprivate static func pages(
         _ calls: [WorkLog.Call], _ find: (SessionHook.PageTouch) -> SessionConversation.Page?
     ) -> [SessionConversation.Page]? {
         var pages: [SessionConversation.Page] = []
@@ -75,15 +53,18 @@ extension ConversationTurns {
     }
 
     /// The files a run changed, in the order it reached them, with the lines its calls added and removed. A failed
-    /// call changed nothing.
-    private static func files(_ edited: [String], _ calls: [WorkLog.Call]) -> [SessionTurn.Turn.File] {
+    /// call changed nothing, and neither did one that still waits.
+    fileprivate static func files(_ edited: [String], _ calls: [WorkLog.Call]) -> [SessionTurn.Turn.File] {
         var lines: [String: (added: Int, removed: Int)] = [:], failed: Set<String> = [], worked: Set<String> = []
         for call in calls {
             let parts =
                 call.patch.map(WorkMap.Builder.patchFiles) ?? call.path.map { [($0, call.added, call.removed)] } ?? []
             for (path, added, removed) in parts {
-                if call.failed { failed.insert(path) } else { worked.insert(path) }
-                guard !call.failed else { continue }
+                guard !call.failed, call.done != nil else {
+                    failed.insert(path)
+                    continue
+                }
+                worked.insert(path)
                 lines[path, default: (0, 0)].added += added
                 lines[path, default: (0, 0)].removed += removed
             }
@@ -91,5 +72,72 @@ extension ConversationTurns {
         return edited.filter { !failed.subtracting(worked).contains($0) }.map {
             .init(path: $0, added: lines[$0]?.added ?? 0, removed: lines[$0]?.removed ?? 0)
         }
+    }
+}
+
+/// Reads a chat for the chat view, a piece of its file at a time: the phone's turns, with each run of tools' calls and
+/// the files they changed.
+struct ChatReader: Sendable {
+    private var reader = ConversationTurns.Reader(), setup = ChatSetupReader(), log = WorkLog()
+    private var aims = ChatAimsReader()
+
+    init() { reader.commands = true }
+
+    /// Whether some call has no result in what was read. Its run's line may change once it has.
+    var waits: Bool { !reader.waiting.isEmpty }
+    /// How much was said in what was read, in bytes.
+    var said: Int { reader.turns.reduce(0) { $0 + $1.text.utf8.count } }
+
+    /// Reads the whole lines that follow what was read before.
+    mutating func read(_ data: Data) {
+        log.read(data)
+        reader.waiting = Set(log.calls.lazy.filter { $0.done == nil }.map(\.id))
+        for line in JSONL.lines(data) {
+            guard let entry = JSONL.object(line) else { continue }
+            reader.read(entry)
+            setup.read(entry)
+            aims.read(entry)
+        }
+    }
+
+    func conversation(
+        cut: Bool, limit: Int, page: (SessionHook.PageTouch) -> SessionConversation.Page?
+    ) -> SessionConversation.Conversation {
+        var reader = reader
+        reader.endRun()
+        let kept = ConversationTurns.fitting(reader.turns, limit: limit), dropped = reader.turns.count - kept.count
+        var seen: [String: Int] = [:]
+        let turns = zip(kept, reader.sources.dropFirst(dropped)).map { turn, source in
+            let base = (source.at ?? "") + turn.role.rawValue
+            seen[base, default: 0] += 1
+            let count = seen[base] ?? 1
+            let steps = source.calls.compactMap(log.call)
+            var made = SessionConversation.Turn(
+                id: count == 1 ? base : "\(base)-\(count)", role: .init(rawValue: turn.role.rawValue) ?? .agent,
+                text: turn.text, at: JSONL.date(source.at),
+                steps: turn.role == .did && source.note == nil ? steps.map(ConversationTurns.step) : nil,
+                files: turn.role == .did && source.note == nil ? ConversationTurns.files(source.edited, steps) : nil,
+                pages: turn.role == .did && source.note == nil ? ConversationTurns.pages(steps, page) : nil)
+            made.ended = turn.role == .agent ? JSONL.date(source.ended) : nil
+            made.thought = source.thought
+            made.note = source.note
+            if source.note?.more == nil, let command = source.calls.first.flatMap(log.call)?.command {
+                made.note?.more = ConversationTurns.rest(command, after: source.note?.text)
+            }
+            made.printed = source.printed
+            made.asking = steps.contains { $0.done == nil } ? source.asking : nil
+            made.amid = source.amid ? true : nil
+            made.over = source.over ? true : nil
+            if source.pictures > 0 {
+                made.steps = source.at.map { [.init(tool: "", detail: "", id: $0, pictures: source.pictures)] }
+            }
+            return made
+        }
+        // A long answer cut to fit has more of it to read as well.
+        let whole = dropped == 0 && zip(kept, reader.turns).allSatisfy { $0.text == $1.text }
+        var chat = SessionConversation.Conversation(
+            turns: turns, more: cut || !whole, known: reader.known, setup: setup.setup)
+        chat.aims = aims.aims
+        return chat
     }
 }

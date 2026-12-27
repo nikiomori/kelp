@@ -6,7 +6,7 @@ import os
 final class PermissionWaits: Sendable {
     let live: SessionTable
     struct HookWait: Sendable {
-        let token: UUID, menuID: UUID?, answer: CheckedContinuation<String?, Never>
+        let token: UUID, menuID: UUID?, answer: @Sendable (String?) -> Void
     }
     let waits = OSAllocatedUnfairLock<[String: HookWait]>(initialState: [:])
 
@@ -117,25 +117,33 @@ final class PermissionWaits: Sendable {
 
     /// Waits for Allow or Deny for the hook of `id`'s permission question; a newer wait lets the older go unanswered.
     func waitForPermission(_ id: String, at: TimeInterval?, within seconds: TimeInterval) async -> String? {
-        guard let session = live[id] else { return nil }
+        await withCheckedContinuation { continuation in
+            listen(id, at: at, within: seconds) { continuation.resume(returning: $0) }
+        }
+    }
+
+    /// As `waitForPermission`, but an answer is taken from the moment this returns. `answered` is called once, maybe
+    /// under the session's lock.
+    func listen(
+        _ id: String, at: TimeInterval?, within seconds: TimeInterval, answered: @escaping @Sendable (String?) -> Void
+    ) {
+        guard let session = live[id] else { return answered(nil) }
         let token = UUID()
-        return await withCheckedContinuation { continuation in
-            let registered = session.state.withLock { state in
-                if let at, at != state.permissionHookAt || state.record.status != .waiting { return false }
-                return waits.withLockUnchecked { waits in
-                    // An older CLI has no hook timestamp. Its wait is still answerable from the desktop.
-                    if at == nil, let current = waits[id]?.menuID, current == state.menuID { return false }
-                    if at != nil { state.menuID = UUID() }
-                    let wait = HookWait(token: token, menuID: at == nil ? nil : state.menuID, answer: continuation)
-                    waits.updateValue(wait, forKey: id)?.answer.resume(returning: nil)
-                    if state.record.status == .waiting { session.emit(state.record) }
-                    return true
-                }
+        let registered = session.state.withLock { state in
+            if let at, at != state.permissionHookAt || state.record.status != .waiting { return false }
+            return waits.withLockUnchecked { waits in
+                // An older CLI has no hook timestamp. Its wait is still answerable from the desktop.
+                if at == nil, let current = waits[id]?.menuID, current == state.menuID { return false }
+                if at != nil { state.menuID = UUID() }
+                let wait = HookWait(token: token, menuID: at == nil ? nil : state.menuID, answer: answered)
+                waits.updateValue(wait, forKey: id)?.answer(nil)
+                if state.record.status == .waiting { session.emit(state.record) }
+                return true
             }
-            guard registered else { return continuation.resume(returning: nil) }
-            DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { [weak self] in
-                self?.answerPermission(id, nil, only: token)
-            }
+        }
+        guard registered else { return answered(nil) }
+        DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { [weak self] in
+            self?.answerPermission(id, nil, only: token)
         }
     }
 
@@ -143,13 +151,13 @@ final class PermissionWaits: Sendable {
     /// way). Returns whether one was waiting.
     @discardableResult
     func answerPermission(_ id: String, _ answer: String?, only token: UUID? = nil, menuID: UUID? = nil) -> Bool {
-        let waiting = waits.withLock { waits -> CheckedContinuation<String?, Never>? in
+        let waiting = waits.withLock { waits -> (@Sendable (String?) -> Void)? in
             guard let wait = waits[id], token == nil || wait.token == token, menuID == nil || wait.menuID == menuID
             else { return nil }
             waits[id] = nil
             return wait.answer
         }
-        waiting?.resume(returning: answer)
+        waiting?(answer)
         return waiting != nil
     }
 }

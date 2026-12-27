@@ -286,7 +286,7 @@ extension CodeEditor {
             return
         }
         stickyTop = topLine
-        let rows = scopeRows(stickyEnabled && !showsPage ? stickyLines() : [])
+        let rows = scopeRows(stickyEnabled && face == .code ? stickyLines() : [])
         let indent =
             (scroll.verticalRulerView?.ruleThickness ?? 0) + tv.textContainerOrigin.x
             + (tv.textContainer?.lineFragmentPadding ?? 0)

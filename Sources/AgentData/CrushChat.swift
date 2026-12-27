@@ -1,0 +1,123 @@
+import Core
+import Foundation
+import SQLite3
+
+/// Crush's conversations: a database for each project, with a row per message in `messages`, whose blocks are in
+/// `parts`. A chat is named by the database's URL with its id after a "#".
+/// Limit: a picture in a prompt isn't shown.
+public enum CrushChat {
+    static let file = "crush.db"
+    /// Crush's data folder, with the list of its projects.
+    public static var root: URL {
+        let env = ProcessInfo.processInfo.environment
+        let data = env["XDG_DATA_HOME"] ?? NSHomeDirectory() + "/.local/share"
+        return URL(fileURLWithPath: env["CRUSH_GLOBAL_DATA"] ?? data + "/crush")
+    }
+
+    /// The database Crush keeps for `cwd`. It lists its projects in `root` with where each one's
+    /// is, which is `.crush` in the project unless its config or `--data-dir` says otherwise.
+    public static func database(cwd: String, root: URL) -> URL {
+        let folder = Paths.real(cwd) ?? cwd
+        let list = FileManager.default.contents(atPath: root.appendingPathComponent("projects.json").path)
+        let projects = list.flatMap(JSONL.object)?["projects"] as? [[String: Any]] ?? []
+        let own = projects.first { ($0["path"] as? String).map { Paths.real($0) ?? $0 } == folder }
+        return URL(fileURLWithPath: own?["data_dir"] as? String ?? folder + "/.crush").appendingPathComponent(file)
+    }
+
+    /// The chat last written to, and not a subagent's.
+    public static func newest(since: Date, in db: URL) -> URL? {
+        AgentDatabases.copied(db) { copy in
+            var found: URL?
+            let sql = """
+                SELECT id FROM sessions WHERE parent_session_id IS NULL AND updated_at >= ?
+                ORDER BY updated_at DESC LIMIT 1
+                """
+            AgentDatabases.query(copy, sql, Int64(since.timeIntervalSince1970)) {
+                found = url(AgentDatabases.text($0, 0), in: db)
+            }
+            return found
+        } ?? nil
+    }
+
+    static func url(_ id: String, in db: URL) -> URL? {
+        UUID(uuidString: id) == nil ? nil : URL(string: db.absoluteString + "#" + id)
+    }
+
+    /// Returns the last messages of the chat that take `count` bytes as pi's, and whether those are all. `slim` leaves
+    /// out the pictures' bytes, which then don't count.
+    static func read(_ url: URL, count: Int, slim: Bool) -> (data: Data, whole: Bool)? {
+        guard let id = url.fragment, UUID(uuidString: id) != nil else { return nil }
+        return AgentDatabases.copied(url) { db in
+            var messages: [[[String: Any]]] = [], size = 0, whole = true, model: String?
+            // A summary is what the model goes on from after /compact: the person sees the chat go on.
+            let sql = """
+                SELECT role, json_object('parts', json(parts)), created_at, model FROM messages
+                WHERE session_id = '\(id)' AND is_summary_message = 0 ORDER BY created_at DESC, rowid DESC
+                """
+            AgentDatabases.query(db, sql) { st in
+                guard size < count else { return whole = false }
+                let raw = AgentDatabases.blob(st, 1), data = slim ? ChatTail.withoutPictures(raw) : raw
+                size += data.count
+                let blocks = (JSONL.object(data)?["parts"] as? [[String: Any]] ?? []).compactMap { block in
+                    (block["data"] as? [String: Any]).map { (block["type"] as? String ?? "", $0) }
+                }
+                let named = AgentDatabases.text(st, 3)
+                if model == nil, !named.isEmpty { model = named }
+                messages.append(
+                    lines(
+                        AgentDatabases.text(st, 0), blocks,
+                        at: Date(timeIntervalSince1970: TimeInterval(AgentDatabases.int(st, 2)))))
+            }
+            let setup = ChatLines.setup(model: model, effort: nil)
+            return (ChatLines.data(messages.reversed().flatMap { $0 } + setup), whole)
+        }
+    }
+
+    private static func lines(
+        _ role: String, _ blocks: [(type: String, data: [String: Any])], at: Date
+    ) -> [[String: Any]] {
+        if role == "tool" {
+            return blocks.filter { $0.type == "tool_result" }.compactMap { result($0.data) }
+                .map { ChatLines.message($0, at: at) }
+        }
+        let content = blocks.compactMap { type, data -> [String: Any]? in
+            switch type {
+            case "text": return (data["text"] as? String).map(ChatLines.text)
+            case "reasoning":
+                let words = data["thinking"] as? String ?? ""
+                return words.isEmpty ? nil : ["type": "thinking", "thinking": words]
+            case "tool_call":
+                guard let id = data["id"] as? String, let name = data["name"] as? String else { return nil }
+                return ChatLines.call(id, name, JSONL.object(Data((data["input"] as? String ?? "").utf8)) ?? [:])
+            // Why a turn failed. One the person stopped needs no words.
+            case "finish" where data["reason"] as? String == "error":
+                let words = [data["message"], data["details"]].compactMap { $0 as? String }.filter { !$0.isEmpty }
+                return ChatLines.text(words.joined(separator: ": "))
+            default: return nil
+            }
+        }
+        return content.isEmpty ? [] : [ChatLines.message(["role": role, "content": content], at: at)]
+    }
+
+    private static func result(_ data: [String: Any]) -> [String: Any]? {
+        guard let id = data["tool_call_id"] as? String else { return nil }
+        let detail = JSONL.object(Data((data["metadata"] as? String ?? "").utf8)) ?? [:]
+        var output = detail["output"] as? String ?? data["content"] as? String ?? "", failed = false
+        // A command's exit code is only in its words.
+        if data["name"] as? String == "bash", let end = output.firstMatch(of: exit.regex) {
+            output.removeSubrange(end.range)
+            failed = true
+        }
+        var content = [ChatLines.text(output)]
+        if let mime = data["mime_type"] as? String, mime.hasPrefix("image/") {
+            content.append(["type": "image", "data": data["data"] ?? "", "mimeType": mime])
+        }
+        var diff = ChatLines.numbered(diff: detail["diff"] as? String ?? "")
+        if let old = detail["old_content"] as? String, let new = detail["new_content"] as? String {
+            diff = ChatLines.numbered(from: old, to: new)
+        }
+        return ChatLines.result(id, content, diff: diff, failed: failed || data["is_error"] as? Bool == true)
+    }
+
+    private static let exit = HeldRegex(/\n*(?:exit status \d+\n+)?Exit code \d+\s*$/)
+}

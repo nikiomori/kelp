@@ -37,6 +37,8 @@ final class LiveSession: Sendable {
         /// A turn started by this prompt ended, so the pages its agent made keep a version (`Artifacts.keepVersions`).
         /// A turn ended: the prompt that started it, and what was sent while it ran.
         var turnEnded: (@Sendable (String, [String]) -> Void)?
+        /// Takes the text sent to a bot's chat, where it goes to OpenBot and isn't typed (`Bots`).
+        var say: (@Sendable (String) -> Void)?
     }
 
     let pty: PTY
@@ -324,9 +326,7 @@ final class LiveSession: Sendable {
             continueIfDue(&st)
             // Deliver the launch prompt once the TUI has drawn and gone quiet (or after a timeout).
             let quiet = Date().timeIntervalSince(st.lastOutputAt ?? st.started) > 1.5   // a program that prints nothing (cat) is quiet too
-            let settled =
-                (quiet && Date().timeIntervalSince(st.started) > 2) || Date().timeIntervalSince(st.started) > 25
-            if settled { st.startedUp = true }
+            let settled = st.settled(quiet: quiet)
             // Not once the session is let go, because a session being handed over takes what waits along with it
             // (`handedOver`).
             if let prompt = st.pendingPrompts.first, settled, !st.letGo, st.readyForText(submits: !prompt.draft) {

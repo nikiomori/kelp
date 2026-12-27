@@ -4,7 +4,7 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// Under the conversation: the step of the agent's plan, and the field. What the agent asks is in the field, over the
+/// Under the conversation: what the agent is after, and the field. What the agent asks is in the field, over the
 /// words, because it is answered there; under them is what the chat runs with. A list of commands or files opens over
 /// the field while one is typed.
 struct ChatFoot: View {
@@ -19,8 +19,13 @@ struct ChatFoot: View {
 
     var body: some View {
         VStack(spacing: Metrics.gapWide) {
-            if let plan = model.session?.shownPlan { step(plan) }
+            ChatNow(model: model)
             ChatNext(model: model, field: field)
+            if model.botSleeps {
+                Text("OpenBot is closed. Writing starts it in the background.")
+                    .font(.ui(TextSize.body)).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Metrics.gapWide)
+            }
             box
                 .overlay(alignment: .top) {
                     // Its foot over the field's top. The guide is read off the outermost view, so not off the `if`'s.
@@ -30,6 +35,9 @@ struct ChatFoot: View {
         }
         .padding(.horizontal, Metrics.chatInset).padding(.bottom, Metrics.chatInset)
         .task(id: model.session?.status) { await model.readComments() }
+        .onChange(of: model.editing) { before, now in
+            if before != nil, now == nil { field.focus() }
+        }
         .onAppear { model.app.reviewComments.fields[model.id] = model.session?.worktreeId }
         .onDisappear { model.app.reviewComments.fields[model.id] = nil }
     }
@@ -57,6 +65,10 @@ struct ChatFoot: View {
                     .font(.ui(TextSize.body)).foregroundStyle(.secondary)
                     .padding(.horizontal, model.asks == nil ? Metrics.gapWide : Metrics.inset)
             }
+            if let changing = model.changing, model.tuned != nil {
+                Text("Reopening this chat with \(changing.name)…")
+                    .font(.ui(TextSize.body)).foregroundStyle(.secondary).padding(.horizontal, Metrics.gapWide)
+            }
             ChatField(model: model, handle: field, picker: picker, placeholder: placeholder)
                 .padding(.horizontal, model.asks == nil ? Metrics.gapWide : Metrics.inset)
             foot.padding(.leading, Metrics.gapTight)
@@ -68,7 +80,7 @@ struct ChatFoot: View {
 
     /// The + and Send, with the chat's settings between them, on two lines in a pane too narrow for one.
     @ViewBuilder private var foot: some View {
-        if let setup = model.conversation?.setup, setup != ChatSetup() {
+        if let setup = model.setup, setup != ChatSetup() {
             let settings = ChatSetupLine(model: model, setup: setup)
             ViewThatFits(in: .horizontal) {
                 if waits { line(ChatSetupLine(model: model, setup: setup, when: when)) }
@@ -94,7 +106,9 @@ struct ChatFoot: View {
     }
 
     /// What is typed waits for the turn's end, unless ⌘↩ sends it.
-    private var waits: Bool { model.holdsMessages && model.asks == nil && !model.draft.isEmpty }
+    private var waits: Bool {
+        model.holdsMessages && model.asks == nil && !model.draft.isEmpty
+    }
     private var when: Text {
         Text(
             "↩ after this turn  ⌘↩ now", comment: "Under a message typed while the agent works: when each key sends it"
@@ -111,18 +125,10 @@ struct ChatFoot: View {
         .buttonStyle(IconButtonStyle(String(localized: "Insert File…")))
     }
 
-    private func step(_ plan: SessionPlan) -> some View {
-        HStack(spacing: Metrics.gapWide) {
-            Text("\(plan.done) of \(plan.items.count)").font(.ui(TextSize.row, weight: .medium).monospacedDigit())
-            Text(verbatim: plan.now?.text ?? "").foregroundStyle(.secondary).lineLimit(1)
-            Spacer(minLength: 0)
-        }
-        .font(.ui(TextSize.row))
-    }
-
     /// Sends, or stops the agent while it works and nothing is typed.
     private var button: some View {
-        let empty = model.draft.isEmpty && model.comments.isEmpty, stops = model.working && model.draft.isEmpty
+        let empty = model.draft.isEmpty && model.comments.isEmpty,
+            stops = model.working && model.draft.isEmpty && !model.isBot
         return Button {
             if stops { Task { await model.stop() } } else { field.send() }
         } label: {
@@ -136,10 +142,16 @@ struct ChatFoot: View {
 
     private var placeholder: String {
         switch model.asks {
+        case .permission? where model.session?.summary == PlanAsk.question: String(localized: "Or say what to change")
         case .permission?: String(localized: "Or tell it what to do instead")
+        case .look? where model.isBot && model.sheet == nil: message
+        case .look? where model.sheet?.question.options.isEmpty == true: String(localized: "Your answer")
         case .choices?, .look?: String(localized: "Or type another answer")
-        case .reply?, nil: String(localized: "Message \(model.app.catalog.name(model.session?.agent))")
+        case .reply?, nil: message
         }
+    }
+    private var message: String {
+        String(localized: "Message \(model.app.catalog.name(model.session?.agent))")
     }
 }
 
@@ -175,10 +187,19 @@ struct ChatField: NSViewRepresentable {
         func focus() {
             if let prompt, prompt.window != nil { prompt.focus() } else { wantsFocus = true }
         }
-        func insert(_ text: String) {
-            guard let prompt else { return }
+        /// False while the field isn't on screen yet: it starts with the chat's draft then.
+        func insert(_ text: String) -> Bool {
+            guard let prompt else { return false }
             let before = prompt.value
             prompt.value = before.isEmpty || before.last?.isWhitespace == true ? before + text : before + " " + text
+            prompt.focus()
+            return true
+        }
+        /// Adds words quoted from the chat in lines of their own; what follows them is typed under them.
+        func quote(_ text: String) { add(ChatAside.quoted(text)) }
+        func add(_ quote: String) {
+            guard let prompt else { return }
+            prompt.value = [prompt.value, quote].filter { !$0.isEmpty }.joined(separator: "\n\n") + "\n\n"
             prompt.focus()
         }
         /// Puts a message taken back before what is typed.
@@ -187,6 +208,15 @@ struct ChatField: NSViewRepresentable {
             prompt.value = [text, prompt.value].filter { !$0.isEmpty }.joined(separator: "\n")
             prompt.focus()
         }
+        /// The field it is for, and the list over it.
+        func hold(_ prompt: StartPrompt, _ list: ChatPicker) {
+            (self.prompt, self.list) = (prompt, list)
+            prompt.onWindow = { [weak self, weak prompt] in
+                guard self?.wantsFocus == true else { return }
+                self?.wantsFocus = false
+                prompt?.focus()
+            }
+        }
         func send() { if let prompt { prompt.onReturn?(prompt.value) } }
         fileprivate var now = false   // ⌘↩, while it sends
         /// Puts a row of the list in the place of the word it completes, and sends one that needs no more words.
@@ -194,7 +224,7 @@ struct ChatField: NSViewRepresentable {
             guard let prompt, let list, let pick = list.pick else { return }
             let alone = pick.range.length == (prompt.value as NSString).length
             prompt.replace(pick.range, with: row.insert)
-            list.close()
+            list.took(row)
             if run, row.runs, alone { send() }
         }
     }
@@ -205,15 +235,13 @@ struct ChatField: NSViewRepresentable {
     func makeNSView(context: Context) -> StartPrompt {
         let prompt = StartPrompt(
             placeholder: placeholder, accessibilityLabel: String(localized: "Message"), size: TextSize.reading)
-        prompt.onWindow = { [weak prompt, handle] in
-            guard handle.wantsFocus else { return }
-            handle.wantsFocus = false
-            prompt?.focus()
-        }
-        handle.prompt = prompt
-        handle.list = picker
+        handle.hold(prompt, picker)
         prompt.value = model.draft.text
-        prompt.onPaste = { [handle] in handle.paste?($0) ?? false }
+        prompt.takesPages(model, { [model] in model.draft.name($0) }) { [model, handle] board in
+            if handle.paste?(board) == true { return true }
+            board.string(forType: .string).map { model.draft.paste($0) }
+            return false
+        }
         prompt.onChange = { [weak prompt, model, picker] text in
             model.draft.text = text
             if text.trimmingCharacters(in: .whitespacesAndNewlines) != model.misspelt?.text { model.misspelt = nil }
@@ -226,17 +254,20 @@ struct ChatField: NSViewRepresentable {
             guard !draft.isEmpty || !model.comments.isEmpty else {
                 return model.sheet == nil ? model.pick(model.chosen) : model.nextQuestion()
             }
-            if draft.files.isEmpty, model.catches(draft.text) { return }
-            let now = handle.now, words = model.misspelt != nil,
-                here = draft.files.isEmpty && model.answersHere(draft.text)
+            let asksHere = draft.files.isEmpty
+            if asksHere, model.catches(draft.text) { return }
+            let now = handle.now, words = model.misspelt != nil, here = asksHere && model.answersHere(draft.text)
             prompt?.value = ""
             model.draft = ChatDraft()
             guard !here else { return }
             Task {
                 // Not taken: the banner says why, and the words are back to send again.
-                if await !model.send(draft.message(to: model.session?.agent), words: words, now: now),
-                    model.draft.isEmpty
-                {
+                var taken = false
+                if let text = await model.written(draft) {
+                    taken = await model.send(
+                        text, words: words, now: now, pasted: model.pasted(in: text, of: draft))
+                }
+                if !taken, model.draft.isEmpty {
                     prompt?.value = draft.text
                     model.draft = draft
                 }
@@ -252,6 +283,9 @@ struct ChatField: NSViewRepresentable {
             guard let prompt else { return false }
             if picker.isOpen, Self.steer(picker, command, handle) { return true }
             switch command {
+            case #selector(NSResponder.cancelOperation(_:)) where model.editing != nil:
+                model.editing = nil
+                return true
             case #selector(NSResponder.cancelOperation(_:)) where model.working || model.asks != nil:
                 Task { await model.stop() }
                 return true
@@ -268,19 +302,20 @@ struct ChatField: NSViewRepresentable {
             }
         }
         prompt.onFirst = { [model] typed in
-            if let count = model.sheet?.question.options.count, let number = Int(typed), (1...count).contains(number) {
-                model.sheet?.tick(number - 1)
+            if let count = model.sheet?.question.options.count, let index = ChatSheet.answer(typed, of: count) {
+                model.sheet?.tick(index)
                 return true
             }
-            guard case .choices(let labels)? = model.asks, let number = Int(typed), (1...labels.count).contains(number)
-            else { return false }
-            model.pick(number - 1)
+            guard case .choices(let labels)? = model.asks, let index = ChatSheet.answer(typed, of: labels.count) else {
+                return false
+            }
+            model.pick(index)
             return true
         }
         return prompt
     }
 
-    private static func steer(_ picker: ChatPicker, _ command: Selector, _ handle: Handle) -> Bool {
+    static func steer(_ picker: ChatPicker, _ command: Selector, _ handle: Handle) -> Bool {
         switch command {
         case #selector(NSResponder.moveUp(_:)): picker.move(-1)
         case #selector(NSResponder.moveDown(_:)): picker.move(1)

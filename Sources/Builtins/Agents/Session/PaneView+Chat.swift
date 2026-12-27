@@ -9,7 +9,9 @@ import SwiftUI
 struct ChatSurface {
     let model: ChatModel, field: ChatField.Handle, view: NSView, finder: ChatFinder
     func focus() { field.focus() }
-    func insert(_ text: String) { field.insert(text) }
+    func insert(_ text: String) {
+        if !field.insert(text) { model.draft.text += (model.draft.text.isEmpty ? "" : " ") + text }
+    }
     func attach(_ paths: [String]) {
         for path in paths where !model.draft.files.contains(path) { model.draft.files.append(path) }
         field.focus()
@@ -19,10 +21,64 @@ struct ChatSurface {
 /// The chat's view in its pane. A click in it puts the keys in the field, as a click on a terminal does, unless what was
 /// clicked takes them itself (the field, text being selected).
 final class ChatHost: NSHostingView<ChatView> {
+    private var drag: ChatDrag?
+    private var pointed: String?   // the selected words a right-click is on
+
     override func mouseDown(with event: NSEvent) {
         super.mouseDown(with: event)
         guard (window?.firstResponder as? NSView)?.isDescendant(of: self) != true else { return }
         rootView.field.focus()
+    }
+
+    func menu(for words: String) -> NSMenu { rootView.model.menu(for: words, rootView.field) }
+    override func menu(for event: NSEvent) -> NSMenu? { pointed.map { menu(for: $0) } ?? super.menu(for: event) }
+
+    /// What is selected of the text `view` is, under a right-click at `point` in the window.
+    static func selected(in view: NSView, at point: NSPoint) -> String? {
+        guard let editor = view as? NSTextView, !editor.isEditable, ChatSelectionView.field(of: editor) != nil else {
+            return nil
+        }
+        let range = editor.selectedRange(),
+            index = editor.characterIndexForInsertion(at: editor.convert(point, from: nil))
+        guard range.length > 0, index >= range.location, index <= NSMaxRange(range) else { return nil }
+        return (editor.string as NSString).substring(with: range)
+    }
+
+    /// A right-click on words opens the message's menu, and on selected ones theirs. SwiftUI's selectable text would
+    /// take it and open its own.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        pointed = nil
+        guard let hit = super.hitTest(point), let event = Builtins.currentEvent() else { return super.hitTest(point) }
+        press(on: hit, event)
+        guard event.type == .rightMouseDown || event.type == .leftMouseDown && event.modifierFlags.contains(.control)
+        else { return hit }
+        let place = event.locationInWindow
+        if let area = window?.firstResponder as? ChatSelectionView, area.isSelected(at: place) { return area }
+        pointed = Self.selected(in: hit, at: place)
+        if pointed != nil { return self }
+        guard !(hit is NSText),
+            // The one way it says what is selected: to the Services menu.
+            let text = hit.validRequestor(forSendType: .string, returnType: nil) as? NSServicesMenuRequestor,
+            text === hit
+        else { return hit }
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        if text.writeSelection?(to: board, types: [.string]) == true {
+            pointed = board.string(forType: .string).flatMap { $0.isEmpty ? nil : $0 }
+            return pointed == nil ? hit : self
+        }
+        return menu(for: event) == nil ? hit : self   // words with no menu of the chat's keep their own
+    }
+
+    /// Watches a press on an answer's words, for a drag that leaves the text it began in. What was selected across an
+    /// answer isn't any more.
+    private func press(on hit: NSView, _ event: NSEvent) {
+        guard event.type == .leftMouseDown, event.window === window, !event.modifierFlags.contains(.control) else {
+            return
+        }
+        if window?.firstResponder is ChatSelectionView { window?.makeFirstResponder(nil) }
+        drag?.end()
+        drag = event.clickCount == 1 ? ChatDrag(on: hit, at: event.locationInWindow, in: self) : nil
     }
 }
 
@@ -39,7 +95,8 @@ extension PaneView {
         if on {
             let model = ChatModel(id: sessionId, app: app), field = ChatField.Handle()
             model.askedElsewhere = askCard?.isHidden == false
-            model.showTerminal = { [weak self] in self?.chooseChat(false) }
+            if !model.isBot { model.showTerminal = { [weak self] in self?.chooseChat(false) } }
+            model.reopened = { [weak self] in self?.attachAnew() }
             field.paste = { [weak self] in self?.pasteInChat($0) ?? false }
             field.attach = { [weak self] in Task { await self?.attachFiles() } }
             let view = ChatHost(
@@ -69,6 +126,7 @@ extension PaneView {
         }
         ghostty?.isHidden = on
         overviewCard?.isHidden = on   // the chat asks it itself
+        corner?.isHidden = on   // the chat has its own
         onChatShown?(on)
     }
 
@@ -80,13 +138,16 @@ extension PaneView {
     }
 }
 
-/// Chat | Terminal at the end of a chat's tab strip, one icon where the strip is narrow.
+/// Chat | Terminal at the end of a chat's tab strip, one icon where the strip is narrow. Beside it, while the chat
+/// shows, the language it is read in.
 @MainActor
 final class ChatSwitch {
     private let segments: CapsuleSegments
     private let icon: IconButton
+    private let language = TextButton("", symbol: "translate") {}
+    private let languageIcon = IconButton(.symbol("translate"), tip: "") {}
     private weak var pane: PaneView?
-    var control: TabControl { TabControl(wide: segments, narrow: icon) }
+    let control: TabControl
 
     init(pane: PaneView) {
         self.pane = pane
@@ -95,12 +156,28 @@ final class ChatSwitch {
         segments.controlSize = .small
         icon = IconButton(nil, tip: "", target: nil, action: nil)
         icon.size = .row
+        languageIcon.size = .row
+        control = TabControl(wide: Self.row([language, segments]), narrow: Self.row([languageIcon, icon]))
         segments.target = self
         segments.action = #selector(chosen)
         icon.target = self
         icon.action = #selector(flipped)
+        language.setAccessibilityRole(.checkBox)
+        for button in [language, languageIcon] {
+            button.onClick = { [weak self] in
+                guard let model = self?.pane?.chat?.model else { return }
+                model.translate(all: !model.translates)
+            }
+        }
         pane.onChatShown = { [weak self] in self?.show(chat: $0) }
         show(chat: pane.chat != nil)
+    }
+
+    private static func row(_ views: [NSView]) -> NSStackView {
+        let row = NSStackView(views: views)
+        row.spacing = Metrics.gapWide
+        row.setHuggingPriority(.required, for: .horizontal)
+        return row
     }
 
     private func show(chat: Bool) {
@@ -108,6 +185,25 @@ final class ChatSwitch {
         let words = chat ? String(localized: "Show Terminal") : String(localized: "Show Chat")
         icon.image = .symbol(chat ? "terminal" : "text.bubble", words)
         icon.toolTip = words
+        let model = pane?.chat?.model, name = model?.readsIn.map(ChatTranslation.name)
+        for button in [language, languageIcon] { button.isHidden = name == nil }
+        guard let model, let name else { return }
+        language.title = name.prefix(1).localizedUppercase + name.dropFirst()   // “русский” in a Russian Kelp
+        track(owner: model) { [weak model] in
+            model?.translates == true
+        } changed: { [weak self] in
+            self?.show(translates: $0, name)
+        }
+    }
+
+    private func show(translates on: Bool, _ name: String) {
+        let tip = String(localized: "Translate Everything into \(name)")
+        language.restFill = on ? .fillSelected : nil
+        language.contentTintColor = .controlLabel(on: on)
+        language.setAccessibilityValue(on)
+        language.toolTip = tip
+        languageIcon.isOn = on
+        languageIcon.toolTip = tip
     }
 
     @objc private func chosen() { pane?.chooseChat(segments.selectedSegment == 0) }

@@ -93,18 +93,24 @@ final class ChildReports: Sendable {
         }
     }
 
-    /// What the parent reads. It's the child's text, so a closing tag in it can't end the block.
+    /// What the parent reads.
     static func text(_ session: Session, body: String, most: Int = 4000) -> String {
-        let name = session.displayTitle.filter { !"\"<>\n".contains($0) }
+        let read = session.bot == nil ? "terminal" : "session"   // a bot prints nothing in a terminal
         let cut =
             body.count > most
-            ? "…" + body.suffix(most) + "\n(cut: kelp terminal read \(session.id.prefix(8)) shows more)" : body
+            ? "…" + body.suffix(most) + "\n(cut: kelp \(read) read \(session.id.prefix(8)) shows more)" : body
+        return block(
+            from: "\(session.displayTitle) \(session.id.prefix(8))", status: session.status.rawValue, cut)
+    }
+
+    /// A block of words that aren't the user's, which no closing tag in them can end.
+    static func block(from: String, status: String, _ body: String) -> String {
+        let name = from.filter { !"\"<>\n".contains($0) }
         // Escape the text as it will be typed, because a control character taken out later would close the tag again.
         // Spaced out ("</ kelp>"), it still reads as the closing tag, as `Untrusted.frame` allows for.
-        let safe = LiveSession.typeable(cut).replacingOccurrences(
+        let safe = LiveSession.typeable(body).replacingOccurrences(
             of: #"<(\s*/?\s*kelp)"#, with: "<\\\\$1", options: [.regularExpression, .caseInsensitive])
-        return "<kelp from=\"\(name) \(session.id.prefix(8))\" status=\"\(session.status.rawValue)\">\n" + safe
-            + "\n</kelp>"
+        return "<kelp from=\"\(name)\" status=\"\(status)\">\n" + safe + "\n</kelp>"
     }
 }
 
@@ -145,14 +151,16 @@ extension Sessions {
     }
 
     /// The session that hears how `session` is doing: the agent whose child it is, while the setting is on, or Agents
-    /// Overview's, for a chat it started. That chat is an ordinary one, so its end is the user's doing and no news.
+    /// Overview's, for a chat it started, or the one that answers there since. That chat is an ordinary one, so its end
+    /// is the user's doing and no news.
     private func listener(of session: Session) -> String? {
         if let parent = session.parent { return settings[SettingKeys.childReports] ? parent : nil }
         guard session.status != .exited, session.isAgent, let origin = session.origin, !Caller.isMark(origin),
             settings[SettingKeys.overviewTalk] != "off",
-            store.look("who started \(session.id)", { try $0.session(origin) })?.role == .overview
+            let first = store.look("who started \(session.id)", { try $0.session(origin) }), first.role == .overview
         else { return nil }
-        return origin
+        guard first.status == .exited else { return origin }
+        return store.look("who answers in Agents Overview", { try $0.overviewSession() })?.id
     }
 
     /// Whether the session asked a question it has since moved on from. What came next reports itself, and a "needs

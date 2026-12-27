@@ -70,8 +70,8 @@ private func costs(
     #expect(made.tasks.count == 2)
 }
 
-/// Dollars and a plan's percent never add up. The percent used is shared out by what each chat's work since the week
-/// began would cost, and an agent whose plan can't be read shows no figure at all.
+/// Dollars paid and a plan's work never add up: that says what the API would have asked, after a "≈". The percent used
+/// is shared out by the same prices since the week began, and an agent whose plan can't be read has no share.
 @MainActor @Test func aPlansWorkIsAShareOfItsWeek() throws {
     var known = OverviewCosts.Known()
     known.plans["codex"] = OverviewPlan(used: 0.3, since: "2026-12-18")
@@ -84,10 +84,13 @@ private func costs(
         ], known)
     #expect(made.groups.map(\.pay) == [.api, .plan("codex"), .unknown("kimi")])
     #expect(made.groups[0].total == 5 && abs(made.groups[1].total - 0.3) < 1e-9)
-    #expect(made.groups[1].rows.map { OverviewSpent.percent($0.amount) } == ["20 %", "10 %"])
+    #expect(made.groups[1].rows.map { OverviewSpent.percent($0.amount.share) } == ["10 %", "20 %"])
+    #expect(made.groups[1].rows.map { made.groups[1].pay.words($0.amount.price) } == ["≈ $102.00", "≈ $4.00"])
     let shared = try #require(made.tasks.first { $0.chats.count == 2 })
-    #expect(shared.spent(\.all).words == "$5.00 · 10 %" && shared.spent(\.today).words == "$5.00 · 5 %")
-    #expect(made.tasks.first { $0.chats[0].agent == "kimi" }?.spent(\.all).words == nil)
+    #expect(shared.spent(\.all).words == "$5.00 · ≈ $102.00" && shared.spent(\.today).words == "$5.00 · ≈ $1.00")
+    #expect(shared.spent(\.today).ofWeeks { $0 } == "5.00 % of your codex week")
+    let kimi = try #require(made.tasks.first { $0.chats[0].agent == "kimi" }).spent(\.all)
+    #expect(kimi.words == "≈ $9.00" && kimi.ofWeeks { $0 } == nil)
     #expect(made.spentToday == 5)
 }
 
@@ -142,6 +145,43 @@ private func costs(
         ])
     #expect(OverviewToday.facts(made, since: midnight) == "1 done · 1 ready to merge")
     #expect(OverviewWeek.facts(made) == "2 done · $6.00 this week")
+}
+
+/// Two small tasks don't read the same in their tooltips.
+@Test(arguments: [(0.00004, "<0.01 %"), (0.0012, "0.12 %"), (0.034, "3.40 %"), (0.23, "23 %")])
+func aSmallShareKeepsItsDigits(share: Double, says: String) { #expect(OverviewSpent.exactly(share) == says) }
+
+/// The day's work in no pull request is told apart, unless the lists have it: committed, or lying uncommitted.
+@MainActor @Test func workInNoPullRequestIsItsOwnSum() throws {
+    var known = OverviewCosts.Known()
+    known.open["shop"] = [pull(3, "c")]
+    known.uncommitted = { $0 == "left" ? (3, 1) : nil }
+    known.session = { Session(id: $0, cwd: "/", command: "claude", agent: "claude", status: .idle, title: "t") }
+    let made = costs(
+        [
+            part("pr", branch: "c", on: ["2026-12-22": 1]), part("left", on: ["2026-12-22": 2]),
+            part("committed", on: ["2026-12-22": 4]), part("review", on: ["2026-12-22": 8]),
+            part("question", on: ["2026-12-22": 16]), part("yesterday", on: ["2026-12-21": 32])
+        ], committed: ["committed": midnight.addingTimeInterval(3600)], known)
+    let shop = try #require(made.projects(since: midnight).first)
+    #expect(Set(shop.other.flatMap(\.chats).map(\.id)) == ["review", "question"])
+    #expect(shop.spent.dollars == 31)
+}
+
+/// What got done last is first, so the few that stay unfolded are the latest.
+@MainActor @Test func theLatestDoneTaskIsFirst() {
+    var known = OverviewCosts.Known()
+    known.merged["shop"] = [9, 15, 11].map {
+        pull($0, "b\($0)", state: "MERGED", merged: midnight.addingTimeInterval(Double($0) * 3600).formatted(.iso8601))
+    }
+    let made = costs([9, 15, 11].map { part("c\($0)", branch: "b\($0)", on: ["2026-12-22": 1]) }, known)
+    #expect(made.projects(since: midnight).first?.done.map(\.pr?.number) == [15, 11, 9])
+}
+
+/// A list folds only when that hides more than the line it folds behind.
+@Test(arguments: [(0, 0), (5, 5), (6, 6), (7, 5), (40, 5)])
+@MainActor func aFoldedListShowsItsFirstRows(count: Int, shown: Int) {
+    #expect(FoldLine.shown(count, most: 5) == shown)
 }
 
 /// A plan that won't last says so in orange, with how long before its reset.

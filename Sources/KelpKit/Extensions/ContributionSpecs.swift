@@ -20,9 +20,9 @@ package struct IDEContext {
 }
 
 /// A role the shell uses to find a panel by what it shows, not by which extension owns it: "show the changes" after a
-/// pull, "show the checks" from a row's CI mark. A built-in says which of its panels has which role; when no panel has
-/// the role, nothing is shown.
-package enum PanelRole: Sendable { case changes, checks }
+/// pull, "show the checks" from a row's CI mark. The panel of the web pages' tabs leads the others and shows with no
+/// project open too. A built-in says which of its panels has which role; when no panel has the role, nothing is shown.
+package enum PanelRole: Sendable { case changes, checks, pages }
 
 /// A right-inspector panel.
 package struct PanelSpec: Identifiable {
@@ -143,6 +143,9 @@ package struct CommandSpec: Identifiable {
     /// The menu bar menu the command goes in when Kelp's own layout (`AppDelegate.buildMenu`) doesn't place it; nil
     /// means Tools.
     var menu: String?
+    /// The shell's command that does the same while a web page is in front: its item makes way then, and its key shows
+    /// on this one's.
+    package var standsFor: String?
     /// Whether the command's menu item can be chosen now (Stop only while something runs); nil means always.
     let enabled: (@MainActor () -> Bool)?
     let run: @MainActor ([String: JSONValue]) -> Void
@@ -150,10 +153,10 @@ package struct CommandSpec: Identifiable {
     /// A command for the thing in front (`target`), enabled while there is one and `when` holds for it; with none it
     /// beeps.
     package static func front<T>(
-        id: String, title: String, key: String? = nil, target: @escaping @MainActor () -> T?,
+        id: String, title: String, key: String? = nil, menu: String? = nil, target: @escaping @MainActor () -> T?,
         when: @escaping @MainActor (T) -> Bool = { _ in true }, run: @escaping @MainActor (T) -> Void
     ) -> CommandSpec {
-        CommandSpec(id: id, title: title, key: key, enabled: { target().map { when($0) } ?? false }) { _ in
+        CommandSpec(id: id, title: title, key: key, menu: menu, enabled: { target().map { when($0) } ?? false }) { _ in
             if let thing = target() { run(thing) } else { NSSound.beep() }
         }
     }

@@ -266,6 +266,7 @@ extension WatchStart: Handled {
         case .databases, .agentDatabases:
             "The databases' activity is the user's: `kelp db list` says which an agent may use."
         case .phone, .shares: "The phones, their pairing link and the shared chats are the user's."
+        case .bots: "The OpenBot bots are the user's."
         case .git, .ports, .activity, .ci, .pr, .context, .limits, .commands, .subagents, .conversation, .edits, .file,
             .files, .host, .hostDetail, .machines, .machineDetail, .artifacts, .prs, .issues, .work, .tasks:
             nil

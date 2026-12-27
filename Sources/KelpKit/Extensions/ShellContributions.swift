@@ -226,11 +226,13 @@ package struct Contributions {
         agentCards: [@MainActor (_ session: Session, _ close: @escaping @MainActor () -> Void) -> AnyView?] = [],
         subagentSteps: [@MainActor (_ session: String, _ subagent: String, _ command: String) -> String?] = [],
         chatLines: [@MainActor (_ session: String) -> [ChatLine]] = [],
+        chatCorner: (@MainActor (_ session: String, _ room: CGSize) -> AnyView?)? = nil,
         events: [@MainActor (any RPCEvent) -> Bool] = [],
         quickPrefixes: [String: @MainActor (_ typed: String) async -> [QuickItem]] = [:],
         quickSections: [QuickSection] = [], tasks: ListedTasks? = nil, pages: ListedPages? = nil,
         fileView: FileView? = nil, pageField: (@MainActor (PageFieldPlace) -> PageField)? = nil,
-        statistics: (@MainActor (_ workspace: Worktree) async -> NSView?)? = nil
+        statistics: (@MainActor (_ workspace: Worktree) async -> NSView?)? = nil,
+        place: (@MainActor () -> WindowPlace)? = nil
     ) {
         self.panels = panels
         self.editors = editors
@@ -255,6 +257,7 @@ package struct Contributions {
         self.agentCards = agentCards
         self.subagentSteps = subagentSteps
         self.chatLines = chatLines
+        self.chatCorner = chatCorner
         self.events = events
         self.quickPrefixes = quickPrefixes
         self.quickSections = quickSections
@@ -263,6 +266,7 @@ package struct Contributions {
         self.pageField = pageField
         self.pages = pages
         self.statistics = statistics
+        self.place = place
     }
     package var panels: [PanelSpec] = []
     var editors: [EditorSpec] = []
@@ -322,6 +326,8 @@ package struct Contributions {
     var subagentSteps: [@MainActor (_ session: String, _ subagent: String, _ command: String) -> String?] = []
     /// The lines over a chat about what of the user's it was let into. Read under observation, so it must not do work.
     package var chatLines: [@MainActor (_ session: String) -> [ChatLine]] = []
+    /// What floats in the corner of a chat with `room` around it, or nil. Read under observation too.
+    package var chatCorner: (@MainActor (_ session: String, _ room: CGSize) -> AnyView?)?
     /// Hears daemon events the shell keeps no record of (a page a session printed, a port another program holds, an
     /// agent's `kelp browser` command) as they come. A handler returns true when it took the event, and the later
     /// handlers aren't asked. When no handler takes an agent's browser command, the agent is told the Browser is off.
@@ -344,6 +350,9 @@ package struct Contributions {
     /// What went on in a workspace's project, for the foot of its empty screen, from one built-in (the first that has
     /// it). Nil when there is nothing to count.
     var statistics: (@MainActor (_ workspace: Worktree) async -> NSView?)?
+    /// Makes what brings the web pages beside the chats (`WindowPlace`), the first time one is shown. It comes from one
+    /// built-in; without it the window has the chats alone.
+    var place: (@MainActor () -> WindowPlace)?
 
     /// Merges another extension's contributions after this one's (the registry merges them in load order): a list gets
     /// the other's items after these, and a single hook keeps the first extension's. A new field needs its own line
@@ -377,10 +386,12 @@ package struct Contributions {
         pageField = pageField ?? contributions.pageField
         pages = pages ?? contributions.pages
         statistics = statistics ?? contributions.statistics
+        place = place ?? contributions.place
         skills += contributions.skills
         agentCards += contributions.agentCards
         subagentSteps += contributions.subagentSteps
         chatLines += contributions.chatLines
+        chatCorner = chatCorner ?? contributions.chatCorner
         events += contributions.events
         quickPrefixes.merge(contributions.quickPrefixes) { first, _ in first }
         quickSections += contributions.quickSections

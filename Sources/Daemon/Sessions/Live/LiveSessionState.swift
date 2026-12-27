@@ -78,7 +78,8 @@ extension LiveSession {
         var readFiles: Set<String> = []
         /// The file its tools changed last, and how many edits so far (`edits` watchers).
         var lastEdit: String?, edits = 0
-        var saying: Saying?   // the message being shown (`said`)
+        var saying: [Saying] = []   // the messages shown since the prompt (`said`)
+        var told: (conversation: String?, lines: Set<String>)?   // the given pages it knows of (`untold`)
         /// Set by Esc, ⌃C or an answer while the agent works or asks. Claude Code sends no hook when a turn is cut
         /// short, so the screen decides ("Interrupted…") within a few seconds. `seen` is the text printed since.
         var interruptArmed: (at: Date, seen: String)?
@@ -89,8 +90,7 @@ extension LiveSession {
         /// Rotates when a terminal permission is reported, including a repeat of the same question.
         var menuID = UUID() { didSet { permissionHookAt = nil } }
         var permissionHookAt: TimeInterval?
-        /// The /goal that the prompt starting this turn set. The turn's first Stop comes before the first check is
-        /// written.
+        /// The /goal set by the prompt that started this turn: its first Stop comes before a check is written.
         var goalAsked: String?
         /// When Esc or ⌃C was pressed while the agent worked. An idle it reports in the seconds after is that stop, not
         /// a finished turn.
@@ -103,6 +103,8 @@ extension LiveSession {
         /// Whether the program has drawn and gone quiet once (or 25 s passed). Text typed before then could land in a
         /// program still starting.
         var startedUp = false
+        /// When the program drew its first screen (`settled`).
+        var drewAt: Date?
         /// Text waiting until the program is ready (drawn, quiet, no question open), first in first out: the launch
         /// prompt, then whatever was sent while it waited.
         var pendingPrompts: [(text: String, draft: Bool, paste: Bool)] = []
@@ -282,7 +284,9 @@ extension LiveSession {
             // A plan with every step done goes with its turn; one left unfinished stays for the next.
             if status != .working, status != .waiting, record.plan?.finished == true { record.plan = nil }
             if status != .working, status != .waiting { kept.turnRights.ended() }
-            if status == .done || status == .waiting || status == .exited || status == .error { record.unread = true }
+            if status == .done || status == .waiting || status == .exited || status == .error {
+                record.unread = status != .done || kept.verdict?.isQuiet != true   // a run with nothing new is no news
+            }
             if status == .done || status == .error {
                 settleLimit()
             } else {

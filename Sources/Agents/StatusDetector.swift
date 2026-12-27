@@ -240,6 +240,7 @@ public struct StatusDetector: Sendable {
     // "B"s read as words, so a redraw read as work.
     private static let escapes = try? NSRegularExpression(
         pattern: #"\x{1B}\[[0-9;?<>=]*[ -/]*[@-~]|\x{1B}\][^\x{07}\x{1B}]*(\x{07}|\x{1B}\\)|\x{1B}[78=>]|\x{1B}[()*+]."#
+            + #"|\x{1B}[P^_][^\x{1B}]*\x{1B}\\"#   // what a program asks or tells the terminal itself
     )
 
     /// Strips escape sequences. It runs on every chunk of every session, so the regexes are compiled once, and text

@@ -7,11 +7,14 @@ import SwiftUI
 /// The end of what the agent answered to one prompt: when it came, how long it took, and where the turn lies between
 /// the others.
 struct ChatAnswer: Equatable {
+    /// `began` is nil for one the agent gave once woken, with no prompt since the answer before it.
     var ended: Date, began: Date?
-    /// When the answer before it ended.
+    /// When the last answer to the prompt before ended.
     var after: Date?
     /// It is the chat's last, so its actions always show.
     var last = false
+    /// The agent was woken after it and went on, so the prompt's turn doesn't end here.
+    var goesOn = false
     /// How long it took is said over it (`ChatFoldView`).
     var untimed = false
     func timed(_ on: Bool) -> ChatAnswer {
@@ -20,28 +23,36 @@ struct ChatAnswer: Equatable {
         return answer
     }
 
-    /// The answers by the id of the turn each ends with. What the agent still works on hasn't ended.
+    /// The answers by the id of the turn each ends with. What the agent still works on hasn't ended, unless it said so
+    /// itself: then only its background work goes on.
     static func all(_ turns: [SessionConversation.Turn], working: Bool) -> [String: ChatAnswer] {
         var answers: [String: ChatAnswer] = [:], prompt: Date?, before: Date?, open: (String, ChatAnswer)?
+        var given: String?   // the last answer to this prompt so far
         func close() {
             guard let (id, answer) = open else { return }
+            if let given { answers[given]?.goesOn = true }
             answers[id] = answer
-            before = answer.ended
-            open = nil
+            (given, prompt, open) = (id, nil, nil)
         }
         for turn in turns {
             switch turn.role {
+            case .user where turn.amid == true: break
             case .user:
                 close()
-                prompt = turn.at
+                before = given.flatMap { answers[$0]?.ended } ?? before
+                (given, prompt) = (nil, turn.at)
             case .agent where turn.printed != nil: close()   // a command's, not the agent's
             case .agent:
                 if let ended = turn.ended { open = (turn.id, .init(ended: ended, began: prompt, after: before)) }
-            case .did: open = nil   // it went on after those words
+                if turn.over == true { close() }
+            case .did where turn.note != nil: break   // it may come after the last words
+            case .did:
+                open = nil   // it went on after those words
+                if let given { answers[given]?.goesOn = true }
             }
         }
         if !working { close() }
-        if let last = turns.last?.id { answers[last]?.last = true }
+        if let last = turns.last(where: { $0.note == nil })?.id { answers[last]?.last = true }
         return answers
     }
 
@@ -59,19 +70,26 @@ struct ChatAnswer: Equatable {
     }
 }
 
-/// Under an answer: copy it, go on from it in another chat, put the files back as they were before it.
+/// Under an answer: copy it, read it in another language, go on from it in another chat, put the files back as they
+/// were before it.
 struct ChatActs: View {
     let text: String, answer: ChatAnswer, model: ChatModel
+    /// Set when it can be translated: whether it is, and what the button does.
+    var translate: (on: Bool, toggle: () -> Void)?
 
     var body: some View {
         HStack(spacing: Metrics.iconGap) {
             act("doc.on.doc", String(localized: "Copy Answer")) { copyText(text) }
-            if model.canGoBack, AgentActions(model.app).canFork(model.id) {
+            if let translate {
+                Button(action: translate.toggle) { Image(systemName: "translate") }
+                    .buttonStyle(IconButtonStyle(String(localized: "Translate"), size: .row, isOn: translate.on))
+            }
+            if goesBack, AgentActions(model.app).canFork(model.id) {
                 act("arrow.triangle.branch", String(localized: "Fork After This Answer")) {
                     Task { await model.fork(after: answer) }
                 }
             }
-            if model.canGoBack {
+            if goesBack {
                 act("arrow.uturn.backward", String(localized: "Undo Turn…")) { Task { await model.undo(answer) } }
             }
             Text(verbatim: answer.words).font(.ui(TextSize.caption).monospacedDigit()).foregroundStyle(.secondary)
@@ -80,6 +98,7 @@ struct ChatActs: View {
         .padding(.leading, -Metrics.gapTight)
     }
 
+    private var goesBack: Bool { model.canGoBack && !answer.goesOn }
     private func act(_ symbol: String, _ name: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: symbol) }.buttonStyle(IconButtonStyle(name, size: .row))
     }
@@ -87,8 +106,8 @@ struct ChatActs: View {
 
 extension ChatModel {
     /// Whether an answer can be forked and its turn undone. Agents Overview's chat changes no files, and a copy of it
-    /// would be no Overview.
-    var canGoBack: Bool { session?.role != .overview }
+    /// would be no Overview. A bot's chat is OpenBot's.
+    var canGoBack: Bool { session?.role != .overview && !isBot }
 
     /// Goes on from `answer` in a new chat beside this one; from the last, with a plain copy.
     func fork(after answer: ChatAnswer) async {

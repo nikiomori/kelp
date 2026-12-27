@@ -20,7 +20,7 @@ private let fakeGh: (log: String, script: String) = {
         [ -f "$own" ] && { cat "$own"; exit 0; }
         case "$1 $2" in
           "pr list") case "$*" in *"--head gh/down"*) echo "error connecting to api.github.com" >&2; exit 1;; esac
-                     echo '[{"author":{"login":"ada"},"headRefName":"feat/x","isDraft":false,"number":7,"reviewDecision":"APPROVED","state":"OPEN","title":"Add login","url":"https://github.com/o/r/pull/7","statusCheckRollup":[]}]';;
+                     echo '[{"author":{"login":"ada"},"headRefName":"feat/x","isDraft":false,"number":7,"reviewDecision":"APPROVED","state":"OPEN","title":"Add login","url":"https://github.com/o/r/pull/7","createdAt":"2100-01-01T00:00:00Z","statusCheckRollup":[]}]';;
           "issue list") echo '[{"assignees":[{"login":"ada"}],"body":"Steps","labels":[{"name":"bug"}],"number":3,"state":"OPEN","title":"Crash","url":"https://github.com/o/r/issues/3"}]';;
           "pr checks") if [ "$3" = "404" ]; then echo "no checks reported on the 'x' branch" >&2; exit 1; fi
                        echo '[{"bucket":"fail","link":"https://github.com/o/r/actions/runs/99/job/1","name":"test","state":"FAILURE","workflow":"CI"}]';;
@@ -45,7 +45,7 @@ private let fakeGh: (log: String, script: String) = {
         "title":"Order emails","url":"https://github.com/o/r/pull/8","body":"","baseRefName":"main","files":[],"comments":[],"reviews":[],\
         "statusCheckRollup":[{"name":"lint","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"test","status":"COMPLETED","conclusion":"FAILURE"}]}';;
                        *baseRefName*) echo '{"author":{"login":"ada"},"headRefName":"feat/x","headRefOid":"abc","isDraft":false,\
-        "number":7,"state":"OPEN","title":"Add login","url":"https://github.com/o/r/pull/7","body":"Adds it","baseRefName":"main",\
+        "number":7,"state":"OPEN","title":"Add login","url":"https://github.com/o/r/pull/7","body":"Adds it","baseRefName":"main","createdAt":"2100-01-01T00:00:00Z",\
         "files":[{"path":"a.swift","additions":3,"deletions":1}],\
         "comments":[{"author":{"login":"bob"},"body":"Nice","createdAt":"2026-10-20T10:00:00Z"}],"reviews":[]}';;
                        *) echo '{"reviews":[{"id":"R1","author":{"login":"bob"},"body":"Please rename","state":"CHANGES_REQUESTED"}]}';;
@@ -125,6 +125,17 @@ private func rig() async throws -> World {
     #expect(ghLog().contains { $0.contains("\tproject item-list 3 --owner acme") })
     // The owner is required.
     await #expect(throws: (any Error).self) { _ = try await r.c.call("github.projectItems", .obj([:])) }
+}
+
+/// The list and a pull request's own page both name the agent whose chat made its branch.
+@Test func aPullRequestNamesTheAgentOfItsChat() async throws {
+    let r = try await rig()
+    defer { r.d.stop() }
+    #expect(try await r.c.call(GitHubPRs(repoId: r.repo.id)).map(\.agent) == [nil])
+    let folder = try await workspace(r, "feat/x")
+    try r.d.store.save(Session(worktreeId: folder.id, cwd: folder.path, command: "claude", agent: "claude"))
+    #expect(try await r.c.call(GitHubPRs(repoId: r.repo.id)).map(\.agent) == ["claude"])
+    #expect(try await r.c.call(GitHubPRView(repoId: r.repo.id, pr: 7)).pr.agent == "claude")
 }
 
 /// A project of a Kelp profile reaches GitHub with the profile's own gh login (GH_CONFIG_DIR), and Settings asks gh who

@@ -185,6 +185,8 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     public var nextHeld: Int?
     /// What `session.choose`'s "session" allows for this chat, in words ("npm test commands"), when the agent offers.
     public var allowsForSession: String?
+    /// The whole command a permission asks to run, when `summary` has only its first line.
+    public var asksWhole: String?
     /// True while the program waits for a password (its terminal reads without echo, as sudo, ssh and `read -s` do):
     /// the app types there in Secure Keyboard Entry and shows a lock. nil otherwise, and once the line is sent.
     public var passwordPrompt: Bool?
@@ -243,6 +245,8 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     /// page the chat made names it itself (`ArtifactItem.session`). `given`: the chats it may read (`session.give`).
     /// `was`: the ids it had before each restart, latest last, by which older links still find it (`ChatLink`).
     public var pages: [String]?, given: [String]?, was: [String]?
+    /// The conversations it left when a message was changed in it, latest last (`session.goBack`).
+    public var earlier: [EarlierChat]?
     /// True when the status is a guess read off the screen (an agent without hooks, or one whose hooks went silent). A
     /// guessed status never turns to Done on its own and never sends a notification for Done. nil means the agent
     /// itself reported the status.

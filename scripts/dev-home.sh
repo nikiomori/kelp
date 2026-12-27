@@ -4,7 +4,7 @@
 # first time; it says what's copied). `scripts/dev-home.sh beta` does the same for Kelp Beta (~/.kelp-beta).
 set -euo pipefail
 CH=${1:-dev}; NAME="Kelp ${(C)CH}"; DST=$HOME/.kelp-$CH
-if pgrep -qf "/$NAME.app/Contents/MacOS/KelpApp"; then echo "Quit $NAME first: ⌘Q"; exit 1; fi
+if pgrep -qf "/$NAME.app/Contents/MacOS/KelpApp\$"; then echo "Quit $NAME first: ⌘Q"; exit 1; fi
 # Its kelpd outlives the app (Login Items): asked to stop through its own socket, then waited for until it lets go of its
 # home (it holds kelpd.lock until its agents are gone).
 if [ -S "$DST/kelp.sock" ]; then

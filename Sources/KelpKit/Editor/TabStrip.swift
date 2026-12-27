@@ -44,6 +44,13 @@ final class TabStrip: NSView {
     /// A file dropped on one of the tabs, and whether that tab is in front (`GroupView.drop`).
     var onDropFile: ((NSDraggingInfo, Bool) -> Bool)?
     var addMenu: (() -> NSMenu)?
+    /// A row of a chat's pages (`PagesRow`) has neither "+" nor the new agent, and takes no tabs.
+    var addsTabs = true {
+        didSet {
+            (adds.isHidden, add.isHidden, measured) = (!addsTabs, !addsTabs, nil)
+            if !addsTabs { unregisterDraggedTypes() }
+        }
+    }
     var onNewAgent: (() -> Void)?
     var onZoom: (() -> Void)?
     /// Puts a command's key after a tooltip's words ("Close Tab (⌘W)"). The editor area sets it, because the strip has

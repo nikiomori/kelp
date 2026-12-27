@@ -5,7 +5,7 @@ import Foundation
 /// artifact page and a map tell what a call did.
 /// Limit: a file holds every branch of a conversation gone back in (/tree), and all of them are read.
 extension WorkLog {
-    private static let tools = [
+    static let tools = [
         "read": "Read", "edit": "Edit", "write": "Write", "bash": "Bash", "grep": "Grep", "glob": "Glob",
         "find": "Glob",
         "web_search": "WebSearch", "web_extract": "WebFetch", "task": "Task"
@@ -36,10 +36,12 @@ extension WorkLog {
                         call.patch = files.map { "*** Update File: " + $0 }.joined(separator: "\n")
                     }
                 }
+                if name == "task" { call.helpers = Self.piHelpers(args, of: call) }
                 add(call)
             }
         case "toolResult":
             guard let id = message["toolCallId"] as? String else { return }
+            defer { piHelpers(message, of: id, at: at) }
             change(id) { call in
                 call.done = at
                 call.pictures = Self.pictures(content)
@@ -58,8 +60,9 @@ extension WorkLog {
     /// The lines an edit changed, without their numbers, from its result.
     static func piDiff(_ message: [String: Any]) -> [String] {
         let diff = (message["details"] as? [String: Any])?["diff"] as? String ?? ""
-        return diff.split(separator: "\n").map { line in
-            line.wholeMatch(of: numbered.regex).map { String($0.1 + $0.2) } ?? String(line)
-        }
+        return diff.split(separator: "\n").map { unnumbered(String($0)) }
+    }
+    static func unnumbered(_ line: String) -> String {
+        line.wholeMatch(of: numbered.regex).map { String($0.1 + $0.2) } ?? line
     }
 }

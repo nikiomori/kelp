@@ -15,6 +15,7 @@ final class Conversations: Sendable {
     /// The usage probes running now (shared with `AgentUsage`). Codex's import runs as one, so it ends when the daemon
     /// ends.
     let openProbes: OpenProbes
+    let chats = ChatReadings()
     /// The default folders where Claude Code and Codex keep their conversations, not counting account profiles (tests
     /// set it before the first call).
     let homes = OSAllocatedUnfairLock(
@@ -23,6 +24,11 @@ final class Conversations: Sendable {
     /// Claude Code's folder on a host, quoted for sh. Tests set their own, because their host is this Mac, where
     /// `~/.claude` is the user's.
     let hostClaude = OSAllocatedUnfairLock(initialState: #""${CLAUDE_CONFIG_DIR:-$HOME/.claude}""#)
+
+    /// OpenBot's folder, with the bots' chats and what they do now (`Bots`).
+    let openBot = OSAllocatedUnfairLock(initialState: OpenBot.root)
+    /// The jobs agents gave the bots, by which a job's chat shows only its own part.
+    let botJobs = OSAllocatedUnfairLock<[OpenBot.Job]>(initialState: [])
 
     init(history: URL, settings: SettingsStore, openProbes: OpenProbes, remotes: Remotes) {
         self.history = history
@@ -78,7 +84,7 @@ final class Conversations: Sendable {
         }
         if let open = Self.openRollout(pid: session.pid) { return CodexHistory.lastReply(rollout: open) }
         return roots().codex.lazy.compactMap {
-            CodexHistory.lastReply(cwd: session.cwd, since: session.createdAt, root: $0)
+            CodexHistory.lastReply(cwd: session.cwd, since: session.conversationSince, root: $0)
         }
         .first
     }
@@ -87,8 +93,9 @@ final class Conversations: Sendable {
         session.agent == Session.codexAgent ? CodexHistory.lastReply(tail: tail) : ClaudeHistory.lastReply(tail: tail)
     }
 
-    /// A phone detail request reads both fields from one remote tail. Only live sessions supply a last reply.
-    func phoneConversation(of session: Session, live: LiveSession?)
+    /// A phone detail request reads both fields from one remote tail. Only live sessions supply a last reply. `steps`
+    /// reads the calls of each run of tools as well.
+    func phoneConversation(of session: Session, live: LiveSession?, steps: Bool = false)
         -> (turns: [ConversationTurns.Turn], reply: String?)
     {
         guard Session.readsTurns(of: session.agent) else { return ([], live.flatMap(lastReply(of:))) }
@@ -104,23 +111,24 @@ final class Conversations: Sendable {
                     try Subprocess.output(["/bin/sh", "-c", script], cwd: session.cwd, timeLimit: 5)
                 }
             }
-            let turns = tail.map { ConversationTurns.last(inTail: $0) } ?? []
+            let turns = tail.map { ConversationTurns.last(inTail: $0, steps: steps) } ?? []
             return (turns, live == nil ? nil : Self.said(turns))
         }
         if let remote = host(of: session) {
             guard let tail = remoteTail(of: session, on: remote, live: live) else { return ([], nil) }
-            let turns = ConversationTurns.last(inTail: tail)
+            let turns = ConversationTurns.last(inTail: tail, steps: steps)
             guard live != nil else { return (turns, nil) }
             return (turns, Self.rewritten(session) ? Self.said(turns) : Self.lastReply(in: tail, of: session))
         }
-        let turns = chatFile(of: session, live: live).map { ConversationTurns.last(in: $0) } ?? []
+        let turns = chatFile(of: session, live: live).map { ConversationTurns.last(in: $0, steps: steps) } ?? []
         return (turns, live.flatMap { Self.rewritten(session) ? Self.said(turns) : lastReply(of: $0) })
     }
 
     private static func said(_ turns: [ConversationTurns.Turn]) -> String? { turns.last { $0.role == .agent }?.text }
     /// Whether the agent's lines are read as pi's (`ChatLines`).
     private static func rewritten(_ session: Session) -> Bool {
-        ["grok", "antigravity", "copilot", "opencode"].contains(session.agent)
+        ["grok", "antigravity", "copilot", "opencode", "kilo", "droid", "qwen", "crush", "cursor"].contains(
+            session.agent) || session.bot != nil
     }
 
     /// How much of a conversation's end is read from a host: enough for its last turns, quick over ssh.
@@ -254,7 +262,7 @@ final class Conversations: Sendable {
         case Session.codexAgent:
             if live != nil, let open = Self.openRollout(pid: session.pid) { return open }
             return roots().codex.lazy.compactMap {
-                CodexHistory.rollouts(cwd: session.cwd, since: session.createdAt, root: $0).first
+                CodexHistory.rollouts(cwd: session.cwd, since: session.conversationSince, root: $0).first
             }
             .first
         case let agent?:

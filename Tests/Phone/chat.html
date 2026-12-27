@@ -1,0 +1,122 @@
+<!doctype html>
+<!-- Serve the repository root with python3 -m http.server and open /Tests/Phone/chat.html. -->
+<meta charset="utf-8">
+<title>Phone chat: the steps of a run, the plan's line, a marked answer, Stop in Send's place</title>
+<link rel="stylesheet" href="../../Sources/Daemon/Resources/phone/app.css">
+<script type="text/plain" id="api">
+export const on = {};
+export const recovering = () => false;
+export const agentFrom = agent => agent;
+export const events = () => ({
+  addEventListener(type, listener) { this[type] = listener; },
+  close() {},
+  set onopen(open) { window.stream = this; queueMicrotask(open); },
+});
+export const list = async () => ({ mac: 'Studio', agents: window.rows, projects: [], limits: [], stops: true });
+export const read = async () => ({});
+export const get = id => new Promise(resolve => window.reads.push({ id, resolve }));
+export const reply = async (id, text) => { window.replies.push(text); };
+export const stop = async id => { window.stopped.push(id); };
+export const choose = (id, answer) => new Promise(resolve => window.chosen.push({ answer, resolve }));
+export const changes = () => new Promise(resolve => { window.count = resolve; });
+export const pull = async () => null;
+export const replyNodes = text => [text || ''];
+</script>
+<script type="module">
+const phone = '../../Sources/Daemon/Resources/phone/';
+const api = new Blob([document.getElementById('api').textContent], { type: 'text/javascript' });
+const imports = document.createElement('script');
+imports.type = 'importmap';
+imports.textContent = JSON.stringify({ imports: { [phone + 'js/api.js']: URL.createObjectURL(api) } });
+document.head.append(imports);
+
+function check(ok, message) { if (!ok) throw Error(message); }
+const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+const ru = /^ru\b/i.test(navigator.language ?? '');
+
+async function run() {
+  localStorage.clear();
+  const html = await fetch(phone + 'index.html').then(r => r.text());
+  document.body.replaceWith(new DOMParser().parseFromString(html, 'text/html').body);
+  Object.assign(window, { reads: [], replies: [], stopped: [], chosen: [] });
+  const base = { id: 'c', agent: 'claude', agentName: 'Claude Code', title: 'Cards', status: 'working', statusAt: '2026-01-01T00:00:00Z' };
+  const plan = ['Read', 'Draw', 'Test'].map((text, i) => ({ text, state: ['done', 'now', 'todo'][i] }));
+  window.rows = [base];
+  let now = 10000;
+  performance.now = () => now;
+  Object.defineProperty(document, 'hidden', { get: () => false });
+  Object.defineProperty(document, 'visibilityState', { get: () => 'visible' });
+  const $ = id => document.getElementById(id), event = async agent => { window.stream.agent({ data: JSON.stringify(agent) }); await settle(); };
+  history.replaceState(null, '', '#c');
+  await import(phone + 'app.js');
+  await settle();
+  await settle();
+  const ran = [{ tool: 'Read', detail: 'src/a.ts' }, { tool: 'exec_command', detail: 'npm test', failed: true }, { tool: 'mcp__github__create_issue', detail: '' }];
+  const long = Array.from({ length: 60 }, (_, i) => ({ role: 'agent', text: 'Line ' + i }));
+  const turns = [{ role: 'user', text: 'Go', at: 'a' }, { role: 'did', text: 'Read 1 file' }, ...long,
+    { role: 'user', text: 'More', at: 'b' }, { role: 'did', text: 'Read 1 file, ran 1 command, used 1 tool', steps: ran }];
+  window.reads[0].resolve({ ...base, turns });
+  await settle();
+
+  // The changes' line comes after the conversation and takes room from it: a reader at the end stays there.
+  const body = $('a-body'), left = () => body.scrollHeight - body.clientHeight - body.scrollTop;
+  check(left() <= 1, 'A chat opens at its end');
+  window.count({ count: 3, added: 41, removed: 12, files: [] });
+  await settle();
+  check(!$('a-changes').hidden && left() <= 1, `The changes' line should not cover the last words (${left()})`);
+
+  // A run of tools opens into its steps, where the Mac sends them, and stays open when the conversation grows.
+  const runs = () => [...document.querySelectorAll('#a-reply .did')];
+  check(runs()[0].localName === 'p' && runs()[1].localName === 'details' && !runs()[1].open, 'A run without steps is a line; one with them opens');
+  runs()[1].querySelector('summary').click();
+  await new Promise(resolve => setTimeout(resolve, 50));   // its toggle event is a task of its own
+  const steps = [...runs()[1].querySelectorAll('li')].map(li => [...li.children].map(part => part.textContent).join(' ').trim()).join('|');
+  check(steps === (ru ? 'Прочитал src/a.ts|Выполнил npm test Ошибка|github: create_issue' : 'Read src/a.ts|Ran npm test Failed|github: create_issue'), `Steps: ${steps}`);
+  await event({ ...base, statusAt: '2026-01-01T00:01:00Z' });
+  now += 1000;
+  await event({ ...base, statusAt: '2026-01-01T00:02:00Z' });
+  window.reads.at(-1).resolve({ ...base, turns: [...turns, { role: 'agent', text: 'Drawn again' }] });
+  await settle();
+  check($('a-reply').textContent.endsWith('Drawn again') && runs()[1].open, 'An open run stays open when the conversation is drawn again');
+
+  // The plan is one line; a tap opens its steps.
+  check($('a-live').hidden && !$('a-run').hidden, 'Without a plan only the last line says that it works');
+  await event({ ...base, plan });
+  check(!$('a-live').hidden && $('a-steps').hidden && $('a-live-head').getAttribute('aria-expanded') === 'false', 'The plan starts as one line');
+  $('a-live-head').click();
+  check(!$('a-steps').hidden && $('a-steps').children.length === 3 && $('a-live-head').getAttribute('aria-expanded') === 'true', 'A tap opens the steps');
+  $('a-live-head').click();
+  check($('a-steps').hidden, 'Another closes them');
+
+  // Stop stands in Send's place only while the agent works and nothing is typed.
+  const type = words => { $('text').value = words; $('text').dispatchEvent(new Event('input')); };
+  const shows = () => ($('stop').hidden ? 'send' : 'stop') + ($('send').hidden === $('stop').hidden ? ' twice' : '');
+  check($('text').placeholder === (ru ? 'Сообщение для Claude Code' : 'Message Claude Code'), 'The field says whom it writes to');
+  check(shows() === 'stop', `Nothing typed: ${shows()}`);
+  $('send-form').requestSubmit();   // Return on an empty field
+  check(!stopped.length && !replies.length, 'Return on an empty field neither sends nor stops');
+  type('And the list');
+  check(shows() === 'send', `Typed: ${shows()}`);
+  $('send-form').requestSubmit();
+  await settle();
+  check(replies.join() === 'And the list' && shows() === 'stop', `Sent, Stop is back: ${shows()}`);
+  $('stop').click();
+  check(!stopped.length, 'The second tap of a double tap on Send does not stop the agent');
+  now += 1000;
+  $('stop').click();
+  await settle();
+  check(stopped.join() === 'c', 'Stop stops it');
+  await event({ ...base, status: 'done' });
+  check(shows() === 'send' && $('a-run').hidden, 'Done: Send, and no last line');
+
+  // The answer the agent would pick is marked apart from its words, and goes back whole.
+  await event({ ...base, status: 'waiting', ask: { kind: 'question', text: 'Where?', choices: ['Redis (Recommended)', 'SQLite'], notes: ['In memory', ''] } });
+  const picks = [...$('a-choices').querySelectorAll('button')].map(button => [...button.children].map(part => part.textContent).join('/'));
+  check(picks.join('|') === (ru ? '1/Redis/Рекомендуется/In memory|2/SQLite' : '1/Redis/Recommended/In memory|2/SQLite'), `Answers: ${picks.join('|')}`);
+  check($('a-choices').textContent.endsWith('SQLite') && $('box').contains($('a-choices')), 'The answers stand in the field');
+  $('a-choices').querySelector('button').click();
+  check(chosen[0].answer === 'Redis (Recommended)', `The label goes back as it came: ${chosen[0].answer}`);
+  localStorage.clear();
+}
+run().then(() => { document.body.textContent = 'PASS'; }, error => { document.body.textContent = 'FAIL: ' + error.message; });
+</script>

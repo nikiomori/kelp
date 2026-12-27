@@ -16,3 +16,16 @@ import Testing
     d.tick(at: t0.addingTimeInterval(8))
     #expect(d.status == .idle)
 }
+
+/// Muse's question about a new folder is known for one, so no prompt is typed into it.
+@Test func musesTrustQuestionIsKnown() {
+    #expect(
+        StartupQuestion.trustAsked(
+            """
+            Do you trust this workspace?
+            Workspace: /work/shop
+            Only trust this workspace when you trust its contents.
+            ⟩ 1  Trust and continue
+              2  Quit
+            """))
+}

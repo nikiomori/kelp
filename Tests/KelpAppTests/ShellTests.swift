@@ -266,6 +266,22 @@ func matchSystemShowsTheThemePickedForEachMode(picked: [String: String], dark: B
     #expect(looks.map(\.isEdited) == [true])
 }
 
+/// What a follower reads goes with the follower's owner, though none of it changed since.
+@MainActor @Test func whatIsFollowedGoesWithTheFollowersOwner() {
+    weak var read: AppModel?
+    var seen = 0
+    autoreleasepool {
+        let app = AppModel(builtins: []), owner = NSObject()
+        read = app
+        track(owner: owner) {
+            app.sessions.count
+        } changed: { _ in
+            seen += 1
+        }
+    }
+    #expect(seen == 1 && read == nil)
+}
+
 /// Values tracked as one are the same only while each of them is.
 @Test func valuesTrackedAsOneDifferWhenAnyDoes() {
     #expect(Values(1, "a", [true]) == Values(1, "a", [true]))

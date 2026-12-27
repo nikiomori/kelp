@@ -37,6 +37,9 @@ final class PaneView: NSView {
     private(set) var overviewCard: NSView?
     /// The chat as Kelp draws it, over the terminal while the user looks at it so (`PaneView+Chat.swift`).
     var chat: ChatSurface?
+    /// What floats in the corner of the terminal (`PaneView+Corner.swift`), and the room it has.
+    var corner: NSView?
+    let cornerRoom = TerminalCorner.Room()
     var lock: LockPill?   // made the first time the program waits for a password (`followPassword`)
     /// Whether `kelp attach` still streams, and which daemon it streams from (the value of `AppModel.connections` when
     /// it started).
@@ -79,6 +82,7 @@ final class PaneView: NSView {
         buildLines()
         attached = !session.interrupted
         buildTerminal(session, session.interrupted ? Self.replay(session) : nil)
+        if !embedded { buildCorner() }
         commands.onClosed = { [weak self] in self?.focus() }
         followPassword()
         registerForDraggedTypes([.fileURL, .png, .tiff, .string, .chatGift])
@@ -283,6 +287,13 @@ final class PaneView: NSView {
             paused ? Self.pausedButton(session) : lost ? String(localized: "Reconnect") : String(localized: "Restart")
     }
 
+    /// Its session's program was started again under the same id, which hung this terminal up. A hidden pane attaches
+    /// when it is shown.
+    func attachAnew() {
+        attached = false
+        settle(shown: window != nil)
+    }
+
     func reattach(_ session: Session) {
         let focused = ghostty.map { window?.firstResponder === $0 } ?? false
         findBar?.removeFromSuperview()
@@ -350,6 +361,7 @@ final class PaneView: NSView {
     override func setFrameSize(_ newSize: NSSize) {
         let changed = newSize.height != frame.height
         super.setFrameSize(newSize)
+        roomChanged()
         if changed { commands.paneResized() }
     }
 

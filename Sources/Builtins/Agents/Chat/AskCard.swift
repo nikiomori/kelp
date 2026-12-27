@@ -27,14 +27,23 @@ struct AskCard: View {
                 if let sheet = model.sheet { QuestionsCard(model: model, sheet: sheet) }
             case .look, .reply:
                 title(session.summary.isEmpty ? String(localized: "Needs your input") : session.summary)
-                Button(String(localized: "Show Terminal")) { model.showTerminal() }
-                    .frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, Metrics.inset)
+                if let bot = session.bot {
+                    Text("Only OpenBot can take this answer.").font(.ui(TextSize.body)).foregroundStyle(.secondary)
+                        .padding(.horizontal, Metrics.inset)
+                    look(String(localized: "Open in OpenBot")) { PreviewLinks.openInOpenBot(bot) }
+                } else {
+                    look(String(localized: "Show Terminal")) { model.showTerminal() }
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func title(_ text: String) -> some View { AskTitle(text: text) }
+    private func look(_ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, Metrics.inset)
+    }
 
     private func note(_ index: Int, of labels: [String]) -> String {
         guard let notes = session.choiceNotes, notes.count == labels.count else { return "" }
@@ -43,8 +52,23 @@ struct AskCard: View {
 
     @ViewBuilder private var permission: some View {
         let asked = StripModel.permission(session.summary)
-        title(asked.title)
-        if let detail = asked.detail {
+        // A question that names only the tool, or was read off the screen, has no file under it.
+        title(
+            session.asksWhole != nil
+                ? String(localized: "Allow this command?")
+                : model.asking != nil && asked.detail == nil ? String(localized: "Allow editing?") : asked.title)
+        if let whole = session.asksWhole {
+            ScrollView {
+                Text(verbatim: whole).font(.uiMono(TextSize.row)).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Metrics.inset)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(maxHeight: model.height / 2).fixedSize(horizontal: false, vertical: true)
+        } else if let change = model.asking {
+            AskedLines(model: model, change: change)
+        } else if let routine = RoutineAsk(session.summary) {
+            RoutineAsked(ask: routine).padding(.horizontal, Metrics.inset)
+        } else if let detail = asked.detail {
             Text(verbatim: detail).font(.uiMono(TextSize.row)).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true).padding(.horizontal, Metrics.inset)
         }
@@ -61,7 +85,7 @@ struct AskCard: View {
     }
 
     @ViewBuilder private var buttons: some View {
-        Button(String(localized: "Deny")) { model.answer("deny") }.fixedSize()
+        Button(StripModel.deny(session.summary)) { model.answer("deny") }.fixedSize()
         Group {
             if session.allowsForSession != nil {
                 Button(String(localized: "This Session")) { model.answer("session") }
@@ -69,6 +93,43 @@ struct AskCard: View {
             Button(StripModel.allow(session.summary)) { model.answer("allow") }.buttonStyle(.borderedProminent)
         }
         .fixedSize().disabled(!model.isArmed)
+    }
+}
+
+/// A routine an agent asks for, whole: whose it is and when it runs, its prompt, and the command that will run without
+/// asking.
+struct RoutineAsked: View {
+    let ask: RoutineAsk
+    /// Whether it says the name, who runs it and when, which Agents Overview's row says itself.
+    var named = true
+
+    /// Said over the command, on every card.
+    static func runs(_ ask: RoutineAsk) -> String {
+        ask.hourly
+            ? String(localized: "Starts only if this prints something. It runs every hour without asking:")
+            : String(localized: "Starts only if this prints something. It runs each time without asking:")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.gapWide) {
+            if named {
+                Text("\(Text(verbatim: ask.name)) \(Text(verbatim: "· " + ask.who).foregroundStyle(.secondary))")
+                    .font(.ui(TextSize.body))
+            }
+            block(ask.prompt, .ui(TextSize.body))
+            if let command = ask.command {
+                VStack(alignment: .leading, spacing: Metrics.gapTight) {
+                    Text(verbatim: Self.runs(ask)).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+                    block(command, .uiMono(TextSize.row))
+                }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+    }
+
+    private func block(_ text: String, _ font: Font) -> some View {
+        Text(verbatim: text).font(font).padding(.horizontal, Metrics.gapWide).padding(.vertical, Metrics.gap)
+            .frame(maxWidth: .infinity, alignment: .leading).groupCard()
     }
 }
 

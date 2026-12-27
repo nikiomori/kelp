@@ -9,8 +9,9 @@ import WorkbenchKit
 extension Workbench {
     /// A new isolated workspace in the project on screen (or the first project). ⌘N and New Chat on a project's row
     /// start a new agent on the screen you are on, or on that project's own screen when you are in another project.
-    /// With nothing on screen, it is a chat with no project. `cwd` starts it in that folder (New Chat in Folder…).
-    func newChat(repo: String? = nil, cwd: String? = nil) {
+    /// With nothing on screen, it is a chat with no project. `cwd` starts it in that folder (New Chat in Folder…), and
+    /// `prompt` is its first task.
+    package func newChat(repo: String? = nil, cwd: String? = nil, prompt: String? = nil) {
         Task {
             // Right after launch the project list may not have arrived yet, and ⌘N must not turn into "Add Project".
             let model = app
@@ -29,8 +30,15 @@ extension Workbench {
             else {
                 return
             }
-            await startChat(on: screen.id, cwd: cwd)
+            await startChat(on: screen.id, cwd: cwd, prompt: prompt)
         }
+    }
+
+    /// ⌘N. At a web page it asks for the task first, on the line that finds pages and chats too, where Return alone
+    /// starts the chat as ever. With the keys in the chats, or with nothing to start, it doesn't ask.
+    func askNewChat() {
+        guard placeInFront, !app.repos.isEmpty, app.catalog.startable != nil, let place else { return newChat() }
+        place.newChat()
     }
 
     /// ⇧⌘N makes a group: a screen of its own under a heading, with nothing on it yet. Its empty screen offers an

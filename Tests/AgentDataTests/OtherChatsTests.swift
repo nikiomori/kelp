@@ -5,7 +5,7 @@ import Testing
 
 @testable import AgentData
 
-// Grok's, Antigravity's and Copilot's conversations, read as the chat view reads them.
+// Grok's, Antigravity's, Copilot's, Droid's, Qwen Code's and Crush's conversations, read as the chat view reads them.
 
 let chatPNG = Data([0x89, 0x50, 0x4E, 0x47, 0xFF, 0xFF, 0xFF])
 
@@ -229,6 +229,10 @@ private func calls(_ id: String, _ name: String, _ sent: Any) -> [String: Any] {
     ["toolCallId": id, "name": name, "arguments": sent]
 }
 
+private func counted(_ what: String, _ sent: Int) -> [String: Any] {
+    ["interactionType": what, "inputTokens": sent, "outputTokens": 100, "maxPromptTokens": 922_000]
+}
+
 @Test func aCopilotChatHasItsSteps() throws {
     let patch = "*** Begin Patch\n*** Update File: /p/a.swift\n@@\n-two\n+2\n*** End Patch\n"
     let changed =
@@ -271,7 +275,9 @@ private func calls(_ id: String, _ name: String, _ sent: Any) -> [String: Any] {
         ),
         ("tool.execution_complete", ["toolCallId": "d", "success": false, "error": ["message": "No such folder"]]),
         ("assistant.message", ["model": "gpt-6-luna", "content": "A helper's words", "parentToolCallId": "a"]),
-        ("assistant.message", ["model": "gpt-6-luna", "content": "Fixed."])
+        ("assistant.message", ["model": "gpt-6-luna", "content": "Fixed."]),
+        ("session.usage_record", ["usage": counted("conversation-agent", 900)]),
+        ("session.usage_record", ["usage": counted("title", 5)])
     ])
     let chat = try readChat(url)
     #expect(chat.turns.map(\.role) == [.user, .did, .agent] && chat.turns.map(\.text)[2] == "Fixed.")
@@ -281,9 +287,254 @@ private func calls(_ id: String, _ name: String, _ sent: Any) -> [String: Any] {
     #expect(run.steps?.map(\.failed) == [true, nil, nil, true] && run.steps?[2].pictures == 1)
     #expect(run.files == [.init(path: "/p/a.swift", added: 1, removed: 1)])
     #expect(chat.setup?.model == "gpt-6-luna" && chat.setup?.effort == "medium")
+    #expect(chat.setup?.context == .init(used: 1000, window: 922_000))
     #expect(StepResult.read("a", picture: nil, in: url) == .init(text: "no rule"))
     #expect(StepResult.read("b", picture: nil, in: url)?.lines == [" one", "-two", "+2"])
     #expect(StepResult.read("c", picture: 0, in: url)?.picture == chatPNG)
     #expect(StepResult.read("c", picture: nil, in: url)?.lines == nil)   // it only looked
     #expect(StepResult.read("d", picture: nil, in: url)?.text == "No such folder")
+}
+
+@Test(arguments: [("interactive", ChatSetup.Mode.manual), ("plan", .plan), ("autopilot", .auto), ("new", nil)])
+func aCopilotsModeIsRead(says: String, mode: ChatSetup.Mode?) throws {
+    let url = try copilot([
+        ("user.message", ["content": "Fix it"]), ("assistant.turn_start", ["agentMode": says]),
+        ("assistant.message", ["model": "gpt-6-luna", "content": "Fixed."])
+    ])
+    #expect(try readChat(url).setup == ChatSetup(model: "gpt-6-luna", mode: mode))
+}
+
+// MARK: Droid
+
+/// Droid's lines a second apart, each a message's blocks with what else the line's message says, or a line of its own.
+private func droid(_ lines: [(role: String, blocks: [[String: Any]], more: [String: Any])], end: String) throws -> URL {
+    let url = try chatScratch("sessions/-p/id.jsonl")
+    var all: [[String: Any]] = [["type": "session_start", "cwd": "/no such/p", "version": 2]]
+    for (index, line) in lines.enumerated() {
+        let message = ["role": line.role, "content": line.blocks].merging(line.more) { $1 }
+        all.append(["type": "message", "timestamp": "2026-12-24T15:42:\(10 + index).000Z", "message": message])
+    }
+    all.append(["type": "agent_turn_outcome", "reason": end])
+    try ChatLines.data(all).write(to: url)
+    try Data(#"{"model":"claude-opus-5-6","reasoningEffort":"high"}"#.utf8).write(to: DroidChat.settings(url))
+    return url
+}
+private func use(_ id: String, _ name: String, _ input: [String: Any]) -> [String: Any] {
+    ["type": "tool_use", "id": id, "name": name, "input": input]
+}
+private func gave(_ id: String, _ content: Any, failed: Bool = false, told: String? = nil) -> [String: Any] {
+    ["type": "tool_result", "tool_use_id": id, "content": content, "is_error": failed, "model_content": told ?? ""]
+}
+
+@Test func aDroidChatHasItsSteps() throws {
+    let edit =
+        #"{"success":true,"diffLines":[{"type":"unchanged","content":"one","lineNumber":{"old":1,"new":1}},"#
+        + #"{"type":"removed","content":"two","lineNumber":{"old":2}},"#
+        + #"{"type":"added","content":"2","lineNumber":{"new":2}}]}"#
+    let picture: [String: Any] = [
+        "type": "image", "source": ["type": "base64", "media_type": "image/png", "data": chatPNG.base64EncodedString()]
+    ]
+    let url = try droid(
+        [
+            ("user", [words("A notice")], ["visibility": "user_only"]),
+            ("user", [words("For the model")], ["visibility": "llm_only"]), ("user", [words("Fix it")], [:]),
+            ("user", [], ["hookEventName": "UserPromptSubmit", "visibility": "user_only"]),
+            (
+                "assistant",
+                [
+                    ["type": "thinking", "thinking": "Look first."], use("a", "Execute", ["command": "make"]),
+                    use("b", "Edit", ["file_path": "/p/a.swift"]),
+                    use("c", "Create", ["file_path": "/p/b.swift", "content": "x\ny\n"]),
+                    use("d", "Read", ["file_path": "/p/s.png"])
+                ], [:]
+            ),
+            ("user", [gave("a", "Error: no rule\n\n\n[Process exited with code 2]", failed: true)], [:]),
+            ("user", [gave("b", edit, told: "Updated.")], [:]),
+            ("user", [gave("c", #"{"success":true}"#, told: "Created.")], [:]), ("user", [gave("d", [picture])], [:]),
+            ("assistant", [words("Fixed.")], [:])
+        ], end: "completed")
+    let chat = try readChat(url)
+    #expect(chat.turns.map(\.role) == [.user, .did, .agent] && chat.turns[0].text == "Fix it")
+    let run = chat.turns[1]
+    #expect(run.thought?.text == "Look first." && run.steps?.map(\.tool) == ["Bash", "Edit", "Write", "Read"])
+    #expect(run.steps?.map(\.failed) == [true, nil, nil, nil] && run.steps?[3].pictures == 1)
+    #expect(
+        run.files == [
+            .init(path: "/p/a.swift", added: 1, removed: 1), .init(path: "/p/b.swift", added: 2, removed: 0)
+        ])
+    #expect(chat.turns[2].text == "Fixed." && chat.setup?.model == "claude-opus-5-6" && chat.setup?.effort == "high")
+    #expect(StepResult.read("a", picture: nil, in: url)?.text == "Error: no rule")
+    #expect(StepResult.read("b", picture: nil, in: url) == .init(text: "Updated.", lines: [" one", "-two", "+2"]))
+    #expect(StepResult.read("d", picture: 0, in: url)?.picture == chatPNG)
+}
+
+/// Why a turn failed is said, and nothing is of one that went well or that the person stopped.
+@Test(arguments: [("model_usage_exhausted", ["Go", "No credit"]), ("completed", ["Go"])])
+func aFailedDroidTurnSaysWhy(end: String, said: [String]) throws {
+    let url = try droid(
+        [("user", [words("Go")], [:]), ("user", [words("No credit")], ["visibility": "user_only"])], end: end)
+    #expect(try readChat(url).turns.map(\.text) == said)
+}
+
+// MARK: Qwen Code
+
+@Test func aQwenChatHasItsSteps() throws {
+    func line(_ type: String, _ parts: [[String: Any]], _ more: [String: Any] = [:]) -> [String: Any] {
+        let own: [String: Any] = [
+            "type": type, "timestamp": "2026-12-24T15:42:16.711Z", "cwd": "/no such/p", "message": ["parts": parts]
+        ]
+        return own.merging(more) { $1 }
+    }
+    func call(_ id: String, _ name: String, _ args: [String: Any]) -> [String: Any] {
+        ["functionCall": ["id": id, "name": name, "args": args]]
+    }
+    func ended(_ id: String, _ display: Any?, output: String = "", status: String = "success") -> [String: Any] {
+        line(
+            "tool_result", [["functionResponse": ["id": id, "response": ["output": output]]]],
+            ["toolCallResult": ["callId": id, "status": status, "resultDisplay": display].compactMapValues { $0 }])
+    }
+    let patch = "Index: a\n====\n--- a\tCurrent\n+++ a\tProposed\n@@ -1,2 +1,3 @@\n one\n-two\n+2\n+three\n"
+    let failed = "Command: make\nDirectory: (root)\nOutput: no rule\nError: (none)\nExit Code: 2\nSignal: (none)"
+    let picture = ["inlineData": ["mimeType": "image/png", "data": chatPNG.base64EncodedString()]]
+    let url = try chatScratch("projects/-p/chats/id.jsonl")
+    try ChatLines.data([
+        line("user", [["text": "Fix it"], picture]), line("system", [], ["subtype": "ui_telemetry"]),
+        line(
+            "assistant",
+            [
+                ["text": "Look first.", "thought": true], call("a", "run_shell_command", ["command": "make"]),
+                // Its arguments hold what marks a line of the program's own.
+                call("b", "edit", ["file_path": "/p/a.swift", "with": ["type": "system"]]),
+                call("c", "read_file", ["file_path": "/p/x"])
+            ], ["model": "qwen4-coder"]),
+        ended("a", failed, status: "error"), ended("b", ["fileDiff": patch]), ended("c", nil, output: "let x"),
+        line(
+            "assistant", [["text": "Fixed."]],
+            [
+                "model": "qwen4-coder", "contextWindowSize": 262_144,
+                "usageMetadata": ["promptTokenCount": 900, "totalTokenCount": 1000]
+            ]),
+        line(
+            "system", [],
+            [
+                "subtype": "chat_compression",
+                "systemPayload": ["info": ["originalTokenCount": 1000, "newTokenCount": 400]]
+            ])
+    ]).write(to: url)
+    let chat = try readChat(url)
+    #expect(chat.turns.map(\.role) == [.user, .did, .agent] && chat.turns[0].steps?.first?.pictures == 1)
+    let run = chat.turns[1]
+    #expect(run.thought?.text == "Look first." && run.steps?.map(\.tool) == ["Bash", "Edit", "Read"])
+    #expect(run.steps?.map(\.failed) == [true, nil, nil])
+    #expect(run.files == [.init(path: "/p/a.swift", added: 2, removed: 1)] && chat.setup?.model == "qwen4-coder")
+    #expect(chat.setup?.context == .init(used: 400, window: 262_144))   // after /compress
+    #expect(StepResult.read("a", picture: nil, in: url)?.text == "no rule")
+    #expect(StepResult.read("b", picture: nil, in: url)?.lines == [" one", "-two", "+2", "+three"])
+    #expect(StepResult.read("c", picture: nil, in: url)?.text == "let x")
+}
+
+// MARK: Crush
+
+private func crush(_ messages: [(role: String, parts: [(type: String, data: [String: Any])])]) throws -> URL {
+    func json(_ value: Any) throws -> String {
+        let data = try JSONSerialization.data(withJSONObject: value, options: .withoutEscapingSlashes)
+        return "'" + String(decoding: data, as: UTF8.self).replacing("'", with: "''") + "'"
+    }
+    var sql = """
+        CREATE TABLE sessions (id TEXT, parent_session_id TEXT, updated_at INTEGER);
+        CREATE TABLE messages (session_id TEXT, role TEXT, parts TEXT, model TEXT, created_at INTEGER,
+          is_summary_message INTEGER DEFAULT 0);
+        INSERT INTO sessions VALUES ('\(crushID)', NULL, 5000), ('m$$call', '\(crushID)', 9000);
+        INSERT INTO messages VALUES ('\(crushID)', 'assistant', '[]', 'glm-5', 1, 1);
+
+        """
+    for (index, message) in messages.enumerated() {
+        let parts = try json(message.parts.map { ["type": $0.type, "data": $0.data] })
+        let model = message.role == "assistant" ? "'glm-5'" : "NULL"
+        sql +=
+            "INSERT INTO messages VALUES ('\(crushID)', '\(message.role)', \(parts), \(model), \(1000 + index), 0);\n"
+    }
+    return try chatDatabase("p/.crush/crush.db", sql)
+}
+private let crushID = "bf5182b0-49dd-4771-8390-bda060cd8126"
+private func called(_ id: String, _ name: String, _ input: String) -> (type: String, data: [String: Any]) {
+    ("tool_call", ["id": id, "name": name, "input": input, "finished": true])
+}
+private func gave(
+    _ id: String, _ name: String, _ content: String, _ metadata: String = ""
+) -> (type: String, data: [String: Any]) {
+    ("tool_result", ["tool_call_id": id, "name": name, "content": content, "metadata": metadata, "is_error": false])
+}
+
+private func crushTurns(_ chat: URL) throws -> SessionConversation.Conversation {
+    ConversationTurns.chat(inTail: try #require(ChatLines.read(chat, count: 1 << 20)).data, cut: false)
+}
+
+@Test func aCrushChatHasItsSteps() throws {
+    let old = (1...9).map { "line \($0)\n" }.joined(), new = old.replacing("line 5", with: "line five")
+    let edit = try JSONSerialization.data(withJSONObject: ["old_content": old, "new_content": new])
+    let db = try crush([
+        ("user", [("text", ["text": "Fix it"]), ("finish", ["reason": "stop"])]),
+        (
+            "assistant",
+            [
+                ("reasoning", ["thinking": "Look first."]), ("text", ["text": "I run it."]),
+                called("a", "bash", #"{"command":"make","description":"Build"}"#),
+                called("b", "edit", #"{"file_path":"/p/a.swift"}"#),
+                called("c", "write", #"{"file_path":"/p/b.swift"}"#), ("finish", ["reason": "tool_use"])
+            ]
+        ),
+        (
+            "tool",
+            [
+                gave(
+                    "a", "bash", "no rule\n\nexit status 2\nExit code 2\n\n<cwd>/p</cwd>",
+                    #"{"output":"no rule\n\nexit status 2\nExit code 2"}"#),
+                gave("b", "edit", "<result>\nContent replaced\n</result>", String(decoding: edit, as: UTF8.self)),
+                gave("c", "write", "", #"{"diff":"--- a/b.swift\n+++ b/b.swift\n@@ -0,0 +1,2 @@\n+one\n+two\n"}"#)
+            ]
+        ),
+        ("assistant", [("text", ["text": "Done."]), ("finish", ["reason": "end_turn"])])
+    ])
+    let chat = try #require(CrushChat.newest(since: Date(timeIntervalSince1970: 4000), in: db))
+    #expect(chat.fragment == crushID)
+    #expect(CrushChat.newest(since: Date(timeIntervalSince1970: 6000), in: db) == nil, "a subagent's isn't the chat")
+    let read = try crushTurns(chat), run = read.turns[2]
+    #expect(read.turns.map(\.role) == [.user, .agent, .did, .agent] && read.setup?.model == "glm-5")
+    #expect(read.turns[1].thought?.text == "Look first." && run.steps?.map(\.tool) == ["Bash", "Edit", "Write"])
+    #expect(run.steps?.map(\.failed) == [true, nil, nil])
+    #expect(
+        run.files == [.init(path: "/p/a.swift", added: 1, removed: 1), .init(path: "/p/b.swift", added: 2, removed: 0)])
+    #expect(StepResult.read("a", picture: nil, in: chat)?.text == "no rule")
+    let lines = [" line 2", " line 3", " line 4", "-line 5", "+line five", " line 6", " line 7", " line 8"]
+    #expect(StepResult.read("b", picture: nil, in: chat)?.lines == lines)
+    #expect(ChatLines.read(chat, count: 10)?.whole == false)
+}
+
+@Test(arguments: [
+    (["reason": "error", "message": "Provider Error", "details": "refused"], ["Provider Error: refused"]),
+    (["reason": "canceled", "message": "User canceled request", "details": ""], [])
+])
+func aCrushTurnThatFailedSaysWhy(finish: [String: String], said: [String]) throws {
+    let db = try crush([("user", [("text", ["text": "Hello"])]), ("assistant", [("finish", finish)])])
+    let chat = try #require(CrushChat.newest(since: .distantPast, in: db))
+    #expect(try crushTurns(chat).turns.filter { $0.role == .agent }.map(\.text) == said)
+}
+
+@Test func crushSaysWhereAProjectsChatsAre() throws {
+    let root = try chatScratch("crush/projects.json")
+    try Data(#"{"projects":[{"path":"/no such/p","data_dir":"/elsewhere"}]}"#.utf8).write(to: root)
+    let folder = root.deletingLastPathComponent()
+    #expect(CrushChat.database(cwd: "/no such/p", root: folder).path == "/elsewhere/crush.db")
+    #expect(CrushChat.database(cwd: "/no such/q", root: folder).path == "/no such/q/.crush/crush.db")
+}
+
+@Test func editsFarApartAreShownApart() {
+    let old = (1...20).map { "\($0)\n" }.joined()
+    let new = old.replacing("2\n3\n", with: "2\n", maxReplacements: 1) + "end"
+    #expect(
+        ChatLines.numbered(from: old, to: new) == [
+            " 1 1", " 2 2", "-3 3", " 3 4", " 4 5", " 5 6", "...", " 17 18", " 18 19", " 19 20", "+20 end"
+        ])
+    #expect(ChatLines.numbered(from: old, to: old).isEmpty)
 }

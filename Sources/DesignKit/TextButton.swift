@@ -30,6 +30,16 @@ public final class TextButton: PointerButton {
     }
     required public init?(coder: NSCoder) { fatalError("not from a nib") }
 
+    /// Its glyph alone, where there's no room for the words.
+    public var isGlyph = false { didSet { imagePosition = isGlyph ? .imageOnly : .imageLeading } }
+    /// AppKit lays a title set later over the glyph.
+    override public var title: String { didSet { if isGlyph { imagePosition = .imageOnly } } }
+    /// How wide it is with its words, and as its glyph alone, whichever of them shows.
+    public var widths: (words: CGFloat, glyph: CGFloat) {
+        let glyph = (image?.size.width ?? 0) + 2 * padding
+        return (glyph + Metrics.gapTight + attributedTitle.size().width.rounded(.up), glyph)
+    }
+
     /// The bar's one main action (Commit, Run, Merge): the same plate in the accent, its words and glyph white, so it
     /// stands as tall and as round as the buttons beside it.
     public var isMain = false {
@@ -43,7 +53,8 @@ public final class TextButton: PointerButton {
     /// A button that opens a menu (Merge's three ways): a small chevron after its words, in their colour.
     public var pullsDown = false { didSet { showWords() } }
     override public var isEnabled: Bool { didSet { showWords() } }
-    private lazy var words = title
+    /// The words before the chevron.
+    public lazy var words = title { didSet { showWords() } }
     private func showWords() {
         guard pullsDown else { return }
         let color: NSColor = !isEnabled ? .tertiaryLabelColor : isMain ? .white : .labelColor

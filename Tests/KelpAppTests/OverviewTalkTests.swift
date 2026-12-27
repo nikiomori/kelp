@@ -98,6 +98,37 @@ extension OneAtATime {
         #expect(!OverviewOffer.shows(app))
     }
 
+    /// Today opened from the line on Now is a step in: Esc steps back, and the field has the keyboard again. Picked with
+    /// the switch it is a page of its own, which Esc leaves alone.
+    @Test func escGoesBackFromTheDaysListToNow() async throws {
+        let talk = Talk()
+        talk.wb.open(overview)
+        let tab = try #require(talk.tab), window = try #require(talk.main.window)
+        func escape() throws {
+            window.sendEvent(
+                try #require(
+                    NSEvent.keyEvent(
+                        with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                        windowNumber: window.windowNumber,
+                        context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false,
+                        keyCode: 53)))
+        }
+        func typesInField() -> Bool {
+            (window.firstResponder as? NSView)?.isDescendant(of: tab.field) == true
+        }
+        #expect(!tab.place.back())
+        tab.place.openToday()
+        #expect(try await waitFor(3) { window.firstResponder is OverviewPageHost })
+        try escape()
+        #expect(tab.place.page == .now && !tab.place.fromNow)
+        #expect(try await waitFor(3) { typesInField() })
+        tab.place.show(.today)
+        #expect(try await waitFor(3) { !typesInField() })
+        window.makeFirstResponder(tab.view.subviews.first)
+        try escape()
+        #expect(tab.place.page == .today)
+    }
+
     /// Who takes the words, and the arrow, stay at the box's right edge while they are sent and once they're refused.
     @Test func theLineKeepsItsWidthWhileSending() async throws {
         let talk = Talk()
@@ -127,6 +158,36 @@ extension OneAtATime {
         #expect(app.settings[SettingKeys.overviewTalk] == "everywhere" && OverviewTab.showsField(app))
         #expect(on().first == "Everywhere")
         #expect(titles().contains("Answered by") && titles().contains("What It Should Know…"))
+    }
+
+    /// The name in the field is a menu of who answers, with what each plan has used. The one picked is named there, and
+    /// the other one's chat goes from beside the page, unless it is at something.
+    @Test(arguments: [(AgentStatus.idle, false), (.working, true), (.waiting, true)])
+    func theFieldNamesWhoAnswersAndChangesIt(old: AgentStatus, stays: Bool) async throws {
+        let t = Talk()
+        defer { t.app.settings.set(SettingKeys.overviewAgent, nil) }
+        t.wb.open(overview)
+        let tab = try #require(t.tab)
+        #expect(try await waitFor(3) { tab.field.who.words == "Claude Code" })
+        let menu = OverviewMenu.answers(t.app)
+        #expect(menu.items.first?.title == "Answered by" && menu.items.last?.title == "What It Should Know…")
+        #expect(!menu.items.contains { $0.title == "Terminal" })
+        t.chat(old)
+        t.wb.chatBeside = "ov"
+        #expect(try await waitFor(3) { tab.pane != nil })
+        t.app.settings.set(SettingKeys.overviewAgent, "grok")
+        #expect(try await waitFor(3) { tab.field.who.words == "Grok" })
+        #expect((tab.pane != nil) == stays)
+    }
+
+    /// The plan's use in the menu is its week's, or its month's for a plan counted by the month.
+    @Test(
+        arguments: [
+            (["session", "week"], "23 % of the week"), (["month"], "23 % of the month"), (["session"], nil), ([], nil)
+        ] as [([String], String?)])
+    func theMenuSaysWhatIsUsed(kinds: [String], says: String?) {
+        let plan = kinds.map { UsageView.Line(label: "", used: $0 == "session" ? 0.9 : 0.23, kind: $0) }
+        #expect(OverviewMenu.used(plan) == says)
     }
 
     /// A chat begun on a phone opens on the Mac with its screen, at work or not, and closing it leaves the page alone.
@@ -203,7 +264,7 @@ extension OneAtATime {
     /// An agent whose conversations Kelp doesn't draw has its terminal alone, and no switch.
     @Test func overviewsPaneHasNoSwitchWithoutAChatView() async throws {
         let t = Talk()
-        t.chat(.waiting, agent: "cursor")
+        t.chat(.waiting, agent: "amp")
         t.wb.focus(session: "ov")
         #expect(try await waitFor(3) { t.tab?.pane != nil })
         #expect(t.tab?.pane?.session.control == nil)

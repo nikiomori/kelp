@@ -19,12 +19,14 @@ extension EditorArea {
         if let tab = layout.focusedGroup?.selectedTab?.id { app.workbench.chose(tab: tab, in: workspaceId) }
     }
 
+    /// Gives the keys to the tab in front, or to the start page. AppKit would give them to a hidden view too, and what
+    /// is typed over a web page would go to a chat out of sight. A page that got them meanwhile keeps them.
     func focusSelected() {
-        guard let tab = layout.focusedGroup?.selectedTab else {
-            start?.focus()
-            return
+        let hadPage = app.workbench.webHasKeys
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !view.isHiddenOrHasHiddenAncestor, hadPage || !app.workbench.webHasKeys else { return }
+            if let tab = layout.focusedGroup?.selectedTab { contents[tab.id]?.focus() } else { start?.focus() }
         }
-        DispatchQueue.main.async { [weak self] in self?.contents[tab.id]?.focus() }
     }
 
     /// After a switch brought the area into the card, it settles there: the tab strips first, then the panes one after

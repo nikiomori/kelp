@@ -7,6 +7,8 @@ import Foundation
 /// Limit: the default input only; a call on another microphone (a headset not made the default) isn't seen.
 @MainActor
 final class CallWatch {
+    /// Tests turn it off: a call on this Mac while they run would move their strips.
+    static var listens = true
     var onChange: ((Bool) -> Void)?
     private(set) var inCall = false
     private var device = AudioObjectID(kAudioObjectUnknown)
@@ -20,6 +22,7 @@ final class CallWatch {
     }
 
     func start() {
+        guard Self.listens else { return }
         AudioObjectAddPropertyListenerBlock(
             AudioObjectID(kAudioObjectSystemObject), &defaultInput, .main, deviceChanged)
         follow()

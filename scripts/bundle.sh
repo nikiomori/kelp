@@ -26,7 +26,7 @@ case $CH in
   *) echo "usage: scripts/bundle.sh [beta|dev]"; exit 1 ;;
 esac
 # Replacing a running app's files can crash it; its daemon (and agents) may keep running.
-if pgrep -qf "$PWD/$APP/Contents/MacOS/KelpApp"; then echo "Quit $NAME first: ⌘Q"; exit 1; fi
+if pgrep -qf "$PWD/$APP/Contents/MacOS/KelpApp\$"; then echo "Quit $NAME first: ⌘Q"; exit 1; fi
 # Finder names disks: with another of this name mounted, the DMG's window layout below would go to that one.
 if [ "$CH" != dev ] && [ -d "/Volumes/$NAME" ]; then echo "Eject the $NAME disk first: hdiutil detach '/Volumes/$NAME'"; exit 1; fi
 # The terminal renders with libghostty (universal static lib, built once into Vendor/).
@@ -61,7 +61,7 @@ cp Resources/Info.plist "$APP/Contents/Info.plist"; P=(/usr/libexec/PlistBuddy "
 LA="$APP/Contents/Library/LaunchAgents"; mkdir -p "$LA"; cp Resources/dev.kelp.kelpd.plist "$LA/"   # BackgroundItem
 if [ -n "$CH" ]; then
   "${P[@]}" -c "Set :CFBundleIdentifier dev.kelp.app.$CH" -c "Set :CFBundleName $NAME" -c "Set :CFBundleDisplayName $NAME" \
-    -c "Add :KelpHome string .kelp-$CH" -c "Delete :CFBundleURLTypes"
+    -c "Add :KelpHome string .kelp-$CH" -c "Delete :CFBundleURLTypes:0"
   mv "$LA/dev.kelp.kelpd.plist" "$LA/dev.kelp.kelpd.$CH.plist"   # BackgroundItem.label follows the bundle id
   /usr/libexec/PlistBuddy -c "Set :Label dev.kelp.kelpd.$CH" "$LA/dev.kelp.kelpd.$CH.plist"
   /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier dev.kelp.app.$CH.machine" "$VM/Contents/Info.plist"

@@ -7,9 +7,13 @@ import SwiftUI
 /// and each divider can be dragged across that gap too, not only at the panel's edge.
 @MainActor
 final class ShellSplit: NSSplitViewController {
+    /// Runs once a dragged divider is let go.
+    var onDivider: () -> Void = {}
+
     init() {
         super.init(nibName: nil, bundle: nil)
         let seamless = Seamless()
+        seamless.onDivider = { [weak self] in self?.onDivider() }
         seamless.isVertical = true
         seamless.dividerStyle = .thin
         splitView = seamless
@@ -26,8 +30,14 @@ final class ShellSplit: NSSplitViewController {
     /// Its dividers take no room either: the editor card's own gap is the room between it and a panel, as wide as at
     /// the window's edges (a 1 pt divider made it wider).
     private final class Seamless: NSSplitView {
+        var onDivider: () -> Void = {}
         override var dividerColor: NSColor { .clear }
         override var dividerThickness: CGFloat { 0 }
+        /// It follows the pointer in here until the divider is let go.
+        override func mouseDown(with event: NSEvent) {
+            super.mouseDown(with: event)
+            onDivider()
+        }
     }
 }
 
@@ -50,7 +60,7 @@ final class Floater: NSView {
     private var slides = 0
     /// Where the floater's width is kept between launches. The column it took the width from starts collapsed when the
     /// panel hides.
-    private let autosave: String
+    let autosave: String
     var width: CGFloat {
         didSet {
             widthC?.constant = width
@@ -173,35 +183,37 @@ final class Floater: NSView {
 /// The editor area's card: what you work in, rounded, with a hairline round it, on the ground the panels and the window
 /// bar share.
 @MainActor
-final class Card: NSView {
-    static let gap: CGFloat = 8
+package final class Card: NSView {
+    package static let gap: CGFloat = 8
     var look = WindowLook() { didSet { needsDisplay = true } }
+    /// Without its edge and its corners, where what holds it has them (another card, a window of its own).
+    package var isFlat = false { didSet { needsDisplay = true } }
     /// The desktop in dots under the editors, in a `halftone` theme.
     private var halftone: Halftone?
     /// Watches the window move, change screens and come back to the front, for the dots to line up with the desktop
     /// (and take a new picture). The observers are removed with the window or the view.
     private var observers: [NSObjectProtocol] = []
-    override init(frame: NSRect) {
+    override package init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
         layer?.cornerCurve = .continuous
         layer?.masksToBounds = true
     }
-    required init?(coder: NSCoder) { fatalError() }
+    required package init?(coder: NSCoder) { fatalError() }
     isolated deinit { observers.forEach(NotificationCenter.default.removeObserver) }
-    override var wantsUpdateLayer: Bool { true }
-    override func updateLayer() {
+    override package var wantsUpdateLayer: Bool { true }
+    override package func updateLayer() {
         layer?.backgroundColor = (look.card ?? .windowBackgroundColor).cgColor
         layer?.borderColor = (look.border ?? .separatorColor).cgColor
-        layer?.borderWidth = look.borderWidth
-        layer?.cornerRadius = look.radius
+        layer?.borderWidth = isFlat ? 0 : look.borderWidth
+        layer?.cornerRadius = isFlat ? 0 : look.radius
         showHalftone()
     }
-    override func layout() {
+    override package func layout() {
         super.layout()
         halftone?.place(in: self, base: look.card ?? .black)
     }
-    override func viewDidMoveToWindow() {
+    override package func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
@@ -264,16 +276,50 @@ extension NSView {
 @MainActor
 final class EdgeTrigger: NSView {
     var onEnter: (() -> Void)?
+    /// Whether something else at the edge has the pointer there (the agent's tab).
+    var isTaken: (NSPoint) -> Bool = { _ in false }
     private let rest = Debounce()
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        registerForDraggedTypes([.chatGift])   // for a chat in the list
+    }
+    required init?(coder: NSCoder) { fatalError() }
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
         addTrackingArea(
-            NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self))
+            NSTrackingArea(
+                rect: bounds, options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow], owner: self))
     }
-    override func mouseEntered(with event: NSEvent) { rest.after(Motion.edgeRest) { [weak self] in self?.onEnter?() } }
-    override func mouseExited(with event: NSEvent) { rest.cancel() }
+    override func mouseEntered(with event: NSEvent) {
+        isFree = nil   // an exit isn't always told, as when the window loses the keys
+        mouseMoved(with: event)
+    }
+    override func mouseMoved(with event: NSEvent) {
+        let taken = isTaken(event.locationInWindow)
+        if taken { rest.cancel() } else if isFree != true { wait() }
+        isFree = !taken
+    }
+    /// Whether the pointer is on the strip with nothing else there. nil: it isn't on it.
+    private var isFree: Bool?
+    override func mouseExited(with event: NSEvent) {
+        isFree = nil
+        rest.cancel()
+    }
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        wait()
+        return []
+    }
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) { rest.cancel() }
+    private func wait() { rest.after(Motion.edgeRest) { [weak self] in self?.onEnter?() } }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }   // clicks go to whatever is under it
+}
+
+extension WindowLook {
+    /// Where the desktop shows through, the surface stays clear while the window is in the background too.
+    var surfaceState: NSVisualEffectView.State {
+        solid ? .inactive : seeThrough ? .active : .followsWindowActiveState
+    }
 }
 
 /// The window's surface, in the sidebar's material. The panels and the gap round the editor area are this view.
@@ -295,8 +341,7 @@ final class DropRoot: NSVisualEffectView {
     required init?(coder: NSCoder) { fatalError() }
     func show(_ look: WindowLook) {
         backdrop.show(look)
-        // Where the desktop shows through, it stays clear while the window is in the background too.
-        state = look.solid ? .inactive : look.seeThrough ? .active : .followsWindowActiveState
+        state = look.surfaceState
     }
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         sender.draggingPasteboard.fileURLs.isEmpty ? [] : .copy

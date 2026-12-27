@@ -9,9 +9,11 @@ import GitKit
 /// (`callbacks`). What it starts with (its manifest, environment, hooks and account) is up to `SessionSetup`.
 extension Sessions {
     /// Whether a session is paused, not ended, when its program stops with the daemon or sits idle, and wakes where it
-    /// was. That holds for an agent that resumes its conversation, and for a tmux terminal, which a wake reattaches.
+    /// was. That holds for an agent that resumes its conversation, a tmux terminal, which a wake reattaches, and a bot,
+    /// which runs in OpenBot.
     static func resumable(_ session: Session, _ manifests: [AgentManifest]) -> Bool {
-        tmuxName(session) != nil || manifests.first { $0.id == session.agent }?.resumeArgs.isEmpty == false
+        tmuxName(session) != nil || session.bot != nil
+            || manifests.first { $0.id == session.agent }?.resumeArgs.isEmpty == false
     }
 
     /// Runs the ticker's round (every 0.5 s): the live sessions with something to do, then what spans them all (sleep,
@@ -74,13 +76,13 @@ extension Sessions {
 
     /// Brings a paused session back under the same id (layout and links stay), resuming its conversation, or one whose
     /// host connection dropped (`connectionLost`), attached again to its tmux session there with its turns kept.
-    func wake(_ id: String, cols: UInt16 = 120, rows: UInt16 = 32) throws -> LiveSession {
+    func wake(_ id: String, cols: UInt16 = 120, rows: UInt16 = 32, argv: [String]? = nil) throws -> LiveSession {
         wakeTries.withLock { $0 += 1 }
         guard var rec = try store.session(id) else { throw RPCError.noSession(id) }
         guard isPaused(rec) || rec.connectionLost else { throw RPCError.notRunning(id) }
         (rec.exitCode, rec.lastReport, rec.typed) = (nil, nil, nil)   // one typed into a terminal comes back by itself
         let manifest = try setup.manifest(rec.agent, command: nil, fallbackArgv: rec.argv)
-        let argv = setup.resumeArgv(rec, manifest)
+        let argv = argv ?? setup.resumeArgv(rec, manifest)
         rec.argv = argv   // the conversation it found is this session's from now on
         var env = setup.launchEnv(manifest, rec)
         rec.status = .idle
@@ -97,7 +99,7 @@ extension Sessions {
             ls.start()
             throw error
         }
-        giveBackOwed(ls)
+        ls.giveBackOwed(from: store)
         publish(ls)
         ls.start()
         return ls
@@ -323,12 +325,6 @@ extension Sessions {
         return ls.pty.terminate()   // SIGKILL after `PTY.grace` for what ignores the hangup, which waitGone waits for
     }
 
-    /// Gives the session the input that waited in the store while it didn't run.
-    func giveBackOwed(_ ls: LiveSession) {
-        let id = ls.snapshot.id
-        ls.giveBack(Log.session.attempt("reading what \(id) hadn't typed") { try store.takeOwed(id) } ?? [])
-    }
-
     /// Waits until these processes have exited and are reaped. A process ignoring the hangup gets SIGKILL after
     /// `PTY.grace` (2 s), from a timer a busy machine runs late: only 10 s, stretched alike, means one stuck for good.
     static func waitGone(_ pids: [pid_t]) {
@@ -346,7 +342,8 @@ extension Sessions {
         callbacks.status = { [weak self] ls, snapshot in
             guard let self, !ls.isFinal else { return }
             // The record as it is now, not the snapshot from when this change was queued: a title set meanwhile stays.
-            // The turn bookkeeping gets each change, in order.
+            // Events and turns get each change, in order: a result passed on late, its agent ended, is still one.
+            if snapshot.status != ls.snapshot.status, !live.holds.hides(snapshot) { events.heard(snapshot) }
             publishHere(ls)
             ls.noteTurn(snapshot.status, remotes: remotes)
             // A question answered in the terminal lets its hook go with no answer. The status read is the current one,
@@ -368,6 +365,9 @@ extension Sessions {
         callbacks.turnStopped = { [weak self] turn, tree in self?.turns.stopped(turn, tree: tree) }
         callbacks.turnEnded = { [weak self] prompt, sent in
             self?.keepArtifactVersions(session: sid, worktree: rec.worktreeId, prompt: prompt, sent: sent)
+        }
+        if let bot = rec.bot {
+            callbacks.say = { [weak self] text in if let self { bots.say(text, in: sid, to: bot, self) } }
         }
         callbacks.topic = { [weak self] topic in
             guard let self else { return }

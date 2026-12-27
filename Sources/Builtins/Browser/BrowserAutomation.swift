@@ -3,6 +3,7 @@ import Core
 import DesignKit
 import WebKit
 import WorkbenchKit
+import os
 
 /// Carries out `kelp browser`, the commands an agent runs on the page. Kelp's scripts run in a content world of their
 /// own (`world`), so the page can't see or change them, but they see its DOM. Clicks and typing are DOM events
@@ -31,7 +32,7 @@ extension BrowserTab {
         }
         // The user's logged-in tab belongs to the agent on the one site the user allowed. Once the tab has gone to
         // another site (the user took it there after the agent left it), it belongs to the user again.
-        if !agent, giving.grant == nil, let site = loginSite ?? AgentSites.site(of: start), let now = web.url,
+        if !agent, giving.grant == nil, let site = loginSite ?? AgentSites.site(of: start), let now = documentURL,
             now.scheme != "about",
             AgentSites.site(of: now.absoluteString).map({ AgentSites.covers(site, $0) }) != true
         {
@@ -110,8 +111,8 @@ extension BrowserTab {
             let at = try await run(Self.scrollJS, ["to": args["to"]?.string ?? "down"]) as? String ?? ""
             return try await settled(["scroll": .string(at)], after: before)
         case .back:
-            guard web.canGoBack else { throw RPCError.invalidParams("No page to go back to.") }
-            web.goBack()
+            guard canGoBack else { throw RPCError.invalidParams("No page to go back to.") }
+            goBack()
             return try await settled()
         case .eval:
             // This runs in the page's own world, because the agent asks about the page's state (its globals, its
@@ -268,15 +269,27 @@ extension BrowserTab {
         try await Task.sleep(for: Self.navigationStarts)
         let end = Date().addingTimeInterval(within)
         // A download the action started is waited for too, so its answer says where the file is.
-        while web.isLoading || !downloading.isEmpty || downloadComing, Date() < end {
-            try await Task.sleep(for: .milliseconds(100))
+        func loaded() async throws {
+            while web.isLoading || !downloading.isEmpty || downloadComing, Date() < end {
+                try await Task.sleep(for: .milliseconds(100))
+            }
         }
+        try await loaded()
         var answer = extra
         if let before {
-            let change = Self.change(from: before, to: try await quiet(since: acted))
+            var change = Self.change(from: before, to: try await quiet(since: acted))
+            // A site's own script, or a busy Mac, opens the next page a moment after this one was quiet.
+            if change == "nothing changed", !typing {
+                do { _ = try await run(Self.laterJS) } catch { Logger.kelp("browser").debug("going on: \(error)") }
+                change = Self.change(from: before, to: try await quiet(since: acted))
+            }
+            if web.isLoading || change != "new page" && documentURL?.absoluteString != before.url {
+                try await loaded()
+                change = Self.change(from: before, to: try await quiet(since: acted))
+            }
             if !(typing && change == "nothing changed") { answer["change"] = .string(change) }
         }
-        answer.merge(["url": .string(web.url?.absoluteString ?? ""), "title": .string(web.title ?? "")]) { $1 }
+        answer.merge(["url": .string(documentURL?.absoluteString ?? ""), "title": .string(web.title ?? "")]) { $1 }
         if web.isLoading { answer["loading"] = .bool(true) }
         if let drive, !drive.dialogs.isEmpty {
             answer["dialogs"] = .array(drive.dialogs.map(JSONValue.string))
@@ -291,10 +304,10 @@ extension BrowserTab {
     }
 
     /// The state of the page at one moment: which document it is, how many changes it has had, how long since the last
-    /// change (ms), and whether it's still parsing. `probe()` returns nil while the page can't say, between two
-    /// documents.
+    /// change (ms), whether it's still parsing, and whether the moment `laterJS` marks has passed. `probe()` returns
+    /// nil while the page can't say, between two documents.
     struct Probe: Equatable {
-        var doc: Double, url: String, changes: Int, idle: Double, loading: Bool
+        var doc: Double, url: String, changes: Int, idle: Double, loading: Bool, later = true
     }
 
     func probe() async -> Probe? {
@@ -305,7 +318,7 @@ extension BrowserTab {
             return Probe(
                 doc: doc, url: probe["url"] as? String ?? "", changes: probe["n"] as? Int ?? 0,
                 idle: probe["idle"] as? Double ?? 0,
-                loading: probe["ready"] as? String == "loading")
+                loading: probe["ready"] as? String == "loading", later: probe["later"] as? Bool != false)
         } catch {
             return nil   // a navigation is going on, and the next document answers
         }
@@ -313,17 +326,20 @@ extension BrowserTab {
 
     /// Waits until the page is quiet after an action (`acted`) and returns its state. Quiet means parsed, no change to
     /// its DOM for 80 ms, and no request started in the last 1.5 s still out (older ones are long polls and analytics).
-    /// The wait lasts at most 0.8 s, or 3 s while a document loads, so a page that never stops (a clock, a ticker)
-    /// answers.
+    /// The page is asked twice: one told to open another meanwhile has begun to by the second time. The wait lasts at
+    /// most 0.8 s, or 3 s while a document loads, so a page that never stops (a clock, a ticker) answers.
     private func quiet(since acted: Date) async throws -> Probe? {
         let start = Date()
-        var limit: TimeInterval = 0.8
+        var limit: TimeInterval = 0.8, asked = false
         while true {
             let now = await probe()
             let loading = web.isLoading || now?.loading != false
-            if loading { limit = 3 }
-            if let now, !loading, min(now.idle, Date().timeIntervalSince(acted) * 1000) >= 80, drive?.busy != true {
-                return now
+            if loading || now?.later == false { limit = 3 }
+            if let now, !loading, now.later, min(now.idle, Date().timeIntervalSince(acted) * 1000) >= 80,
+                drive?.busy != true
+            {
+                if asked { return now }
+                asked = true
             }
             if Date().timeIntervalSince(start) >= limit { return now }
             try await Task.sleep(for: .milliseconds(40))

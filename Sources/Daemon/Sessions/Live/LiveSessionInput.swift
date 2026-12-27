@@ -14,6 +14,9 @@ extension LiveSession {
 
     /// Whose turn runs (`TurnRights`).
     var turnRights: TurnRights { state.withLock { $0.kept.turnRights } }
+
+    /// What the last Stop said of the routine's run this chat is.
+    var runVerdict: RunVerdict? { state.withLock { $0.kept.verdict } }
 }
 
 extension LiveSession.State {
@@ -270,12 +273,15 @@ extension LiveSession {
     func submit(_ text: String, enter: Bool) throws {
         try state.withLock { state in
             if enter, !state.kept.typing.isEmpty {
-                throw RPCError.invalidParams(
+                throw RPCError.halfTyped(
                     "Not sent: the prompt has text you typed and haven't sent. Send it or clear it (⌃U), then try again."
                 )
             }
+            if !enter, callbacks.say != nil { throw RPCError.invalidParams("A bot has no prompt to put a draft in.") }
             if enter, state.sentLine() { emit(state.record) }   // `kelp wait --for prompt` waits from here
-            if state.startedUp, state.pendingPrompts.isEmpty, state.readyForText(submits: enter) {
+            if callbacks.say != nil
+                || state.startedUp && state.pendingPrompts.isEmpty && state.readyForText(submits: enter)
+            {
                 type(text, enter: enter, paste: false, &state)
             } else {
                 state.pendingPrompts.append((text, !enter, false))
@@ -341,7 +347,8 @@ extension LiveSession {
         } else {
             locked.kept.draftWaiting = true
         }   // a draft is left for the user to read and send
-        let takesPastes = locked.kept.pasteMode
+        if let say = callbacks.say { return sends.async { say(text) } }
+        let takesPastes = locked.kept.pasteMode, whole = locked.body(ofOwn: text)
         var text = Self.typeable(text)
         // Text not to be sent (a draft, such as an issue's text) goes to a program that takes no pastes as one line,
         // because each newline would submit a line of it, and nothing should go before the user presses Return.
@@ -349,7 +356,7 @@ extension LiveSession {
         let quick = locked.showsTextAtOnce(text)
         // A program that never asked for pastes (a plain line reader) has no modes to trip: it gets the text as is.
         let typed = text,
-            body = (paste || text.contains("\n")) && takesPastes ? "\u{1B}[200~" + text + "\u{1B}[201~" : text
+            body = !takesPastes ? text : whole ?? (paste || text.contains("\n") ? Self.pasted(text) : text)
         // One after another, Enter included: two quick sends must arrive as text, Enter, text, Enter, not text, text,
         // Enter, Enter.
         sends.async { [weak self] in

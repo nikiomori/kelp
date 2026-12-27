@@ -14,14 +14,14 @@ package protocol SoundingTab: TabContent {
 /// The speaker on a web page's tab and on its row in the sidebar.
 package enum TabSound {
     case playing, muted
-    var icon: NSImage? {
+    package var icon: NSImage? {
         switch self {
         case .playing: .symbol("speaker.wave.2", String(localized: "Playing sound"))
         case .muted: .symbol("speaker.slash", String(localized: "Muted"))
         }
     }
     /// What a click on the speaker does.
-    var action: String { self == .playing ? String(localized: "Mute Tab") : String(localized: "Unmute Tab") }
+    package var action: String { self == .playing ? String(localized: "Mute Tab") : String(localized: "Unmute Tab") }
 }
 
 extension TabButton {

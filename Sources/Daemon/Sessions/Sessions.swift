@@ -32,7 +32,9 @@ final class Sessions: Sendable, WorkspaceSessions {
     /// What runs under the sessions: ports, CPU and memory, forwarded ports, a host's load (Processes.swift).
     let processes: SessionProcesses
     let turns: Turns   // the snapshot each agent's turn began with, kept for its diff and its undo
+    let bots = Bots()   // the user's OpenBot bots, whose chats are sessions too
     let offloads: Slots   // the daemon's slots, for work that waits on programs (`AgentsVersions`)
+    let asides: Asides   // questions asked beside the chats' work
     let recaps = OSAllocatedUnfairLock<Set<String>>(initialState: [])   // sessions with a recap running: one at a time each
 
     init(
@@ -50,7 +52,7 @@ final class Sessions: Sendable, WorkspaceSessions {
         permissions = PermissionWaits(live: live)
         setup = SessionSetup(
             root: root, socketPath: socketPath, store: store, settings: settings, remotes: remotes,
-            agentUsage: agentUsage)
+            agentUsage: agentUsage, bots: bots)
         events = ExtensionEvents(
             root: root, live: live, store: store, settings: settings, clients: clients, setup: setup,
             phone: PhoneBridge(
@@ -60,6 +62,7 @@ final class Sessions: Sendable, WorkspaceSessions {
         processes = SessionProcesses(live: live, store: store, remotes: remotes, forwards: setup.hostBrowser.forwards)
         turns = Turns(live: live, store: store, remotes: remotes, root: root, offloads: offloads, setup: setup)
         updates = AgentUpdates(live: live, settings: settings)
+        asides = Asides(live: live, setup: setup, clients: clients, offloads: offloads)
     }
 
     /// `kelp` (hooks, the ctty trampoline) first, then the user's login-shell PATH.
@@ -153,6 +156,7 @@ final class Sessions: Sendable, WorkspaceSessions {
         var role: SessionRole?   // the job it's started for (a reviewer); a restart keeps the old one's
         // `Session`'s; a restart keeps the old's
         var env: [String: String]?, kelpProfile: String?, pages: [String]?, given: [String]?, was: [String]?
+        var earlier: [EarlierChat]?
 
         init() {}
 
@@ -210,6 +214,7 @@ final class Sessions: Sendable, WorkspaceSessions {
         rec.origin = launch.origin ?? Self.asker
         rec.role = launch.role
         (rec.env, rec.pages, rec.given, rec.was) = (launch.env, launch.pages, launch.given, launch.was)
+        rec.earlier = launch.earlier
         // A remote agent runs in its own tmux on the host, so a dropped connection or a daemon restart doesn't stop it.
         if !local, launch.onHostInTmux || Session.isAgent(manifest.id) {
             rec.tmux = launch.tmux ?? Tmux.own()
@@ -340,7 +345,7 @@ final class Sessions: Sendable, WorkspaceSessions {
                 modes: handed.modes, bytes: handed.bytes, pending: handed.pending ?? [], reports: handed.reports ?? [],
                 status: handed.status)
             try live.add(ls)
-            giveBackOwed(ls)
+            ls.giveBackOwed(from: store)
             ls.start()
             SessionHook.waitAgain(ls)
             typedAgents.watch(ls)

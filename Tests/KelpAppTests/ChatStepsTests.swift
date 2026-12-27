@@ -1,7 +1,6 @@
 import AppKit
 import Core
 import SwiftUI
-import TestSupport
 import Testing
 import WorkbenchKit
 
@@ -12,14 +11,15 @@ import WorkbenchKit
 
 // What a run of tools leads to in the chat view: the pictures the agent looked at, and the artifact pages it used.
 
-@Test func aRunsPicturesAreCountedStepByStep() {
+@MainActor @Test func aRunsPicturesAreCountedStepByStep() {
     let steps: [SessionConversation.Step] = [
         .init(tool: "Read", detail: "a.png", id: "a", pictures: 2), .init(tool: "Bash", detail: "ls", id: "b"),
         .init(tool: "Read", detail: "c.png", id: "c", pictures: 1), .init(tool: "Read", detail: "d", pictures: 1)
     ]
     #expect(
         ChatPicture.all(steps) == [
-            .init(step: "a", index: 0), .init(step: "a", index: 1), .init(step: "c", index: 0)
+            .init(step: "a", index: 0, name: "a"), .init(step: "a", index: 1, name: "a"),
+            .init(step: "c", index: 0, name: "c")
         ])   // a step with no id can't be asked for
     #expect(ChatPicture.all(nil).isEmpty)
 }
@@ -41,11 +41,51 @@ import WorkbenchKit
     for (kind, ending) in [(NSBitmapImageRep.FileType.png, "png"), (.jpeg, "jpeg")] {
         let data = try #require(pixel.representation(using: kind, properties: [:]))
         let file = try #require(await ChatModel.write(data, step, chat: chat))
-        #expect(file.lastPathComponent == "20261222T100000000Zx-2." + ending)
+        #expect(file.lastPathComponent == "Picture." + ending)
+        #expect(file.deletingLastPathComponent().lastPathComponent == "20261222T100000000Zx-2")
+        let named = ChatPicture(step: "b", index: 0, name: "shot")
+        #expect(await ChatModel.write(data, named, chat: chat)?.lastPathComponent == "shot." + ending)
         #expect(try Data(contentsOf: file) == data)
         try FileManager.default.removeItem(at: file)
     }
     #expect(await ChatModel.write(Data("no picture".utf8), step, chat: chat) == nil)
+}
+
+/// A picture is drawn whole: 160 points high among others, up to 320 alone, never larger than it is.
+@Test(arguments: [
+    (1257, 480, false, 419, 160), (222, 480, false, 74, 160), (1200, 600, true, 640, 320), (32, 20, false, 32, 20),
+    (100, 300, true, 100, 300)
+])
+func aPictureIsDrawnWhole(width: Int, height: Int, alone: Bool, drawnWidth: Int, drawnHeight: Int) {
+    let size = ChatPicture.size(CGSize(width: width, height: height), alone: alone)
+    #expect(size == CGSize(width: drawnWidth, height: drawnHeight))
+}
+
+/// Pictures go on in the next row, under the tallest of the row before.
+@Test func picturesGoOnInTheNextRow() {
+    let sizes = [(74, 160), (240, 160), (419, 160), (32, 20)].map { CGSize(width: $0.0, height: $0.1) }
+    #expect(
+        PictureRows.frames(sizes, in: 440).map(\.origin) == [
+            CGPoint(x: 0, y: 0), CGPoint(x: 82, y: 0), CGPoint(x: 0, y: 168), CGPoint(x: 0, y: 336)
+        ])
+    #expect(PictureRows.frames(sizes, in: 460).last?.origin == CGPoint(x: 427, y: 168))
+}
+
+/// What is kept of a picture has two pixels a point, says the size of the whole, and stands as its camera was held.
+@Test(arguments: [(1, 1200, 600), (6, 600, 1200)])
+func aPicturesCopyIsSmallAndUpright(orientation: Int, width: Int, height: Int) throws {
+    let context = try #require(
+        CGContext(
+            data: nil, width: 1200, height: 600, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+    let data = NSMutableData(), image = try #require(context.makeImage())
+    let file = try #require(CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil))
+    CGImageDestinationAddImage(file, image, [kCGImagePropertyOrientation: orientation] as CFDictionary)
+    #expect(CGImageDestinationFinalize(file))
+    let small = try #require(ChatModel.small(data as Data, alone: false))
+    #expect(small.size == CGSize(width: width, height: height))
+    #expect(small.cgImage(forProposedRect: nil, context: nil, hints: nil)?.height == 320)
+    #expect(ChatModel.small(Data("no picture".utf8), alone: false) == nil)
 }
 
 /// A page on this Mac is a file too, and shows once: as the page.
@@ -85,4 +125,15 @@ extension OneAtATime {
         #expect(pages.menu(here, "w").items.first?.title == "Open")
         #expect(pages.menu(web, "w").items.prefix(2).map(\.title) == ["Open in Browser", "Open Copy on This Mac"])
     }
+}
+
+/// One wider than the column is as wide as it and no taller than that makes it.
+@MainActor @Test(arguments: [(400, 200, 100), (200, 200, 100), (1000, 200, 100), (300, 400, 150)])
+func aWidePictureLeavesNoRoomAroundIt(wide: Double, high: Double, column: Double) {
+    _ = NSApplication.shared
+    let image = NSImage(size: NSSize(width: wide, height: high), flipped: false) { _ in true }
+    let host = NSHostingView(
+        rootView: PictureRows { PictureFace(image: image, shows: "", alone: true, open: {}) { nil } }
+            .frame(width: column))
+    #expect(abs(host.fittingSize.height - column * high / wide) < 1)
 }

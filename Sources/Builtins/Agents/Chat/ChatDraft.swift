@@ -9,8 +9,20 @@ struct ChatDraft: Equatable {
     var text = ""
     /// Paths as the agent finds them: on this Mac, or on the host of a remote project.
     var files: [String] = []
+    /// The words of the text that stand for one sent with it.
+    var extras: [ChatExtra] = []
+    /// What was pasted into the text, each as it was then: the agent is told the user may not have written it.
+    var pasted: [String] = []
+
+    /// Notes what is pasted, if it is more than words: a paste of a few lines is as good as typed.
+    mutating func paste(_ text: String) {
+        if text.count > 800 || text.count(where: \.isNewline) > 2 { pasted.append(text) }
+    }
 
     var isEmpty: Bool { files.isEmpty && text.allSatisfy(\.isWhitespace) }
+
+    /// Has `extra` go with the text, in the place of one with the same word.
+    mutating func name(_ extra: ChatExtra) { extras = extras.filter { $0.word != extra.word } + [extra] }
 
     /// The message as the agent gets it: the files first, each as it takes one, and after a slash command.
     func message(to agent: String?) -> String {
@@ -28,7 +40,16 @@ struct ChatDraft: Equatable {
     @MainActor static func kept(_ id: String, in app: AppModel) -> ChatDraft {
         guard let kept = app.uiState[key]?[id] else { return ChatDraft() }
         let files = kept["files"]?.array?.compactMap(\.string) ?? []
-        return ChatDraft(text: kept["text"]?.string ?? "", files: files)
+        let extras = kept["extras"]?.array?.compactMap { extra in
+            extra["word"]?.string.map {
+                ChatExtra(
+                    word: $0, terminal: extra["terminal"]?.string, bot: extra["bot"]?.string,
+                    kind: extra["kind"]?.string.flatMap(ChatExtra.Kind.init), page: extra["page"]?.string)
+            }
+        }
+        return ChatDraft(
+            text: kept["text"]?.string ?? "", files: files, extras: extras ?? [],
+            pasted: kept["pasted"]?.array?.compactMap(\.string) ?? [])
     }
 
     /// Keeps the draft of `id`, forgetting chats that are gone.
@@ -36,7 +57,18 @@ struct ChatDraft: Equatable {
         guard self != Self.kept(id, in: app) else { return }
         var all: [String: JSONValue] = [:]
         if case .object(let kept)? = app.uiState[Self.key] { all = kept.filter { app.session($0.key) != nil } }
-        let draft = JSONValue.object(["text": .string(text), "files": .array(files.map(JSONValue.string))])
+        let extras = extras.map { extra in
+            JSONValue.object([
+                "word": .string(extra.word), "terminal": extra.terminal.map(JSONValue.string) ?? .null,
+                "bot": extra.bot.map(JSONValue.string) ?? .null,
+                "kind": extra.kind.map { .string($0.rawValue) } ?? .null,
+                "page": extra.page.map(JSONValue.string) ?? .null
+            ])
+        }
+        let draft = JSONValue.object([
+            "text": .string(text), "files": .array(files.map(JSONValue.string)), "extras": .array(extras),
+            "pasted": .array(pasted.filter(text.contains).map(JSONValue.string))
+        ])
         all[id] = isEmpty ? nil : draft
         app.uiState[Self.key] = all.isEmpty ? nil : .object(all)
     }

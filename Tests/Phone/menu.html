@@ -64,15 +64,11 @@ async function run() {
   await import(phone + 'app.js');
   await settle();
 
-  // Projects with no chats: one line at the list's end, opened and closed by a tap.
+  // Only projects with chats are listed; this Mac doesn't let a phone start one, so there is no New Chat.
   const named = () => [...document.querySelectorAll('#rows > .group .project .label')].map(label => label.textContent).join();
-  const fold = () => $('rows').lastElementChild;
-  check(named() === 'webshop' && fold().textContent.includes('3'), `Empty projects fold: ${named()}`);
-  fold().firstChild.click();
-  check(named() === 'webshop,docs,infra,landing' && fold().firstChild.getAttribute('aria-expanded') === 'true', 'A tap shows them');
-  fold().firstChild.click();
+  check(named() === 'webshop' && $('new-chat').hidden, `Projects: ${named()}`);
   event(agent('new', { projectId: 'p2', project: 'docs' }));
-  check(named() === 'webshop,docs' && fold().textContent.includes('2'), 'A project with a chat leaves the fold');
+  check(named() === 'webshop,docs', 'A project comes with its first chat');
 
   // What the phone is told of.
   $('menu-open').click();

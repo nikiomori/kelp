@@ -8,7 +8,16 @@ extension LiveSession.State {
     /// What the program says about itself (OSC 7501 or `kelp report`): its state, a message for its row, how far it got.
     mutating func apply(_ report: ProgramStatus.Report) {
         spoke()
-        if report.state == "blocked" { menuID = UUID() }
+        // Its extension told the whole question (`Hooks.extensionJS`), and tells its end too: anything in the session
+        // can say "working", and the agent says it between two dialogs.
+        if ["blocked", "working"].contains(report.state), self.asked { return }
+        if report.state == "blocked" {
+            menuID = UUID()
+        } else {
+            nothingAsked()
+            record.questions = nil
+        }
+        if report.state == "working", ![.working, .waiting].contains(detector.status) { kept.turnRights.began() }
         detector.program(report.state, cutShort: Date().timeIntervalSince(stopKeyAt) < 10, by: report.app)
         lastHookAt = Date()
         // Hooks on a host say nothing of a turn but its state, so a new one has to clear what the last one left.
@@ -32,6 +41,7 @@ extension LiveSession.State {
         if let app = report.app { record.reportedBy = app } else if report.state == "clear" { record.reportedBy = nil }
         if report.state != "blocked" || asked != nil {
             (record.choices, record.choiceNotes) = (asked.flatMap(Hooks.choices), asked.flatMap(Hooks.choiceNotes))
+            record.asksWhole = nil
             record.allowsForSession = nil   // a host's menu is answered by its keys, which can't say "this session"
         }
         record.progress = report.progress
@@ -62,7 +72,7 @@ extension LiveSession.State {
             kept.reportAsked = .init(by: who, before: detector.status)
             kept.questionOpen = true
             record.summary = report.msg ?? ProgramStatus.ask(report.kind) ?? ""
-            (record.choices, record.questions, record.allowsForSession) = (nil, nil, nil)
+            (record.choices, record.questions, record.allowsForSession, record.asksWhole) = (nil, nil, nil, nil)
             detector.program(report.state, by: report.app)
             return
         }
@@ -98,17 +108,19 @@ extension LiveSession.State {
     /// - `asker`: whose permission dialog this is, for `tool`.
     /// - `question`: an AskUserQuestion dialog opened; `answered`: its result came back.
     /// - `goal`: what the prompt set as a /goal.
-    /// - `choices`, `notes`, `questions`, `allows`: what the question offers (`Session`).
+    /// - `choices`, `notes`, `questions`, `allows`, `whole`: what the question offers (`Session`).
     mutating func hook(
         _ event: HookEvent, trigger: String? = nil, message: String? = nil, asker: String? = nil,
         question: Bool = false, answered: Bool = false,
         goal: String? = nil, choices: [String]? = nil, notes: [String]? = nil, questions: [SessionQuestion]? = nil,
-        allows: String? = nil
+        allows: String? = nil, whole: String? = nil
     ) {
         heard()
         // A question's answers hold only while the agent waits on it; what it says next (another dialog, its work) has
         // its own.
-        if event != .waiting { (record.choices, record.questions, record.allowsForSession) = (nil, nil, nil) }
+        if event != .waiting {
+            (record.choices, record.questions, record.allowsForSession, record.asksWhole) = (nil, nil, nil, nil)
+        }
         // A prompt after a Stop held for its command (yours, or the <task-notification> that it ended) starts a new
         // turn, which isn't waiting for the command. The next Stop says again.
         if kept.holding, event == .working { record.awaiting = nil }
@@ -124,6 +136,7 @@ extension LiveSession.State {
             record.summary = compacting
             if compactManual || detector.status == .working { detector.hook(.working) }
         case .compacted:
+            told = nil   // the summary may not name them
             compactionOver()
             if compactManual { detector.override(.idle, because: "/compact finished") }   // back at the prompt; an auto one carries on
             compactManual = false
@@ -131,12 +144,13 @@ extension LiveSession.State {
             // A new dialog comes with PermissionRequest (`asker`) or a status change (`sync`). Claude Code's
             // Notification about the same open dialog, six seconds on, keeps the question the phone shows.
             if asker != nil { menuID = UUID() }
-            if let asker { kept.asking[asker, default: 0] += 1 }
+            // An agent that reports itself tells the one dialog on its screen (`Hooks.extensionJS`).
+            if let asker { kept.asking[asker] = hooked ? kept.asking[asker, default: 0] + 1 : 1 }
             if question { kept.questionOpen = true }
             if let message, !message.isEmpty {
                 record.summary = message
                 (record.choices, record.choiceNotes, record.allowsForSession) = (choices, notes, allows)
-                record.questions = questions
+                (record.questions, record.asksWhole) = (questions, whole)
             }
             detector.hook(event)
         case .working:

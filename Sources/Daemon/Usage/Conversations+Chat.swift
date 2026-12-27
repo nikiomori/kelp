@@ -16,11 +16,8 @@ extension Conversations {
                 ConversationTurns.chat(inTail: $0, cut: false, limit: limit)
             }
         }
-        guard let file = chatFile(of: session, live: live),
-            let tail = ChatTail.read(file, count: limit * 16)
-        else { return nil }
         let pages = ChatPages(roots: [session.cwd] + [session.workDir].compactMap { $0 })
-        return ConversationTurns.chat(inTail: tail.data, cut: tail.cut, limit: limit, page: pages.page)
+        return chatFile(of: session, live: live).flatMap { chats.chat(in: $0, limit: limit, page: pages.page) }
     }
 
     /// Something that changes whenever the end of a conversation on a host does.
@@ -70,7 +67,9 @@ final class ChatFile: Sendable {
                 let session = live.snapshot, here = conversations.host(of: session) == nil
                 let next: TimeInterval = here ? (session.status == .working ? 0.2 : 0.5) : 3
                 let running = try await offloads.run { live.printing() }
-                let event = ConversationEvent(session: key, version: version, saying: live.saying, running: running)
+                let said = live.saying
+                var event = ConversationEvent(session: key, version: version, saying: said.last, running: running)
+                event.earlier = said.count > 1 ? said.dropLast() : nil
                 return (Watches.line(event), next)
             } catch {   // the daemon is stopping
                 return (nil, nil)
@@ -81,8 +80,9 @@ final class ChatFile: Sendable {
     private func version(of live: LiveSession) -> String {
         let session = live.snapshot
         if let remote = conversations.host(of: session) { return conversations.remoteVersion(of: live, on: remote) }
-        guard let file = file(of: session, live) else { return live.asksSomething ? "asks" : "" }
-        return Self.version(of: file)
+        // One opened again may ask before it goes on, with a file from before.
+        let asks = live.asksSomething ? "asks" : ""
+        return file(of: session, live).map { Self.version(of: $0) + asks } ?? asks
     }
 
     static func version(of file: URL) -> String {
@@ -106,5 +106,25 @@ final class ChatFile: Sendable {
         let file = conversations.chatFile(of: session, live: live)
         found.withLock { $0 = (file, Date()) }
         return file
+    }
+}
+
+extension Conversations {
+    /// The transcript of an agent that `session`'s started.
+    func helper(_ id: String, of session: Session?, live: LiveSession?) -> URL? {
+        guard let session else { return nil }
+        if let parent = live.flatMap(transcript(of:)) ?? transcript(of: session) {
+            return SubagentTranscript.file(parent: parent, id: id)
+        }
+        guard session.agent == "omp" else { return nil }
+        return chatFile(of: session, live: live).flatMap { SubagentTranscript.piFile(parent: $0, id: id) }
+    }
+
+    /// oh-my-pi's agents that may be at work: it doesn't say which are, so those whose files changed lately.
+    /// Limit: one that ended without a word in the chat counts as at work for half an hour more.
+    func piHelpers(of live: LiveSession) -> [String: URL] {
+        let session = live.snapshot
+        guard session.agent == "omp", let parent = chatFile(of: session, live: live) else { return [:] }
+        return SubagentTranscript.piFiles(parent: parent, since: Date(timeIntervalSinceNow: -1800))
     }
 }

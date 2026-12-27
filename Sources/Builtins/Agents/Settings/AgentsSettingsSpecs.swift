@@ -53,6 +53,9 @@ extension Builtins {
                         "When Claude Code installs an update, an agent restarts into it once its turn is over, in the same conversation. Not while it asks you something, runs anything in the background, or has text in its prompt."
                 ),
                 s(
+                    SettingKeys.updateNotices, "Tell me about agent updates", .boolean,
+                    "Once for each new version. Agents that update themselves aren’t shown."),
+                s(
                     SettingKeys.recap, "Recap when you’re away", .boolean,
                     "What it did and what’s left, if it finishes while you’re away.",
                     help:
@@ -64,6 +67,9 @@ extension Builtins {
                     help:
                         "When an agent starts another with kelp, the other’s result or question comes to it as input."
                 ),
+                s(
+                    SettingKeys.botsInSidebar, "Show OpenBot bots", .boolean,
+                    "Their faces at the bottom of the sidebar, once OpenBot lets Kelp in."),
                 s(
                     SettingKeys.keepAwake, "Keep Mac awake", .enum,
                     "While Agents Work lets the screen sleep; Always keeps it on.",

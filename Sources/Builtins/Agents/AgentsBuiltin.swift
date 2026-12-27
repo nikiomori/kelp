@@ -22,8 +22,18 @@ extension Builtins {
         icon: "sparkles", essential: true
     ) { app in
         let addons: LiveAddons = app.part { LiveAddons() }   // the one the panel on screen was built with
-        // ⇧⌘U answers a chat that asks over the pane in front; the card is made the first time it's needed.
-        app.workbench.answerHere = { session, pane in app.part { AnswerHere(app) }.open(session, in: pane) }
+        // A chat that asks is answered where the user is. The card is made the first time it's needed.
+        app.workbench.answerHere = { session, place in app.part { AnswerHere(app) }.open(session, at: place) }
+        app.workbench.takeDrop = { chat, dropped in
+            let session = app.session(chat), workspace = session?.worktreeId ?? ""
+            let tab = app.workbench.loadedTabs(workspace)?.first { $0.uri == TabURI.session(chat) }
+            // A paused agent's pane, made for this, would wake it.
+            let makes = session?.status != .paused
+            let pane = tab.flatMap { app.workbench.content($0, in: workspace, makes: makes) as? SessionTab }?.pane
+            // A terminal with no agent on its line (paused, its host gone) would lose it.
+            guard let pane, pane.chat != nil || pane.attached else { return false }
+            return pane.take(dropped)
+        }
         return Contributions(
             panels: [
                 PanelSpec(id: "addons", title: "Skills & MCP", icon: "powerplug", extensionId: "kelp.agents") {
@@ -108,8 +118,11 @@ extension Builtins {
             plans: PlanNote.words(app),
             // Starts the strip over the Dock, which shows while Kelp is behind another app, and puts its items in the
             // Dock icon's menu. Also starts the context rings on agents' tabs, watched for the workspace on screen, and
-            // the offer to continue the agents Kelp's going down cut short.
-            launched: [{ AgentStrip.of(app).start() }, { ContextRings.start(app) }, { InterruptedAgents.start(app) }],
+            // the offers to continue the agents Kelp's going down cut short and to update those with a newer version.
+            launched: [
+                { AgentStrip.of(app).start() }, { ContextRings.start(app) }, { InterruptedAgents.start(app) },
+                { UpdateNotices.start(app) }
+            ],
             dockMenu: [{ AgentStrip.of(app).dockItems($0) }],
             dockUsage: { LimitWatch.dockFace(app) },
             skills: [terminalsSkill, agentsSkill],
@@ -154,7 +167,14 @@ extension CommandsEvent: Pushed {
         else { return nil }
         return model
     }
+    let marked: @MainActor () -> ChatModel? = {   // the chat in front, when it has marks to go between
+        guard let model = (app.workbench.focusedContent as? SessionTab)?.pane.chat?.model, !model.marked.isEmpty
+        else { return nil }
+        return model
+    }
     return [
+        .front(id: "chat.previousMessage", title: "Previous Message", key: "opt+up", target: marked) { $0.goes = -1 },
+        .front(id: "chat.nextMessage", title: "Next Message", key: "opt+down", target: marked) { $0.goes = 1 },
         .front(id: "chat.model", title: "Change Model", key: "shift+cmd+m", target: chat) { $0.menu = .model },
         .front(id: "chat.effort", title: "Change Effort", key: "shift+cmd+e", target: chat) { $0.menu = .effort },
         .front(id: "terminal.reset", title: "Reset Terminal", target: pane) { $0.resetTerminal() },

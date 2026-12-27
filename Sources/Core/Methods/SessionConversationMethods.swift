@@ -16,14 +16,39 @@ public struct SessionConversation: InternalMethod {
         public var failed: Bool?
         /// The call's own id, and how many pictures it showed the agent. nil when it showed none.
         public var id: String?, pictures: Int?
+        /// Nothing came of it yet: it runs, or waits to be allowed.
+        public var waits: Bool?
+        /// When it began, while nothing came of it.
+        public var since: Date?
+        /// The agents the call started to do a part of the work.
+        public var helpers: [Helper]?
         public init(
-            tool: String, detail: String, failed: Bool? = nil, id: String? = nil, pictures: Int? = nil
+            tool: String, detail: String, failed: Bool? = nil, id: String? = nil, pictures: Int? = nil,
+            waits: Bool? = nil
         ) {
+            self.waits = waits
             self.id = id
             self.pictures = pictures
             self.tool = tool
             self.detail = detail
             self.failed = failed
+        }
+    }
+    /// An agent that a call started, as the conversation's file tells of it. What it did is in a file of its own
+    /// (`SessionSubagentJournal`).
+    public struct Helper: Codable, Sendable, Equatable, Identifiable {
+        /// Its id in its agent's files. The call's until that is told.
+        public var id: String
+        public var task: String, kind: String?
+        public var started: Date, ended: Date?
+        public var failed: Bool?
+        /// The first line of its report.
+        public var report: String?
+        public init(id: String, task: String, kind: String? = nil, started: Date) {
+            self.id = id
+            self.task = task
+            self.kind = kind
+            self.started = started
         }
     }
     /// An artifact page the agent used, as the Artifacts panel lists it, and what was done on it last.
@@ -60,6 +85,14 @@ public struct SessionConversation: InternalMethod {
         public var pages: [Page]?
         /// The agent's turn is what a slash command printed, not words of its own: as it stands, or as Markdown.
         public var printed: Printed?
+        /// `text` while the agent waits to be allowed the edits nothing came of yet: "Wants to edit App.swift".
+        public var asking: String?
+        /// The user sent it while the agent worked, and the turn goes on after it.
+        public var amid: Bool?
+        /// The agent ended its turn with these words. Work it left in the background may go on, and wake it.
+        public var over: Bool?
+        /// The `did` turn is what the agent's program said about the work, with no steps.
+        public var note: ChatNotice?
         public enum Printed: String, Codable, Sendable, CaseIterable { case plain, markdown }
         public init(
             id: String, role: Role, text: String, at: Date? = nil, steps: [Step]? = nil,
@@ -87,6 +120,8 @@ public struct SessionConversation: InternalMethod {
         public var asksFirst: Bool?
         /// What the chat runs with.
         public var setup: ChatSetup?
+        /// Its goal and its plan.
+        public var aims: ChatAims?
         public init(
             turns: [Turn], more: Bool, known: Bool, asksFirst: Bool? = nil, setup: ChatSetup? = nil
         ) {
@@ -113,6 +148,8 @@ public struct ConversationEvent: RPCEvent, Equatable {
     public var session: String, version: String
     /// The agent's last message as far as it has shown it, which the file may not hold yet.
     public var saying: String?
+    /// The messages before that one, oldest first: the file can be behind by several.
+    public var earlier: [String]?
     /// The command the agent itself runs now, not one of its subagents'.
     public var running: Running?
     public struct Running: Codable, Sendable, Equatable {

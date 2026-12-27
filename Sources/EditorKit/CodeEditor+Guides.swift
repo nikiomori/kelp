@@ -8,7 +8,7 @@ extension EditorTextView {
     }
 
     private var spaceWidth: CGFloat {
-        (" " as NSString).size(withAttributes: [.font: font ?? NSFont.systemFont(ofSize: 13)]).width
+        (" " as NSString).size(withAttributes: [.font: textFont]).width
     }
 
     func drawRulers(in rect: NSRect) {
@@ -96,7 +96,7 @@ extension EditorTextView {
         let dot = spaceWidth * 0.2
         let tab = NSAttributedString(
             string: "→",
-            attributes: [.font: font ?? .systemFont(ofSize: 13), .foregroundColor: NSColor.tertiaryLabelColor])
+            attributes: [.font: textFont, .foregroundColor: NSColor.tertiaryLabelColor])
         func place(_ offset: Int) -> NSPoint {
             let glyph = lm.glyphIndexForCharacter(at: offset),
                 line = lm.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil),

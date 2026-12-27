@@ -43,10 +43,14 @@ public struct SessionSend: RPCMethod {
     public static let name = "session.send"
     public typealias Result = Done
     public var id: String, text: String, enter: Bool?
-    public init(id: String, text: String, enter: Bool? = nil) {
+    /// Said of a message the user wrote: its parts that aren't their own words (what they pasted into it, an issue that
+    /// goes with it). An agent that tells a paste from typing takes the rest as the user's. Agents may not say it.
+    public var pasted: [String]?
+    public init(id: String, text: String, enter: Bool? = nil, pasted: [String]? = nil) {
         self.id = id
         self.text = text
         self.enter = enter
+        self.pasted = pasted
     }
 }
 /// Sets the size of the session's terminal.

@@ -23,10 +23,16 @@ test('This Session is offered only for a permission, and only in words', () => {
   assert.equal(ask({ kind: 'permission', session: 'npm test commands' }).session, null);   // no id: a question
 });
 
+test('an OpenBot bot is told from the agents Kelp runs', () => {
+  assert.equal(agentFrom({ agent: 'openbot:ada' }).bot, true);
+  for (const agent of ['claude', 'openbot', undefined]) assert.equal(agentFrom({ agent }).bot, false);
+});
+
 test('a dialog of several questions is kept whole, or not at all', () => {
   const one = { question: 'A?', several: false, options: [{ label: 'Yes', about: '' }] };
-  assert.deepEqual(ask({ kind: 'question', questions: [one] }).questions, [one]);
-  for (const questions of [[], [one, { question: 'B?', options: [] }], [{ question: 'A?', options: [{}] }], 'A?'])
+  const own = { question: 'B?', several: false, options: [] };   // answered in your own words
+  assert.deepEqual(ask({ kind: 'question', questions: [one, own] }).questions, [one, own]);
+  for (const questions of [[], [one, { question: 'B?' }], [{ question: 'A?', options: [{}] }], 'A?'])
     assert.equal(ask({ kind: 'question', questions }).questions, null);
 });
 

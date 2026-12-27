@@ -6,6 +6,8 @@ import Markdown
 /// bar don't change. It's used on the main thread only, where the layout manager asks for glyphs.
 final class PageLayout: @unchecked Sendable {
     var isOn = false
+    /// Whether it's shown as it's written, in the page's look (`CodeEditor.Face.written`): nothing is hidden then.
+    var isWritten = false
     /// Whether the page is a field on a page of the app's (`CodeEditor.init(field:)`).
     var isField = false
     /// How high the field's words are (`fitField`): the text view would leave out the room around the last line.
@@ -76,7 +78,7 @@ final class PageLayout: @unchecked Sendable {
     }
 
     private func take(_ text: String, edited: NSRange? = nil) {
-        closed = PageMap(text)
+        closed = isWritten ? PageMap(written: text) : PageMap(text)
         openCells(in: text, edited: edited)
         length = text.utf16.count
         endsWithBreak = text.utf16.last == 10
@@ -143,6 +145,18 @@ final class PageLayout: @unchecked Sendable {
         return next < hidden.count && hidden[next].location <= location
     }
 
+    /// The first character of a row's words that shows. The marks hidden before it (a row can start with bold words, or
+    /// a link) are laid out at the end of the line above.
+    func start(of row: PageMap.Row) -> Int {
+        var at = row.text.location
+        var next = hidden.partitionPoint { NSMaxRange($0) <= at }
+        while next < hidden.count, hidden[next].location <= at {
+            at = NSMaxRange(hidden[next])
+            next += 1
+        }
+        return at < NSMaxRange(row.text) ? at : row.text.location
+    }
+
     /// The rows in or at the edge of `range`.
     func rows(in range: NSRange) -> Range<Int> {
         let first = map.row(at: range.location)
@@ -165,7 +179,7 @@ final class PageLayout: @unchecked Sendable {
     func room(around line: NSRange) -> (over: CGFloat, under: CGFloat) {
         let index = map.row(at: line.location)
         guard index < map.rows.count else { return (0, 0) }
-        let row = map.rows[index], isFirst = line.location <= row.text.location
+        let row = map.rows[index], isFirst = line.location <= start(of: row)
         let isLast = NSMaxRange(line) >= NSMaxRange(row.text), pads = PageLook.padding(row, isOpen: isOpen(row))
         let over = look.space(index > 0 ? map.rows[index - 1] : nil, row) + pads.over
         return (isFirst ? over : 0, isLast ? pads.under : 0)
@@ -202,7 +216,17 @@ final class PageLayout: @unchecked Sendable {
     /// line at one of its slashes, with the full stop after the link alone on the next.
     func breaks(before location: Int, in text: NSString) -> Bool {
         var before = location - 1
-        while before >= 0, isHidden(before) || gap(at: before) == Self.codeGap { before -= 1 }
+        while before >= 0 {
+            // Past all of what's hidden at once: a closed table can be thousands of characters, each asked about.
+            let next = hidden.partitionPoint { NSMaxRange($0) <= before }
+            if next < hidden.count, hidden[next].location <= before {
+                before = hidden[next].location - 1
+            } else if gap(at: before) == Self.codeGap {
+                before -= 1
+            } else {
+                break
+            }
+        }
         guard before >= 0, before < location - 1 else { return true }
         return gap(at: before) != nil || [9, 10, 32, 45].contains(text.character(at: before))
     }
@@ -260,7 +284,7 @@ extension EditorTextView {
     }
 
     /// The words in the middle of their line.
-    private nonisolated func centre(
+    nonisolated func centre(
         _ lm: NSLayoutManager, _ characters: NSRange, _ used: UnsafeMutablePointer<NSRect>,
         _ baseline: UnsafeMutablePointer<CGFloat>
     ) {

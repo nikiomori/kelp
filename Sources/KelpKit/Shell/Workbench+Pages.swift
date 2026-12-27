@@ -7,8 +7,17 @@ extension Workbench {
         (window?.editors.area(workspace) ?? area(workspace))?.closeTab(tab)
     }
 
-    /// Brings a web page's tab to the front (a click on its row), with the keys in the page.
-    func showPage(_ tab: String, workspace: String) { area(workspace)?.select(tab) }
+    /// Brings a web page's tab to the front (a click on its row), with the keys in the page. While web pages are in
+    /// sight without the chats it has the window to itself, unless only its pane can show it.
+    func showPage(_ tab: String, workspace: String) {
+        let isWhole = hasPageBeside(workspace)
+        if sight == .both { webHasKeys = false }   // its group's chat won't take the keys back from it a turn later
+        area(workspace, comes: !isWhole)?.select(tab)
+        if isWhole, sight != .both { see(chatPage?.tab == tab ? .web : .chats) }
+    }
+
+    /// Opens a page that stands small over its chat beside that chat, with the keys in it (a click on its picture).
+    package func showSmallPage(_ tab: String, workspace: String) { editors?.area(workspace)?.select(tab) }
 
     /// Mutes or unmutes a web page from its row.
     func toggleSound(page tab: String, workspace: String) {

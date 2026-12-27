@@ -11,6 +11,10 @@ final class SearchPill: PointerControl {
     private let full = String(localized: "Files, agents, commands"), short = String(localized: "Search")
     private let app: AppModel
     private static let sideInset: CGFloat = 10   // the pill's ends to its glass and its key
+    private let filler = NSView()
+    /// Its glass alone, where there is no room for words, and how wide it is then.
+    var isSmall = false { didSet { for part in [label, filler, key] { part.isHidden = isSmall } } }
+    var smallest: CGFloat { glass.fittingSize.width + 2 * Self.sideInset }
 
     init(app: AppModel) {
         self.app = app
@@ -21,7 +25,7 @@ final class SearchPill: PointerControl {
         label.textColor = .secondaryLabelColor
         label.lineBreakMode = .byTruncatingTail
         label.setContentCompressionResistancePriority(.init(200), for: .horizontal)
-        let row = NSStackView(views: [glass, label, NSView(), key])
+        let row = NSStackView(views: [glass, label, filler, key])
         row.spacing = Metrics.gap
         row.edgeInsets = NSEdgeInsets(top: 0, left: Self.sideInset, bottom: 0, right: Self.sideInset)
         pin(row)

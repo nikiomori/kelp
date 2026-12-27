@@ -10,6 +10,7 @@ extension SessionNext: Handled {
     var fence: Fence { Fence(actsOn: id) }
     func handle(_ sessions: Sessions) throws -> Bool {
         let held = OSAllocatedUnfairLock(initialState: true)
+        if let add, let pasted { sessions.existing(id)?.wrote(add, pasted: pasted) }
         try sessions.edit(id) { [add, take] session in
             var next = session.next ?? []
             if let take {

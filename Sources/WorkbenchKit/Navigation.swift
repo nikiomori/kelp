@@ -196,4 +196,24 @@ public enum RecentScreens {
         }
         return out
     }
+
+    /// The screens and a web browser's tabs in one list, by when each was used last, with what is in front first. Each
+    /// of the two keeps its order: what has no date, or a later one than what is before it, stands right after that.
+    public static func together<Row>(
+        _ screens: [(row: Row, at: Date?)], _ tabs: [(row: Row, at: Date?)], tabFirst: Bool
+    ) -> [Row] {
+        func falling(_ rows: [(row: Row, at: Date?)]) -> [(row: Row, at: Date)] {
+            var last = Date.distantFuture
+            return rows.map { row in
+                last = min(row.at ?? last, last)
+                return (row.row, last)
+            }
+        }
+        var screens = falling(screens)[...], tabs = falling(tabs)[...], out: [Row] = []
+        if let first = tabFirst ? tabs.popFirst() : screens.popFirst() { out.append(first.row) }
+        while let screen = screens.first, let tab = tabs.first {
+            out.append(screen.at >= tab.at ? screens.removeFirst().row : tabs.removeFirst().row)
+        }
+        return out + (screens + tabs).map(\.row)
+    }
 }

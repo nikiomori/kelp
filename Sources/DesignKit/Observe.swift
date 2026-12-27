@@ -22,7 +22,8 @@ public struct Values<each T: Equatable>: Equatable {
     }
 }
 
-/// One `track`, kept alive by the observation it registers until its owner is gone.
+/// One `track`. Its owner keeps it, so it goes with its owner, along with what `value` reads: kept by the observation,
+/// it would keep an app's model for as long as a value of the model didn't change. With no owner, the observation does.
 @MainActor
 private final class Tracker<T: Equatable> {
     weak var owner: AnyObject?
@@ -38,16 +39,21 @@ private final class Tracker<T: Equatable> {
         self.value = value
         self.changed = changed
         self.quiet = quiet
+        if let owner {
+            // A key of its own: an owner tracks many values.
+            objc_setAssociatedObject(owner, Unmanaged.passUnretained(self).toOpaque(), self, .OBJC_ASSOCIATION_RETAIN)
+        }
     }
 
     func run() {
         if owned, owner == nil { return }
+        let unowned = owned ? nil : self
         // onChange runs on whatever thread made the change, so the next look happens on main, on the next run-loop
         // turn.
         let current = withObservationTracking {
             value()
-        } onChange: { [self] in
-            DispatchQueue.main.async { self.run() }
+        } onChange: { [weak self] in
+            DispatchQueue.main.async { (self ?? unowned)?.run() }
         }
         if current != last {
             last = current

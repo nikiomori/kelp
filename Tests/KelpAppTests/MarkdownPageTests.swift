@@ -1,7 +1,9 @@
 import AppKit
+import Core
 import Foundation
 import TestSupport
 import Testing
+import WorkbenchKit
 
 @testable import BuiltinFiles
 @testable import DesignKit
@@ -35,6 +37,112 @@ extension OneAtATime {
         #expect(tab.web.isHidden && !tab.editor.view.isHidden)
         tab.cycleMode()
         #expect(tab.editor.showsPage)
+    }
+
+    /// Turned to code, the text starts at the line numbers and ends at the pane's edge, wrapped or not, with none of the
+    /// page's margins; and the status bar says where the caret is. In a window on screen, as only there a new margin
+    /// tiles the scroll view at once.
+    @Test(arguments: [false, true]) func codeHasNoneOfThePagesMargins(wraps: Bool) async throws {
+        let text = "# Plan\n\n" + String(repeating: "Some words. ", count: 400)
+        try await onScreen(text) { tab, markdown in
+            let editor = markdown.editor, tv = editor.textView
+            editor.wrapsHere = wraps
+            editor.refreshAppearance()
+            #expect(editor.showsPage && tv.textContainerInset.width > CodeEditor.inset.width)
+            let bar = try #require(tab.view.descendant(EditorStatusBar.self))
+            #expect(bar.allSubviews(of: NSTextField.self).contains { $0.stringValue == "Line 1, Column 3" })
+            editor.face = .code
+            tab.view.layoutSubtreeIfNeeded()
+            #expect(tv.textContainerInset == CodeEditor.inset)
+            let clip = try #require(tv.enclosingScrollView?.contentView)
+            #expect(clip.contentInsets.left > 0)   // the line numbers are back
+            #expect(tv.frame.maxX == clip.bounds.maxX || !wraps)
+            #expect(tv.textContainer?.widthTracksTextView == wraps)
+        }
+    }
+
+    /// A table's words wrap to the room there is, so they show at the size of the page's: in the column for one of HTML,
+    /// and to the pane's right side for one of Markdown, whose short cells wrap too once there's no room for them.
+    @Test func tablesWrapToTheirRoom() async throws {
+        let words = String(repeating: "Words that go on. ", count: 40)
+        let html = "<table>\n<tr>\n<td width=\"33%\">\(words)</td>\n<td>Two</td>\n</tr>\n</table>"
+        let line = "|" + String(repeating: " Any CLI agent, and more |", count: 10) + "\n"
+        let wide = line + "|" + String(repeating: "---|", count: 10) + "\n" + line
+        let rig = try await AppRig(files: ["plan.md": "# Plan\n\n\(html)\n\n\(wide)"])
+        defer { rig.done() }
+        let tab = FileTab(uri: TabURI.file(rig.workspace.path + "/plan.md"), app: rig.app)
+        await tab.loading?.value
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1500, height: 700), styleMask: [.titled], backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = tab.view
+        window.orderFront(nil)
+        tab.view.layoutSubtreeIfNeeded()
+        let editor = try #require(tab.markdown?.editor), tv = editor.textView
+        #expect(try await waitFor(10) { tv.page.pictures.shown.count == 2 && tv.page.pictures.shown[1].picture != nil })
+        let sizes = tv.page.pictures.shown.compactMap { $0.picture?.size.width }
+        #expect(sizes.count == 2)
+        #expect(sizes[0] > 400 && sizes[0] <= PageLook.column + 1, "\(sizes)")
+        #expect(sizes[1] > PageLook.column && sizes[1] <= tv.tableRoom(left: 0) + 1, "\(sizes)")
+    }
+
+    /// The Markdown side has the page's left edge and nothing of a code editor's around the text, and no Wrap to click
+    /// in the status bar, as it wraps by rules of its own. Turned to before the page's tables were drawn, it shows.
+    @Test func theMarkdownLooksLikeThePage() async throws {
+        try await onScreen("# Plan\n\nWords\n\n| A | B |\n|---|---|\n| 1 | 2 |\n") { tab, markdown in
+            let editor = markdown.editor, tv = editor.textView
+            let bar = try #require(tab.view.descendant(EditorStatusBar.self))
+            @MainActor func offersWrap() -> Bool {
+                bar.allSubviews(of: PointerButton.self).contains { $0.title == "Wrap" && !$0.isHidden }
+            }
+            let left = tv.textContainerOrigin.x
+            markdown.cycleMode()
+            tab.view.layoutSubtreeIfNeeded()
+            #expect(editor.face == .written && tv.alphaValue == 1)
+            #expect(tv.textContainerOrigin.x == left)
+            #expect(!editor.scroll.rulersVisible && (editor.scroll as? EditorScrollView)?.marks.isHidden == true)
+            #expect(tv.enclosingScrollView?.contentView.contentInsets.left == 0)
+            bar.show(wrapping: true)
+            #expect(!offersWrap())
+            bar.wrapsItself = false
+            #expect(offersWrap())
+        }
+    }
+
+    /// A Markdown file's tab in a wide window on screen.
+    private func onScreen(_ text: String, _ check: @MainActor (FileTab, MarkdownTab) throws -> Void) async throws {
+        let rig = try await AppRig(files: ["plan.md": text])
+        defer { rig.done() }
+        let tab = FileTab(uri: TabURI.file(rig.workspace.path + "/plan.md"), app: rig.app)
+        await tab.loading?.value
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1500, height: 700), styleMask: [.titled], backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = tab.view
+        window.orderFront(nil)
+        tab.view.layoutSubtreeIfNeeded()
+        try check(tab, try #require(tab.markdown))
+    }
+
+    /// A row that starts with marks (bold words, a link) stands where one without them does, with its bullet, number or
+    /// box beside it.
+    @Test func aRowCanStartWithHiddenMarks() throws {
+        func tops(_ words: String) throws -> [CGFloat] {
+            let starts = ["", "", "- ", "- ", "  - ", "1. ", "- [ ] ", "> ", "## "]
+            let text = "# Plan\n\n" + starts.map { $0 + words + " and more\n" }.joined(separator: "\n") + "\nEnd\n"
+            let view = open(text, URL(fileURLWithPath: "/tmp/rows.md")).editor.textView
+            view.layoutManager?.ensureLayout(for: try #require(view.textContainer))
+            return view.page.map.rows.map { view.lineRect(at: $0.text.location).minY }
+        }
+        let plain = try tops("Words")
+        #expect(Set(plain).count == plain.count)
+        for words in ["**Words**", "[Words](https://a.b)", "***Words***", "**[Words](https://a.b)**", "`Words`"] {
+            #expect(try tops(words) == plain, "\(words)")
+        }
     }
 
     /// Kelp's help, an agent's page and a file too long to write on this way keep the preview.

@@ -270,7 +270,7 @@ extension AppOfItsOwn {
 @MainActor @Test func problemsListTheProjectsErrorsFirst() {
     let warning = CodeProblem(line: 1, column: 0, endLine: 1, endColumn: 1, isError: false, message: "unused")
     let error = CodeProblem(line: 9, column: 0, endLine: 9, endColumn: 1, isError: true, message: "wrong")
-    let found = FilesPanel.problems(
+    let found = FileEvent.problems(
         in: ["/p/a.swift": [warning], "/p/b.swift": [error], "/other/c.swift": [error]], root: "/p")
     #expect(found.map(\.match.path) == ["b.swift", "a.swift"])
     #expect(found.map(\.match.line) == [10, 2])

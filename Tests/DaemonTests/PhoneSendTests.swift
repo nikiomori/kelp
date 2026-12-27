@@ -7,14 +7,14 @@ import Testing
 
 // What a phone sends to an agent: words held while it works, answers to several questions, a photo's name.
 
-/// A phone paired with a Mac whose Claude Code is a `cat`, which prints back what is typed into it. With `branch` the
-/// chat works in a workspace of its own on it, at `folder`.
+/// A phone paired with a Mac whose Claude Code is a `cat`, which prints back what is typed into it, after a line that
+/// stands for the first screen. With `branch` the chat works in a workspace of its own on it, at `folder`.
 final class PairedChat {
     let w: World, id: String, phone: Phone, folder: String
     private var n: Double
     init(branch: String? = nil) async throws {
         w = try await world(agents: [
-            AgentManifest(id: "claude", name: "Claude Code", command: "/bin/zsh", args: ["-c", "cat"])
+            AgentManifest(id: "claude", name: "Claude Code", command: "/bin/zsh", args: ["-c", "echo ready; cat"])
         ])
         _ = try await w.c.call(SettingsSet(key: SettingKeys.phoneRelay.key, value: .string("http://127.0.0.1:9/")))
         let client = w.c
@@ -130,6 +130,29 @@ func aPhonesWordsGoInAtOnce(state: String, words: String) async throws {
     #expect(try await answer(["A?": .array(["Yes"]), "B?": .array(["Yes", "No"])]) == .bool(true))
     let given = try JSONDecoder().decode([String: String].self, from: Data(try #require(try await waiting.value).utf8))
     #expect(given["A?"] == "Yes" && given["B?"]?.contains("No") == true)
+}
+
+/// Words typed to one question answer it, though it has answers to pick.
+@Test func wordsFromAPhoneAnswerTheQuestion() async throws {
+    let f = try await PairedChat()
+    defer { f.w.d.stop() }
+    let (c, id) = (f.w.c, f.id)
+    let question = JSONValue.object(["question": "A?", "options": .array([.object(["label": "Yes"])])])
+    _ = try await c.call(
+        "session.hook",
+        .object([
+            "id": .string(id), "event": "waiting", "hook_event_name": "PermissionRequest",
+            "notification": .object([
+                "notification_type": "permission_request", "tool_name": "AskUserQuestion",
+                "tool_input": .object(["questions": .array([question])])
+            ])
+        ]))
+    let waiting = Task { try await c.call(SessionPermissionWait(id: id)) }
+    let permissions = f.w.d.sessions.permissions
+    #expect(try await waitFor(5) { permissions.waits.withLock { $0[id] != nil } })
+    #expect(try await f.post("reply", .object(["text": "neither"])).status == 204)
+    try #require(permissions.waits.withLock { $0[id] == nil })   // else its hook waits for minutes
+    #expect(try await waiting.value == #"{"A?":"neither"}"#)
 }
 
 /// A single question's options come with what each means.

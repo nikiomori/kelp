@@ -130,3 +130,22 @@ private func finished(
     #expect(!AgentUpdates.outdated(running: "/usr/bin/ssh", installed: "\(versions)/2.1.315"))
     #expect(!AgentUpdates.outdated(running: nil, installed: "\(versions)/2.1.315"))
 }
+
+/// An agent that isn't on npm has its newest version read from the page its manifest names, whose first version number
+/// it is. Without a page nothing is known, so nothing is offered.
+@Test func theNewestVersionOfAnAgentOffNpmIsOnItsPage() throws {
+    let folder = tmp()
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let program = folder.appendingPathComponent("agent"), page = folder.appendingPathComponent("install")
+    try "#!/bin/sh\necho 2026.10.22-27dcf5f\n".write(to: program, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+    try "echo Installing 2026.12.23-045d656\necho was 2026.10.22\n".write(to: page, atomically: true, encoding: .utf8)
+    var agent = AgentManifest(id: "agent", name: "Agent", command: program.path, newestAt: page.absoluteString)
+    #expect(
+        AgentsVersions.read(agent) == .init(id: "agent", version: "2026.10.22", latest: "2026.12.23"))
+    agent.newestAt = nil
+    #expect(AgentsVersions.read(agent) == .init(id: "agent", version: "2026.10.22", latest: nil))
+    agent.command = folder.appendingPathComponent("gone").path
+    #expect(AgentsVersions.read(agent) == nil)
+}

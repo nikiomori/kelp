@@ -1,3 +1,4 @@
+import AgentData
 import Core
 import Foundation
 import Testing
@@ -36,4 +37,30 @@ import Testing
         "the arrow is typed as a terminal sends it")
     let shown = try await f.get("screen").body
     #expect(try await f.get("screen", .object(["seen": shown?["seen"] ?? .null])).body == .object(["same": true]))
+}
+
+/// A run's steps go to the phone with its line: a file by its path in the project, a long command cut, and the newest
+/// runs first when they don't all fit.
+@Test func aRunsStepsGoToThePhoneWhileTheyFit() {
+    typealias Turn = ConversationTurns.Turn
+    let long = String(repeating: "x", count: 300)
+    let turns = [
+        Turn(role: .did, text: "Ran 1 command", steps: [.init(tool: "Bash", detail: long)]),
+        Turn(role: .agent, text: "Built."),
+        Turn(
+            role: .did, text: "Read 1 file, edited 1 file",
+            steps: [
+                .init(tool: "Read", detail: "/p/src/a.swift"), .init(tool: "Edit", detail: "/q/b.swift", failed: true)
+            ])
+    ]
+    let newest: JSONValue = .array([
+        .object(["tool": "Read", "detail": "src/a.swift"]),
+        .object(["tool": "Edit", "detail": "/q/b.swift", "failed": .bool(true)])
+    ])
+    let all = PhoneBridge.shown(turns, in: "/p")
+    #expect(all.map { $0["text"]?.string } == turns.map(\.text), "in their order")
+    #expect(all[0]["steps"]?.array?.first?["detail"]?.string?.count == 200)
+    #expect(all[1]["steps"] == nil && all[2]["steps"] == newest)
+    let few = PhoneBridge.shown(turns, in: "/p", room: 150)
+    #expect(few[0]["steps"] == nil && few[0]["text"] == "Ran 1 command" && few[2]["steps"] == newest)
 }

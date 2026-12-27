@@ -2,8 +2,8 @@ import Foundation
 
 // session.stepResult: what one step of a chat came to, asked for when it is opened.
 
-/// Returns what a step of a chat printed or changed (`SessionConversation.Step.id`), or one of its pictures. nil when
-/// the conversation no longer has it.
+/// Returns what a step of a chat printed or changed (`SessionConversation.Step.id`), or one of its pictures. An edit
+/// that waits to be allowed has the lines it would change. nil when the conversation has nothing of it.
 public struct SessionStepResult: InternalMethod {
     public static let name = "session.stepResult"
     public struct Output: Codable, Sendable, Equatable {

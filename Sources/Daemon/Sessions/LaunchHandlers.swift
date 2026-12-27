@@ -17,6 +17,7 @@ extension SessionCreate: Handled {
                 ? nil : "An agent's terminals aren't tmux sessions: tmux sessions are the user's to attach.")
     }
     func handle(_ sessions: Sessions) throws -> Session {
+        if let bot = Bot.id(ofAgent: agent) { return try sessions.bots.open(bot, for: self, sessions) }
         // cwd wins when both are given (e.g. an agent building an extension, shown in the current workspace).
         var dir = cwd.flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil }
         if let worktreeId, dir == nil {
@@ -138,6 +139,7 @@ extension SessionRestart: Handled {
             launch.given = old.given   // its conversation still holds their links
             launch.was = ((old.was ?? []) + [old.id]).suffix(20)   // and others hold links to it
             launch.pages = try sessions.pagesUsed(by: old)
+            launch.earlier = old.earlier
         }
         // The new session pins an id of its own, never the old one's.
         launch.argv = Self.withoutSessionId(
@@ -164,14 +166,36 @@ extension SessionFork: Handled {
         var launch = Sessions.Launch()
         let whole = { try Self.argv(old, manifest, sessions) }
         let copy = ForkCopy(old: old, live: sessions.existing(id), manifest: manifest, setup: sessions.setup)
-        launch.argv = try after.map { try copy.argv(after: $0, forking: whole) } ?? whole()
-        launch.title = (old.title.isEmpty ? manifest.name : old.title) + " (fork)"
+        if fromStart == true {
+            guard manifest.forks else { throw RPCError.invalidParams("\(manifest.name)'s chats can't be forked.") }
+            launch.argv = manifest.afresh(old.argv)   // named after what it is asked, as any new chat
+        } else {
+            let title = (old.title.isEmpty ? manifest.name : old.title) + " " + ForkPoints.mark
+            if let earlier {
+                let left = old.earlier?.contains { $0.conversation == earlier } == true
+                guard left || sessions.asides.answered(earlier, of: id) else {
+                    throw RPCError.invalidParams("The chat has no such earlier version.")
+                }
+                launch.argv = Self.argv(old, manifest, conversation: earlier)
+            } else {
+                launch.argv = try after.map { try copy.argv(after: $0, title: title, forking: whole) } ?? whole()
+            }
+            launch.title = title
+        }
+        launch.prompt = prompt
         launch.profile = old.profile   // the same account: its conversations are there
         launch.env = old.env   // the same server
-        launch.pages = try sessions.pagesUsed(by: old)
+        if fromStart != true { launch.pages = try sessions.pagesUsed(by: old) }
         launch.kelpProfile = old.kelpProfile
         if let cols, let rows, cols > 0, rows > 0 { (launch.cols, launch.rows) = (UInt16(cols), UInt16(rows)) }
         return try sessions.spawn(cwd: old.cwd, manifest: manifest, worktreeId: old.worktreeId, launch)
+    }
+
+    /// The command that goes on from a copy of `conversation`, one the session was in before.
+    static func argv(_ old: Session, _ manifest: AgentManifest, conversation: String) -> [String] {
+        manifest.afresh(old.argv)
+            + (manifest.transcript == .codex
+                ? ["fork", conversation] : [manifest.resumeIdFlag ?? "--resume", conversation, "--fork-session"])
     }
 
     /// The command that resumes the session from a copy of its conversation. Claude Code's command pins one session id,
@@ -188,7 +212,7 @@ extension SessionFork: Handled {
             if let id = file.map({ String($0.deletingPathExtension().lastPathComponent.suffix(36)) }),
                 UUID(uuidString: id) != nil
             {
-                return old.argv.prefix { $0 != "resume" && $0 != "fork" } + ["fork", id]
+                return manifest.afresh(old.argv) + ["fork", id]
             }
         default: break
         }
@@ -257,7 +281,7 @@ extension RecipeRender: Handled {
 }
 
 /// Reads the versions of the agents on this Mac side by side, each through `offload`, and the latest version from npm
-/// where they publish there.
+/// where they publish there, else from the page their manifest names.
 extension AgentsVersions: AsyncHandled {
     static let agents = AgentAccess.reads
     func handle(_ sessions: Sessions) async throws -> [Item] {
@@ -265,18 +289,7 @@ extension AgentsVersions: AsyncHandled {
         return await withTaskGroup(of: Item?.self) { group in
             for manifest in manifests {
                 group.addTask {
-                    try? await sessions.offloads.run { () -> Item? in
-                        let path = Sessions.childPath   // the login shell's PATH: the first read waits for the shell
-                        guard let exe = LoginPath.find(manifest.command) else { return nil }
-                        let version = Subprocess.printed([exe, "--version"], path: path, timeout: 4).flatMap(
-                            Self.semver)
-                        let npm = LoginPath.find("npm")
-                        let latest = manifest.npm.flatMap { pkg in
-                            npm.flatMap { Subprocess.printed([$0, "view", pkg, "version"], path: path, timeout: 8) }
-                        }
-                        .flatMap(Self.semver)
-                        return Item(id: manifest.id, version: version, latest: latest)
-                    }
+                    try? await sessions.offloads.run { Self.read(manifest) }
                 }
             }
             var out: [Item] = []
@@ -285,14 +298,32 @@ extension AgentsVersions: AsyncHandled {
         }
     }
 
-    /// "claude 2.1.3 (Claude Code)" → "2.1.3".
-    static func semver(_ output: String) -> String? { output.firstMatch(of: /\d+\.\d+\.\d+/).map { String($0.output) } }
+    /// One agent's versions, nil when it isn't on this Mac.
+    static func read(_ manifest: AgentManifest) -> Item? {
+        let path = Sessions.childPath   // the login shell's PATH: the first read waits for the shell
+        guard let exe = LoginPath.find(manifest.command) else { return nil }
+        let latest: String? =
+            if let package = manifest.npm {
+                LoginPath.find("npm").flatMap {
+                    Subprocess.printed([$0, "view", package, "version"], path: path, timeout: 8)
+                }
+            } else {
+                manifest.newestAt.flatMap {
+                    Subprocess.printed(["/usr/bin/curl", "-fsSL", $0], path: path, timeout: 8)
+                }
+            }
+        return Item(
+            id: manifest.id,
+            version: Subprocess.printed([exe, "--version"], path: path, timeout: 4).flatMap(AgentManifest.semver),
+            latest: latest.flatMap(AgentManifest.semver))
+    }
 }
 
 extension Methods {
     static let launchMethods: [any Answered.Type] = [
         SessionCreate.self, SessionTyped.self, SessionRestart.self, SessionFork.self, SessionHandoff.self,
         HistoryResume.self,
-        RecipeRender.self, AgentsVersions.self, AgentsModels.self, TaskFromIssue.self, SessionMoveAcross.self
+        RecipeRender.self, AgentsVersions.self, AgentsModels.self, TaskFromIssue.self, SessionMoveAcross.self,
+        BotsRunRoutine.self
     ]
 }

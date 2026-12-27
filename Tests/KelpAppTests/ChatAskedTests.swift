@@ -1,0 +1,104 @@
+import AppKit
+import Core
+import DesignKit
+import SwiftUI
+import TestSupport
+import Testing
+
+@testable import BuiltinAgents
+@testable import KelpKit
+
+// The change an agent asks to make, on the chat's card.
+
+private typealias Step = SessionConversation.Step
+private let edit = Step(tool: "Edit", detail: "/p/a.swift", id: "e", waits: true)
+
+/// The question is matched with the call it is about: by the file it names, or as the only call that waits.
+@Test(arguments: [
+    ("Allow editing a.swift?", [edit], "e"), ("Allow editing /p/a.swift?", [edit], "e"),
+    ("Allow editing b.swift?", [edit], nil),
+    ("Allow writing b.swift?", [edit, Step(tool: "Write", detail: "b.swift", id: "w", waits: true)], "w"),
+    ("Allow editing a.swift?", [Step(tool: "Edit", detail: "/p/a.swift", id: "e")], nil),   // it is done
+    ("Allow apply_patch?", [Step(tool: "apply_patch", detail: "a.swift", id: "c", waits: true)], "c"),
+    ("Allow Create?", [Step(tool: "Write", detail: "b.swift", id: "w", waits: true)], "w"),
+    ("Needs your permission", [edit], "e"),
+    ("Needs your permission", [edit, Step(tool: "Bash", detail: "make", id: "b", waits: true)], nil),
+    ("Allow make?", [edit], nil), ("Allow make?", [Step(tool: "Bash", detail: "make", id: "b", waits: true)], nil)
+])
+private func aQuestionIsAboutTheCallThatWaits(question: String, steps: [Step], id: String?) {
+    let step = AskedChange.step(asked: question, in: steps) { $0.hasPrefix("/") ? $0 : "/p/" + $0 }
+    #expect(step?.id == id)
+}
+
+@Test func theCallsLinesKeepTheirPlaces() {
+    let lines = AskedChange.lines([" one", "-two", "+2", "...", "+end"])
+    #expect(lines.map(\.text) == ["  one", "- two", "+ 2", "+ end"])
+    #expect(lines.map(\.skips) == [false, false, false, true])
+    let change = AskedChange(step: "e", path: "a.swift", lines: lines)
+    #expect(change.added == 2 && change.removed == 1)
+}
+
+@MainActor private func asking(_ lines: Int) -> ChatModel {
+    let app = BareApp().app, model = ChatModel(id: "a", app: app)
+    var s = Session(id: "a", worktreeId: "w", cwd: "/p", command: "claude", agent: "claude", status: .waiting)
+    s.summary = "Allow editing a.swift?"
+    app.sessions = [s]
+    var did = ChatModel.Turn(id: "2", role: .did, text: "Edited a.swift", steps: [edit])
+    did.asking = "Wants to edit a.swift"
+    let said = String(repeating: "Words before it.\n\n", count: 12)
+    model.show(.init(turns: [.init(id: "1", role: .agent, text: said), did], more: false, known: true))
+    model.change = AskedChange(step: "e", path: "a.swift", lines: AskedChange.lines((0..<lines).map { "+\($0)" }))
+    return model
+}
+
+extension OneAtATime {
+    /// The run says what the agent wants while it asks, and what it did once it is answered; the lines go with the
+    /// question.
+    @Test func anEditThatWaitsIsNotSaidToBeDone() throws {
+        let model = asking(3), turn = try #require(model.turns.last)
+        #expect(model.line(of: turn) == "Wants to edit a.swift" && model.asking?.lines.count == 3)
+        model.app.sessions[0].status = .working
+        #expect(model.line(of: turn) == "Edited a.swift" && model.asking == nil)
+    }
+
+    /// A long change shows its first lines; all of them take half the chat at most, so the buttons stay in sight.
+    @Test func aLongChangeLeavesRoomForItsButtons() throws {
+        let model = asking(200)
+        model.height = 600
+        func height() throws -> CGFloat {
+            NSHostingView(rootView: AskedLines(model: model, change: try #require(model.change)).frame(width: 400))
+                .fittingSize.height
+        }
+        let few = try height()
+        #expect(few > 100 && few < 250)
+        model.change?.whole = true
+        #expect(try height() > 300 && height() < 360)
+        model.change = AskedChange(step: "e", path: "a.swift", lines: AskedChange.lines(["+1"]))
+        #expect(try height() < 80)
+    }
+
+    /// The card takes the conversation's room, and the conversation stays at its end.
+    @Test func theConversationStaysAtItsEndWhenTheAgentAsks() async throws {
+        let model = asking(8)
+        model.app.sessions[0].status = .working
+        let view = ChatHost(
+            rootView: ChatView(
+                model: model, watched: Watched(.conversation, in: model.app), field: ChatField.Handle()))
+        view.sizingOptions = []
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 600), styleMask: .titled, backing: .buffered,
+            defer: false)
+        window.contentView = view
+        func scroll() -> NSScrollView? {
+            view.layoutSubtreeIfNeeded()
+            return view.allSubviews(of: NSScrollView.self).max { $0.frame.height < $1.frame.height }
+        }
+        func left() -> CGFloat {
+            scroll().map { ($0.documentView?.frame.height ?? 0) - $0.documentVisibleRect.maxY } ?? .infinity
+        }
+        #expect(try await waitFor(5) { abs(left()) < 1 })
+        let before = try #require(scroll()).frame.height
+        model.app.sessions[0].status = .waiting
+        #expect(try await waitFor(5) { (scroll()?.frame.height ?? before) < before - 100 && abs(left()) < 1 })
+    }
+}

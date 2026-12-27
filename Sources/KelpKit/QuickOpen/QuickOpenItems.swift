@@ -10,7 +10,7 @@ extension QuickOpen {
         var items: [Item] = []
         if !commandsOnly {
             collectRecents()
-            if let editor = app.workbench.editor {
+            if let editor = app.workbench.editorInSight {
                 let root = app.worktree(app.workbench.workspaceId)?.path
                 for (uri, title) in editor.openTabs where TabURI.scheme(uri) != "session" {
                     let (icon, detail) = Self.place(uri, root: root)
@@ -36,8 +36,8 @@ extension QuickOpen {
                         kind: "Server", icon: "server.rack", title: host, detail: projects.joined(separator: ", "),
                         action: { app.workbench.openServer(host) }))
             }
-            let folders = app.workbench.editor?.terminalFolders ?? [:]
-            for s in app.sessions where s.status != .exited && s.startedBy == nil && !app.isChore(s) {
+            let folders = app.workbench.editorInSight?.terminalFolders ?? [:]
+            for s in app.sessions where s.status != .exited && s.startedBy == nil && !app.isChore(s) && !s.isBotChat {
                 let wt = app.worktree(s.worktreeId)
                 items.append(
                     Item(

@@ -11,6 +11,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     var allowed = true
     let center: UNUserNotificationCenter? = Bundle.main.bundleIdentifier != nil ? .current() : nil   // needs an app bundle
     let app: AppModel
+    /// What a click on a built-in's notification does, by its id (`Notifications.notifyUser`'s `opens`).
+    var opens: [String: @MainActor () -> Void] = [:]
     /// The banner category for several sessions: Continue tells each session to go on (`notifyUser`'s `goingOn`).
     static let goOnCategory = "continueAll"
     init(app: AppModel) {
@@ -76,9 +78,9 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             MainActor.assumeIsolated { self?.lookedAt() }   // queue: .main
         }
         track(owner: self) { [app] in
-            app.latest(RoutinesEvent.self)?.runs.filter { $0.outcome == .missed }.map(\.id) ?? []
+            app.latest(RoutinesEvent.self)?.tellable.map(\.id) ?? []
         } changed: { [weak self] _ in
-            self?.missedRuns()
+            self?.tellRuns()
         }
     }
 
@@ -86,31 +88,16 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     private var activated: NSObjectProtocol?
     isolated deinit { activated.map(NotificationCenter.default.removeObserver) }
 
-    /// Posts a banner for each routine run that didn't happen because the Mac slept or Kelp was off (routines skip such
-    /// runs). The banner opens the project's routines. Missed runs already listed when Kelp opened aren't news.
-    private var missedTold: Set<String>?
-    private func missedRuns() {
-        guard let event = app.latest(RoutinesEvent.self) else { return }
-        let missed = event.runs.filter { $0.outcome == .missed }
-        defer { missedTold = (missedTold ?? []).union(missed.map(\.id)) }
-        guard let told = missedTold else { return }
-        for run in missed where !told.contains(run.id) {
-            guard let routine = event.routines.first(where: { $0.id == run.routineId }) else { continue }
-            let content = UNMutableNotificationContent()
-            content.title = String(
-                localized: "\(routine.name) didn’t run at \(run.due.formatted(date: .omitted, time: .shortened))")
-            content.body = String(
-                localized: "The Mac was asleep or Kelp wasn’t running. Run Now is on its Routines tab.")
-            content.userInfo = ["uri": "routines:\(routine.repoId)"]
-            alert { [self] in deliver("missed-\(run.id)", content) }
-        }
-    }
+    /// The runs a banner was posted for, or that were there when Kelp opened (`tellRuns`).
+    var runsTold: Set<String>?
 
     // MARK: Held while you type (TypingHold)
 
     private var lastKey: Date?
-    private var held: [Session] = []   // finished or failed agents, each with its latest status
-    private var heldAlerts: [() -> Void] = []   // limit warnings, posted as they were made
+    var held: [Session] = []   // finished or failed agents, each with its latest status
+    /// Whether anyone is at the Mac: tests say.
+    var isAnyoneHere: @MainActor () -> Bool = Presence.here
+    private var heldAlerts: [(id: String, post: () -> Void)] = []   // limit warnings, posted as they were made
     private var quietWait: Task<Void, Never>?
 
     private func holds(question: Bool) -> Bool {
@@ -119,14 +106,17 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// Posts a limit warning now, or once typing stops.
-    func alert(_ post: @escaping () -> Void) {
+    func alert(_ id: String, _ post: @escaping () -> Void) {
         guard holds(question: false) else {
             post()
             return
         }
-        heldAlerts.append(post)
+        heldAlerts.append((id, post))
         waitForQuiet()
     }
+
+    /// One taken back before typing stopped never comes.
+    func dropHeld(_ id: String) { heldAlerts.removeAll { $0.id == id } }
 
     private func waitForQuiet() {
         guard quietWait == nil else { return }
@@ -144,13 +134,13 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         quietWait = nil
         let alerts = heldAlerts
         heldAlerts = []
-        alerts.forEach { $0() }
-        // A held agent the user looked at, or one that moved on (answered, working again), needs no banner.
-        let ready = held.filter { session in
-            app.session(session.id)?.status == session.status
-                && !(NSApp.isActive && app.workbench.isViewing(session: session.id))
-                && !Mutes.isMuted(session, in: app)
-        }
+        alerts.forEach { $0.post() }
+        postNews()
+    }
+
+    /// Posts what the held agents did, in one banner.
+    func postNews() {
+        let ready = stillNews().filter { !saidBesidePage($0) }
         held = []
         if ready.count == 1 { post(ready[0], holding: false) } else if ready.count > 1 { postHeld(ready) }
     }
@@ -176,13 +166,6 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         let first = ss[0].id
         deliver("held-\(first)", content, action: (String(localized: "Show"), { app.workbench.focus(session: first) }))
         NSApp.requestUserAttention(.informationalRequest)
-    }
-
-    /// Posts a built-in's notification (`Notifications.notifyUser`) now, or once typing stops.
-    func postAlert(
-        _ id: String, _ content: UNNotificationContent, action: (title: String, run: @MainActor () -> Void)?
-    ) {
-        alert { [self] in deliver(id, content, action: action) }
     }
 
     /// Posts to Notification Center, and as a banner inside Kelp when Kelp is in front with its notifications off.
@@ -256,9 +239,16 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         if session.followAsks, session.follow?.state != old?.follow?.state { return followAsks(session) }
         guard Self.banners(session, after: old, away: away) else { return }
         let turn = NotifyRule.turn(session, after: old)
-        // What the agent said with this change (a permission request, an error) is shown instead of its last reply.
-        if session.status != .done, !session.summary.isEmpty, session.summary != old?.summary {
+        // What the agent said with this change (a permission request, an error) is shown instead of its last reply. A
+        // question asked again in the same turn has the same words.
+        let asks = session.asksPermission || session.choices != nil || session.questions != nil
+        if session.status != .done, !session.summary.isEmpty, asks || session.summary != old?.summary {
             tell(session, turn: turn)
+            return
+        }
+        // What Overview says by itself is the news as it stands (kelpd put it in the summary), however short its turn.
+        if session.status == .done, session.planned(app) != nil {
+            tell(session, turn: nil)
             return
         }
         Task { await summarizeThenNotify(session, turn: turn) }
@@ -266,11 +256,13 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     /// Whether a change of status gets a banner: a chat that asks, failed (unless Kelp goes on by itself) or finished,
     /// unless its done is guessed from the screen (the row says so; a banner would claim it) or it is `away`: one that
-    /// stays out of the way until it asks, parked or a run of Kelp's own chores (`AppModel.isChore`).
+    /// stays out of the way until it asks, parked or a run of Kelp's own chores (`AppModel.isChore`). Nor does one that
+    /// is read as it finishes: a routine's run with nothing new.
     static func banners(_ session: Session, after old: Session?, away: Bool) -> Bool {
         guard old?.status != session.status, session.isChat, !leftToItsParent(session) else { return false }
         if session.status == .error { return session.continueAt == nil || session.limitHit != nil }
-        return session.status == .waiting || (session.status == .done && session.guessed != true && !away)
+        return session.status == .waiting
+            || (session.status == .done && session.unread && session.guessed != true && !away)
     }
 
     /// Whether a finished subagent is left to its parent, which reads the result and goes on; the parent is the one
@@ -364,6 +356,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             waitForQuiet()
             return
         }
+        if saidBesidePage(s) {
+            if !again { remind(of: s) }
+            return
+        }
         let content = UNMutableNotificationContent()
         let name = app.catalog.displayName(s), plans = app.extensions.all.plans
         content.title =
@@ -375,6 +371,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                     ? String(localized: " needs you")
                     : s.status == .error ? String(localized: " ran into an error") : String(localized: " finished"))
         content.subtitle = app.arrangement.place(of: s)
+        // What Overview says by itself goes by the name it was planned under.
+        if s.status == .done, s.limitHit == nil, let planned = s.planned(app) { content.title = planned.routine.name }
         content.body =
             s.limitHit.flatMap { plans?.banner($0) }
             ?? (s.summary.isEmpty
