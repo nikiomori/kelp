@@ -37,7 +37,7 @@ final class PageWords: NSObject, WKScriptMessageHandler {
         var said = (selection: "", text: "")
         switch $1 {
         case .page, .words: if !isGone { said = await tab.said() }
-        case .link, .picture, .part: break
+        case .link, .picture, .part, .errors: break
         }
         let given = await tab.handover(
             $0, about: $1, on: (page, said.selection, said.text), picture: await picture?.value, to: $2)
@@ -188,7 +188,20 @@ final class PageWords: NSObject, WKScriptMessageHandler {
         self.field = field
         field.show(name(of: target, in: tab.app), icon(of: target, in: tab.app), about: bit)
         field.frame = room.convert(
-            WordsField.stand(under: there, in: tab.web.bounds.size, height: field.fittingSize.height), from: tab.web)
+            WordsField.stand(
+                under: there, in: tab.web.bounds.size, height: field.fittingSize.height, hangs: showsErrors),
+            from: tab.web)
+    }
+
+    /// Whether the field stands under the page's errors, which hang from the bar.
+    var showsErrors: Bool {
+        if case .errors = bit { field != nil } else { false }
+    }
+    /// More came, or they are gone with their page.
+    func errorsChanged(_ all: [PageError]) {
+        guard showsErrors, field?.isSending != true, !all.isEmpty else { return }
+        bit = .errors(all)
+        show()
     }
 
     private func name(of target: AskChoices.Target, in app: AppModel) -> String {
@@ -259,7 +272,7 @@ final class PageWords: NSObject, WKScriptMessageHandler {
         (field, ring, cut, picture, isAsked) = (nil, nil, nil, nil, false)
     }
     /// The keys go back to the page.
-    private func leave() {
+    func leave() {
         close()
         tab?.focus()
     }
