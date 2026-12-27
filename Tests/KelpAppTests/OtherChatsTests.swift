@@ -29,29 +29,35 @@ import WorkbenchKit
 @MainActor @Test func theChatsYouAreNotInAreFainter() async throws {
     _ = testHome
     let stands = Builtin("test.others", "Stands", "", icon: "doc") { _ in
-        Contributions(tabs: [TabProvider(schemes: ["talk", "file"]) { Stand($0) }])
+        Contributions(tabs: [TabProvider(schemes: ["talk", "page"]) { Stand($0) }])
     }
     let app = AppModel(builtins: Builtins.all + [stands])
     app.extensions.reload()
     var layout = WorkspaceLayout(), panes: [String] = []
-    for uri in ["talk:1", "talk:2", "file:3"] {
+    for uri in ["talk:1", "talk:2", "page:3"] {
         panes.append(layout.newGroup(beside: panes.last, vertical: true))
         layout.add(uri, to: panes.last)
     }
     layout.manual = true
     app.workbench.layouts["w"] = layout
     let area = EditorArea(app: app, workspaceId: "w")
-    func fainter(in pane: Int, keys: Bool = false) throws -> [Bool] {
+    /// Which panes' tabs are told so. Their strips' controls fade to it; the zoom button doesn't.
+    func fainter(in pane: Int, keys: Bool = false) async throws -> [Bool] {
         area.layout.focused = panes[pane]
         app.workbench.webHasKeys = keys
-        return try panes.map {
-            area.refreshGroup($0)
-            let strip = try #require(area.groupViews[$0]?.strip), control = try #require(strip.control)
-            let tab = try #require(area.layout.groups[$0]?.selectedTab.flatMap(area.content) as? Stand)
-            #expect(strip.isOther == tab.isOther)
-            #expect((control.wide.alphaValue < 1) == tab.isOther && strip.zoom.alphaValue == 1)
-            return tab.isOther
+        panes.forEach(area.refreshGroup)
+        let strips = try panes.map { try #require(area.groupViews[$0]?.strip) }
+        let tabs = try panes.map {
+            try #require(area.layout.groups[$0]?.selectedTab.flatMap { area.content($0) } as? Stand)
         }
+        #expect(
+            try await waitFor {
+                zip(strips, tabs).allSatisfy {
+                    let ink = $1.isOther ? InkShade.beside.rawValue : 1
+                    return abs(($0.control?.wide.alphaValue ?? 0) - ink) < 0.01 && $0.zoom.alphaValue == 1
+                }
+            })
+        return tabs.map(\.isOther)
     }
     let window = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: 1200, height: 600), styleMask: [.titled], backing: .buffered,
@@ -62,10 +68,10 @@ import WorkbenchKit
     defer { window.orderOut(nil) }
     area.render()
     #expect(try await waitFor { panes.allSatisfy { area.groupViews[$0]?.strip.control != nil } })
-    #expect(try fainter(in: 0) == [false, true, false])
-    #expect(try fainter(in: 1) == [true, false, false])
-    #expect(try fainter(in: 1, keys: true) == [true, false, false])
-    #expect(try fainter(in: 2) == [true, true, false])
+    #expect(try await fainter(in: 0) == [false, true, false])
+    #expect(try await fainter(in: 1) == [true, false, false])
+    #expect(try await fainter(in: 1, keys: true) == [true, false, false])
+    #expect(try await fainter(in: 2) == [true, true, false])
 }
 
 extension OneAtATime {
