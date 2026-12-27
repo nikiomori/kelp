@@ -81,6 +81,8 @@ extension MainWindowController {
         halves.show(sight, page: page)
         if sight != .web { editors.mainArea?.reshape() }   // out of sight nothing there is drawn anew
         for part in [bar, bar.nav] as [NSView] { part.isHidden = sight == .web }
+        // Beside a page the two arrows would read as the page's own. Their keys work as before.
+        for arrow in [bar.back, bar.forward] { arrow.isHidden = sight == .both }
         searchCentred.isActive = sight == .chats
         bar.stands(besidePage: sight == .both)
         followWall(resized: true, rides: false)

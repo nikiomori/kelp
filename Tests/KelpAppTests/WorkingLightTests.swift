@@ -290,6 +290,6 @@ extension OneAtATime {
         #expect(abs(lights.bounds.width - 2 * (span.upperBound - span.lowerBound)) < 0.01)
         #expect(tab.title.layer?.mask?.frame == tab.title.layer?.bounds)
         let under = try #require(tab.line.path?.boundingBoxOfPath)
-        #expect(tab.lineShown == .dotted && abs(under.width - (span.upperBound - span.lowerBound)) < 0.01)
+        #expect(tab.line.look == .dotted && abs(under.width - (span.upperBound - span.lowerBound)) < 0.01)
     }
 }

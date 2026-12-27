@@ -31,9 +31,10 @@ public final class TextButton: PointerButton {
     required public init?(coder: NSCoder) { fatalError("not from a nib") }
 
     /// Its glyph alone, where there's no room for the words.
-    public var isGlyph = false { didSet { imagePosition = isGlyph ? .imageOnly : .imageLeading } }
-    /// AppKit lays a title set later over the glyph.
-    override public var title: String { didSet { if isGlyph { imagePosition = .imageOnly } } }
+    public var isGlyph = false { didSet { placeGlyph() } }
+    /// AppKit lays a title set later over the glyph. Without one the glyph stands alone.
+    override public var title: String { didSet { if image != nil { placeGlyph() } } }
+    private func placeGlyph() { imagePosition = isGlyph || title.isEmpty ? .imageOnly : .imageLeading }
     /// How wide it is with its words, and as its glyph alone, whichever of them shows.
     public var widths: (words: CGFloat, glyph: CGFloat) {
         let glyph = (image?.size.width ?? 0) + 2 * padding

@@ -168,7 +168,9 @@ extension OneAtATime {
                 let name = String(localized: "Only the Pages")
                 func hasIt(_ id: String) -> Bool {
                     guard let page = place.live[id]?.view, !page.isHidden else { return false }
-                    return page.allSubviews(of: TextButton.self).contains { $0.title == name && !$0.isHidden }
+                    return page.allSubviews(of: TextButton.self).contains {
+                        $0.accessibilityLabel() == name && !$0.isHidden
+                    }
                 }
                 return ["a", "b", "c", "d"].filter(hasIt)
             }
@@ -516,6 +518,47 @@ extension OneAtATime {
             many.place.tabs.front = "a"
             #expect(many.words == "a (b) c")
             #expect(try await mode() == "inline")
+        }
+
+        /// The list underlines the pages in sight, the one with the keys with a solid line, and has no plate under
+        /// them. A folded page has no line.
+        @Test(arguments: [(2056, 2), (1300, 1)] as [(CGFloat, Int)])
+        func theListUnderlinesThePagesInSight(width: CGFloat, open: Int) async throws {
+            let many = try Rig("a b", width: width), side = many.place.side, bench = many.rig.bench
+            defer { many.end() }
+            bench.showPanel(BrowserPlace.panel)
+            func lines() -> [String: NameLine.Look] {
+                many.rig.lay()
+                return side.tabs.mapValues(\.line.look).filter { $1 != .none }
+            }
+            func look(_ front: NameLine.Look) -> [String: NameLine.Look] {
+                let ids = many.words.split(separator: " ").map(String.init).filter { $0.count == 1 }
+                return Dictionary(uniqueKeysWithValues: ids.map { ($0, $0 == many.place.tabs.front ? front : .dotted) })
+            }
+            #expect(try await waitFor { lines().count == open && lines() == look(.dotted) })
+            many.place.tabs.front = "b"
+            bench.showWeb()
+            #expect(try await waitFor { lines()["b"] == .solid && lines().count == open && lines() == look(.solid) })
+            #expect(["a", "b"].allSatisfy { side.tabs[$0]?.restFill == nil })
+            bench.showChats()
+            #expect(try await waitFor { lines()["b"] == .dotted && lines() == look(.dotted) })
+        }
+
+        /// Three in a row of the list have room for their icons alone. With no name to underline, a plate marks the one
+        /// in front.
+        @Test func aTabWithoutItsNameHasAPlateInFront() async throws {
+            let many = try Rig("a b c"), side = many.place.side
+            defer { many.end() }
+            many.rig.bench.showPanel(BrowserPlace.panel)
+            for front in ["a", "c"] {
+                many.place.tabs.front = front
+                #expect(
+                    try await waitFor {
+                        many.rig.lay()
+                        return side.tabs.filter { $1.restFill == .fillSelected }.map(\.key) == [front]
+                    })
+                #expect(side.tabs.values.allSatisfy { $0.line.look == .none })
+            }
         }
 
         /// A strip says what its row in the list says, and does the same.

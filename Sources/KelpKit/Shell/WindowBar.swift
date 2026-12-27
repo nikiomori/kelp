@@ -11,7 +11,7 @@ final class WindowBar: NSView {
     /// The height of the system title bar (28 pt before macOS 26, 32 after). The traffic lights sit on its centre line.
     static let height = Metrics.titleBar
     /// The widest the branch's chip gets: about twenty-four letters with its glyph and counts.
-    private static let branchMost: CGFloat = 180
+    static let branchMost: CGFloat = 180
 
     /// The icon, name, folder, branch and pull request. It is hidden when there is no workspace.
     let context = NSStackView()
@@ -35,6 +35,8 @@ final class WindowBar: NSView {
     private(set) var runParts: [any WindowBarItem] = []
     /// Whether it is over a half of the window, beside a page.
     var isHalf = false
+    /// Whether the branch has something to say, and whether a narrow half has no room for it (`fitHalf`).
+    var hasBranch = false, isBranchCut = false
     let app: AppModel
     let back = NSButton.titlebar("chevron.left", String(localized: "Back"), tip: "")
     let forward = NSButton.titlebar("chevron.right", String(localized: "Forward"), tip: "")
@@ -135,6 +137,7 @@ final class WindowBar: NSView {
         back.action = #selector(goBack)
         forward.target = self
         forward.action = #selector(goForward)
+        nav.detachesHiddenViews = true
         nav.spacing = Metrics.iconGap   // two squares, as icon buttons stand side by side in every bar
         // At the bar's end go what runs here (gone while the project offers nothing), the page it serves, the
         // cup, and side by side (with two agents or more).
@@ -270,7 +273,8 @@ final class WindowBar: NSView {
         folder.title = project
         folder.toolTip = path + "\n" + String(localized: "Open In, Reveal in Finder, Copy Path")
         let told = info.map { Self.repeats(group, branch: event?.branchTitle ?? $0.current) } ?? false
-        branch.fade(in: info.map { !told || hasNews($0) } ?? false)
+        hasBranch = info.map { !told || hasNews($0) } ?? false
+        branch.fade(in: hasBranch && !isBranchCut)
         if let info { showBranch(info, named: !told) }
         let badge = prMark
         pr.fade(in: badge != nil)

@@ -263,12 +263,26 @@ extension BrowserTab {
         if !address.isPlain {
             address.stringValue = url.absoluteString
         } else {
-            address.attributedStringValue = PlaceBar.words(url.absoluteString, title: page.title)
+            address.attributedStringValue = PlaceBar.words(
+                url.absoluteString, title: plate?.hold == nil ? page.title : nil)
             address.whole = { [weak self] in
                 self?.page.url.map { $0.absoluteString.hasPrefix(PlaceTabs.blank) ? "" : $0.absoluteString }
             }
+            plate?.fit()
         }
     }
+
+    /// The icon of its site, on the plate of the browser's own bar and on a chat's, which lends it (`PlaceBar.fill`).
+    func followIcon() {
+        if home != nil { plate = placeBar.plate }
+        track(owner: self) { [weak self, app] in
+            let address = self?.page.url?.absoluteString
+            return Values(address, address.flatMap { SiteIcons.of(app).icon($0) })
+        } changed: { [weak self] _ in
+            self?.showIcon()
+        }
+    }
+    func showIcon() { plate?.show(icon: SiteIcons.of(app).shown(page.url?.absoluteString ?? "")) }
 
     /// Left without Return, the field shows the page's address again. Return's own action comes after this call.
     func controlTextDidEndEditing(_ notification: Notification) {
