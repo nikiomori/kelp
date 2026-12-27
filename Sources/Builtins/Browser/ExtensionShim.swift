@@ -121,12 +121,19 @@ enum ExtensionShim {
             add(api.storage, 'managed', {
                 get: answer({}), getBytesInUse: answer(0), getKeys: answer([]), onChanged: never()
             });
-            // A permission WebKit doesn't know is one the extension doesn't have, not a mistake.
-            change(api.permissions, 'contains', contains => (asked, tell) => {
-                let known;
-                try { known = contains(asked); } catch { known = Promise.resolve(false); }
-                return typeof tell === 'function' ? void known.then(tell) : known;
-            });
+            // A permission WebKit doesn't know is one the extension doesn't have and can't be given, not a mistake.
+            const known = ask => (asked, tell) => {
+                const no = error => {
+                    if (/not a valid permission/.test(error)) return false;
+                    throw error;
+                };
+                let told;
+                try { told = Promise.resolve(ask(asked)).catch(no); } catch (error) {
+                    told = new Promise(done => done(no(error)));
+                }
+                return typeof tell === 'function' ? void told.then(tell, () => tell(false)) : told;
+            };
+            for (const name of ['contains', 'request']) change(api.permissions, name, known);
             add(api.runtime, 'OnInstalledReason', {
                 INSTALL: 'install', UPDATE: 'update', CHROME_UPDATE: 'chrome_update',
                 SHARED_MODULE_UPDATE: 'shared_module_update'
