@@ -118,6 +118,8 @@ public enum ConversationTurns {
             var printed: SessionConversation.Turn.Printed?
             /// The run's line while its edits wait to be allowed.
             var asking: String?
+            /// What the two lines count.
+            var deeds: [ChatDeed]?, askingDeeds: [ChatDeed]?
             /// The user sent it while the agent worked; the agent said the turn is over with these words.
             var amid = false, over = false
             /// What the agent's program said, when the turn is that and no run of tools.
@@ -345,7 +347,8 @@ public enum ConversationTurns {
                 sources.append(
                     Source(
                         at: run.at, calls: run.calls, edited: run.edited, thought: thought,
-                        asking: settled.wanted.isEmpty ? nil : settled.line))
+                        asking: settled.wanted.isEmpty ? nil : settled.line, deeds: run.deeds,
+                        askingDeeds: settled.wanted.isEmpty ? nil : settled.deeds))
                 thought = nil
             }
             (run, settled) = (Run(), Run())
