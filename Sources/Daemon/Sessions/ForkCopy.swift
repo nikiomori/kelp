@@ -93,15 +93,19 @@ struct ForkCopy {
         ]
     }
 
-    private func claudeCopy(conversation: String, after: String, title: String) throws -> String {
-        // Neither a child of this session (KELP_*) nor of a Claude Code that started kelpd (its marker turns the
-        // transcript off).
+    /// What a program that answers for the chat runs with: neither a child of its session (KELP_*) nor of a Claude Code
+    /// that started kelpd (its marker turns the transcript off).
+    var env: [String: String] {
         var env = ProcessInfo.processInfo.environment.filter {
             !$0.key.hasPrefix("KELP_") && $0.key != "CLAUDE_CODE_CHILD_SESSION"
         }
         env.merge(old.env ?? [:]) { $1 }
         if let account { env[account.key] = account.dir }
         env["PATH"] = Sessions.childPath
+        return env
+    }
+
+    private func claudeCopy(conversation: String, after: String, title: String) throws -> String {
         let out = try Subprocess.run(
             Self.claudeArguments(
                 try LoginPath.resolve(manifest.command), conversation: conversation, after: after, title: title),

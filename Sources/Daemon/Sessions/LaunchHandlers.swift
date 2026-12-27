@@ -172,7 +172,8 @@ extension SessionFork: Handled {
         } else {
             let title = (old.title.isEmpty ? manifest.name : old.title) + " " + ForkPoints.mark
             if let earlier {
-                guard old.earlier?.contains(where: { $0.conversation == earlier }) == true else {
+                let left = old.earlier?.contains { $0.conversation == earlier } == true
+                guard left || sessions.asides.answered(earlier, of: id) else {
                     throw RPCError.invalidParams("The chat has no such earlier version.")
                 }
                 launch.argv = Self.argv(old, manifest, conversation: earlier)

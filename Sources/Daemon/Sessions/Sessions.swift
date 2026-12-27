@@ -34,6 +34,7 @@ final class Sessions: Sendable, WorkspaceSessions {
     let turns: Turns   // the snapshot each agent's turn began with, kept for its diff and its undo
     let bots = Bots()   // the user's OpenBot bots, whose chats are sessions too
     let offloads: Slots   // the daemon's slots, for work that waits on programs (`AgentsVersions`)
+    let asides: Asides   // questions asked beside the chats' work
     let recaps = OSAllocatedUnfairLock<Set<String>>(initialState: [])   // sessions with a recap running: one at a time each
 
     init(
@@ -61,6 +62,7 @@ final class Sessions: Sendable, WorkspaceSessions {
         processes = SessionProcesses(live: live, store: store, remotes: remotes, forwards: setup.hostBrowser.forwards)
         turns = Turns(live: live, store: store, remotes: remotes, root: root, offloads: offloads, setup: setup)
         updates = AgentUpdates(live: live, settings: settings)
+        asides = Asides(live: live, setup: setup, clients: clients, offloads: offloads)
     }
 
     /// `kelp` (hooks, the ctty trampoline) first, then the user's login-shell PATH.

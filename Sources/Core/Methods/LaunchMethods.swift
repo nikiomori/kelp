@@ -106,7 +106,8 @@ public struct SessionFork: RPCMethod {
     public var after: String?
     /// Copies none of the conversation: a new chat with this one's settings, for its first message asked another way.
     public var fromStart: Bool?
-    /// Copies a conversation the chat left instead of the one it is in (`EarlierChat.conversation`).
+    /// Copies a conversation the chat left (`EarlierChat.conversation`), or one that answered aside
+    /// (`SessionAside.Answer.conversation`), instead of the one it is in.
     public var earlier: String?
     /// Sent to the new chat once it is ready.
     public var prompt: String?

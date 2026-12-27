@@ -194,6 +194,13 @@ struct ChatField: NSViewRepresentable {
             prompt.focus()
             return true
         }
+        /// Adds words quoted from the chat in lines of their own; what follows them is typed under them.
+        func quote(_ text: String) { add(ChatAside.quoted(text)) }
+        func add(_ quote: String) {
+            guard let prompt else { return }
+            prompt.value = [prompt.value, quote].filter { !$0.isEmpty }.joined(separator: "\n\n") + "\n\n"
+            prompt.focus()
+        }
         /// Puts a message taken back before what is typed.
         func edit(_ text: String) {
             guard let prompt else { return }

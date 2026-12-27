@@ -355,7 +355,7 @@ extension Methods {
         SessionList.self, SessionAttach.self, SessionStream.self, SessionDetach.self, SessionWrite.self,
         SessionSend.self, SessionResize.self, SessionRedraw.self, SessionKill.self, SessionChoose.self,
         SessionOffers.self, SessionTune.self, SessionGoBack.self, SessionPermissionWait.self, SessionGiven.self,
-        SessionNext.self, SessionAnswer.self,
+        SessionAside.self, SessionAsideStop.self, SessionNext.self, SessionAnswer.self,
         AgentSetSecret.self, AgentSave.self, SessionBusy.self, SessionCommands.self, SessionWhy.self, SessionTrail.self,
         SessionRead.self, SessionFind.self, SessionContext.self, SessionMarkRead.self, SessionMarkUnread.self,
         SessionContinueAt.self, SessionSettleLimit.self, SessionLastReply.self, SessionHold.self, SessionUnhold.self

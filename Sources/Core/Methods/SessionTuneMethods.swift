@@ -106,3 +106,52 @@ public struct SessionGoBack: InternalMethod {
         self.files = files
     }
 }
+
+/// Asks about a chat beside its work: a copy of its conversation answers, without tools (Codex reads files only), and
+/// the chat never hears of it. The words come as `AsideEvent`s while they are said. Only for agents that fork, on this
+/// Mac.
+public struct SessionAside: InternalMethod {
+    public static let name = "session.aside"
+    public struct Answer: Codable, Sendable, Equatable {
+        public var text: String
+        /// The copy's conversation: to ask more in, or to open as a chat (`SessionFork.earlier`).
+        public var conversation: String
+        public init(text: String, conversation: String) {
+            self.text = text
+            self.conversation = conversation
+        }
+    }
+    public typealias Result = Answer
+    public static var timeout: TimeInterval? { 330 }
+    /// The caller's own name for the question: its events carry it, and `SessionAsideStop` takes it.
+    public var id: String, ask: String, question: String
+    /// The words of the chat it is about.
+    public var quote: String?
+    /// The conversation an earlier answer came from, to go on in it.
+    public var conversation: String?
+    public init(id: String, ask: String, question: String, quote: String? = nil, conversation: String? = nil) {
+        self.id = id
+        self.ask = ask
+        self.question = question
+        self.quote = quote
+        self.conversation = conversation
+    }
+}
+
+/// Stops a question asked aside.
+public struct SessionAsideStop: InternalMethod {
+    public static let name = "session.asideStop"
+    public typealias Result = Done
+    public var ask: String
+    public init(ask: String) { self.ask = ask }
+}
+
+/// All that is said so far to a question asked aside, sent to the connection that asked.
+public struct AsideEvent: RPCEvent, Equatable {
+    public static let name = "event.aside"
+    public var ask: String, text: String
+    public init(ask: String, text: String) {
+        self.ask = ask
+        self.text = text
+    }
+}

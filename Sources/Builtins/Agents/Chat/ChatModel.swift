@@ -59,6 +59,8 @@ final class ChatModel {
     /// The menu under the field that is to open: /model or /effort was typed, or its keys pressed.
     var menu: Choice?
     enum Choice: Int { case model, effort }
+    /// What is asked beside the agent's work, on its card.
+    var aside: ChatAside?
     /// Which of the user's messages the page is to go to: the one before (-1) or after (1). Set by its keys.
     var goes: Int?
     /// A command that doesn't exist, just typed: the next ↩ sends it as words.
