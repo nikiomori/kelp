@@ -7139,6 +7139,14 @@
         ],
         "type" : "string"
       },
+      "SessionDecide.Answer" : {
+        "description" : "Once only: neither gives the tool or the session a standing permission.",
+        "enum" : [
+          "allow",
+          "deny"
+        ],
+        "type" : "string"
+      },
       "SessionForkPoints.Point" : {
         "description" : "A finished turn: the prompt that started it, and when it was sent.",
         "properties" : {
@@ -17865,7 +17873,7 @@
           "name" : "answer",
           "required" : true,
           "schema" : {
-            "type" : "string"
+            "$ref" : "#/components/schemas/SessionDecide.Answer"
           }
         },
         {

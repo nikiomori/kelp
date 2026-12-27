@@ -37,9 +37,11 @@ public struct SessionApproval: RPCMethod {
 public struct SessionDecide: RPCMethod {
     public static let name = "session.decide"
     public typealias Result = Bool
-    public var id: String, worktreeId: String, questionId: String, question: String, answer: String
+    /// Once only: neither gives the tool or the session a standing permission.
+    public enum Answer: String, Codable, Sendable, CaseIterable { case allow, deny }
+    public var id: String, worktreeId: String, questionId: String, question: String, answer: Answer
 
-    public init(id: String, worktreeId: String, questionId: String, question: String, answer: String) {
+    public init(id: String, worktreeId: String, questionId: String, question: String, answer: Answer) {
         self.id = id
         self.worktreeId = worktreeId
         self.questionId = questionId

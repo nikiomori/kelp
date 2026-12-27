@@ -135,11 +135,11 @@ private struct LiveApproval: Sendable {
         session.emit(state.sync() ?? state.record)
     }
 
-    func decide(_ answer: String, in permissions: PermissionWaits) async -> Bool {
+    func decide(_ answer: SessionDecide.Answer, in permissions: PermissionWaits) async -> Bool {
         guard let menu else {
             return session.state.withLock { state in
                 guard ApprovalFrame(state) == frame, let token = UUID(uuidString: request.questionId),
-                    permissions.answerPermission(request.id, answer, only: token, menuID: frame.menuID)
+                    permissions.answerPermission(request.id, answer.rawValue, only: token, menuID: frame.menuID)
                 else { return false }
                 delivered(&state)
                 return true
@@ -147,7 +147,7 @@ private struct LiveApproval: Sendable {
         }
         // The menu's one-shot shortcut, never Enter on a default or a sequence of cursor movements. The check runs
         // at the actual write, not just when the client sent the decision.
-        let key = Data((answer == "allow" ? menu.allowKey : menu.denyKey).utf8)
+        let key = Data((answer == .allow ? menu.allowKey : menu.denyKey).utf8)
         guard key.count == 1 else { return false }
         let deadline = ContinuousClock.now + .seconds(2)
         return await withCheckedContinuation { result in
@@ -177,8 +177,7 @@ extension SessionApproval: Handled {
 extension SessionDecide: AsyncHandled {
     var fence: Fence { Fence(actsOn: id, answersQuestion: true) }
     func handle(_ permissions: PermissionWaits) async throws -> Bool {
-        guard answer == "allow" || answer == "deny",
-            let live = try LiveApproval(permissions, id: id, worktree: worktreeId),
+        guard let live = try LiveApproval(permissions, id: id, worktree: worktreeId),
             live.request.questionId == questionId, live.request.question.utf8.elementsEqual(question.utf8)
         else { return false }
         return await live.decide(answer, in: permissions)

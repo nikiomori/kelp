@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// A single, current permission dialog in a rendered terminal, not a byte stream. The caller must also have a
@@ -70,7 +71,7 @@ public struct ApprovalMenu: Equatable, Sendable {
     }
 
     public static func parse(agent: String, screen: String) -> ApprovalMenu? {
-        let codex = agent == "codex"
+        let codex = agent == Session.codexAgent
         guard codex || agent == "antigravity" else { return nil }
         guard let (title, body, cursor) = dialog(screen, codex: codex) else { return nil }
         var rows = body

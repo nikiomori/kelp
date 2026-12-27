@@ -23,7 +23,7 @@ private func requestTool(_ world: World, _ id: String, _ command: String, at: Do
         SessionHook(id: id, event: "waiting", notification: notification, hookName: "PermissionRequest", at: at))
 }
 
-private func decision(_ request: SessionApproval.Request, _ answer: String) -> SessionDecide {
+private func decision(_ request: SessionApproval.Request, _ answer: SessionDecide.Answer) -> SessionDecide {
     SessionDecide(
         id: request.id, worktreeId: request.worktreeId, questionId: request.questionId,
         question: request.question, answer: answer)
@@ -51,7 +51,8 @@ private func decision(_ request: SessionApproval.Request, _ answer: String) -> S
     try #require(try await waitFor { waits.waits.withLock { $0[id] != nil } })
     let request = try #require(try await bot.call(lookup))
     #expect(request.agent == "omp" && request.command == "pwd" && request.question == "Allow pwd?")
-    let allow = decision(request, "allow")
+    let allow = SessionDecide(
+        id: id, worktreeId: place.id, questionId: request.questionId, question: request.question, answer: .allow)
     await expectRefusal { try await old.call(allow) }
     await expectRefusal { try await bot.call(SessionChoose(id: id, answer: "allow")) }
     await expectRefusal { try await bot.call(SessionWrite(id: id, text: "y")) }
@@ -76,7 +77,6 @@ private func decision(_ request: SessionApproval.Request, _ answer: String) -> S
     wrong = allow
     wrong.id = UUID().uuidString
     #expect(try await bot.call(wrong) == false)
-    #expect(try await bot.call(decision(request, "session")) == false)
     #expect(try await bot.call(allow))
     #expect(await first.value == "allow")
     #expect(try await bot.call(allow) == false)
@@ -88,7 +88,7 @@ private func decision(_ request: SessionApproval.Request, _ answer: String) -> S
     let repeated = try #require(try await bot.call(lookup))
     #expect(repeated.questionId != request.questionId && repeated.question == request.question)
     #expect(try await bot.call(allow) == false)
-    #expect(try await bot.call(decision(repeated, "deny")))
+    #expect(try await bot.call(decision(repeated, .deny)))
     #expect(await second.value == "deny")
 }
 
@@ -122,10 +122,30 @@ private func decision(_ request: SessionApproval.Request, _ answer: String) -> S
         waits.listen(id, at: at, within: 10) { _ in }
         let request = try #require(try await bot.call(lookup))
         _ = try await w.c.call(input)
-        #expect(try await bot.call(decision(request, "allow")) == false, "a local answer wins")
+        #expect(try await bot.call(decision(request, .allow)) == false, "a local answer wins")
         #expect(try await bot.call(lookup) == nil)
         live.state.withLock { $0.nothingAsked() }
     }
+}
+
+/// A second request heard before its own hook waits must not be shown over the first one's wait: the answer would go to
+/// a command the client never saw.
+@Test func delegatedApprovalNeverShowsOneRequestAndAnswersAnother() async throws {
+    let w = try await world()
+    defer { w.d.stop() }
+    let place = try await firstWorkspace(w), bot = try await approvalClient(w)
+    defer { bot.close() }
+    let id = try await w.c.call(SessionCreate(worktreeId: place.id, command: "cat")).id
+    let live = try #require(w.d.sessions.existing(id)), waits = w.d.sessions.permissions
+    _ = live.update { $0.agent = "omp" }
+    let lookup = SessionApproval(id: id, worktreeId: place.id)
+    try await requestTool(w, id, "pwd", at: 1)
+    waits.listen(id, at: 1, within: 10) { _ in }
+    #expect(try await bot.call(lookup)?.command == "pwd")
+    try await requestTool(w, id, "ls", at: 2)
+    #expect(try await bot.call(lookup) == nil, "the hook that waits is still the first one's")
+    waits.listen(id, at: 2, within: 10) { _ in }
+    #expect(try await bot.call(lookup)?.command == "ls")
 }
 
 @Test func delegatedApprovalChecksEveryCodexPatchDestination() throws {
@@ -166,8 +186,8 @@ private let agyScreen = """
 
 /// The test program draws a real TUI and reports the byte received in hex. Neither an unverified transcript nor a
 /// command that differs from the hook is enough. An unchanged question reissued by the program has a new identity.
-@Test(arguments: ["codex", "antigravity"], ["allow", "deny"])
-func delegatedApprovalDeliversOnlyTheDisplayedShortcut(agent: String, answer: String) async throws {
+@Test(arguments: ["codex", "antigravity"], SessionDecide.Answer.allCases)
+func delegatedApprovalDeliversOnlyTheDisplayedShortcut(agent: String, answer: SessionDecide.Answer) async throws {
     let codex = agent == "codex"
     let screen = codex ? codexScreen : agyScreen
     let report = codex ? "" : "\u{1B}]7501;state=blocked:kind=permission:app=agy\u{1B}\\"
@@ -231,6 +251,6 @@ func delegatedApprovalDeliversOnlyTheDisplayedShortcut(agent: String, answer: St
     let latest = try #require(try await bot.call(lookup))
     #expect(try await bot.call(decision(latest, answer)))
     #expect(try await bot.call(decision(latest, answer)) == false)
-    let key = codex ? (answer == "allow" ? "79" : "1b") : (answer == "allow" ? "31" : "32")
+    let key = codex ? (answer == .allow ? "79" : "1b") : (answer == .allow ? "31" : "32")
     #expect(try await waitFor { try await w.c.call(SessionRead(id: id)).contains("KEY=" + key) })
 }
