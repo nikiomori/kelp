@@ -277,3 +277,20 @@ extension AppOfItsOwn {
     // The sign is drawn from isError, not typed into the text.
     #expect(found.map(\.match.text) == ["wrong", "unused"] && found.map(\.isError) == [true, false])
 }
+
+/// A listing can take files out before the outline has asked for all the rows of the one before it.
+@MainActor
+@Test(
+    arguments: [
+        (["b.txt", "c.txt"], [], ["c.txt"]), (["a.txt", "b.txt", "c.txt"], [], ["b.txt", "c.txt"]),
+        (["a.txt", "b.txt"], ["0.txt"], ["a.txt", "b.txt"]),
+        (["d/a.txt", "d/b.txt", "e.txt"], [], ["d/a.txt", "d/b.txt"])
+    ] as [([String], [String], [String])])
+func filesGoBeforeTheirRowsWereAskedFor(paths: [String], added: [String], removed: [String]) {
+    let panel = FilesPanel(app: AppModel(builtins: []))
+    _ = panel.view
+    panel.showTree(FileNode.tree(paths), base: (paths, []))
+    #expect(panel.patchTree(added: added, removed: removed))
+    let shown = (0..<panel.outline.numberOfRows).compactMap { (panel.outline.item(atRow: $0) as? FileNode)?.path }
+    #expect(shown == paths.filter { !removed.contains($0) && !$0.contains("/") } + added)
+}

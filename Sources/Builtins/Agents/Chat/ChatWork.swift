@@ -80,7 +80,7 @@ struct ChatPartView<Words: View>: View {
         let fold = part.fold, made = fold.map { ChatWorkMade($0, model) }
         HStack(alignment: .top, spacing: Metrics.chatWorkGap) {
             VStack(alignment: .leading, spacing: Metrics.chatGap) {
-                ForEach(Array(part.items.enumerated()), id: \.element.id) { index, item in
+                ForEach(part.order(inLine: !place.isWide).map { ($0, part.items[$0]) }, id: \.1.id) { index, item in
                     switch item {
                     case .turn(let turn): words(turn, part.start + index)
                     case .fold(let fold):
