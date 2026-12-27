@@ -62,6 +62,11 @@ package protocol WindowPlace: AnyObject {
     func open(fromChat address: String)
     /// Goes to the words the address leads to, on the page in front.
     func goTo(words address: String)
+    /// The page in front, for the list after "@" in a chat. nil while nothing is loaded there.
+    var lookedAt: (title: String, address: String)? { get }
+    /// What the agent of `chat` is told of the page at `address`: that, and its text as it is now. nil when no tab
+    /// shows it any more.
+    func text(ofPage address: String, to chat: String) async -> String?
     /// Opens it in a window of its own instead, when the user chose that. Returns whether it did.
     func openAlone(_ address: String) -> Bool
     /// The shell's tabs it holds: an unsaved file among them is saved before Kelp quits.

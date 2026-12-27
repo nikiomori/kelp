@@ -4,8 +4,9 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// The word at the caret that a list over the field completes: a slash command at the start of the message, after "@" a
-/// file, a symbol, a chat, the problems, the changes or a terminal, or after "#" an issue or a pull request.
+/// The word at the caret that a list over the field completes: a slash command at the start of the message, after "@" the
+/// page the user was on, a file, a symbol, a chat, the problems, the changes or a terminal, or after "#" an issue or a
+/// pull request.
 struct ChatPick: Equatable {
     enum Kind { case command, file, item }
     var kind: Kind, query: String
@@ -139,7 +140,8 @@ final class ChatPicker {
             let agent = model.session?.agent, (paths, fuzzy) = files ?? ([], [])
             let found = await Task.detached { ChatPick.files(paths, fuzzy, pick.query, to: agent) }.value
             return ChatPick.mentions(
-                bots: model.botsToMention(), files: found, symbols: symbols, chats: model.chatsToMention(),
+                page: model.pageToMention(), bots: model.botsToMention(), files: found, symbols: symbols,
+                chats: model.chatsToMention(),
                 project: model.projectToMention(),
                 pick.query)
         case .item: return model.itemsToMention(pick.query)

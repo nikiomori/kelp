@@ -150,6 +150,21 @@ extension BrowserTab {
 // MARK: from the browser
 
 extension BrowserPlace {
+    var lookedAt: (title: String, address: String)? {
+        guard let page = frontPage, page.page.url?.host != nil else { return nil }
+        return (id(of: page).flatMap { tabs[$0]?.called } ?? page.page.title ?? "", BrowserTab.shared(page.page.url))
+    }
+    /// Limit: a page that sleeps by then goes by its address alone, as a closed one does.
+    func text(ofPage address: String, to chat: String) async -> String? {
+        let pages = [frontPage].compactMap(\.self) + live.values
+        guard let page = pages.first(where: { BrowserTab.shared($0.page.url) == address }),
+            let session = app.session(chat)
+        else { return nil }
+        // A bot of OpenBot's can't read a file here.
+        let isBot = Bot.id(ofAgent: session.agent) != nil
+        return await page.handover("", texts: isBot ? nil : AskChoices.Target.chat(chat, title: "").texts(app))
+    }
+
     /// ⌘J: what to do about the page, with an agent or beside it.
     func ask() {
         if asking?.isShown == true { return asking?.close() ?? () }

@@ -2,16 +2,19 @@ import Core
 import Foundation
 import KelpKit
 
-/// A word that stands for text: after "@" what isn't committed, what a terminal printed or the problems of the open
-/// files, after "#" an issue or a pull request. The word stays in the sentence, and its text goes after the message.
+/// A word that stands for text: after "@" the web page the user was on, what isn't committed, what a terminal printed
+/// or the problems of the open files, after "#" an issue or a pull request. The word stays in the sentence, and its
+/// text goes after the message.
 struct ChatExtra: Equatable {
-    enum Kind: String { case problems, issue, pull, file }
+    enum Kind: String { case page, problems, issue, pull, file }
     var word: String
     /// The terminal. nil for the changes and for a `kind`.
     var terminal: String?
     /// The OpenBot bot it names, which the agent gives the job to.
     var bot: String?
     var kind: Kind?
+    /// The address of a page, whose word is its title.
+    var page: String?
     /// The number of an issue or a pull request, which its word is: "#212".
     var number: Int? { kind == .issue || kind == .pull ? Int(word.dropFirst()) : nil }
 
@@ -79,9 +82,10 @@ struct ChatExtra: Equatable {
 extension ChatPick {
     /// The sections of the list after "@", in order, and then of the one after "#".
     enum Section: CaseIterable {
-        case bots, files, symbols, chats, project, issues, pulls
+        case page, bots, files, symbols, chats, project, issues, pulls
         var title: String {
             switch self {
+            case .page: String(localized: "Page")
             case .bots: String(localized: "Bots")
             case .files: String(localized: "Files")
             case .symbols: String(localized: "Symbols")
@@ -95,24 +99,49 @@ extension ChatPick {
     /// The files and the chats shown when there is more than files: letters typed find the rest.
     static let fewFiles = 5, fewSymbols = 3, fewChats = 3, fewTerminals = 5
 
-    /// What the list after "@" shows: the bots whose name starts so, a few of the files, symbols and chats that match,
-    /// and under them this project's own, which are always there while anything matches; those that match stand first,
-    /// so ↩ takes one of them.
+    /// Whether the page is what `query` looks for: a word of its title, or its site, begins so. Anything looser would
+    /// take ↩ from the file that is typed.
+    static func isPage(_ page: Row, _ query: String) -> Bool {
+        let words = page.title.split { !$0.isLetter && !$0.isNumber }.map(String.init) + [page.note]
+        return query.isEmpty || words.contains { $0.lowercased().hasPrefix(query.lowercased()) }
+    }
+
+    /// What the list after "@" shows: the page the user was on, the bots whose name starts so, a few of the files,
+    /// symbols and chats that match, and under them this project's own, which are always there while anything matches;
+    /// those that match stand first, so ↩ takes one of them.
     static func mentions(
-        bots: [Row] = [], files: [Row], symbols: [Row] = [], chats: [Row], project: [Row], _ query: String
+        page: Row? = nil, bots: [Row] = [], files: [Row], symbols: [Row] = [], chats: [Row], project: [Row],
+        _ query: String
     ) -> [Row] {
         let words = ProjectFiles.fuzzyQuery(query)
         func matches(_ row: Row) -> Bool { ProjectFiles.fuzzyScore(.init(row.title), words) != nil }
         let chats = chats.filter(matches).prefix(fewChats), symbols = best(symbols, query)
         let bots = bots.filter { query.isEmpty || $0.title.lowercased().hasPrefix(query.lowercased()) }
-        guard !(chats.isEmpty && symbols.isEmpty && project.isEmpty && bots.isEmpty) else { return files }
+        let page = [page].compactMap(\.self).filter { isPage($0, query) }
+        guard !(page.isEmpty && chats.isEmpty && symbols.isEmpty && project.isEmpty && bots.isEmpty) else {
+            return files
+        }
         let named = project.filter(matches)
-        guard !(bots.isEmpty && files.isEmpty && symbols.isEmpty && chats.isEmpty && named.isEmpty) else { return [] }
-        return bots + files.prefix(fewFiles) + symbols + chats + named + project.filter { !matches($0) }
+        guard !(page.isEmpty && bots.isEmpty && files.isEmpty && symbols.isEmpty && chats.isEmpty && named.isEmpty)
+        else { return [] }
+        return page + bots + files.prefix(fewFiles) + symbols + chats + named + project.filter { !matches($0) }
     }
 }
 
 extension ChatModel {
+    /// The web page in front in the browser. The site wrote its title: an agent opens a file named after "@", so the
+    /// word is no path.
+    func pageToMention() -> ChatPick.Row? {
+        guard let (title, address) = app.workbench.place?.lookedAt, let url = URL(string: address) else { return nil }
+        let site = (url.host ?? "") + (url.port.map { ":\($0)" } ?? "")
+        let name = title.plainLine.replacing(/[\/~@"]/, with: " ").split(separator: " ").joined(separator: " ")
+        let named = name.isEmpty ? site : name
+        let word = "@" + (named.count > 40 ? named.prefix(39) + "…" : named)
+        return .init(
+            title: named, note: site, insert: word + " ", section: .page, symbol: "globe",
+            extra: ChatExtra(word: word, kind: .page, page: address))
+    }
+
     /// The project's other chats, the newest first. An agent on a server can't read the chats on this Mac.
     func chatsToMention() -> [ChatPick.Row] {
         guard let session, !isBot, AgentCatalog.host(app.worktree(session.worktreeId)) == nil else { return [] }
@@ -199,6 +228,9 @@ extension ChatModel {
             return await app.call(SessionRead(id: terminal))?.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         if let bot = extra.bot { return job(for: bot) }
+        if let page = extra.page {
+            return await app.workbench.place?.text(ofPage: page, to: id) ?? "\(page)\n(no longer open: read it there)"
+        }
         if extra.kind == .file { return await textFile(String(extra.word.dropFirst())) }
         if extra.kind == .problems {
             let lines = problems().map {
