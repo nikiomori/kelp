@@ -14,6 +14,9 @@ struct ChatDraft: Equatable {
 
     var isEmpty: Bool { files.isEmpty && text.allSatisfy(\.isWhitespace) }
 
+    /// Has `extra` go with the text, in the place of one with the same word.
+    mutating func name(_ extra: ChatExtra) { extras = extras.filter { $0.word != extra.word } + [extra] }
+
     /// The message as the agent gets it: the files first, each as it takes one, and after a slash command.
     func message(to agent: String?) -> String {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -2988,6 +2988,34 @@
         ],
         "type" : "object"
       },
+      "EarlierChat" : {
+        "description" : "A conversation the chat was in before one of its messages was changed (`SessionGoBack`). The agent still has it.",
+        "properties" : {
+          "answers" : {
+            "description" : "How many answers left the chat with it, and how many files were put back.",
+            "type" : "integer"
+          },
+          "at" : {
+            "description" : "When the chat left it: the next message is the changed one.",
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "conversation" : {
+            "description" : "The agent's own id of the conversation.",
+            "type" : "string"
+          },
+          "files" : {
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "answers",
+          "at",
+          "conversation",
+          "files"
+        ],
+        "type" : "object"
+      },
       "EditsEvent" : {
         "description" : "The file an agent's tools changed last. `count` counts the agent's edits, so the same file edited again is news too.",
         "properties" : {
@@ -6329,6 +6357,13 @@
           },
           "cwd" : {
             "type" : "string"
+          },
+          "earlier" : {
+            "description" : "The conversations it left when a message was changed in it, latest last (`session.goBack`).",
+            "items" : {
+              "$ref" : "#/components/schemas/EarlierChat"
+            },
+            "type" : "array"
           },
           "env" : {
             "additionalProperties" : {
@@ -17679,6 +17714,14 @@
           }
         },
         {
+          "description" : "Copies a conversation the chat left instead of the one it is in (`EarlierChat.conversation`).",
+          "name" : "earlier",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
           "description" : "Copies none of the conversation: a new chat with this one's settings, for its first message asked another way.",
           "name" : "fromStart",
           "required" : false,
@@ -17784,6 +17827,50 @@
         "name" : "result",
         "schema" : {
           "type" : "string"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Takes a resting chat back to the end of an earlier turn, for a changed message to be sent next: the agent is opened again under the same id, in a copy of its conversation that ends there. The one it leaves is kept (`Session.earlier`). It returns false when the agent didn't come up; the chat then goes on as it was. Only for agents that fork, on this Mac.",
+      "name" : "session.goBack",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "after",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "How many answers leave the chat, and how many files were put back, for the line that names the earlier version.",
+          "name" : "answers",
+          "required" : true,
+          "schema" : {
+            "type" : "integer"
+          }
+        },
+        {
+          "name" : "files",
+          "required" : true,
+          "schema" : {
+            "type" : "integer"
+          }
+        },
+        {
+          "description" : "The turn the chat ends with then (`SessionForkPoints.Point.id`). nil: nothing said yet.",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "boolean"
         }
       },
       "x-internal" : true

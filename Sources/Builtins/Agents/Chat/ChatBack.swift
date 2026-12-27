@@ -1,0 +1,244 @@
+import Core
+import DesignKit
+import KelpKit
+import SwiftUI
+
+// Sending a changed message in the same chat: the conversation goes back to before it, and so do the files when asked.
+
+extension ChatModel {
+    /// The files changed since `turn` was sent. nil when Kelp kept no copy of them from before it, or none changed.
+    func filesToPutBack(since turn: Turn) async -> ChatEdit.Files? {
+        guard let at = turn.at, let marks = await app.quiet(SessionTurns(id: id)),
+            let mark = ChatEdit.mark(marks, at: at)
+        else { return nil }
+        let changed = left(from: turn.id).files
+        // Mid-turn nothing can be put back yet. Sending stops the agent first.
+        if working || asks != nil { return changed == 0 ? nil : .init(turn: mark.id, count: changed) }
+        let (plan, why) = await app.tryCall(SessionTurnUndo(id: id, turn: mark.id))
+        guard let plan else { return changed == 0 ? nil : .init(turn: mark.id, count: changed, why: why) }
+        let databases = (plan.databases ?? []).count { $0.cannot == nil }
+        guard !plan.files.isEmpty || databases > 0 else { return nil }
+        return .init(turn: mark.id, count: plan.files.count, databases: databases)
+    }
+
+    /// What leaves the chat with the message `turn`: the answers after it, and the files the agent changed since.
+    func left(from turn: String) -> (answers: Int, files: Int) {
+        let gone = turns.drop { $0.id != turn }, answers = answers
+        return (gone.count { answers[$0.id] != nil }, Set(gone.flatMap { $0.files ?? [] }.map(\.path)).count)
+    }
+
+    /// Takes the chat back to before the edited message and sends it as it is now. When the chat can't go back, neither
+    /// do the files.
+    func goBack(_ edit: ChatEdit, saying text: String) async {
+        guard session?.background?.isEmpty != false else {
+            return Banner.show(
+                String(
+                    localized:
+                        "Something the agent started still runs. Stop it first, or send the message to a new chat."))
+        }
+        guard await rests(), let point = await point(of: edit) else { return }
+        var back: (plan: SessionTurnUndo.Plan, turn: String)?
+        if edit.putsBack, let files = edit.files, files.why == nil {
+            guard let plan = await app.call(SessionTurnUndo(id: id, turn: files.turn)) else { return }
+            let databases = (plan.databases ?? []).filter { $0.cannot == nil }.map(\.name)
+            if !plan.files.isEmpty || !databases.isEmpty {
+                let undo = SessionTurnUndo(
+                    id: id, turn: files.turn, apply: true, state: plan.state, databases: databases)
+                guard let done = await app.call(undo) else { return }
+                back = (done, files.turn)
+            }
+        }
+        let count = back?.plan.files.count ?? 0
+        let went = await app.call(
+            SessionGoBack(id: id, after: point, answers: left(from: edit.turn).answers, files: count))
+        guard went == true else {
+            if let back { _ = await app.call(SessionTurnRedo(id: id, turn: back.turn, state: back.plan.state)) }
+            if went == false {
+                let agent = app.catalog.name(session?.agent)
+                Banner.show(
+                    String(localized: "\(agent) didn’t start again. The chat is back as it was."), style: .error)
+            }
+            if went != nil { reopened() }
+            return
+        }
+        reopened()
+        sending = []
+        await refresh()   // so what is sent next is told from what was there
+        editing = nil
+        if await !send(text, now: true) {
+            draft.text = [text, draft.text].filter { !$0.isEmpty }.joined(separator: "\n")
+        }
+    }
+
+    /// Stops the agent's turn, or closes its question, and says whether it rests.
+    private func rests() async -> Bool {
+        guard working || asks != nil else { return true }
+        await stop()
+        for _ in 0..<100 where working || asks != nil {
+            guard await passed(.milliseconds(100)) else { return false }
+        }
+        if !working, asks == nil { return true }
+        Banner.show(String(localized: "The agent is still at work. Stop it first."))
+        return false
+    }
+
+    /// The versions the chat left, by the message that stands in their place now: the first one sent after.
+    var versions: [String: [EarlierChat]] {
+        ChatEdit.versions(session?.earlier ?? [], turns)
+    }
+    func open(_ version: EarlierChat) {
+        AgentActions(app).openEarlier(id, version.conversation)
+    }
+}
+
+extension ChatEdit {
+    /// The turn that began with the message sent at `at`. Turns the chat went back from are among `marks` still.
+    static func mark(_ marks: [SessionTurns.Mark], at: Date) -> SessionTurns.Mark? {
+        func away(_ mark: SessionTurns.Mark) -> Double { abs(mark.at.timeIntervalSince(at)) }
+        return marks.min { away($0) < away($1) }.flatMap { away($0) < 30 ? $0 : nil }
+    }
+
+    static func versions(_ earlier: [EarlierChat], _ turns: [SessionConversation.Turn]) -> [String: [EarlierChat]] {
+        let sent = turns.filter { $0.role == .user && $0.amid != true }
+        return earlier.reduce(into: [:]) { found, version in
+            if let turn = sent.first(where: { $0.at.map { $0 > version.at } == true }) {
+                found[turn.id, default: []].append(version)
+            }
+        }
+    }
+
+    /// "Put 3 files back too".
+    static func words(_ files: Files) -> String {
+        guard files.why == nil else { return String(localized: "The files stay as they are.") }
+        if files.databases == 0 { return String(localized: "Put \(files.count) files back too") }
+        return files.count == 0
+            ? String(localized: "Put the database back too")
+            : String(localized: "Put \(files.count) files and the database back too")
+    }
+}
+
+/// The message while it is changed, in its own place.
+struct ChatEditBox: View {
+    let model: ChatModel, edit: ChatEdit
+    @State private var field = ChatField.Handle()
+    @State private var picker: ChatPicker
+
+    init(model: ChatModel, edit: ChatEdit) {
+        self.model = model
+        self.edit = edit
+        _picker = State(initialValue: ChatPicker(model: model, edits: true))
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous)
+        VStack(alignment: .leading, spacing: Metrics.inset) {
+            ChatEditField(model: model, handle: field, picker: picker)
+            HStack(spacing: Metrics.gapWide) {
+                files
+                Spacer(minLength: 0)
+                Button(String(localized: "Cancel")) { model.editing = nil }
+                Button(String(localized: "New Chat")) { Task { await model.sendEdited(apart: true) } }
+                    .help(String(localized: "Sends it to a new chat. This one stays as it is."))
+                Button(String(localized: "Send Here")) { Task { await model.sendEdited() } }
+                    .buttonStyle(.borderedProminent)
+                    .help(model.working ? String(localized: "Stops the agent, then sends it") : "")
+            }
+            .disabled(edit.goes)
+        }
+        .padding(.horizontal, Metrics.chatGap).padding(.vertical, Metrics.inset)
+        .background(Color(nsColor: .fillRest), in: shape)
+        .overlay(shape.strokeBorder(Color(nsColor: .labelColor), lineWidth: Metrics.hairline))
+        .overlay(alignment: .top) {
+            ZStack { if picker.isOpen { ChatPickList(picker: picker) { field.take($0) } } }
+                .alignmentGuide(.top) { $0[.bottom] + Metrics.gap }
+        }
+        .onAppear { field.focus() }
+    }
+
+    @ViewBuilder private var files: some View {
+        if edit.goes {
+            Text("Going back…").font(.ui(TextSize.row)).foregroundStyle(.secondary)
+        } else if let files = edit.files {
+            if let why = files.why {
+                Text(ChatEdit.words(files)).font(.ui(TextSize.row)).foregroundStyle(.secondary).help(why)
+            } else {
+                Toggle(
+                    ChatEdit.words(files),
+                    isOn: Binding {
+                        model.editing?.putsBack != false
+                    } set: {
+                        model.editing?.putsBack = $0
+                    }
+                )
+                .toggleStyle(.checkbox).font(.ui(TextSize.row))
+                .help(
+                    String(localized: "As they were before this message. Your own edits in them since go back too."))
+            }
+        }
+    }
+}
+
+/// Its field: ↩ sends it here, ⎋ leaves it as it was, and / and @ list what they do under the conversation.
+struct ChatEditField: NSViewRepresentable {
+    let model: ChatModel, handle: ChatField.Handle, picker: ChatPicker
+
+    func makeNSView(context: Context) -> StartPrompt {
+        let prompt = StartPrompt(
+            placeholder: "", accessibilityLabel: String(localized: "Message"), size: TextSize.reading)
+        handle.hold(prompt, picker)
+        prompt.value = model.editing?.draft.text ?? ""
+        prompt.onChange = { [weak prompt, model, picker] text in
+            model.editing?.draft.text = text
+            if let prompt { picker.typed(text, caret: prompt.caret) }
+        }
+        prompt.onReturn = { [model] _ in Task { await model.sendEdited() } }
+        prompt.onCommand = { [model, picker, handle] command in
+            if picker.isOpen, ChatField.steer(picker, command, handle) { return true }
+            guard command == #selector(NSResponder.cancelOperation(_:)) else { return false }
+            model.editing = nil
+            return true
+        }
+        return prompt
+    }
+    func updateNSView(_ prompt: StartPrompt, context: Context) {}
+}
+
+/// Over what leaves the chat once the changed message is sent.
+struct ChatLeaves: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.gapWide) {
+            Divider()
+            Text("Leaves the chat when you send").font(.ui(TextSize.row)).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Under a changed message: the version it replaced, which opens as a chat of its own.
+struct ChatVersionLine: View {
+    let version: EarlierChat, model: ChatModel
+
+    var body: some View {
+        Button {
+            model.open(version)
+        } label: {
+            HStack(spacing: Metrics.gapWide) {
+                Image(systemName: "clock.arrow.circlepath").font(.symbol(Metrics.iconSmall))
+                    .frame(width: Metrics.iconSlot)
+                Text(verbatim: Self.words(version)).lineLimit(1)
+                Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny))
+            }
+            .font(.ui(TextSize.body)).foregroundStyle(.secondary)
+        }
+        .buttonStyle(PointerButtonStyle(flush: true))
+        .help(String(localized: "Opens it in a chat beside this one"))
+    }
+
+    static func words(_ version: EarlierChat) -> String {
+        let parts = [
+            version.answers > 0 ? String(localized: "\(version.answers) answers") : nil,
+            version.files > 0 ? String(localized: "\(version.files) files") : nil
+        ]
+        let left = parts.compactMap(\.self).joined(separator: ", ")
+        return left.isEmpty ? String(localized: "Earlier version") : String(localized: "Earlier version: \(left)")
+    }
+}

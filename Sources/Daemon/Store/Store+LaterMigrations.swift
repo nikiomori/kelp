@@ -59,5 +59,8 @@ extension Store {
                 t.primaryKey(["repoId", "branch"])
             }
         }
+        migrator.registerMigration("session.earlier") { db in   // the conversations it left (`Session.earlier`)
+            try db.alter(table: "session") { t in t.add(column: "earlier", .text) }
+        }
     }
 }

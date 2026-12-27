@@ -210,6 +210,11 @@ package struct AgentActions {
         open(SessionFork(id: sid, after: point), split: .right)
     }
 
+    /// Opens a version the chat left (`EarlierChat`) as a chat of its own beside it.
+    package func openEarlier(_ sid: String, _ conversation: String) {
+        open(SessionFork(id: sid, earlier: conversation), split: .right)
+    }
+
     /// Asks `prompt` in a new chat beside this one that knows what was said up to the turn `point` names, or nothing
     /// when that is nil. Returns whether it started.
     package func ask(_ prompt: String, forking sid: String, after point: String?) async -> Bool {

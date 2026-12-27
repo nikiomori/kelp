@@ -86,3 +86,23 @@ public struct SessionTune: InternalMethod {
         self.mode = mode
     }
 }
+
+/// Takes a resting chat back to the end of an earlier turn, for a changed message to be sent next: the agent is opened
+/// again under the same id, in a copy of its conversation that ends there. The one it leaves is kept
+/// (`Session.earlier`). It returns false when the agent didn't come up; the chat then goes on as it was. Only for
+/// agents that fork, on this Mac.
+public struct SessionGoBack: InternalMethod {
+    public static let name = "session.goBack"
+    public typealias Result = Bool
+    public static var timeout: TimeInterval? { 120 }   // the agent makes the copy, then starts
+    /// The turn the chat ends with then (`SessionForkPoints.Point.id`). nil: nothing said yet.
+    public var id: String, after: String?
+    /// How many answers leave the chat, and how many files were put back, for the line that names the earlier version.
+    public var answers: Int, files: Int
+    public init(id: String, after: String?, answers: Int, files: Int) {
+        self.id = id
+        self.after = after
+        self.answers = answers
+        self.files = files
+    }
+}
