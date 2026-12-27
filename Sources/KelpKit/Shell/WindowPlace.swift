@@ -33,6 +33,9 @@ package struct PageRoom: Equatable, Sendable {
     package init() {}
 }
 
+/// What came of asking whether Kelp may quit. `notAsked`: nothing there would be lost.
+package enum QuitAnswer { case notAsked, quit, stay }
+
 /// What brings the web pages.
 @MainActor
 package protocol WindowPlace: AnyObject {
@@ -80,6 +83,9 @@ package protocol WindowPlace: AnyObject {
     func openAlone(_ address: String) -> Bool
     /// The shell's tabs it holds: an unsaved file among them is saved before Kelp quits.
     var held: [TabContent] { get }
+    /// Whether something there may be lost as Kelp quits, and the question about it.
+    var losesByQuitting: Bool { get }
+    func mayQuit() async -> QuitAnswer
     /// Its half went out of sight, or is back.
     func away(_ gone: Bool)
     /// Shows a page of the chats' tabs in place of the user's own tab, which is back with nil. `chat` opened it.

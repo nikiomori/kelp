@@ -10,6 +10,8 @@ package protocol SleepingTab: TabContent {
     func waking() -> @MainActor () -> TabContent
     /// What the page weighs, while it is on screen ("210 MB").
     var weight: String? { get }
+    /// Its chat closed, and the page closes with it: no question can keep it.
+    func goesWithItsChat()
 }
 
 extension Workbench {
