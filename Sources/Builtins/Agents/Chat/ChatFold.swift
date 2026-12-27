@@ -20,7 +20,8 @@ enum ChatItem: Equatable, Identifiable {
     /// `turns` with the work before each answer that is over folded. What the user sent amid the work stays in sight,
     /// between the pieces of it. Of work that goes on, or was stopped before an answer, only what the tools did folds:
     /// what the agent says stays, and its tools are between its words while the fold is one of `open`. Work whose
-    /// prompt isn't read yet stays as it is, as how long it took can't be told, and so does what goes on after an answer.
+    /// prompt isn't read yet stays as it is, as how long it took can't be told, and so does what goes on after
+    /// an answer.
     static func all(
         _ turns: [SessionConversation.Turn], _ answers: [String: ChatAnswer], open: Set<String> = []
     ) -> [ChatItem] {

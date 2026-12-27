@@ -95,7 +95,8 @@ extension ChatModel {
     }
 }
 
-/// Over the end of the last line of a message pointed at: when it was sent, and Edit. What follows the message stays where it is.
+/// Over the end of the last line of a message pointed at: when it was sent, and Edit.
+/// What follows the message stays where it is.
 struct ChatEditRow: View {
     let turn: ChatModel.Turn, place: ChatEdit.Place, model: ChatModel, pointed: Bool
     @State private var over = false
@@ -117,7 +118,7 @@ struct ChatEditRow: View {
             }
             .buttonStyle(PointerButtonStyle(flush: true))
         }
-        .fixedSize().padding(.leading, 2 * Metrics.sheetInset)
+        .fixedSize().padding(.leading, Metrics.sheetInset * 2)
         .background { ground }
         .padding(Metrics.gapWide)
         .opacity(pointed || over ? 1 : 0)
