@@ -14,6 +14,8 @@ enum PageBit: Equatable {
     case picture(String)
     /// What is in the frame the user dragged (PageCut.swift).
     case part
+    /// The errors of a page from this Mac (PageErrors.swift).
+    case errors([PageError])
 
     /// What the page's script calls what is under the pointer (`PageSpot.script`).
     var name: String {
@@ -23,6 +25,7 @@ enum PageBit: Equatable {
         case .link: "link"
         case .picture: "image"
         case .part: "part"
+        case .errors: "errors"
         }
     }
 }
@@ -127,6 +130,7 @@ extension BrowserTab {
         case .picture(let address):
             let file = await picture?.path(for: target, app), from = Self.shared(URL(string: address))
             about = Self.names(picture: file, from: from, claude: target.isClaude(app))
+        case .errors(let all): about = PageError.told(all)
         case .part:
             guard let file = await picture?.path(for: target, app) else { return nil }
             about = "I mean this part of it, as it looks there: \(target.isClaude(app) ? "@" : "")\(file)"

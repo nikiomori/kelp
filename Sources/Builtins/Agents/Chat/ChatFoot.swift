@@ -237,7 +237,11 @@ struct ChatField: NSViewRepresentable {
             placeholder: placeholder, accessibilityLabel: String(localized: "Message"), size: TextSize.reading)
         handle.hold(prompt, picker)
         prompt.value = model.draft.text
-        prompt.takesPages(model, { [model] in model.draft.name($0) }, else: { [handle] in handle.paste?($0) ?? false })
+        prompt.takesPages(model, { [model] in model.draft.name($0) }) { [model, handle] board in
+            if handle.paste?(board) == true { return true }
+            board.string(forType: .string).map { model.draft.paste($0) }
+            return false
+        }
         prompt.onChange = { [weak prompt, model, picker] text in
             model.draft.text = text
             if text.trimmingCharacters(in: .whitespacesAndNewlines) != model.misspelt?.text { model.misspelt = nil }
@@ -259,7 +263,10 @@ struct ChatField: NSViewRepresentable {
             Task {
                 // Not taken: the banner says why, and the words are back to send again.
                 var taken = false
-                if let text = await model.written(draft) { taken = await model.send(text, words: words, now: now) }
+                if let text = await model.written(draft) {
+                    taken = await model.send(
+                        text, words: words, now: now, pasted: model.pasted(in: text, of: draft))
+                }
                 if !taken, model.draft.isEmpty {
                     prompt?.value = draft.text
                     model.draft = draft

@@ -212,6 +212,21 @@ extension ChatModel {
         return ChatExtra.message(draft.message(to: session?.agent), texts)
     }
 
+    /// What to say of `draft`'s message to Claude Code, which else tells the model that somebody else may have written
+    /// what is pasted, as kelpd types all of it.
+    func pasted(in message: String, of draft: ChatDraft) -> [String]? {
+        session?.agent == Session.claudeAgent ? Self.pasted(in: message, of: draft) : nil
+    }
+
+    /// What of the message isn't the user's own: what they pasted, and the texts its words stand for. nil for one so
+    /// short that it is typed.
+    static func pasted(in message: String, of draft: ChatDraft) -> [String]? {
+        guard message.contains("\n") || message.count > 800 else { return nil }
+        let texts = message.range(of: "\n\n" + ChatExtra.heading).map { String(message[$0.lowerBound...]) }
+        return draft.pasted.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter(message.contains)
+            + (texts.map { [$0] } ?? [])
+    }
+
     private func text(of extra: ChatExtra) async -> String? {
         if let terminal = extra.terminal {
             return await app.call(SessionRead(id: terminal))?.trimmingCharacters(in: .whitespacesAndNewlines)

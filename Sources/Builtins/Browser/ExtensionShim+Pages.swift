@@ -7,6 +7,9 @@ extension ExtensionShim {
     /// At the start of the background part, of the extension's pages and of its scripts in web pages.
     static let pages = #"""
         (() => {
+            // Newer than WebKit's: how code says what it puts away once done. Bitwarden lets nobody in without them.
+            for (const name of ['dispose', 'asyncDispose']) if (!Symbol[name])
+                Object.defineProperty(Symbol, name, { value: Symbol.for(`Symbol.${name}`) });
             // WebKit looks for who listens through `browser` at each message; Proton Pass puts an empty one there. It
             // stays configurable, or a script's own `const browser` would be a mistake.
             const own = globalThis.browser;

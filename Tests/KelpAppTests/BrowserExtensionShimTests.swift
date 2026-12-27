@@ -62,6 +62,21 @@ func anExtensionThatIsThereGetsTheNewShim(kind: String) throws {
     #expect(context.exception == nil)
 }
 
+/// Bitwarden's sign-in stopped with "Symbol.dispose is not defined": the names its code was built to find are there in
+/// its background and windows, and in its scripts on the web's pages.
+@Test(arguments: [ExtensionShim.name, ExtensionShim.pagesName])
+func whatIsPutAwayByItselfHasItsNames(script: String) throws {
+    let folder = try extensionFolder(#"{"manifest_version": 3, "name": "Named", "version": "1"}"#, [:])
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try ExtensionShim.add(to: folder)
+    let context = try #require(JSContext())
+    context.evaluateScript("globalThis.navigator = {};")
+    context.evaluateScript(try String(contentsOf: folder.appendingPathComponent(script), encoding: .utf8))
+    let kinds = context.evaluateScript(
+        "[typeof Symbol.dispose, typeof Symbol.asyncDispose, Symbol.dispose !== Symbol.asyncDispose].join()")
+    #expect(kinds?.toString() == "symbol,symbol,true")
+}
+
 /// The shim comes first in a page's head, or after its doctype, without which the page is laid out as an old one.
 @Test(arguments: [
     ("<!doctype html><HEAD lang=en><p>", "<!doctype html><HEAD lang=en>*<p>"), ("<head><p>", "<head>*<p>"),

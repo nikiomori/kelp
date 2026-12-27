@@ -51,6 +51,9 @@ extension LiveSession {
         /// Limit: what was answered in the terminal isn't there, nor what was before the agent last started.
         var permissions: [Permission] = []
         struct Permission: Codable, Sendable { let at: Date, what: String, denied: Bool }
+        /// Messages the user wrote that weren't typed yet, and what in them isn't theirs (`SessionSend.pasted`).
+        var ownWords: [OwnWords] = []
+        struct OwnWords: Codable, Sendable { let text: String, pasted: [String] }
 
         init() {}
 
@@ -74,6 +77,7 @@ extension LiveSession {
             turnRights = try container.decodeIfPresent(TurnRights.self, forKey: .turnRights) ?? kept.turnRights
             verdict = try container.decodeIfPresent(RunVerdict.self, forKey: .verdict)
             permissions = try container.decodeIfPresent([Permission].self, forKey: .permissions) ?? kept.permissions
+            ownWords = try container.decodeIfPresent([OwnWords].self, forKey: .ownWords) ?? kept.ownWords
         }
     }
 

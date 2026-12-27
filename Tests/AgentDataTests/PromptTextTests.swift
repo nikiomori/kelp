@@ -82,4 +82,7 @@ import Testing
     }
     #expect(JSONL.typed("<kelp-aside>Be brief.</kelp-aside>\n\n> four\n\nWhy?") == "> four\n\nWhy?")
     #expect(JSONL.typed("<pasted_content id=\"ab12\">\nfix this\n</pasted_content>") == "fix this")
+    // What was pasted between the user's words stands where it was, with no more space round it.
+    let sent = "It printed:\n\n\n<pasted_content id=\"ab12\">\none\ntwo\n</pasted_content id=\"ab12\">\n\nWhy?"
+    #expect(JSONL.typed(sent) == "It printed:\none\ntwo\nWhy?")
 }
