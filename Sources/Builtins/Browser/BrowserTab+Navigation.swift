@@ -37,7 +37,7 @@ extension BrowserTab {
             linkLine.show("")
             translation.left()
             reader.left()
-            words.close()
+            words.left()
             pageWatch.left()
             wearLook()
         }

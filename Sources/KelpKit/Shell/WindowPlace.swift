@@ -330,7 +330,11 @@ extension Workbench {
         guard let kind = app.catalog.startable, let project = app.repo(repo),
             let screen = mainWorkspace(of: project, among: app.openWorkspaces)
                 ?? app.openWorkspaces.first(where: { $0.repoId == repo })
-        else { return nil }
+        else {
+            let name = app.projectName(repo) ?? ""
+            Banner.show(String(localized: "Couldn’t start a chat in \(name)"), style: .error)
+            return nil
+        }
         var create = sized(SessionCreate(worktreeId: screen.id, agent: kind, prompt: prompt))
         create.kelpProfile = app.arrangement.chatProfile(in: screen.id)
         let chat = await app.call(create)
