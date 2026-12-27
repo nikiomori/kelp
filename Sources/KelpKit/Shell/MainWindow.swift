@@ -35,6 +35,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     lazy var agents = AgentsPills(app: app)
     /// The user's agent at the edge of a page that is alone in the window.
     lazy var agentTab = AgentTab(app: app, grip: halves.grip)
+    /// The way back from a chat to the page.
+    private(set) lazy var pageSwipe = PageSwipe(self)
     /// Back and Forward come after the sidebar's toggle, or after the agents' pills while they show.
     lazy var navAfterToggle = bar.nav.leadingAnchor.constraint(
         equalTo: sidebarToggle.trailingAnchor, constant: Metrics.iconGap)

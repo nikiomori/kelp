@@ -78,3 +78,8 @@ extension NSView {
     /// A place in it, in the window: its middle, or so far from its left.
     func spot(x: CGFloat? = nil) -> NSPoint { convert(NSPoint(x: x ?? bounds.midX, y: bounds.midY), to: nil) }
 }
+
+extension NSRect {
+    /// Where a pointer in the middle of it is.
+    var spot: NSPoint { NSPoint(x: midX, y: midY) }
+}

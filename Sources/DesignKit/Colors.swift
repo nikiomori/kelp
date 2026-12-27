@@ -88,6 +88,8 @@ extension NSColor {
     /// What the cards Kelp opens stand on (`KelpCard`): the window's own ground, the theme's where it has one. A
     /// see-through ground is left out: a card is opaque.
     public static let cardGround = NSColor(name: nil) { _ in chosenGround.withLock { $0 } ?? .windowBackgroundColor }
+    /// The other way round: a sign that calls the eye for a moment stands on ink, with `cardGround` for its words.
+    public static let inkGround = dynamic(light: NSColor(hex: 0x2A2A2D), dark: NSColor(hex: 0xF1F1F3))
     /// Whether a card in a window of its own is glass under a veil of that ground (`glassVeil`), as the side panels
     /// are: in the themes whose window is macOS's material.
     public static var cardsAreGlass: Bool { chosenGlass.withLock { $0 } }
