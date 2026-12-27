@@ -237,7 +237,7 @@ extension MainWindowController {
     private func placeAgentTab() {
         guard let root = agentTab.superview else { return }
         let grip = halves.grip.convert(halves.grip.bounds, to: root)
-        agentTab.setFrameOrigin(NSPoint(x: grip.minX, y: (grip.midY - AgentTab.size.height / 2).rounded()))
+        agentTab.setFrameOrigin(NSPoint(x: grip.minX, y: (grip.midY - agentTab.frame.height / 2).rounded()))
         window?.invalidateCursorRects(for: agentTab)
     }
 

@@ -131,6 +131,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     /// What the user selects on the page, to write to a chat about (PageWords.swift).
     @ObservationIgnored let words = PageWords()
     @ObservationIgnored let pageWatch = PageWatch()
+    @ObservationIgnored let pull = PagePull()
     @ObservationIgnored var awake: Task<Void, Never>?   // `stayAwake`
     /// Over the page while Kelp signs the agent in and shuts it out (AgentLogins.swift). Nothing loads here meanwhile.
     @ObservationIgnored var signInCover: NSView?
@@ -370,7 +371,8 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     }
 
     func showButtons() {
-        back.isEnabled = (canGoBack || home?.opener(of: self) != nil) && signInCover == nil
+        followStart()
+        back.isEnabled = (canGoBack || home?.opener(of: self) != nil || leadsToAgent) && signInCover == nil
         forward.isEnabled = web.canGoForward && signInCover == nil
         reload.image = .symbol(web.isLoading ? "xmark" : "arrow.clockwise")
         reload.toolTip = web.isLoading ? String(localized: "Stop Loading") : String(localized: "Reload (⌘R)")
