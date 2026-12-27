@@ -4,9 +4,9 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// The word at the caret that a list over the field completes: a slash command at the start of the message, after "@" the
-/// page the user was on, a file, a symbol, a chat, the problems, the changes or a terminal, or after "#" an issue or a
-/// pull request.
+/// The word at the caret that a list over the field completes: a slash command at the start of the message, after "@"
+/// the page the user was on, a file, a symbol, a chat, the problems, the changes or a terminal, or after "#" an issue
+/// or a pull request.
 struct ChatPick: Equatable {
     enum Kind { case command, file, item }
     var kind: Kind, query: String
