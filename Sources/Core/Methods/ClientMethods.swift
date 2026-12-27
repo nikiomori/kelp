@@ -12,14 +12,20 @@ public struct ClientGrant: Codable, Sendable, Hashable, Identifiable {
     public var name: String
     /// The projects (`Repo.id`) it may start sessions and workspaces in, and whose sessions it may read.
     public var repos: [String]
+    /// Only true when the owner delegated one-time tool approvals in these projects.
+    public var approvals: Bool?
     public var createdAt: Date
     /// When it last signed in; nil if it never did.
     public var lastUsedAt: Date?
 
-    public init(id: String, name: String, repos: [String], createdAt: Date = Date(), lastUsedAt: Date? = nil) {
+    public init(
+        id: String, name: String, repos: [String], createdAt: Date = Date(), lastUsedAt: Date? = nil,
+        approvals: Bool? = nil
+    ) {
         self.id = id
         self.name = name
         self.repos = repos
+        self.approvals = approvals
         self.createdAt = createdAt
         self.lastUsedAt = lastUsedAt
     }
@@ -45,9 +51,13 @@ public struct ClientCreate: RPCMethod {
     /// The projects (`Repo.id`) it is let into: one at least.
     public var repos: [String]
 
-    public init(name: String, repos: [String]) {
+    /// Permit one-time tool decisions for OMP, Codex and Antigravity, including chats started in the IDE.
+    public var approvals: Bool?
+
+    public init(name: String, repos: [String], approvals: Bool? = nil) {
         self.name = name
         self.repos = repos
+        self.approvals = approvals
     }
 }
 

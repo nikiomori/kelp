@@ -239,9 +239,11 @@ let usage = """
                                            From Agents Overview's chat, what it comes back to itself, about every
                                            project or --repo's; --once "2027-01-04 9:00": a single time
       routine list | run <id> | rm <id>    routines and their runs of the last two weeks; run now; delete
-      client create <name> [--repo <id|name>]…   let a program in the background (a bot, a launchd job) start agents
-                                           in these projects (default: this one); prints its token once, which its
-                                           own kelp calls take from KELP_CLIENT_TOKEN
+      client create <name> [--repo <id|name>]… [--approvals]
+                                           let a background program start agents in these projects (default: this one).
+                                           --approvals also lets it answer one-time tool permissions in any OMP, Codex
+                                           or Antigravity chat there (requires --repo). Prints its token once, which
+                                           its own kelp calls take from KELP_CLIENT_TOKEN
       client list | revoke <id>            the background clients let in; take one's token back and hang up on it
       task list [--all] [--json] | show <id>   the project's tasks (- [ ] lines on its pages); a line with no id
                                            yet is named page:line
