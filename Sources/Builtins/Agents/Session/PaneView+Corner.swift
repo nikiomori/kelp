@@ -10,9 +10,7 @@ struct ChatCorner: View {
     let app: AppModel, session: String, room: CGSize
     var body: some View {
         if let corner = app.extensions.all.chatCorner?(session, room) {
-            corner.padding(.horizontal, Metrics.chatInset).padding(.vertical, Metrics.gapWide)
-                .frame(maxWidth: ChatView.column + 2 * Metrics.chatInset, alignment: .trailing)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            corner.padding(.vertical, Metrics.gapWide)
         }
     }
 }

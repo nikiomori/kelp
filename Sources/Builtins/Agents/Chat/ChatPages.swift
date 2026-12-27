@@ -4,30 +4,23 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// An artifact page the agent used: its title and what was done there. A click opens it.
+/// An artifact page the agent used: its title and what is done there. A click opens it.
 struct ChatPageRow: View {
     let page: SessionConversation.Page, now: Bool, model: ChatModel
-    @State private var pointed = false
 
     var body: some View {
         Button {
             model.pages?.open(page.item, model.session?.worktreeId)
         } label: {
             HStack(spacing: Metrics.gapWide) {
-                Image(systemName: "macwindow").font(.symbol(Metrics.iconSmall)).foregroundStyle(.secondary)
-                    .frame(width: Metrics.iconSlot)
-                Text(verbatim: page.item.title).font(.ui(TextSize.row, weight: .medium)).lineLimit(1)
-                    .truncationMode(.middle)
+                Text(verbatim: page.item.title).foregroundStyle(.primary).lineLimit(1).truncationMode(.middle)
                 Text(verbatim: Self.words(page.doing, now: now)).foregroundStyle(.secondary).fixedSize()
                 Spacer(minLength: 0)
-                if pointed { Text("Open").font(.ui(TextSize.row, weight: .medium)) }
             }
-            .font(.ui(TextSize.row)).padding(.horizontal, Metrics.gapTight)   // and as much again from the style
-            .frame(minHeight: TextSize.of(Metrics.rowSection))
+            .font(.ui(TextSize.row))
         }
         .buttonStyle(PointerButtonStyle())
-        .padding(.horizontal, -Metrics.gapWide)
-        .onHover { pointed = $0 }
+        .padding(.horizontal, -Metrics.gapTight)
         .overlay { RightClick { model.pages?.menu(page.item, model.session?.worktreeId) } }
         .help(page.item.target)
     }
@@ -35,7 +28,7 @@ struct ChatPageRow: View {
     static func words(_ doing: SessionPage.Doing, now: Bool) -> String {
         switch (doing, now) {
         case (.editing, true): String(localized: "Editing now")
-        case (.editing, false): String(localized: "Edited")
+        case (.editing, false): String(localized: "page", comment: "After the name of a page an agent made")
         case (.reading, true): String(localized: "Reading now")
         case (.reading, false): String(localized: "Read")
         case (.answering, true): String(localized: "Answering comments now")

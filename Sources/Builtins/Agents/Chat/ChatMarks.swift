@@ -43,7 +43,7 @@ struct ChatMarks: View {
                             alignment: CGFloat(index) * step < pane.size.height / 2 ? .topTrailing : .bottomTrailing
                         ) {
                             if pointed == prompt.id {
-                                ChatMarkCard(said: .init(prompt, in: turns)).padding(.trailing, Metrics.chatInset)
+                                ChatMarkCard(said: .init(prompt, in: turns)).padding(.trailing, 2 * Metrics.chatInset)
                                     .allowsHitTesting(false).transition(.opacity)
                             }
                         }

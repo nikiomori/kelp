@@ -14,39 +14,44 @@ struct TurnView: View, Equatable {
     var needle = ""
     /// Set on a message that can be asked another way: where the new chat starts.
     var place: ChatEdit.Place?
+    /// Its run of tools is of a piece of work, which has its files and pages (`ChatPartView`).
+    var isWork = false
     @State private var pointed = false
     /// Where a text's button stands, left of it. Pointing there is pointing at the text.
     private static let margin = Metrics.control + Metrics.gapTight
 
     nonisolated static func == (left: TurnView, right: TurnView) -> Bool {
         left.turn == right.turn && left.code == right.code && left.page == right.page && left.answer == right.answer
-            && left.needle == right.needle && left.place == right.place
+            && left.needle == right.needle && left.place == right.place && left.isWork == right.isWork
     }
 
     var body: some View {
         let translation = model.translation(of: turn)
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
-            if let thought = turn.thought { ChatThought(thought: thought, model: model) }
+            if let thought = turn.thought { ChatThought(thought: thought, model: model).padding(.horizontal, inset) }
             switch turn.role {
             case .user:
                 PromptBand(
                     text: turn.text, pictures: ChatPicture.all(turn.steps), needle: needle,
-                    translated: translation?.blocks?.first?.texts.first, model: model
+                    translated: translation?.blocks?.first?.texts.first,
+                    edit: place.map { ChatEditRow(turn: turn, place: $0, model: model, pointed: pointed) }, model: model
                 )
                 .opacity(translation?.slow == true ? InkShade.other.rawValue : 1)
                 .id(ChatSpot(turn: turn.id, block: 0))
                 .contextMenu { menu(ChatModel.blocks(turn), translation) }
-                note(translation)
-            case .did where turn.note != nil: if let note = turn.note { ChatNoteLine(note: note, model: model) }
-            case .did: RunOfTools(turn: turn, model: model, page: page)
+                note(translation).padding(.horizontal, inset)
+            case .did where turn.note != nil:
+                if let note = turn.note { ChatNoteLine(note: note, model: model).padding(.horizontal, inset) }
+            case .did: RunOfTools(turn: turn, model: model, page: page, isWork: isWork)
             case .agent where turn.printed == .plain:
                 ChatCode(text: turn.text, needle: needle, model: model).id(ChatSpot(turn: turn.id, block: 0))
+                    .padding(.horizontal, inset)
             case .agent where turn.printed == .markdown:
                 AnswerText(
                     turn: turn.id, blocks: ChatMarkdown.blocks(turn.text), code: Color(nsColor: code), needle: needle,
                     model: model
                 )
-                .padding(Metrics.inset)
+                .padding(.horizontal, inset).padding(.vertical, Metrics.inset)
                 .background(
                     Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
             case .agent:
@@ -58,7 +63,8 @@ struct TurnView: View, Equatable {
                 .opacity(translation?.slow == true ? InkShade.other.rawValue : 1)
                 .onAppear { model.shows(turn, true) }
                 .onDisappear { model.shows(turn, false) }
-                if !model.translates { note(translation) }   // or it would be under every text
+                .padding(.horizontal, inset)
+                if !model.translates { note(translation).padding(.horizontal, inset) }   // or it would be under every text
                 if let answer {
                     ChatActs(
                         text: words(translation), answer: answer, model: model,
@@ -66,6 +72,7 @@ struct TurnView: View, Equatable {
                             ? (translation != nil, { model.toggleTranslation(of: turn) }) : nil
                     )
                     .opacity(answer.last || pointed ? 1 : 0)
+                    .padding(.horizontal, inset)
                 }
             }
         }
@@ -77,17 +84,14 @@ struct TurnView: View, Equatable {
                     Image(systemName: "translate")
                 }
                 .buttonStyle(IconButtonStyle(String(localized: "Translate"), size: .row, isOn: translation != nil))
-                .offset(x: -Self.margin)
+                .offset(x: inset - Self.margin)
             }
         }
-        .padding(.leading, Self.margin).contentShape(Rectangle()).onHover { pointed = $0 }
-        .padding(.leading, -Self.margin)
-        .overlay(alignment: .bottomTrailing) {
-            // Its top at the message's foot. The guide is read off the outermost view, so not off the `if`'s.
-            ZStack { if let place { ChatEditRow(turn: turn, place: place, model: model, pointed: pointed) } }
-                .alignmentGuide(.bottom) { $0[.top] }
-        }
+        .padding(.leading, Self.margin - inset).contentShape(Rectangle()).onHover { pointed = $0 }
+        .padding(.leading, inset - Self.margin)
     }
+    /// All words start at one edge; what has a ground stands out past it by this much.
+    private var inset: CGFloat { Metrics.chatGap }
 }
 
 extension TurnView {
@@ -124,6 +128,8 @@ struct PromptBand: View {
     var pictures: [ChatPicture] = [], needle = ""
     /// Its words in another language, shown in their place.
     var translated: AttributedString?
+    /// Set on one that can be asked another way.
+    var edit: ChatEditRow?
     let model: ChatModel
     @Environment(\.colorScheme) private var scheme
     var body: some View {
@@ -131,7 +137,9 @@ struct PromptBand: View {
         let pages = extras.map(ChatWebPage.all) ?? []
         VStack(alignment: .leading, spacing: Metrics.inset) {
             band(words, extras, comments, pages)
-            ForEach(pages, id: \.address) { ChatPageLine(page: $0, model: model) }
+            ForEach(pages, id: \.address) {
+                ChatPageLine(page: $0, model: model).padding(.horizontal, Metrics.chatGap)
+            }
         }
     }
 
@@ -158,7 +166,9 @@ struct PromptBand: View {
         .padding(.horizontal, Metrics.chatGap).padding(.vertical, Metrics.inset)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
+            Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous)
+        )
+        .overlay(alignment: .bottomTrailing) { edit }
     }
 
     /// The words typed, and what was sent with them, which the agent reads as pages of text: what words of the message
@@ -174,20 +184,23 @@ struct PromptBand: View {
     }
 }
 
-/// What the agent did between its words: one grey line that unfolds into every step, then the files it changed. Agents
-/// it started have their rows instead.
+/// What the agent did between its words: one grey line that unfolds into every step, then the files it changed, unless
+/// those stand with its piece of work. Agents it started have their rows instead.
 private struct RunOfTools: View {
-    let turn: ChatModel.Turn, model: ChatModel, page: String?
+    let turn: ChatModel.Turn, model: ChatModel, page: String?, isWork: Bool
     @State private var open = false
 
     var body: some View {
         let helpers = (turn.steps ?? []).flatMap { $0.helpers ?? [] }
         VStack(alignment: .leading, spacing: Metrics.gap) {
-            if helpers.isEmpty { line } else { ChatAgents(helpers: helpers, model: model) }
-            if open { steps }
-            let pictures = ChatPicture.all(turn.steps)
-            if !pictures.isEmpty { ChatPictures(pictures: pictures, model: model) }
-            ChatMade(turn: turn, model: model, page: page)
+            Group {
+                if helpers.isEmpty { line } else { ChatAgents(helpers: helpers, model: model) }
+                if open { steps }
+                let pictures = ChatPicture.all(turn.steps)
+                if !pictures.isEmpty { ChatPictures(pictures: pictures, model: model) }
+            }
+            .padding(.horizontal, Metrics.chatGap)
+            if !isWork { ChatMade(turn: turn, model: model, page: page) }
         }
     }
 
@@ -196,54 +209,24 @@ private struct RunOfTools: View {
             model.holds = true
             withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { open.toggle() }
         } label: {
-            HStack(spacing: Metrics.gapWide) {
-                Image(systemName: ChatSteps.symbol(turn.steps)).font(.symbol(Metrics.iconSmall))
-                    .frame(width: Metrics.iconSlot)
+            HStack(spacing: Metrics.gap) {
                 Text(verbatim: model.line(of: turn)).lineLimit(1).truncationMode(.tail)
                 Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny))
                     .rotationEffect(.degrees(open ? 90 : 0))
             }
-            .font(.ui(TextSize.body)).foregroundStyle(.secondary)
+            .font(.ui(TextSize.row)).foregroundStyle(.secondary)
         }
         .buttonStyle(PointerButtonStyle(flush: true))
         .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
     }
 
     private var steps: some View {
-        VStack(alignment: .leading, spacing: Metrics.gapTight) {
+        VStack(alignment: .leading, spacing: 0) {
             ForEach(Array((turn.steps ?? []).enumerated()), id: \.offset) { _, step in
                 ChatStepRow(step: step, model: model)
             }
         }
         .padding(.leading, Metrics.inset)
-    }
-}
-
-/// The pages and the files a run of tools made.
-struct ChatMade: View {
-    let turn: ChatModel.Turn, model: ChatModel, page: String?
-    var body: some View {
-        let files = ChatPages.files(of: turn) { model.fullPath($0) }
-        if !files.isEmpty || turn.pages?.isEmpty == false {
-            VStack(alignment: .leading, spacing: Metrics.gap) {
-                if let pages = turn.pages, !pages.isEmpty {
-                    VStack(spacing: 0) {
-                        ForEach(pages, id: \.item.target) {
-                            ChatPageRow(page: $0, now: $0.item.target == page, model: model)
-                        }
-                    }
-                }
-                if !files.isEmpty {
-                    VStack(spacing: 0) {
-                        ForEach(files, id: \.path) { ChatFileRow(file: $0, turn: turn, model: model) }
-                    }
-                    .padding(.horizontal, Metrics.chatGap).padding(.vertical, Metrics.gap)
-                    .background(
-                        Color(nsColor: .fillRest),
-                        in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
-                }
-            }
-        }
     }
 }
 

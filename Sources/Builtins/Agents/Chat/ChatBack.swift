@@ -210,6 +210,7 @@ struct ChatLeaves: View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
             Divider()
             Text("Leaves the chat when you send").font(.ui(TextSize.row)).foregroundStyle(.secondary)
+                .padding(.horizontal, Metrics.chatGap)
         }
     }
 }
@@ -223,14 +224,12 @@ struct ChatVersionLine: View {
             model.open(version)
         } label: {
             HStack(spacing: Metrics.gapWide) {
-                Image(systemName: "clock.arrow.circlepath").font(.symbol(Metrics.iconSmall))
-                    .frame(width: Metrics.iconSlot)
                 Text(verbatim: Self.words(version)).lineLimit(1)
                 Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny))
             }
-            .font(.ui(TextSize.body)).foregroundStyle(.secondary)
+            .font(.ui(TextSize.row)).foregroundStyle(.secondary)
         }
-        .buttonStyle(PointerButtonStyle(flush: true))
+        .buttonStyle(PointerButtonStyle(flush: true)).padding(.horizontal, Metrics.chatGap)
         .help(String(localized: "Opens it in a chat beside this one"))
     }
 

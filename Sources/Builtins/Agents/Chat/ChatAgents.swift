@@ -72,12 +72,11 @@ struct ChatAgents: View {
                 withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { toggled = !open }
             } label: {
                 HStack(spacing: Metrics.gapWide) {
-                    Image(systemName: "person.2").font(.symbol(Metrics.iconSmall)).frame(width: Metrics.iconSlot)
                     Text(verbatim: Self.words(helpers.count, work: work)).lineLimit(1)
                     Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny))
                         .rotationEffect(.degrees(open ? 90 : 0))
                 }
-                .font(.ui(TextSize.body)).foregroundStyle(.secondary)
+                .font(.ui(TextSize.row)).foregroundStyle(.secondary)
             }
             .buttonStyle(PointerButtonStyle(flush: true))
             .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
@@ -85,7 +84,7 @@ struct ChatAgents: View {
                 VStack(alignment: .leading, spacing: Metrics.inset) {
                     ForEach(helpers) { ChatAgentRow(helper: $0, model: model) }
                 }
-                .padding(.leading, Metrics.iconSlot + Metrics.gapWide)
+                .foregroundStyle(Color(nsColor: .labelColor))
             }
         }
         .onChange(of: work > 0 || model.working && helpers.contains { $0.ended == nil }, initial: true) { _, live in

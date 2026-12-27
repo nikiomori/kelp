@@ -3,7 +3,7 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// What the page shows from top to bottom: a turn, or the work of a finished one as a line.
+/// What the page shows from top to bottom: a turn, or the work of the agent after a message.
 enum ChatItem: Equatable, Identifiable {
     case turn(SessionConversation.Turn), fold(ChatFold)
     var id: String {
@@ -14,40 +14,54 @@ enum ChatItem: Equatable, Identifiable {
     }
 
     func holds(_ turn: String) -> Bool {
-        if case .fold(let fold) = self { fold.work.contains { $0.id == turn } } else { id == turn }
+        if case .fold(let fold) = self { fold.hides(turn) } else { id == turn }
     }
 
-    /// `turns` with the work before each answer that is over folded. One stopped before an answer stays as it is, and
-    /// so does one whose prompt isn't read yet: how long it took can't be told. What the user sent amid the work stays
-    /// in sight, between the pieces of it.
-    static func all(_ turns: [SessionConversation.Turn], _ answers: [String: ChatAnswer]) -> [ChatItem] {
-        var items: [ChatItem] = [], work: [SessionConversation.Turn] = [], asked = false
+    /// `turns` with the work before each answer that is over folded. What the user sent amid the work stays in sight,
+    /// between the pieces of it. Of work that goes on, or was stopped before an answer, only what the tools did folds:
+    /// what the agent says stays, and its tools are between its words while the fold is one of `open`. Work whose
+    /// prompt isn't read yet stays as it is, as how long it took can't be told, and so does what goes on after an answer.
+    static func all(
+        _ turns: [SessionConversation.Turn], _ answers: [String: ChatAnswer], open: Set<String> = []
+    ) -> [ChatItem] {
+        var items: [ChatItem] = [], work: [SessionConversation.Turn] = [], asked = false, answered = false
+        func add(_ piece: [SessionConversation.Turn], _ fold: ChatFold) {
+            guard piece.contains(where: { $0.role == .did && $0.note == nil }) else {
+                items += piece.map(ChatItem.turn)
+                return
+            }
+            items.append(.fold(fold))
+            guard fold.isOpen else { return }
+            items += piece.filter { open.contains(fold.id) || !fold.hides($0.id) }.map(ChatItem.turn)
+        }
         func end() {
             defer { work = [] }
-            guard asked, let last = work.last, let answer = answers[last.id] else {
+            let answer = work.last.flatMap { answers[$0.id] }
+            guard asked, answer != nil || !answered else {
                 items += work.map(ChatItem.turn)
                 return
             }
-            var piece: [SessionConversation.Turn] = [], began = answer.began ?? work.first?.at
+            var piece: [SessionConversation.Turn] = [], began = answer?.began ?? work.first?.at
             for turn in work {
-                guard turn.role == .user || turn.id == last.id else {
+                guard turn.role == .user || answer != nil && turn.id == work.last?.id else {
                     piece.append(turn)
                     continue
                 }
-                let until = turn.role == .user ? turn.at : answer.ended
-                if piece.contains(where: { $0.role == .did && $0.note == nil }) {
-                    items.append(.fold(ChatFold(work: piece, began: began, ended: until, before: turn.id)))
-                } else {
-                    items += piece.map(ChatItem.turn)
-                }
+                let until = turn.role == .user ? turn.at : answer?.ended
+                add(
+                    piece,
+                    answer == nil
+                        ? ChatFold(open: piece) : .init(work: piece, began: began, ended: until, before: turn.id))
                 items.append(.turn(turn))
                 (piece, began) = ([], until)
             }
+            add(piece, ChatFold(open: piece))
+            answered = answer != nil
         }
         for turn in turns {
             if turn.role == .user, turn.amid != true {
                 end()
-                asked = true
+                (asked, answered) = (true, false)
                 items.append(.turn(turn))
             } else {
                 work.append(turn)
@@ -59,9 +73,40 @@ enum ChatItem: Equatable, Identifiable {
     }
 }
 
+/// A message with the work and the words that follow it, or an answer the agent gave once woken with its own work.
+struct ChatPart: Equatable, Identifiable {
+    var items: [ChatItem]
+    /// Where the first of them stands among all.
+    let start: Int
+    var id: String { items[0].id }
+    var fold: ChatFold? {
+        items.lazy.compactMap { if case .fold(let fold) = $0 { fold } else { nil } }.first
+    }
+
+    static func all(_ items: [ChatItem]) -> [ChatPart] {
+        var parts: [ChatPart] = []
+        for (index, item) in items.enumerated() {
+            let begins =
+                switch item {
+                case .turn(let turn): turn.role == .user
+                case .fold: parts.last.map { $0.fold != nil || $0.items.count > 1 } ?? true
+                }
+            if begins || parts.isEmpty { parts.append(ChatPart(items: [], start: index)) }
+            parts[parts.count - 1].items.append(item)
+        }
+        return parts
+    }
+}
+
 /// The work that led to an answer, or to a message the user sent amid it.
 struct ChatFold: Equatable {
     let work: [SessionConversation.Turn], id: String, seconds: Double?
+    /// It goes on, or was stopped before an answer.
+    var isOpen = false
+    init(open work: [SessionConversation.Turn]) {
+        self.init(work: work, began: nil, ended: nil, before: work.first?.id ?? "")
+        isOpen = true
+    }
     init(work: [SessionConversation.Turn], began: Date?, ended: Date?, before turn: String) {
         self.work = work
         id = Self.id(of: turn)
@@ -70,6 +115,23 @@ struct ChatFold: Equatable {
 
     /// The line's id, by the turn it stands over.
     static func id(of turn: String) -> String { "work " + turn }
+
+    func has(_ turn: String) -> Bool { work.contains { $0.id == turn } }
+    /// Whether `turn` is out of sight while this is closed. Agents the work started, and pictures, stay in sight.
+    func hides(_ turn: String) -> Bool {
+        work.contains {
+            $0.id == turn
+                && (!isOpen
+                    || $0.role == .did && $0.note == nil
+                        && $0.steps?.contains { $0.helpers?.isEmpty == false || ($0.pictures ?? 0) > 0 } != true)
+        }
+    }
+
+    /// "Worked for 2 min 14 s", or what was done where the time isn't known.
+    var title: String {
+        if let seconds { return String(localized: "Worked for \(ChatAnswer.took(seconds))") }
+        return words.isEmpty ? String(localized: "Worked") : words
+    }
 
     private var steps: [SessionConversation.Step] { work.flatMap { $0.role == .did ? $0.steps ?? [] : [] } }
     private static let reads: Set = ["read"]
@@ -106,57 +168,6 @@ struct ChatFold: Equatable {
             pages.append(page)
         }
         return .init(id: id, role: .did, text: "", at: work.first?.at, files: files, pages: pages)
-    }
-}
-
-/// "Worked for 2 min 14 s", which opens into all that was said and done on the way to the answer. Closed, what it made
-/// is under it.
-struct ChatFoldView: View {
-    let fold: ChatFold, model: ChatModel, code: NSColor
-    var needle = ""
-    private var open: Bool { model.unfolded.contains(fold.id) }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.chatGap) {
-            VStack(alignment: .leading, spacing: Metrics.gapWide) {
-                Button {
-                    model.holds = true
-                    if open { model.unfolded.remove(fold.id) } else { model.unfolded.insert(fold.id) }
-                } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
-                        Text(worked).fontWeight(.medium).fixedSize()
-                        Text(took).foregroundStyle(.secondary).lineLimit(1)
-                        Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny)).foregroundStyle(.secondary)
-                            .rotationEffect(.degrees(open ? 90 : 0))
-                    }
-                    .font(.ui(TextSize.body))
-                }
-                .buttonStyle(PointerButtonStyle(flush: true))
-                .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
-                Divider()
-            }
-            if open {
-                ForEach(fold.work) {
-                    TurnView(turn: $0, model: model, code: code, needle: needle).equatable().id($0.id)
-                }
-            } else {
-                if !fold.helpers.isEmpty { ChatAgents(helpers: fold.helpers, model: model, folded: true) }
-                ChatMade(turn: fold.made, model: model, page: nil)
-            }
-        }
-    }
-
-    private var worked: String {
-        fold.seconds.map { String(localized: "Worked for \(ChatAnswer.took($0))") } ?? String(localized: "Worked")
-    }
-    private var took: AttributedString {
-        var words = AttributedString(fold.words)
-        if fold.failed > 0 {
-            var failed = AttributedString(String(localized: "\(fold.failed) failed"))
-            failed.foregroundColor = .textRed
-            words += AttributedString(fold.words.isEmpty ? "" : ", ") + failed
-        }
-        return words
     }
 }
 
