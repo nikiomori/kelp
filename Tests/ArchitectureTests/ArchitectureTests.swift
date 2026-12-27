@@ -152,7 +152,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +2: a subagent's journal opened by its id, from its row in the chat (`SubagentWork.open`).
     // +6: a plan's step and its mark, drawn the same on a hover card and in the chat (`PlanRow`).
     // +1: opening a version the chat left, from the line under the changed message (`AgentActions.openEarlier`).
-    #expect(declared == 702, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    #expect(declared == 703, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -695,6 +695,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             10, "the Macs' lists of tabs, in a folder the user picked: the daemon has no part in it"
         ),
         "Builtins/Browser/PlaceDownloads.swift": (1, "the part that came of a download the user stopped, removed"),
+        "Builtins/Browser/PageSend.swift": (
+            1, "a page's picture on its way to an agent, downloaded to the temporary folder and removed once it's read"
+        ),
         "Builtins/Browser/PlaceNotes.swift": (3, "the notes beside pages, in Kelp's own folder"),
         "Builtins/Browser/SiteIcons.swift": (4, "the sites' icons, kept in Kelp's home until the history is cleared"),
         "Builtins/Browser/WebExtensionFiles.swift": (

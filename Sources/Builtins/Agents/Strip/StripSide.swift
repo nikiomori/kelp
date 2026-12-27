@@ -31,7 +31,7 @@ final class StripSide {
     private(set) var face = Face.tab
     private(set) var page: NSView?
     /// The size of what the strip shows.
-    private var size = StripSide.tab
+    private(set) var size = StripSide.tab
     /// How much further the strip comes out as the pointer touches it, before it opens.
     private static let reach = Metrics.gap
     /// How much of the strip is out of the edge: a little more while the pointer is on its tab or its line, so the
@@ -61,6 +61,8 @@ final class StripSide {
     weak var heads: StripHeads?
     /// Waits to open or to go back as the pointer comes and leaves.
     var hovering: Timer?
+    /// Looks whether the pointer is still on the strip after an exit that came too early.
+    var watching: Timer?
     /// Ends the line.
     var lasting: Timer?
 
@@ -124,6 +126,7 @@ final class StripSide {
     /// The tab again at once, with nothing waiting, for a strip that just came up or moved.
     func reset(at edge: StripEdge) {
         hovering?.invalidate()
+        watching?.invalidate()
         lasting?.invalidate()
         (opened, pending, goal) = (false, [], nil)
         view.pointerOn = false

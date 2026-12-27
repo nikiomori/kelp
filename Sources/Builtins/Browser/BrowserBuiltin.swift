@@ -51,6 +51,9 @@ extension Builtins {
                     id: "browser.ask", title: "Ask an Agent About This Page…", key: "cmd+j", menu: "Browser",
                     target: { (app.workbench.focusedContent as? BrowserTab)?.home }
                 ) { $0.ask() },
+                pageCommand(
+                    app, "browser.sendPart", "Send Part of This Page…", key: "shift+cmd+j", when: { $0.canSendPart }
+                ) { $0.sendPart() },
                 CommandSpec(id: "browser.passwords", title: "Passwords", menu: "Browser") { _ in
                     app.workbench.open((app.workbench.focusedContent as? BrowserTab)?.passwords ?? "passwords:")
                 },

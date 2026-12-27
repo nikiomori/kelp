@@ -25,7 +25,7 @@ import WorkbenchKit
     return (app, main, place, try #require(place.live[id]))
 }
 /// A menu as WebKit makes it: its items by their names there, "-" for a line.
-@MainActor private func webKits(_ names: String...) -> NSMenu {
+@MainActor func webKits(_ names: String...) -> NSMenu {
     let menu = NSMenu()
     for name in names {
         if name == "-" {
@@ -37,7 +37,7 @@ import WorkbenchKit
     }
     return menu
 }
-@MainActor private func open(_ menu: NSMenu, on tab: BrowserTab, at spot: [String: String]? = nil) throws {
+@MainActor func open(_ menu: NSMenu, on tab: BrowserTab, at spot: [String: String]? = nil) throws {
     let web = try #require(tab.web as? BrowserWeb)
     web.spot = PageSpot(spot)
     let press = try #require(
@@ -47,8 +47,8 @@ import WorkbenchKit
     web.willOpenMenu(menu, with: press)
 }
 extension NSMenu {
-    fileprivate var words: [String] { items.map { $0.isSeparatorItem ? "-" : $0.title } }
-    @MainActor fileprivate func choose(_ title: String) throws {
+    var words: [String] { items.map { $0.isSeparatorItem ? "-" : $0.title } }
+    @MainActor func choose(_ title: String) throws {
         let at = indexOfItem(withTitle: title)
         try #require(at >= 0, "no \(title) in \(words)")
         performActionForItem(at: at)
@@ -97,21 +97,6 @@ private let watch = ["-", "Tell Me When This Changes"]
     #expect(more.words == ["OpenLink"] + ways + ["CopyLink"])   // it stays among the private ones
 }
 
-/// With two pages side by side, the question is about the one that was clicked.
-@MainActor @Test func anAgentIsAskedAboutThePageClicked() async throws {
-    let (_, main, place, tab) = try await browser()
-    defer { main.window?.orderOut(nil) }
-    let clicked = try #require(place.tabs.front), other = place.tabs.open("http://127.0.0.1:9/other")
-    place.split(other, with: clicked)
-    place.tabs.front = other
-    #expect(place.tabs.split(clicked) != nil)
-    let menu = webKits("Reload", "-", "InspectElement")
-    try open(menu, on: tab)
-    try menu.choose("Ask an Agent About This Page…")
-    defer { place.asking?.close() }
-    #expect(place.tabs.front == clicked && place.asking != nil)
-}
-
 /// Without what the page said (a PDF), and beside an agent, WebKit's own way to open a link stays.
 @MainActor @Test func aLinkThePageDidntNameKeepsWebKitsItem() async throws {
     let (app, main, _, tab) = try await browser()
@@ -133,7 +118,7 @@ private let watch = ["-", "Tell Me When This Changes"]
     let menu = webKits("LookUp", "-", "SearchWeb", "-", "Copy")
     try open(menu, on: tab, at: ["words": long])
     let search = "Search DuckDuckGo for “a sentence that is longer tha…”"
-    #expect(menu.words == ["LookUp", "-", search, "Ask an Agent About This…", "-", "Copy"] + watch)
+    #expect(menu.words == ["LookUp", "-", search, "-", "Copy"] + watch)
     try menu.choose(search)
     #expect(
         place.tabs[place.tabs.front]?.address
@@ -150,8 +135,7 @@ private let watch = ["-", "Tell Me When This Changes"]
     try open(menu, on: tab)
     #expect(
         menu.words == [
-            "GoBack", "Reload", "-", "Copy Address", "Save Page", "Print Page…", "This Site", "-",
-            "Ask an Agent About This Page…"
+            "GoBack", "Reload", "-", "Copy Address", "Save Page", "Print Page…", "This Site"
         ] + watch + ["-", "InspectElement"])
     try menu.choose("Copy Address")
     #expect(NSPasteboard.general.string(forType: .string) == "http://127.0.0.1:9/here")

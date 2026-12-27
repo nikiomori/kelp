@@ -319,6 +319,12 @@ extension WebExtensions: WKWebExtensionControllerDelegate {
             }
             )
         else { return }
+        // WebKit shows it light, and a page that began dark is told so on its way: Bitwarden's then wore half of each.
+        // So it keeps Kelp's look, on paper as in Chrome: white, or dark only for a page that says it can be. The
+        // system's own look, on in these windows, would make every page dark, black words or not.
+        action.popupPopover?.appearance = over.effectiveAppearance
+        action.popupWebView?.setValue(false, forKey: "useSystemAppearance")
+        action.popupWebView?.setValue(true, forKey: "drawsBackground")
         action.popupPopover?.show(relativeTo: .zero, of: over, preferredEdge: .minY)
     }
 

@@ -79,6 +79,8 @@ final class HoverCard {
         if kind != shownKind || !card.isShown { show(kind, rect: rect, in: view) }
     }
 
+    /// The row whose card opens once the pointer has rested on it.
+    var awaited: SidebarItem.Kind? { pending?.kind }
     /// The card read ahead for the row the pointer rests on, until it shows.
     private var pending: (kind: SidebarItem.Kind, model: CardModel)?
     private func drop() {
