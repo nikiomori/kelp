@@ -22,13 +22,13 @@ final class ClientGrants: Sendable {
 
     func list() throws -> [ClientGrant] { try kept().map(\.grant) }
 
-    func create(name: String, repos: [String]) throws -> ClientCreated {
+    func create(name: String, repos: [String], approvals: Bool? = nil) throws -> ClientCreated {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { throw RPCError.invalidParams("Name the client.") }
         guard !repos.isEmpty else { throw RPCError.invalidParams("Name a project to let the client into.") }
         for repo in repos where try store.repo(repo) == nil { throw RPCError.noProject(repo) }
         let token = "kelp_c_" + PhoneSeal.random(32).base64URL
-        let grant = ClientGrant(id: UUID().uuidString, name: name, repos: repos)
+        let grant = ClientGrant(id: UUID().uuidString, name: name, repos: repos, approvals: approvals)
         try saving.withLock {
             try store.setDaemonState(Self.key, try kept() + [Kept(grant: grant, hash: Data(token.utf8).sha256)])
         }
@@ -70,7 +70,9 @@ final class ClientGrants: Sendable {
 }
 
 extension ClientCreate: Handled {
-    func handle(_ grants: ClientGrants) throws -> ClientCreated { try grants.create(name: name, repos: repos) }
+    func handle(_ grants: ClientGrants) throws -> ClientCreated {
+        try grants.create(name: name, repos: repos, approvals: approvals)
+    }
 }
 
 extension ClientList: Handled {

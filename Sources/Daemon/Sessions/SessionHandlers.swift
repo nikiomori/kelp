@@ -102,7 +102,15 @@ extension SessionWrite: SessionInput {
             throw RPCError.invalidParams("missing text")
         }
         // Keystrokes count as the user's typing; text goes to the program as it is.
-        if base64 != nil { session.userInput(data) } else { session.write(data) }
+        if base64 != nil {
+            session.userInput(data)
+        } else if !data.isEmpty {
+            // A raw reply (for instance from the phone) takes precedence over a pending delegated answer too.
+            session.state.withLock { state in
+                state.approval = nil
+                session.write(data)
+            }
+        }
         return Done()
     }
 }
@@ -360,6 +368,7 @@ extension Methods {
     static let sessionMethods: [any Answered.Type] = [
         SessionList.self, SessionAttach.self, SessionStream.self, SessionDetach.self, SessionWrite.self,
         SessionSend.self, SessionResize.self, SessionRedraw.self, SessionKill.self, SessionChoose.self,
+        SessionApproval.self, SessionDecide.self,
         SessionOffers.self, SessionTune.self, SessionGoBack.self, SessionPermissionWait.self, SessionGiven.self,
         SessionAside.self, SessionAsideStop.self, SessionNext.self, SessionAnswer.self,
         AgentSetSecret.self, AgentSave.self, SessionBusy.self, SessionCommands.self, SessionWhy.self, SessionTrail.self,

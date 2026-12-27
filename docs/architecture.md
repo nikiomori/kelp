@@ -557,6 +557,13 @@ projects it was let into it also starts sessions and workspaces, and reads and s
 agent's, as ever (`Store.forAnAgent`). What any agent may read of other projects (their lists, a workspace's diff), it may
 too. `client.revoke` takes the token back and hangs up; what the client started goes on.
 
+`--approvals` is a separate opt-in on a client grant. For `session.approval` and `session.decide` only, it reaches
+a tool permission in any OMP, Codex or Antigravity chat of an explicitly named project. Both calls bind the live
+chat to the checked workspace. OMP's answer goes to the timestamp-matched permission hook. Codex's hook input and
+Antigravity's permission report require an unambiguous live menu, rechecked before a one-shot shortcut is written.
+A local key, a newer question or a changed screen invalidates a queued decision. An agent in a session can't use
+the grant. Kelp's questions, sign-in dialogs and persistent permissions still need the user.
+
 **An OpenBot bot's chat is a session of the agent `openbot:<id>` (`Bots`).** The bot runs in OpenBot, so the session runs
 nothing. kelpd reads what the bot does from OpenBot's database, never writing there (`AgentData/OpenBot`), and tells the
 session as an agent's hooks would, so its marks, its card, the strip and the phone follow by themselves. What is typed in
