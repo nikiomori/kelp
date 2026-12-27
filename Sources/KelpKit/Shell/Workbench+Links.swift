@@ -32,6 +32,7 @@ extension Workbench {
         {
             show(page: page, in: workspace, keys: true)
             place.goTo(words: link)
+            if wasAlone { following.byLink = page.id }
         } else {
             place.open(fromChat: link, of: session, alone: wasAlone)
             showWeb()
