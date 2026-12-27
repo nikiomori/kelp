@@ -160,7 +160,7 @@ final class ChatModel {
     /// What the chat asks, as its card shows it. nil while it asks nothing.
     var asks: StripCardKind? {
         guard let session, session.status == .waiting, !askedElsewhere, !asksFirst else { return nil }
-        return StripCardKind.of(session)
+        return session.asksWhole != nil ? .permission : StripCardKind.of(session)
     }
 
     /// What its card is set up for. An agent may ask first and say what it offers a moment later (oh-my-pi).
@@ -320,7 +320,9 @@ final class ChatModel {
         if !command { sending.append(text) }
         switch isBot ? nil : asks {   // kelpd takes what is said to a bot as its answer
         case .permission?:
-            if await app.call(SessionChoose(id: id, answer: "deny", question: session?.summary)) != true {
+            let no = SessionChoose(
+                id: id, answer: "deny", question: session?.summary, whole: session?.asksWhole)
+            if await app.call(no) != true {
                 await stop()
             }
         case .choices?, .look?: await stop()
@@ -359,6 +361,13 @@ final class ChatModel {
 
     func answer(_ action: String) {
         guard let session, action == "deny" || isArmed else { return }
+        if let whole = session.asksWhole {
+            Task {
+                let choice = SessionChoose(id: id, answer: action, question: session.summary, whole: whole)
+                if await app.call(choice) != true { showTerminal() }
+            }
+            return
+        }
         Notifications.answer(app, id, action, question: session.summary)
     }
 

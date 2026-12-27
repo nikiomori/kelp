@@ -191,7 +191,7 @@ struct ChatView: View {
                         ChatMarks(
                             prompts: prompts, turns: model.turns, now: places.now(prompts.map(\.id), atEnd: !away)
                         ) { go(to: $0, scroll) }
-                        .frame(width: 2 * Metrics.chatInset + Metrics.cardWidth)
+                        .frame(width: Metrics.chatInset * 2 + Metrics.cardWidth)
                         .padding(.vertical, Metrics.pageInset).padding(.trailing, Self.edge)
                     }
                 }

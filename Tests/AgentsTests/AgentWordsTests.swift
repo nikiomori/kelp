@@ -1,3 +1,4 @@
+import Core
 import Foundation
 import JavaScriptCore
 import Testing
@@ -167,9 +168,8 @@ func aPluginPassesOnTheWordsOfAnAnswer(openCode2: Bool) throws {
             == "saying MessageDisplay m 0 1 two three,saying MessageDisplay n 0 0 Next")
 }
 
-/// oh-my-pi's dialogs go to Kelp one at a time, in the order its terminal shows them, and what Kelp answers goes back
-/// to the one it is for. One answered in the terminal ends its hook.
-@Test func ohMyPisDialogsAreToldAndAnswered() throws {
+/// The extension with stand-ins for what it runs in: `hooks` are the `kelp hook`s it started, `log` what it did.
+private func extensionInJS() throws -> JSContext {
     let js = try #require(JSContext())
     js.evaluateScript(
         """
@@ -186,6 +186,13 @@ func aPluginPassesOnTheWordsOfAnAnswer(openCode2: Bool) throws {
         """)
     js.evaluateScript(
         Hooks.extensionJS.replacing(/import .*;/, with: "").replacing("export default", with: "var extension ="))
+    return js
+}
+
+/// oh-my-pi's dialogs go to Kelp one at a time, in the order its terminal shows them, and what Kelp answers goes back
+/// to the one it is for. One answered in the terminal ends its hook.
+@Test func ohMyPisDialogsAreToldAndAnswered() throws {
+    let js = try extensionInJS()
     js.evaluateScript(
         """
         const heard = {}, main = { resolveToolApproval: (id, answer) => { log.push(id + " " + answer); } };
@@ -260,4 +267,27 @@ func aPluginPassesOnTheWordsOfAnAnswer(openCode2: Bool) throws {
     #expect(
         value(#"hooks.find(({ said }) => said.tool_name === "edit")?.said.tool_input.details"#) == "Every file in docs")
     #expect(js.exception == nil)
+}
+
+/// oh-my-pi's plan is asked as Claude Code's is. Yes keeps the conversation, or shortens one too long to keep; a no is
+/// Kelp's to give, with Esc.
+@Test(arguments: [
+    ("allow", false, "p keep"), ("allow", true, "p compact"), ("deny", false, "")
+])
+func ohMyPisPlanIsAsked(answer: String, full: Bool, log: String) throws {
+    let js = try extensionInJS()
+    js.evaluateScript(
+        """
+        const heard = {};
+        extension({ on: (event, then) => { heard[event] = then; } });
+        heard.plan_review_requested(
+          { reviewId: "p", options: [{ id: "execute" }, { id: "compact" }, { id: "keep", disabled: \(full) }] },
+          { resolvePlanReview: (id, choice) => { log.push(id + " " + choice); return true; } });
+        hooks[0].data(JSON.stringify({ hookSpecificOutput: { decision: { behavior: "\(answer)" } } }));
+        hooks[0].close(0);
+        """)
+    #expect(js.evaluateScript("hooks[0].said.tool_name").toString() == PlanAsk.tool)
+    #expect(js.evaluateScript("log.join()").toString() == log)
+    js.evaluateScript(#"heard.plan_review_resolved({ reviewId: "p" })"#)
+    #expect(js.evaluateScript("hooks[1].said.hook_event_name").toString() == "PostToolBatch")
 }

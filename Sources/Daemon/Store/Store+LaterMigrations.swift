@@ -62,5 +62,8 @@ extension Store {
         migrator.registerMigration("session.earlier") { db in   // the conversations it left (`Session.earlier`)
             try db.alter(table: "session") { t in t.add(column: "earlier", .text) }
         }
+        migrator.registerMigration("session.asksWhole") { db in   // `Session.asksWhole`
+            try db.alter(table: "session") { t in t.add(column: "asksWhole", .text) }
+        }
     }
 }

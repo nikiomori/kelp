@@ -223,7 +223,15 @@ extension SessionChoose: Handled {
             return true
         }
         // A question cut short (a long or many-line command) is answered where it shows whole: in the agent's dialog.
-        if let question, !Hooks.shownWhole(question) { return false }
+        if let question, !Hooks.shownWhole(question), whole == nil || whole != ls.snapshot.asksWhole { return false }
+        // oh-my-pi has no "no" to its plan but Esc, which closes its review: the agent waits for what the user says.
+        if answer == "deny", ls.snapshot.agent == "omp", ls.snapshot.summary == PlanAsk.question,
+            question == nil || question == PlanAsk.question
+        {
+            ls.write(Data([0x1B]))
+            return true
+        }
+        let asked = ls.snapshot
         // The session's hook waits for the answer (`session.permissionWait`), so the answer goes there, not into the
         // menu. A banner's answer goes only to the question it showed, since the hook waiting now may be a newer one's.
         if ls.answeredThroughHook(
@@ -232,10 +240,12 @@ extension SessionChoose: Handled {
                 sessions.permissions.answerPermission(id, answer, only: token, menuID: token == nil ? nil : menuID)
             })
         {
+            ls.note(asked, denied: answer == "deny")
             sessions.publish(ls)
             return true
         }
         guard ls.choose(answer, to: question, menuID: token) != nil else { return false }
+        ls.note(asked, denied: answer == "deny")
         sessions.publish(ls)
         return true
     }

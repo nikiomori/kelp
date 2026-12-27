@@ -229,13 +229,20 @@ enum StripCardKind: Equatable {
 extension StripModel {
     /// The answer that lets the agent go on, on every card: what Agents Overview asks for by its own word, "Allow" for
     /// the rest.
-    static func allow(_ summary: String) -> String { OverviewAsk(summary)?.button ?? String(localized: "Allow") }
+    static func allow(_ summary: String) -> String {
+        if summary == PlanAsk.question { return String(localized: "Start") }
+        return OverviewAsk(summary)?.button ?? String(localized: "Allow")
+    }
+    static func deny(_ summary: String) -> String {
+        summary == PlanAsk.question ? String(localized: "Keep Planning") : String(localized: "Deny")
+    }
 
     /// Splits a permission's question the way the card shows it: the kind of thing it allows, above the thing itself in
     /// full. "Allow npm test?" becomes "Allow this command?" above `npm test`, and "Allow editing App.swift?" becomes
     /// "Allow editing?" above the path. A bare tool ("Allow github: create_issue?") stays as it is. For a routine an
     /// agent asks for, the detail is all of it but its command, which every card shows under it (`RoutineAsk`).
     static func permission(_ summary: String) -> (title: String, detail: String?) {
+        if summary == PlanAsk.question { return (String(localized: "Start with this plan?"), nil) }
         if let ask = OverviewAsk(summary) {
             return ([ask.title, ask.note].compactMap { $0 }.joined(separator: " "), ask.detail)
         }

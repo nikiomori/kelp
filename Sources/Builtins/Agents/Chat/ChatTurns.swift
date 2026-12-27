@@ -64,7 +64,8 @@ struct TurnView: View, Equatable {
                 .onAppear { model.shows(turn, true) }
                 .onDisappear { model.shows(turn, false) }
                 .padding(.horizontal, inset)
-                if !model.translates { note(translation).padding(.horizontal, inset) }   // or it would be under every text
+                // Else it would be under every text.
+                if !model.translates { note(translation).padding(.horizontal, inset) }
                 if let answer {
                     ChatActs(
                         text: words(translation), answer: answer, model: model,
