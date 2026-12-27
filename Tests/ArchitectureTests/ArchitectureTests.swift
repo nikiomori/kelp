@@ -153,7 +153,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +6: a plan's step and its mark, drawn the same on a hover card and in the chat (`PlanRow`).
     // +1: opening a version the chat left, from the line under the changed message (`AgentActions.openEarlier`).
     // +6: the pages open in the browser, and what one says, for a chat's message to name (`PageText`, `pagesToName`).
-    #expect(declared == 709, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +3: whether Back leads from a page to the user's agent, going there, and two fingers pulling its tab.
+    #expect(declared == 712, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's

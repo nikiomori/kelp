@@ -30,6 +30,8 @@ extension BrowserTab: NSMenuDelegate {
             web.goBack()
         } else if home?.opener(of: self) != nil {
             home?.close(self)   // as in Safari: the page its link was on is back
+        } else if leadsToAgent, pull.hasRested() {
+            app.workbench.goToAgent()
         }
     }
 
