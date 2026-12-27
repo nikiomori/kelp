@@ -1,0 +1,139 @@
+import AgentData
+import Agents
+import Core
+import Foundation
+import TestSupport
+import Testing
+
+@testable import Daemon
+
+// A chat taken back to an earlier turn under its own id (`session.goBack`), and the version it left.
+
+private let copy = "11111111-2222-4333-8444-555555555555"
+
+/// Claude Code's stand-in: asked for a copy it makes one, or fails with `broken`; in a terminal it says what it was
+/// started with and waits, or quits at once when that is a copy and `quits` is there.
+private struct Fixture {
+    let dir = tmp(), cwd = tmp().path, d: Daemon, c: RPCClient, chat: Session, folder: URL
+    var log: URL { dir.appendingPathComponent("log") }
+
+    init() async throws {
+        let file = dir.appendingPathComponent("claude")
+        try #"""
+            #!/bin/sh
+            cd '\#(dir.path)'
+            if [ "$1" = "-p" ]; then
+              printf '%s\n' "$2" > named
+              [ -f broken ] && { echo "no such message" >&2; exit 1; }
+              echo '{"session_id":"\#(copy)"}'; exit 0
+            fi
+            echo "$@" >> log
+            case "$*" in *\#(copy)*) [ -f quits ] && exit 1;; esac
+            printf 'ready\n> '
+            exec cat > typed
+            """#.write(to: file, atomically: true, encoding: .utf8)
+        chmod(file.path, 0o755)
+        var claude = AgentManifest(id: "claude", name: "claude", command: file.path)
+        (claude.transcript, claude.sessionIdFlag, claude.resumeIdFlag) = (.claude, "--session-id", "--resume")
+        (d, c, _) = try daemon(agents: [claude])
+        let projects = dir.appendingPathComponent("projects"), sessions = dir.appendingPathComponent("sessions")
+        d.agentUsage.conversations.homes.withLock { $0 = (projects, sessions) }
+        chat = try await c.call(SessionCreate(cwd: cwd, agent: "claude", title: "Uploads"))
+        folder = ClaudeHistory.folder(cwd: cwd, root: projects)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try say(["Add a retry", "Move the timer"], in: conversation)
+        try say(["Add a retry"], in: copy)
+        #expect(try await rests())
+    }
+    var conversation: String { chat.argv.last { UUID(uuidString: $0) != nil } ?? "" }
+
+    func say(_ prompts: [String], in id: String) throws {
+        let lines = prompts.enumerated().map { index, prompt in
+            #"""
+            {"type":"user","uuid":"u\#(index)","parentUuid":"a\#(index - 1)","message":{"content":"\#(prompt)"}}
+            {"type":"assistant","uuid":"a\#(index)","parentUuid":"u\#(index)","message":{"content":[{"type":"text","text":"Done."}]}}
+
+            """#
+        }
+        try lines.joined().write(to: folder.appendingPathComponent(id + ".jsonl"), atomically: true, encoding: .utf8)
+    }
+    func rests() async throws -> Bool {
+        try await waitFor(30) { d.sessions.existing(chat.id)?.startedUp == true }
+    }
+    func row() async throws -> Session? { try await c.call(SessionList()).first { $0.id == chat.id } }
+    func shown() async throws -> [String]? {
+        try await c.call(SessionConversation(id: chat.id))?.turns.filter { $0.role == .user }.map(\.text)
+    }
+    func put(_ name: String) throws { try Data().write(to: dir.appendingPathComponent(name)) }
+}
+
+/// The chat keeps its id and name and goes on in a copy that ends with the turn named; the version it left can be
+/// opened as a chat of its own, also after a restart.
+@Test func aChatGoesBackToAnEarlierTurnUnderItsId() async throws {
+    let f = try await Fixture()
+    defer { f.d.stop() }
+    #expect(try await f.shown() == ["Add a retry", "Move the timer"])
+    #expect(try await f.c.call(SessionGoBack(id: f.chat.id, after: "a0", answers: 1, files: 3)))
+    let row = try #require(try await f.row())
+    #expect(row.title == "Uploads" && row.argv.contains(copy) && !row.argv.contains(f.conversation))
+    #expect([.idle, .done].contains(row.status))
+    #expect(try String(contentsOf: f.dir.appendingPathComponent("named"), encoding: .utf8) == "/rename Uploads\n")
+    let left = try #require(row.earlier?.first)
+    #expect(left.conversation == f.conversation && left.answers == 1 && left.files == 3)
+    #expect(try await f.shown() == ["Add a retry"])
+    _ = try await f.c.call(SessionSend(id: f.chat.id, text: "Keep the timer", enter: true))
+    #expect(
+        try await waitFor(20) {
+            (try? String(contentsOf: f.dir.appendingPathComponent("typed"), encoding: .utf8))?.contains("Keep the timer")
+                == true
+        })
+
+    await #expect(throws: RPCError.self) { try await f.c.call(SessionFork(id: f.chat.id, earlier: copy)) }
+    let again = try await f.c.call(SessionRestart(id: f.chat.id))
+    #expect(again.earlier == row.earlier)
+    let version = try await f.c.call(SessionFork(id: again.id, earlier: left.conversation))
+    #expect(version.argv.suffix(3) == ["--resume", f.conversation, "--fork-session"])
+    for id in [again.id, version.id] { _ = try await f.c.call(SessionKill(id: id)) }
+}
+
+/// Before its first message was answered there is nothing to copy: it starts anew, with the same settings.
+@Test func aChatGoesBackToItsStart() async throws {
+    let f = try await Fixture()
+    defer { f.d.stop() }
+    #expect(try await f.c.call(SessionGoBack(id: f.chat.id, after: nil, answers: 2, files: 0)))
+    let row = try #require(try await f.row())
+    #expect(row.argv.dropLast() == f.chat.argv.dropLast() && row.argv.last != f.chat.argv.last)
+    #expect(row.earlier?.map(\.conversation) == [f.conversation])
+    #expect(try await f.shown() ?? [] == [])
+    _ = try await f.c.call(SessionKill(id: f.chat.id))
+}
+
+/// Whatever fails, the chat is in the conversation it was in: no copy was made, or the agent quits in it.
+@Test(arguments: ["broken", "quits"]) func aChatThatCantGoBackStaysAsItWas(why: String) async throws {
+    let f = try await Fixture()
+    defer { f.d.stop() }
+    try f.put(why)
+    let back = SessionGoBack(id: f.chat.id, after: "a0", answers: 1, files: 0)
+    if why == "broken" {
+        await #expect(throws: RPCError.self) { try await f.c.call(back) }
+    } else {
+        #expect(try await !f.c.call(back))
+    }
+    #expect(try await f.rests())
+    #expect(try await f.shown() == ["Add a retry", "Move the timer"])
+    #expect(try await f.row()?.earlier == nil)
+    _ = try await f.c.call(SessionKill(id: f.chat.id))
+}
+
+/// Work goes on: an agent mid-turn isn't stopped by it.
+@Test func aBusyChatDoesntGoBack() async throws {
+    let f = try await Fixture()
+    defer { f.d.stop() }
+    let ls = try #require(f.d.sessions.existing(f.chat.id))
+    _ = ls.update { $0.status = .working }
+    await #expect(throws: RPCError.self) {
+        try await f.c.call(SessionGoBack(id: f.chat.id, after: "a0", answers: 1, files: 0))
+    }
+    #expect(f.d.sessions.existing(f.chat.id) === ls)
+    _ = try await f.c.call(SessionKill(id: f.chat.id))
+}

@@ -84,7 +84,7 @@ final class Conversations: Sendable {
         }
         if let open = Self.openRollout(pid: session.pid) { return CodexHistory.lastReply(rollout: open) }
         return roots().codex.lazy.compactMap {
-            CodexHistory.lastReply(cwd: session.cwd, since: session.createdAt, root: $0)
+            CodexHistory.lastReply(cwd: session.cwd, since: session.conversationSince, root: $0)
         }
         .first
     }
@@ -262,7 +262,7 @@ final class Conversations: Sendable {
         case Session.codexAgent:
             if live != nil, let open = Self.openRollout(pid: session.pid) { return open }
             return roots().codex.lazy.compactMap {
-                CodexHistory.rollouts(cwd: session.cwd, since: session.createdAt, root: $0).first
+                CodexHistory.rollouts(cwd: session.cwd, since: session.conversationSince, root: $0).first
             }
             .first
         case let agent?:

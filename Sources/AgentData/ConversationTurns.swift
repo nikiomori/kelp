@@ -176,7 +176,8 @@ public enum ConversationTurns {
                     add(line, role: .user, at: at)
                 } else if let (name, rest) = ClaudeCommands.parse(line), !ClaudeCommands.choices.contains(name),
                     name != "clear", !rest.isEmpty || !ClaudeCommands.opensScreen(name),
-                    name != "rename" || !rest.hasSuffix(ForkPoints.mark)   // Kelp's own, as it made the copy
+                    // Kelp's own, as it made a copy.
+                    name != "rename" || !rest.hasSuffix(ForkPoints.mark) && entry["entrypoint"] as? String != "sdk-cli"
                 {
                     command = line
                 }
