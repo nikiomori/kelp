@@ -149,6 +149,7 @@ struct ChatFoot: View {
 
     private var placeholder: String {
         switch model.asks {
+        case .permission? where model.session?.summary == PlanAsk.question: String(localized: "Or say what to change")
         case .permission?: String(localized: "Or tell it what to do instead")
         case .look? where model.isBot && model.sheet == nil: message
         case .look? where model.sheet?.question.options.isEmpty == true: String(localized: "Your answer")

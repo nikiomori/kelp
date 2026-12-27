@@ -1882,6 +1882,9 @@
           "after" : {
             "type" : "integer"
           },
+          "answer" : {
+            "type" : "string"
+          },
           "before" : {
             "type" : "integer"
           },
@@ -1922,7 +1925,10 @@
           "heard",
           "message",
           "compacted",
-          "model"
+          "model",
+          "answered",
+          "allowed",
+          "denied"
         ],
         "type" : "string"
       },
@@ -6321,6 +6327,10 @@
               "type" : "string"
             },
             "type" : "array"
+          },
+          "asksWhole" : {
+            "description" : "The whole command a permission asks to run, when `summary` has only its first line.",
+            "type" : "string"
           },
           "awaiting" : {
             "description" : "The background command the agent waits for (a test run, not a server). The session's tab glows while that command runs. A Stop hook names the command. Until then, a command sent to the background mid-turn counts, unless it looks like a server. nil when the agent waits for no command.",
@@ -17396,6 +17406,14 @@
         },
         {
           "name" : "run",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "The whole command (`Session.asksWhole`), from a card that showed all of it: without it, a question cut short is answered in the agent alone.",
+          "name" : "whole",
           "required" : false,
           "schema" : {
             "type" : "string"

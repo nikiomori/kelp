@@ -130,6 +130,13 @@ extension OneAtATime {
         #expect(short < 60 && card("Allow npm run build?", 200) > short + 10)
         #expect(card("Allow npm run build --workspace apps/site --mode production --verbose now?") > short + 10)
         #expect(card("Allow make\nmake test?") > short + 20)
+        // A command too long for the question is shown whole, and answered under it.
+        let model = chat(.waiting, asks: "Allow swift test --filter a…?")
+        model.height = 600
+        let without = height(AskCard(model: model, session: model.session!, kind: .permission), 480)
+        model.app.sessions[0].asksWhole = "swift test --filter a"
+        let whole = height(AskCard(model: model, session: model.session!, kind: .permission), 480)
+        #expect(whole > without + 10)
     }
 
     /// Beside the words the work adds no height to a chat; without room there, it takes a line. Five files show before

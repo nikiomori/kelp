@@ -31,6 +31,19 @@ func anEditSaysItsLinesBeforeItIsAllowed(args: [String: String]) {
     #expect(AskedEdit.lines(args) { _ in "one\ntwo\n" } == [" one", "-two", "+2"])
 }
 
+/// oh-my-pi's own way of saying an edit: the lines it finds, then those in their place, or beside them.
+@Test(arguments: [
+    ("@@:find\none\ntwo\n@@:rep\none\n2", [" one", "-two", "+2"]),
+    ("@@:find\ntwo\n@@:rep", ["-two"]),
+    ("@@:find\ntwo\n@@:before\none", ["+one", " two"]), ("@@:find\none\n@@:after\ntwo", [" one", "+two"]),
+    ("@@:find\na\n@@:rep\nb\n@@:find\nc\n@@:repn\nd", ["-a", "+b", "...", "-c", "+d"]),
+    ("@@:find\n\\@@:rep\n@@:rep\nx", ["-@@:rep", "+x"]),
+    ("@@:find\na\n@@:rep\nb\n@@:open b.swift\n@@:find\na\n@@:rep\nb", nil)
+])
+func ohMyPisEditSaysItsLines(script: String, lines: [String]?) {
+    #expect(AskedEdit.lines(["input": "@@:open a.swift\n" + script]) { _ in nil } == lines)
+}
+
 /// A file that is written shows what changes in it, or all of it when it is new. Not told where the file can't be
 /// read, and for a patch of two files.
 @Test func aWrittenFileIsComparedWithWhatItHolds() {

@@ -31,7 +31,7 @@ struct ChatNoteLine: View {
 
     private var line: some View {
         HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
-            Text(verbatim: Self.words(note)).lineLimit(note.more == nil ? nil : 1)
+            text.lineLimit(note.more == nil ? nil : 1)
                 .fixedSize(horizontal: false, vertical: true)
             if note.more != nil {
                 Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny))
@@ -39,6 +39,24 @@ struct ChatNoteLine: View {
             }
         }
         .font(.ui(TextSize.row)).foregroundStyle(color)
+    }
+
+    private var text: Text {
+        switch note.kind {
+        case .answered:
+            let answer = Text(verbatim: note.answer ?? "").fontWeight(.medium).foregroundStyle(.primary)
+            return Text("\(Text(verbatim: note.text ?? "")) \(answer)")
+        case .allowed, .denied:
+            let asked = StripModel.permission(note.text ?? "")
+            let what = asked.detail ?? note.text?.replacing(/^Allow (.*)\?$/) { $0.1 } ?? ""
+            let command = Text(verbatim: what).font(.uiMono(TextSize.row))
+            let said =
+                note.kind == .denied
+                ? String(localized: "Denied (command)", defaultValue: "Denied")
+                : String(localized: "Allowed (command)", defaultValue: "Allowed")
+            return Text("\(Text(verbatim: said)) \(command)")
+        default: return Text(verbatim: Self.words(note))
+        }
     }
 
     private var color: Color {
@@ -53,6 +71,7 @@ struct ChatNoteLine: View {
     static func words(_ note: ChatNotice) -> String {
         let text = note.text ?? ""
         switch note.kind {
+        case .answered, .allowed, .denied: return note.words   // drawn by `text`
         case .goalChecked: return String(localized: "Goal checked: not met yet. \(text)")
         case .goalMet:
             guard let checks = note.checks, let seconds = note.seconds else { return String(localized: "Goal met") }
