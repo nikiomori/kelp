@@ -40,7 +40,9 @@ extension MainWindowController {
 
     /// Follows what the halves show, the wall, and which of them has the keys.
     func followHalves(_ app: AppModel) {
-        dock.superview?.addSubview(agentTab, positioned: .below, relativeTo: dock)   // the list slides over it
+        for part in [agentTab, agentTab.sign, pageSwipe.sign] {   // the list slides over them
+            dock.superview?.addSubview(part, positioned: .below, relativeTo: dock)
+        }
         panelOver.attach(beside: dock)
         left.edge.isTaken = { [weak self] in self?.agentTab.holds($0) == true }
         sides.forEach { $0.comeBack() }
@@ -233,11 +235,17 @@ extension MainWindowController {
         place.room.pull = halves.pull
     }
 
-    /// The user's agent stands at the page's edge, in the middle of what the wall is pulled by.
+    /// The user's agent stands at the page's edge, in the middle of what the wall is pulled by. The signs come out of
+    /// their edges at that height.
     private func placeAgentTab() {
         guard let root = agentTab.superview else { return }
         let grip = halves.grip.convert(halves.grip.bounds, to: root)
-        agentTab.setFrameOrigin(NSPoint(x: grip.minX, y: (grip.midY - agentTab.frame.height / 2).rounded()))
+        func put(_ part: NSView, x: CGFloat) {
+            part.setFrameOrigin(NSPoint(x: x, y: (grip.midY - part.frame.height / 2).rounded()))
+        }
+        put(agentTab, x: grip.minX)
+        put(agentTab.sign, x: grip.minX)
+        put(pageSwipe.sign, x: grip.minX - PullSign.size.width)   // with the chats alone the wall is at their end
         window?.invalidateCursorRects(for: agentTab)
     }
 

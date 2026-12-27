@@ -14,19 +14,12 @@ import WorkbenchKit
 
 extension OneAtATime {
     @MainActor @Suite(.serialized) struct ToTheAgent {
-        private final class Taps: NSObject, NSHapticFeedbackPerformer {
-            var count = 0
-            func perform(
-                _ pattern: NSHapticFeedbackManager.FeedbackPattern,
-                performanceTime: NSHapticFeedbackManager.PerformanceTime
-            ) { count += 1 }
-        }
-
         /// A page alone in the window, with the first chat used before it.
         @MainActor private struct Rig {
             let chats: ChatPagesRig, page: BrowserTab, taps = Taps()
             var bench: Workbench { chats.bench }
             var tab: AgentTab { chats.halves.main.agentTab }
+            var sign: PullSign { tab.sign }
 
             init(_ sight: Sight = .web, load: ((BrowserTab) async throws -> Void)? = nil) async throws {
                 let chats = try ChatPagesRig()
@@ -43,7 +36,7 @@ extension OneAtATime {
                 }
                 let tab = tab
                 #expect(try await waitFor { tab.isHidden == (sight != .web) })
-                tab.haptics = taps
+                tab.sign.haptics = taps
                 rested()
             }
             func end() { chats.end() }
@@ -68,29 +61,63 @@ extension OneAtATime {
         func pulledFarEnoughItShowsTheChat(steps: [(NSEvent.Phase, Int32)], goes: Bool, taps: Bool) async throws {
             let rig = try await Rig()
             defer { rig.end() }
-            let rest = rig.tab.solid.width, front = rig.chats.place.tabs.front
+            let front = rig.chats.place.tabs.front
+            #expect(rig.sign.isHidden)
             try rig.swipe(steps)
-            #expect(rig.tab.isPulled && rig.tab.isReady == goes && rig.taps.count == (taps ? 1 : 0))
-            #expect(rig.bench.sight == .web && rig.tab.solid.width > rest + 40)
+            #expect(rig.sign.isPulled && rig.sign.isReady == goes && rig.taps.count == (taps ? 1 : 0))
+            #expect(rig.bench.sight == .web && !rig.sign.isHidden)
+            #expect((rig.sign.shown.label == 1) == goes && (rig.sign.body.width > rig.sign.body.height + 40) == goes)
+            // What is under it stays the page's.
+            #expect(rig.chats.halves.hand.hit(rig.sign.convert(rig.sign.body, to: nil).spot) !== rig.sign)
             try rig.swipe([(.ended, 0)])
-            #expect(rig.bench.sight == (goes ? .chats : .web) && rig.tab.solid.width == rest)
-            #expect(rig.tab.frame.size == AgentTab.size)   // what it covered is the page's again
+            #expect(rig.bench.sight == (goes ? .chats : .web) && rig.sign.isHidden && !rig.sign.isPulled)
             #expect(rig.chats.place.tabs.front == front)   // the page's tab stays open
             if goes { #expect(try await waitFor { rig.bench.lastSession == "s1" }) }
         }
 
-        /// It comes out slower than the fingers go, and slower the further out it is. Ready, it has the chat's name.
-        @Test func itStretchesSlowerThanTheFingers() {
-            let ways: [CGFloat] = [0, 50, 150, 300], outs = ways.map { AgentTab.Pull($0).out }
-            let steps = zip(outs, outs.dropFirst()).map { $1 - $0 }
-            #expect(outs[0] == AgentTab.rest.width && zip(steps, [50, 100, 150]).allSatisfy { $0 > 0 && $0 < $1 })
-            #expect(steps[0] / 50 > steps[1] / 100 && steps[1] / 100 > steps[2] / 150)
-            #expect(AgentTab.Pull(330).label == 0 && AgentTab.Pull(330, name: 90).label == 1)
-            #expect(AgentTab.Pull(330, name: 190).out > AgentTab.Pull(330, name: 90).out)
-            var one = AgentTab.Pull()
-            let next = AgentTab.Pull(330, name: 90)
+        /// It comes out slower than the fingers go, and slower the further out it is, while its ring fills evenly.
+        @Test func itGoesSlowerThanTheFingers() {
+            let outs = ([0, 50, 150, 300] as [CGFloat]).map { PullSign.Stand(travel: $0).part }
+            let steps = zip(zip(outs, outs.dropFirst()).map { $1 - $0 }, [1, 2, 3]).map { $0 / $1 }
+            #expect(steps[0] > steps[1] && steps[1] > steps[2] && steps[2] > 0)
+            #expect(([0, 160, 320, 500] as [CGFloat]).map { PullSign.Stand(travel: $0).share } == [0, 0.5, 1, 1])
+            var one = PullSign.Stand()
+            let next = PullSign.Stand(travel: 330, label: 1)
             for _ in 0..<40 { one = one.toward(next, by: 0.4) }
             #expect(one.isNear(next))
+        }
+
+        /// The logo leaves from where it stands and never goes back on the way out, with its name neither.
+        @Test func theLogoGoesOneWay() async throws {
+            let rig = try await Rig()
+            defer { rig.end() }
+            let logo = try #require(rig.tab.subviews.compactMap { $0 as? NSImageView }.first)
+            let icon = try #require(rig.sign.subviews.compactMap { $0 as? NSImageView }.first)
+            var places = [logo.convert(logo.bounds, to: nil).midX]
+            #expect(!logo.isHidden)
+            for travel in [1, 60, 200, 319, 330] as [CGFloat] {
+                rig.tab.pull(by: travel)
+                places.append(icon.convert(icon.bounds, to: nil).midX)
+                #expect(logo.isHidden)
+            }
+            #expect(abs(places[1] - places[0]) < 1 && places == places.sorted())
+            rig.sign.pull(by: 0)
+            rig.sign.letGo()
+            #expect(!logo.isHidden)
+        }
+
+        /// With less motion it stands in its place from the start, and only the ring goes.
+        @Test func withLessMotionItStaysInItsPlace() async throws {
+            let rig = try await Rig()
+            defer { rig.end() }
+            Motion.pinned = true
+            rig.tab.pull(by: 30)
+            let place = rig.sign.body
+            rig.tab.pull(by: 300)
+            #expect(rig.sign.body == place && place.width > 0 && rig.tab.alphaValue == 0)
+            rig.tab.pull(by: 0)
+            rig.sign.letGo()
+            #expect(rig.tab.alphaValue == 1)
         }
 
         /// A run of swipes ends at the first page: the next one counts after half a second there.
@@ -100,7 +127,7 @@ extension OneAtATime {
             let far: [(NSEvent.Phase, Int32)] = [(.began, 20), (.changed, 400), (.ended, 0)]
             rig.page.pull.arrive()
             try rig.swipe(far)
-            #expect(rig.bench.sight == .web && !rig.tab.isPulled)
+            #expect(rig.bench.sight == .web && !rig.sign.isPulled)
             // The one that stopped keeps the next from counting too.
             rig.page.pull.arrive(at: 0)
             try rig.swipe([(.began, -20), (.changed, -40), (.ended, 0)])
@@ -117,14 +144,14 @@ extension OneAtATime {
             defer { rig.end() }
             try rig.swipe([(.began, 20)])
             NSApp.sendEvent(try wheel(.changed, 300))
-            #expect(rig.tab.isPulled && rig.page.pull.travel == 320)
+            #expect(rig.sign.isPulled && rig.page.pull.travel == 320)
             let app = rig.chats.halves.app, more = try wheel(.changed, 10), coast = try wheel(.changed, 9, coasts: true)
-            #expect(rig.page.pull.takes(more, in: app) && rig.tab.isReady && !rig.page.pull.takes(coast, in: app))
+            #expect(rig.page.pull.takes(more, in: app) && rig.sign.isReady && !rig.page.pull.takes(coast, in: app))
             NSApp.sendEvent(try wheel(.ended, 0))
             #expect(rig.bench.sight == .chats && rig.page.pull.travel == nil)
             rig.chats.halves.see(.web)
             NSApp.sendEvent(try wheel(.changed, 310))
-            #expect(!rig.tab.isPulled)
+            #expect(!rig.sign.isPulled)
         }
 
         /// Only two fingers set off to the right pull it: not up or down, not what a swipe before left coasting.
@@ -135,12 +162,12 @@ extension OneAtATime {
                 rig.rested()
                 try rig.swipe([(.began, first)], up: up)
                 try rig.swipe([(.changed, 400), (.ended, 0)])
-                #expect(!rig.tab.isPulled && rig.bench.sight == .web, "\(first) \(up)")
+                #expect(!rig.sign.isPulled && rig.bench.sight == .web, "\(first) \(up)")
             }
             rig.rested()
             try rig.swipe([(.began, 20), (.changed, 400)], coasts: true)
             try rig.swipe([(.changed, 400)])   // its start was the page's
-            #expect(!rig.tab.isPulled)
+            #expect(!rig.sign.isPulled)
             rig.rested()
             try rig.swipe([(.changed, 30)], coasts: true)
             #expect(rig.page.pull.hasRested())   // the fingers are up by then
@@ -176,7 +203,7 @@ extension OneAtATime {
             for (phase, dx) in [(.began, 20), (.changed, 400), (.ended, 0)] as [(NSEvent.Phase, Int32)] {
                 page.webView(page.web, didNotHandleWheelEvent: try wheel(phase, dx))
             }
-            #expect(rig.bench.sight == (how == "beside" ? .both : .web) && !rig.tab.isPulled)
+            #expect(rig.bench.sight == (how == "beside" ? .both : .web) && !rig.sign.isPulled)
 
             guard how == "back" else { return }
             #expect(page.back.isEnabled && page.web.allowsBackForwardNavigationGestures)
@@ -260,9 +287,9 @@ extension OneAtATime {
             step = 10
             let told = try await waitFor(40) {
                 try await swipe(200, 0)
-                guard wide else { return rig.tab.isPulled }
+                guard wide else { return rig.sign.isPulled }
                 let left = try await web.evaluateJavaScript("a.scrollLeft") as? Int ?? 4000
-                return left < 4000 && !rig.tab.isPulled
+                return left < 4000 && !rig.sign.isPulled
             }
             let heard = !rig.page.pull.hasRested(), edges = web.value(forKey: "rubberBandingEnabled") as? UInt
             #expect(
@@ -277,13 +304,14 @@ extension OneAtATime {
 }
 
 /// A move of two fingers on a trackpad.
-@MainActor private func wheel(
+@MainActor func wheel(
     _ phase: NSEvent.Phase, _ dx: Int32, up dy: Int32 = 0, coasts: Bool = false, at place: NSPoint? = nil
 ) throws -> NSEvent {
     let made = try #require(
         CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0))
     let codes: [NSEvent.Phase.RawValue: Int64] = [
-        NSEvent.Phase.began.rawValue: 1, NSEvent.Phase.changed.rawValue: 2, NSEvent.Phase.ended.rawValue: 4
+        NSEvent.Phase.began.rawValue: 1, NSEvent.Phase.changed.rawValue: 2, NSEvent.Phase.ended.rawValue: 4,
+        NSEvent.Phase.mayBegin.rawValue: 128
     ]
     made.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
     made.setIntegerValueField(
