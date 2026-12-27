@@ -94,3 +94,22 @@ func whatTheListAfterAtShows(query: String, files: Int, chats: [String], project
     #expect(String(shown.characters) == "Compare Old one and [this](https://a.b) twice")
     #expect(shown.runs.compactMap(\.link).map(\.absoluteString) == ["kelp://session/ab12"])
 }
+
+/// The agent is told what of a message the user pasted and what goes with it. A short message, or a short paste, is as
+/// good as typed.
+@MainActor @Test func aMessageTellsWhatIsntTheUsersOwn() {
+    let log = "one\ntwo\nthree\nfour\n"
+    var draft = ChatDraft()
+    draft.paste("two\nlines")
+    draft.paste(log)
+    draft.paste("gone\n\n\n\n")
+    #expect(draft.pasted == [log, "gone\n\n\n\n"])
+    #expect(ChatModel.pasted(in: "Look at this", of: draft) == nil)
+    #expect(ChatModel.pasted(in: "Look at\nthis", of: ChatDraft()) == [])
+    draft.text = "Why @changes?\n" + log
+    let message = ChatExtra.message(draft.message(to: "claude"), [("@changes", "+ a line")])
+    #expect(
+        ChatModel.pasted(in: message, of: draft) == [
+            "one\ntwo\nthree\nfour", "\n\n\(ChatExtra.heading) @changes\n\n@changes\n````\n+ a line\n````"
+        ])
+}

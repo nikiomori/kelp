@@ -11,6 +11,13 @@ struct ChatDraft: Equatable {
     var files: [String] = []
     /// The words of the text that stand for one sent with it.
     var extras: [ChatExtra] = []
+    /// What was pasted into the text, each as it was then: the agent is told the user may not have written it.
+    var pasted: [String] = []
+
+    /// Notes what is pasted, if it is more than words: a paste of a few lines is as good as typed.
+    mutating func paste(_ text: String) {
+        if text.count > 800 || text.count(where: \.isNewline) > 2 { pasted.append(text) }
+    }
 
     var isEmpty: Bool { files.isEmpty && text.allSatisfy(\.isWhitespace) }
 
@@ -37,7 +44,9 @@ struct ChatDraft: Equatable {
                     kind: extra["kind"]?.string.flatMap(ChatExtra.Kind.init))
             }
         }
-        return ChatDraft(text: kept["text"]?.string ?? "", files: files, extras: extras ?? [])
+        return ChatDraft(
+            text: kept["text"]?.string ?? "", files: files, extras: extras ?? [],
+            pasted: kept["pasted"]?.array?.compactMap(\.string) ?? [])
     }
 
     /// Keeps the draft of `id`, forgetting chats that are gone.
@@ -53,7 +62,8 @@ struct ChatDraft: Equatable {
             ])
         }
         let draft = JSONValue.object([
-            "text": .string(text), "files": .array(files.map(JSONValue.string)), "extras": .array(extras)
+            "text": .string(text), "files": .array(files.map(JSONValue.string)), "extras": .array(extras),
+            "pasted": .array(pasted.filter(text.contains).map(JSONValue.string))
         ])
         all[id] = isEmpty ? nil : draft
         app.uiState[Self.key] = all.isEmpty ? nil : .object(all)

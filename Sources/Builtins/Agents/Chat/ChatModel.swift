@@ -266,8 +266,8 @@ final class ChatModel {
     /// Sends `text` to the agent and returns whether it took it. While the agent asks something, the words are an
     /// answer of the user's own: they say no to a permission, or close the question, and the words come next.
     /// `words` sends a command that doesn't exist as words, which a space before it makes Claude Code take it for.
-    /// `now` doesn't wait for the turn's end.
-    func send(_ text: String, words: Bool = false, now: Bool = false) async -> Bool {
+    /// `now` doesn't wait for the turn's end. `pasted` is what of it the user didn't write (`SessionSend.pasted`).
+    func send(_ text: String, words: Bool = false, now: Bool = false, pasted: [String]? = nil) async -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if let editing { return await ask(text, inPlaceOf: editing) }
         guard !text.isEmpty || !comments.isEmpty else { return false }
@@ -286,8 +286,10 @@ final class ChatModel {
             return true
         }
         let typed = words ? " " + text : text
-        if holdsMessages, !command, !now { return await app.call(SessionNext(id: id, add: typed)) != nil }
-        return await deliver(typed, command: command)
+        if holdsMessages, !command, !now {
+            return await app.call(SessionNext(id: id, add: typed, pasted: pasted)) != nil
+        }
+        return await deliver(typed, command: command, pasted: pasted)
     }
 
     /// Whether what is sent now waits for the turn's end: the agent works, and hasn't answered yet.
@@ -306,7 +308,7 @@ final class ChatModel {
         _ = await app.call(SessionNext(id: id, add: text))   // not taken: the banner says why, and it is held again
     }
 
-    private func deliver(_ text: String, command: Bool) async -> Bool {
+    private func deliver(_ text: String, command: Bool, pasted: [String]? = nil) async -> Bool {
         if !command { sending.append(text) }
         switch isBot ? nil : asks {   // kelpd takes what is said to a bot as its answer
         case .permission?:
@@ -317,7 +319,7 @@ final class ChatModel {
         case .reply?, nil: break
         }
         let last = turns.last?.id   // before it is sent: what it prints can be here before the daemon's answer
-        guard await app.call(SessionSend(id: id, text: text, enter: true)) != nil else {
+        guard await app.call(SessionSend(id: id, text: text, enter: true, pasted: pasted)) != nil else {
             if !command, let index = sending.lastIndex(of: text) { sending.remove(at: index) }
             return false
         }

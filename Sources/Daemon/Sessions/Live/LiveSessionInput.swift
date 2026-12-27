@@ -348,7 +348,7 @@ extension LiveSession {
             locked.kept.draftWaiting = true
         }   // a draft is left for the user to read and send
         if let say = callbacks.say { return sends.async { say(text) } }
-        let takesPastes = locked.kept.pasteMode
+        let takesPastes = locked.kept.pasteMode, whole = locked.body(ofOwn: text)
         var text = Self.typeable(text)
         // Text not to be sent (a draft, such as an issue's text) goes to a program that takes no pastes as one line,
         // because each newline would submit a line of it, and nothing should go before the user presses Return.
@@ -356,7 +356,7 @@ extension LiveSession {
         let quick = locked.showsTextAtOnce(text)
         // A program that never asked for pastes (a plain line reader) has no modes to trip: it gets the text as is.
         let typed = text,
-            body = (paste || text.contains("\n")) && takesPastes ? "\u{1B}[200~" + text + "\u{1B}[201~" : text
+            body = !takesPastes ? text : whole ?? (paste || text.contains("\n") ? Self.pasted(text) : text)
         // One after another, Enter included: two quick sends must arrive as text, Enter, text, Enter, not text, text,
         // Enter, Enter.
         sends.async { [weak self] in

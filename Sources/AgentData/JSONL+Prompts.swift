@@ -4,7 +4,8 @@ import Foundation
 extension JSONL {
     // Made once: a literal is parsed again each time its line runs (`HeldRegex`).
     static let mediaMarker = HeldRegex(/<(\/?)(image|audio)(?: name=[^>]*)?>/)
-    static let pastedTag = HeldRegex(/<\/?pasted_content(?: [^>]*)?>/)
+    /// With the newlines Claude Code puts round it.
+    static let pastedTag = HeldRegex(/\n{0,2}<pasted_content(?: [^>]*)?>\n?|\n?<\/pasted_content(?: [^>]*)?>\n?/)
     static let openingTag = HeldRegex(/<([\w-]+)(?=[>\s])/)
     static let commandName = HeldRegex(/<command-name>(.*?)<\/command-name>/)
     static let commandArgs = HeldRegex(/<command-args>([\s\S]*?)<\/command-args>/)
