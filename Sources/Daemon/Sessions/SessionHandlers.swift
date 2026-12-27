@@ -234,12 +234,12 @@ extension SessionChoose: Handled {
                 sessions.permissions.answerPermission(id, answer, only: token, menuID: token == nil ? nil : menuID)
             })
         {
-            if answer != "deny" { ls.allowed(asked) }
+            ls.note(asked, denied: answer == "deny")
             sessions.publish(ls)
             return true
         }
         guard ls.choose(answer, to: question, menuID: token) != nil else { return false }
-        if answer != "deny" { ls.allowed(asked) }
+        ls.note(asked, denied: answer == "deny")
         sessions.publish(ls)
         return true
     }

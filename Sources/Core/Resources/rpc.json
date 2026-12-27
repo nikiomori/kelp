@@ -1927,7 +1927,8 @@
           "compacted",
           "model",
           "answered",
-          "allowed"
+          "allowed",
+          "denied"
         ],
         "type" : "string"
       },

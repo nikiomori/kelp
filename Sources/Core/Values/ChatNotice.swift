@@ -21,6 +21,8 @@ public struct ChatNotice: Codable, Sendable, Equatable {
         case answered
         /// The user allowed what `text` asked (`Session.summary`), or the command it is.
         case allowed
+        /// The user denied it.
+        case denied
     }
     public var kind: Kind
     public var text: String?, from: String?
@@ -49,6 +51,7 @@ public struct ChatNotice: Codable, Sendable, Equatable {
         case .model: "This turn goes on with \(text)"
         case .answered: "\(text) \(answer ?? "")"
         case .allowed: "Allowed: \(text)"
+        case .denied: "Denied: \(text)"
         }
     }
 }

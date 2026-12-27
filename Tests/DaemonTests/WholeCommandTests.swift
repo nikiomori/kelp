@@ -33,7 +33,7 @@ private func asks(_ id: String, _ tool: String, _ input: [String: JSONValue]) ->
     #expect(try await c.call(SessionChoose(id: id, answer: "allow", question: question, whole: command)))
     #expect(try await waiting.value == "allow")
     let live = try #require(w.d.sessions.existing(id))
-    #expect(live.state.withLock { $0.kept.allowed.map(\.what) } == [command])
+    #expect(live.state.withLock { $0.kept.permissions.map(\.what) } == [command])
     _ = try await c.call("session.hook", .obj(["id": .string(id), "event": "working"]))
     #expect(try await waitFor { try await row()?.asksWhole == nil })
 }
@@ -65,10 +65,11 @@ private func asks(_ id: String, _ tool: String, _ input: [String: JSONValue]) ->
             .init(id: "c", role: .agent, text: "Done", at: at(40))
         ], more: false, known: true)
     chat.add([
-        .init(at: at(5), what: "Allow ls?"), .init(at: at(25), what: "Allow make?"), .init(at: at(26), what: "a\nb")
+        .init(at: at(5), what: "Allow ls?", denied: false), .init(at: at(25), what: "Allow make?", denied: true),
+        .init(at: at(26), what: "a\nb", denied: false)
     ])
     #expect(
         chat.turns.map(\.note) == [
-            nil, nil, ChatNotice(.allowed, "Allow make?"), ChatNotice(.allowed, "a …", more: "a\nb"), nil
+            nil, nil, ChatNotice(.denied, "Allow make?"), ChatNotice(.allowed, "a …", more: "a\nb"), nil
         ])
 }
