@@ -25,9 +25,27 @@ final class AddressField: NSTextField {
         currentEditor() == nil ? items?() ?? super.menu(for: event) : super.menu(for: event)
     }
 
+    /// Called as the user begins to type an address, and as they are done.
+    var onTyping: (Bool) -> Void = { _ in }
     override func becomeFirstResponder() -> Bool {
         if let whole = whole?() { stringValue = whole }
-        return super.becomeFirstResponder()
+        onTyping(true)
+        let isEdited = super.becomeFirstResponder()
+        if !isEdited { onTyping(false) }
+        return isEdited
+    }
+    /// AppKit ends the editing it has just begun, and begins it again.
+    override func selectText(_ sender: Any?) {
+        super.selectText(sender)
+        onTyping(currentEditor() != nil)
+    }
+    override func textDidEndEditing(_ notification: Notification) {
+        super.textDidEndEditing(notification)
+        onTyping(false)
+    }
+    override func abortEditing() -> Bool {
+        defer { onTyping(false) }
+        return super.abortEditing()
     }
     /// Where it is held while it isn't edited.
     private var pressed: NSEvent?

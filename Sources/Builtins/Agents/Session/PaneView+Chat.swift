@@ -158,7 +158,8 @@ final class ChatSwitch {
         icon = IconButton(nil, tip: "", target: nil, action: nil)
         icon.size = .row
         languageIcon.size = .row
-        control = TabControl(wide: Self.row([language, segments]), narrow: Self.row([languageIcon, icon]))
+        control = TabControl(
+            wide: Self.row([language, segments]), narrow: Self.row([languageIcon, icon]), setting: language)
         segments.target = self
         segments.action = #selector(chosen)
         icon.target = self

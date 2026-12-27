@@ -45,9 +45,7 @@ struct ChatEdit: Equatable {
 
 extension ChatModel {
     func editable(_ answers: [String: ChatAnswer]) -> [String: ChatEdit.Place] {
-        guard canGoBack, AgentActions(app).canFork(id), AgentCatalog.host(app.worktree(session?.worktreeId)) == nil
-        else { return [:] }
-        return ChatEdit.places(turns, answers, more: conversation?.more == true)
+        canAskAside ? ChatEdit.places(turns, answers, more: conversation?.more == true) : [:]
     }
 
     func edit(_ turn: Turn, at place: ChatEdit.Place) async {

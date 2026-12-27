@@ -84,6 +84,19 @@ struct ChatPart: Equatable, Identifiable {
         items.lazy.compactMap { if case .fold(let fold) = $0 { fold } else { nil } }.first
     }
 
+    /// The items from top to bottom, by their place in `items`. The line of work that goes on, where it stands between
+    /// the words (`inLine`), comes under those said before it began, so it moves none of them.
+    func order(inLine: Bool) -> [Int] {
+        var order = Array(items.indices)
+        guard inLine, let fold, fold.isOpen, let line = items.firstIndex(where: { $0.id == fold.id }) else {
+            return order
+        }
+        let said = Set(fold.work.prefix { $0.role == .agent }.map(\.id))
+        let before = items[(line + 1)...].prefix { said.contains($0.id) }.count
+        order.insert(order.remove(at: line), at: line + before)
+        return order
+    }
+
     static func all(_ items: [ChatItem]) -> [ChatPart] {
         var parts: [ChatPart] = []
         for (index, item) in items.enumerated() {

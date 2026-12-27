@@ -34,6 +34,8 @@ final class TabTitle: WordsLabel {
         onWords?()
     }
 
+    /// What a chat's title asks for with its last word alone. Nil for a title cut with "…".
+    var shortest: CGFloat? { forms?.last.map { $0 - sides } }
     /// A chat's title by words: how wide each shorter form is, in the heaviest weight, from the whole title down to its
     /// last word. Nil for a title cut with "…".
     var forms: [CGFloat]? {

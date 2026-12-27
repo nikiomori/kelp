@@ -104,6 +104,27 @@ final class TabStrip: NSView {
     private func fitControl() {
         if control?.fit(small: bounds.width < Self.narrow) == true { measured = nil }
     }
+    /// The agent there is to start, whether or not its button has room now.
+    private var hasNewAgent = false, agentGivesWay = false
+    /// The names of the tabs come before the settings beside them, which go one after the other (`settingsGone`).
+    private func fitSettings() {
+        let setting = control.flatMap { $0.wide.isHidden || $0.setting?.isHidden != false ? nil : $0.setting }
+        let widths = setting?.widths ?? (words: 0, glyph: 0), agent = hasNewAgent ? sideWidths[1].constant : 0
+        let saves = (setting: widths.words - widths.glyph, agent: agent)
+        let now = measured ?? measure(), isShort = setting?.isGlyph == true
+        let all = now.others - chevronRoom + (isShort ? saves.setting : 0) + (agentGivesWay ? agent : 0)
+        let gone = Self.settingsGone(buttons.map(\.need), room: bounds.width - 8 - all - gaps, saves: saves)
+        guard isShort != (gone > 0 && setting != nil) || agentGivesWay != (gone > 1) else { return }
+        setting?.isGlyph = gone > 0
+        agentGivesWay = gone > 1
+        newAgent.isHidden = !hasNewAgent || agentGivesWay
+        measured = nil
+    }
+    /// What the chevron takes of the trailing row while it shows.
+    private var chevronRoom: CGFloat {
+        let alone = trailing.arrangedSubviews.allSatisfy { $0 === overflow || $0.isHidden }   // no gap beside it
+        return overflow.isHidden ? 0 : overflow.fittingSize.width + (alone ? 0 : trailing.spacing)
+    }
     /// This group fills the editor area (⇧⌘↩); the same button turns round and brings the other panes back.
     var zoomed = false { didSet { if zoomed != oldValue { showZoom() } } }
     let zoom = IconButton(nil, tip: "", target: nil, action: nil)
@@ -134,7 +155,7 @@ final class TabStrip: NSView {
         target: nil, action: nil)
     private let add = CapsuleSegment()
     /// The default agent, one click away beside "+" (no list to pick from); the two share one capsule.
-    private let newAgent = CapsuleSegment()
+    let newAgent = CapsuleSegment()
     /// In the agent's icon corner while the pointer is on the button and ⌘ is held: a click starts it in a new group.
     private let newGroup = NewGroupBadge(size: Metrics.iconTiny)
     private let adds = CapsuleStack()
@@ -354,14 +375,14 @@ final class TabStrip: NSView {
         // In the strip, not the button, which cut it off. No gap is cut in the button: its hover fill would break.
         newGroup.pin(to: newAgent, side: Metrics.appIcon, in: self, cut: false)
         fitControl()
+        fitSettings()
         // "+" right after the tabs while they fit (as in Safari), else at the end of the room they have.
         // This runs before super.layout(), because when set after it the constant only took effect on the next pass,
         // so a tab whose title grew (a page finishing loading) stayed clipped until something else laid the strip out.
         var sizes = measured ?? measure()
         var room = bounds.width - 6 - sizes.others - 2
         // The chevron's room counts as the tabs' room, so showing the chevron mustn't turn the tabs back to regular.
-        let alone = trailing.arrangedSubviews.allSatisfy { $0 === overflow || $0.isHidden }   // no gap beside it
-        let chevron = overflow.isHidden ? 0 : overflow.fittingSize.width + (alone ? 0 : trailing.spacing)
+        let chevron = chevronRoom
         let squeezed = sizes.regular > room + chevron
         let compact = tabWidth == "compact" || tabWidth == "auto" && squeezed
         if compact != self.compact {
@@ -511,8 +532,8 @@ final class TabStrip: NSView {
     /// colour comes under the pointer. Limit: a black logo stays black in grey, as a paused agent's does in the
     /// sidebar.
     func setNewAgent(icon: NSImage?, grey: NSImage?, name: String) {
-        if newAgent.isHidden != (icon == nil) { measured = nil }
-        newAgent.isHidden = icon == nil
+        if hasNewAgent != (icon != nil) { (hasNewAgent, measured) = (icon != nil, nil) }
+        newAgent.isHidden = !hasNewAgent || agentGivesWay
         newAgent.show(icon, atRest: grey)
         newAgent.toolTip =
             tip(String(localized: "New \(name)"), "agents.new") + "\n" + String(localized: "⌘-click: in a new group")

@@ -155,7 +155,7 @@ extension OneAtATime {
         @Test(arguments: [false, true]) func theKeysLeaveAPanelsList(back: Bool) async throws {
             let (rig, _, _) = try await onThePage(.both), inspector = rig.main.inspector
             defer { end(rig) }
-            inspector.showSelected()
+            rig.bench.showPanel("files")
             rig.lay()
             let list = try #require(InspectorController.list(in: inspector.view))
             rig.window.makeFirstResponder(list)

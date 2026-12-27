@@ -1,6 +1,7 @@
 import AppKit
 import Core
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import BuiltinAgents
@@ -47,6 +48,23 @@ func theMessagesThatCanBeAskedAnotherWay(kinds: String, more: Bool, places: [Str
         return answers.first { $0.value == answer }?.key ?? "?"
     }
     #expect(found == places)
+}
+
+/// Edit lies over a message and takes no room, so nothing moves when it can be edited: one just sent is as high.
+@MainActor
+@Test(arguments: ["Go on", "Go on with every beach on the page, and look at it in both of the themes before you stop."])
+func editTakesNoRoom(text: String) {
+    let app = AppModel(builtins: [])
+    app.sessions = [Session(id: "s", cwd: "/tmp", command: "claude", agent: "claude")]
+    let model = ChatModel(id: "s", app: app), turn = Turn(id: "u", role: .user, text: text, at: .now)
+    func height(_ view: some View) -> CGFloat {
+        NSHostingView(rootView: view.frame(width: 400)).fittingSize.height
+    }
+    let sent = height(PromptBand(text: text, model: model))
+    #expect(model.canAskAside && sent > 30)
+    for place in [nil, ChatEdit.Place.start] {
+        #expect(height(TurnView(turn: turn, model: model, code: .labelColor, place: place)) == sent)
+    }
 }
 
 /// The message is changed in its own place: what is typed under the conversation stays there, and is what a restart

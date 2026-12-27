@@ -89,12 +89,12 @@ package final class Workbench {
     var iconsAlone: Bool { (panelClosed || panelGivesWay) && hasIconColumn }
     /// Whether the panel has its icons alone, or nothing, because the pages need its room (the window's rules say).
     var panelGivesWay = false
-    /// The user opens the panel, or closes it by a second click on its icon.
+    /// The user opens the panel, or closes it by a second click on its icon. One over the page only goes.
     func setPanel(open: Bool) {
-        if open, iconsAlone { window.map { $0.opened($0.right) } }
+        if !open, let window, window.panelOver.isUp { return window.endPeek() }
         panelClosed = !open
         if sight == .web, !hasOtherPanel { tabsClosed = !open }
-        window?.followWall()
+        if open { window?.panelChosen() } else { window?.followWall() }
     }
     /// True when the inspector is in its column beside the editors, not hidden or only peeking over them (the window
     /// sets this).

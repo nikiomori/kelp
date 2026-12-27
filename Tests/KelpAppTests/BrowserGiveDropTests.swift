@@ -116,11 +116,12 @@ extension OneAtATime {
         tab.takeBack()
 
         tab.hand(to: "c1")
+        #expect(tab.onScreen && words().isEmpty)   // the page says it itself while it is in sight
+        rig.app.workbench.open("about:blank")   // another tab comes over the page
         #expect(try await waitFor { words() == ["Has shop.example", "Take Back"] })
         #expect(top() == pane.lines.frame.height && pane.lines.frame.height >= Metrics.contentBar)
         #expect(panes[1].lines.subviews.isEmpty)
         let buttons = pane.lines.allSubviews(of: PointerButton.self)
-        rig.app.workbench.open("about:blank")   // another tab comes over the page
         #expect(rig.app.workbench.focusedTabId != rig.app.workbench.place(of: tab)?.tab)
         buttons[0].onClick?()
         #expect(rig.app.workbench.focusedTabId == rig.app.workbench.place(of: tab)?.tab)

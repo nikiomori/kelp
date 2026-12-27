@@ -72,6 +72,22 @@ func aMessageGoesWithItsWork(turns: [SessionConversation.Turn], parts: [String])
     #expect(fold.title == "1 files read, 2 commands" && fold.hides("d") && !fold.hides("w") && !fold.hides("p"))
 }
 
+/// The line of work that goes on comes under what the agent said before it began, so those words stay where they are.
+/// Beside the words it moves nothing, and once the answer is there it stands over it.
+@Test(
+    arguments: [
+        ([ask("q"), say("w"), did("d")], false, "q, w, work w"),
+        ([ask("q"), say("w"), did("d"), say("v")], false, "q, w, work w, v"),
+        ([ask("q"), did("d"), say("w")], false, "q, work d, w"),
+        ([ask("q"), say("w"), did("d"), say("a")], true, "q, work a, a")
+    ] as [([SessionConversation.Turn], Bool, String)])
+func theLineOfWorkMovesNoWords(turns: [SessionConversation.Turn], over: Bool, order: String) {
+    let answers = over ? ChatAnswer.all(turns, working: false) : [:]
+    let part = ChatPart.all(ChatItem.all(turns, answers))[0]
+    #expect(part.order(inLine: true).map { part.items[$0].id }.joined(separator: ", ") == order)
+    #expect(part.order(inLine: false) == Array(part.items.indices))
+}
+
 @Test(arguments: [
     ("Read", "src/a.ts", "src/a.ts"), ("Bash", "npm test", "npm test"), ("Grep", "today", "Grep today"),
     ("mcp__docs__find", "", "docs: find"), ("Edit", "", "Edit")

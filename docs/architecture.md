@@ -145,7 +145,7 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
 | sidebarSections (built-ins only) | a block of its own under the projects (Machines), made while it's on; a `foot` one under all the rest (the plan limits) |
 | rowMarks (built-ins only) | marks on rows (`RowMark`): on an agent's row in its chip's place, the machine it runs a command in (Machines'), or a button beside its dots, the page it drives, lighting its subagents' dots (Browser's); on an agent's tile in the Dock strip, its workspace's CI (Git's) |
 | agentCards (built-ins only) | a part of an agent's hover card under what the card says of it (the page it drives, Browser's) |
-| chatLines (built-ins only) | lines over a chat about what of the user's it was let into, each with the button that ends that (the page given to it and Take Back, Browser's) |
+| chatLines (built-ins only) | lines over a chat about what of the user's it was let into, each with the button that ends that (the page given to it and Take Back, Browser's, while the page itself, whose address says so, is out of sight) |
 | quickPrefixes (built-ins only) | ⌘P's list for what's typed after a character of the built-in's ("#": the project's open pull requests, Issues', from their watch) |
 | quickSections (built-ins only) | rows under a heading of their own after ⌘P's matches, asked for again on every key ("In Terminal Output": the open terminals and agents that printed what's typed, Agents') |
 | subagentSteps (built-ins only) | a subagent's last command in the built-in's words on its agent's card ("Browser · clicks “Pay now”") |
