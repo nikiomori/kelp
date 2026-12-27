@@ -217,21 +217,40 @@ extension OneAtATime {
             }
             defer { rig.end() }
             let web = rig.page.web, middle = web.convert(NSPoint(x: 300, y: 300), to: nil)
-            func scroll(_ phase: NSEvent.Phase, _ dx: Int32) throws {
-                web.scrollWheel(with: try wheel(phase, dx, at: web.window?.convertPoint(toScreen: middle)))
+            var step = 0
+            /// Two fingers over the page, again each second: WebKit takes the first ones wrongly on a slow Mac. They
+            /// rest between: for 0.1 s after a move WebKit gives the next one to the same part of the page.
+            func swipe(_ dx: Int32, _ dy: Int32) async throws {
+                defer { step += 1 }
+                guard step.isMultiple(of: 10) else { return }
+                func send(_ phase: NSEvent.Phase, _ dx: Int32, _ dy: Int32) throws -> NSEvent {
+                    let at = web.window?.convertPoint(toScreen: middle)
+                    let event = try wheel(phase, dx, up: dy, at: at)
+                    web.scrollWheel(with: event)
+                    return event
+                }
+                if wide { _ = try await web.evaluateJavaScript("a.scrollLeft = 4000") }
+                guard step.isMultiple(of: 20) else {
+                    _ = rig.page.pull.takes(try send(.ended, 0, 0), in: rig.chats.halves.app)
+                    return
+                }
+                rig.rested()
+                _ = try send(.began, dx.signum() * 12, dy.signum() * 12)
+                if wide || dy != 0 { _ = try send(.changed, dx, dy) }
             }
-            // Drawn, so WebKit knows what of it scrolls.
-            _ = try await web.callAsyncJavaScript(
-                "for (let i = 0; i < 3; i++) await new Promise(done => setTimeout(done, 50))", contentWorld: .page)
-            try scroll(.began, 12)
-            if wide {
-                try scroll(.changed, 200)
-                func left() async throws -> Int? { try await web.evaluateJavaScript("a.scrollLeft") as? Int }
-                #expect(try await waitFor(40) { try await (left() ?? 4000) < 4000 })
-                #expect(!rig.tab.isPulled)
-            } else {
-                #expect(try await waitFor(40) { rig.tab.isPulled })
+            // Until it knows what of the page scrolls, it says that the page had no use for anything.
+            let scrolls = try await waitFor(40) {
+                try await swipe(0, -100)
+                return try await web.evaluateJavaScript("scrollY + (globalThis.a?.scrollTop ?? 0)") as? Int ?? 0 > 0
             }
+            step = 10
+            let told = try await waitFor(40) {
+                try await swipe(200, 0)
+                guard wide else { return rig.tab.isPulled }
+                let left = try await web.evaluateJavaScript("a.scrollLeft") as? Int ?? 4000
+                return left < 4000 && !rig.tab.isPulled
+            }
+            #expect(scrolls && told)
         }
     }
 }
