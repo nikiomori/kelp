@@ -16,15 +16,16 @@ extension Bots {
             at: at
         ).handle(sessions)
         guard ask.kind != .elsewhere else { return }
-        Task { [self] in
-            let answer = await sessions.permissions.waitForPermission(id, at: at, within: 86400)
-            state.withLock { state in
-                if state.shown[id]?.id == ask.id { state.shown[id] = nil }
-                if answer != nil { state.begins(bot.id) }
+        sessions.permissions.listen(id, at: at, within: 86400) { [self] answer in
+            Task {
+                state.withLock { state in
+                    if state.shown[id]?.id == ask.id { state.shown[id] = nil }
+                    if answer != nil { state.begins(bot.id) }
+                }
+                guard let answer else { return }   // over, or a day went by: a look that still finds it shows it again
+                await give(answer, to: ask, of: bot.id, api(sessions))
+                state.withLock { $0.ends(bot.id) }
             }
-            guard let answer else { return }   // it's over, or a day went by: a look that still finds it shows it again
-            await give(answer, to: ask, of: bot.id, api(sessions))
-            state.withLock { $0.ends(bot.id) }
         }
     }
 
