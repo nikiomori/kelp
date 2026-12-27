@@ -45,7 +45,9 @@ final class AgentsPill: PointerControl {
 
         @MainActor init?(_ app: AppModel, done: Bool) {
             let tab = app.workbench.focusedTab ?? "", here = TabURI.scheme(tab) == "session" ? TabURI.body(tab) : nil
-            let queue = AttentionQueue(app).sessions
+            // The user's agent has a tab of its own at the page's edge.
+            let own = app.workbench.agentAtEdge?.id
+            let queue = AttentionQueue(app).sessions.filter { $0.id != own }
             if done {
                 let list = queue.filter { $0.shownStatus == .done }
                 guard let next = AttentionQueue.next(in: list, after: here) ?? list.first else { return nil }
@@ -53,7 +55,8 @@ final class AgentsPill: PointerControl {
                 return
             }
             let asks = queue.filter { $0.shownStatus != .done }
-            let counts = SummaryCounts(chats: app.sessions, done: []), works = counts[.working] + counts[.quiet]
+            let counts = SummaryCounts(chats: app.sessions.filter { $0.id != own }, done: [])
+            let works = counts[.working] + counts[.quiet]
             let list = asks.isEmpty ? works : asks
             guard let next = AttentionQueue.next(in: list, after: here) ?? list.first else { return nil }
             self.next = next

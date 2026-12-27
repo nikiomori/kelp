@@ -76,6 +76,11 @@ extension PlaceTabs.Split {
         lay()
     }
     func lay() { for _ in 0..<2 { window.contentView?.layoutSubtreeIfNeeded() } }
+    /// A third chat is the one in use: it stands at a page's edge, and the pills at the top count the two others.
+    func useAnother() {
+        app.sessions.append(Session(id: "s3", worktreeId: "a", cwd: "/tmp", command: "claude", agent: "claude"))
+        bench.lastSession = "s3"
+    }
     func see(_ sight: Sight) {
         bench.see(sight)
         lay()

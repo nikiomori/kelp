@@ -9,7 +9,9 @@ import SwiftUI
 struct ChatSurface {
     let model: ChatModel, field: ChatField.Handle, view: NSView, finder: ChatFinder
     func focus() { field.focus() }
-    func insert(_ text: String) { field.insert(text) }
+    func insert(_ text: String) {
+        if !field.insert(text) { model.draft.text += (model.draft.text.isEmpty ? "" : " ") + text }
+    }
     func attach(_ paths: [String]) {
         for path in paths where !model.draft.files.contains(path) { model.draft.files.append(path) }
         field.focus()

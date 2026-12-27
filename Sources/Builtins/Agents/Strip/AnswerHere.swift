@@ -62,7 +62,15 @@ final class AnswerHere {
 
     /// Opens the card on `session`, and returns false when the card can't answer it. With a card over the pane up, ⇧⌘U
     /// steps to the next question. One beside its row comes over the pane then, with the keys.
-    func open(_ session: Session, at place: AnswerPlace) -> Bool {
+    func open(_ session: Session, at asked: AnswerPlace) -> Bool {
+        var place = asked
+        if case .clicked(let side) = asked {
+            place = .beside(side)
+            if card != nil, isBeside, places.contains(where: { $0.contains { $0.id == session.id } }) {
+                show(session)   // in the place of the one that came by itself
+                return true
+            }
+        }
         if case .beside = place { putOff.remove(Self.key(session)) }   // its reminder is due
         if card != nil {
             if case .beside = place { return SameQuestion.place(of: session.id, in: places) != nil }
@@ -92,7 +100,7 @@ final class AnswerHere {
         switch place {
         case .pane(let pane):
             made.show(by: NSRect(x: pane.minX, y: pane.maxY, width: pane.width, height: 0), in: pane, at: .top)
-        case .beside(let side):
+        case .beside(let side), .clicked(let side):
             made.show(
                 beside: app.workbench.sideOnScreen(session.id) ?? side, over: app.workbench.mainWindow)
         }

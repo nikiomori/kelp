@@ -187,11 +187,13 @@ struct ChatField: NSViewRepresentable {
         func focus() {
             if let prompt, prompt.window != nil { prompt.focus() } else { wantsFocus = true }
         }
-        func insert(_ text: String) {
-            guard let prompt else { return }
+        /// False while the field isn't on screen yet: it starts with the chat's draft then.
+        func insert(_ text: String) -> Bool {
+            guard let prompt else { return false }
             let before = prompt.value
             prompt.value = before.isEmpty || before.last?.isWhitespace == true ? before + text : before + " " + text
             prompt.focus()
+            return true
         }
         /// Puts a message taken back before what is typed.
         func edit(_ text: String) {

@@ -36,10 +36,22 @@ extension PaneView {
             app.workbench.gift?.give(to: sessionId)
             return true
         }
+        return take(pb)
+    }
+    /// Puts files, an image, a page's link or words in the message.
+    func take(_ pb: NSPasteboard) -> Bool {
         if pasteFiles(pb) { return true }
-        var paths = (pb.readObjects(forClasses: [NSURL.self]) as? [URL])?.map { TerminalPaths.onHost($0.path) } ?? []
-        if paths.isEmpty, let png = TerminalPaste.savedImage(pb) { paths = [png] }
-        if paths.isEmpty, let text = pb.string(forType: .string) {
+        var paths = pb.fileURLs.map { TerminalPaths.onHost($0.path) }
+        if paths.isEmpty, let png = TerminalPaste.savedImage(pb) {
+            // A picture dragged off a page comes with words, which `pasteFiles` leaves alone.
+            if app.session(sessionId).map({ TerminalPaths.host($0.cwd) != nil }) ?? false {
+                typeOnHost([png])
+                return true
+            }
+            paths = [png]
+        }
+        // A link says its address, not its words.
+        if paths.isEmpty, let text = NSURL(from: pb)?.absoluteString ?? pb.string(forType: .string) {
             insert(text)
             return true
         }
@@ -52,7 +64,11 @@ extension PaneView {
     private func attach(_ paths: [String]) {
         if let chat { return chat.attach(paths) }
         insert(TerminalPaste.paths(paths))
-        focus()
+        keepKeys()
+    }
+    /// The keys go to the message, or stay with the page that hides it.
+    private func keepKeys() {
+        if isHiddenOrHasHiddenAncestor { app.workbench.focusTab() } else { focus() }
     }
 
     /// Takes the files or the image pasted into the chat view's field; false for text, which goes in as it is.
@@ -176,7 +192,7 @@ extension PaneView {
             : TerminalPaste.paths(paths.map(TerminalPaths.onHost))
         guard let text else { return nil }
         insert(text)
-        focus()
+        keepKeys()
         return text
     }
 }

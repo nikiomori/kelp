@@ -8,6 +8,8 @@ package enum AnswerPlace {
     case pane(NSRect)
     /// Beside the chat's row, or under the pill that names it. It comes by itself, so the keys stay where they are.
     case beside(NSRect)
+    /// The same by a click on the chat at a page's edge: its question shows, whichever does now.
+    case clicked(NSRect)
 }
 
 /// ⇧⌘U: the next agent that needs you, or when none does, back to the agent you last prompted.

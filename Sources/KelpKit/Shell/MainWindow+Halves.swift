@@ -40,6 +40,8 @@ extension MainWindowController {
 
     /// Follows what the halves show, the wall, and which of them has the keys.
     func followHalves(_ app: AppModel) {
+        dock.superview?.addSubview(agentTab, positioned: .below, relativeTo: dock)   // the list slides over it
+        left.edge.isTaken = { [weak self] in self?.agentTab.holds($0) == true }
         sides.forEach { $0.comeBack() }
         followList()
         followIcons(app)
@@ -212,6 +214,7 @@ extension MainWindowController {
 
     /// The page's first row starts after the window's own buttons while it is under them, and ends before the panels'.
     private func clearBars() {
+        placeAgentTab()
         guard halves.sight != .chats, let page = halves.page, let place = app.workbench.place else { return }
         let shown = page.convert(page.bounds, to: nil)
         func over(_ button: NSView) -> NSRect? { button.isHidden ? nil : button.convert(button.bounds, to: nil) }
@@ -220,6 +223,14 @@ extension MainWindowController {
         let clear = (start: halves.sight == .web ? max(start, 0) : 0, end: max(end, 0))
         if place.clear != clear { place.clear = clear }
         place.room.pull = halves.pull
+    }
+
+    /// The user's agent stands at the page's edge, in the middle of what the wall is pulled by.
+    private func placeAgentTab() {
+        guard let root = agentTab.superview else { return }
+        let grip = halves.grip.convert(halves.grip.bounds, to: root)
+        agentTab.setFrameOrigin(NSPoint(x: grip.minX, y: (grip.midY - AgentTab.size.height / 2).rounded()))
+        window?.invalidateCursorRects(for: agentTab)
     }
 
     // MARK: the wall

@@ -228,7 +228,7 @@ extension OneAtATime {
             #expect(try await waitFor { !card.isOver && dock.shadow == nil })
         }
 
-        /// The pointer that rests at the window's edge, or on the button, brings the list back over the page, as wide
+        /// The pointer that rests at the window's edge off the agent's tab, or on the button, brings the list back over the page, as wide
         /// as it was and with its names. It goes once the pointer has left it, and nothing beside it moves.
         @Test(arguments: [false, true]) func thePointerBringsTheList(byButton: Bool) async throws {
             let rig = try HalvesRig(width: 1100), main = rig.main, dock = main.dock
@@ -236,7 +236,7 @@ extension OneAtATime {
             let wide = main.left.column.frame.width, card = try #require(main.sidebar.listCard)
             rig.see(.web)
             #expect(try await waitFor { dock.isHidden })
-            let page = rig.page, spot = byButton ? main.sidebarToggle.spot() : NSPoint(x: 1, y: 400)
+            let page = rig.page, spot = byButton ? main.sidebarToggle.spot() : NSPoint(x: 1, y: 200)
             rig.hand.point(spot)
             #expect(dock.isOut)   // not as the pointer only passes
             rig.hand.point(NSPoint(x: 700, y: 400), from: spot)
@@ -324,6 +324,7 @@ extension OneAtATime {
                     .allSatisfy { $0.isHidden || $0.frame.width >= $0.intrinsicContentSize.width - 1 }
             }
             func ink() -> NSColor? { pill.allSubviews(of: NSTextField.self).first?.textColor }
+            rig.useAnother()
             rig.see(.web)
             await mainActorTurns()
             #expect(words() == nil)   // nothing goes on
@@ -362,6 +363,7 @@ extension OneAtATime {
             func words() -> [String] {
                 pills.allSubviews(of: NSTextField.self).filter { !$0.isHiddenOrHasHiddenAncestor }.map(\.stringValue)
             }
+            rig.useAnother()
             rig.see(.web)
             (app.sessions[0].status, app.sessions[1].status, app.sessions[1].unread) = (.working, .done, true)
             #expect(try await waitFor { words() == ["1 working", "1 done"] })
