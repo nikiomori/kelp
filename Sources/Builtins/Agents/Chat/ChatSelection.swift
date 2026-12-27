@@ -162,10 +162,7 @@ final class ChatSelectionView: NSView {
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
-        guard selected != nil else { return nil }
-        let menu = NSMenu()
-        menu.addItem(withTitle: String(localized: "Copy"), action: #selector(copy(_:)), keyEquivalent: "").target = self
-        return menu
+        selected == nil ? nil : (host as? ChatHost)?.menu(for: text)
     }
 }
 

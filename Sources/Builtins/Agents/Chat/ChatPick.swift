@@ -94,7 +94,9 @@ final class ChatPicker {
     /// The symbols last found. While the next letter's are looked for, those of them that match stay in the list.
     @ObservationIgnored private var symbols: [ChatPick.Row] = []
 
-    init(model: ChatModel) { self.model = model }
+    /// `edits`: it is for the message being changed (`ChatEditBox`).
+    init(model: ChatModel, edits: Bool = false) { (self.model, self.edits) = (model, edits) }
+    private let edits: Bool
     var isOpen: Bool { !rows.isEmpty }
     /// The face of the bot a row names.
     func face(_ row: ChatPick.Row) -> NSImage? {
@@ -139,7 +141,8 @@ final class ChatPicker {
             let agent = model.session?.agent, (paths, fuzzy) = files ?? ([], [])
             let found = await Task.detached { ChatPick.files(paths, fuzzy, pick.query, to: agent) }.value
             return ChatPick.mentions(
-                bots: model.botsToMention(), files: found, symbols: symbols, chats: model.chatsToMention(),
+                bots: model.botsToMention(), pages: model.pagesToMention(), files: found, symbols: symbols,
+                chats: model.chatsToMention(),
                 project: model.projectToMention(),
                 pick.query)
         case .item: return model.itemsToMention(pick.query)
@@ -151,7 +154,7 @@ final class ChatPicker {
     /// A row was put in the field.
     func took(_ row: ChatPick.Row) {
         close()
-        model.mentioned(row)
+        model.mentioned(row, inEdit: edits)
     }
     /// Closes the list for the word it's about.
     func close() {

@@ -22,6 +22,10 @@ extension Workbench {
     /// Whether a chat's web links open beside the chat: while a built-in brings pages.
     package var takesLinks: Bool { app.extensions.all.place != nil }
 
+    /// The pages open in the browser, and what one of them says, or any other (`WindowPlace.read`).
+    package var pagesToName: [(title: String, address: String)] { place?.named ?? [] }
+    package func read(page address: String) async -> PageText? { await makePlace()?.read(address) }
+
     /// Shows a chat's web link beside the chat: on the chat's own page at that address, or else in a tab of the user's.
     package func follow(link: String, of session: String?) {
         guard let place = makePlace() else { return }

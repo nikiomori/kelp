@@ -46,15 +46,21 @@ struct ForkCopy {
         return file
     }
 
+    /// The agent's own id of the conversation. Codex's is the end of its rollout's name.
+    var conversation: String? {
+        file.map { String($0.deletingPathExtension().lastPathComponent.suffix(36)) }
+            .flatMap { UUID(uuidString: $0) == nil ? nil : $0 }
+    }
+
     func points() -> [SessionForkPoints.Point] { file.map(points(in:)) ?? [] }
 
     private func points(in file: URL) -> [SessionForkPoints.Point] {
         manifest.transcript == .codex ? ForkPoints.codex(file) : ForkPoints.claude(file)
     }
 
-    /// Makes the copy that ends with turn `after`, and returns the command that opens it. `forking` is the command that
-    /// forks the whole chat.
-    func argv(after: String, forking: () throws -> [String]) throws -> [String] {
+    /// Makes the copy that ends with turn `after`, named `title`, and returns the command that opens it. `forking` is
+    /// the command that forks the whole chat.
+    func argv(after: String, title: String, forking: () throws -> [String]) throws -> [String] {
         // The turn is looked up again: a /rewind or a compaction may have taken it since the menu listed it.
         guard let file, points(in: file).contains(where: { $0.id == after }) else {
             throw RPCError.invalidParams("That turn can't be forked from any more. Fork Chat copies the whole chat.")
@@ -64,7 +70,7 @@ struct ForkCopy {
             let copy = try codexCopy(thread: String(name.suffix(36)), after: after)
             return manifest.afresh(old.argv) + ["resume", copy]
         }
-        let copy = try claudeCopy(conversation: name, after: after)
+        let copy = try claudeCopy(conversation: name, after: after, title: title)
         var argv = try forking()
         guard let flag = argv.lastIndex(where: { $0 == manifest.resumeIdFlag }), flag + 1 < argv.count else {
             throw RPCError.internalError("\(manifest.name)'s command names no conversation")
@@ -81,21 +87,25 @@ struct ForkCopy {
     static func claudeArguments(_ claude: String, conversation: String, after: String, title: String) -> [String] {
         let title = title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         return [
-            claude, "-p", "/rename " + title, "--resume", conversation, "--fork-session", "--resume-session-at", after,
-            "--output-format", "json", "--strict-mcp-config", "--settings", #"{"disableAllHooks":true}"#
+            claude, "-p", "/rename " + title + ForkPoints.unseen, "--resume", conversation, "--fork-session",
+            "--resume-session-at", after, "--output-format", "json", "--strict-mcp-config", "--settings",
+            #"{"disableAllHooks":true}"#
         ]
     }
 
-    private func claudeCopy(conversation: String, after: String) throws -> String {
-        // Neither a child of this session (KELP_*) nor of a Claude Code that started kelpd (its marker turns the
-        // transcript off).
+    /// What a program that answers for the chat runs with: neither a child of its session (KELP_*) nor of a Claude Code
+    /// that started kelpd (its marker turns the transcript off).
+    var env: [String: String] {
         var env = ProcessInfo.processInfo.environment.filter {
             !$0.key.hasPrefix("KELP_") && $0.key != "CLAUDE_CODE_CHILD_SESSION"
         }
         env.merge(old.env ?? [:]) { $1 }
         if let account { env[account.key] = account.dir }
         env["PATH"] = Sessions.childPath
-        let title = (old.title.isEmpty ? manifest.name : old.title) + " " + ForkPoints.mark
+        return env
+    }
+
+    private func claudeCopy(conversation: String, after: String, title: String) throws -> String {
         let out = try Subprocess.run(
             Self.claudeArguments(
                 try LoginPath.resolve(manifest.command), conversation: conversation, after: after, title: title),

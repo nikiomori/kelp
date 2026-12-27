@@ -151,8 +151,10 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +4: the pages an agent works in, small over its chat: opening one, what stands there, showing it, and the corner.
     // +2: a subagent's journal opened by its id, from its row in the chat (`SubagentWork.open`).
     // +6: a plan's step and its mark, drawn the same on a hover card and in the chat (`PlanRow`).
+    // +1: opening a version the chat left, from the line under the changed message (`AgentActions.openEarlier`).
+    // +6: the pages open in the browser, and what one says, for a chat's message to name (`PageText`, `pagesToName`).
     // +3: whether Back leads from a page to the user's agent, going there, and two fingers pulling its tab.
-    #expect(declared == 705, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    #expect(declared == 712, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -511,8 +513,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     let held = property.numberOfMatches(
         in: sessions.text, range: NSRange(sessions.text.startIndex..., in: sessions.text))
     // 23: the user's OpenBot bots (`Bots`), told to their chats as hooks tell an agent's, and typed to through them.
-    #expect(held <= 23, "Sessions' stored properties: \(held)")
-    #expect(held >= 23, "fewer now: lower the ceiling")
+    // 24: questions asked beside the chats' work (`Asides`), answered by copies of their conversations.
+    #expect(held <= 24, "Sessions' stored properties: \(held)")
+    #expect(held >= 24, "fewer now: lower the ceiling")
     // Nor its methods: a feature gets a type of its own that's handed what it uses, not one more `extension Sessions`.
     let grown = try matches(#"^extension Sessions\b"#, in: ["Sources/Daemon"])
     #expect(grown.count <= 6, "extensions of Sessions: \(grown.count)")

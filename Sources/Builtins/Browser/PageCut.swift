@@ -8,7 +8,7 @@ extension BrowserTab {
     var canSendPart: Bool { partTarget != nil }
     /// The user's agent, or a new chat while that asks something. nil: there is nothing to take a part of, or no one to
     /// send it to. A video that fills the screen is in a window of WebKit's.
-    private var partTarget: AskChoices.Target? {
+    var partTarget: AskChoices.Target? {
         guard let home, let address = page.url?.absoluteString, !address.hasPrefix(PlaceTabs.blank),
             web.fullscreenState == .notInFullscreen
         else { return nil }
