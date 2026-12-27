@@ -125,6 +125,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     @ObservationIgnored var filledFrame: WKFrameInfo?
     /// The login fields the user clicks in the page, and what they sign in with (PageLogins.swift).
     @ObservationIgnored private(set) lazy var logins = PageLogins(self)
+    @ObservationIgnored let errors = PageErrors()
     /// What the user selects on the page, to write to a chat about (PageWords.swift).
     @ObservationIgnored let words = PageWords()
     @ObservationIgnored let pageWatch = PageWatch()
@@ -216,7 +217,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
             ? toolbar.make(
                 .init(leading: [back, forward, reload, hostChip], address: address, tools: tools, paneOnly: [ext]))
             : placeBar.bar(
-                [back, forward, reload], address, [recordButton, reader.button, translation.button, more],
+                [back, forward, reload], address, [errors.pill, recordButton, reader.button, translation.button, more],
                 sight: app.workbench.sightButton(over: .web))
         let body = NSView(), stage = PageStage(for: web, in: body)
         body.pin(ports)
@@ -301,6 +302,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
             translation.follow(self)
             words.follow(self)
             pageWatch.follow(self)
+            errors.follow(self)
             if #available(macOS 15.4, *) {
                 followStores()
                 followExtensions(box)
