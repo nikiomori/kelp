@@ -18,7 +18,10 @@ final class PagePull {
 
     /// Closed while the fingers pull, the page leaves the agent's tab as it was.
     isolated deinit {
-        if travel != nil { app?.workbench.pullAgent(by: 0) }
+        if travel != nil {
+            app?.workbench.pullAgent(by: 0)
+            app?.workbench.pullAgent(by: nil)
+        }
         stop()
     }
 
