@@ -87,8 +87,8 @@ struct ForkCopy {
     static func claudeArguments(_ claude: String, conversation: String, after: String, title: String) -> [String] {
         let title = title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         return [
-            claude, "-p", "/rename " + title, "--resume", conversation, "--fork-session", "--resume-session-at", after,
-            "--output-format", "json", "--strict-mcp-config", "--settings", #"{"disableAllHooks":true}"#
+            claude, "-p", "/rename " + title + ForkPoints.unseen, "--resume", conversation, "--fork-session",
+            "--resume-session-at", after, "--output-format", "json", "--strict-mcp-config", "--settings", #"{"disableAllHooks":true}"#
         ]
     }
 

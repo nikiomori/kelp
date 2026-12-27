@@ -293,6 +293,7 @@ private func printed(_ text: String) -> String { "<local-command-stdout>\(text)<
         ([command("resume"), printed("Resume cancelled")], []), ([command("clear")], []),
         ([command("rename", "Retries"), printed("Renamed")], ["/rename Retries", "Renamed"]),
         ([command("rename", "Retries (fork)"), printed("Renamed")], []),   // Kelp's own, as it copied the chat
+        ([command("rename", "Retries" + ForkPoints.unseen), printed("Renamed")], []),
         ([command("clear"), printed("")], []), ([command("color", "red")], []),
         (["<command-message>init</command-message>\n<command-name>/init</command-name>"], ["/init"])
     ] as [([String], [String])])
