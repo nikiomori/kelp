@@ -59,6 +59,9 @@ extension FilesPanel {
     /// only those rows move, so the rest keep their cells, open folders, selection and scroll. Returns false when the
     /// tree must be built again (a file became a folder).
     func patchTree(added: [String], removed: [String]) -> Bool {
+        // The outline asks for a row when it first needs it, by the number of rows it was last told. It takes all of
+        // them now: asked for later, one that is gone would be past the end.
+        for row in 0..<outline.numberOfRows { _ = outline.item(atRow: row) }
         guard let edits = FileNode.patch(&nodes, added: added, removed: removed) else { return false }
         // Only rows in a folder on show are inserted or removed. A closed folder, or one inside a closed folder, is
         // reloaded instead, and asks for its rows again when it opens.
