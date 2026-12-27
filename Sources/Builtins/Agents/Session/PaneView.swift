@@ -37,6 +37,8 @@ final class PaneView: NSView {
     private(set) var overviewCard: NSView?
     /// The chat as Kelp draws it, over the terminal while the user looks at it so (`PaneView+Chat.swift`).
     var chat: ChatSurface?
+    /// Another pane is the one you're in (`SwitchingTab.isOther`).
+    var isOther = false { didSet { chat?.model.isOther = isOther } }
     /// What floats in the corner of the terminal (`PaneView+Corner.swift`), and the room it has.
     var corner: NSView?
     let cornerRoom = TerminalCorner.Room()

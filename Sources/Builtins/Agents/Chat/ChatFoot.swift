@@ -129,10 +129,10 @@ struct ChatFoot: View {
         } label: {
             Image(systemName: "plus")
         }
-        .buttonStyle(IconButtonStyle(String(localized: "Insert File…")))
+        .buttonStyle(IconButtonStyle(String(localized: "Insert File…"))).control(of: model)
     }
 
-    /// Sends, or stops the agent while it works and nothing is typed.
+    /// Sends, or stops the agent while it works and nothing is typed. Stop and words ready to go are never fainter.
     private var button: some View {
         let empty = model.draft.isEmpty && model.comments.isEmpty,
             stops = model.working && model.draft.isEmpty && !model.isBot
@@ -145,6 +145,7 @@ struct ChatFoot: View {
         .help(stops ? String(localized: "Stop") : String(localized: "Send"))
         .accessibilityLabel(stops ? String(localized: "Stop") : String(localized: "Send"))
         .disabled(!stops && empty)
+        .control(of: model, !stops && empty)
     }
 
     private var placeholder: String {
