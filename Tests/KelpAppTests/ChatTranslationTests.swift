@@ -274,6 +274,31 @@ private let second = Turn(id: "2", role: .agent, text: "Now all of the tests pas
     #expect(chat.model.translations.isEmpty && !ChatModel(id: "a", app: chat.app).translates)
 }
 
+/// A chat started after the switch was put on in another opens translated, and keeps that whatever is chosen elsewhere
+/// later. Chats from before stay as they were.
+@MainActor @Test func aNewChatOpensAsTheSwitchWasLastPut() {
+    let chat = Reading([first]), app = chat.app
+    func started(_ id: String, _ after: TimeInterval) {
+        app.sessions.append(
+            Session(
+                id: id, worktreeId: "w", cwd: "/p", command: "claude", agent: "claude",
+                createdAt: Date().addingTimeInterval(after)))
+    }
+    func opens(_ id: String) -> Bool { ChatModel(id: id, app: app).translates }
+    started("before", -60)
+    started("new", 60)
+    started("later", 120)
+    #expect(!opens("new"))   // nobody has put it on
+    chat.model.translate(all: true)
+    #expect(!opens("before") && opens("new"))
+    chat.model.translate(all: false)
+    #expect(!opens("later") && opens("new") && !opens("a"))
+    // Off in the new chat stays off there.
+    chat.model.translate(all: true)
+    ChatModel(id: "new", app: app).translate(all: false)
+    #expect(!opens("later"))
+}
+
 /// A new text goes on in the translation it had while it was written, with no word of its original in between, and
 /// nothing is translated twice.
 @MainActor @Test func aNewTextNeverShowsItsOriginal() async throws {

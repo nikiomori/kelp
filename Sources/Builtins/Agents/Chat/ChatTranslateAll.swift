@@ -8,19 +8,34 @@ import KelpKit
 /// for.
 extension ChatModel {
     static let translatedKey = "chat.translated"
+    /// Where the switch was last put, in any chat, and when: a chat started since then opens with it so.
+    static let newKey = "chat.translatesNew"
 
     /// The language the chat's switch is named by. nil where there is no switch.
     var readsIn: Locale.Language? { translator == nil ? nil : reads }
 
-    static func translates(_ id: String, in app: AppModel) -> Bool { app.uiState[translatedKey]?[id]?.bool == true }
+    static func translates(_ id: String, in app: AppModel) -> Bool {
+        if app.uiState[translatedKey]?[id]?.bool == true { return true }
+        guard let new = app.uiState[newKey], new["on"]?.bool == true, let since = new["since"]?.number,
+            let started = app.session(id)?.createdAt.timeIntervalSince1970, started > since
+        else { return false }
+        keep(id, true, in: app)   // its own from here on, whatever is chosen in another chat
+        return true
+    }
 
-    /// Turns the switch, which is kept for this chat, forgetting chats that are gone.
+    /// Keeps the switch for a chat, forgetting chats that are gone.
+    private static func keep(_ id: String, _ on: Bool, in app: AppModel) {
+        var kept: [String: JSONValue] = [:]
+        if case .object(let all)? = app.uiState[translatedKey] { kept = all.filter { app.session($0.key) != nil } }
+        kept[id] = on ? true : nil
+        app.uiState[translatedKey] = .object(kept)
+    }
+
+    /// Turns the switch, for this chat and those started from now on.
     func translate(all on: Bool) {
         translates = on
-        var kept: [String: JSONValue] = [:]
-        if case .object(let all)? = app.uiState[Self.translatedKey] { kept = all.filter { app.session($0.key) != nil } }
-        kept[id] = on ? true : nil
-        app.uiState[Self.translatedKey] = .object(kept)
+        Self.keep(id, on, in: app)
+        app.uiState[Self.newKey] = .object(["on": .bool(on), "since": .double(Date().timeIntervalSince1970)])
         translations = [:]
         (settled, made, stuck) = ([:], [:], false)
         translateAll()
