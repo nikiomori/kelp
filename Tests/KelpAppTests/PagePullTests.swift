@@ -116,8 +116,10 @@ extension OneAtATime {
             let rig = try await Rig()
             defer { rig.end() }
             try rig.swipe([(.began, 20)])
-            NSApp.sendEvent(try wheel(.changed, 310))
-            #expect(rig.tab.isReady && rig.page.pull.travel == 330)
+            NSApp.sendEvent(try wheel(.changed, 300))
+            #expect(rig.tab.isPulled && rig.page.pull.travel == 320)
+            let app = rig.chats.halves.app, more = try wheel(.changed, 10), coast = try wheel(.changed, 9, coasts: true)
+            #expect(rig.page.pull.takes(more, in: app) && rig.tab.isReady && !rig.page.pull.takes(coast, in: app))
             NSApp.sendEvent(try wheel(.ended, 0))
             #expect(rig.bench.sight == .chats && rig.page.pull.travel == nil)
             rig.chats.halves.see(.web)
@@ -139,6 +141,9 @@ extension OneAtATime {
             try rig.swipe([(.began, 20), (.changed, 400)], coasts: true)
             try rig.swipe([(.changed, 400)])   // its start was the page's
             #expect(!rig.tab.isPulled)
+            rig.rested()
+            try rig.swipe([(.changed, 30)], coasts: true)
+            #expect(rig.page.pull.hasRested())   // the fingers are up by then
         }
 
         /// While Back has a page to go to, there is only Back; and no swipe where the agent's tab doesn't stand.

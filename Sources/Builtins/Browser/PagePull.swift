@@ -37,17 +37,19 @@ final class PagePull {
         since = max(since, event.timestamp)
         move(event, in: app)
     }
-    /// The rest of the gesture doesn't reach the page, which stays still.
     private func follow(_ app: AppModel) {
         guard watch == nil else { return }
         watch = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-            let isTaken = MainActor.assumeIsolated {   // AppKit calls local monitors on the main thread
-                guard let self, self.travel != nil, event.momentumPhase == [] else { return false }
-                self.move(event, in: app)
-                return self.travel != nil   // the page hears how the gesture ends, as it heard it start
-            }
-            return isTaken ? nil : event
+            // AppKit calls local monitors on the main thread.
+            MainActor.assumeIsolated { self?.takes(event, in: app) == true } ? nil : event
         }
+    }
+    /// The rest of the gesture doesn't reach the page, which stays still. It hears how the gesture ends, as it heard
+    /// it start.
+    func takes(_ event: NSEvent, in app: AppModel) -> Bool {
+        guard travel != nil, event.momentumPhase == [] else { return false }
+        move(event, in: app)
+        return travel != nil
     }
     private func move(_ event: NSEvent, in app: AppModel) {
         guard let now = travel else { return }
