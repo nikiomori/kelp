@@ -37,7 +37,7 @@ extension ChatMarkdown {
     }
 
     /// Whether two blocks are items of one list, or of a list inside it. Bullets and numbers side by side are two.
-    private static func goesOn(_ before: Block, _ block: Block) -> Bool {
+    static func goesOn(_ before: Block, _ block: Block) -> Bool {
         guard let above = before.place, let place = block.place, let mark = place.mark else { return false }
         guard let last = above.mark, above.depth == place.depth else { return true }
         return last.hasSuffix(".") == mark.hasSuffix(".")

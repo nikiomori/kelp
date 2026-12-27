@@ -287,6 +287,9 @@ func quickLookListsTheFilesOnScreen(under: [String], files: [String], start: Int
     #expect(many.previewPanel(nil, previewItemAt: 1) as? URL == files[1])
     #expect(one.numberOfPreviewItems(in: nil) == 1 && one.previewPanel(nil, previewItemAt: 0) as? URL == files[1])
     #expect(none.numberOfPreviewItems(in: nil) == 0)
+    let awaited = QuickLookList(urls: { [files[0], nil] })
+    #expect(awaited.numberOfPreviewItems(in: nil) == 2)
+    #expect(awaited.previewPanel(nil, previewItemAt: 1).map { $0.previewItemURL == nil } == true)
 }
 
 /// Space in Quick Look's panel closes it, as in the Finder; other keys go to the panel.

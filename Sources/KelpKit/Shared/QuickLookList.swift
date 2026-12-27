@@ -8,13 +8,14 @@ import Quartz
 package final class QuickLookList: NSObject, @preconcurrency QLPreviewPanelDataSource,
     @preconcurrency QLPreviewPanelDelegate
 {
-    private let urls: () -> [URL], key: ((NSEvent) -> Bool)?
+    private let urls: () -> [URL?], key: ((NSEvent) -> Bool)?
 
     package convenience init(url: @escaping () -> URL?, key: ((NSEvent) -> Bool)? = nil) {
         self.init(urls: { url().map { [$0] } ?? [] }, key: key)
     }
-    /// Quick Look on several files, which ← and → step through and the panel's index sheet shows together.
-    package init(urls: @escaping () -> [URL], key: ((NSEvent) -> Bool)? = nil) { (self.urls, self.key) = (urls, key) }
+    /// Quick Look on several files, which ← and → step through and the panel's index sheet shows together. nil stands
+    /// for one that isn't there yet: the panel asks for it again when it is refreshed.
+    package init(urls: @escaping () -> [URL?], key: ((NSEvent) -> Bool)? = nil) { (self.urls, self.key) = (urls, key) }
 
     package func toggle() {
         guard let panel = QLPreviewPanel.shared() else { return }
@@ -38,8 +39,10 @@ package final class QuickLookList: NSObject, @preconcurrency QLPreviewPanelDataS
     package func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int { urls().count }
     package func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> QLPreviewItem! {
         let urls = urls()
-        return urls.indices.contains(index) ? urls[index] as NSURL : nil
+        guard urls.indices.contains(index) else { return nil }
+        return urls[index].map { $0 as NSURL } ?? Awaited()
     }
+    private final class Awaited: NSObject, QLPreviewItem { let previewItemURL: URL? = nil }
     package func previewPanel(_ panel: QLPreviewPanel!, handle event: NSEvent!) -> Bool {
         event.flatMap { key?($0) } ?? false
     }

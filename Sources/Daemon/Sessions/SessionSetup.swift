@@ -106,6 +106,7 @@ final class SessionSetup: Sendable {
         {
             run = inside
         }
+        let added = run == argv ? extensionArgs(manifest) : []
         if run == argv, manifest.pluginDirFlag == "--skill" { run = withProjectCopies(argv, cwd: cwd) }
         // A command here already has what the login shell exports (`launchEnv`). A login shell of its own would put the
         // system's folders and Homebrew's first on PATH again (macOS's path_helper), and the command would find another
@@ -115,7 +116,7 @@ final class SessionSetup: Sendable {
         let resolved = try LoginPath.resolve(exe)
         // Codex's hooks are added here, not stored in the record (as on a host), so a wake gets this kelpd's hooks.
         let hooks = tmux == nil && box == nil && codexHooksOn(manifest, argv: argv, cwd: cwd) ? CodexHooks.args : []
-        return [resolved] + hooks + run.dropFirst()
+        return [resolved] + hooks + added + run.dropFirst()
     }
 
     /// What an agent on a host gets for `kelp browser`: the folder Kelp keeps there, the socket in it, and whether it

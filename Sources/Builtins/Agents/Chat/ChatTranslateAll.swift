@@ -1,0 +1,151 @@
+import Core
+import DesignKit
+import Foundation
+import KelpKit
+
+/// The whole chat in the reader's language: what the agent says now sentence by sentence, then what is on the page,
+/// from the newest text up. A text in that language already stays as it is, and so does one whose original was asked
+/// for.
+extension ChatModel {
+    static let translatedKey = "chat.translated"
+
+    /// The language the chat's switch is named by. nil where there is no switch.
+    var readsIn: Locale.Language? { translator == nil ? nil : reads }
+
+    static func translates(_ id: String, in app: AppModel) -> Bool { app.uiState[translatedKey]?[id]?.bool == true }
+
+    /// Turns the switch, which is kept for this chat, forgetting chats that are gone.
+    func translate(all on: Bool) {
+        translates = on
+        var kept: [String: JSONValue] = [:]
+        if case .object(let all)? = app.uiState[Self.translatedKey] { kept = all.filter { app.session($0.key) != nil } }
+        kept[id] = on ? true : nil
+        app.uiState[Self.translatedKey] = .object(kept)
+        translations = [:]
+        (settled, made, stuck) = ([:], [:], false)
+        translateAll()
+    }
+
+    /// A text of the agent's came on the page, or left it.
+    func shows(_ turn: Turn, _ on: Bool) {
+        if on { onPage.insert(turn.id) } else { onPage.remove(turn.id) }
+        if on { translateAll() }
+    }
+
+    /// Words the agent is saying, as far as they are translated.
+    func told(_ text: String, open: Bool) -> [ChatMarkdown.Block] {
+        let blocks = ChatMarkdown.blocks(text)
+        guard translates, !stuck, let pair = readingPair(blocks) else { return blocks }
+        return ChatTranslation.told(blocks, known[pair.to] ?? [:], open: open)
+    }
+
+    /// Texts that came after `before` start with what was translated while they were written. An older one shows its
+    /// original until all of it is.
+    func translateNew(after before: Turn?) {
+        guard translates, !stuck else { return }
+        let from = before.map { before in turns.lastIndex { $0.id == before.id } ?? turns.endIndex } ?? 0
+        for turn in turns[from...] where turn != before && waits(turn) {
+            let blocks = Self.blocks(turn)
+            guard let pair = readingPair(blocks) else { continue }
+            translations[turn.id] = ChatTranslation(
+                source: turn.text, pair: pair, blocks: ChatTranslation.told(blocks, known[pair.to] ?? [:]))
+        }
+        translateAll()
+    }
+
+    /// Translates until nothing is left. One text goes at a time.
+    func translateAll() {
+        guard translates, !stuck, wantsLanguages == nil, translating == nil else { return }
+        translating = Task { [weak self] in
+            while await self?.translateNext() == true {}
+            self?.showMade()
+            self?.translating = nil
+        }
+    }
+
+    /// It can't: everything shows as the agent wrote it, until it is tried again.
+    func stopTranslating() {
+        stuck = true
+        translations = translations.filter { settled[$0.key] == $0.value.source }
+        Banner.show(
+            String(localized: "The answer couldn’t be translated."),
+            action: (
+                String(localized: "Try Again"),
+                { [weak self] in
+                    self?.stuck = false
+                    self?.translateAll()
+                }
+            ))
+    }
+
+    /// Translates a few sentences more. false when there are none, or it can't go on.
+    private func translateNext() async -> Bool {
+        guard translates, !stuck, let translator, let next = nextSentences() else { return false }
+        if madeAt.duration(to: .now) > .seconds(0.5) { showMade() }
+        do {
+            let more = try await ChatTranslation.learn(next.sentences, next.pair, by: translator)
+            known[next.pair.to, default: [:]].merge(more) { $1 }
+        } catch is ChatTranslation.Missing {
+            if next.pair.from.languageCode == .english {
+                wantsLanguages = WantedLanguages(pair: next.pair, turn: nil)
+                return false
+            }
+            unread.insert(next.pair.from)   // now and then a text looks like some other language: not worth a question
+        } catch {
+            stopTranslating()
+            return false
+        }
+        return true
+    }
+
+    /// The sentences to translate next, few enough that words said meanwhile don't wait long.
+    private func nextSentences() -> (sentences: [AttributedString], pair: ChatTranslation.Pair)? {
+        func left(_ blocks: [ChatMarkdown.Block], _ pair: ChatTranslation.Pair, open: Bool) -> [AttributedString] {
+            Array(ChatTranslation.sentences(blocks, open: open).filter { known[pair.to]?[$0] == nil }.prefix(4))
+        }
+        let saying = saying
+        for (index, text) in saying.enumerated() {
+            let blocks = ChatMarkdown.blocks(text)
+            guard let pair = readingPair(blocks) else { continue }
+            let some = left(blocks, pair, open: index == saying.count - 1)
+            if !some.isEmpty { return (some, pair) }
+        }
+        for turn in turns.reversed() where onPage.contains(turn.id) && waits(turn) {
+            let blocks = Self.blocks(turn), isNew = translation(of: turn) != nil
+            guard let pair = readingPair(blocks) else {
+                if isNew { translations[turn.id] = nil }
+                settled[turn.id] = turn.text
+                continue
+            }
+            let some = left(blocks, pair, open: false)
+            if isNew || some.isEmpty {
+                let now = ChatTranslation(
+                    source: turn.text, pair: pair, blocks: ChatTranslation.told(blocks, known[pair.to] ?? [:]))
+                if isNew { translations[turn.id] = now } else { made[turn.id] = now }
+            }
+            guard some.isEmpty else { return (some, pair) }
+            settled[turn.id] = turn.text
+        }
+        return nil
+    }
+
+    /// Puts what was made of older texts on the page, several at once: each time, every text on it is looked at again.
+    private func showMade() {
+        guard !made.isEmpty else { return }
+        translations.merge(made) { $1 }
+        (made, madeAt) = ([:], .now)
+    }
+
+    /// Whether `turn` is the agent's own words and isn't done with.
+    private func waits(_ turn: Turn) -> Bool {
+        turn.role == .agent && turn.printed == nil && settled[turn.id] != turn.text
+    }
+
+    private func readingPair(_ blocks: [ChatMarkdown.Block]) -> ChatTranslation.Pair? {
+        guard let to = readsIn,
+            let from = ChatTranslation.language(blocks, Locale.preferredLanguages + [to.minimalIdentifier]),
+            from.languageCode != to.languageCode, !unread.contains(from)
+        else { return nil }
+        return .init(from: from, to: to)
+    }
+}

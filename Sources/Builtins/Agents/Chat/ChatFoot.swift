@@ -4,7 +4,7 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// Under the conversation: the step of the agent's plan, and the field. What the agent asks is in the field, over the
+/// Under the conversation: what the agent is after, and the field. What the agent asks is in the field, over the
 /// words, because it is answered there; under them is what the chat runs with. A list of commands or files opens over
 /// the field while one is typed.
 struct ChatFoot: View {
@@ -19,7 +19,7 @@ struct ChatFoot: View {
 
     var body: some View {
         VStack(spacing: Metrics.gapWide) {
-            if let plan = model.session?.shownPlan { step(plan) }
+            ChatNow(model: model)
             ChatNext(model: model, field: field)
             if model.botSleeps {
                 Text("OpenBot is closed. Writing starts it in the background.")
@@ -126,15 +126,6 @@ struct ChatFoot: View {
         .buttonStyle(IconButtonStyle(String(localized: "Insert File…")))
     }
 
-    private func step(_ plan: SessionPlan) -> some View {
-        HStack(spacing: Metrics.gapWide) {
-            Text("\(plan.done) of \(plan.items.count)").font(.ui(TextSize.row, weight: .medium).monospacedDigit())
-            Text(verbatim: plan.now?.text ?? "").foregroundStyle(.secondary).lineLimit(1)
-            Spacer(minLength: 0)
-        }
-        .font(.ui(TextSize.row))
-    }
-
     /// Sends, or stops the agent while it works and nothing is typed.
     private var button: some View {
         let empty = model.draft.isEmpty && model.comments.isEmpty,
@@ -154,6 +145,7 @@ struct ChatFoot: View {
         switch model.asks {
         case .permission?: String(localized: "Or tell it what to do instead")
         case .look? where model.isBot && model.sheet == nil: message
+        case .look? where model.sheet?.question.options.isEmpty == true: String(localized: "Your answer")
         case .choices?, .look?: String(localized: "Or type another answer")
         case .reply?, nil: message
         }
@@ -297,13 +289,14 @@ struct ChatField: NSViewRepresentable {
             }
         }
         prompt.onFirst = { [model] typed in
-            if let count = model.sheet?.question.options.count, let number = Int(typed), (1...count).contains(number) {
-                model.sheet?.tick(number - 1)
+            if let count = model.sheet?.question.options.count, let index = ChatSheet.answer(typed, of: count) {
+                model.sheet?.tick(index)
                 return true
             }
-            guard case .choices(let labels)? = model.asks, let number = Int(typed), (1...labels.count).contains(number)
-            else { return false }
-            model.pick(number - 1)
+            guard case .choices(let labels)? = model.asks, let index = ChatSheet.answer(typed, of: labels.count) else {
+                return false
+            }
+            model.pick(index)
             return true
         }
         return prompt

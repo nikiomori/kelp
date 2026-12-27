@@ -1,8 +1,10 @@
 import AppKit
+import Core
 import DesignKit
 import KelpKit
 import SwiftUI
 import UniformTypeIdentifiers
+import WorkbenchKit
 
 /// The files that go with the message, as small tiles over its words: a picture as itself, another file by its name.
 struct ChatFiles: View {
@@ -60,5 +62,33 @@ private struct ChatFileTile: View {
             }
         }.value
         return small.map { NSImage(cgImage: $0, size: .zero) }
+    }
+}
+
+// MARK: Opening
+
+extension ChatModel {
+    /// Opens a link of the agent's as its terminal does.
+    func open(_ url: URL) {
+        guard let session else { return }
+        if url.isFileURL, let line = url.fragment, line.hasPrefix("L"), let workspace = session.worktreeId {
+            let file = TabURI.file(url.path(percentEncoded: false), line: Int(line.dropFirst()))
+            _ = app.workbench.openBeside(file, in: workspace)
+            return
+        }
+        PaneView.openLink(
+            url, cwd: session.currentDir, elsewhere: app.repos.map(\.path), workspace: session.worktreeId,
+            session: id, in: app)
+    }
+
+    func fullPath(_ path: String) -> String {
+        path.hasPrefix("/") ? path : ((session?.currentDir ?? "/") as NSString).appendingPathComponent(path)
+    }
+
+    /// The folder a file is in, from the chat's own ("" for a file right in it).
+    func folder(of path: String) -> String {
+        let folder = (fullPath(path) as NSString).deletingLastPathComponent
+        guard let session, folder != session.cwd else { return "" }
+        return Paths.relative(folder, to: session.cwd) ?? (folder as NSString).abbreviatingWithTildeInPath
     }
 }

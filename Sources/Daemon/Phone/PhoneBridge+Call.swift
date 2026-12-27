@@ -258,6 +258,12 @@ extension PhoneBridge {
     /// slash command, nor for an agent whose turns Kelp can't read: it may never hear that the turn ended.
     private func say(_ text: String, to session: Session) async throws {
         let command = text.hasPrefix("/") && !text.contains("\n")
+        // An answer of the user's own to a question with answers to pick, as in Kelp's chat.
+        if !command, session.status == .waiting, let asked = session.questions, asked.count == 1,
+            try await call(SessionAnswer(id: session.id, answers: [asked[0].question: [text]]))
+        {
+            return
+        }
         if session.status == .working, !session.answeredAtWork, !command, Session.readsTurns(of: session.agent) {
             _ = try await call(SessionNext(id: session.id, add: text))
         } else {

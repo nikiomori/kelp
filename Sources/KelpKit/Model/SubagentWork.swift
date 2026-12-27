@@ -7,7 +7,8 @@ import WorkbenchKit
 /// watches `.subagents`.
 @MainActor
 package struct SubagentWork {
-    let run: Subagent, session: String, app: AppModel
+    package let run: Subagent
+    let session: String, app: AppModel
     package init(_ run: Subagent, of session: String, in app: AppModel) {
         self.run = run
         self.session = session
@@ -35,7 +36,11 @@ package struct SubagentWork {
         guard let agent = app.session(session), app.catalog.manifest(agent.agent)?.transcript == .claude else {
             return nil
         }
-        let uri = TabURI.subagent(session: session, id: run.id), app = app
-        return { app.workbench.open(uri, workspace: agent.worktreeId) }
+        return { Self.open(run.id, of: session, in: app) }
+    }
+
+    package static func open(_ id: String, of session: String, in app: AppModel, split: SplitDirection? = nil) {
+        app.workbench.open(
+            TabURI.subagent(session: session, id: id), split: split, workspace: app.session(session)?.worktreeId)
     }
 }

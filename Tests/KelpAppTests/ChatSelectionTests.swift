@@ -1,0 +1,111 @@
+import AppKit
+import Core
+import SwiftUI
+import TestSupport
+import Testing
+
+@testable import BuiltinAgents
+@testable import KelpApp
+@testable import KelpKit
+
+// What a selection across an answer's texts takes, and which texts there are.
+
+private let answer = ChatMarkdown.blocks(
+    """
+    ## Uploads
+
+    The **failed** file goes back.
+
+    - One
+    - Two
+
+    ```swift
+    retry()
+    ```
+
+    | Try | Wait |
+    |---|---|
+    | 1 | 2 s |
+
+    > Four is better.
+    """)
+
+@Test func theTextsOfAnAnswer() {
+    #expect(
+        ChatMarkdown.texts(answer) { _ in false } == [
+            "Uploads", "The failed file goes back.", "One", "Two", "retry()", "Try", "Wait", "1", "2 s",
+            "Four is better."
+        ])
+    // A picture that is drawn has no words to select.
+    let picture = ChatMarkdown.blocks("![A chart](a.png)")
+    #expect(ChatMarkdown.texts(picture) { _ in false } == ["A chart"])
+    #expect(ChatMarkdown.texts(picture) { $0 == "a.png" }.isEmpty)
+}
+
+@Test(arguments: [
+    (ChatTextSpot(text: 0, offset: 3), ChatTextSpot(text: 1, offset: 10), "oads\n\nThe failed"),
+    (.init(text: 1, offset: 16), .init(text: 3, offset: 2), "goes back.\n\n• One\n• Tw"),
+    (.init(text: 2, offset: 1), .init(text: 3, offset: 3), "ne\n• Two"),
+    (.init(text: 4, offset: 0), .init(text: 8, offset: 1), "retry()\n\nTry\tWait\n1\t2"),
+    (.init(text: 8, offset: 0), .init(text: 9, offset: 4), "2 s\n\nFour"),
+    // Nothing of the text it ends at the start of.
+    (.init(text: 0, offset: 0), .init(text: 1, offset: 0), "Uploads")
+])
+func whatIsCopied(from: ChatTextSpot, to: ChatTextSpot, copied: String) {
+    #expect(ChatMarkdown.plain(answer, from: from, to: to) { _ in false } == copied)
+}
+
+private final class Page: NSView { override var isFlipped: Bool { true } }
+
+/// An answer's texts under each other in a window that is never shown. SwiftUI makes these fields only in a program
+/// linked as Kelp is, which the tests' isn't.
+@MainActor private func page(_ blocks: [ChatMarkdown.Block]) -> (NSWindow, NSView, ChatSelectionView, [NSTextField]) {
+    let frame = NSRect(x: 0, y: 0, width: 400, height: 500), host = Page(frame: frame)
+    let area = ChatSelectionView(frame: frame)
+    host.addSubview(area)
+    area.show(blocks, [])
+    let fields = ChatMarkdown.texts(blocks) { _ in false }.enumerated().map { row, text in
+        let field = NSTextField(wrappingLabelWithString: text)
+        field.frame = NSRect(x: 20, y: 20 + CGFloat(row) * 30, width: 360, height: 20)
+        host.addSubview(field)
+        return field
+    }
+    let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    return (window, host, area, fields)
+}
+
+@Test @MainActor func aDragGoesOnThroughTheAnswer() throws {
+    let (window, host, area, all) = page(answer)
+    let first = try #require(all.first { $0.stringValue == "Uploads" })
+    let code = try #require(all.first { $0.stringValue == "retry()" })
+    #expect(ChatSelectionView.field(of: first) === first && ChatSelectionView.field(of: host) == nil)
+    func left(_ field: NSTextField) -> NSPoint { field.convert(NSPoint(x: 3, y: field.bounds.midY), to: nil) }
+    #expect(ChatDrag(on: host, at: left(first), in: host) == nil)
+    let drag = try #require(ChatDrag(on: first, at: left(first), in: host))
+    drag.end()
+    let from = try #require(area.spot(at: left(first))), to = try #require(area.spot(at: left(code)))
+    #expect(from == ChatTextSpot(text: 0, offset: 0) && to == ChatTextSpot(text: 4, offset: 0))
+    area.select(from: to, to: from)   // upwards is the same
+    #expect(area.text == "Uploads\n\nThe failed file goes back.\n\n• One\n• Two")
+    #expect(area.isSelected(at: left(first)) && !area.isSelected(at: left(code)))
+    // Under the last text is its end.
+    #expect(area.spot(at: NSPoint(x: 30, y: 1)) == ChatTextSpot(text: 9, offset: 15))
+    // More words under it leave the selection; another answer doesn't.
+    area.show(answer + ChatMarkdown.blocks("More."), [])
+    #expect(!area.text.isEmpty)
+    area.show(ChatMarkdown.blocks("Another."), [])
+    #expect(area.text.isEmpty)
+    window.close()
+}
+
+/// Fields that aren't those of the answer's words select nothing across it: each has its own words, as before.
+@Test @MainActor func otherFieldsAreLeftAlone() throws {
+    let (window, host, area, all) = page(answer)
+    all[1].stringValue = "Something else"
+    let point = all[0].convert(NSPoint(x: 3, y: 5), to: nil)
+    try #require(ChatDrag(on: all[0], at: point, in: host)).end()
+    #expect(area.spot(at: point) == nil)
+    window.close()
+}

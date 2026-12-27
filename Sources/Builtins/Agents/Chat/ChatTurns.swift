@@ -15,6 +15,8 @@ struct TurnView: View, Equatable {
     /// Set on a message that can be asked another way: where the new chat starts.
     var place: ChatEdit.Place?
     @State private var pointed = false
+    /// Where a text's button stands, left of it. Pointing there is pointing at the text.
+    private static let margin = Metrics.control + Metrics.gapTight
 
     nonisolated static func == (left: TurnView, right: TurnView) -> Bool {
         left.turn == right.turn && left.code == right.code && left.page == right.page && left.answer == right.answer
@@ -35,6 +37,7 @@ struct TurnView: View, Equatable {
                 .id(ChatSpot(turn: turn.id, block: 0))
                 .contextMenu { menu(ChatModel.blocks(turn), translation) }
                 note(translation)
+            case .did where turn.note != nil: if let note = turn.note { ChatNoteLine(note: note, model: model) }
             case .did: RunOfTools(turn: turn, model: model, page: page)
             case .agent where turn.printed == .plain:
                 ChatCode(text: turn.text, needle: needle, model: model).id(ChatSpot(turn: turn.id, block: 0))
@@ -53,7 +56,9 @@ struct TurnView: View, Equatable {
                 )
                 .contextMenu { menu(blocks, translation) }
                 .opacity(translation?.slow == true ? InkShade.other.rawValue : 1)
-                note(translation)
+                .onAppear { model.shows(turn, true) }
+                .onDisappear { model.shows(turn, false) }
+                if !model.translates { note(translation) }   // or it would be under every text
                 if let answer {
                     ChatActs(
                         text: words(translation), answer: answer, model: model,
@@ -64,8 +69,19 @@ struct TurnView: View, Equatable {
                 }
             }
         }
-        .contentShape(Rectangle())
-        .onHover { pointed = $0 }
+        .overlay(alignment: .topLeading) {
+            if pointed, turn.role == .agent, turn.printed == nil, model.canTranslate(turn, ChatModel.blocks(turn)) {
+                Button {
+                    model.toggleTranslation(of: turn)
+                } label: {
+                    Image(systemName: "translate")
+                }
+                .buttonStyle(IconButtonStyle(String(localized: "Translate"), size: .row, isOn: translation != nil))
+                .offset(x: -Self.margin)
+            }
+        }
+        .padding(.leading, Self.margin).contentShape(Rectangle()).onHover { pointed = $0 }
+        .padding(.leading, -Self.margin)
         .overlay(alignment: .bottomTrailing) {
             // Its top at the message's foot. The guide is read off the outermost view, so not off the `if`'s.
             ZStack { if let place { ChatEditRow(turn: turn, place: place, model: model, pointed: pointed) } }
@@ -147,33 +163,39 @@ struct PromptBand: View {
     }
 }
 
-/// What the agent did between its words: one grey line that unfolds into every step, then the files it changed.
+/// What the agent did between its words: one grey line that unfolds into every step, then the files it changed. Agents
+/// it started have their rows instead.
 private struct RunOfTools: View {
     let turn: ChatModel.Turn, model: ChatModel, page: String?
     @State private var open = false
 
     var body: some View {
+        let helpers = (turn.steps ?? []).flatMap { $0.helpers ?? [] }
         VStack(alignment: .leading, spacing: Metrics.gap) {
-            Button {
-                model.holds = true
-                withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { open.toggle() }
-            } label: {
-                HStack(spacing: Metrics.gapWide) {
-                    Image(systemName: ChatSteps.symbol(turn.steps)).font(.symbol(Metrics.iconSmall))
-                        .frame(width: Metrics.iconSlot)
-                    Text(verbatim: model.line(of: turn)).lineLimit(1).truncationMode(.tail)
-                    Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny))
-                        .rotationEffect(.degrees(open ? 90 : 0))
-                }
-                .font(.ui(TextSize.body)).foregroundStyle(.secondary)
-            }
-            .buttonStyle(PointerButtonStyle(flush: true))
-            .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
+            if helpers.isEmpty { line } else { ChatAgents(helpers: helpers, model: model) }
             if open { steps }
             let pictures = ChatPicture.all(turn.steps)
             if !pictures.isEmpty { ChatPictures(pictures: pictures, model: model) }
             ChatMade(turn: turn, model: model, page: page)
         }
+    }
+
+    private var line: some View {
+        Button {
+            model.holds = true
+            withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { open.toggle() }
+        } label: {
+            HStack(spacing: Metrics.gapWide) {
+                Image(systemName: ChatSteps.symbol(turn.steps)).font(.symbol(Metrics.iconSmall))
+                    .frame(width: Metrics.iconSlot)
+                Text(verbatim: model.line(of: turn)).lineLimit(1).truncationMode(.tail)
+                Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny))
+                    .rotationEffect(.degrees(open ? 90 : 0))
+            }
+            .font(.ui(TextSize.body)).foregroundStyle(.secondary)
+        }
+        .buttonStyle(PointerButtonStyle(flush: true))
+        .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
     }
 
     private var steps: some View {
@@ -215,7 +237,6 @@ struct ChatMade: View {
 }
 
 /// The agent's words, block by block.
-/// Limit: text is selected one block at a time; Copy Answer takes all of it.
 struct AnswerText: View {
     let turn: String, blocks: [ChatMarkdown.Block], code: Color, needle: String, model: ChatModel
     /// Each block fades in as it comes.
@@ -231,6 +252,7 @@ struct AnswerText: View {
             }
         }
         .textSelection(.enabled)
+        .background { ChatSelection(blocks: blocks, pictures: Set(files.filter { ChatBlock.isPicture($1) }.keys)) }
         .task(id: blocks) { files = await model.files(blocks) }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

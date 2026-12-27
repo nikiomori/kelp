@@ -74,7 +74,7 @@ struct SubagentJournalView: View {
                 }
             } else if model.loaded {
                 EmptyState(String(localized: "Nothing to Show"), symbol: "list.bullet.rectangle") {
-                    Text("Claude Code kept no record of this subagent.")
+                    Text("There is no record of this subagent.")
                 }
             } else if slow {
                 // Where the empty state would stand, lifted as it is, so one gives way to the other without a jump.

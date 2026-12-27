@@ -19,10 +19,10 @@ extension Hooks {
     /// this returns its first question, not a permission.
     public static func permissionAsk(_ notification: JSONValue) -> String {
         let tool = notification["tool_name"]?.string ?? "", input = notification["tool_input"] ?? .null
-        if tool == "AskUserQuestion", let question = input["questions"]?.array?.first?["question"]?.string.map(oneLine),
+        if tool == "AskUserQuestion", let question = input["questions"]?.array?.first?["question"]?.string.map(asked),
             !question.isEmpty
         {
-            return question.count > 126 ? String(question.prefix(125)) + "…" : question
+            return question
         }
         func field(_ key: String) -> String? { input[key]?.string.map(oneLine).flatMap { $0.isEmpty ? nil : $0 } }
         // A path reads relative to the session's folder when inside it, or from "~" when elsewhere in the home folder.
@@ -34,21 +34,22 @@ extension Hooks {
         }
         // A command with more lines than are shown ends in "…", because what's asked isn't all on screen
         // (`Hooks.shownWhole`).
-        let lines =
-            input["command"]?.string?.split(whereSeparator: \.isNewline).filter { !$0.allSatisfy(\.isWhitespace) }.count
-            ?? 0
+        func whole(_ key: String) -> String? {
+            let lines = input[key]?.string?.split(whereSeparator: \.isNewline) ?? []
+            return field(key).map { lines.count { !$0.allSatisfy(\.isWhitespace) } > 1 ? $0 + " …" : $0 }
+        }
+        let name = tool.hasPrefix("mcp__") ? tool.dropFirst(5).replacingOccurrences(of: "__", with: ": ") : tool
         let what: String? =
             switch tool {
-            case "Bash": field("command").map { lines > 1 ? $0 + " …" : $0 }
+            case "Bash": whole("command")
             case "Edit", "MultiEdit", "NotebookEdit":
                 file("file_path").map { "editing " + $0 } ?? file("notebook_path").map { "editing " + $0 }
             case "Write": file("file_path").map { "writing " + $0 }
             case "Read": file("file_path").map { "reading " + $0 }
             case "WebFetch": field("url").map { "fetching " + (URL(string: $0)?.host ?? $0) }
             case "WebSearch": field("query").map { "searching the web for “\($0)”" }
-            default: nil
+            default: whole("details").map { "\(name): \($0)" }   // oh-my-pi's own words for its other tools
             }
-        let name = tool.hasPrefix("mcp__") ? tool.dropFirst(5).replacingOccurrences(of: "__", with: ": ") : tool
         let text = what ?? (name.isEmpty ? "this" : name)
         return "Allow " + (text.count > 120 ? String(text.prefix(119)) + "…" : text) + "?"
     }
@@ -74,11 +75,11 @@ extension Hooks {
         return notes.allSatisfy(\.isEmpty) ? nil : notes
     }
 
-    /// Returns what a dialog of several questions, or one that takes several answers, asks. nil for one that `choices`
-    /// answers, and for one Kelp can't show whole (a question asked twice, one with no answers to pick).
+    /// Returns what a dialog asks, question by question. One with no answers to pick takes the user's own words. nil
+    /// for a dialog Kelp can't show whole (a question asked twice, an answer with no words).
     public static func questions(_ notification: JSONValue) -> [SessionQuestion]? {
         guard notification["notification_type"]?.string == "permission_request",
-            notification["tool_name"]?.string == "AskUserQuestion", choices(notification) == nil,
+            notification["tool_name"]?.string == "AskUserQuestion",
             let asked = notification["tool_input"]?["questions"]?.array, !asked.isEmpty
         else { return nil }
         let questions = asked.compactMap { one -> SessionQuestion? in
@@ -86,7 +87,7 @@ extension Hooks {
                 SessionQuestion.Option(
                     label: $0["label"]?.string ?? "", about: $0["description"]?.string.map(oneLine) ?? "")
             }
-            guard let question = one["question"]?.string, !question.isEmpty, !options.isEmpty,
+            guard let question = one["question"]?.string, !question.isEmpty,
                 !options.contains(where: { $0.label.isEmpty })
             else { return nil }
             return SessionQuestion(question: question, options: options, several: one["multiSelect"]?.bool == true)
@@ -98,6 +99,12 @@ extension Hooks {
     /// lines, doesn't, so it is answered in the agent's own dialog, never with one click on a banner or the Dock.
     public static func shownWhole(_ question: String) -> Bool { !question.hasSuffix("…?") }
 
+    /// An agent's own question as its row shows it.
+    fileprivate static func asked(_ question: String) -> String {
+        let line = oneLine(question)
+        return line.count > 126 ? String(line.prefix(125)) + "…" : line
+    }
+
     private static func oneLine(_ text: String) -> String {
         text.split(whereSeparator: \.isNewline).first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
     }
@@ -106,8 +113,9 @@ extension Hooks {
 extension Session {
     /// Whether the session waits on a permission, such as "Claude needs your permission to use Bash" or a blocked OSC
     /// report of kind permission. Only a permission whose question shows all of it gets Allow / Deny where it's shown
-    /// (`Hooks.shownWhole`).
+    /// (`Hooks.shownWhole`). A question of the agent's own is none, whatever it speaks of.
     public var asksPermission: Bool {
+        if let own = questions?.first, Hooks.asked(own.question) == summary { return false }
         let summary = summary.lowercased()
         return status == .waiting && Hooks.shownWhole(self.summary)
             && (["permission", "approve", "allow"].contains { summary.contains($0) } || PasswordAsk.asks(self.summary))

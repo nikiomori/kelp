@@ -24,19 +24,30 @@ private let talk = [
     Turn(id: "u2", role: .user, text: "Thanks", at: at(100)), answer("a3", "Info.plist is at 2.", 101, 103)
 ]
 
-/// The words being said show until the file has them, whole, cut to fit, or with more after them.
+/// The words being said show until the file has them, whole, cut to fit, or with more after them. A file that is
+/// behind by several messages takes none of them off the page, and one it never gets goes with the next. A message that
+/// begins as an earlier one did isn't that one.
 @Test(
     arguments: [
-        ("One.\nTwo.\n", [], "One.\nTwo."), ("Two.", ["One."], "Two."), ("One.\nTwo.\n", ["One.\nTwo."], nil),
-        ("One.\nTwo.\n", ["One.\nTwo.\nThree, cut sh"], nil), (" \n", [], nil), (nil, [], nil),
-        (String(repeating: "a", count: 500) + " end.", ["…" + String(repeating: "a", count: 300) + " end."], nil)
-    ] as [(String?, [String], String?)])
-@MainActor func whatIsBeingSaidShowsUntilTheFileHasIt(saying: String?, file: [String], shown: String?) {
+        (["One.\nTwo.\n"], [], ["One.\nTwo."]), (["Two."], ["One."], ["Two."]),
+        (["One.\nTwo.\n"], ["One.\nTwo."], []), (["One.\nTwo.\n"], ["One.\nTwo.\nThree, cut sh"], []),
+        ([" \n"], [], []), ([], [], []),
+        ([String(repeating: "a", count: 500) + " end."], ["…" + String(repeating: "a", count: 300) + " end."], []),
+        (["One.", "Two.", "Three."], [], ["One.", "Two.", "Three."]), (["One.", "Two."], ["One."], ["Two."]),
+        (["One.", "Two."], ["One.", "Two."], []), (["Lost", "One.", "Two."], ["One."], ["Two."]),
+        (["Let me look.", "Then this.", "Let me"], ["Let me look."], ["Then this.", "Let me"]),
+        (["Done.", "Done."], ["Done."], ["Done."]), (["One.", "Two."], ["One.\n\nTwo."], [])
+    ] as [([String], [String], [String])])
+@MainActor func whatIsBeingSaidShowsUntilTheFileHasIt(saying: [String], file: [String], shown: [String]) {
     let app = BareApp().app, model = ChatModel(id: "a", app: app)
-    app.land(ConversationEvent(session: "a", version: "1", saying: saying))
-    // The same words in an earlier answer are another's.
-    let before = [answer("a0", saying ?? "", 1, 2), Turn(id: "u", role: .user, text: "Go", at: at(3))]
-    model.show(.init(turns: before + file.map { answer("a1", $0, 4, 5) }, more: false, known: true))
+    var event = ConversationEvent(session: "a", version: "1", saying: saying.last)
+    event.earlier = saying.dropLast()
+    app.land(event)
+    // The same words in an earlier answer are another's; those before a message sent amid the work are this one's.
+    var amid = Turn(id: "m", role: .user, text: "Also this", at: at(6))
+    amid.amid = true
+    let before = [answer("a0", saying.last ?? "", 1, 2), Turn(id: "u", role: .user, text: "Go", at: at(3))]
+    model.show(.init(turns: before + file.map { answer("a1", $0, 4, 5) } + [amid], more: false, known: true))
     #expect(model.saying == shown)
 }
 
@@ -115,6 +126,31 @@ func findGoesFromTheNewestBlockBack(needle: String, found: [String]) {
     #expect(await model.picture(file)?.size.width == 30)
     try FileManager.default.removeItem(at: file)
     #expect(await model.picture(file) == nil)
+}
+
+/// The picture clicked shows as soon as it is read, and not after every other one of its run; the others follow, the
+/// nearest first, until the preview is closed.
+@MainActor @Test(arguments: [(Int.max, ["look 2", "3", "1", "4", "0"]), (1, ["look 2", "3"])])
+func aPictureIsShownBeforeTheOthersAreRead(open: Int, shown: [String]) async {
+    let pictures = (0..<5).map { ChatPicture(step: "s", index: $0) }
+    var seen: [String] = [], read = 0
+    await ChatModel.look(
+        through: pictures, from: pictures[2],
+        file: { picture in
+            read += 1
+            return URL(fileURLWithPath: "/\(picture.index)")
+        },
+        show: { files, index in
+            #expect(read == 1 && files.compactMap { $0?.lastPathComponent } == ["2"])
+            seen.append("look \(index)")
+            return 7
+        },
+        came: { file, index, look in
+            #expect(look == 7 && file.lastPathComponent == "\(index)")
+            seen.append("\(index)")
+            return seen.count <= open
+        })
+    #expect(seen == shown)
 }
 
 @Test func findMarksEveryMatch() {

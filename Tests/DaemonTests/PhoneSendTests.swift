@@ -132,6 +132,29 @@ func aPhonesWordsGoInAtOnce(state: String, words: String) async throws {
     #expect(given["A?"] == "Yes" && given["B?"]?.contains("No") == true)
 }
 
+/// Words typed to one question answer it, though it has answers to pick.
+@Test func wordsFromAPhoneAnswerTheQuestion() async throws {
+    let f = try await PairedChat()
+    defer { f.w.d.stop() }
+    let (c, id) = (f.w.c, f.id)
+    let question = JSONValue.object(["question": "A?", "options": .array([.object(["label": "Yes"])])])
+    _ = try await c.call(
+        "session.hook",
+        .object([
+            "id": .string(id), "event": "waiting", "hook_event_name": "PermissionRequest",
+            "notification": .object([
+                "notification_type": "permission_request", "tool_name": "AskUserQuestion",
+                "tool_input": .object(["questions": .array([question])])
+            ])
+        ]))
+    let waiting = Task { try await c.call(SessionPermissionWait(id: id)) }
+    let permissions = f.w.d.sessions.permissions
+    #expect(try await waitFor(5) { permissions.waits.withLock { $0[id] != nil } })
+    #expect(try await f.post("reply", .object(["text": "neither"])).status == 204)
+    try #require(permissions.waits.withLock { $0[id] == nil })   // else its hook waits for minutes
+    #expect(try await waiting.value == #"{"A?":"neither"}"#)
+}
+
 /// A single question's options come with what each means.
 @Test func aPhoneSeesWhatEachChoiceMeans() {
     var s = Session(cwd: "/", command: "claude", agent: "claude", status: .waiting, summary: "Which one?")
