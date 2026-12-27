@@ -125,7 +125,10 @@ struct ChatReader: Sendable {
                 made.note?.more = ConversationTurns.rest(command, after: source.note?.text)
             }
             made.printed = source.printed
-            made.asking = steps.contains { $0.done == nil } ? source.asking : nil
+            made.deeds = source.deeds
+            if steps.contains(where: { $0.done == nil }) {
+                (made.asking, made.askingDeeds) = (source.asking, source.askingDeeds)
+            }
             made.amid = source.amid ? true : nil
             made.over = source.over ? true : nil
             if source.pictures > 0 {

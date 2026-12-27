@@ -57,28 +57,37 @@ extension ConversationTurns {
             if let path, !path.isEmpty, !path.hasPrefix("local://"), !list.contains(path) { list.append(path) }
         }
 
+        /// What the run did, in the order a line tells it.
+        var deeds: [ChatDeed] {
+            func names(_ files: [String]) -> [String] { files.map { ($0 as NSString).lastPathComponent } }
+            let all = [
+                ChatDeed(.searched, patterns), ChatDeed(.read, read.count), ChatDeed(.edited, edited.count),
+                ChatDeed(.ran, commands), ChatDeed(.artifacts, artifacts.count), ChatDeed(.agents, helpers),
+                ChatDeed(.tools, others), ChatDeed(.wants, wanted.count, names: names(wanted))
+            ].filter { $0.count > 0 }
+            // When a few files changed and nothing else happened, their names say more than their number.
+            if all.count == 1, (1...3).contains(edited.count) {
+                return [ChatDeed(.edited, edited.count, names: names(edited))]
+            }
+            return all
+        }
+
         /// The run as one line, such as "Searched for 2 patterns, read 4 files" or "Edited Queue.swift,
         /// SyncTests.swift". It is nil when nothing was done.
         var line: String? {
-            func count(_ number: Int, _ one: String, _ many: String) -> String? {
-                number == 0 ? nil : "\(number) \(number == 1 ? one : many)"
-            }
-            func names(_ files: [String]) -> String {
-                files.map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
-            }
-            var parts = [
-                count(patterns, "pattern", "patterns").map { "searched for " + $0 },
-                count(read.count, "file", "files").map { "read " + $0 },
-                count(edited.count, "file", "files").map { "edited " + $0 },
-                count(commands, "command", "commands").map { "ran " + $0 },
-                count(artifacts.count, "artifact", "artifacts").map { "used " + $0 },
-                count(helpers, "agent", "agents").map { "started " + $0 },
-                count(others, "tool", "tools").map { "used " + $0 },
-                wanted.isEmpty ? nil : "wants to edit " + names(wanted)
-            ].compactMap { $0 }
-            // When a few files changed and nothing else happened, their names say more than their number.
-            if parts.count == 1, (1...3).contains(edited.count) {
-                parts = ["edited " + names(edited)]
+            let parts = deeds.map { deed in
+                func many(_ one: String) -> String { "\(deed.count) \(one)" + (deed.count == 1 ? "" : "s") }
+                let names = deed.names?.joined(separator: ", ")
+                return switch deed.kind {
+                case .searched: "searched for " + many("pattern")
+                case .read: "read " + many("file")
+                case .edited: "edited " + (names ?? many("file"))
+                case .ran: "ran " + many("command")
+                case .artifacts: "used " + many("artifact")
+                case .agents: "started " + many("agent")
+                case .tools: "used " + many("tool")
+                case .wants: "wants to edit " + (names ?? "")
+                }
             }
             guard let first = parts.first else { return nil }
             return ([first.prefix(1).uppercased() + first.dropFirst()] + parts.dropFirst()).joined(separator: ", ")

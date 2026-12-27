@@ -61,7 +61,7 @@ struct ChatNow: View {
             if let plan, !plan.items.isEmpty {
                 ChatPie(part: Double(plan.done) / Double(plan.items.count))
                 Text("\(plan.done) of \(plan.items.count)").fontWeight(.semibold).monospacedDigit().fixedSize()
-                Text(verbatim: plan.now?.text ?? "").foregroundStyle(.secondary).lineLimit(1)
+                ChatSaid(plan.now?.text ?? "", model).foregroundStyle(.secondary).lineLimit(1)
             } else if let goal {
                 Image(systemName: "target").font(.symbol(Metrics.iconSmall))
                 Text(verbatim: goal.text).lineLimit(1)
@@ -162,7 +162,7 @@ private struct ChatNowParts: View {
                 VStack(alignment: .leading, spacing: Metrics.lineGap) {
                     let steps = aims?.steps ?? SessionPlan([])
                     head(String(localized: "Plan")) { Text("\(steps.done) of \(steps.items.count)") }
-                    ForEach(Array(plan.enumerated()), id: \.offset) { ChatPhase(phase: $1) }
+                    ForEach(Array(plan.enumerated()), id: \.offset) { ChatPhase(phase: $1, model: model) }
                 }
                 if !team.isEmpty { Divider() }
             }
@@ -197,7 +197,7 @@ private struct ChatNowParts: View {
 
 /// A part of the plan: its steps, or one line once all of them are done.
 private struct ChatPhase: View {
-    let phase: ChatAims.Phase
+    let phase: ChatAims.Phase, model: ChatModel
 
     var body: some View {
         let over = phase.done == phase.items.count
@@ -205,14 +205,18 @@ private struct ChatPhase: View {
             if let name = phase.name {
                 HStack(spacing: Metrics.gap) {
                     if over { PlanMark(state: .done) }
-                    Text(verbatim: name).fontWeight(over ? .regular : .medium)
+                    ChatSaid(name, model).fontWeight(over ? .regular : .medium)
                         .foregroundStyle(over ? .secondary : .primary).lineLimit(1)
                     Spacer(minLength: 0)
                     Text("\(phase.done) of \(phase.items.count)").foregroundStyle(.secondary).monospacedDigit()
                 }
             }
             if phase.name == nil || !over {
-                ForEach(phase.items.indices, id: \.self) { PlanRow(item: phase.items[$0]) }
+                ForEach(phase.items.indices, id: \.self) { index in
+                    let item = phase.items[index], line = AttributedString(item.text)
+                    PlanRow(item: .init(String(model.said(line).characters), item.state))
+                        .onChange(of: line, initial: true) { model.sees([.text(line, heading: nil)]) }
+                }
             }
         }
         .padding(.top, phase.name == nil ? 0 : Metrics.gapTight)
@@ -227,7 +231,7 @@ private struct ChatTeamRow: View {
         let state = model.state(of: helper)
         HStack(spacing: Metrics.gap) {
             ChatHelperMark(state: state).frame(width: Metrics.mark)
-            Text(verbatim: helper.task).fontWeight(.medium).lineLimit(1).layoutPriority(1)
+            ChatSaid(helper.task, model).fontWeight(.medium).lineLimit(1).layoutPriority(1)
                 .foregroundStyle(state.works ? .primary : .secondary)
             Text(verbatim: does(state)).foregroundStyle(state.asks ? Color.textOrange : .secondary).lineLimit(1)
             Spacer(minLength: 0)
