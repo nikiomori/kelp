@@ -86,3 +86,72 @@ public struct SessionTune: InternalMethod {
         self.mode = mode
     }
 }
+
+/// Takes a resting chat back to the end of an earlier turn, for a changed message to be sent next: the agent is opened
+/// again under the same id, in a copy of its conversation that ends there. The one it leaves is kept
+/// (`Session.earlier`). It returns false when the agent didn't come up; the chat then goes on as it was. Only for
+/// agents that fork, on this Mac.
+public struct SessionGoBack: InternalMethod {
+    public static let name = "session.goBack"
+    public typealias Result = Bool
+    public static var timeout: TimeInterval? { 120 }   // the agent makes the copy, then starts
+    /// The turn the chat ends with then (`SessionForkPoints.Point.id`). nil: nothing said yet.
+    public var id: String, after: String?
+    /// How many answers leave the chat, and how many files were put back, for the line that names the earlier version.
+    public var answers: Int, files: Int
+    public init(id: String, after: String?, answers: Int, files: Int) {
+        self.id = id
+        self.after = after
+        self.answers = answers
+        self.files = files
+    }
+}
+
+/// Asks about a chat beside its work: a copy of its conversation answers, without tools (Codex reads files only), and
+/// the chat never hears of it. The words come as `AsideEvent`s while they are said. Only for agents that fork, on this
+/// Mac.
+public struct SessionAside: InternalMethod {
+    public static let name = "session.aside"
+    public struct Answer: Codable, Sendable, Equatable {
+        public var text: String
+        /// The copy's conversation: to ask more in, or to open as a chat (`SessionFork.earlier`).
+        public var conversation: String
+        public init(text: String, conversation: String) {
+            self.text = text
+            self.conversation = conversation
+        }
+    }
+    public typealias Result = Answer
+    public static var timeout: TimeInterval? { 330 }
+    /// The caller's own name for the question: its events carry it, and `SessionAsideStop` takes it.
+    public var id: String, ask: String, question: String
+    /// The words of the chat it is about.
+    public var quote: String?
+    /// The conversation an earlier answer came from, to go on in it.
+    public var conversation: String?
+    public init(id: String, ask: String, question: String, quote: String? = nil, conversation: String? = nil) {
+        self.id = id
+        self.ask = ask
+        self.question = question
+        self.quote = quote
+        self.conversation = conversation
+    }
+}
+
+/// Stops a question asked aside.
+public struct SessionAsideStop: InternalMethod {
+    public static let name = "session.asideStop"
+    public typealias Result = Done
+    public var ask: String
+    public init(ask: String) { self.ask = ask }
+}
+
+/// All that is said so far to a question asked aside, sent to the connection that asked.
+public struct AsideEvent: RPCEvent, Equatable {
+    public static let name = "event.aside"
+    public var ask: String, text: String
+    public init(ask: String, text: String) {
+        self.ask = ask
+        self.text = text
+    }
+}

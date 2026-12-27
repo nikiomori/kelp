@@ -54,7 +54,26 @@ public struct SessionPage: Codable, Sendable, Equatable {
     }
 }
 
+/// A conversation the chat was in before one of its messages was changed (`SessionGoBack`). The agent still has it.
+public struct EarlierChat: Codable, Sendable, Equatable {
+    /// The agent's own id of the conversation.
+    public var conversation: String
+    /// When the chat left it: the next message is the changed one.
+    public var at: Date
+    /// How many answers left the chat with it, and how many files were put back.
+    public var answers: Int, files: Int
+    public init(conversation: String, at: Date, answers: Int, files: Int) {
+        self.conversation = conversation
+        self.at = at
+        self.answers = answers
+        self.files = files
+    }
+}
+
 extension Session {
+    /// When the conversation it is in can have begun at the earliest.
+    public var conversationSince: Date { earlier?.last?.at ?? createdAt }
+
     /// Keeps `page` among the pages the chat has used. Limit: the latest 200, as the record goes out on every change.
     public mutating func use(page: String) {
         guard pages?.contains(page) != true else { return }

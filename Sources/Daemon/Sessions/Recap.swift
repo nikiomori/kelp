@@ -18,12 +18,14 @@ extension SessionRecap: AsyncHandled {
     /// A Claude Code from before `--permission-prompts` (2.1.90, say) can let the rule on `*` pass and run the tools.
     /// It stops at that flag before it asks the model anything, and is asked again with its tools taken away (`older`).
     static func arguments(_ claude: String, conversation: String, older: Bool = false) -> [String] {
-        // No MCP tools either, and the fork leaves no conversation of its own in ~/.claude.
+        // The fork leaves no conversation of its own in ~/.claude.
+        [claude, "-p", prompt, "--resume", conversation, "--fork-session", "--no-session-persistence"]
+            + withoutTools(older: older)
+    }
+    static func withoutTools(older: Bool) -> [String] {
+        // No MCP tools either.
         // Nor hooks: a project's settings may have changed since its session began, and nobody is there to see them run.
-        [
-            claude, "-p", prompt, "--resume", conversation, "--fork-session", "--strict-mcp-config",
-            "--no-session-persistence"
-        ]
+        ["--strict-mcp-config"]
             + (older
                 ? ["--tools", "", "--settings", #"{"disableAllHooks":true}"#]
                 : [

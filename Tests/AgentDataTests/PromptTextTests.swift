@@ -80,5 +80,6 @@ import Testing
     ] {
         #expect(JSONL.typed(service) == nil)
     }
+    #expect(JSONL.typed("<kelp-aside>Be brief.</kelp-aside>\n\n> four\n\nWhy?") == "> four\n\nWhy?")
     #expect(JSONL.typed("<pasted_content id=\"ab12\">\nfix this\n</pasted_content>") == "fix this")
 }

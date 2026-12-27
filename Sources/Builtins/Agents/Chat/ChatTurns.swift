@@ -125,18 +125,29 @@ struct PromptBand: View {
     /// Its words in another language, shown in their place.
     var translated: AttributedString?
     let model: ChatModel
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
         let (words, extras, comments) = Self.split(text)
+        let pages = extras.map(ChatWebPage.all) ?? []
+        VStack(alignment: .leading, spacing: Metrics.inset) {
+            band(words, extras, comments, pages)
+            ForEach(pages, id: \.address) { ChatPageLine(page: $0, model: model) }
+        }
+    }
+
+    private func band(_ words: String, _ extras: String?, _ comments: String?, _ pages: [ChatWebPage]) -> some View {
         VStack(alignment: .leading, spacing: Metrics.gap) {
             if !pictures.isEmpty { ChatPictures(pictures: pictures, model: model) }
             if !words.isEmpty {
-                Text(ChatWords.marked(translated ?? ChatWords.typed(words), needle)).font(.ui(TextSize.reading))
-                    .lineSpacing(Metrics.readingGap)
-                    .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                    .reads(as: translated.map { String($0.characters) } ?? words)
+                ChatPageChip.text(
+                    ChatWords.marked(translated ?? ChatWords.typed(words), needle), pages, dark: scheme == .dark
+                )
+                .font(.ui(TextSize.reading)).lineSpacing(Metrics.readingGap)
+                .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                .reads(as: translated.map { String($0.characters) } ?? words)
             }
-            if let extras {
-                Label(ChatExtra.words(in: extras), systemImage: "paperclip")
+            if let extras, case let rest = ChatExtra.words(in: extras, but: pages), !rest.isEmpty {
+                Label(rest, systemImage: "paperclip")
                     .font(.ui(TextSize.row)).foregroundStyle(.secondary).lineLimit(1).help(extras)
             }
             if let comments {

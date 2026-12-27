@@ -13,6 +13,15 @@ package struct PageSite: Equatable {
     }
 }
 
+/// What a web page says, for a message that names it.
+package struct PageText: Sendable, Equatable {
+    /// The site's words, both; `note` tells an agent so, and whose view of the page it is.
+    package let title: String, note: String, text: String
+    package init(title: String, note: String, text: String) {
+        (self.title, self.note, self.text) = (title, note, text)
+    }
+}
+
 /// What pages side by side have of the window.
 package struct PageRoom: Equatable, Sendable {
     /// How wide a folded page's strip is, and an open one at the least.
@@ -61,6 +70,10 @@ package protocol WindowPlace: AnyObject {
     /// Shows a web page that a chat has a link to: in the user's tab that has it, or in a new one. Once that closes,
     /// the chat `session` is back. `alone`: it had the window to itself.
     func open(fromChat address: String, of session: String?, alone: Bool)
+    /// The pages that are open, for a message to name.
+    var named: [(title: String, address: String)] { get }
+    /// What a page says: as the user has it open, or else as anybody sees it. nil when it can't be read.
+    func read(_ address: String) async -> PageText?
     /// Goes to the words the address leads to, on the page in front.
     func goTo(words address: String)
     /// Opens it in a window of its own instead, when the user chose that. Returns whether it did.

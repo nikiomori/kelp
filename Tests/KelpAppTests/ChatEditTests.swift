@@ -49,8 +49,9 @@ func theMessagesThatCanBeAskedAnotherWay(kinds: String, more: Bool, places: [Str
     #expect(found == places)
 }
 
-/// The words go to the field, what was typed waits, and × brings it back. Only what was typed is kept for a restart.
-@MainActor @Test func editingAMessageKeepsWhatWasTyped() async throws {
+/// The message is changed in its own place: what is typed under the conversation stays there, and is what a restart
+/// brings back.
+@MainActor @Test func editingAMessageLeavesWhatIsTypedAlone() async throws {
     let app = AppModel(builtins: [])
     app.sessions = [Session(id: "s", cwd: "/tmp", command: "claude", agent: "claude")]
     let model = ChatModel(id: "s", app: app)
@@ -58,12 +59,43 @@ func theMessagesThatCanBeAskedAnotherWay(kinds: String, more: Bool, places: [Str
     let comments = CommentSend.heading + "\n- a.swift:1"
     await model.edit(Turn(id: "u", role: .user, text: "Fix it\n\n" + comments), at: .start)
     let edit = try #require(model.editing)
-    #expect(edit.draft.text == "Fix it" && edit.rest == comments && edit.former.text == "half a thought")
-    model.draft = edit.draft
+    #expect(edit.draft.text == "Fix it" && edit.rest == comments && model.draft.text == "half a thought")
+    let row = ChatPick.Row(
+        title: "#7", note: "", insert: "#7 ", section: .issues, symbol: "", extra: ChatExtra(word: "#7", kind: .issue))
+    model.mentioned(row, inEdit: true)
+    #expect(model.editing?.draft.extras.map(\.word) == ["#7"] && model.draft.extras.isEmpty)
     model.keepDraft()
     #expect(ChatDraft.kept("s", in: app).text == "half a thought")
-    await model.edit(Turn(id: "v", role: .user, text: "Another"), at: .start)
-    #expect(model.editing?.former.text == "half a thought", "not the words of the first one edited")
+}
+
+/// The files go back to where the message's own turn began, also when a turn the chat went back from began near it.
+@Test func theTurnOfAMessageIsTheOneThatBeganWithIt() {
+    func mark(_ id: String, _ at: Double) -> SessionTurns.Mark {
+        .init(
+            id: id, session: "s", tree: "t", head: "h", folder: "/tmp", prompt: "",
+            at: Date(timeIntervalSince1970: at))
+    }
+    let marks = [mark("new", 200), mark("left", 100.2), mark("first", 10)]   // newest first
+    #expect(ChatEdit.mark(marks, at: Date(timeIntervalSince1970: 99))?.id == "left")
+    #expect(ChatEdit.mark(marks, at: Date(timeIntervalSince1970: 201))?.id == "new")
+    #expect(ChatEdit.mark(marks, at: Date(timeIntervalSince1970: 900)) == nil)
+}
+
+/// A version the chat left stands under the message sent after it, which took its place, however often it was changed.
+@Test func theVersionsLeftStandUnderWhatReplacedThem() {
+    func left(_ id: String, _ at: Double) -> EarlierChat {
+        .init(conversation: id, at: Date(timeIntervalSince1970: at), answers: 1, files: 0)
+    }
+    let turns = turns("uaua")   // sent at 0 and 20
+    let found = ChatEdit.versions([left("a", 12), left("b", 15), left("c", 99)], turns)
+    #expect(found.mapValues { $0.map(\.conversation) } == ["u2": ["a", "b"]])
+}
+
+@Test(arguments: [
+    (2, 3, "Earlier version: 2 answers, 3 files"), (2, 0, "Earlier version: 2 answers"), (0, 0, "Earlier version")
+])
+func anEarlierVersionSaysWhatItHeld(answers: Int, files: Int, words: String) {
+    #expect(ChatVersionLine.words(.init(conversation: "a", at: Date(), answers: answers, files: files)) == words)
 }
 
 /// The chat holds only the start of a long message, which isn't what was asked: unread, it can't be edited.

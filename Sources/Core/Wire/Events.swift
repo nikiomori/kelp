@@ -11,6 +11,7 @@ public protocol RPCEvent: Codable, Sendable {
 /// Every event the daemon sends.
 public let rpcEvents: [any RPCEvent.Type] = [
     Session.self, OutputEvent.self, DevServerEvent.self, PortBusyEvent.self, ChangedEvent.self, CloneEvent.self,
+    AsideEvent.self,
     DiskCleanEvent.self, AutoCleanEvent.self,
     SettingsEvent.self, SettingsProblemEvent.self, UIEvent.self, UIBrowserEvent.self, Repo.self, Worktree.self,
     RemovedEvent.self,

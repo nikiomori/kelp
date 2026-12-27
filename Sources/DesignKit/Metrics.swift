@@ -50,6 +50,7 @@ public enum Metrics {
     public static let chatInset: CGFloat = 28
     public static let smallPage = CGSize(width: 150, height: 92)   // the picture of an agent's page over its chat
     public static let chatGap: CGFloat = 14
+    public static let asideCard: CGFloat = 330   // the card of a question asked beside the chat
     public static let sendButton: CGFloat = 28
     // The marks at a chat's edge, one for each of the user's messages: a mark's size, the one read now, and the space
     // each has.
