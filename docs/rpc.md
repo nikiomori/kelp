@@ -42,6 +42,8 @@ most tools need:
 | `session.read` | the last bytes it printed, as text without escape codes (not a rendered screen) |
 | `session.text` | what the user asked and the agent said, as text: the last 24 KB, or with `all` up to 256 KB |
 | `session.choose` | answers its question: `allow` or `deny` |
+| `session.approval` | one current, delegated tool request for `id` and `worktreeId`, or `null` |
+| `session.decide` | answers that instance once: `allow` or `deny` |
 | `session.kill` | stops it; one already gone counts as stopped |
 | `client.auth` | signs the connection in as a background client (below) |
 
@@ -61,7 +63,26 @@ has what an agent has (point 4 below), with no session of its own:
 - In the projects you named, it starts sessions and workspaces, and reads and shows any session.
 - It types into, restarts and stops only the sessions it started.
 - Like any agent, it can see the lists of all your projects, workspaces and sessions, and a workspace's diff.
-- Like any agent, it can't answer an agent's question, push, merge, or change your settings.
+- It can't push, merge, change your settings or answer questions. Only a client explicitly granted `--approvals` can answer the tool requests below.
+
+`kelp client create bot --repo my-project --approvals` grants one-time tool decisions for **any** OMP, Codex or
+Antigravity session in the named project, including chats you started yourself. Repeat `--repo` for each project.
+Only give this token to a trusted program: it can allow commands and file changes without asking you again.
+Old and ordinary tokens don't gain this right. Check `client.auth` for `approvals: true`.
+
+On `event.session` with `status: "waiting"` (and after reconnect), call `session.approval` with the session's `id`
+and `worktreeId`. A null result means no actionable request was verified: the menu may still be opening, have gone,
+or need an answer directly in the terminal. Never infer a decision from the summary or the terminal transcript.
+A request contains `id`, `worktreeId`, `agent`, `questionId`, `question`, and, for shell actions, the whole `command`.
+Return `id`, `worktreeId`, `questionId` and `question` unchanged to `session.decide`, with `answer: "allow"` or
+`"deny"`. A stale answer returns `false`; `true` means delivery to the hook or terminal, not tool success. Don't
+replay an uncertain write. This permission never grants `session.choose`, arbitrary input to another chat, access
+to Kelp's own prompts, or permanent or session-wide permission.
+
+OMP answers through its waiting extension. For Codex, Kelp matches the
+[`PermissionRequest` input](https://developers.openai.com/codex/hooks#permissionrequest) to the live menu. For
+Antigravity it requires the program's permission report and the complete menu. Unknown versions or custom key bindings
+may require a local answer.
 
 `kelp client list` shows who is let in, and `kelp client revoke <id>` takes a token back and hangs up on its program.
 Keep the token where agents don't look: a program in a session can't sign in with it, but one that leaves its session

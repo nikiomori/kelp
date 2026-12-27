@@ -1,0 +1,51 @@
+import AppKit
+import Foundation
+import TestSupport
+import Testing
+import WebKit
+
+@testable import BuiltinBrowser
+@testable import KelpApp
+
+extension OneAtATime {
+    /// Where what was typed leads once the address made of it failed.
+    @MainActor @Suite(.serialized) struct TypedAddressTests {
+        /// A server without https opens without it, if the user didn't ask for https.
+        @Test(.timeLimit(minutes: 1)) func aServerWithoutHTTPSOpens() async throws {
+            let (server, address) = try await serving { _ in http("<title>Nas</title>") }
+            let rig = try AskRig(), tab = rig.tab, port = try #require(URL(string: address)?.port)
+            defer {
+                server.cancel()
+                rig.window.orderOut(nil)
+                BrowserHistory.forget("http://me@localhost:\(port)/")
+            }
+            // With a name before it Kelp doesn't take it for this Mac's own, and tries https as for any other host.
+            tab.load("me@localhost:\(port)/")
+            #expect(try await waitFor { tab.page.title == "Nas" && tab.page.url?.scheme == "http" })
+            #expect(tab.loadError == nil)
+
+            tab.load("https://localhost:\(port)/")
+            #expect(try await waitFor { tab.loadError != nil })
+            #expect(tab.failed?.scheme == "https")
+        }
+
+        @Test func onlyWhatWasTypedLeadsElsewhere() throws {
+            let rig = try AskRig(), tab = rig.tab
+            defer { rig.window.orderOut(nil) }
+            func leads(_ typed: String?, _ code: Int, at failed: String) -> String? {
+                (tab.asked.typed, tab.failed) = (typed, URL(string: failed))
+                defer { #expect(tab.asked.typed == nil) }   // once: what it leads to can fail as well
+                return tab.meant(NSError(domain: NSURLErrorDomain, code: code))
+            }
+            let tls = NSURLErrorSecureConnectionFailed, name = NSURLErrorCannotFindHost
+            #expect(leads("tide.example/a", tls, at: "https://tide.example/a") == "http://tide.example/a")
+            #expect(leads("NAS.local:8123", tls, at: "https://nas.local:8123/") == "http://NAS.local:8123")
+            #expect(leads("tide.example", tls, at: "https://www.tide.example/") == nil)   // it was sent on
+            #expect(leads("tide.example", NSURLErrorServerCertificateUntrusted, at: "https://tide.example/") == nil)
+            #expect(leads(nil, tls, at: "https://tide.example/") == nil)
+            #expect(leads("node.js", name, at: "https://node.js/")?.hasSuffix("=node.js") == true)
+            #expect(leads("jira.corp", name, at: "https://jira.corp/") == nil)
+            #expect(leads("nosuchsite.com", name, at: "https://nosuchsite.com/") == nil)
+        }
+    }
+}

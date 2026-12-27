@@ -44,10 +44,14 @@ struct PageAsks {
     var quit = false
     /// When the page's process quit, within the last minute.
     var crashes: [Date] = []
+    /// The address as the user typed it, without a scheme, until its page is there.
+    var typed: String?
     /// The last window it tried to open without a click.
     var window: URL?
     /// The page's notifications that are up, each with the answer it waits for (SiteNews.swift).
     var news: [String: SiteNews.Answer] = [:]
+    /// Whether the page may go, while that is asked (PageLeaving.swift).
+    let leaving = PageLeaving()
 }
 
 // MARK: the camera, the microphone and the Mac's place

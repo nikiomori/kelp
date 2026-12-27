@@ -13,6 +13,7 @@ extension LiveSession.State {
         if ["blocked", "working"].contains(report.state), self.asked { return }
         if report.state == "blocked" {
             menuID = UUID()
+            approval = ApprovalSource.report(report, agent: record.agent)
         } else {
             nothingAsked()
             record.questions = nil
@@ -69,6 +70,7 @@ extension LiveSession.State {
         let who = report.id ?? ""
         if report.state == "blocked" {
             guard !asked, detector.status != .waiting, record.subagents?[who] == nil, !answersItself else { return }
+            approval = ApprovalSource.report(report, agent: record.agent)
             kept.reportAsked = .init(by: who, before: detector.status)
             kept.questionOpen = true
             record.summary = report.msg ?? ProgramStatus.ask(report.kind) ?? ""

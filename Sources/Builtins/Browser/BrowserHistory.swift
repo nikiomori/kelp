@@ -1,6 +1,7 @@
 import DesignKit
 import Foundation
 import KelpKit
+import os
 
 /// The pages the user visited in Kelp's browser tabs (an agent's pages aren't kept), newest first, for the address
 /// bar's completion. Kept per Mac, in UserDefaults. Limit: the last 2000 addresses, matched from their start.
@@ -129,13 +130,40 @@ enum BrowserHistory {
     }
     @MainActor static func address(for text: String) -> String { address(for: text, in: urls) }
 
-    /// Whether what was typed is an address, not words to search for.
+    /// Whether what was typed is an address, not words to search for. A version (`2.0.1`, `v1.5`) and a mail address
+    /// are words; a name with a "/" after it is a server's (`nas/`).
     static func isAddress(_ typed: String) -> Bool {
         if typed.contains("://") { return true }
         guard !typed.contains(" ") else { return false }
-        return typed.contains(".") || typed.hasPrefix("localhost")
-            || typed.first?.isNumber == true && typed.contains(":")
+        let host = typed.prefix { !":/?#".contains($0) }
+        if typed.hasPrefix("localhost") || typed.hasSuffix("/") && !host.isEmpty { return true }
+        if host.count == typed.count {
+            let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+            if host.contains("@") || parts.last?.allSatisfy(\.isNumber) == true && !(parts.count == 4 && isIP(host)) {
+                return false
+            }
+        }
+        return typed.contains(".") || typed.first?.isNumber == true && typed.contains(":")
     }
+    private static func isIP(_ host: Substring) -> Bool { host.split(separator: ".").allSatisfy { UInt8($0) != nil } }
+
+    /// Whether an address that no site has may be words that only look like one (`node.js`): a name with one dot, whose
+    /// ending isn't a country's or one of the common ones. A name of the user's own network isn't sent to a search
+    /// engine.
+    static func mayBeWords(_ typed: String) -> Bool {
+        let parts = typed.lowercased().split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 2, parts.allSatisfy({ !$0.isEmpty }), !typed.contains(where: ":/?#@".contains),
+            !ownNetwork.contains(String(parts[1]))
+        else { return false }
+        let whole = NSRange(typed.startIndex..., in: typed)
+        return Logger.kelp("browser").attempt("looking for a site's name") {
+            try NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+        }.map { $0.firstMatch(in: typed, range: whole)?.range != whole } ?? false
+    }
+    private static let ownNetwork: Set = [
+        "local", "localhost", "localdomain", "lan", "home", "internal", "intranet", "corp", "private", "arpa", "test",
+        "example", "invalid"
+    ]
 
     /// An address as the browser shows it: without what every page has (https, www, the last "/") and in letters, not
     /// their codes. An http page keeps its scheme, which says it isn't secure, but for this Mac's own.

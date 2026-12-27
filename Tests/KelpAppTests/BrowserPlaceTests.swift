@@ -360,10 +360,24 @@ func aChatThatAsksIsAnsweredOverThePage(onCard: Bool) throws {
     arguments: [
         ("kelp.dev", "https://kelp.dev"), ("localhost:3000/a", "http://localhost:3000/a"),
         ("192.168.1.4:80", "http://192.168.1.4:80"), ("https://a.b/c", "https://a.b/c"), ("8080:x", "http://8080:x"),
-        ("5 best cafes", nil), ("2026", nil), ("what is kelp.dev", nil), ("R&D", nil)
+        ("5 best cafes", nil), ("2026", nil), ("what is kelp.dev", nil), ("R&D", nil),
+        ("app.localhost:3000", "http://app.localhost:3000"), ("192.168.1.4", "http://192.168.1.4"),
+        ("9gag.com", "https://9gag.com"), ("1.1.1.1/dns", "http://1.1.1.1/dns"), ("nas/", "https://nas/"),
+        ("nas.local:8123", "https://nas.local:8123"), ("2.0.1", nil), ("v1.5", nil), ("1.2.3.400", nil),
+        ("me@kelp.dev", nil), ("me@kelp.dev/x", "https://me@kelp.dev/x"), ("and/or", nil), ("/", nil),
+        ("node.js", "https://node.js")
     ] as [(String, String?)])
 func whatIsTypedIsAnAddressOrASearch(typed: String, address: String?) {
-    #expect((BrowserHistory.isAddress(typed) ? BrowserTab.scheme(typed) : nil) == address)
+    #expect((BrowserHistory.isAddress(typed) ? BrowserWords.address(typed) : nil) == address)
+}
+@Test(
+    arguments: [
+        ("node.js", true), ("main.swift", true), ("tide.photos", true), ("kelp.com", false), ("kelp.io", false),
+        ("nas.local", false), ("jira.corp", false), ("wiki.tide.dev", false), ("node.js/docs", false),
+        ("node.js:80", false), ("node.", false)
+    ])
+func aNameNoSiteHasMayBeWords(typed: String, words: Bool) {
+    #expect(BrowserHistory.mayBeWords(typed) == words)
 }
 @Test func aSearchKeepsAllItsWords() {
     #expect(BrowserTab.search("R&D c++ 1=1") == "https://duckduckgo.com/?q=R%26D%20c%2B%2B%201%3D1")

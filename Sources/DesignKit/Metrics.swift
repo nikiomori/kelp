@@ -45,13 +45,17 @@ public enum Metrics {
     public static let searchField: CGFloat = 190   // a filter field given a width of its own (a page's bar)
     public static let numberField: CGFloat = 56   // a number's field beside its stepper
     public static let settingField: CGFloat = 240   // a text setting's field, on every Settings page
-    // A chat: its words' and its field's sides and the field's foot, the space between two turns, and the
-    // send button.
-    public static let chatInset: CGFloat = 28
+    // A chat: the sides of the user's messages and of the field, and the field's foot; the space between two turns,
+    // which is also how far words stand in from a message's sides; and the send button.
+    public static let chatInset: CGFloat = 14
     public static let smallPage = CGSize(width: 150, height: 92)   // the picture of an agent's page over its chat
     public static let chatGap: CGFloat = 14
     public static let asideCard: CGFloat = 330   // the card of a question asked beside the chat
     public static let sendButton: CGFloat = 28
+    // What was done, beside a chat's words: its width, the space before it, and what stays free after it.
+    public static let chatWork: CGFloat = 220
+    public static let chatWorkGap: CGFloat = 24
+    public static let chatWorkEdge: ClosedRange<CGFloat> = 32...41
     // The marks at a chat's edge, one for each of the user's messages: a mark's size, the one read now, and the space
     // each has.
     public static let chatMark = CGSize(width: 10, height: 2.5)

@@ -1,0 +1,126 @@
+// A page that holds something not saved asks before it goes: at a link, at a reload, as its tab closes, as Kelp quits.
+import AppKit
+import DesignKit
+import KelpKit
+import WebKit
+
+/// Whether a page may close, while it and the user are asked.
+@MainActor
+final class PageLeaving {
+    /// WebKit's own way to ask a page. Limit: it isn't public. Without it a tab closes without a question, as before.
+    static let ask = Selector(("_tryClose"))
+    /// Set once the page goes in any case: what Kelp loads in its place asks nothing again.
+    var agreed = false
+    fileprivate(set) var decides = false
+    /// Whether the user is asked now, for a link as well.
+    fileprivate(set) var asks = false
+    /// Whether the user was asked the last time.
+    fileprivate var asked = false
+    fileprivate var said: CheckedContinuation<Bool, Never>?
+    fileprivate let clock = Debounce()
+
+    /// Returns whether anyone waited for it.
+    @discardableResult func answer(_ goes: Bool) -> Bool {
+        clock.cancel()
+        guard let said else { return false }
+        self.said = nil
+        said.resume(returning: goes)
+        return true
+    }
+}
+
+extension BrowserTab {
+    /// Asks the page whether it may close, and the user if it says that something on it isn't saved.
+    func mayLeave() async -> Bool {
+        let leaving = asked.leaving
+        if leaving.agreed || agent || web.url == nil || !web.responds(to: PageLeaving.ask) { return true }
+        guard !leaving.decides, !leaving.asks else { return false }   // its question is up already
+        (leaving.decides, leaving.asked) = (true, false)
+        defer { leaving.decides = false }
+        return await withCheckedContinuation { said in
+            leaving.said = said
+            // First something small to answer: WebKit closes a page that says nothing within 50 ms, and one that is out
+            // of sight takes longer to wake.
+            web.evaluateJavaScript("0", in: nil, in: Self.world) { [weak self] _ in self?.tryToClose() }
+            leaving.clock.after(3) { leaving.answer(true) }   // it hangs, and can't be asked
+        }
+    }
+
+    /// Limit: what was typed on a page that an agent opened goes with the agent's chat, without a question.
+    func goesWithItsChat() { asked.leaving.agreed = true }
+
+    /// Without a question the page says so at once, or in `webViewDidClose`.
+    private func tryToClose() {
+        guard asked.leaving.said != nil, let method = web.method(for: PageLeaving.ask) else { return }
+        typealias Ask = @convention(c) (NSObject, Selector) -> Bool
+        if unsafeBitCast(method, to: Ask.self)(web, PageLeaving.ask) { asked.leaving.answer(true) }
+    }
+
+    /// What WebKit calls when a page the user did something on wants them asked first (`beforeunload`).
+    /// Limit: it isn't public. Without it such a page goes without a question.
+    @objc(_webView:runBeforeUnloadConfirmPanelWithMessage:initiatedByFrame:completionHandler:)
+    func webView(
+        _ webView: WKWebView, asksBeforeLeaving message: String, in frame: WKFrameInfo,
+        answer: @escaping @MainActor (Bool) -> Void
+    ) {
+        let leaving = asked.leaving
+        leaving.clock.cancel()
+        if leaving.agreed { return answer(true) }
+        if agent || agentAnswers {
+            noteDialog("the page asked before it was left → left")
+            return answer(true)
+        }
+        // What is open in a locked space isn't told.
+        let question =
+            isShut ? String(localized: "Leave this page?") : String(localized: "Leave “\(ownTitle)”?")
+        let alert = NSAlert(
+            question: question, detail: String(localized: "What you changed on it may not be saved."),
+            action: String(localized: "Leave"), cancel: String(localized: "Stay"))
+        (leaving.asks, leaving.asked) = (true, true)
+        // One out of sight, behind another tab or as an agent has it, asks on the main window.
+        let window = [park == nil ? web.window : nil, app.workbench.mainWindow].compactMap(\.self).first(
+            where: \.isVisible)
+        Task {
+            let goes = await runSheet(alert, on: window) == .alertFirstButtonReturn
+            leaving.asks = false
+            answer(goes)
+            // If it goes, `webViewDidClose` comes, once its other frames were asked too.
+            guard !goes, !leaving.answer(false) else { return }
+            // WebKit goes on giving out the address it stayed for, as loading, until the page tells its own again.
+            web.evaluateJavaScript("history.replaceState(history.state, '')", in: nil, in: Self.world)
+        }
+    }
+}
+
+extension BrowserPlace {
+    /// Limit: a page that only drew or picked something, with no text typed, isn't asked when Kelp quits.
+    private var typedOn: [BrowserTab] {
+        (Array(live.values) + small.map(\.page) + [glance?.page].compactMap(\.self)).filter { !$0.holds.typed.isEmpty }
+    }
+
+    var losesByQuitting: Bool { !typedOn.isEmpty || Downloads.of(app).areComing }
+
+    func mayQuit() async -> QuitAnswer {
+        var asked = false
+        for page in typedOn {
+            guard await page.mayLeave() else { return .stay }
+            asked = asked || page.asked.leaving.asked
+        }
+        guard Downloads.of(app).areComing else { return asked ? .quit : .notAsked }
+        return await confirm(
+            String(localized: "Quit while files are downloading?"),
+            detail: String(localized: "What came of them so far is deleted."), action: String(localized: "Quit"),
+            cancel: String(localized: "Cancel")) ? .quit : .stay
+    }
+
+    /// Asks the pages of several tabs before any of them closes, so with one that stays all do.
+    func closePages(of ids: [String]) async -> Bool {
+        let pages = ids.compactMap { live[$0] }
+        for page in pages { guard await page.mayLeave() else { return false } }
+        for page in pages {
+            page.asked.leaving.agreed = true
+            _ = await page.close()
+        }
+        return true
+    }
+}

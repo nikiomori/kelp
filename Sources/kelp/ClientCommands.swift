@@ -6,9 +6,17 @@ extension Main {
     static func clients(_ sub: String?, _ client: RPCClient) async throws {
         switch sub {
         case "create":
-            let repos = try await projects(all("--repo"), client)
-            guard let name = args.first, !name.hasPrefix("-") else { fail("client create <name> [--repo <id|name>]…") }
-            let made = try await client.call(ClientCreate(name: name, repos: repos))
+            let approvals = has("--approvals"), given = all("--repo")
+            guard args.count == 1, let name = args.first, !name.hasPrefix("-") else {
+                fail("client create <name> [--repo <id|name>]… [--approvals]")
+            }
+            if approvals && given.isEmpty { fail("--approvals requires an explicit --repo <id|name>") }
+            let repos = try await projects(given, client)
+            let made = try await client.call(ClientCreate(name: name, repos: repos, approvals: approvals ? true : nil))
+            if approvals && made.grant.approvals != true {
+                _ = try await client.call(ClientRevoke(id: made.grant.id))
+                fail("This Kelp service doesn't support --approvals. Update the service first.")
+            }
             // On stderr, so `TOKEN=$(kelp client create …)` takes the token alone.
             FileHandle.standardError.write(Data("Token, shown once:\n".utf8))
             print(made.token)

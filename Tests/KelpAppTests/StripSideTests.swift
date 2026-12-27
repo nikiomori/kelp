@@ -7,7 +7,8 @@ import Testing
 @testable import KelpApp
 @testable import KelpKit
 
-private final class Taps: NSObject, NSHapticFeedbackPerformer {
+/// Counts the trackpad's clicks.
+final class Taps: NSObject, NSHapticFeedbackPerformer {
     var count = 0
     func perform(
         _ pattern: NSHapticFeedbackManager.FeedbackPattern, performanceTime: NSHapticFeedbackManager.PerformanceTime
