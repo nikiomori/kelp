@@ -3,8 +3,8 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// A message of the user's being asked another way: here, where all that came after it leaves the chat (`goBack`), or in
-/// a new chat that knows what was said before it, and then this one stays as it is.
+/// A message of the user's being asked another way: here, where all that came after it leaves the chat (`goBack`), or
+/// in a new chat that knows what was said before it, and then this one stays as it is.
 struct ChatEdit: Equatable {
     /// What the message comes after: nothing, or an answer.
     enum Place: Equatable { case start, after(ChatAnswer) }
@@ -17,7 +17,10 @@ struct ChatEdit: Equatable {
     var goes = false
 
     /// `turn` is the one its undo starts from (`SessionTurns.Mark.id`). `why` says why they can't go back.
-    struct Files: Equatable { var turn: String, count: Int, databases = 0, why: String? = nil }
+    struct Files: Equatable {
+        var turn: String, count: Int, databases = 0
+        var why: String?
+    }
 
     /// The messages that can be asked another way, by id: those right after an answer, and the first. One typed while
     /// the agent worked, or after a turn that was stopped, isn't, as no copy can end there.

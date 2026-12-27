@@ -77,7 +77,9 @@ private struct Fixture {
     let row = try #require(try await f.row())
     #expect(row.title == "Uploads" && row.argv.contains(copy) && !row.argv.contains(f.conversation))
     #expect([.idle, .done].contains(row.status))
-    #expect(try String(contentsOf: f.dir.appendingPathComponent("named"), encoding: .utf8) == "/rename Uploads\(ForkPoints.unseen)\n")
+    #expect(
+        try String(contentsOf: f.dir.appendingPathComponent("named"), encoding: .utf8)
+            == "/rename Uploads\(ForkPoints.unseen)\n")
     let left = try #require(row.earlier?.first)
     #expect(left.conversation == f.conversation && left.answers == 1 && left.files == 3)
     #expect(try await f.shown() == ["Add a retry"])

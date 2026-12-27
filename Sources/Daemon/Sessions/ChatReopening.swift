@@ -3,8 +3,8 @@ import Agents
 import Core
 import Foundation
 
-/// Opens a chat again under its id: with another model, effort or mode, for the agents that take them only as they start
-/// (`AgentTuning`), or in a copy of its conversation that ends earlier (`SessionGoBack`).
+/// Opens a chat again under its id: with another model, effort or mode, for the agents that take them only as they
+/// start (`AgentTuning`), or in a copy of its conversation that ends earlier (`SessionGoBack`).
 struct ChatReopening {
     let sessions: Sessions
 

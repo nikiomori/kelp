@@ -88,7 +88,8 @@ struct ForkCopy {
         let title = title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         return [
             claude, "-p", "/rename " + title + ForkPoints.unseen, "--resume", conversation, "--fork-session",
-            "--resume-session-at", after, "--output-format", "json", "--strict-mcp-config", "--settings", #"{"disableAllHooks":true}"#
+            "--resume-session-at", after, "--output-format", "json", "--strict-mcp-config", "--settings",
+            #"{"disableAllHooks":true}"#
         ]
     }
 

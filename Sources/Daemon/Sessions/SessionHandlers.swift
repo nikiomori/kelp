@@ -345,8 +345,8 @@ extension SessionSettleLimit: Handled {
 
 extension SessionLastReply: Handled {
     static let agents = AgentAccess.reads
-    func handle(_ sessions: Sessions) throws -> String? {
-        sessions.existing(id).flatMap(sessions.agentUsage.conversations.lastReply(of:))
+    func handle(_ turns: Turns) throws -> String? {
+        turns.live[id].flatMap(turns.setup.agentUsage.conversations.lastReply(of:))
     }
 }
 
