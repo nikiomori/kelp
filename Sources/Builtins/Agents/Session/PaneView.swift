@@ -157,8 +157,9 @@ final class PaneView: NSView {
         // Paths the agent prints are relative to its folder, which is its own worktree once it has moved into one.
         let cwd = { [app] in app.session(id)?.currentDir ?? session.cwd }, wid = session.worktreeId
         let projects = { [app] in app.repos.map(\.path) }, app = app
-        terminal.onOpenURL = {
-            Self.openLink($0, cwd: cwd(), elsewhere: projects(), workspace: wid, session: id, in: app)
+        // Once Ghostty's call returned: it holds its surface's lock, which the terminal waits for to give up the focus.
+        terminal.onOpenURL = { url in
+            Task { Self.openLink(url, cwd: cwd(), elsewhere: projects(), workspace: wid, session: id, in: app) }
         }
         terminal.onPasteRefused = {
             Banner.show(

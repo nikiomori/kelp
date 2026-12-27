@@ -60,6 +60,21 @@ extension OneAtATime {
             #expect(rig.place.frontPage?.address.stringValue == link.absoluteString)
         }
 
+        /// A link clicked in a terminal opens once the click is over. Ghostty tells of it with its surface locked, and
+        /// the page takes the focus from the terminal, which waits for that lock: opened at once, Kelp stood still.
+        @Test func aTerminalsLinkOpensAfterTheClick() async throws {
+            let rig = try ChatPagesRig(), link = try #require(URL(string: "https://harbour.invalid/format"))
+            defer { rig.end() }
+            rig.halves.see(.chats)
+            let session = try #require(rig.halves.app.session("s1"))
+            let pane = PaneView(session: session, app: rig.halves.app)
+            let terminal = try #require(pane.ghostty)
+            terminal.onOpenURL?(link)
+            #expect(rig.bench.sight == .chats)
+            #expect(try await waitFor { rig.bench.sight == .both })
+            #expect(rig.place.frontPage?.address.stringValue == link.absoluteString)
+        }
+
         /// It comes beside the chat, in a tab of the user's own, at the words. The second time the tab that has the page
         /// goes there, without loading it again.
         @Test(.timeLimit(minutes: 1)) func itShowsTheWordsBesideTheChat() async throws {
