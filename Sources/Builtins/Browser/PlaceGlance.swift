@@ -103,11 +103,20 @@ extension BrowserPlace {
         guard let gone = glance else { return }
         gone.removeFromSuperview()
         glance = nil
+        gone.page.asked.leaving.agreed = true
         Task { _ = await gone.page.close() }
     }
 
     func glance(goes way: PlaceGlance.Way) {
         guard let page = glance?.page, let front = tabs.front, way != .close else {
+            if let page = glance?.page, !page.holds.typed.isEmpty, !page.asked.leaving.agreed {
+                Task {
+                    guard await page.mayLeave(), page === glance?.page else { return }
+                    page.asked.leaving.agreed = true
+                    glance(goes: .close)
+                }
+                return
+            }
             closeGlance()
             return focus()
         }

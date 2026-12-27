@@ -103,6 +103,7 @@ extension BrowserTab {
     /// something loads again. Not before WebKit is done here: it also says so in the middle of a load whose process
     /// macOS wouldn't start, and a load begun there failed inside the one before, and so on, until the app went down.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        asked.leaving.answer(true)
         guard signInCover == nil else { return }   // Kelp ended it
         if asked.saysError {   // not even Kelp's own page gets a process: Reload tries again
             asked.saysError = false

@@ -70,6 +70,8 @@ extension BrowserTab: WKUIDelegate {
 
     /// Closes the tab when the page closes its window (`window.close()`, a sign-in popup that's done).
     func webViewDidClose(_ webView: WKWebView) {
+        if asked.leaving.answer(true) { return }   // it was asked whether it may
+        asked.leaving.agreed = true   // the page closed itself, and WebKit asked it first
         if let home { return home.close(self) }
         app.workbench.closeTab(uri: uri, remember: false)
     }
