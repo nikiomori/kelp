@@ -49,6 +49,23 @@ func theMessagesThatCanBeAskedAnotherWay(kinds: String, more: Bool, places: [Str
     #expect(found == places)
 }
 
+/// The room for a message's Edit is there while the answer is written, so its words don't move when the file has them.
+@Test(arguments: [("u", true), ("ud", true), ("uda", false), ("ua", true), ("uau", true), ("udu", false)])
+func aMessageKeepsItsRoomUntilTheWorkFolds(kinds: String, last: Bool) throws {
+    let turns = turns(kinds), answers = ChatAnswer.all(turns, working: false), items = ChatItem.all(turns, answers)
+    let index = try #require(items.lastIndex { $0.id.hasPrefix("u") })
+    #expect(ChatItem.hasRoom(items, index, ChatEdit.places(turns, answers, more: false)) == last)
+}
+
+/// So is it under one that was sent and isn't in the file yet, or it would move once it is.
+@MainActor @Test func aSentMessageCanBeEditedAsItWillBe() {
+    let app = AppModel(builtins: [])
+    app.sessions = [Session(id: "s", cwd: "/tmp", command: "claude", agent: "claude")]
+    let model = ChatModel(id: "s", app: app), sent = [Turn(id: "sent 0", role: .user, text: "Go on")]
+    #expect(model.canAskAside && model.editable([:], sent: sent)["sent 0"] == .start)
+    #expect(model.editable([:], sent: [Turn(id: "sent 0", role: .user, text: "/context")]).isEmpty)
+}
+
 /// The message is changed in its own place: what is typed under the conversation stays there, and is what a restart
 /// brings back.
 @MainActor @Test func editingAMessageLeavesWhatIsTypedAlone() async throws {
