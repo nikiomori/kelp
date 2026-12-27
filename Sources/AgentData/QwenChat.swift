@@ -2,14 +2,15 @@ import Core
 import Foundation
 
 /// Qwen Code's `chats/<id>.jsonl`, an entry a line in Gemini's parts.
-/// Limit: a file holds every branch of a conversation gone back in (/rewind), and all of them are read.
 enum QwenChat {
     static func messages(_ data: Data) -> Data {
         var out: [[String: Any]] = [], model: String?, used: Int?, window: Int?
+        var places: [String: Int] = [:]   // how much of `out` there was once an entry was read
         for line in JSONL.lines(data) {
             guard let entry = JSONL.object(line), entry["isSidechain"] as? Bool != true,
                 let at = (entry["timestamp"] as? String).flatMap(JSONL.date)
             else { continue }
+            defer { if let id = entry["uuid"] as? String { places[id] = out.count } }
             let parts = (entry["message"] as? [String: Any])?["parts"] as? [[String: Any]] ?? []
             switch entry["type"] as? String {
             case "user" where entry["subtype"] == nil:
@@ -22,6 +23,8 @@ enum QwenChat {
             case "system" where entry["subtype"] as? String == "chat_compression":
                 let info = (entry["systemPayload"] as? [String: Any])?["info"] as? [String: Any]
                 used = info?["newTokenCount"] as? Int ?? used
+            case "system" where entry["subtype"] as? String == "rewind":   // goes on from the entry it names
+                out = Array(out.prefix((entry["parentUuid"] as? String).map { places[$0] ?? out.count } ?? 0))
             case "tool_result":
                 let result = entry["toolCallResult"] as? [String: Any]
                 for part in parts {
