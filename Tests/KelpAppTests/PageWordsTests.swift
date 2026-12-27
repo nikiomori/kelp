@@ -9,7 +9,9 @@ import WorkbenchKit
 @testable import KelpApp
 @testable import KelpKit
 
-// The field under the words selected on a page, to write to the chat beside it.
+// The field under the words selected on a page, to write to the chat beside it, and under what "Send to…" was chosen for.
+
+struct Sent: Equatable { let typed: String, bit: PageBit, target: String }
 
 extension OneAtATime {
     @MainActor @Suite(.serialized) struct SelectedWords {
@@ -56,7 +58,7 @@ extension OneAtATime {
             let top = web.convert(field.bounds, from: field).minY
             #expect(top > 140 && top < 200)
             #expect(rig.chats.halves.window.firstResponder === keys || keys == nil)
-            #expect(field.allSubviews(of: NSTextField.self).contains { $0.stringValue == "Chat s1" })
+            #expect(field.name.title == "Chat s1")
             #expect(rig.chats.halves.window.makeFirstResponder(rig.entry))   // the words stay selected meanwhile
             _ = try await web.evaluateJavaScript("scrollTo(0, 60)")
             #expect(try await waitFor { web.convert(field.bounds, from: field).minY == top - 60 })
@@ -68,21 +70,23 @@ extension OneAtATime {
         @Test(.timeLimit(minutes: 1)) func itSendsTheWordsToItsChat() async throws {
             let rig = try await Rig()
             defer { rig.end() }
-            var sent: [[String]] = [], arrives = false
+            var sent: [Sent] = [], arrives = false
             rig.page.words.send = {
-                sent.append([$0, $1, $2])
+                sent.append(Sent(typed: $0, bit: $1, target: $2.id))
                 return arrives
             }
             rig.says("halyard")
             rig.type("  What is it? ")
             click(try #require(rig.field?.send))
             #expect(try await waitFor { sent.count == 1 && rig.field?.isSending == false })
-            #expect(sent == [["What is it?", "halyard", "s1"]] && rig.field?.typed == "What is it?")
+            #expect(
+                sent == [Sent(typed: "What is it?", bit: .words("halyard"), target: "chat:s1")]
+                    && rig.field?.typed == "What is it?")
             rig.type("")
             arrives = true
             click(try #require(rig.field?.send))
             #expect(try await waitFor { rig.field == nil })
-            #expect(sent.last == ["", "halyard", "s1"])
+            #expect(sent.last == Sent(typed: "", bit: .words("halyard"), target: "chat:s1"))
         }
 
         /// While the words are on their way, others selected don't take their field.

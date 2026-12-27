@@ -178,6 +178,55 @@ extension OneAtATime {
             })
     }
 
+    /// Bitwarden asks for "privacy", which WebKit doesn't know: its button did nothing. Its window looks
+    /// as Kelp's from its first moment to its last, or the page takes half of each look.
+    @Test(.timeLimit(minutes: 2), arguments: [NSAppearance.Name.darkAqua, .aqua])
+    func anExtensionsWindowLooksAsKelpsAndHearsNo(look: NSAppearance.Name) async throws {
+        guard #available(macOS 15.4, *) else { return }
+        let folder = try extensionFolder(
+            """
+            {"manifest_version": 3, "name": "Made", "version": "1", "action": {"default_popup": "pop.html"},
+             "optional_permissions": ["privacy", "cookies"]}
+            """,
+            [
+                "pop.html":
+                    "<title>Pop</title><body style='width: 200px; height: 100px'><script src=\"pop.js\"></script>",
+                "pop.js": """
+                const dark = matchMedia('(prefers-color-scheme: dark)'), looks = [dark.matches];
+                dark.addEventListener('change', now => { looks.push(now.matches); });
+                const ask = { permissions: ['privacy'] }, told = [];
+                (async () => {
+                    for (const api of [chrome, browser]) for (const call of ['contains', 'request']) {
+                        told.push(await api.permissions[call](ask).catch(String));
+                        told.push(await new Promise(tell => { api.permissions[call](ask, tell); }));
+                    }
+                    // By then it has opened, and heard of each look it was given on its way.
+                    setTimeout(() => { document.title = `${told.join()} ${looks.join()} ${dark.matches}`; }, 1000);
+                })();
+                """
+            ])
+        let rig = try AskRig(), id = "7E57-LOOK"
+        rig.window.appearance = NSAppearance(named: look)
+        defer {
+            WebExtensions.of(rig.app).turn(id, on: false)
+            WebExtensionFiles.remove(id)
+            rig.window.orderOut(nil)
+        }
+        let context = try await run(folder, as: id, in: rig), row = rig.tab.placeBar.extensions
+        #expect(try await waitFor { !row.arrangedSubviews.isEmpty })
+        (row.arrangedSubviews.first as? IconButton)?.onClick?()
+        let popup = try #require(context.action(for: rig.tab)?.popupWebView)
+        #expect(try await waitFor(40) { popup.window != nil && popup.title?.hasPrefix("false") == true })
+        let no = Array(repeating: "false", count: 8).joined(separator: ","), dark = look == .darkAqua
+        #expect(popup.title == "\(no) \(dark) \(dark)")
+        // It says nothing of a dark look, so its black words stand on white.
+        let shot = try await popup.takeSnapshot(configuration: WKSnapshotConfiguration())
+        let paper = shot.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))?.colorAt(x: 5, y: 5)?
+            .usingColorSpace(.sRGB)
+        #expect(paper.map { [$0.redComponent, $0.blueComponent, $0.alphaComponent].allSatisfy { $0 > 0.99 } } == true)
+        context.action(for: rig.tab)?.closePopup()
+    }
+
     /// The button of one that only has a page for new tabs opens that page.
     @Test(.timeLimit(minutes: 2)) func aNewTabPagesButtonOpensIt() async throws {
         guard #available(macOS 15.4, *) else { return }

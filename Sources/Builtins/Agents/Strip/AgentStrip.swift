@@ -141,6 +141,8 @@ final class AgentStrip {
     /// Whether Kelp is the front app, in which case the strip steps aside. Tests replace it, because another test
     /// running at the same time may bring the test process to the front.
     var front: () -> Bool = { NSApp.isActive }
+    /// Where the pointer is on the screen. Tests put it where they need it.
+    var pointer: () -> NSPoint = { NSEvent.mouseLocation }
     /// Whether the strip moves and fades, or jumps straight to where it ends. Tests turn it off, because a main thread
     /// busy with other tests never runs an animation to its end.
     var animates = true
@@ -378,6 +380,7 @@ final class AgentStrip {
         closeCard()
         tip?.hide()
         side.hovering?.invalidate()
+        side.watching?.invalidate()
         side.lasting?.invalidate()
         guard let panel, panel.isVisible else { return }
         guard animates else {

@@ -25,8 +25,10 @@ extension BrowserTab {
         userWatch = nil
     }
 
-    private func userActed(_ event: NSEvent) {
-        guard drive != nil, signInCover == nil, let window = web.window, event.window === window else { return }
+    func userActed(_ event: NSEvent) {
+        // A frame drawn over the page (PageCut.swift) does nothing to it.
+        guard drive != nil, signInCover == nil, words.cut == nil, let window = web.window, event.window === window
+        else { return }
         let inPage =
             event.type == .keyDown
             ? !event.modifierFlags.contains(.command)

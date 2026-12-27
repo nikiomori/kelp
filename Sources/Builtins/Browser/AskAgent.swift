@@ -35,6 +35,8 @@ struct AskChoices {
         }
     }
     let chats: [(target: Target, project: String)], projects: [Target], first: Target?
+    /// A new chat in the project on screen.
+    let newChat: Target?
 
     /// The chat beside the pages is asked on; without one, whoever was asked last.
     init(_ app: AppModel, beside: String? = nil) {
@@ -46,9 +48,8 @@ struct AskChoices {
         projects = app.repos.map { .new($0.id, title: app.projectName($0.id) ?? $0.name) }
         let last = beside.map { "chat:" + $0 } ?? app.uiState[Self.key]?.string
         let here = app.worktree(app.workbench.workspaceId)?.repoId
-        first =
-            (chats.map(\.target) + projects).first { $0.id == last }
-            ?? projects.first { $0.id == "new:" + (here ?? "") } ?? projects.first ?? chats.first?.target
+        newChat = projects.first { $0.id == "new:" + (here ?? "") } ?? projects.first
+        first = (chats.map(\.target) + projects).first { $0.id == last } ?? newChat ?? chats.first?.target
     }
     /// The open chats with an agent, the one something happened in last first.
     static func open(_ app: AppModel) -> [Session] {
@@ -63,11 +64,19 @@ extension BrowserTab {
     /// The user's words, then the page: its address, what is selected on it, and its text. A long page goes in a file
     /// in `texts`, for an agent on this Mac. `picked` is what was selected when it isn't any more.
     func handover(_ words: String, about picked: String? = nil, texts: URL?) async -> String {
-        let said = await said()
+        await handover(words, about: picked, on: called, said: said(), texts: texts)
+    }
+    /// The same about a page that may not be there any more: `page` is what it was called, `said` what it said.
+    func handover(
+        _ words: String, about picked: String?, on page: String, said: (selection: String, text: String), texts: URL?
+    ) -> String {
         let file = said.text.count > Self.inlineMost ? texts.flatMap { Self.keep(said.text, in: $0) } : nil
         return Self.handover(
-            words, on: "\(page.title ?? "") \(Self.shared(page.url))", selection: picked ?? said.selection,
-            text: said.text, file: file)
+            words, on: page, selection: picked ?? said.selection, text: said.text, file: file)
+    }
+    /// The page's title and address. The site wrote the title, and an agent opens the file named after an "@".
+    var called: String {
+        "\(Self.pageText(page.title).replacingOccurrences(of: "@", with: "")) \(Self.shared(page.url))"
     }
 
     /// What is selected on the page, and all of its text: the article alone, in the reading view.
@@ -124,13 +133,14 @@ extension BrowserTab {
     static func keep(_ text: String, in folder: URL) -> String? {
         keep(text, at: folder.appendingPathComponent(UUID().uuidString.prefix(8) + ".txt"))
     }
+    @discardableResult static func keep(_ text: String, at file: URL) -> String? { keep(Data(text.utf8), at: file) }
     /// Only this user can read it.
-    @discardableResult static func keep(_ text: String, at file: URL) -> String? {
-        Logger.kelp("browser").attempt("keeping a page's text") {
+    @discardableResult static func keep(_ data: Data, at file: URL) -> String? {
+        Logger.kelp("browser").attempt("keeping a part of a page") {
             try FileManager.default.createDirectory(
                 at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
                 attributes: [.posixPermissions: 0o700])
-            try Data(text.utf8).write(to: file, options: .atomic)
+            try data.write(to: file, options: .atomic)
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
             return file.path
         }
