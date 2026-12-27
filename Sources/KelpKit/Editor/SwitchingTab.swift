@@ -1,4 +1,5 @@
 import AppKit
+import DesignKit
 
 /// A tab that can be shown in more than one way, and has the control that changes it at the right end of its strip
 /// while it is the chosen tab.
@@ -11,9 +12,10 @@ package protocol SwitchingTab: TabContent {
 /// A tab's own control, whole and in the small form a narrow strip has room for.
 package struct TabControl {
     package let wide: NSView, narrow: NSView
-    package init(wide: NSView, narrow: NSView) {
-        self.wide = wide
-        self.narrow = narrow
+    /// A setting in the whole form that is its sign alone once the tabs' names need its words' room.
+    package let setting: TextButton?
+    package init(wide: NSView, narrow: NSView, setting: TextButton? = nil) {
+        (self.wide, self.narrow, self.setting) = (wide, narrow, setting)
     }
 
     /// Shows the one that has room, and says whether that changed.

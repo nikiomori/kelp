@@ -164,7 +164,7 @@ extension OneAtATime {
             defer { rig.end() }
             func button(_ name: String) -> TextButton? {
                 rig.halves.window.contentView?.allSubviews(of: TextButton.self).first {
-                    $0.title == name && !$0.isHiddenOrHasHiddenAncestor
+                    $0.accessibilityLabel() == name && !$0.isHiddenOrHasHiddenAncestor
                 }
             }
             for (name, next) in zip(names, [Sight.both, sight]) {

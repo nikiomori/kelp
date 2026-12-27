@@ -36,6 +36,8 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     /// The browser the page is a tab of (`BrowserPlace`); nil for a tab beside the agents.
     @ObservationIgnored private(set) weak var home: BrowserPlace?
     @ObservationIgnored let placeBar = PlaceBar()
+    /// What its address is on over the pages' half; nil in a pane, where the bar is its own (`PageToolbar`).
+    @ObservationIgnored weak var plate: PlaceAddress?
     @ObservationIgnored let toolbar = PageToolbar()   // in a pane
     /// The user's clicks and keys in the page while an agent drives it (`watchUser`).
     @ObservationIgnored var userWatch: Any?
@@ -217,7 +219,8 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
             ? toolbar.make(
                 .init(leading: [back, forward, reload, hostChip], address: address, tools: tools, paneOnly: [ext]))
             : placeBar.bar(
-                [back, forward, reload], address, [errors.pill, recordButton, reader.button, translation.button, more],
+                [back, forward, reload], address, inPlate: [translation.button],
+                [errors.pill, recordButton, reader.button, more],
                 sight: app.workbench.sightButton(over: .web))
         let body = NSView(), stage = PageStage(for: web, in: body)
         body.pin(ports)
@@ -232,8 +235,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         ownContent = home == nil ? stacked(bar, under) : placeBar.stack(bar, over: under, on: app.workbench.placeCard())
         pageArea.pin(ownContent)
         box.pin(stacked(switchSlot, pageArea))
-        agentSlotHeight.isActive = true
-        switchHeight.isActive = true
+        for height in [agentSlotHeight, switchHeight] { height.isActive = true }
         webFill = [
             web.topAnchor.constraint(equalTo: stage.topAnchor),
             web.bottomAnchor.constraint(equalTo: stage.bottomAnchor),
@@ -290,6 +292,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     /// What the tab listens to on its page, set before the page loads.
     private func followPage(_ box: BrowserBox) {
         followMenus()
+        followIcon()
         if let home {
             ports.pin(home.startPage(isPrivate: isPrivate))
             placeBar.seal.isHidden = !isPrivate

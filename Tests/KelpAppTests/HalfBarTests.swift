@@ -31,6 +31,8 @@ extension OneAtATime {
             let rig = try HalvesRig(width: width), bar = rig.main.bar
             defer { rig.end() }
             rig.see(.both)
+            // Going back and forward in the window makes way for the names, and for the page's own beside it.
+            #expect(bar.back.isHidden && bar.forward.isHidden)
             #expect(!bar.folder.isHidden && bar.folder.frame.width >= bar.folder.intrinsicContentSize.width)
             #expect(bar.search.frame.minX >= bar.context.frame.maxX && bar.tools.frame.maxX <= bar.bounds.maxX)
             #expect(bar.search.frame.maxX <= bar.tools.frame.minX && bar.search.frame.width >= bar.search.smallest)
@@ -59,10 +61,13 @@ extension OneAtATime {
                 grip.mouseDragged(with: rig.hand.event(.leftMouseDragged, NSPoint(x: x, y: start.y)))
                 rig.window.contentView?.layoutSubtreeIfNeeded()
                 let search = bar.search.frame, width = bar.bounds.width
-                let gone = [bar.extras.isHidden, bar.search.isSmall, bar.sight.isGlyph, run.frame.width < run.widest]
+                let gone = [bar.extras.isHidden, bar.search.isSmall, run.frame.width < run.widest]
                     .prefix { $0 }.count
                 let isWhole = bar.context.frame.width >= bar.context.fittingSize.width
-                #expect(isWhole || gone == 4, "\(x): the names before the rest, \(gone) gone")
+                let hasBranch = !bar.branch.isHidden
+                #expect(isWhole || gone == 3, "\(x): the names before the rest, \(gone) gone")
+                #expect(hasBranch || gone == 3, "\(x): the branch before the rest, \(gone) gone")
+                #expect(!hasBranch || bar.branch.frame.width > 40, "\(x): \(bar.branch.frame.width) of the branch")
                 #expect(before.width == 0 || (width - before.width) * CGFloat(gone - before.gone) <= 0, "\(x)")
                 #expect(
                     search.width == bar.search.smallest && bar.search.isSmall

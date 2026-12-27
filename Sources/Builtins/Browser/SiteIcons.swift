@@ -37,6 +37,13 @@ final class SiteIcons {
         return read
     }
 
+    /// What stands for the address in a list or on its plate: the site's icon, its first letter while none is known, or
+    /// the browser's glyph for what is no site.
+    func shown(_ address: String) -> NSImage {
+        guard let site = Self.site(address) else { return .symbol("safari") }
+        return icon(address) ?? IconTile.site(site, size: Metrics.iconSlot)
+    }
+
     /// Takes the icon the page names, once for each site while Kelp runs.
     func learn(from tab: BrowserTab) {
         guard let page = tab.web.url, let site = Self.site(page.absoluteString), asked.insert(site).inserted else {

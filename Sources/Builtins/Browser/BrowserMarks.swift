@@ -78,12 +78,13 @@ enum BrowserMarks {
             })
     }
 
-    /// The lines over a chat for the pages the user gave it, one for each, once it has them.
+    /// The lines over a chat for the pages the user gave it, one for each, once it has them. A page in sight beside it
+    /// says so itself.
     static func given(to session: String, _ app: AppModel) -> [ChatLine] {
         let pages = AgentPages.of(app)
         // By id, so a line stays where it is whichever page acted last.
         return pages.of(session: session).sorted { $0.id < $1.id }.compactMap { id, _ in
-            guard let tab = pages.handle(id), let grant = tab.giving.grant else { return nil }
+            guard let tab = pages.handle(id), let grant = tab.giving.grant, !tab.onScreen else { return nil }
             let sites = grant.sites.formatted(.list(type: .and))
             return ChatLine(
                 id: id, symbol: "safari", words: String(localized: "Has \(sites)"), name: sites,
