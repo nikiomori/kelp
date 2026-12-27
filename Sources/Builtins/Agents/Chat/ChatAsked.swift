@@ -94,9 +94,12 @@ struct AskedLines: View {
             .font(.uiMono(TextSize.row))
             VStack(alignment: .leading, spacing: 0) {
                 // The buttons under it stay in sight, however much changes.
-                ScrollView { ChatDiffLines(lines: change.whole ? change.lines : Array(change.lines.prefix(few))) }
-                    .scrollBounceBehavior(.basedOnSize)
-                    .frame(maxHeight: model.height / 2).fixedSize(horizontal: false, vertical: true)
+                ScrollView {
+                    ChatDiffLines(
+                        lines: change.whole ? change.lines : Array(change.lines.prefix(few)), inset: Metrics.gapWide)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(maxHeight: model.height / 2).fixedSize(horizontal: false, vertical: true)
                 if !change.whole, change.lines.count > few {
                     Button(String(localized: "Show All (\(change.lines.count) lines)")) { model.change?.whole = true }
                         .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.row))
@@ -107,7 +110,7 @@ struct AskedLines: View {
             .background(Color(nsColor: model.app.themes.terminalBackground))
             .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous))
         }
-        .padding(.horizontal, Metrics.inset)
+        .padding(.horizontal, Metrics.gapWide)
     }
     private var few: Int { AskedChange.few }
 }

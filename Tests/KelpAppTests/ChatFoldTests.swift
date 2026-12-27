@@ -35,11 +35,11 @@ private func say(_ id: String, _ second: Double, over: Bool? = nil) -> Turn {
 @Test(
     arguments: [
         ([ask("q", 0), did("d"), say("w", 5), did("e"), say("a", 9)], false, ["q", "work a", "a"]),
-        ([ask("q", 0), did("d"), say("a", 9)], true, ["q", "d", "a"]),   // still at it
-        ([ask("q", 0), did("d")], false, ["q", "d"]),   // stopped before it answered
+        ([ask("q", 0), did("d"), say("a", 9)], true, ["q", "work d", "a"]),   // still at it: its words stay
+        ([ask("q", 0), did("d")], false, ["q", "work d"]),   // stopped before it answered
         ([ask("q", 0), say("a", 9)], false, ["q", "a"]),   // nothing to fold
         ([did("d"), say("a", 9)], false, ["d", "a"]),   // its prompt isn't read yet
-        ([ask("q", 0), did("d"), say("a", 9), ask("r", 10), did("e")], true, ["q", "work a", "a", "r", "e"]),
+        ([ask("q", 0), did("d"), say("a", 9), ask("r", 10), did("e")], true, ["q", "work a", "a", "r", "work e"]),
         // The turn is over and its answer given, though something of it goes on in the background.
         ([ask("q", 0), did("d"), say("a", 9, over: true)], true, ["q", "work a", "a"]),
         // Woken by that, the agent answers again: each answer keeps its own work.
@@ -53,7 +53,7 @@ private func say(_ id: String, _ second: Double, over: Bool? = nil) -> Turn {
             [ask("q", 0), did("d"), ask("m", 4, amid: true), did("e"), say("a", 9)], false,
             ["q", "work m", "m", "work a", "a"]
         ),
-        ([ask("q", 0), did("d"), ask("m", 4, amid: true), did("e")], true, ["q", "d", "m", "e"])
+        ([ask("q", 0), did("d"), ask("m", 4, amid: true), did("e")], true, ["q", "work d", "m", "work e"])
     ] as [([SessionConversation.Turn], Bool, [String])])
 func theWorkBeforeAnAnswerFolds(turns: [SessionConversation.Turn], working: Bool, shown: [String]) {
     #expect(ChatItem.all(turns, ChatAnswer.all(turns, working: working)).map(\.id) == shown)
@@ -96,7 +96,7 @@ func theWorkBeforeAnAnswerFolds(turns: [SessionConversation.Turn], working: Bool
     #expect(fold.words == "2 files read, 2 commands" && fold.failed == 1 && fold.seconds == 134)
     #expect(fold.made.files == [.init(path: "/a", added: 3, removed: 1), .init(path: "/c", added: 1, removed: 0)])
     let answer = try #require(answers["a"])
-    #expect(answer.words.contains("·") && !answer.timed(false).words.contains("·"))   // said once
+    #expect(answer.words.count == 2 && answer.timed(false).words.count == 1)   // said once
 }
 
 @Test(arguments: [
