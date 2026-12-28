@@ -181,23 +181,28 @@ enum BrowserHistory {
         return read
     }
 
-    @MainActor static func askToClear(_ app: AppModel) async {
-        let sure = await confirm(
-            String(localized: "Clear the browser’s history?"),
-            detail: String(localized: "Closed tabs are forgotten too. Open tabs, passwords and logins stay."),
-            action: String(localized: "Clear"), destructive: true)
-        if sure { clear(in: app) }
-    }
-    /// With the tabs and folders that were closed in every space: they are pages gone to as well.
+    /// With the tabs and folders that were closed in every space: they are pages gone to as well. A page whose time
+    /// isn't known, as one of another browser's, goes only with everything (`.distantPast`).
     /// Limit: a tab that is open keeps its Back list.
-    @MainActor static func clear(in app: AppModel) {
-        clear()
+    @MainActor static func clear(since start: Date = .distantPast, in app: AppModel) {
+        if start == .distantPast {
+            clear()
+        } else {
+            let times = times, titles = titles
+            let left = urls.filter { times[$0].map { $0 < start.timeIntervalSinceReferenceDate } ?? true }
+            let kept = Set(left)
+            keep(left, titles.filter { kept.contains($0.key) })
+        }
         PageStates.of(app).keep(only: [])
         BrowserPlace.change(app) { all in
             for index in all.spaces.indices {
-                (all.spaces[index].tabs.closed, all.spaces[index].tabs.closedFolders) = ([], nil)
+                all.spaces[index].tabs.closed.removeAll { $0.left ?? .distantPast >= start }
+                all.spaces[index].tabs.closedFolders?.removeAll { $0.left >= start }
             }
-            SiteIcons.of(app).keep(only: all.spaces.flatMap(\.tabs.pages).flatMap { [$0.address, $0.pinnedAt ?? ""] })
+            let pages = all.spaces.flatMap {
+                $0.tabs.pages + $0.tabs.closed + ($0.tabs.closedFolders ?? []).flatMap(\.pages)
+            }
+            SiteIcons.of(app).keep(only: pages.flatMap { [$0.address, $0.pinnedAt ?? ""] } + urls)
         }
     }
     @MainActor static func clear() {
