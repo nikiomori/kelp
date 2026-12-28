@@ -486,6 +486,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Browser/HiddenSignIn.swift": (
             1, "Kelp signing an agent in looks whether the page has its form, and took it: WebKit says neither"
         ),
+        "Builtins/Browser/ExtensionAwake.swift": (
+            1, "an extension's background is kept while a page of its own is open: WebKit doesn't say it's about to go"
+        ),
         "Builtins/Browser/BrowserReadings.swift": (
             1, "a page's CPU for kelp browser info: what its process used between two readings a moment apart"
         ),

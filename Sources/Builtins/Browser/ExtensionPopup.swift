@@ -35,6 +35,7 @@ final class ExtensionPopup: NSPanel {
         page.web.setValue(false, forKey: "drawsBackground")   // until the page has come: its white would flash
         contentView = page.web
         setFrame(place(asked), display: false)
+        all.hold(page.web, of: context)
         page.web.load(URLRequest(url: url))
     }
 
