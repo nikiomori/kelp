@@ -298,7 +298,9 @@ extension OneAtATime {
             #expect(try await page.saved("ada") == "one" && bitwarden.isOpen)
             #expect(try bitwardensOwn(tool).isEmpty)
             try FileManager.default.removeItem(at: offline)
+            for _ in 0..<2 { bitwarden.moveIn() }   // at once, as an unlock and a save can be: it is saved once
             #expect(try await waitFor { try await page.saved("ada") == nil })
+            await bitwarden.moving?.value
             #expect(try bitwardensOwn(tool) == ["ada: one"])
 
             let refuses = tool.folder.appendingPathComponent("refuses")
@@ -319,8 +321,8 @@ extension OneAtATime {
     }
 
     /// A password Kelp made is saved in Kelp at once, and goes to Bitwarden when the site took it: unasked while
-    /// Bitwarden is open and has no such login.
-    @Test(.timeLimit(minutes: 1), arguments: ["open", "has it", "locked"])
+    /// Bitwarden is open and has no such login. One the site refused stays in Kelp.
+    @Test(.timeLimit(minutes: 1), arguments: ["open", "has it", "locked", "refused"])
     func aStrongPasswordGoesToBitwardenOnceTheSiteTookIt(bitwarden state: String) async throws {
         try await withPage(signUp) { page in
             let theirs = bitwardenItem("ada", [page.site], "old", ["id": "1"])
@@ -334,6 +336,13 @@ extension OneAtATime {
             let made = try #require(try await page.saved("ada")), before = try bitwardensOwn(tool)
             try await page.send([:])
             #expect(try bitwardensOwn(tool) == before)
+            guard state != "refused" else {
+                try await page.load(signUp)   // the site asks again
+                #expect(try await waitFor { !page.tab.logins.holds })
+                await bitwarden.moving?.value
+                #expect(try await page.saved("ada") == made && page.card == nil)
+                return #expect(try bitwardensOwn(tool).isEmpty)
+            }
             try await page.load("<p>Welcome</p>", path: "/home")
             if state != "open" {
                 let card = try await page.asked()
