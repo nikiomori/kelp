@@ -34,6 +34,13 @@ struct PasswordDetail: View {
                         Text("In \(manager)")
                     } else if let shown {
                         Text(verbatim: shown).font(.ui(TextSize.row).monospaced()).textSelection(.enabled)
+                    } else if let manager = entry.waits {
+                        // Open and still not there: its server can't be reached.
+                        if Bitwarden.of(app).isOpen {
+                            Text("In Kelp until \(manager) can be reached")
+                        } else {
+                            Text("In Kelp until \(manager) is open")
+                        }
                     } else {
                         // The same dots for every password, so they don't tell how long it is.
                         Text(verbatim: String(repeating: "•", count: 16)).accessibilityLabel(Text("Hidden"))
@@ -62,7 +69,9 @@ struct PasswordDetail: View {
                             .accessibilityLabel(Text("Ask before agents use this password"))
                     }
                 }
-                if entry.manager == nil { line("Made by") { who(entry.maker, entry.made, style: .long) } }
+                if entry.manager == nil || entry.maker != nil {
+                    line("Made by") { who(entry.maker, entry.made, style: .long) }
+                }
                 line("Last used") {
                     if let used = entry.used { who(entry.user, used, time: .short) } else { Text("not yet") }
                 }

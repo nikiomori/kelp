@@ -24,6 +24,16 @@ extension BrowserPasswords {
         package init(title: String, agent: String?) { (self.title, self.agent) = (title, agent) }
     }
 
+    /// What the user typed into a site's form and sent.
+    package struct Typed: Equatable, Sendable {
+        package let origin: String, name: String?, password: String
+        /// The password it replaces, where the form asked for that too.
+        package let current: String?
+        package init(origin: String, name: String?, password: String, current: String? = nil) {
+            (self.origin, self.name, self.password, self.current) = (origin, name, password, current)
+        }
+    }
+
     /// A saved password as it is listed: everything but the password.
     package struct Entry: Hashable, Sendable, Identifiable {
         package let login: Login, tags: [String], made: Date?, used: Date?
@@ -35,6 +45,8 @@ extension BrowserPasswords {
         package let rule: Rule, ruledBy: String?
         /// The password manager that holds the password, for a login agents were let use from there; nil for Kelp.
         package var manager: String?
+        /// The password manager that Kelp keeps the password for, until that is open.
+        package var waits: String?
         package var id: Login { login }
         /// What an agent that wants it meets now: an answer given once holds, unless a tag hides the password.
         package var ruling: Rule { rule == .ask && allowed != nil ? .use : rule }
