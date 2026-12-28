@@ -31,7 +31,7 @@ final class ExtWebController: NSViewController, WKScriptMessageHandler, WKNaviga
 
     override func loadView() {
         let app = self.app
-        let cfg = WKWebViewConfiguration(), pages = ExtPages(folder: folder)
+        let cfg = WKWebViewConfiguration.pooled(), pages = ExtPages(folder: folder)
         cfg.setURLSchemeHandler(pages, forURLScheme: ExtPages.scheme)
         cfg.userContentController.add(WeakHandler(self), name: "kelp")
         cfg.userContentController.addUserScript(
