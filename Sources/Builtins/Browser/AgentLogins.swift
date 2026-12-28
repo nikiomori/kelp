@@ -117,7 +117,11 @@ extension BrowserTab {
         }
         // The same words whether the user hid that password or not.
         let taken = RPCError.refused("Kelp can't keep a new password for \(login.username) there: choose another name.")
-        guard try await !place.passwords.logins(for: place.origin).contains(login) else { throw taken }
+        let bitwarden = Bitwarden.keeper(at: place.origin, app)
+        var known = try await place.passwords.logins(for: place.origin)
+        known += try await LoginSources.lent(place.passwords, app).map(\.login)
+        known += await bitwarden?.known(at: place.origin).map(\.login) ?? []
+        guard !known.contains(login) else { throw taken }
         let password = BrowserPasswords.strong(), typed = form["typed"] as? [[String: Any]] ?? []
         return try await shut(at: place, password) { page in
             // Kept before it is sent: nobody else knows it, should the site take it and Kelp quit.
@@ -130,6 +134,7 @@ extension BrowserTab {
             }
         } then: {
             try await place.passwords.used(login, by: place.chat)
+            await bitwarden?.take(login, from: place.store)
         }
     }
 

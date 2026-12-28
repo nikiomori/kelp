@@ -471,6 +471,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         ),
         "Builtins/Browser/PasswordBook.swift": (1, "a copied password leaves the clipboard after a minute"),
         "Builtins/Browser/Bitwarden/Bitwarden.swift": (1, "Bitwarden closes after eight hours without use"),
+        "Builtins/Browser/Bitwarden/BitwardenSaving.swift": (
+            1, "a password Bitwarden's server couldn't be reached for is tried again after five minutes"
+        ),
         "Builtins/Browser/PageLogins.swift": (
             1, "a frame a password was sent in is gone: nothing of its site came in its place for a moment"
         ),

@@ -145,7 +145,7 @@ final class PageLogins: NSObject, WKScriptMessageHandler {
 
     /// A password Kelp made is asked about all the same: nobody else knows it, should the site have taken it.
     private func refused() {
-        if let sent, sent.password == made?.password { Task { await ask() } } else { sent = nil }
+        if let sent, sent.password == made?.password { Task { await ask(taken: false) } } else { sent = nil }
     }
 
     // MARK: the list under a field
@@ -264,40 +264,58 @@ final class PageLogins: NSObject, WKScriptMessageHandler {
 
     // MARK: the card that asks to save
 
-    /// Asks whether to save what the user signed in with, if it is new.
-    private func ask() async {
+    /// Asks whether to save what the user signed in with, if it is new. The connected Bitwarden is where new ones go,
+    /// and where those it has are updated.
+    private func ask(taken: Bool = true) async {
         guard let tab, let typed = sent, tab.isPersonal else { return sent = nil }
         let isTheirs = filled?.origin == typed.origin && filled?.password == typed.password
+        let ours = taken && made?.password == typed.password ? made?.login : nil
         (sent, made, filled) = (nil, nil, nil)
         guard !isTheirs else { return }
         asking = true
         defer { asking = false }
-        let store = tab.web.configuration.websiteDataStore.identifier
+        let store = tab.web.configuration.websiteDataStore.identifier, passwords = BrowserPasswords(store: store)
+        let bitwarden = Bitwarden.keeper(at: typed.origin, tab.app)
         do {
-            guard let offer = try await BrowserPasswords(store: store).offer(for: typed) else { return }
-            show(offer.login, typed.password, isNew: offer.isNew, in: store)
+            let theirs = await bitwarden?.known(at: typed.origin) ?? []
+            if let offer = try await passwords.offer(for: typed, beside: theirs) {
+                let isKelps = try await passwords.logins(for: typed.origin).contains(offer.login)
+                show(
+                    offer.login, typed.password, isNew: offer.isNew, in: store, to: isKelps ? nil : bitwarden)
+            } else if let ours, let bitwarden {
+                // One Kelp made is saved already, and nobody was asked: it doesn't replace another unasked either.
+                let isNew = !theirs.contains { $0.login == ours }
+                if isNew, bitwarden.isOpen {
+                    await bitwarden.take(ours, from: store)
+                } else {
+                    show(ours, typed.password, isNew: isNew, in: store, to: bitwarden)
+                }
+            }
         } catch {
             Banner.show(String(localized: "Couldn’t read the password from your Keychain."), style: .error)
         }
     }
 
-    private func show(_ login: BrowserPasswords.Login, _ password: String, isNew: Bool, in store: UUID?) {
+    private func show(
+        _ login: BrowserPasswords.Login, _ password: String, isNew: Bool, in store: UUID?, to bitwarden: Bitwarden?
+    ) {
         closeCard()
         guard let tab, let page = tab.pageHolder else { return }
         let book = tab.app.part { PasswordBook() }
         let elsewhere = BrowserPasswords.origin(tab.web.url) != login.origin
         let site = elsewhere ? Self.name(login.origin) : nil
-        let card = SavePasswordCard.floating(login, on: site, isNew: isNew) { [weak self] answer in
+        let card = SavePasswordCard.floating(login, on: site, isNew: isNew, to: bitwarden) { [weak self] answer in
             self?.closeCard()
             guard answer != .notNow else { return }
             Task {
-                await book.change(store) {
+                let isDone = await book.change(store) {
                     if answer == .save {
                         try await $0.save(password, for: login)
                     } else {
                         try await $0.neverAsk(login.origin)
                     }
                 }
+                if isDone, answer == .save { await bitwarden?.take(login, from: store) }
             }
         }
         card.translatesAutoresizingMaskIntoConstraints = false

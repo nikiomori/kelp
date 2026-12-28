@@ -248,6 +248,59 @@ func onlyANewOrChangedPasswordIsOffered(
     }
 }
 
+/// The same with ada ("one") saved here, and ada ("other") and cleo ("three") in the user's password manager.
+@Test(
+    arguments: [
+        ("cleo", "three", nil, nil, false), ("cleo", "new", nil, "cleo", false), (nil, "new", "three", "cleo", false),
+        ("ada", "one", nil, nil, false),   // in both: this one counts
+        ("ada", "other", nil, "ada", false), ("dora", "x", nil, "dora", true)
+    ] as [(String?, String, String?, String?, Bool)])
+func aPasswordTheManagerHasIsNotOfferedAgain(
+    _ name: String?, _ password: String, _ current: String?, _ offered: String?, _ isNew: Bool
+) async throws {
+    try await withStore { _, vault in
+        let login = { (name: String) in try #require(Login(site: "example.test", username: name)) }
+        try await vault.save("one", for: login("ada"))
+        let typed = Typed(origin: "https://example.test", name: name, password: password, current: current)
+        let offer = try await vault.offer(for: typed, beside: [(login("ada"), "other"), (login("cleo"), "three")])
+        #expect(offer?.login.username == offered && (offer?.isNew ?? false) == isNew)
+    }
+}
+
+/// A password waits here for the user's manager, and goes once that has it. What agents may do with it stays.
+@Test func aPasswordWaitsForItsManager() async throws {
+    try await withStore { _, vault in
+        let chat = BrowserPasswords.Chat(title: "Search ranking", agent: "claude")
+        let ada = try #require(Login(site: "example.test", username: "ada"))
+        let buyer = try #require(Login(site: "example.test", username: "buyer"))
+        try await vault.save("mine", for: ada)
+        _ = try await vault.keep("theirs", for: buyer, by: chat, purpose: "an empty cart")
+        try await vault.moved(ada, with: "mine")
+        #expect(try await vault.password(for: ada) == "mine")   // it waits for nothing
+        for login in [ada, buyer] { try await vault.wait(login, for: "Bitwarden") }
+        let waiting = try await vault.waiting(for: "Bitwarden")
+        #expect(waiting.map(\.login) == [ada, buyer] && waiting.map(\.byAgent) == [false, true])
+        #expect(try await vault.waiting(for: "Other").isEmpty)
+        #expect(try await vault.entries().allSatisfy { $0.waits == "Bitwarden" })
+
+        try await vault.save("changed", for: ada)
+        try await vault.moved(ada, with: "mine")   // changed since: the new one still has to go
+        #expect(try await vault.password(for: ada) == "changed")
+        try await vault.moved(ada, with: "changed")
+        try await vault.moved(buyer, with: "theirs")
+        #expect(try await vault.entries().isEmpty)
+        let lent = try await vault.lent()
+        #expect(lent.map(\.login) == [buyer] && lent.first?.manager == "Bitwarden" && lent.first?.waits == nil)
+        #expect(lent.first?.maker == chat && lent.first?.purpose == "an empty cart" && lent.first?.ruling == .use)
+        await #expect(throws: (any Error).self) { try await vault.password(for: buyer) }
+
+        try await vault.save("again", for: ada)
+        try await vault.wait(ada, for: "Bitwarden")
+        try await vault.wait(ada, for: nil)
+        #expect(try await vault.waiting(for: "Bitwarden").isEmpty)
+    }
+}
+
 @Test func aSiteNeverToAskAboutIsAskedAboutAgainOnceSavedByHand() async throws {
     try await withStore { _, vault in
         let ada = try #require(Login(site: "example.test", username: "ada"))

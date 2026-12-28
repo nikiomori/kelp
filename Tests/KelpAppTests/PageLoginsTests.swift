@@ -77,6 +77,25 @@ private typealias Login = BrowserPasswords.Login
         try #require(try await waitFor { tab.logins.list != nil })
         return try #require(tab.logins.list)
     }
+    /// The user signs in, and the site takes it.
+    func signIn(_ name: String, _ password: String) async throws {
+        try await send(["who": name, "pw": password])
+        tab.logins.took()
+    }
+    func asked() async throws -> SavePasswordCard {
+        try #require(try await waitFor { card != nil })
+        return try #require(card)
+    }
+    func isNever() async throws -> Bool {
+        try await passwords.offer(for: .init(origin: site, name: "nobody", password: "x")) == nil
+    }
+    /// The user's Bitwarden with `items`, closed. A stand-in answers for its tool.
+    func connectBitwarden(_ items: [JSONValue]) throws -> (Bitwarden, BitwardenTool) {
+        let bitwarden = Bitwarden.of(tab.app)
+        let tool = try standIn(["items.json": String(decoding: JSONEncoder().encode(items), as: UTF8.self)])
+        (bitwarden.tool, bitwarden.account) = (tool, "robin@example.com")
+        return (bitwarden, tool)
+    }
     var card: SavePasswordCard? {
         tab.logins.card?.allSubviews(of: NSHostingView<SavePasswordCard>.self).first?.rootView
     }
@@ -96,6 +115,7 @@ private typealias Login = BrowserPasswords.Login
 
 /// Types a master password in a card, and presses Return.
 @MainActor private func type(_ password: String, in card: NSView) async throws {
+    try #require(try await waitFor { typed(in: card) != nil })   // SwiftUI draws it a moment after the card came
     let field = try #require(card.allSubviews(of: NSSecureTextField.self).first)
     let window = try #require(field.window)
     window.makeFirstResponder(field)
@@ -199,6 +219,146 @@ extension OneAtATime {
             try await page.send(["who": "sam", "pw": "typed"])
             page.tab.logins.took()
             #expect(try await waitFor { page.card != nil })
+        }
+    }
+
+    /// With Bitwarden connected, new passwords go there, unlocked on the card when it is closed. Kelp forgets its copy
+    /// once Bitwarden has the password.
+    @Test(.timeLimit(minutes: 1)) func aNewPasswordGoesToTheConnectedBitwarden() async throws {
+        try await withPage(signIn) { page in
+            let (bitwarden, tool) = try page.connectBitwarden([bitwardenItem("cleo", ["https://other.example"], "x")])
+            defer { drop(tool) }
+            try await page.signIn("ada", "one")
+            var card = try await page.asked()
+            #expect(card.isNew && card.manager?.name == "Bitwarden" && !bitwarden.isOpen)
+            let view = try #require(page.tab.logins.card)
+            try await type("wrong", in: view)
+            #expect(try await waitFor { typed(in: view) == "" })
+            #expect(page.card != nil && !bitwarden.isOpen)
+            #expect(try await page.saved("ada") == nil)   // not before the answer
+            try await type("made-up master", in: view)
+            #expect(try await waitFor { try bitwardensOwn(tool) == ["cleo: x", "ada: one"] })
+            #expect(try await waitFor { try await page.saved("ada") == nil && page.card == nil })
+
+            // Open, the card has no field.
+            try await page.signIn("ben", "two")
+            card = try await page.asked()
+            #expect(card.isNew && page.tab.logins.card.flatMap(typed) == nil)
+            card.answer(.save)
+            #expect(try await waitFor { try bitwardensOwn(tool).last == "ben: two" })
+            // What it has isn't asked about, and one that changed is updated where it is.
+            try await page.signIn("ada", "one")
+            #expect(try await waitFor { !page.tab.logins.holds })
+            #expect(page.card == nil)
+            try await page.signIn("ada", "new")
+            card = try await page.asked()
+            #expect(!card.isNew && card.manager != nil)
+            card.answer(.save)
+            #expect(try await waitFor { try bitwardensOwn(tool) == ["cleo: x", "ada: new", "ben: two"] })
+            #expect(try bitwardensOwn(tool, "Made by agents").isEmpty)
+
+            // One of Kelp's stays Kelp's, and Never Here holds for both.
+            try await page.save("dora", "old")
+            try await page.signIn("dora", "new")
+            card = try await page.asked()
+            #expect(!card.isNew && card.manager == nil)
+            card.answer(.notNow)
+            try await page.signIn("eve", "five")
+            try await page.asked().answer(.never)
+            #expect(try await waitFor { try await page.isNever() })
+            try await page.signIn("eve", "five")
+            #expect(try await waitFor { !page.tab.logins.holds })
+            #expect(page.card == nil)
+            #expect(try bitwardensOwn(tool).count == 3)
+        }
+    }
+
+    /// Without a network Bitwarden takes nothing: Kelp keeps the password and tries again. One it refuses for good stays
+    /// in Kelp, as all that wait do once the user disconnects it.
+    @Test(.timeLimit(minutes: 1)) func aPasswordStaysInKelpUntilBitwardenTakesIt() async throws {
+        try await withPage(signIn) { page in
+            let (bitwarden, tool) = try page.connectBitwarden([])
+            defer { drop(tool) }
+            let offline = tool.folder.appendingPathComponent("offline")
+            @MainActor func waits(_ name: String) async throws -> Bool {
+                try await page.passwords.entries().contains {
+                    $0.login.username == name && $0.login.origin == page.site && $0.waits == "Bitwarden"
+                }
+            }
+            @MainActor func save(_ name: String) async throws {
+                try await page.signIn(name, "one")
+                try await page.asked().answer(.save)
+            }
+            bitwarden.patience = .milliseconds(50)
+            try await bitwarden.unlock("made-up master")
+            try Data().write(to: offline)
+            try await save("ada")
+            #expect(try await waitFor { try await waits("ada") })
+            await bitwarden.moving?.value
+            #expect(try await page.saved("ada") == "one" && bitwarden.isOpen)
+            #expect(try bitwardensOwn(tool).isEmpty)
+            let slow = tool.folder.appendingPathComponent("slow")
+            try Data().write(to: slow)
+            try FileManager.default.removeItem(at: offline)
+            for _ in 0..<2 { bitwarden.moveIn() }   // at once, as an unlock and a save can be: it is saved once
+            #expect(try await waitFor { try await page.saved("ada") == nil })
+            await bitwarden.moving?.value
+            try FileManager.default.removeItem(at: slow)
+            #expect(try bitwardensOwn(tool) == ["ada: one"])
+
+            let refuses = tool.folder.appendingPathComponent("refuses")
+            try Data().write(to: refuses)
+            try await save("ben")
+            #expect(try await waitFor { try await !waits("ben") })
+            #expect(try await page.saved("ben") == "one")
+            try FileManager.default.removeItem(at: refuses)
+
+            try Data().write(to: offline)
+            try await save("cleo")
+            #expect(try await waitFor { try await waits("cleo") })
+            try await bitwarden.disconnect()
+            #expect(try await !waits("cleo"))
+            #expect(try await page.saved("cleo") == "one")
+            #expect(try bitwardensOwn(tool) == ["ada: one"])
+        }
+    }
+
+    /// A password Kelp made is saved in Kelp at once, and goes to Bitwarden when the site took it: unasked while
+    /// Bitwarden is open and has no such login. One the site refused stays in Kelp.
+    @Test(.timeLimit(minutes: 1), arguments: ["open", "has it", "locked", "refused"])
+    func aStrongPasswordGoesToBitwardenOnceTheSiteTookIt(bitwarden state: String) async throws {
+        try await withPage(signUp) { page in
+            let theirs = bitwardenItem("ada", [page.site], "old", ["id": "1"])
+            let (bitwarden, tool) = try page.connectBitwarden(state == "has it" ? [theirs] : [])
+            defer { drop(tool) }
+            if state != "locked" { try await bitwarden.unlock("made-up master") }
+            try await page.js("document.getElementById('who').value = 'ada'")
+            #expect(try await page.click("pw"))
+            _ = try await page.offered().take(36)
+            #expect(try await waitFor { try await page.saved("ada") != nil })
+            let made = try #require(try await page.saved("ada")), before = try bitwardensOwn(tool)
+            try await page.send([:])
+            #expect(try bitwardensOwn(tool) == before)
+            guard state != "refused" else {
+                try await page.load(signUp)   // the site asks again
+                #expect(try await waitFor { !page.tab.logins.holds })
+                await bitwarden.moving?.value
+                #expect(try await page.saved("ada") == made && page.card == nil)
+                return #expect(try bitwardensOwn(tool).isEmpty)
+            }
+            try await page.load("<p>Welcome</p>", path: "/home")
+            if state != "open" {
+                let card = try await page.asked()
+                #expect(card.isNew == (state == "locked"))
+                #expect(try bitwardensOwn(tool) == before)
+                if state == "locked" {
+                    try await type("made-up master", in: try #require(page.tab.logins.card))
+                } else {
+                    card.answer(.save)
+                }
+            }
+            #expect(try await waitFor { try await page.saved("ada") == nil })
+            #expect(try bitwardensOwn(tool) == ["ada: \(made)"])
         }
     }
 
