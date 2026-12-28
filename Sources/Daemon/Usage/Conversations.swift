@@ -98,6 +98,16 @@ final class Conversations: Sendable {
     func phoneConversation(of session: Session, live: LiveSession?, steps: Bool = false)
         -> (turns: [ConversationTurns.Turn], reply: String?)
     {
+        var read = lastTurns(of: session, live: live, steps: steps)
+        if let last = read.turns.last, last.role == .user, live?.tookBack(last.at.flatMap(CIRuns.date)) == true {
+            read.turns.removeLast()
+        }
+        return read
+    }
+
+    private func lastTurns(of session: Session, live: LiveSession?, steps: Bool)
+        -> (turns: [ConversationTurns.Turn], reply: String?)
+    {
         guard Session.readsTurns(of: session.agent) else { return ([], live.flatMap(lastReply(of:))) }
         if session.agent == "omp" || session.agent == "pi" {
             let remote = host(of: session)

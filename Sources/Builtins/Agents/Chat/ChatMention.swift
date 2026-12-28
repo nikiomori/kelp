@@ -199,6 +199,7 @@ extension ChatModel {
     /// The message as it is sent: with the text of the words that stand for one, as it is now. nil when one can't be
     /// read; the banner says why.
     func written(_ draft: ChatDraft) async -> String? {
+        let typed = draft
         var texts: [(word: String, text: String)] = [], draft = draft
         if isBot {
             for path in draft.files {
@@ -217,7 +218,9 @@ extension ChatModel {
             guard let text = await text(of: extra) else { return nil }
             texts.append((extra.word, text))
         }
-        return ChatExtra.message(draft.message(to: session?.agent), texts)
+        let message = ChatExtra.message(draft.message(to: session?.agent), texts)
+        lastSent = (message.trimmingCharacters(in: .whitespacesAndNewlines), typed)
+        return message
     }
 
     /// What to say of `draft`'s message to Claude Code, which else tells the model that somebody else may have written

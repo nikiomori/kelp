@@ -208,7 +208,8 @@ export const key = (agent, key) => api('POST', `agents/${id(agent)}/key`, { key 
     side, which would each wrap into lines of their own. */
 export const screenText = text => text.split('\n')
   .map(line => line.replace(/\s+[│┃║]$/, '').replace(/([─━═▔▁])\1{29,}/g, rule => rule.slice(0, 30))).join('\n').trimEnd();
-/** Stops what a working agent does, as Esc in its terminal: it stays, and waits. Only where `GET agents` says `stops: true`. */
+/** Stops what a working agent does: it stays, and waits. Only where `GET agents` says `stops: true`. An answer with a
+    `text` is the message it was stopped over and took back, which is nowhere else then. */
 export const stop = agent => api('POST', `agents/${id(agent)}/stop`);
 /** `GET agents` may also carry `projects` [{id, name, icon, color?}], every project of the Mac, the ones with no agent too,
     and `kinds` [{id, name, default?}], the agents that can be started (`default`: the one Kelp starts by itself); an agent then has `projectId`. */

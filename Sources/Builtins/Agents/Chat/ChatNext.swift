@@ -24,7 +24,7 @@ struct ChatNext: View {
                 .lineLimit(1).help(text)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button(String(localized: "Edit")) {
-                Task { if await model.takeBack(text) { field.edit(text) } }
+                Task { if await model.takeBack(text) { field.putBack(ChatDraft(text: text), model) } }
             }
             Button(String(localized: "Send Now")) { Task { await model.sendNow(text) } }.disabled(model.asks != nil)
             Button {

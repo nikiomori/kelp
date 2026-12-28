@@ -137,7 +137,7 @@ struct ChatFoot: View {
         let empty = model.draft.isEmpty && model.comments.isEmpty,
             stops = model.working && model.draft.isEmpty && !model.isBot
         return Button {
-            if stops { Task { await model.stop() } } else { field.send() }
+            if stops { Task { if let back = await model.stop() { field.putBack(back, model) } } } else { field.send() }
         } label: {
             Image(systemName: stops ? "stop.fill" : "arrow.up")
         }
@@ -217,11 +217,11 @@ struct ChatField: NSViewRepresentable {
             prompt.value = [prompt.value, quote].filter { !$0.isEmpty }.joined(separator: "\n\n") + "\n\n"
             prompt.focus()
         }
-        /// Puts a message taken back before what is typed.
-        func edit(_ text: String) {
-            guard let prompt else { return }
-            prompt.value = [text, prompt.value].filter { !$0.isEmpty }.joined(separator: "\n")
-            prompt.focus()
+        /// Puts a message taken back before what is typed. A field that isn't on screen starts with it later.
+        func putBack(_ message: ChatDraft, _ model: ChatModel) {
+            model.draft.putBack(message)
+            prompt?.value = model.draft.text
+            prompt?.focus()
         }
         /// The field it is for, and the list over it.
         func hold(_ prompt: StartPrompt, _ list: ChatPicker) {
@@ -309,7 +309,7 @@ struct ChatField: NSViewRepresentable {
                 model.editing = nil
                 return true
             case #selector(NSResponder.cancelOperation(_:)) where model.working || model.asks != nil:
-                Task { await model.stop() }
+                Task { if let back = await model.stop() { handle.putBack(back, model) } }
                 return true
             case #selector(NSResponder.moveUp(_:)), #selector(NSResponder.moveDown(_:)):
                 let by = command == #selector(NSResponder.moveUp(_:)) ? -1 : 1
