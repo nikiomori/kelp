@@ -10,7 +10,7 @@ extension BrowserTab {
     func askBitwarden(
         _ bitwarden: Bitwarden, at place: SignInPlace, known: [BrowserPasswords.Entry]
     ) async throws -> JSONValue? {
-        guard place.origin.hasPrefix("https://"), bitwarden.account != nil || bitwarden.offers else { return nil }
+        guard bitwarden.mayHelp(at: place.origin) else { return nil }
         guard try await run(Self.signsInJS) as? Bool == true else {
             guard bitwarden.account != nil else { return nil }
             throw RPCError.invalidParams("No sign-in form on this page: open the site's sign-in page first.")

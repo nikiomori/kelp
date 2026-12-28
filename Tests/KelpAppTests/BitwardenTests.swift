@@ -137,9 +137,10 @@ extension OneAtATime {
             ])
             defer { drop(tool) }
             bitwarden.tool = tool
-            bitwarden.isInstalled = { false }
             #expect(try await page.run(.login)["accounts"] == .array([]))   // no Bitwarden here: nothing to offer
             bitwarden.isInstalled = { true }
+            #expect(try await page.run(.reload)["form"]?["manager"] == "Bitwarden")   // so the agent tries `login`
+            #expect(!bitwarden.mayHelp(at: "http://localhost:3000"))
             func asked(_ answer: JSONValue, _ kind: PasswordAsk.Kind) -> JSONValue? {
                 #expect(answer["ask"]?["kind"] == .string(kind.rawValue), "\(answer)")
                 return answer["ask"]

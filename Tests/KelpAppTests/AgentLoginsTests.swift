@@ -234,6 +234,7 @@ final class LoginSite: @unchecked Sendable {   // its state is only touched on `
         var chat = Session(id: "c1", worktreeId: "w", cwd: "/tmp", command: "claude", agent: "claude")
         chat.title = "Search ranking"
         app.sessions = [chat]
+        Bitwarden.of(app).isInstalled = { false }   // whatever is on the Mac that runs the tests
         tab = BrowserTab(uri: TabURI.agentPage("about:blank", session: "c1"), app: app)
     }
 

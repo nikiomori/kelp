@@ -45,6 +45,8 @@ final class Bitwarden {
     @ObservationIgnored var isInstalled = {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.bitwarden.desktop") != nil
     }
+    /// Whether a sign-in at `origin` may use it, or offer it: its logins are typed on https pages only.
+    func mayHelp(at origin: String) -> Bool { origin.hasPrefix("https://") && (account != nil || offers) }
     func stopOffering() { app.uiState[Self.offerKey] = true }
 
     /// Signs the tool in to the account and opens it. `code` asks the user for a two-step code.

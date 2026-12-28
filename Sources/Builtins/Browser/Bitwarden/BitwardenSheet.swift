@@ -39,25 +39,14 @@ struct BitwardenSheet: View {
         VStack(alignment: .leading, spacing: Metrics.inset) {
             Text("Connect Bitwarden").font(.ui(TextSize.body, weight: .semibold))
             Form {
-                Picker("Server", selection: $server) {
-                    Text(verbatim: "bitwarden.com").tag(Server.com)
-                    Text(verbatim: "bitwarden.eu").tag(Server.eu)
-                    Text("Your Own…").tag(Server.own)
+                Group { account }.disabled(work != nil)
+                if wanted != nil {
+                    TextField("Code", text: $code).textContentType(.oneTimeCode).onSubmit { submit() }
+                        .formField(Text("Code"))
                 }
-                .formField(Text("Server"))
-                if server == .own {
-                    TextField("Address", text: $own, prompt: Text(verbatim: "https://vault.example.com"))
-                        .formField(Text("Address"))
-                }
-                TextField("Email", text: $email).textContentType(.username).formField(Text("Email"))
-                SecureField("Master password", text: $password).onSubmit { submit() }
-                    .privacySensitive().formField(Text("Master password"))
             }
             .formStyle(.columns)
-            .disabled(work != nil)
             if let wanted {
-                TextField("Code", text: $code).textContentType(.oneTimeCode).onSubmit { submit() }
-                    .textFieldStyle(.roundedBorder)
                 Group {
                     if wanted == .device {
                         Text("Bitwarden sent a code to your email, as this is a new device.")
@@ -90,6 +79,22 @@ struct BitwardenSheet: View {
         .padding(Metrics.sheetInset)
         .frame(width: Metrics.sheetWidth)
         .keptFromAgents()
+    }
+
+    @ViewBuilder private var account: some View {
+        Picker("Server", selection: $server) {
+            Text(verbatim: "bitwarden.com").tag(Server.com)
+            Text(verbatim: "bitwarden.eu").tag(Server.eu)
+            Text("Your Own…").tag(Server.own)
+        }
+        .formField(Text("Server"))
+        if server == .own {
+            TextField("Address", text: $own, prompt: Text(verbatim: "https://vault.example.com"))
+                .formField(Text("Address"))
+        }
+        TextField("Email", text: $email).textContentType(.username).formField(Text("Email"))
+        SecureField("Password", text: $password, prompt: Text("Master password")).onSubmit { submit() }
+            .privacySensitive().formField(Text("Password"))
     }
 
     /// The server's address as typed, or nil when it isn't one: a master password goes nowhere without https.

@@ -60,7 +60,9 @@ extension BrowserTab {
                     })
             }
             var listed: [String: JSONValue] = ["site": .string(place.site), "accounts": .array(rows)]
-            if !rows.isEmpty, bitwarden.account != nil { listed["manager"] = .string(Bitwarden.name) }
+            if !rows.isEmpty, bitwarden.account != nil, bitwarden.mayHelp(at: place.origin) {
+                listed["manager"] = .string(Bitwarden.name)
+            }
             return .object(listed)
         }
         let numbered = Int(wanted).flatMap { accounts.indices.contains($0 - 1) ? accounts[$0 - 1] : nil }
@@ -178,8 +180,7 @@ extension BrowserTab {
                 let passwords = BrowserPasswords(store: PasswordBook.store(of: args["workspace"]?.string, app))
                 let usable = try await passwords.entries().filter { $0.login.origin == origin && $0.ruling != .hidden }
                 form["accounts"] = .int(usable.count)
-                let bitwarden = Bitwarden.of(app)
-                if bitwarden.account != nil || bitwarden.offers { form["manager"] = .string(Bitwarden.name) }
+                if usable.isEmpty, Bitwarden.of(app).mayHelp(at: origin) { form["manager"] = .string(Bitwarden.name) }
             }
             fields["form"] = .object(form)
             return .object(fields)
