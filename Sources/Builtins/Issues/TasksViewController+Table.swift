@@ -8,10 +8,10 @@ extension TasksViewController {
     func numberOfRows(in tableView: NSTableView) -> Int { lines.count }
     private func line(at index: Int) -> Line? { lines.indices.contains(index) ? lines[index] : nil }
     func tableView(_ tableView: NSTableView, heightOfRow index: Int) -> CGFloat {
-        let width = max(80, table.bounds.width - ForgeRows.titleMargin)
         if case .part(let part, let left)? = line(at: index) {
-            return ForgeRows.partHeight(note: left ? note(part) : nil, width: width)
+            return ForgeRows.partHeight(part, note: left ? note(part) : nil, width: table.bounds.width)
         }
+        let width = max(80, table.bounds.width - ForgeRows.titleMargin)
         guard let row = row(at: index) else { return TextSize.of(Metrics.rowSection) }   // a heading
         switch row {
         case .pr(let pr):

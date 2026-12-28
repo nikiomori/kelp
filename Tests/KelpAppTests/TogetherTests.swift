@@ -77,6 +77,7 @@ func whatIsReadyStandsTogether(_ prs: [GitHub.PullRequest], _ joint: JointMerge?
     (pull(136, "UNSTABLE", checks: .init(passed: 2, pending: 3)), "tests running, 2 of 5", .running, false),
     (pull(136, "UNSTABLE", checks: .init(passed: 4, failed: 1)), "tests failed", .failed, false),
     (pull(136), "going in", .passed, false),
+    (pull(136, checks: .init(passed: 4)), "tests running, 4 of 5", .running, true),   // the fifth never comes
     (pull(136, "DIRTY"), "conflict", .passed, false),
     (pull(136, "BLOCKED", review: "REVIEW_REQUIRED"), "waits for a review", .passed, false),
     (pull(136, head: "b"), "ready", .passed, true),
@@ -116,7 +117,31 @@ func theJointPullRequestSaysHowFarItIs(
     ]
     #expect(shown().last?.hasSuffix("Its agent gets it once the others are in") == true)
     #expect(panel.row(at: at).flatMap(TasksViewController.number) == 134)
-    #expect(panel.tableView(panel.table, heightOfRow: at) > panel.tableView(panel.table, heightOfRow: at - 1))
+    // It starts where the joint one's title does.
+    func start(_ row: Int) throws -> CGFloat {
+        let cell = try #require(panel.table.view(atColumn: 0, row: row, makeIfNecessary: true))
+        cell.layoutSubtreeIfNeeded()
+        let title = try #require(views(cell).lazy.compactMap { $0 as? NSTextField }.first)
+        return title.convert(title.bounds, to: cell).minX
+    }
+    #expect(try start(1) == start(at))
+    // Its row is as tall as its words, wrapped, at every width: none cut, and no gap under them.
+    for width in [220, 274, 300, 420, 700] as [CGFloat] {
+        panel.view.frame = NSRect(x: 0, y: 0, width: width, height: 600)
+        panel.view.layoutSubtreeIfNeeded()
+        panel.table.noteHeightOfRows(withIndexesChanged: IndexSet(panel.lines.indices))
+        panel.view.layoutSubtreeIfNeeded()
+        let cell = try #require(panel.table.view(atColumn: 0, row: at, makeIfNecessary: true))
+        cell.layoutSubtreeIfNeeded()
+        let fields = views(cell).compactMap { $0 as? NSTextField }
+        let why = try #require(fields.last), name = try #require(fields.first)
+        let needs = why.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: why.frame.width, height: 999)).height ?? 0
+        #expect(abs(why.frame.height - needs) < 1, "at \(width): \(why.frame.height), needs \(needs)")
+        let gap = cell.frame.height - why.frame.height - name.frame.height - 2 * Metrics.lineGap
+        #expect(abs(gap) <= 1.5, "at \(width): \(gap) left over")
+        let ends = fields.map(\.frame.maxX).max() ?? 0
+        #expect(ends <= width - Metrics.inset + 2, "at \(width): ends at \(ends)")   // 2: a label's own margin
+    }
 
     func ways(_ number: Int) -> [String] {
         PRMerging(app: app, repoId: "r", pr: pull(number)).menu {}.items.map(\.title)

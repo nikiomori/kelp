@@ -92,7 +92,7 @@ final class JointMerges: Sendable {
         let start = try Git.line(["rev-parse", "refs/remotes/origin/\(base)"], cwd: path, remotes: remotes)
         let joined = try Git.join(
             parts.map { part in
-                // As GitHub words its own merge commits, so the history reads as ever.
+                // As GitHub words its own, but for the branch's owner, so the history reads as ever.
                 let message = "Merge pull request #\(part.pr.number) from \(part.pr.headRefName)\n\n\(part.pr.title)"
                 return .init(number: part.pr.number, commit: part.pr.headRefOid ?? "", message: message)
             }, onto: start, in: path, remotes: remotes)

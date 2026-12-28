@@ -17,6 +17,8 @@ public struct JointMerge: Codable, Sendable, Equatable {
     public var taken: [Part], leftOut: [Part]
     /// The checks that passed on the pull requests taken. The joint one goes in once it passed them all too, because
     /// GitHub names a run's checks one by one and calls a pull request clean before the first of them.
+    /// Limit: a check that runs on one of them only (its name has the number in it, say) never comes, and the user
+    /// merges the joint one.
     public var checks: [String]
     public init(repoId: String, number: Int, head: String, taken: [Part], leftOut: [Part], checks: [String]) {
         (self.repoId, self.number, self.head) = (repoId, number, head)

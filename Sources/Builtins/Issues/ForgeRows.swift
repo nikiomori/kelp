@@ -36,7 +36,8 @@ enum ForgeRows {
     /// `task` is the title of the task whose chat worked on the PR's branch, said at the line's end while no `chat`
     /// (`PRChats.view`) shows on a line of its own under it. `merge` opens the ways to merge under the button it's
     /// given; a PR GitHub would merge now shows that button under the pointer. A `joint` pull request says how far it
-    /// is instead, and goes in by itself: Merge… is for one with commits the user hasn't said OK to.
+    /// is instead, and goes in by itself: Merge… is for one that won't, with commits the user hasn't said OK to, or
+    /// waiting for a check that never came though all it has passed.
     static func pr(
         _ pr: GitHub.PullRequest, worktree: Bool, unseen: Bool, new: Bool = false, task: String? = nil,
         chat: NSView? = nil, maker: NSAttributedString? = nil, joint: JointMerge? = nil,
@@ -63,12 +64,13 @@ enum ForgeRows {
             mark.append(word(" " + task))
             tail = mark
         }
+        let isTheirs = joint.map { $0.head != pr.headRefOid || checks.pending > 0 && pr.checks.passed > 0 } ?? true
         // The glyph is grey in every state, its shape telling open, merged and closed apart: colour is for what waits
         // for you, a conflict or a failure.
         return ForgeRowCell(
             symbol: pr.symbol, tint: .secondaryLabelColor, title: pr.title, meta: joined(said), check: check,
             tail: tail, chat: chat, branch: worktree, news: new ? Self.new : unseen ? Self.changed : nil,
-            merge: pr.isReady && joint.map { $0.head != pr.headRefOid } ?? true ? merge : nil)
+            merge: pr.isReady && isTheirs ? merge : nil)
     }
 
     /// Why a row is bold, in words.
@@ -112,17 +114,21 @@ enum ForgeRows {
         why?.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let stack = NSStackView.column([name] + (why.map { [$0] } ?? []), spacing: 0)
         stack.edgeInsets = NSEdgeInsets(
-            top: Metrics.lineGap, left: Metrics.inset + Metrics.iconLarge + Metrics.gapWide, bottom: Metrics.lineGap,
-            right: Metrics.inset)
+            top: Metrics.lineGap,
+            left: Metrics.inset + glyph("arrow.triangle.pull").fittingSize.width + Metrics.gapWide,   // under the title
+            bottom: Metrics.lineGap, right: 0)
+        for line in stack.arrangedSubviews {   // a column keeps its lines from its left edge only
+            line.trailingAnchor.constraint(lessThanOrEqualTo: stack.trailingAnchor, constant: -Metrics.inset)
+                .isActive = true
+        }
         return stack
     }
-    static func partHeight(note: String?, width: CGFloat) -> CGFloat {
-        let line = NSLayoutManager().defaultLineHeight(for: .ui(TextSize.caption))
-        sizer.font = .ui(TextSize.caption)
-        sizer.stringValue = note ?? ""
-        let room = NSRect(x: 0, y: 0, width: width, height: 1000)
-        let why = note == nil ? 0 : sizer.cell?.cellSize(forBounds: room).height ?? line
-        return (line + why + 2 * Metrics.lineGap).rounded(.up)
+    /// How tall that is in a list `width` wide: its words wrap.
+    static func partHeight(_ part: JointMerge.Part, note: String?, width: CGFloat) -> CGFloat {
+        let made = self.part(part, note: note)
+        made.widthAnchor.constraint(equalToConstant: width).isActive = true
+        made.layoutSubtreeIfNeeded()
+        return made.fittingSize.height.rounded(.up)
     }
 
     /// `task` is the issue's task line, when it is one: its row says so, or what an agent does with it.
@@ -173,6 +179,12 @@ enum ForgeRows {
         return TextSize.of(Metrics.rowTwoLine) + (lines - 1) * line + chatLine
     }
     private static let sizer = NSTextField(wrappingLabelWithString: "")
+
+    static func glyph(_ symbol: String) -> NSImageView {
+        let icon = NSImageView(image: .symbol(symbol))
+        icon.symbolConfiguration = .chrome(Metrics.iconLarge)
+        return icon
+    }
 
     /// The list's small button (Merge…, Merge All…), which `press` is given, for a menu to open under it.
     static func button(_ title: String, _ press: @escaping (NSView) -> Void) -> NSButton {
@@ -232,8 +244,7 @@ final class ForgeRowCell: NSView, Hoverable {
         tail: NSAttributedString? = nil, chat: NSView? = nil, branch: Bool, news: String?,
         merge: ((NSView) -> Void)? = nil
     ) {
-        let icon = NSImageView(image: .symbol(symbol))
-        icon.symbolConfiguration = .chrome(Metrics.iconLarge)
+        let icon = ForgeRows.glyph(symbol)
         icon.contentTintColor = tint
         name = NSTextField(wrappingLabelWithString: title)
         super.init(frame: .zero)
