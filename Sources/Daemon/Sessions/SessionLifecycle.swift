@@ -183,10 +183,7 @@ extension Sessions {
         let read: [WatchTopic] = [.context, .work, .conversation]
         read.forEach { watches.touched(.init(topic: $0, key: session.id), tag: turn) }
         if let ls = existing(session.id) { touchCommands(ls) }   // a command may end with its turn or its program
-        if let agent = session.agent, [.working, .done, .waiting].contains(session.status) {
-            agentUsage.planSeen(agent, working: session.status == .working)
-            if session.status != .working { agentUsage.planUsed(agent) }
-        }
+        agentUsage.heard(session)
         familyHeard(session)
         guard !held else { return }
         events.heard(session)
