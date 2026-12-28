@@ -191,10 +191,13 @@ public struct CIEvent: RPCEvent, Equatable {
 public struct PRsEvent: RPCEvent, Equatable {
     public static let name = "event.prs"
     public var repo: String, prs: [GitHub.PullRequest]?, error: String?
-    public init(repo: String, prs: [GitHub.PullRequest]? = nil, error: String? = nil) {
+    /// Those that go in together now (`GitHubMergeAll`), while their joint pull request is open.
+    public var joint: JointMerge?
+    public init(repo: String, prs: [GitHub.PullRequest]? = nil, error: String? = nil, joint: JointMerge? = nil) {
         self.repo = repo
         self.prs = prs
         self.error = error
+        self.joint = joint
     }
 }
 

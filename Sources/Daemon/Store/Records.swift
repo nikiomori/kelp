@@ -9,5 +9,6 @@ extension Worktree: FetchableRecord, PersistableRecord { public static let datab
 extension Session: FetchableRecord, PersistableRecord { public static let databaseTableName = "session" }
 extension DiffComment: FetchableRecord, PersistableRecord { public static let databaseTableName = "diffComment" }
 extension SessionTurns.Mark: FetchableRecord, PersistableRecord { public static let databaseTableName = "turn" }
+extension JointMerge: FetchableRecord, PersistableRecord { public static let databaseTableName = "jointMerge" }
 extension Routine: FetchableRecord, PersistableRecord { public static let databaseTableName = "routine" }
 extension Routine.Run: FetchableRecord, PersistableRecord { public static let databaseTableName = "routineRun" }

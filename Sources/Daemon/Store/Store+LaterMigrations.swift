@@ -71,5 +71,15 @@ extension Store {
         migrator.registerMigration("session.chosen") { db in   // `Session.chosen`
             try db.alter(table: "session") { t in t.add(column: "chosen", .text) }
         }
+        migrator.registerMigration("jointMerge") { db in   // a project's pull requests going in together (`JointMerge`)
+            try db.create(table: "jointMerge") { t in
+                t.primaryKey("repoId", .text)
+                t.column("number", .integer).notNull()
+                t.column("head", .text).notNull()
+                t.column("taken", .text).notNull()
+                t.column("leftOut", .text).notNull()
+                t.column("checks", .text).notNull()
+            }
+        }
     }
 }
