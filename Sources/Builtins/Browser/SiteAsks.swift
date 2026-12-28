@@ -52,6 +52,8 @@ struct PageAsks {
     var news: [String: SiteNews.Answer] = [:]
     /// Whether the page may go, while that is asked (PageLeaving.swift).
     let leaving = PageLeaving()
+    /// The download that goes on in this tab, which is made for it alone (DownloadsAgain.swift).
+    var again: Downloads.Item?
 }
 
 // MARK: the camera, the microphone and the Mac's place
