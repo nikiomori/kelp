@@ -85,8 +85,8 @@ extension MarkdownTab {
             // The page's lines and what their chats do: a mark that changes draws the page again.
             track(owner: self, now: false) { [app] in
                 let pages = app.latest(TasksEvent.self, repo.id)
-                let chats = pages?.pages.flatMap { $0.tasks.flatMap { $0.chats ?? [] } } ?? []
-                return Values(pages, chats.compactMap { app.session($0)?.status })
+                let chats = TaskViews.chats(of: pages?.pages ?? [], among: app.sessions)
+                return Values(pages, chats.map(\.status))
             } changed: { [weak self] _ in
                 self?.rerender()
             }

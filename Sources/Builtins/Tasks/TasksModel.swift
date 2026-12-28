@@ -1,4 +1,5 @@
 import Core
+import DesignKit
 import Foundation
 import KelpKit
 
@@ -61,10 +62,16 @@ final class TasksModel {
     }
     func stop() { watches = [] }
 
-    /// Every task line of the watched projects, with its chats' work.
+    /// Every task line of the watched projects, with its chats' work: the same rows until a line or the state of one of
+    /// its chats changes. Any other chat's change, many a second, made and compared them all.
     var rows: [TaskRow] {
-        TaskViews.rows(watching.map { ($0, app.latest(TasksEvent.self, $0)?.pages ?? []) }, session: app.session)
+        let read = watching.map { (repo: $0, pages: app.latest(TasksEvent.self, $0)?.pages ?? []) }
+        let chats = TaskViews.chats(of: read.flatMap(\.pages), among: app.sessions)
+        return madeRows.value(from: Values(watching, read.map(\.pages), chats.map(\.id), chats.map(\.status))) {
+            TaskViews.rows(read, session: app.session)
+        }
     }
+    private let madeRows = Kept<Values<[String], [[TaskPage]], [String], [AgentStatus]>, [TaskRow]>()
 
     /// Whether a project's lines haven't come yet.
     var waiting: Bool { watching.contains { app.latest(TasksEvent.self, $0) == nil } }
