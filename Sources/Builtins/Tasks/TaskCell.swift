@@ -21,6 +21,8 @@ final class TaskCell: NSView, Hoverable {
     private let content = NSStackView()
     private var hovering = false { didSet { showButtons() } }
     private var offersRun = false
+    /// The task it shows (`TaskRow.id`).
+    private var id = ""
     var onToggle: (_ cancel: Bool) -> Void = { _ in }
 
     init() {
@@ -94,9 +96,8 @@ final class TaskCell: NSView, Hoverable {
         let chat = chats.max { TaskWork.of([$0]) < TaskWork.of([$1]) } ?? chats.last
         face.image = chat.flatMap { app.catalog.icon($0.agent, size: Metrics.iconSmall) }
         face.isHidden = face.image == nil
-        mark.status = chat?.status
-        if let chat { mark.follow(chat) }
-        mark.isHidden = chat == nil
+        mark.show(chat, fades: id == row.id)   // a board's card takes another task as it stands
+        id = row.id
         word.stringValue = row.word(chat)
         word.textColor = row.work == .asks || row.task.proposed == true ? .textOrange : .secondaryLabelColor
         word.isHidden = word.stringValue.isEmpty

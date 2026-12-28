@@ -226,4 +226,12 @@ private final class TaskCard: ChoiceCard {
     }
 
     override func menu(for event: NSEvent) -> NSMenu? { menuFor() }
+
+    /// Tab goes to the card past the board's edge, and the ones after it are made as it comes into sight. The window
+    /// works out where Tab goes only once, so it's asked again, for those.
+    override func becomeFirstResponder() -> Bool {
+        scrollToVisible(bounds)
+        window?.recalculateKeyViewLoop()
+        return super.becomeFirstResponder()
+    }
 }
