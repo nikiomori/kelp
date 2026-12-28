@@ -98,6 +98,15 @@ extension WorkspaceActions {
             [URL(fileURLWithPath: path)], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
     }
 
+    /// Adds a file's own app (`ownApp(of:)`), marked as the default.
+    package static func addOwnApp(
+        _ own: (name: String, app: URL), for path: String, to menu: NSMenu, prefix: String = ""
+    ) {
+        let item = menu.add(prefix + own.name) { open(path, with: own.app) }
+        item.badge = NSMenuItemBadge(string: String(localized: "default"))
+        item.show(NSWorkspace.shared.icon(forFile: own.app.path).resized(16))
+    }
+
     /// Adds "Open in VS Code"… for whatever editors this Mac has, like "Open With" in Finder.
     static func addOpenIn(
         to menu: NSMenu, path: @escaping @MainActor () -> String?, prefix: String = String(localized: "Open in ")

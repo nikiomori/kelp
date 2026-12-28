@@ -1,6 +1,5 @@
 import AppKit
 import Core
-import DesignKit
 import KelpKit
 import UniformTypeIdentifiers
 import WorkbenchKit
@@ -28,46 +27,6 @@ enum HostFileActions {
         ServerActions.runOnServer(
             app, host, command: "tail -n 200 -f -- \(ShellQuote.word(node.path))", title: node.entry.name)
     }
-
-    /// Asks where, then downloads.
-    static func download(_ app: AppModel, _ host: String, _ node: HostNode) {
-        Task {
-            let panel = NSSavePanel()
-            panel.nameFieldStringValue = node.entry.name
-            panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
-            guard await runSheet(panel) == .OK, let url = panel.url, await save(app, host, node.path, to: url) else {
-                return
-            }
-            Banner.show(
-                String(localized: "\(url.lastPathComponent) is downloaded."), style: .done,
-                action: (
-                    String(localized: "Reveal in Finder"), { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-                ))
-        }
-    }
-
-    /// Downloads the file to `url` and says whether it is there. One that takes more than a second shows a banner with
-    /// Cancel while it goes; a failure says why.
-    static func save(_ app: AppModel, _ host: String, _ path: String, to url: URL) async -> Bool {
-        let id = UUID().uuidString, name = (path as NSString).lastPathComponent
-        var cancelled = false
-        let saving = Task { await app.tryCall(HostDownload(host: host, path: path, to: url.path, id: id)) }
-        let notice = whileSlow {
-            Banner.show(
-                String(localized: "Downloading \(name) from \(host)…"),
-                action: (
-                    String(localized: "Cancel"),
-                    {
-                        cancelled = true
-                        Task { await app.quiet(HostDownloadCancel(id: id)) }
-                    }
-                ), stays: true, until: { _ = await saving.value })
-        }
-        let done = await saving.value
-        notice.cancel()
-        if let error = done.error, !cancelled { Banner.show(error, style: .error) }
-        return done.value != nil
-    }
 }
 
 /// A file dragged out of a server's tree: the Finder gets it once it is downloaded to where it was dropped.
@@ -91,7 +50,7 @@ final class HostFilePromise: NSFilePromiseProvider {
             (path as NSString).lastPathComponent
         }
         func filePromiseProvider(_ provider: NSFilePromiseProvider, writePromiseTo url: URL) async throws {
-            guard await HostFileActions.save(app, host, path, to: url) else { throw CocoaError(.fileWriteUnknown) }
+            guard await HostCopy.save(path, from: host, to: url, in: app) else { throw CocoaError(.fileWriteUnknown) }
         }
     }
 }

@@ -13,8 +13,13 @@ extension FileTab {
         _ preview: FollowedPreview, of path: String, in root: String, inPage: Bool, app: AppModel
     ) -> NSView {
         guard !inPage else { return stacked(preview.view, preview.bar) }
+        return stacked(crumbs(of: path, in: root, app: app), preview.view, preview.bar)
+    }
+
+    /// The folders of a file that has no editor.
+    static func crumbs(of path: String, in root: String, app: AppModel) -> Breadcrumbs {
         let inside = FileHome.project(of: path, in: app.worktrees).map { $0.worktree.path + "/" + $0.file } ?? path
-        return stacked(Breadcrumbs(app: app, path: inside, root: root), preview.view, preview.bar)
+        return Breadcrumbs(app: app, path: inside, root: root)
     }
 
     /// Returns the breadcrumbs with the trust question (`TrustBar`) under them. The question stays hidden while the
@@ -79,15 +84,15 @@ extension FileTab {
                 localized:
                     "Too big to open here (\(DesignKit.bytes(size, file: true))). Open it with another app."
             )
-        case .binary: String(localized: "Binary file — open it with another app.")
+        case .binary: String(localized: "Kelp Can’t Show This File")
         }
     }
 
     /// Returns the view the tab shows instead of the file when it couldn't be opened.
-    static func message(_ text: String, buttons: [NSButton] = []) -> NSView {
+    static func message(_ text: String, detail: String? = nil, buttons: [NSButton] = []) -> NSView {
         let container = NSView(), empty = EmptyStateView()
         empty.place(in: container)
-        empty.showError(text, text: nil, buttons: buttons)
+        empty.showError(text, text: detail, buttons: buttons)
         return container
     }
 

@@ -43017,36 +43017,138 @@
         }
       }
     },
-    "Binary file — open it with another app.": {
+    "Kelp Can’t Show This File": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Двоичный файл — откройте его в другом приложении."
+            "value": "Kelp не может показать этот файл"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Binärdatei – mit einer anderen App öffnen."
+            "value": "Kelp kann diese Datei nicht anzeigen"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Archivo binario: ábrelo con otra app."
+            "value": "Kelp no puede mostrar este archivo"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "バイナリファイル — ほかのアプリで開いてください。"
+            "value": "Kelpではこのファイルを表示できません"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "二进制文件——用其他 App 打开。"
+            "value": "Kelp 无法显示此文件"
+          }
+        }
+      }
+    },
+    "It isn’t text, and macOS has no preview for it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это не текст, и у macOS нет для него просмотра."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie ist kein Text, und macOS hat keine Vorschau dafür."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No es texto y macOS no tiene una vista previa para él."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "テキストではなく、macOSにもプレビューがありません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它不是文本，macOS 也没有它的预览。"
+          }
+        }
+      }
+    },
+    "Open in Another App…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть в другом приложении…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In anderer App öffnen …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir en otra app…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ほかのアプリで開く…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用其他 App 打开…"
+          }
+        }
+      }
+    },
+    "Other…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Другое…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Andere …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otra…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "その他…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他…"
           }
         }
       }
@@ -71709,6 +71811,40 @@
       }
     },
     "Reveal in Finder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать в Finder"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Finder zeigen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar en el Finder"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finderに表示"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在访达中显示"
+          }
+        }
+      }
+    },
+    "Show in Finder": {
       "localizations": {
         "ru": {
           "stringUnit": {
