@@ -866,7 +866,13 @@ function removePhoto(id, picture) {
   renderAgent();
 }
 
-/** A held message sent at once, or taken back into the field, before what is typed there. */
+/** Puts a message taken back into the field, before what is typed there. */
+function putBack(id, words) {
+  const draft = [words, localStorage.getItem('draft:' + id)].filter(Boolean).join('\n');
+  localStorage.setItem('draft:' + id, draft);
+  if (open?.id === id) { text.value = draft; grow(); }
+}
+/** A held message sent at once, or taken back. */
 const moving = new Set();
 async function moveHeld(id, words, now) {
   if (moving.has(id) || !online) return;
@@ -875,11 +881,7 @@ async function moveHeld(id, words, now) {
   renderAgent();
   try {
     const { ok } = await kelp.next(id, words, now);
-    if (ok && !now) {
-      const draft = [words, localStorage.getItem('draft:' + id)].filter(Boolean).join('\n');
-      localStorage.setItem('draft:' + id, draft);
-      if (open?.id === id) { text.value = draft; grow(); }
-    }
+    if (ok && !now) putBack(id, words);
   } catch (e) {
     if (open?.id === id && e.status !== 401) $('send-error').textContent = e.message || S.failed(mac);
   }
@@ -894,7 +896,8 @@ async function stop() {
   stopping = true;
   renderAgent();
   try {
-    await kelp.stop(id);
+    const back = await kelp.stop(id);
+    if (back?.text) putBack(id, back.text);
   } catch (e) {
     if (open?.id === id && e.status !== 401) $('send-error').textContent = e.message || S.failed(mac);
   }

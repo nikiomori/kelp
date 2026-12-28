@@ -249,6 +249,9 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     public var pages: [String]?, given: [String]?, was: [String]?
     /// The conversations it left when a message was changed in it, latest last (`session.goBack`).
     public var earlier: [EarlierChat]?
+    /// The model and effort chosen for a Claude Code chat last (`session.tune`): its file says nothing of them before
+    /// the next answer, and Claude Code itself forgets the effort when the chat is opened again.
+    public var chosen: ChatChoice?
     /// True when the status is a guess read off the screen (an agent without hooks, or one whose hooks went silent). A
     /// guessed status never turns to Done on its own and never sends a notification for Done. nil means the agent
     /// itself reported the status.

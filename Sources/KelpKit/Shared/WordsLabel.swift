@@ -19,6 +19,7 @@ class WordsLabel: NSTextField {
     }
     override var font: NSFont? {
         didSet {
+            guard font != oldValue else { return }   // a tab sets it at every update, and fitting measures each form
             fitWords(animated: false)
             refitShimmer()
         }

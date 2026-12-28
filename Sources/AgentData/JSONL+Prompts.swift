@@ -63,6 +63,14 @@ extension JSONL {
         return given["prompt"]
     }
 
+    /// What Claude Code writes as an answer when there is none: when it opens a chat again whose last turn was cut off,
+    /// and what a model says after it. Its terminal hides the line.
+    static func isFiller(_ entry: [String: Any]) -> Bool {
+        let content = (entry["message"] as? [String: Any])?["content"] as? [[String: Any]]
+        return content?.count == 1 && content?.first?["text"] as? String == "No response requested."
+            && entry["type"] as? String == "assistant"
+    }
+
     /// The first user text block supplies the session title and work-log prompt.
     static func promptText(_ content: Any?) -> String? {
         texts(content).lazy.compactMap(typed).first

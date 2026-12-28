@@ -65,7 +65,8 @@ extension LiveSession {
             // Moving through "trust this folder?" doesn't answer it: a launch prompt typed then would land its Enter on
             // whichever option the cursor reached ("No, exit"), and its text would be lost.
             if !(st.trustQuestionOpen() && Self.movesInMenu(keys)) { st.dialogSettled = true }
-            if pointer == nil { st.kept.draftWaiting = false }
+            let stops = Self.isStopKey(keys) && st.record.status == .working
+            if pointer == nil, !stops { st.kept.draftWaiting = false }
             st.detector.input(typing: !keys.contains(0x0D))   // keys without Return: the prompt is still being written
             var read: Session?
             if st.record.unread {
@@ -80,10 +81,11 @@ extension LiveSession {
             }
             // Hooks send nothing for a cut-short turn, and a heuristic would call it done a few seconds late, so the
             // screen decides.
-            if Self.isStopKey(keys), st.record.status == .working || (st.saysItself && st.record.status == .waiting) {
+            if stops || Self.isStopKey(keys) && st.saysItself && st.record.status == .waiting {
                 st.interruptArmed = (Date(), "")
                 st.stopKeyAt = Date()
             }
+            if stops, !st.tuning, st.agent.givesBack != nil { noteGivenBack() }
             if st.saysItself {
                 // An answer to a question or a permission menu means the agent works again (Claude Code sends no hook
                 // for that).

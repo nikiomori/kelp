@@ -9,7 +9,7 @@ package enum TurnUndo {
     /// to it under it, or why it can't go back.
     private static func line(_ database: SessionTurnUndo.Database, afterFiles: Bool) -> String {
         if let cannot = database.cannot {
-            return String(localized: "\(database.name) can't go back: \(cannot) The files still can.")
+            return String(localized: "\(database.name) can’t go back: \(cannot) The files still can.")
         }
         let first = afterFiles ? String(localized: "And \(database.name), as it was before the turn") : ""
         return ([first] + [database.detail].compactMap { $0 }).filter { !$0.isEmpty }.joined(separator: "\n")

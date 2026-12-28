@@ -10,98 +10,109 @@ extension LiveSession {
         return ChatSetup(model: opened?.model, effort: opened?.effort, mode: ClaudeScreens.mode(end))
     }
 
-    /// Changes the model, the effort or the mode on Claude Code's own screens, checking each before it presses a key.
+    /// Whether the agent asks the user something: a screen of its own that Kelp has open is a menu too.
+    var asksTheUser: Bool { !state.withLock(\.tuning) && asksSomething }
+
+    // Claude Code takes these keys while it works too, and over a half-typed message. Each goes in only while what it's
+    // for is on screen: what the agent asks takes that place at any moment, and the key would answer it.
+
+    /// Changes the model, the effort or the mode with Claude Code's own keys, for this chat only.
     func tune(_ change: SessionTune) async throws -> Bool {
-        try state.withLock { st in
-            guard st.startedUp, st.readyForText(submits: change.mode == nil), st.record.status != .working else {
-                throw RPCError.invalidParams(
-                    "Not changed: the agent is busy, or its prompt has text that isn't sent. Try again after.")
-            }
-            st.tuning = true
-        }
+        // It may still be starting, or a message on its way in.
+        guard try await soon(200, { takesKeys() }) else { return false }
         defer { state.withLock { $0.tuning = false } }
         if let mode = change.mode { return try await setMode(mode) }
-        // Never left open: the next Return there would save a choice for every new chat.
-        let done: Bool
-        do {
-            done =
-                if let model = change.model { try await setModel(model) } else {
-                    try await setEffort(change.effort ?? "")
-                }
-        } catch {
+        if let chosen = try await choose(change.model, change.effort) {
+            _ = update { $0.chosen = chosen }
+            return true
+        }
+        if models() != nil {   // never left open: the next Return there would save a choice for every new chat
             write(Data("\u{1B}".utf8))
-            throw error
-        }
-        if !done { try await press("\u{1B}", wait: .milliseconds(300)) }   // a key right behind it would be Option's
-        return done
-    }
-
-    // Each screen is read whole as it opens and the keys to the choice are counted from there, because a key redraws
-    // only the cells it changed. What Claude Code answers says whether they landed right.
-
-    private func setModel(_ model: String) async throws -> Bool {
-        guard let screen = try await open("/model") else { return false }
-        var found = ClaudeScreens.steps(to: model, screen)
-        if found == nil {
-            // A letter that was in its place already isn't printed again ("4. onnet"): the whole screen has them all.
-            found = try await printed(until: { ClaudeScreens.steps(to: model, $0) != nil }, after: redraw)
-                .flatMap { ClaudeScreens.steps(to: model, $0) }
-        }
-        guard let steps = found else { return false }
-        for _ in 0..<steps { try await press("\u{1B}[B") }
-        return try await press("s") { $0.contains("Set model to") }?.lowercased().contains(model.lowercased()) == true
-    }
-
-    /// The arrows stop at either end, so the lowest effort is a known place to count from.
-    private func setEffort(_ effort: String) async throws -> Bool {
-        let levels = try await open("/effort").map(ClaudeScreens.efforts) ?? []
-        guard let steps = levels.firstIndex(of: effort) else { return false }
-        for key in Array(repeating: "\u{1B}[D", count: levels.count) + Array(repeating: "\u{1B}[C", count: steps) {
-            try await press(key)
-        }
-        return try await press("s") { $0.contains("Set effort level to \(effort)") } != nil
-    }
-
-    /// ⇧⇥ goes round the modes the chat has.
-    private func setMode(_ mode: ChatSetup.Mode) async throws -> Bool {
-        var seen: [ChatSetup.Mode] = []
-        while seen.count < ChatSetup.Mode.allCases.count {
-            let shown = try await press("\u{1B}[Z") { ClaudeScreens.mode($0) != nil }
-            guard let now = shown.flatMap(ClaudeScreens.mode) else { return false }
-            if now == mode { return true }
-            if seen.contains(now) { return false }
-            seen.append(now)
+            _ = try await soon(10) { models() == nil }
         }
         return false
     }
 
-    /// Opens a screen with a slash command. nil when it isn't the one with a choice for this chat only.
-    private func open(_ command: String) async throws -> String? {
-        // Return right behind the text is taken as a pasted newline.
-        try await press(command, wait: .milliseconds(300))
-        return try await press("\r") { $0.contains(ClaudeScreens.sessionOnly) }
-    }
-
-    private func press(_ keys: String, wait: Duration = .milliseconds(80)) async throws {
-        write(Data(keys.utf8))
-        try await Task.sleep(for: wait)
-    }
-
-    private func press(_ keys: String, until done: (String) -> Bool) async throws -> String? {
-        try await printed(until: done) { write(Data(keys.utf8)) }
-    }
-
-    /// What was printed since `act`, once `done` says it's all there. nil after 3 s without it.
-    private func printed(until done: (String) -> Bool, after act: () -> Void) async throws -> String? {
-        let from = state.withLock { $0.logSize }
-        act()
-        for _ in 0..<60 {
-            try await Task.sleep(for: .milliseconds(50))
-            // One space between words, however the cursor got from one to the next.
-            let text = state.withLock { $0.screen(max(0, $0.logSize - from)) }
-                .split(separator: " ", omittingEmptySubsequences: true).joined(separator: " ")
-            if done(text) { return text }
+    private func takesKeys() -> Bool {
+        state.withLock { st in
+            guard st.startedUp, st.atPrompt else { return false }
+            st.tuning = true
+            return true
         }
-        return nil
+    }
+
+    /// Goes to `model`'s row on the model screen and to `effort`, and takes them for this chat with s: Return would
+    /// save them for every new one, as /model does. nil when it couldn't be done.
+    /// Limit: a window with no room for the effort's line keeps the effort it has.
+    private func choose(_ model: String?, _ effort: String?) async throws -> ChatChoice? {
+        write(Data("\u{1B}p".utf8))   // ⌥P
+        guard try await soon(30, { models() != nil }) else { return nil }
+        var at = models()
+        if let model {
+            let first = at?.row
+            while let row = at?.row, row.lowercased() != model.lowercased() {
+                at = try await press("\u{1B}[B")
+                if at?.row == first { return nil }   // once round
+            }
+        }
+        if let effort, at?.effort != effort {
+            let levels = ClaudeScreens.efforts
+            guard let to = levels.firstIndex(of: effort), let from = at?.effort.flatMap(levels.firstIndex) else {
+                return nil
+            }
+            for _ in 0..<abs(to - from) where at?.effort != effort {   // a model may lack one between
+                at = try await press(to > from ? "\u{1B}[C" : "\u{1B}[D")
+            }
+            guard at?.effort == effort else { return nil }
+        }
+        guard let at, models() == at else { return nil }
+        let said = ClaudeScreens.modelsSet(shown())
+        write(Data("s".utf8))
+        guard try await soon(20, { models() == nil }) else { return nil }
+        if ClaudeScreens.asksAgain(shown()) {
+            write(Data("\r".utf8))
+            guard try await soon(20, { !ClaudeScreens.asksAgain(shown()) }) else { return nil }
+        }
+        guard !state.withLock({ $0.waits }) else { return nil }   // a question came first
+        var set = said
+        _ = try await soon(10) {
+            set = ClaudeScreens.modelsSet(shown())
+            return set != said
+        }
+        return ChatChoice(model: set.last ?? model, effort: at.effort)
+    }
+
+    /// Presses a key on the model screen. Returns the screen it changed to, nil when nothing changed or it's gone.
+    private func press(_ key: String) async throws -> ClaudeScreens.Models? {
+        guard let before = models() else { return nil }
+        write(Data(key.utf8))
+        return try await soon(20) { models() != before } ? models() : nil
+    }
+
+    /// ⇧⇥ goes round the modes the chat has.
+    private func setMode(_ mode: ChatSetup.Mode) async throws -> Bool {
+        let first = modeShown()
+        var now = first
+        while let at = now, at != mode {
+            write(Data("\u{1B}[Z".utf8))
+            guard try await soon(20, { modeShown() != at }) else { return false }
+            now = modeShown()
+            if now == first { return false }
+        }
+        return now == mode
+    }
+
+    /// nil while the agent asks something: ⇧⇥ would allow it.
+    private func modeShown() -> ChatSetup.Mode? {
+        state.withLock { $0.waits || $0.menuOpen() } ? nil : ClaudeScreens.mode(shown())
+    }
+
+    private func models() -> ClaudeScreens.Models? { ClaudeScreens.models(shown()) }
+
+    private func shown() -> String {
+        guard let size = pty.size else { return "" }
+        return Log.session.attempt("reading an agent's screen") {
+            try Screen.text(of: state.withLock { $0.drawn }, cols: size.cols, rows: size.rows)
+        } ?? ""
     }
 }

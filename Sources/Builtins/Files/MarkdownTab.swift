@@ -15,7 +15,7 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
     let editor: CodeEditor
     let url: URL
     let app: AppModel
-    let web = DropWebView()
+    let web = DropWebView(frame: .zero, configuration: .pooled())
     let links: PreviewLinks
     /// The script world where Kelp's scripts for the preview run, and the only world `kelpSync` listens to. The page's
     /// own scripts don't run (`PreviewLinks`).

@@ -100,11 +100,35 @@ public enum TerminalReplies {
     /// Returns history to replay into a new terminal, without the agent's old questions to its terminal. If they were
     /// answered again, the answers would reach the agent as typing (">|ghostty 1.3.2" in its prompt). The agent's old
     /// clipboard copies are removed too.
+    /// The pattern is tried only where a question may begin: over all of a history, mostly colors, it took 25 to 60 ms
+    /// for each terminal opened, with the session locked.
     public static func withoutQueries(_ data: Data) -> Data {
-        guard let pattern = queries, let text = String(data: data, encoding: .isoLatin1) else { return data }
-        let out = pattern.stringByReplacingMatches(
-            in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "")
-        return out.data(using: .isoLatin1) ?? data
+        guard let pattern = queries, let text = NSString(data: data, encoding: String.Encoding.isoLatin1.rawValue)
+        else { return data }
+        return data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
+            var out = Data(capacity: bytes.count), kept = 0, at = 0
+            while let esc = bytes[at...].firstIndex(of: 0x1B) {
+                at = esc + 1
+                let rest = NSRange(location: esc, length: bytes.count - esc)
+                guard mayAsk(bytes[at...]),
+                    let found = pattern.firstMatch(in: text as String, options: .anchored, range: rest)
+                else { continue }
+                out.append(contentsOf: bytes[kept..<esc])
+                at = esc + found.range.length
+                kept = at
+            }
+            out.append(contentsOf: bytes[kept...])
+            return out
+        }
+    }
+    /// Whether what follows an ESC may be one of `queries`, by its first byte, or after "[" by the one that ends it.
+    private static func mayAsk(_ rest: Slice<UnsafeRawBufferPointer>) -> Bool {
+        guard rest.first == UInt8(ascii: "[") else { return rest.first.map("]P_Z".utf8.contains) ?? false }
+        let asked = rest.dropFirst()
+        guard let end = asked.first(where: { !(0x30...0x3F).contains($0) && $0 != UInt8(ascii: "$") }) else {
+            return false
+        }
+        return "cqnpt".utf8.contains(end) || (asked.first == UInt8(ascii: "?") && "um".utf8.contains(end))
     }
 
     /// Whether input is made only of the terminal answering the agent, and not of the user doing anything.

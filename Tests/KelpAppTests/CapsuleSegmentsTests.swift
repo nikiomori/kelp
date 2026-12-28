@@ -51,4 +51,22 @@ extension OneAtATime {
         #expect(
             control.intrinsicContentSize.height > normal.height && control.intrinsicContentSize.width > normal.width)
     }
+
+    /// Short of room, a choice keeps its short words whole: the space beside the words goes first, then the longest
+    /// words are cut. Cut in proportion, "All" was "A…" in a narrow column.
+    @Test func aNarrowChoiceKeepsItsShortWords() {
+        let control = CapsuleSegments(labels: ["All", "Installed on This Mac", "Available"], name: "Show")
+        func words(at width: CGFloat) -> [Bool] {
+            control.frame = NSRect(x: 0, y: 0, width: width, height: control.intrinsicContentSize.height)
+            control.layout()
+            let fields = control.subviews.compactMap { $0 as? NSTextField }
+            #expect(control.segmentRects().last.map { $0.maxX <= width } == true)
+            // A cut label has more to show over itself.
+            return fields.map { $0.cell?.expansionFrame(withFrame: $0.bounds, in: $0).isEmpty == true }
+        }
+        let full = control.intrinsicContentSize.width
+        #expect(words(at: full) == [true, true, true])
+        #expect(words(at: full - 3 * Metrics.gap) == [true, true, true])
+        #expect(words(at: full - 60) == [true, false, true])
+    }
 }

@@ -4,6 +4,8 @@ import Foundation
 /// Reads what a chat runs with from the lines of its file, oldest first: the last one that says so counts.
 struct ChatSetupReader: Sendable {
     private(set) var setup = ChatSetup()
+    /// The time of the last message or tool's result, and of the one the last answer came after.
+    private var asked: String?, answered: String?
     /// How many tokens a provider's model takes, for pi, whose chats don't say.
     var window: @Sendable (_ provider: String, _ model: String) -> Int? = { ModelWindows.pi($0, $1) }
     // Claude Code's own words after /model and /effort. A model set between two turns is in no reply yet.
@@ -13,6 +15,13 @@ struct ChatSetupReader: Sendable {
         (?:\ for\ this\ session\ only|\ and\ saved\ [^`\n]*?)?(?:\ with\ `?(\w+)`?\ effort)?<\/
         /#)
     private static let effortSet = HeldRegex(/Set effort level to (\w+)/)
+
+    /// `setup`, with the time it counts from.
+    var dated: ChatSetup {
+        var dated = setup
+        dated.asked = JSONL.date(answered)
+        return dated
+    }
 
     mutating func read(_ entry: [String: Any]) {
         guard entry["isSidechain"] as? Bool != true else { return }
@@ -27,6 +36,7 @@ struct ChatSetupReader: Sendable {
                 setup.model = model
             }
             if let effort = entry["effort"] as? String { setup.effort = effort }
+            answered = asked
         case "message":   // pi, oh-my-pi
             let message = entry["message"] as? [String: Any]
             if message?["role"] as? String == "assistant", let model = message?["model"] as? String {
@@ -47,8 +57,12 @@ struct ChatSetupReader: Sendable {
                 setup.context = .init(used: used, window: window)
             }
         case "user", "system":
+            if entry["type"] as? String == "user" { asked = entry["timestamp"] as? String }
             let said = (entry["message"] as? [String: Any])?["content"] as? String ?? entry["content"] as? String
-            if let said, said.hasPrefix("<local-command-stdout>Set ") { readSet(said) }
+            if let said, said.hasPrefix("<local-command-stdout>Set ") {
+                readSet(said)
+                answered = entry["timestamp"] as? String   // set in its terminal, that counts from here on
+            }
         case "turn_context":
             if let model = payload?["model"] as? String { setup.model = model }
             if let effort = payload?["effort"] as? String { setup.effort = effort }

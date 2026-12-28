@@ -16,6 +16,9 @@ public struct ChatSetup: Codable, Sendable, Equatable {
     public var effort: String?
     public var mode: Mode?
     public var context: SessionContextWindow.Usage?
+    /// When the answer that says so was asked for, by a message or a tool's result. Never sent.
+    public var asked: Date?
+    private enum CodingKeys: CodingKey { case model, effort, mode, context }
     public init(
         model: String? = nil, effort: String? = nil, mode: Mode? = nil, context: SessionContextWindow.Usage? = nil
     ) {
@@ -23,6 +26,28 @@ public struct ChatSetup: Codable, Sendable, Equatable {
         self.effort = effort
         self.mode = mode
         self.context = context
+    }
+}
+
+/// The model and effort chosen for a chat in it, for that chat only, and when.
+public struct ChatChoice: Codable, Sendable, Equatable {
+    public var model: String?, effort: String?, at: Date
+    public init(model: String?, effort: String?, at: Date = Date()) {
+        self.model = model
+        self.effort = effort
+        self.at = at
+    }
+}
+
+extension ChatSetup {
+    /// Whether an answer asked for after `choice` was made says what it ran with.
+    public func answers(_ choice: ChatChoice) -> Bool { asked.map { $0 > choice.at } ?? false }
+
+    /// Puts `choice` over what the file says, until such an answer.
+    public mutating func follow(_ choice: ChatChoice?) {
+        guard let choice, !answers(choice) else { return }
+        model = choice.model ?? model
+        effort = choice.effort ?? effort
     }
 }
 
@@ -71,9 +96,9 @@ public struct SessionOffers: InternalMethod {
     public init(id: String) { self.id = id }
 }
 
-/// Changes one of a resting chat's model, effort or permission mode, for that chat only: Claude Code's on its own
-/// screen, another agent's by opening the same conversation again with it. It returns false when that screen didn't do
-/// as expected, or the agent didn't come up; the chat then goes on as it was.
+/// Changes one of a chat's model, effort or permission mode, for that chat only: Claude Code's on its own screen, also
+/// while it works, and a resting chat of another agent by opening the same conversation again with it. It returns false
+/// when that screen didn't do as expected, or the agent didn't come up; the chat then goes on as it was.
 public struct SessionTune: InternalMethod {
     public static let name = "session.tune"
     public typealias Result = Bool

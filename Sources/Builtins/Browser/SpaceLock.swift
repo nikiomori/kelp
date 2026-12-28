@@ -107,8 +107,12 @@ extension BrowserPlace {
         Task { await OtherMacs.of(app).write() }   // it leaves the list there at once
     }
 
-    /// The spaces are shut with the Mac: as its screen locks, it sleeps, or another user comes.
+    /// The spaces are shut with the Mac: as its screen locks, it sleeps, or another user comes. Heard from the first
+    /// one opened: AppKit registers with the Mac's power management for it, which can hold the main thread for seconds,
+    /// and it did as Kelp started.
     func followMac() {
+        guard !followsMac else { return }
+        followsMac = true
         let mac = NSWorkspace.shared.notificationCenter
         for (center, name) in [
             (DistributedNotificationCenter.default(), Notification.Name("com.apple.screenIsLocked")),

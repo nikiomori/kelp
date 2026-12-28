@@ -16,7 +16,7 @@ export const list = async () => ({ mac: 'Studio', agents: window.rows, projects:
 export const read = async () => ({});
 export const get = id => new Promise(resolve => window.reads.push({ id, resolve }));
 export const reply = async (id, text) => { window.replies.push(text); };
-export const stop = async id => { window.stopped.push(id); };
+export const stop = async id => { window.stopped.push(id); return window.back ?? null; };
 export const choose = (id, answer) => new Promise(resolve => window.chosen.push({ answer, resolve }));
 export const changes = () => new Promise(resolve => { window.count = resolve; });
 export const pull = async () => null;
@@ -105,7 +105,13 @@ async function run() {
   now += 1000;
   $('stop').click();
   await settle();
-  check(stopped.join() === 'c', 'Stop stops it');
+  check(stopped.join() === 'c' && $('text').value === '', 'Stop stops it');
+  // Stopped before its first word, the agent took the message back: it is in the field again.
+  window.back = { text: 'And the list' };
+  $('stop').click();
+  await settle();
+  check($('text').value === 'And the list' && localStorage.getItem('draft:c') === 'And the list' && shows() === 'send', 'The message it took back is in the field');
+  type('');
   await event({ ...base, status: 'done' });
   check(shows() === 'send' && $('a-run').hidden, 'Done: Send, and no last line');
 

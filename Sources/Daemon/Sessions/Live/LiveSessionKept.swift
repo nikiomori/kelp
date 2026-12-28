@@ -41,6 +41,8 @@ extension LiveSession {
         var draftWaiting = false
         /// What the user typed and hasn't sent, as far as their keys tell (arrows and history recall aren't followed).
         var typing = ""
+        /// When the message the agent took back was said (`LiveSession.stop`): from its sending to the stop.
+        var takenBack: DateInterval?
         /// Whether a hook or a report came, which shows the agent has hooks and they run.
         var hooksSpoke = false
         /// Whose turn runs, which decides what Agents Overview's agent may do in it (`OverviewRules`).
@@ -73,6 +75,7 @@ extension LiveSession {
             pasting = try container.decodeIfPresent(Bool.self, forKey: .pasting) ?? kept.pasting
             draftWaiting = try container.decodeIfPresent(Bool.self, forKey: .draftWaiting) ?? kept.draftWaiting
             typing = try container.decodeIfPresent(String.self, forKey: .typing) ?? kept.typing
+            takenBack = try container.decodeIfPresent(DateInterval.self, forKey: .takenBack)
             hooksSpoke = try container.decodeIfPresent(Bool.self, forKey: .hooksSpoke) ?? kept.hooksSpoke
             turnRights = try container.decodeIfPresent(TurnRights.self, forKey: .turnRights) ?? kept.turnRights
             verdict = try container.decodeIfPresent(RunVerdict.self, forKey: .verdict)

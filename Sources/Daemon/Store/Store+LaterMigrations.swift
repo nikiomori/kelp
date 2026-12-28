@@ -68,5 +68,8 @@ extension Store {
         migrator.registerMigration("session.asksNote") { db in   // `Session.asksNote`
             try db.alter(table: "session") { t in t.add(column: "asksNote", .text) }
         }
+        migrator.registerMigration("session.chosen") { db in   // `Session.chosen`
+            try db.alter(table: "session") { t in t.add(column: "chosen", .text) }
+        }
     }
 }

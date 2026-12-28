@@ -4,35 +4,42 @@ import KelpKit
 /// What the chat does itself about slash commands.
 extension ChatModel {
     /// Whether the menu of model and effort can open now.
-    var canChoose: Bool {
-        canTune && !tuning && !working && session?.status != .waiting && (setup?.model ?? setup?.effort) != nil
-    }
+    var canChoose: Bool { canTune && !tuning && !busy && (setup?.model ?? setup?.effort) != nil }
 
     /// What the agent offers, if it said so already.
     private var offered: SessionOffers.Offers? { canTune ? app.part { ChatOffers() }.byPlace[place] : nil }
 
-    /// Does what is typed itself instead of sending it, when it can: /model and /effort choose for this chat here, as
-    /// typed in the terminal they change every new one. True when it did.
+    /// Does what is typed itself instead of sending it, when it can: /model and /effort choose for this chat here.
+    /// Typed in Claude Code's terminal they change every new one, so it never gets them. True when it did.
     func answersHere(_ text: String) -> Bool {
-        guard canChoose, let (name, rest) = ClaudeCommands.parse(text),
+        guard canChoose || canTune && isClaude, let (name, rest) = ClaudeCommands.parse(text),
             let choice: Choice = name == "model" ? .model : name == "effort" ? .effort : nil
         else { return false }
-        let models = offered?.models ?? [], value = rest.lowercased()
-        let now = setup?.runs(in: models) ?? models.first
+        if offered == nil, !rest.isEmpty {
+            Task {
+                _ = await offers()
+                choose(choice, rest.lowercased())
+            }
+        } else {
+            choose(choice, rest.lowercased())
+        }
+        return true
+    }
+
+    /// Changes to `value`, or opens the menu when it's none of what the agent offers.
+    private func choose(_ choice: Choice, _ value: String) {
+        let models = offered?.models ?? []
         switch choice {
         case .model:
             if let model = models.first(where: { [$0.id, $0.name.lowercased()].contains(value) }) {
-                tune(.init(id: id, model: model.id), model.name)
-                return true
+                return tune(.init(id: id, model: model.id), model.name)
             }
         case .effort:
-            if now?.efforts.contains(value) == true {
-                tune(.init(id: id, effort: value), ChatSetupLine.effort(value))
-                return true
+            if (setup?.runs(in: models) ?? models.first)?.efforts.contains(value) == true {
+                return tune(.init(id: id, effort: value), ChatSetupLine.effort(value))
             }
         }
         menu = choice
-        return true
     }
 
     /// Stops a command that doesn't exist once, so it can be put right. True when it did.
@@ -60,7 +67,7 @@ extension ChatModel {
 
     /// One that needs nothing after it runs as it's chosen, and so do those that open a menu or a screen.
     private func row(_ command: SessionOffers.Command) -> ChatPick.Row {
-        let name = command.name, here = ClaudeCommands.choices.contains(name) && canChoose
+        let name = command.name, here = ClaudeCommands.choices.contains(name)
         let screen = !command.skill && ClaudeCommands.opensScreen(name) && !here
         return .init(
             title: "/" + name,
