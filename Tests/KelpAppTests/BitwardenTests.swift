@@ -24,13 +24,15 @@ func bitwardensLoginsAreForTheirOwnSite(page: String, saved: [String], usable: B
 }
 
 private func item(
-    _ user: String?, _ uris: [String], _ password: String? = "secret", _ more: [String: JSONValue] = [:]
+    _ user: String?, _ uris: [String], _ password: String? = "secret", _ more: [String: JSONValue] = [:],
+    code: String? = nil
 ) -> JSONValue {
     .object(
         [
             "login": .object([
                 "username": user.map(JSONValue.string) ?? .null, "password": password.map(JSONValue.string) ?? .null,
-                "uris": .array(uris.map { .object(["uri": .string($0)]) })
+                "uris": .array(uris.map { .object(["uri": .string($0)]) }),
+                "totp": code.map(JSONValue.string) ?? .null
             ])
         ].merging(more) { $1 })
 }
@@ -188,6 +190,34 @@ extension OneAtATime {
             try await page.passwords.remove(login)
             let left = try await page.passwords.lent().map(\.login)
             #expect(!left.contains(login))
+        }
+    }
+}
+
+extension OneAtATime {
+    /// The code of a two-step login is typed for the agent as the site asks for it, and sent once. A site that asks for
+    /// none signs in without it, and a code the site refuses is told as a wrong password is.
+    @Test(.timeLimit(minutes: 1), arguments: ["field", "boxes", "loose", "late", "ada", "wrong"])
+    func anAgentsSignInTypesTheTwoStepCode(account: String) async throws {
+        try await withSite("/login") { page in
+            let bitwarden = Bitwarden.of(page.app), site = page.site.origin
+            let secret = account == "wrong" ? "MFRGGZDFMZTWQ2LK" : LoginSite.secret
+            let kept = item(account, [site], account == "ada" ? "pa+ss wörd&1" : "x", code: secret)
+            let tool = try standIn(["items.json": String(decoding: JSONEncoder().encode([kept]), as: UTF8.self)])
+            defer { drop(tool) }
+            (bitwarden.tool, bitwarden.account) = (tool, "robin@example.com")
+            try await bitwarden.unlock(phrase)
+            let login = try #require(BrowserPasswords.Login(site: site, username: account))
+            try await page.passwords.lend(login, from: bitwarden.name)
+            if account == "wrong" {
+                #expect(
+                    await page.refused(.login, ["account": "wrong"]).contains("didn't take it. It says: Wrong code"))
+            } else {
+                let answer = try await page.run(.login, ["account": .string(account)])
+                #expect(answer["page"]?.string?.contains("Hi, \(account)") == true, "\(answer) \(page.site.seen)")
+            }
+            #expect(page.site.seen.filter { $0 == "POST /code" }.count == (account == "ada" ? 0 : 1))
+            try await page.passwords.remove(login)
         }
     }
 }

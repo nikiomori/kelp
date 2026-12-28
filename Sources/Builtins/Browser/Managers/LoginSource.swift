@@ -29,9 +29,14 @@ extension LoginSource {
 /// A login as a manager has it. It lives as long as one sign-in.
 struct FoundLogin: Equatable, Sendable {
     let login: BrowserPasswords.Login, password: String
+    /// What makes the codes of its two-step login, when the manager keeps that.
+    var code: OneTimeCode?
 
     /// A login with the addresses it was saved for.
-    struct Saved: Sendable { let addresses: [String], username: String?, password: String? }
+    struct Saved: Sendable {
+        let addresses: [String], username: String?, password: String?
+        var code: OneTimeCode?
+    }
 
     /// Those of `saved` that Kelp may type at `origin`: an https page of the site one was saved for. One saved for this
     /// very address comes first, and one of several with the same username.
@@ -44,7 +49,7 @@ struct FoundLogin: Equatable, Sendable {
                 let password = one.password, !password.isEmpty,
                 let login = BrowserPasswords.Login(site: origin, username: name)
             else { continue }
-            let found = FoundLogin(login: login, password: password)
+            let found = FoundLogin(login: login, password: password, code: one.code)
             if addresses.contains(where: { BrowserPasswords.origin($0) == origin }) {
                 exact.append(found)
             } else {

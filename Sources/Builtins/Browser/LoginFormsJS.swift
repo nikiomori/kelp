@@ -156,6 +156,20 @@ enum LoginFormsJS {
           const short = f => f.maxLength >= 0 && f.maxLength < \#(BrowserPasswords.strongLength);
           return form?.fresh.some(short) ? null : form;
         };
+        // Where the page asks for the code of a two-step login: one field that says so, or a box for each digit.
+        // Limit: a field that only the text around it explains isn't found.
+        const codeHint = new RegExp('one[\\s_-]*time|(^|[^a-z])(t?otp|2fa|mfa)([^a-z]|$)|^(code|token|код)$|' +
+          '(verif\\w*|auth\\w*|security|login|two[\\s_-]*(step|factor))[\\s_-]*(code|token)|код подтвержд', 'i');
+        const otherCode = /zip|post|promo|coupon|country|gift|area|recovery|backup/i;
+        const codeFields = () => {
+          const all = [...document.querySelectorAll('input')].filter(e =>
+            ['text', 'tel', 'number'].includes(e.type) && editable(e) && (!e.form || sendsHere(e.form)));
+          const digits = all.filter(e => e.maxLength === 1);
+          if (digits.length >= 6 && digits.length <= 8) return digits;
+          const named = all.filter(e => /\bone-time-code\b/i.test(e.autocomplete) ||
+            hinted(e, codeHint) && !hinted(e, otherCode));
+          return named.length === 1 ? named : [];
+        };
         // What else a form asks for, and what names a field there when the page opens afresh.
         const others = form => [...form.elements].filter(e => e.matches('input, select, textarea') &&
           !/^(password|hidden|submit|button|image|reset|file)$/.test(e.type));

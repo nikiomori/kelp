@@ -18,6 +18,9 @@ private typealias Chat = BrowserPasswords.Chat
 final class LoginSite: @unchecked Sendable {   // its state is only touched on `queue`
     private let listener: NWListener, queue = DispatchQueue(label: "login-site"), secure: Bool
     private var accounts = ["ada": "pa+ss wörd&1"], requests: [String] = []
+    /// Those that are asked for a code of `secret` next, in a page that asks for it this way (`LoginSite.codeForm`).
+    private let guarded = ["field": "x", "boxes": "x", "loose": "x", "late": "x", "wrong": "x"]
+    static let secret = "GEZD GNBV GY3T QOJQ GEZD GNBV GY3T QOJQ"
     var origin: String { "\(secure ? "https" : "http")://localhost:\(listener.port?.rawValue ?? 0)" }
 
     init(secure: Bool = true) async throws {
@@ -109,6 +112,17 @@ final class LoginSite: @unchecked Sendable {   // its state is only touched on `
         let user = form["user"] ?? "", right = accounts[user] == form["password"] && form["password"] != nil
         let cookie = head.firstMatch(of: /who=(\w+)/).map { String($0.1) }
         switch (line[0], address) {
+        case ("POST", "/session") where guarded[user] != nil && guarded[user] == form["password"]:
+            return ("303 See Other\r\nSet-Cookie: half=\(user)\r\nLocation: /code", "")
+        case ("POST", "/code"):
+            let code = OneTimeCode(Self.secret), half = head.firstMatch(of: /half=(\w+)/).map { String($0.1) } ?? ""
+            let given = form["code"] ?? ""
+            guard [0, -30].contains(where: { code?.code(at: .now + $0) == given }) else {
+                return ("200 OK", "<p role=alert>Wrong code</p>" + Self.codeForm(half))
+            }
+            return ("303 See Other\r\nSet-Cookie: who=\(half)\r\nLocation: /home", "")
+        case (_, "/code"):
+            return ("200 OK", Self.codeForm(head.firstMatch(of: /half=(\w+)/).map { String($0.1) } ?? ""))
         case ("POST", "/session") where right:
             return ("303 See Other\r\nSet-Cookie: who=\(user)\r\nLocation: /home", "")
         case ("POST", "/session"):
@@ -148,6 +162,38 @@ final class LoginSite: @unchecked Sendable {   // its state is only touched on `
         <label><input type=checkbox name=terms required> I agree to the terms</label>
         <input name=password type=password autocomplete=new-password><button>Create account</button></form>
         """
+    }
+    private static func codeForm(_ account: String) -> String {
+        let field = "<label>Authentication code <input name=code></label>"
+        return switch account {
+        // A box a digit, and the page sends itself at the last one. Pressed too, the button would send it again.
+        case "boxes":
+            """
+            <title>Code</title><form>\(String(repeating: "<input maxlength=1 class=d>", count: 6))
+            <button>Verify</button></form><script>
+            const form = document.forms[0], join = () => [...document.querySelectorAll('.d')].map(e => e.value).join('');
+            const send = async () => { const r = await fetch('/code', {method: 'POST',
+              body: new URLSearchParams({code: join()})}); if (r.url.endsWith('/home')) location = '/home' };
+            form.oninput = () => { if (join().length === 6) send() };
+            form.onsubmit = e => { e.preventDefault(); send() };
+            </script>
+            """
+        case "loose":
+            """
+            <title>Code</title><div><input id=otp placeholder="6-digit code" autocomplete=one-time-code>
+            <button type=button onclick="send()">Verify</button></div><script>
+            const send = async () => { const r = await fetch('/code', {method: 'POST',
+              body: new URLSearchParams({code: otp.value})}); if (r.url.endsWith('/home')) location = '/home' };
+            </script>
+            """
+        case "late":
+            """
+            <title>Code</title><main>One moment</main><script>setTimeout(() => document.querySelector('main').innerHTML =
+              `<form method=post action=/code>\(field)<input name=zip placeholder="Zip code"><button>Go</button></form>`, 900)
+            </script>
+            """
+        default: "<title>Code</title><form method=post action=/code>\(field)<button>Verify</button></form>"
+        }
     }
     /// The username first, then the password in its place, then a cookie and the next page.
     private static let twoSteps = """

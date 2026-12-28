@@ -133,7 +133,8 @@ final class Bitwarden: LoginSource {
             open.map { item in
                 FoundLogin.Saved(
                     addresses: (item["login"]?["uris"]?.array ?? []).compactMap { $0["uri"]?.string },
-                    username: item["login"]?["username"]?.string, password: item["login"]?["password"]?.string)
+                    username: item["login"]?["username"]?.string, password: item["login"]?["password"]?.string,
+                    code: item["login"]?["totp"]?.string.flatMap(OneTimeCode.init))
             }, at: origin)
     }
 }
