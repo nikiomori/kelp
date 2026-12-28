@@ -9,6 +9,8 @@ import SwiftUI
 final class LoginChoices {
     enum Row: Hashable {
         case account(BrowserPasswords.Entry), theirs(Theirs), strong(String), all
+        /// To open the closed password manager of this name: what it has for the site isn't known before.
+        case unlock(String)
     }
     /// An account in a password manager of the user's.
     struct Theirs: Hashable { let login: BrowserPasswords.Login, manager: String }
@@ -143,7 +145,7 @@ struct LoginListView: View {
         HStack(spacing: Metrics.gapWide) {
             icon(row).frame(width: Metrics.control).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Metrics.lineGap) {
-                Text(verbatim: title(row)).font(.ui(TextSize.row, weight: row == .all ? .regular : .medium))
+                Text(verbatim: title(row)).font(.ui(TextSize.row, weight: isPlain(row) ? .regular : .medium))
                 if let detail = detail(row) {
                     Text(verbatim: detail).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
                 }
@@ -152,14 +154,21 @@ struct LoginListView: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, Metrics.gapWide)
-        .frame(minHeight: TextSize.of(row == .all ? Metrics.rowSection : Metrics.rowTwoLine))
+        .frame(minHeight: TextSize.of(isPlain(row) ? Metrics.rowSection : Metrics.rowTwoLine))
         .rowPlate(hovered: false, selected: on)
         .contentShape(Rectangle())
+    }
+
+    /// A row that leads elsewhere, not one of the accounts.
+    private func isPlain(_ row: LoginChoices.Row) -> Bool {
+        if case .unlock = row { true } else { row == .all }
     }
 
     @ViewBuilder private func icon(_ row: LoginChoices.Row) -> some View {
         if case .theirs(let one) = row {
             Image(systemName: LoginSources.symbol(one.manager)).foregroundStyle(Color(nsColor: .themeAccent))
+        } else if case .unlock(let manager) = row {
+            Image(systemName: LoginSources.symbol(manager)).foregroundStyle(Color(nsColor: .themeAccent))
         } else if case .account(let entry) = row, !choices.managed {
             Image(nsImage: IconTile.site(entry.login.host, size: Metrics.control))
         } else {
@@ -172,6 +181,7 @@ struct LoginListView: View {
         case .account(let entry): entry.login.username
         case .theirs(let one): one.login.username
         case .strong: String(localized: "Use a Strong Password")
+        case .unlock(let manager): String(localized: "Unlock \(manager)…")
         case .all: String(localized: "All Passwords…")
         }
     }
@@ -183,7 +193,7 @@ struct LoginListView: View {
                 ? ((choices.managed ? ["Kelp"] : []) + entry.tags.map(PasswordTag.title)).joined(separator: ", ") : nil
         case .theirs(let one): one.manager
         case .strong(let site): String(localized: "\(BrowserPasswords.strongLength) characters, saved for \(site)")
-        case .all: nil
+        case .unlock, .all: nil
         }
     }
 }

@@ -13,6 +13,8 @@ final class PageLogins: NSObject, WKScriptMessageHandler {
     /// Weak, as what waits for the Keychain can outlast the tab.
     private weak var tab: BrowserTab?
     private(set) var list: LoginList?
+    /// The card that asks for a closed manager's master password, once the user chose to unlock it.
+    private(set) var unlocking: NSPopover?
     /// What was sent and the site hasn't taken yet.
     private(set) var sent: Typed? { didSet { leaving?.cancel() } }
     /// Whether it was sent in a frame, and the wait for what comes in its place once its document went.
@@ -172,6 +174,7 @@ final class PageLogins: NSObject, WKScriptMessageHandler {
         let all =
             theirs.filter { !saved.contains($0.login) }.map(LoginChoices.Row.theirs)
             + entries.map(LoginChoices.Row.account)
+            + managers.filter { !strong && !$0.isOpen && $0.mayHelp(at: target.origin) }.map { .unlock($0.name) }
         // Without a username to save it under, a made password would be lost.
         guard turn == asked, tab.holds(target), tab.view.window != nil,
             strong ? named || entries.count == 1 : !all.isEmpty
@@ -180,7 +183,7 @@ final class PageLogins: NSObject, WKScriptMessageHandler {
             strong ? [.strong(URL(string: target.origin)?.host ?? "")] : all
         let frame = target.around.map { LoginChoices.Frame(site: Self.name(target.origin), page: Self.name($0)) }
         let list = LoginList(rows, in: frame, managed: !managers.isEmpty) { [weak self] row in
-            self?.pick(row, at: target)
+            self?.pick(row, at: target, under: field)
         }
         self.list = list
         list.show(under: field, of: tab.web)
@@ -195,14 +198,36 @@ final class PageLogins: NSObject, WKScriptMessageHandler {
         list = nil
     }
 
-    func pick(_ row: LoginChoices.Row, at target: BrowserTab.PasswordFillTarget) {
+    func pick(_ row: LoginChoices.Row, at target: BrowserTab.PasswordFillTarget, under field: NSRect) {
         closeList()
         switch row {
         case .account(let entry): Task { await tab?.fill(entry.login, at: target) }
         case .theirs(let one): Task { await tab?.fill(one.login, from: one.manager, at: target) }
+        case .unlock(let manager): unlock(manager, at: target, under: field)
         case .strong: Task { await useStrong(at: target) }
         case .all: tab.map { $0.app.workbench.open($0.passwords) }
         }
+    }
+
+    /// Asks for the manager's master password where the list was. Once it is open, the list comes back with what it
+    /// has.
+    private func unlock(_ name: String, at target: BrowserTab.PasswordFillTarget, under field: NSRect) {
+        guard let tab, let manager = LoginSources.connected(tab.app).first(where: { $0.name == name }) else { return }
+        let view = UnlockCard(manager: manager, site: Self.name(target.origin)) { [weak self] opened in
+            guard let self, let card = unlocking, card.isShown else { return }   // they went on without it
+            card.close()
+            unlocking = nil
+            guard opened else { return }
+            Task {
+                await self.showList(strong: false, named: false, under: field, at: target)
+                if self.list == nil, tab.holds(target) {
+                    Banner.show(String(localized: "No saved passwords for this site"))
+                }
+            }
+        }
+        let card = Popover.make(Popover.host(view))
+        unlocking = card
+        card.show(relativeTo: field.offsetBy(dx: Metrics.popoverInset, dy: 0), of: tab.web, preferredEdge: .maxY)
     }
 
     private func useStrong(at target: BrowserTab.PasswordFillTarget) async {

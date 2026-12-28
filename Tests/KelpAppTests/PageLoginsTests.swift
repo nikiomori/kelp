@@ -88,9 +88,23 @@ private typealias Login = BrowserPasswords.Login
         switch row {
         case .account(let entry): "\(entry.login.username): Kelp"
         case .theirs(let one): "\(one.login.username): \(one.manager)"
+        case .unlock(let manager): "unlock \(manager)"
         case .strong, .all: nil
         }
     }
+}
+
+/// Types a master password in a card, and presses Return.
+@MainActor private func type(_ password: String, in card: NSView) async throws {
+    let field = try #require(card.allSubviews(of: NSSecureTextField.self).first)
+    let window = try #require(field.window)
+    window.makeFirstResponder(field)
+    let editor = try #require(field.currentEditor() as? NSTextView)
+    editor.insertText(password, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+    editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+}
+@MainActor private func typed(in card: NSView) -> String? {
+    card.allSubviews(of: NSSecureTextField.self).first?.stringValue
 }
 
 private let signIn = """
@@ -154,14 +168,21 @@ extension OneAtATime {
             defer { drop(tool) }
             (bitwarden.tool, bitwarden.account) = (tool, "robin@example.com")
             try await page.save("ada", "one")
-            // Locked: only Kelp's.
+            // Locked: it can't say what it has, so the list offers to unlock it.
             #expect(try await page.click("who"))
-            #expect(try await rows(page.offered()) == ["ada: Kelp"])
-            page.tab.logins.closeList()
-
-            try await bitwarden.unlock("made-up master")
-            #expect(try await page.click("who"))
+            let locked = try await page.offered()
+            #expect(rows(locked) == ["ada: Kelp", "unlock Bitwarden"])
+            #expect(locked.take(125) && locked.take(36))   // ↓ Return
+            let card = try #require(page.tab.logins.unlocking)
+            #expect(card.isShown && !locked.isShown && !bitwarden.isOpen)
+            let ask = try #require(card.contentViewController?.view)
+            // A wrong password stays on the card, and the right one brings the list back by itself.
+            try await type("wrong", in: ask)
+            #expect(try await waitFor { typed(in: ask) == "" })
+            #expect(card.isShown && !bitwarden.isOpen && page.tab.logins.list == nil)
+            try await type("made-up master", in: ask)
             let list = try await page.offered()
+            #expect(!card.isShown && page.tab.logins.unlocking == nil)
             #expect(rows(list) == ["robin: Bitwarden", "ada: Kelp"])   // Ada is in both
             let synced = tool.folder.appendingPathComponent("synced").path
             #expect(!FileManager.default.fileExists(atPath: synced))
