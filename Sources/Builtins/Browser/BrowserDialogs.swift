@@ -119,11 +119,14 @@ extension BrowserTab: WKUIDelegate {
             noteDialog("file chooser → cancelled (upload with kelp browser upload <ref> <file>)")
             return nil
         }
-        if isShut { return nil }
+        return isShut ? nil : await Self.files(parameters)
+    }
+    /// The files the user picks for a page.
+    static func files(_ parameters: WKOpenPanelParameters, on window: NSWindow? = nil) async -> [URL]? {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = parameters.allowsMultipleSelection
         panel.canChooseDirectories = parameters.allowsDirectories
-        return await runSheet(panel) == .OK ? panel.urls : nil
+        return await runSheet(panel, on: window) == .OK ? panel.urls : nil
     }
 
     /// Returns the answer that `kelp browser dialog` left (used once), or else `fallback`, and notes it where the agent
