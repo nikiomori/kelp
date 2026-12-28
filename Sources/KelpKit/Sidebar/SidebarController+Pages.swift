@@ -29,11 +29,27 @@ extension SidebarController {
     func followPages() {
         track(owner: self) { [app] in
             let pages = Self.openPages(app)
-            return Values(
-                pages, app.workbench.pageLooks,
-                pages.keys.sorted().map { SidebarCell.drivers(on: $0, app) })
+            return Values(pages, pages.keys.sorted().map { SidebarCell.drivers(on: $0, app) })
         } changed: { [weak self] _ in
             self?.refresh()
         }
+        // What a page says of itself changes its own rows: it weighs something else as it comes on screen, goes and
+        // works, and each time every row of the list was drawn up again.
+        var shown = app.workbench.pageLooks
+        track(owner: self, now: false) { [app] in
+            app.workbench.pageLooks
+        } changed: { [weak self] looks in
+            let changed = Set(looks.keys).union(shown.keys).filter { looks[$0] != shown[$0] }
+            shown = looks
+            self?.rows(ofPages: changed).forEach { self?.refreshCell($0) }
+        }
+    }
+
+    /// The rows of these pages, by their tabs, and the rows that fold them.
+    private func rows(ofPages tabs: Set<String>) -> Set<Node> {
+        let rows = index.byKey.values.filter {
+            if case .page(_, let tab) = $0.kind { tabs.contains(tab) } else { false }
+        }
+        return Set(rows + rows.compactMap { outline.parent(forItem: $0) as? Node })
     }
 }

@@ -84,7 +84,7 @@ final class PaneView: NSView {
         buildLines()
         attached = !session.interrupted
         buildTerminal(session, session.interrupted ? Self.replay(session) : nil)
-        if !embedded { buildCorner() }
+        if !embedded { followCorner() }
         commands.onClosed = { [weak self] in self?.focus() }
         followPassword()
         registerForDraggedTypes([.fileURL, .png, .tiff, .string, .chatGift])

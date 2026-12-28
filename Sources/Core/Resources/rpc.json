@@ -18310,7 +18310,7 @@
       "x-internal" : true
     },
     {
-      "description" : "Keeps a session whose tab was closed running out of sight for a minute, then ends it as `session.kill` does. Until then it is left out of `session.list` and its changes are told to no one; a working agent's turn stops, as Esc stops it. An ended session isn't held.",
+      "description" : "Keeps a session whose tab was closed running out of sight for a minute, then ends it as `session.kill` does. Until then it is left out of `session.list` and its changes are told to no one; a working agent's turn stops, as `session.stop` stops it. An ended session isn't held.",
       "name" : "session.hold",
       "paramStructure" : "by-name",
       "params" : [
@@ -19153,6 +19153,34 @@
         "name" : "result",
         "schema" : {
           "$ref" : "#/components/schemas/SessionStepResult.Output"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Stops an agent's turn, or closes what it asks, with its own keys. Some agents take a message back for it that they had not begun to answer. With `takes` its words are the answer, and nowhere else; else the chat still shows it.",
+      "name" : "session.stop",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "takes",
+          "required" : true,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "string"
         }
       },
       "x-internal" : true

@@ -22,7 +22,8 @@ final class ArtifactShots: NSObject, WKNavigationDelegate {
     /// How many pictures have been asked for. When a page has loaded, a request that is no longer the latest gives up.
     private var asked = 0
     private lazy var web: WKWebView = {
-        let web = WKWebView(frame: NSRect(origin: .zero, size: Self.page))   // off screen, so no layout sizes it
+        // Off screen, so no layout sizes it.
+        let web = WKWebView(frame: NSRect(origin: .zero, size: Self.page), configuration: .pooled())
         web.navigationDelegate = self
         return web
     }()

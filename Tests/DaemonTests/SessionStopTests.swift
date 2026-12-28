@@ -1,0 +1,161 @@
+import AgentData
+import Core
+import Foundation
+import TestSupport
+import Testing
+
+@testable import Agents
+@testable import Daemon
+
+// Stopping a turn with the agent's own keys (`session.stop`), and a message the agent took back for it.
+
+private struct Chat {
+    let w: (d: Daemon, c: RPCClient, root: URL), id: String, live: LiveSession, agent: FieldAgent
+    init(_ gives: AgentManifest.GivesBack?, keys: [String] = ["\u{1B}"]) async throws {
+        agent = FieldAgent(stops: keys.count, givesBack: gives != nil)
+        let manifest = AgentManifest(
+            id: "asker", name: "Asker", command: "/bin/bash", args: agent.args, env: agent.env, stopKeys: keys,
+            givesBack: gives)
+        w = try daemon(agents: [manifest])
+        id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: manifest.id)).id
+        live = try #require(w.d.sessions.existing(id))
+        try await waitFor(20) { [live] in live.startedUp }
+    }
+    func say(_ text: String) async throws {
+        let count = agent.lines.count
+        _ = try await w.c.call(SessionSend(id: id, text: text, enter: true))
+        #expect(try await waitFor { agent.lines.count > count && live.snapshot.status == .working })
+    }
+    func stop(takes: Bool = true) async throws -> String? { try await w.c.call(SessionStop(id: id, takes: takes)) }
+}
+
+/// A message the agent puts back into its field when it is stopped leaves the field, so the next one goes alone. It
+/// comes back only when the conversation is without it.
+@Test(arguments: [(.taken, "fix the queue"), (.copied, nil), (nil, nil)] as [(AgentManifest.GivesBack?, String?)])
+func theNextMessageGoesAloneAfterAStop(_ gives: AgentManifest.GivesBack?, back: String?) async throws {
+    let chat = try await Chat(gives)
+    defer { chat.w.d.stop() }
+    try await chat.say("fix the queue")
+    let sent = Date()
+    #expect(try await chat.stop() == back)
+    #expect(chat.live.tookBack(sent) == (back != nil) && !chat.live.tookBack(Date()))
+    #expect(try await waitFor { chat.live.snapshot.status == .idle })
+    try await chat.say("only its name")
+    #expect(chat.agent.lines == ["fix the queue", "only its name"])
+}
+
+/// The words come back to who stopped it, here to a phone, and the chat is without them on every screen. Stopped where
+/// nobody takes them, as when its tab closes, the chat still has them.
+@Test(arguments: [true, false]) func aMessageTakenBackLeavesTheChat(taken: Bool) async throws {
+    let agent = FieldAgent(), projects = tmp()
+    let f = try await PairedChat(
+        claude: AgentManifest(
+            id: "claude", name: "Claude Code", command: "/bin/bash", args: agent.args, env: agent.env,
+            sessionIdFlag: "--session-id", transcript: .claude, givesBack: .taken))
+    defer { f.w.d.stop() }
+    f.w.d.agentUsage.conversations.homes.withLock { $0 = (projects, tmp()) }
+    func texts() async throws -> [[String]] {
+        let phone = try await f.shown()?["turns"]?.array?.compactMap { $0["text"]?.string }
+        return [phone ?? [], try await f.w.c.call(SessionConversation(id: f.id))?.turns.map(\.text) ?? []]
+    }
+    let live = try #require(f.w.d.sessions.existing(f.id))
+    #expect(try await waitFor(20) { live.startedUp })
+    #expect(try await f.post("reply", .object(["text": "fix the queue"])).status == 204)
+    #expect(try await waitFor { live.snapshot.status == .working })
+    let conversation = live.snapshot.argv.last { UUID(uuidString: $0) != nil } ?? ""
+    let folder = ClaudeHistory.folder(cwd: f.folder, root: projects)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let at = Date().formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+    try #"{"type":"user","uuid":"u","timestamp":"\#(at)","message":{"content":"fix the queue"}}"#.write(
+        to: folder.appendingPathComponent(conversation + ".jsonl"), atomically: true, encoding: .utf8)
+    #expect(try await texts() == [["fix the queue"], ["fix the queue"]])
+
+    if taken {
+        let reply = try await f.post("stop", .object([:]))
+        #expect(reply.status == 200 && reply.body == .object(["text": "fix the queue"]))
+        #expect(try await f.post("stop", .object([:])).status == 204, "it rests")
+    } else {
+        _ = try await f.w.c.call(SessionStop(id: f.id))
+    }
+    #expect(try await texts() == (taken ? [[], []] : [["fix the queue"], ["fix the queue"]]))
+    #expect(try await f.post("reply", .object(["text": "only its name"])).status == 204)
+    #expect(try await waitFor { agent.lines == ["fix the queue", "only its name"] })
+}
+
+/// The keys are the agent's own, one after another: ⌃C, or Esc twice, which read together are another key.
+@Test(arguments: [["\u{1B}"], ["\u{1B}", "\u{1B}"], ["\u{3}"]])
+func aTurnStopsByTheAgentsOwnKeys(_ keys: [String]) async throws {
+    let chat = try await Chat(nil, keys: keys)
+    defer { chat.w.d.stop() }
+    #expect(try await chat.stop() == nil)   // at rest ⌃C would be on its way to quit it
+    try await chat.say("fix the queue")
+    chat.live.state.withLock { $0.kept.draftWaiting = true }
+    let from = Date()
+    async let once = chat.stop(), twice = chat.stop()   // a double click
+    #expect(try await (once, twice) == (nil, nil))
+    #expect(chat.live.state.withLock { $0.kept.draftWaiting }, "text in its field is there still")
+    #expect(try await waitFor { chat.live.snapshot.status == .idle })
+    #expect(chat.agent.keys == keys.map { $0 == "\u{3}" ? #"$'\003'"# : #"$'\E'"# })
+    #expect(keys.count == 1 || Date().timeIntervalSince(from) >= 0.15)
+}
+
+/// The first key closes what the agent asks. Before the first prompt it would quit an agent that asks whether to start.
+@Test func aStopClosesAQuestionButNotTheOneAtTheStart() async throws {
+    let chat = try await Chat(nil, keys: ["\u{1B}", "\u{1B}"])
+    defer { chat.w.d.stop() }
+    for (line, keys) in [("first", []), ("next", [#"$'\E'"#])] {
+        chat.live.overrideStatus(.waiting)
+        #expect(try await chat.stop() == nil)
+        chat.live.userInput(Data((line + "\r").utf8))   // by when the keys before it came
+        #expect(try await waitFor { chat.agent.lines.last == line })
+        #expect(chat.agent.keys == keys, "\(line)")
+    }
+}
+
+/// The user's own stop in the terminal leaves the message in the agent's field, where nothing is typed behind it.
+@Test func aMessageLeftInTheFieldIsTextNotSent() async throws {
+    let chat = try await Chat(.taken)
+    defer { chat.w.d.stop() }
+    try await chat.say("fix the queue")
+    chat.live.userInput(Data([0x1B]))
+    #expect(try await waitFor { chat.live.state.withLock { $0.kept.typing == "fix the queue" && !$0.kept.boxEmpty } })
+    await #expect(throws: RPCError.self) {
+        _ = try await chat.w.c.call(SessionSend(id: chat.id, text: "only its name", enter: true))
+    }
+    #expect(chat.agent.lines == ["fix the queue"])
+}
+
+/// What stands before the cursor is told from other text in the field: the whole message, the last row of a long one,
+/// or the mark for something pasted.
+@Test(arguments: [
+    ("fix the queue", "fix the queue", true), ("fix the\n  queue ", "queue", true), ("fix the queue", "", false),
+    ("fix the queue", "fix", false), ("fix the queue", "the queue now", false),
+    ("a\nb\nc\nd", "[Pasted text #2 +3 lines]", true), ("look at it", "look at [Image #1]", true),
+    ("see [1]", "[2]", false)
+])
+func theFieldHoldsTheMessage(_ text: String, row: String, is held: Bool) {
+    #expect(LiveSession.ends(text, with: row) == held)
+}
+
+/// ⌃C puts nothing into the field either, so a report that waits for an empty one is typed after it.
+@Test(arguments: ["\u{1B}", "\u{3}", "\u{1B}[27u", "\u{1B}[99;5u"])
+func aStopKeyLeavesTheFieldEmpty(_ key: String) {
+    var state = LiveSession.State(
+        record: Session(cwd: "/", command: "x"), manifest: AgentManifest(id: "x", name: "x", command: "x"),
+        logSize: 0, callbacks: .init(), trail: .init(history: tmp(), session: "s"))
+    state.kept.boxEmpty = true
+    _ = state.noteTyping(Data(key.utf8))
+    #expect(state.kept.boxEmpty)
+    _ = state.noteTyping(Data("a".utf8))
+    #expect(!state.kept.boxEmpty)
+}
+
+/// The text before the cursor is read by where the cursor is, not by the last line shown.
+@Test(arguments: [
+    ("one\r\n\u{276F} two three\u{1B}[6D", "\u{276F} two"), ("\u{276F} привет\r\nfoot\u{1B}[1;9H", "\u{276F} привет"),
+    ("\u{276F} 漢字\r\n\r\nfoot\u{1B}[1;7H", "\u{276F} 漢字"), ("", "")
+])
+func theCursorSaysWhereTheFieldIs(_ printed: String, before: String) throws {
+    let read = try Screen.beforeCursor(of: Data(printed.utf8), cols: 40, rows: 6)
+    #expect(read.trimmingCharacters(in: .whitespaces) == before)
+}

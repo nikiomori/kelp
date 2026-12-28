@@ -100,7 +100,7 @@ public enum ConversationTurns {
         private var run = Run()
         /// The calls nothing came of yet, and the run without its edits among them.
         var waiting: Set<String> = []
-        private var settled = Run(), plans = PlanFiles()
+        private var settled = Run(), plans = PlanFiles(), places = Places()
         private(set) var at: String?   // the entry's being read
         private var before: String?   // the entry's before it
         private var thought: SessionConversation.Thought?   // not followed by a step or words yet
@@ -128,6 +128,9 @@ public enum ConversationTurns {
 
         /// Reads a Claude Code transcript entry, a pi/oh-my-pi session message, or a Codex response item.
         mutating func read(_ entry: [String: Any]) {
+            if let place = places.back(with: entry) { leave(after: place) }
+            let count = turns.count
+            defer { places.note(entry, before: count, turns: turns.count) }
             let payload = entry["payload"] as? [String: Any], at = entry["timestamp"] as? String
             before = self.at
             self.at = at
@@ -140,7 +143,7 @@ public enum ConversationTurns {
                 // A subagent's lines, Claude Code's own notes and a compaction's summary are skipped, because no one
                 // said them.
                 guard entry["isSidechain"] as? Bool != true, entry["isMeta"] as? Bool != true,
-                    entry["isCompactSummary"] as? Bool != true
+                    entry["isCompactSummary"] as? Bool != true, !JSONL.isFiller(entry)
                 else { return }
                 let message = entry["message"] as? [String: Any]
                 say(role, message?["content"], at: at)
@@ -343,6 +346,15 @@ public enum ConversationTurns {
         /// The agent says its turn is over with what it said last. It may be woken later, by its background work.
         private mutating func end() {
             if run.calls.isEmpty, turns.last?.role == .agent { sources[sources.count - 1].over = true }
+        }
+
+        /// Takes off what was said from the first message after `place` turns.
+        private mutating func leave(after place: Int) {
+            let left = turns.indices.dropFirst(place).first { turns[$0].role == .user && !sources[$0].amid }
+            guard let left else { return }
+            turns.removeSubrange(left...)
+            sources.removeSubrange(left...)
+            (run, settled, thought, command) = (Run(), Run(), nil, nil)
         }
 
         /// The tools used since the last words, as one line.

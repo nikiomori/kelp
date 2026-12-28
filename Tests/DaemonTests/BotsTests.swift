@@ -84,6 +84,26 @@ struct BotRig {
     #expect(try rig.d.store.sessions().count == 1)
 }
 
+/// Where a bot's chat is comes from OpenBot's database, which is copied and read again only when its files changed: a
+/// chat on screen asks every few seconds.
+@Test(.timeLimit(minutes: 1)) func aBotsChatIsFoundWithoutReadingOpenBotAgain() async throws {
+    let rig = try await BotRig()
+    defer { rig.d.stop() }
+    try rig.answers("t1", "All good.", at: 1)
+    let chat = try await rig.chat { $0.status == .done }, conversations = rig.d.agentUsage.conversations
+    let file = try #require(conversations.chatFile(of: chat, live: nil))
+
+    // The same files, which can't be read now.
+    let db = rig.openbot.folder.appendingPathComponent("openbot.db").path
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: db)
+    #expect(conversations.chatFile(of: chat, live: nil) == file)
+    try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: db)
+
+    // They changed: Ada lets no program in any more.
+    try rig.openbot.allowScripts(false)
+    #expect(conversations.chatFile(of: chat, live: nil) == nil)
+}
+
 /// An answer that came while kelpd was away is news once it's back; the one it told of is not told again.
 @Test(.timeLimit(minutes: 1)) func aBotsNewsIsToldOnceOverARestart() async throws {
     let rig = try await BotRig()

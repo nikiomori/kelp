@@ -21,13 +21,21 @@ extension SidebarCell {
             reveal.cancel()
             showAction()
         }
-        stepAside(showing: add, on) { [self] in
-            if case .agent(let id) = node.kind, let session = app.session(id) {
-                showMarkButton(id)
-                showChip(session)
+        bringing {
+            stepAside(showing: add, on) { [self] in
+                if case .agent(let id) = node.kind, let session = app.session(id) {
+                    showMarkButton(id)
+                    showChip(session)
+                }
+                fitBadges()
             }
-            fitBadges()
         }
+    }
+    /// Runs `change`. A part it shows for the first time fades in where it stands: it has no place yet to glide from.
+    private func bringing(_ change: () -> Void) {
+        let out = rowParts.filter { $0.superview == nil }
+        change()
+        for part in out where part.superview != nil { part.fadeInPlace() }
     }
 
     /// Spells out a git mark under the pointer: the changes dot shows its counts, and a failed CI's dot shows "CI". The
@@ -37,11 +45,13 @@ extension SidebarCell {
         if on { spelling = badge } else if spelling === badge { spelling = nil }
         if badge === pr { updateBadges() } else { showChanges() }
         ciMark.spelled = spelling === ci
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = Motion.duration(Motion.fast)
-            ctx.allowsImplicitAnimation = true
-            fitBadges()
-            layoutSubtreeIfNeeded()
+        bringing {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = Motion.duration(Motion.fast)
+                ctx.allowsImplicitAnimation = true
+                fitBadges()
+                layoutSubtreeIfNeeded()
+            }
         }
     }
 
@@ -50,23 +60,23 @@ extension SidebarCell {
     func fillSlot(_ view: NSView) {
         rest = view
         slot.translatesAutoresizingMaskIntoConstraints = false
-        for subview in [view, action] as [NSView] {
-            subview.translatesAutoresizingMaskIntoConstraints = false
-            slot.addSubview(subview)
-            NSLayoutConstraint.activate([
-                subview.centerXAnchor.constraint(equalTo: slot.centerXAnchor),
-                subview.centerYAnchor.constraint(equalTo: slot.centerYAnchor)
-            ])
-        }
+        place(inSlot: view)
         NSLayoutConstraint.activate([
             slot.widthAnchor.constraint(equalToConstant: Metrics.iconSlot),
-            slot.heightAnchor.constraint(equalToConstant: Metrics.iconSlot),
-            action.widthAnchor.constraint(equalToConstant: Metrics.iconSlot),
-            action.heightAnchor.constraint(equalToConstant: Metrics.iconSlot)
+            slot.heightAnchor.constraint(equalToConstant: Metrics.iconSlot)
         ])
         addTrackingArea(
             NSTrackingArea(
                 rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
+    }
+
+    private func place(inSlot view: NSView) {
+        view.translatesAutoresizingMaskIntoConstraints = false
+        slot.addSubview(view)
+        NSLayoutConstraint.activate([
+            view.centerXAnchor.constraint(equalTo: slot.centerXAnchor),
+            view.centerYAnchor.constraint(equalTo: slot.centerYAnchor)
+        ])
     }
 
     /// The slot's click: an agent's ✕ closes its chat, and an arrow folds its row. With ⌥ (`option`), a project's
@@ -97,6 +107,13 @@ extension SidebarCell {
         }
         guard action.isHidden == on else { return }
         slot.crossfade()
+        if action.superview == nil {
+            place(inSlot: action)
+            NSLayoutConstraint.activate([
+                action.widthAnchor.constraint(equalToConstant: Metrics.iconSlot),
+                action.heightAnchor.constraint(equalToConstant: Metrics.iconSlot)
+            ])
+        }
         action.isHidden = !on
         // Fade the rest view, not hide it, because the view decides on its own whether it shows (a read agent's mark
         // hides itself), and unhiding it brought back a ✓.

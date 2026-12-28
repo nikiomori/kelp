@@ -199,7 +199,9 @@ extension OneAtATime {
         ) { vc, o in
             #expect(o.numberOfRows == 3)
             @MainActor func fold() throws -> NSButton {
-                let cell = try #require(o.view(atColumn: 0, row: 0, makeIfNecessary: true))
+                let cell = try #require(o.view(atColumn: 0, row: 0, makeIfNecessary: true) as? SidebarCell)
+                cell.hovering = true   // the pointer is on the row, which brings its arrow
+                cell.showAction()
                 @MainActor func find(_ v: NSView) -> NSButton? {
                     if let b = v as? NSButton, ["Collapse", "Expand"].contains(b.image?.accessibilityDescription ?? "")
                     {

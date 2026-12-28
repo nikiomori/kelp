@@ -372,6 +372,11 @@ extension SessionSettleLimit: Handled {
     }
 }
 
+extension SessionStop: AsyncHandled {
+    static let agents = AgentAccess.none   // the user's Stop; an agent asks the user, or ends the session it started
+    func handle(_ live: SessionTable) async throws -> String? { try await live[id]?.stop(takes: takes) }
+}
+
 extension SessionLastReply: Handled {
     static let agents = AgentAccess.reads
     func handle(_ turns: Turns) throws -> String? {
@@ -388,6 +393,7 @@ extension Methods {
         SessionAside.self, SessionAsideStop.self, SessionNext.self, SessionAnswer.self,
         AgentSetSecret.self, AgentSave.self, SessionBusy.self, SessionCommands.self, SessionWhy.self, SessionTrail.self,
         SessionRead.self, SessionFind.self, SessionContext.self, SessionMarkRead.self, SessionMarkUnread.self,
-        SessionContinueAt.self, SessionSettleLimit.self, SessionLastReply.self, SessionHold.self, SessionUnhold.self
+        SessionContinueAt.self, SessionSettleLimit.self, SessionLastReply.self, SessionStop.self, SessionHold.self,
+        SessionUnhold.self
     ]
 }

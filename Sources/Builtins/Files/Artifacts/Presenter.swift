@@ -53,7 +53,7 @@ final class Presenter: NSObject, WKScriptMessageHandler, NSWindowDelegate {
     private func add(
         _ page: (html: String, baseURL: URL?, scripts: [String]), extra: String, frame: NSRect, borderless: Bool
     ) {
-        let config = WKWebViewConfiguration()
+        let config = WKWebViewConfiguration.pooled()
         config.defaultWebpagePreferences.allowsContentJavaScript = false   // the page's own scripts, as in the tab
         config.userContentController.add(self, contentWorld: MarkdownTab.world, name: "kelpSync")
         for source in page.scripts + [extra] {

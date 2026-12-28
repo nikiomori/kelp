@@ -77,8 +77,9 @@ extension SidebarController {
         button.popUpMenuBelow(menu)
     }
 
-    /// Same shape → refresh the visible cells; new shape → reload, keeping expansion and selection. Rows that come or
-    /// go fade and the rest make room, unless the reload isn't `moving` (the whole list slides to another profile).
+    /// Same shape → refresh the visible cells; new shape → the rows that come or go do (`merge`), and the others keep
+    /// their views, expansion and selection. Rows that come or go fade and the rest make room, unless the change isn't
+    /// `moving` (the whole list slides to another profile).
     func refresh(moving: Bool = true) {
         let next = build()
         // A project's row also stands for its one workspace. When that workspace arrives after the project (or
@@ -102,31 +103,33 @@ extension SidebarController {
         }
         let before = shownRows(), places = rowPlaces(), cardFrames = cards.mapValues(\.frame)
         if moving { leaveGhosts(of: before, next: next) }
-        roots = next
+        let anew = shape.isEmpty || !moving   // the first time, in another ink, or for another profile
         shape = nextShape
         syncing = true
-        outline.reloadData()
-        // A project is never folded in the outline: its fold is in the tree, which then lists only its screens.
-        for root in roots where Self.isHeader(root) || !collapsed.contains(root.key) { expand(root) }
+        instantly {
+            if anew {
+                roots = next
+                outline.reloadData()
+            }
+            // In one batch: opened one by one, each row made the rows after it, and the next one pushed them out again.
+            outline.beginUpdates()
+            if !anew { merge(next) }
+            openRows()
+            outline.endUpdates()
+        }
         syncing = false
+        outline.kept = outline.kept.filter { index.byKey[$0.key] === $0.value.node }   // a row's cell goes with it
         // As with the cells, a row's height was taken before the rows under it opened, as the end of its card.
-        rowHeights = []
+        rowHeights = (0..<outline.numberOfRows).map { outline.rect(ofRow: $0).height }
         // The cells were made before their rows expanded. The cards go where the rows are now.
         instantly { updateVisibleCells() }
+        if !anew {   // rows moved under a pointer that stood still
+            outline.enumerateAvailableRowViews { view, _ in (view as? SidebarRowView)?.recheckPointer() }
+        }
         syncSelection()
         guard moving else { return }
         settle(from: before)
         closeUp(after: before, rows: places, cards: cardFrames)
-    }
-
-    /// Expands a project and the workspaces in it that weren't folded (their children wait until the project opens),
-    /// and the rows of open files and pages that were opened.
-    func expand(_ node: Node) {
-        outline.expandItem(node)
-        for child in node.children where !child.children.isEmpty {
-            if child.foldsTabs, !filesOpen.contains(child.key) { continue }
-            if !collapsed.contains(child.key) { expand(child) }
-        }
     }
 
     /// Selects the row of what's on screen: the agent whose tab has focus, or else its workspace. When several rows are
