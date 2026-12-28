@@ -600,7 +600,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     let ceilings = [
         "Daemon": 37, "KelpKit": 36, "Core": 31, "GitKit": 13, "AgentData": 4, "Agents": 13, "kelp": 10,
         "Builtins": 9,
-        "Integrations": 7, "LSPKit": 2, "Markdown": 4, "TerminalKit": 3, "KelpVM": 9, "KelpGuest": 4, "EditorKit": 3,
+        "Integrations": 7, "LSPKit": 2, "Markdown": 4, "TerminalKit": 3, "KelpVM": 9, "KelpGuest": 4, "EditorKit": 2,
         "KelpResume": 0, "KelpDockTile": 0,
         "WorkbenchKit": 0, "DesignKit": 0, "GrammarsLeftOut": 0
     ]
