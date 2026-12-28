@@ -18,14 +18,30 @@ struct SayingText: View {
     }
 }
 
-/// Fades in once, where it stands.
+/// Fades in once, where it stands. Core Animation does it, as it moves the working light: for each frame of a fade of
+/// SwiftUI's own, the whole chat was laid out again.
 struct FadesIn: ViewModifier {
     let on: Bool
-    @State private var shown = false
     func body(content: Content) -> some View {
-        content.opacity(!on || shown ? 1 : 0)
-            .onAppear { withAnimation(.easeOut(duration: Motion.duration(Motion.appear))) { shown = true } }
+        if on, !Motion.reduced { content.mask { FadingIn() } } else { content }
     }
+}
+
+/// How much shows of what is under it: nothing at first, then all.
+private struct FadingIn: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        view.wantsLayer = true
+        view.layer?.backgroundColor = .black
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 0
+        fade.toValue = 1
+        fade.duration = Motion.appear
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        view.layer?.add(fade, forKey: "opacity")
+        return view
+    }
+    func updateNSView(_ view: NSView, context: Context) {}
 }
 
 /// What the agent does now and for how long, with the working light over it: for a command what it prints as well, and
