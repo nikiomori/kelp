@@ -247,7 +247,7 @@ extension Daemon {
         if let rpcError = error as? RPCError, !notification {
             Log.rpc.debug("\(method, privacy: .public) failed: \(rpcError.message)")
         } else {
-            Log.rpc.error("\(method, privacy: .public) failed: \(error.rpcMessage)")
+            Log.rpc.error("\(method, privacy: .public) failed: \(String(describing: error))")
         }
     }
 
@@ -262,7 +262,7 @@ extension Daemon {
         return line
     }
     static func errorLine(id: JSONValue, _ error: Error) -> Data? {
-        try? Wire.line(Reply(id: id, error: (error as? RPCError) ?? .internalError("\(error)")))
+        try? Wire.line(Reply(id: id, error: (error as? RPCError) ?? .internalError(error.rpcMessage)))
     }
 
     /// Answers a method as a client would get it (refusals and error mapping included) and returns its result as its
