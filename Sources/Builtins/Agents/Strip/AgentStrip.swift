@@ -57,6 +57,7 @@ final class AgentStrip {
     /// The chats the user took one by one, with the question they asked then (`SameQuestion`).
     private var apart: [String: String] = [:]
     private var observers: [NSObjectProtocol] = []
+    var screens: [NSRect] = []   // as they last were (`screensChanged`)
     /// The workspace opened into a pill at the last layout, nil behind an edge. While the pointer is on the strip, the
     /// layout stays as it was (`frozen`).
     private(set) var laidOut: String?
@@ -85,19 +86,18 @@ final class AgentStrip {
         } changed: { [weak self] _ in
             self?.refresh()
         }
-        let names = [NSApplication.didBecomeActiveNotification, NSApplication.didChangeScreenParametersNotification]
-        observers = names.map { name in
+        func on(_ name: Notification.Name, _ act: @escaping @MainActor (AgentStrip) -> Void) -> NSObjectProtocol {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.refresh() }   // queue: .main
+                MainActor.assumeIsolated { _ = self.map(act) }   // queue: .main
             }
         }
+        observers = [
+            on(NSApplication.didBecomeActiveNotification) { $0.refresh() },
+            on(NSApplication.didResignActiveNotification) { $0.settleThenRefresh() },
+            on(NSApplication.didChangeScreenParametersNotification) { $0.screensChanged() }
+        ]
         calls.onChange = { [weak self] on in self?.call(on) }
         calls.start()
-        let behind = NSApplication.didResignActiveNotification
-        observers.append(
-            NotificationCenter.default.addObserver(forName: behind, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.settleThenRefresh() }   // queue: .main
-            })
     }
 
     private func settleThenRefresh() {
@@ -110,30 +110,27 @@ final class AgentStrip {
     /// Builds the strip's state. Sessions on a muted row stay off the strip, as they stay off banners, and so do the
     /// sessions put off with Later. Behind an edge (`behind`), so does finished work once it was looked at.
     static func state(_ app: AppModel, putOff: Set<String>, behind: Bool = false) -> State {
-        // Not the groups of Kelp's own chores, which are in no list: what they ask comes through Needs You.
-        let shown = app.openWorkspaces.map { worktree in
+        let now = Date()
+        let loud = app.sessions.filter {
+            StripModel.cell($0, now: now, keepsRead: !behind) != nil && !Mutes.isMuted($0, in: app)
+                && !putOff.contains(StripModel.key($0))
+        }
+        // Only the workspaces with news, as naming one goes through them all. Not the groups of Kelp's own chores, as
+        // they are in no list: what they ask comes through Needs You.
+        let busy = Set(loud.map(\.worktreeId))
+        let shown = app.openWorkspaces.filter { busy.contains($0.id) }.map { worktree in
             (
                 id: worktree.id,
                 name: app.groupName(worktree) ?? app.projectName(worktree.repoId) ?? worktree.displayName,
                 repo: app.repo(worktree.repoId)?.path
             )
         }
-        let loud = app.sessions.filter { !Mutes.isMuted($0, in: app) && !putOff.contains(StripModel.key($0)) }
         return State(
-            items: StripModel.items(loud, workspaces: shown + StripModel.bots(app), keepsRead: !behind).map {
-                ci($0, app)
-            },
+            items: StripModel.items(loud, workspaces: shown + StripModel.bots(app), now: now, keepsRead: !behind)
+                .map { StripModel.ci($0, app) },
             mode: app.settings[SettingKeys.dockStrip],
             comesFor: app.settings[SettingKeys.dockStripComesFor],
             fullScreen: app.settings[SettingKeys.dockStripFullScreen])
-    }
-
-    /// Returns the item with its workspace's CI mark, the one a built-in puts on the tile. It runs inside `track`, so
-    /// it only reads marks and starts no work.
-    private static func ci(_ item: StripItem, _ app: AppModel) -> StripItem {
-        var with = item
-        with.ci = app.extensions.rowMarks(.workspace(item.workspace)).first { $0.place == .tile }
-        return with
     }
 
     var isShowing: Bool { panel?.isVisible == true }
@@ -172,8 +169,8 @@ final class AgentStrip {
     }
 
     func refresh() {
-        let live = Set(app.sessions.map(StripModel.key))
-        putOff.formIntersection(live)
+        if !putOff.isEmpty { putOff.formIntersection(app.sessions.map(StripModel.key)) }
+        guard hiddenUntil == nil, !isOff, !front() else { return goAway() }   // whatever the agents do
         state = Self.state(app, putOff: putOff, behind: place?.edge != nil)
         guard wanted else {
             goAway()

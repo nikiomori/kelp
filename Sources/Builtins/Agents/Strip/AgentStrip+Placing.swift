@@ -69,6 +69,15 @@ extension AgentStrip {
         return Self.place(behind: edge, of: screen, at: panel.frame.offsetBy(dx: 0, dy: side.drop))
     }
 
+    /// Called when macOS says that the screens changed. It says so for a display's brightness too, over and over while
+    /// that moves, and only a screen's place and size move the strip.
+    func screensChanged() {
+        let now = NSScreen.screens.flatMap { [$0.frame, $0.visibleFrame] }
+        guard now != screens else { return }
+        screens = now
+        refresh()
+    }
+
     /// Called when a call begins or ends (`CallWatch`). During the call the strip moves out of the way behind the
     /// nearer side, and after it the strip goes back where it stood. This move isn't saved, so the place the user chose
     /// stays theirs, and a place they choose during the call wins.
