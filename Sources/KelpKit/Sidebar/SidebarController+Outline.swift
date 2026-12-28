@@ -203,11 +203,6 @@ extension SidebarController {
         // When a project folds, its workspaces fold with it. That isn't the user folding them, so it isn't saved.
         if let parent = outline.parent(forItem: node) as? Node, !outline.isItemExpanded(parent) { return }
         if didCollapse { collapsed.insert(node.key) } else { collapsed.remove(node.key) }
-        if !didCollapse, case .project = node.kind {
-            syncing = true
-            expand(node)
-            syncing = false
-        }
         refreshCell(node.key)   // a collapsed row shows its agents' state itself
         instantly { updateCard() }   // the card ends at another row; rows are in place (toggle moved them first)
     }
