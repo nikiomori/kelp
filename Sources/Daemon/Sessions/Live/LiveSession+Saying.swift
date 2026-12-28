@@ -12,7 +12,11 @@ extension LiveSession {
         static let lost: TimeInterval = 1
 
         init(message: String) { self.message = message }
-        mutating func add(_ words: SessionHook.Words, at: Date = Date()) { pieces[words.index] = (words.text, at) }
+        mutating func add(_ words: SessionHook.Words, at: Date = Date()) {
+            // Qwen Code sends all of it each time, and a shorter one that comes late is older.
+            guard pieces[words.index]?.text.count ?? 0 <= words.text.count else { return }
+            pieces[words.index] = (words.text, at)
+        }
 
         /// Up to a piece that may still come, and past one that is lost.
         func text(_ now: Date = Date()) -> String {

@@ -123,6 +123,7 @@ extension LiveSession.State {
         (next.shellFolder, next.redrawUntil, next.kept.pasteMode) = (shellFolder, redrawUntil, kept.pasteMode)
         // A hook of the last agent's, still on its way, is late.
         next.newestHook = ProcessInfo.processInfo.systemUptime
+        next.newestSaid = next.newestHook
         next.trail.add("\(self.record.agent ?? Session.shellAgent) → \(record.agent ?? Session.shellAgent)")
         next.nameAfterShell()
         return next

@@ -71,9 +71,11 @@ public enum Hooks {
     /// The end of a failed tool is read only for a command (`AgentCommand`).
     static let commandTools = "^(Bash|Execute)$"
 
-    /// Returns a Claude-style settings file with the local side of `listens`. `kelp` must be on PATH in the session.
-    public static func settingsJSON() throws -> String {
-        try settings(listens.compactMap { l in l.here.map { (l, "kelp hook \($0)", l.wait) } })
+    /// Returns a Claude-style settings file with the local side of `listens`, or of `toldOnly`. `kelp` must be on PATH
+    /// in the session.
+    public static func settingsJSON(menuFollows: Bool = false) throws -> String {
+        try settings(
+            (menuFollows ? toldOnly : listens).compactMap { l in l.here.map { (l, "kelp hook \($0)", l.wait) } })
     }
 
     /// Builds `{"hooks": {<hook>: [{"matcher", "hooks": [{"type": "command", "command", "timeout"}]}]}}`, in the order
@@ -370,30 +372,4 @@ public enum Hooks {
     /// OpenCode 2 loads a folder's `tui.js` as a plugin of its terminal UI (not `index.js` or `server.js`, which would
     /// be its server's).
     public static func tuiPlugin(in dir: URL) -> URL { dir.appendingPathComponent("tui") }
-
-    public static func writeSettings(to url: URL) throws {
-        try Paths.ensure(url.deletingLastPathComponent())
-        try settingsJSON().write(to: url, atomically: true, encoding: .utf8)
-    }
-
-    /// Writes Kelp's hooks on top of what `base` holds, into a file that stands in for `base`. Everything in `base` is
-    /// kept, and its own hooks run too.
-    public static func writeSettings(to url: URL, over base: URL) throws {
-        guard FileManager.default.fileExists(atPath: base.path) else { return try writeSettings(to: url) }
-        // When the file exists but is unreadable (root's only) or isn't plain JSON, standing in for it would drop an
-        // admin's policy. So there are no hooks then, and the caller reads the screen.
-        guard let data = FileManager.default.contents(atPath: base.path),
-            case .object(var all)? = try? JSONDecoder().decode(JSONValue.self, from: data)
-        else {
-            throw CocoaError(.fileReadCorruptFile, userInfo: [NSFilePathErrorKey: base.path])
-        }
-        guard
-            case .object(let ours)? = try JSONDecoder().decode(JSONValue.self, from: Data(settingsJSON().utf8))["hooks"]
-        else { return }
-        var hooks: [String: JSONValue] = if case .object(let existing)? = all["hooks"] { existing } else { [:] }
-        for (event, list) in ours { hooks[event] = .array((hooks[event]?.array ?? []) + (list.array ?? [])) }
-        all["hooks"] = .object(hooks)
-        try Paths.ensure(url.deletingLastPathComponent())
-        try JSONEncoder().encode(JSONValue.object(all)).write(to: url, options: .atomic)
-    }
 }

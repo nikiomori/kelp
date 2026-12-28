@@ -1,0 +1,377 @@
+import Core
+import Foundation
+import Testing
+
+@testable import Agents
+@testable import Daemon
+
+// A question an agent's hook tells before its menu comes (Codex, Qwen Code): the row has the hook's words and the
+// menu's answers, and an answer goes to the menu.
+
+/// An agent with hooks that draws the next of `screens` at each key that moves it on: an answer's, an arrow, the number
+/// of its row for words, and their last letter.
+private func asker(_ screens: String...) -> AgentManifest {
+    let script = """
+        stty -icanon -echo; n=1; draw() { printf '\\033[2J\\033[H%s\\n' "${@:n:1}"; }; draw "$@"
+        while IFS= read -rsn1 k; do
+          if [ -z "$k" ]; then k=RET; fi
+          if [ "$k" = $'\\033' ]; then k=E; if read -rsn2 -t 1; then k=ARROW; fi; fi
+          printf '%s;' "$k" >> "$KEYS"
+          case "$k" in RET|y|E|ARROW|3|.) n=$((n + 1)); draw "$@";; esac
+        done
+        """
+    return AgentManifest(
+        id: "asker", name: "Asker", command: "/bin/bash", args: ["-c", script, "asker"] + screens,
+        env: ["KEYS": tmp().path + "-keys"], hooks: .settingsFile(env: "KELP_TEST_HOOKS", replaces: nil))
+}
+
+private func command(_ command: String, _ why: String) -> JSONValue {
+    .obj(["tool_name": "Bash", "tool_input": .obj(["command": .string(command), "description": .string(why)])])
+}
+private func menu(_ command: String, _ why: String, before: String = "", starts: String? = nil) -> String {
+    """
+    \(before)
+      Would you like to run the following command?
+
+      Reason: \(why)
+
+      $ \(command)
+
+    › 1. Yes, proceed (y)
+      2. Yes, and don't ask again for commands that start with `\(starts ?? command)` (p)
+      3. No, and tell Codex what to do differently (esc)
+
+      Press enter to confirm or esc to cancel
+    """
+}
+private let one = ("touch notes.txt", "May I add a notes file?"), two = ("touch notes-2.txt", "And a second one?")
+
+extension Asked {
+    fileprivate func hears(
+        _ hook: String, _ event: String, _ payload: JSONValue = .object([:]), at: TimeInterval? = nil
+    ) async throws {
+        guard case .object(var fields) = payload else { return }
+        fields["hook_event_name"] = .string(hook)
+        let said = JSONValue.object(fields)
+        _ = try await w.c.call(
+            SessionHook(
+                id: id, event: event,
+                notification: event == "command" ? SessionHook.question(of: said) : SessionHook.notification(of: said),
+                hookName: hook, at: at))
+    }
+    /// The agent's prompt went in and it is up, so its hooks can come.
+    fileprivate func working() async throws {
+        prompted()
+        try await hears("UserPromptSubmit", "working")
+    }
+}
+
+/// The question is told once, with its menu's answers and why the agent asks, and Allow presses the menu's own key.
+@Test func aToldCommandIsAnsweredInItsMenu() async throws {
+    let a = try await Asked(asker(menu(one.0, one.1), "gone"))
+    defer { a.w.d.stop() }
+    try await a.working()
+    try await a.hears("PermissionRequest", "waiting", command(one.0, one.1))
+    try #require(try await waitFor(15) { !a.told.isEmpty })
+    let row = try #require(a.told.first)
+    #expect(row.summary == "Allow touch notes.txt?" && row.asksNote == one.1 && row.asksPermission)
+    #expect(
+        row.choices == [
+            "Yes, proceed", "Yes, and don't ask again for commands that start with `touch notes.txt`",
+            "No, and tell Codex what to do differently"
+        ])
+    #expect(row.allowsForSession == nil)   // its menu has no such answer
+    #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "allow", question: row.summary)))
+    #expect(try await waitFor(10) { a.pressed == "y;" })
+    #expect(
+        try await waitFor(10) {
+            let now = try await a.row()
+            return now?.status == .working && now?.choices == nil && now?.asksNote == nil
+        })
+}
+
+/// Of two commands asked about at once, the row has the one on the screen, whichever hook came last, and an answer for
+/// the other isn't taken. A "No" ends the turn, so nothing more is asked.
+@Test func twoAtOnceAreAnsweredEachInItsMenu() async throws {
+    let first = menu(one.0, one.1, before: "• Running \(two.0)")
+    let a = try await Asked(asker(first, menu(two.0, two.1), "■ Conversation interrupted - tell the model what to do"))
+    defer { a.w.d.stop() }
+    try await a.working()
+    try await a.hears("PermissionRequest", "waiting", command(two.0, two.1))
+    try await a.hears("PermissionRequest", "waiting", command(one.0, one.1))
+    try #require(try await waitFor(15) { try await a.row()?.choices?.count == 3 })
+    #expect(try await a.row()?.summary == "Allow touch notes.txt?")
+    #expect(try await !a.w.c.call(SessionChoose(id: a.id, answer: "allow", question: "Allow touch notes-2.txt?")))
+    #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "allow", question: "Allow touch notes.txt?")))
+    try #require(try await waitFor(15) { try await a.row()?.summary == "Allow touch notes-2.txt?" })
+    #expect(try await waitFor(10) { try await a.row()?.asksNote == two.1 && a.pressed == "y;" })
+    #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "deny", question: "Allow touch notes-2.txt?")))
+    #expect(try await waitFor(10) { try await a.row()?.status == .idle && a.pressed == "y;E;" })
+    #expect(try await a.row()?.summary == "Stopped by you")
+}
+
+/// Their hooks run side by side, so the second one's may be heard first. The first one's isn't old then: with that
+/// dropped, its menu was taken for the second one's. Heard again, it counts once.
+@Test func theHooksOfTwoAtOnceComeInAnyOrder() async throws {
+    let a = try await Asked(asker(menu(one.0, one.1), menu(two.0, two.1), "gone"))
+    defer { a.w.d.stop() }
+    try await a.working()
+    for (asked, at) in [(two, 2.0), (one, 1), (one, 1)] {
+        try await a.hears("PermissionRequest", "waiting", command(asked.0, asked.1), at: at)
+    }
+    for asked in [one, two] {
+        try #require(
+            try await waitFor(15) {
+                let row = try await a.row()
+                return row?.summary == "Allow \(asked.0)?" && row?.choices?.count == 3
+            })
+        #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "allow", question: "Allow \(asked.0)?")))
+    }
+    #expect(try await waitFor(10) { try await a.row()?.status == .working && a.pressed == "y;y;" })
+}
+
+/// Of two commands that begin alike, longer than the row, the one answered is the one that is over.
+@Test func theOneAnsweredIsOver() throws {
+    var s = LiveSession.State(
+        record: Session(cwd: "/", command: "codex", agent: "asker"), manifest: asker(), logSize: 0, callbacks: .init(),
+        trail: .init(history: tmp(), session: "s"))
+    let alike = [one.0, two.0].map { "echo " + String(repeating: "a", count: 130) + " && " + $0 }
+    for long in alike {
+        let hook = JSONValue.obj([
+            "hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": .obj(["command": .string(long)])
+        ])
+        s.hook(.waiting, asker: "", asks: s.toldAsk(SessionHook.notification(of: hook)))
+    }
+    let told = s.kept.toldAsks
+    #expect(told.map(\.whole) == alike && Set(told.map(\.question)).count == 1)
+    s.dialog.menu = AgentMenu.read(menu(alike[1], "Why", starts: "echo"), told: told)
+    #expect(s.dialog.menu?.command == alike[1])
+    let isLast = s.answeredOne()
+    #expect(!isLast && s.kept.toldAsks == [told[0]])
+}
+
+/// An answer with no key is reached with the arrows, though its question isn't among the open ones by then.
+@Test func anAnswerWithNoKeyIsReachedRowByRow() async throws {
+    func menu(_ at: Int) -> String {
+        let rows = ["Yes, allow once", "Yes, allow always", "No, suggest changes (esc)"].enumerated()
+            .map { "   \($0 == at ? "›" : " ") \($0 + 1). \($1)" }
+        return " ? WriteFile Writing to notes.txt ←\n\n  1 # Notes\n\n  Apply this change?\n\n"
+            + rows.joined(separator: "\n")
+    }
+    let a = try await Asked(asker(menu(0), menu(1), "gone"))
+    defer { a.w.d.stop() }
+    try await a.working()
+    try await a.hears(
+        "PermissionRequest", "waiting",
+        .obj(["tool_name": "Write", "tool_input": .obj(["file_path": "notes.txt", "content": "# Notes"])]))
+    try #require(try await waitFor(15) { try await a.row()?.choices?.count == 3 })
+    let choice = SessionChoose(id: a.id, answer: "Yes, allow always", question: "Allow writing notes.txt?")
+    #expect(try await a.w.c.call(choice))
+    #expect(try await waitFor(10) { a.pressed == "ARROW;RET;" })
+    #expect(try await waitFor(10) { try await a.row()?.status == .working })
+}
+
+/// A second question told while the first is on the screen, and the notice that comes after each, leave the first one
+/// there. A "No" after which the agent says it sits at its prompt is a stop too (Qwen Code sends no Stop).
+@Test func whatIsToldLaterLeavesTheMenuAlone() async throws {
+    let a = try await Asked(asker(menu(one.0, one.1), "> Type your message"))
+    defer { a.w.d.stop() }
+    try await a.working()
+    try await a.hears("PermissionRequest", "waiting", command(one.0, one.1))
+    try #require(try await waitFor(15) { try await a.row()?.choices?.count == 3 })
+    let asked = try #require(try await a.row())
+    try await a.hears(
+        "Notification", "waiting",
+        .obj(["notification_type": "permission_prompt", "message": "Qwen Code needs your permission to use a tool"]))
+    try await a.hears("PermissionRequest", "waiting", command(two.0, two.1))
+    let now = try #require(try await a.row())
+    #expect(now.summary == asked.summary && now.choices == asked.choices && now.asksNote == asked.asksNote)
+    #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "deny", question: asked.summary)))
+    try #require(try await waitFor(10) { a.pressed == "E;" })
+    try await a.hears("PostToolBatch", "command")
+    try await a.hears(
+        "Notification", "waiting", .obj(["notification_type": "idle_prompt", "message": "Waiting for your input"]))
+    #expect(try await waitFor(10) { try await a.row()?.status == .idle })
+    #expect(try await a.row()?.summary == "Stopped by you")
+}
+
+private func form(_ tool: String) -> JSONValue {
+    func question(_ words: String, _ options: [(String, String)]) -> JSONValue {
+        .obj([
+            "question": .string(words),
+            "options": .array(options.map { .obj(["label": .string($0.0), "description": .string($0.1)]) })
+        ])
+    }
+    return SessionHook.inClaudesWords(
+        .obj([
+            "hook_event_name": "PermissionRequest", "tool_name": .string(tool),
+            "tool_input": .obj([
+                "questions": .array([
+                    question("Which limit?", [("Three", "As the server allows"), ("Five", "Faster")]),
+                    question("What goes in the notes?", [("The cause", ""), ("The fix", "")])
+                ])
+            ])
+        ]))
+}
+
+private let pages = [
+    " ▸ Limit   Notes  Submit\n\n Which limit?\n\n ❯ 1. Three\n      As the server allows\n   2. Five\n      Faster\n   3. Type something...",
+    " Limit ✓ ▸ Notes  Submit\n\n What goes in the notes?\n\n ❯ 1. The cause\n   2. The fix\n   3. Type something..."
+]
+
+extension Asked {
+    /// Qwen Code's hooks for a form of its own questions.
+    fileprivate func hearsAForm() async throws {
+        let asked = form("ask_user_question")
+        try await hears("PreToolUse", "waiting", asked)
+        try await hears("PreToolUse", "command", asked)
+        try await hears("PermissionRequest", "waiting", asked)
+    }
+}
+
+/// A form is asked page by page, each with its own answers in the hook's words. Its tool's end is the form's.
+@Test func aFormIsAskedPageByPage() async throws {
+    let a = try await Asked(asker(pages[0], pages[1], "gone"))
+    defer { a.w.d.stop() }
+    try await a.working()
+    try await a.hearsAForm()
+    try #require(try await waitFor(15) { try await a.row()?.choices == ["Three", "Five"] })
+    #expect(try await a.row()?.summary == "Which limit?")
+    #expect(try await a.row()?.choiceNotes == ["As the server allows", "Faster"])
+    #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "Three", question: "Which limit?")))
+    try #require(try await waitFor(15) { try await a.row()?.choices == ["The cause", "The fix"] })
+    #expect(try await a.row()?.summary == "What goes in the notes?" && a.pressed == "RET;")
+    #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "The cause", question: "What goes in the notes?")))
+    try #require(try await waitFor(10) { a.pressed == "RET;RET;" })
+    try await a.hears("PostToolUse", "working", form("ask_user_question"))
+    #expect(try await waitFor(10) { try await a.row()?.status == .working })
+    #expect(try await a.row()?.choices == nil)
+}
+
+/// Words of the user's own are typed into the page's row for them and sent, though the form is still open.
+@Test func ownWordsAnswerAPage() async throws {
+    func typing(_ words: String) -> String {
+        pages[0].replacing("❯ 1.", with: "  1.").replacing("  3. Type something...", with: "❯ 3. > \(words)")
+    }
+    let a = try await Asked(asker(pages[0], typing("Type something..."), typing("At most four."), pages[1]))
+    defer { a.w.d.stop() }
+    try await a.working()
+    try await a.hearsAForm()
+    try #require(try await waitFor(15) { try await a.row()?.choices == ["Three", "Five"] })
+    #expect(try await a.w.c.call(SessionAnswer(id: a.id, answers: ["Which limit?": ["At most four."]])))
+    #expect(try await waitFor(10) { a.pressed?.replacing(";", with: "") == "3At most four.RET" })
+    #expect(try await waitFor(15) { try await a.row()?.choices == ["The cause", "The fix"] })
+}
+
+/// Between two pages the row doesn't say that something is asked which nobody knows yet.
+@Test func theNextPageIsWaitedFor() throws {
+    var s = LiveSession.State(
+        record: Session(cwd: "/", command: "qwen", agent: "asker"), manifest: asker(), logSize: 0, callbacks: .init(),
+        trail: .init(history: tmp(), session: "s"))
+    s.hook(.waiting, question: true, asks: s.toldAsk(SessionHook.notification(of: form("ask_user_question"))))
+    let menu = try #require(AgentMenu.read(pages[0], told: s.kept.toldAsks))
+    s.dialog.since = Date(timeIntervalSinceNow: -5)
+    let none = s.defers(.waiting)
+    s.dialog.since = Date(timeIntervalSinceNow: -5)
+    s.dialog.answered = (menu, Date())
+    let next = s.defers(.waiting)
+    #expect(!none && next, "only a menu of its, answered, has one after it")
+}
+
+/// Codex says only that it asks, once for all its questions, and their tool told what.
+@Test func codexsQuestionIsInItsToolsWords() async throws {
+    let page = """
+        \u{1B}]7501;state=blocked:app=codex:kind=question\u{07}  Question 1/2 (2 unanswered)
+          Which limit?
+
+          › 1. Three              As the
+                                  server allows
+            2. Five               Faster
+            3. None of the above  Optionally, add details in notes (tab)
+
+          tab to add notes | enter to submit answer
+        """
+    let next = """
+          Question 2/2 (1 unanswered)
+          What goes in the notes?
+
+          › 1. The cause
+            2. The fix
+            3. None of the above  Optionally, add details in notes (tab)
+
+          tab to add notes | enter to submit all
+        """
+    // A message of the user's own that begins with numbers, once nothing is asked.
+    let after = "\u{1B}]7501;state=working:app=codex\u{07}› 1. Look at the queue\n  2. Write it down\n\n• Working"
+    let a = try await Asked(asker("ready", page, next, after))
+    defer { a.w.d.stop() }
+    try await a.working()
+    try await a.hears("PreToolUse", "command", form("request_user_input"))
+    try #require(a.w.d.sessions.existing(a.id)).write(Data("\r".utf8))
+    try #require(try await waitFor(15) { !a.told.isEmpty })
+    let row = try #require(a.told.first)
+    #expect(row.summary == "Which limit?" && row.choices == ["Three", "Five", "None of the above"])
+    #expect(row.choiceNotes == ["As the server allows", "Faster", ""] && row.asksNote == nil)
+    #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "Three", question: "Which limit?")))
+    try #require(try await waitFor(15) { try await a.row()?.summary == "What goes in the notes?" })
+    #expect(try await a.row()?.choices == ["The cause", "The fix", "None of the above"] && a.pressed == "RET;RET;")
+    #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "The cause", question: "What goes in the notes?")))
+    #expect(try await waitFor(10) { a.pressed == "RET;RET;RET;" })
+    let live = try #require(a.w.d.sessions.existing(a.id))
+    #expect(try await waitFor(10) { live.state.withLock { $0.dialog.answered == nil && $0.kept.reportAsked == nil } })
+    let now = try #require(try await a.row())
+    #expect(now.status == .working && now.choices == nil)
+}
+
+/// A menu that is about something else, or a command nobody told, isn't shown as the question, and its "Yes" isn't
+/// pressed for that. Nor is one's that is too long to show: what is cut off could be anything.
+@Test(
+    arguments: [
+        ("  Select Model\n\n› 1. gpt-6-luna\n  2. gpt-6-terra\n\n  Press enter to confirm or esc to go back", one.0),
+        (menu(two.0, two.1, before: "• Running \(one.0)"), one.0), (menu(long, one.1, starts: "echo"), long)
+    ])
+func anotherMenuIsNotTheQuestions(_ screen: String, asked: String) async throws {
+    let a = try await Asked(asker(screen))
+    defer { a.w.d.stop() }
+    try await a.working()
+    try await a.hears("PermissionRequest", "waiting", command(asked, one.1))
+    try #require(try await waitFor(15) { try await a.row()?.status == .waiting })
+    let row = try #require(try await a.row())
+    #expect(row.choices == nil && row.asksPermission == (asked == one.0))
+    for answer in ["allow", "deny", "Yes, proceed"] {
+        #expect(try await !a.w.c.call(SessionChoose(id: a.id, answer: answer, question: row.summary)))
+    }
+    #expect(a.pressed == nil)
+}
+private let long = "echo " + String(repeating: "a", count: 9 << 10)
+
+/// The kelpd that takes a chat over shows its question again, with all of the command. Which of two it is, the menu
+/// says there too.
+@Test func aQuestionTakenOverIsReadAgain() async throws {
+    let lines = "touch notes.txt\nls"
+    let a = try await Asked(asker(menu(lines, one.1, starts: "touch"), menu(two.0, two.1)))
+    defer { a.w.d.stop() }
+    try await a.working()
+    for asked in [(lines, one.1), two] {
+        try await a.hears("PermissionRequest", "waiting", command(asked.0, asked.1))
+    }
+    try #require(try await waitFor(15) { try await a.row()?.choices?.count == 3 })
+    let next = try Daemon(root: a.w.root)
+    try next.start(adopting: try #require(a.w.d.handOver()) as Handover)
+    defer { next.stop() }
+    let c = try client(a.w.root)
+    func row() async throws -> Session? { try await c.call(SessionList()).first { $0.id == a.id } }
+    try #require(try await waitFor(15) { try await row()?.choices?.count == 3 })
+    let now = try #require(try await row())
+    #expect(now.summary == "Allow touch notes.txt …?" && now.asksWhole == lines && now.asksNote == one.1)
+    // A key of its menu typed in the terminal answers it too.
+    try #require(next.sessions.existing(a.id)).userInput(Data("y".utf8))
+    #expect(try await waitFor(10) { try await row()?.summary == "Allow \(two.0)?" && a.pressed == "y;" })
+}
+
+/// Qwen Code sends all of an answer's words each time, and at times an older one after a newer.
+@Test func allOfAnAnswersWordsReplaceThoseBefore() {
+    var saying = LiveSession.Saying(message: "m")
+    for text in ["I look", "I look at the queue", "I look at"] { saying.add(.init(message: "m", index: 0, text: text)) }
+    #expect(saying.text() == "I look at the queue")
+}

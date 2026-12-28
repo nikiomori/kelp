@@ -24,33 +24,31 @@ private func asks(_ tool: String, offers: [JSONValue]?) -> JSONValue {
 /// nothing, or something Kelp can't put in words (that would be allowed unseen).
 @Test(
     arguments: [
-        (asks("Bash", offers: [rules(rule("Bash", "npm test:*"))]), false, "npm test commands"),
-        (asks("Bash", offers: [rules(rule("Bash", "rm -rf node_modules"))]), false, "rm -rf node_modules"),
+        (asks("Bash", offers: [rules(rule("Bash", "npm test:*"))]), "npm test commands"),
+        (asks("Bash", offers: [rules(rule("Bash", "rm -rf node_modules"))]), "rm -rf node_modules"),
         (
-            asks("Edit", offers: [.obj(["type": "setMode", "mode": "acceptEdits", "destination": "session"])]), false,
+            asks("Edit", offers: [.obj(["type": "setMode", "mode": "acceptEdits", "destination": "session"])]),
             "every edit"
         ),
-        (asks("WebFetch", offers: [rules(rule("WebFetch", "domain:github.com"))]), false, "pages on github.com"),
+        (asks("WebFetch", offers: [rules(rule("WebFetch", "domain:github.com"))]), "pages on github.com"),
         (
-            asks("mcp__linear__create_issue", offers: [rules(rule("mcp__linear__create_issue"))]), false,
+            asks("mcp__linear__create_issue", offers: [rules(rule("mcp__linear__create_issue"))]),
             "every use of linear: create_issue"
         ),
-        (asks("Read", offers: [folders(NSHomeDirectory() + "/site")]), false, "files in ~/site"),
+        (asks("Read", offers: [folders(NSHomeDirectory() + "/site")]), "files in ~/site"),
         (
-            asks("Bash", offers: [rules(rule("Bash", "npm test:*")), rules(rule("Bash", "npm run build:*"))]), false,
+            asks("Bash", offers: [rules(rule("Bash", "npm test:*")), rules(rule("Bash", "npm run build:*"))]),
             "npm test commands and npm run build commands"
         ),
-        (asks("Bash", offers: nil), false, nil),   // no offer
-        (asks("Bash", offers: []), false, nil),
-        (asks("Bash", offers: [rules(rule("Bash", "npm test:*"), behavior: "deny")]), false, nil),
-        (asks("Bash", offers: [rules(rule("Bash", "npm test:*")), .obj(["type": "removeRules"])]), false, nil),
-        (asks("Edit", offers: [.obj(["type": "setMode", "mode": "bypassPermissions"])]), false, nil),
-        (asks("AskUserQuestion", offers: [rules(rule("Bash", "ls"))]), false, nil),   // a question, not a permission
-        (asks("Bash", offers: nil), true, "this command"),   // Codex offers it in its menu
-        (asks("apply_patch", offers: nil), true, "these files"),
-        (asks("WebSearch", offers: nil), true, nil),
-        (.obj(["notification_type": "permission_prompt", "message": "Claude needs your permission"]), false, nil)
-    ] as [(JSONValue, Bool, String?)])
-func thisSessionSaysWhatItAllows(asked: JSONValue, codex: Bool, words: String?) {
-    #expect(Hooks.allowsForSession(asked, codex: codex) == words)
+        (asks("Bash", offers: nil), nil),   // no offer
+        (asks("Bash", offers: []), nil),
+        (asks("Bash", offers: [rules(rule("Bash", "npm test:*"), behavior: "deny")]), nil),
+        (asks("Bash", offers: [rules(rule("Bash", "npm test:*")), .obj(["type": "removeRules"])]), nil),
+        (asks("Edit", offers: [.obj(["type": "setMode", "mode": "bypassPermissions"])]), nil),
+        (asks("AskUserQuestion", offers: [rules(rule("Bash", "ls"))]), nil),   // a question, not a permission
+        (asks("apply_patch", offers: nil), nil),   // Codex's menu has its answers
+        (.obj(["notification_type": "permission_prompt", "message": "Claude needs your permission"]), nil)
+    ] as [(JSONValue, String?)])
+func thisSessionSaysWhatItAllows(asked: JSONValue, words: String?) {
+    #expect(Hooks.allowsForSession(asked) == words)
 }

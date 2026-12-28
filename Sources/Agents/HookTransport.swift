@@ -19,6 +19,15 @@ public enum HookTransport: Sendable, Equatable {
     /// ~/.codex.
     case codexConfig
 
+    /// Whether the agent shows its menu only once its permission hook has returned, where Claude Code shows it while
+    /// the hook runs. What such a hook tells is answered in the menu (`ToldAsk`).
+    public var menuFollows: Bool {
+        switch self {
+        case .codexConfig, .settingsFile: true
+        case .settingsFlag, .pluginDir, .herdr: false
+        }
+    }
+
     /// The environment variable that the transport is set through, if any.
     public var env: String? {
         switch self {

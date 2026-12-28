@@ -260,6 +260,7 @@ extension StripModel {
         guard summary.hasPrefix("Allow "), summary.hasSuffix("?") else { return (summary, nil) }
         let what = String(summary.dropFirst(6).dropLast())
         let kinds = [
+            ("deleting", String(localized: "Allow deleting?")),
             ("editing", String(localized: "Allow editing?")), ("writing", String(localized: "Allow writing?")),
             ("reading", String(localized: "Allow reading?")), ("fetching", String(localized: "Allow fetching?")),
             ("searching the web for", String(localized: "Allow a web search?"))

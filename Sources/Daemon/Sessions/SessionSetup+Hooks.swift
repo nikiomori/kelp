@@ -35,7 +35,7 @@ extension SessionSetup {
                 }
             case .settingsFile(let key, let base):
                 try base.map { try Hooks.writeSettings(to: file, over: URL(fileURLWithPath: $0)) }
-                    ?? Hooks.writeSettings(to: file)
+                    ?? Hooks.writeSettings(to: file, menuFollows: true)
                 env[key] = file.path
             case .herdr:
                 env["HERDR_SOCKET_PATH"] = socketPath

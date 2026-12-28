@@ -28,7 +28,8 @@ private func asker(
         env: ["KEYS": keys])
 }
 
-private struct Asked {
+/// A chat with a stand-in agent, what a client was told of its questions, and the keys it got (`KEYS`).
+struct Asked {
     let w: (d: Daemon, c: RPCClient, root: URL), id: String, keys: String
     private let heard = OSAllocatedUnfairLock<[Session]>(initialState: [])
     /// The rows a client was told that say it asks, in order.
@@ -332,6 +333,21 @@ private let login = "Please login with your Factory account to continue."
     #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "No, exit")))
     #expect(try await waitFor(10) { try await a.row()?.summary == "Do you trust the tools of this project?" })
     #expect(a.pressed == "E;[;B;")
+}
+
+/// An agent may report all it asks as one question, and ask one thing after another as it starts: the next comes up once
+/// the first is answered.
+@Test(arguments: [true, false]) func theNextQuestionNeedsNoReport(_ reports: Bool) async throws {
+    func menu(_ what: String) -> String { "Do you trust the \(what) of this project?\n\n❯ 1. Yes, I do\n  2. No, exit" }
+    let says = reports ? blocked("Trust it?") : ""
+    let a = try await Asked(asker("asker", menu("files"), reports: says, then: menu("tools"), ends: "never"))
+    defer { a.w.d.stop() }
+    if reports { a.prompted() }
+    try #require(try await waitFor(15) { try await a.row()?.choices?.count == 2 })
+    #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "Yes, I do")))
+    #expect(try await waitFor(10) { try await a.row()?.summary == "Do you trust the tools of this project?" })
+    let row = try await a.row()
+    #expect(row?.status == .waiting && row?.choices?.count == 2 && a.pressed == "RET;")
 }
 
 /// Words of the user's own go into the row a question has for them, or after the "No" to a command.

@@ -53,12 +53,12 @@ extension SessionHook: Handled {
             if changed || own { sessions.publish(ls) }
             return Done()
         }
-        guard ls.newest(at, says: event != .command) else {
+        guard ls.newest(at, says: event != .command, asks: hookName == "PermissionRequest") else {
             ls.trail.add("\(trailLine): older than what it said since")
             return Done()
         }
         if event == .command {   // a tool started or ended, which says something of its turn
-            ls.tool(hookName, agent: agentId, step: step, plan: plan)
+            ls.tool(hookName, agent: agentId, step: step, plan: plan, asks: notification)
             notePage(ls, sessions)
             return Done()
         }
@@ -67,13 +67,14 @@ extension SessionHook: Handled {
         guard event == .done else {
             ls.hook(
                 event, trigger: trigger,
-                message: notification.flatMap { Hooks.message($0, alreadyWaiting: ls.snapshot.status == .waiting) },
+                message: notification.flatMap {
+                    Hooks.message($0, alreadyWaiting: ls.snapshot.status == .waiting || ls.menuFollows)
+                },
                 asker: hookName == "PermissionRequest" ? agentId ?? "" : nil, question: hookName == "PreToolUse",
                 answered: hookName == "PostToolUse", goal: goal, choices: notification.flatMap(Hooks.choices),
                 notes: notification.flatMap(Hooks.choiceNotes), questions: notification.flatMap(Hooks.questions),
-                allows: notification.flatMap {
-                    Hooks.allowsForSession($0, codex: ls.snapshot.agent == Session.codexAgent)
-                }, whole: notification.flatMap(Hooks.asksWhole), at: at,
+                allows: notification.flatMap(Hooks.allowsForSession), whole: notification.flatMap(Hooks.asksWhole),
+                at: at,
                 permission: hookName == "PermissionRequest" ? notification : nil)
             return Done()
         }

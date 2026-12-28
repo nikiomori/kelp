@@ -4,13 +4,11 @@ import Foundation
 extension Hooks {
     /// Returns in words what the agent's own "don't ask again" would allow for the rest of this chat, such as "npm
     /// test commands" or "every edit", or nil when it offers none. Claude Code sends its offers with the question
-    /// (`permission_suggestions`), and Kelp's answer "session" hands them back kept for this session only. Codex offers
-    /// it in its menu for a command or a patch. An offer Kelp can't put in words hides the answer, so nothing is
-    /// allowed unseen.
-    public static func allowsForSession(_ notification: JSONValue, codex: Bool) -> String? {
+    /// (`permission_suggestions`), and Kelp's answer "session" hands them back kept for this session only. An offer
+    /// Kelp can't put in words hides the answer, so nothing is allowed unseen.
+    public static func allowsForSession(_ notification: JSONValue) -> String? {
         guard notification["notification_type"]?.string == "permission_request" else { return nil }
         let tool = notification["tool_name"]?.string ?? ""
-        if codex { return tool == "Bash" ? "this command" : tool == "apply_patch" ? "these files" : nil }
         guard tool != "AskUserQuestion", let offers = notification["permission_suggestions"]?.array, !offers.isEmpty
         else { return nil }
         let words = offers.map(words(of:))

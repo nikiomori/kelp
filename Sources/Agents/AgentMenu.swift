@@ -1,7 +1,8 @@
 import Foundation
 
 /// The question an agent has open, read off its screen as it is drawn: for one that says only that it asks (Grok,
-/// Antigravity, Copilot, Cursor, Crush, Pi), or asks before it says anything (its trust in the folder).
+/// Antigravity, Copilot, Cursor, Crush, Pi), asks before it says anything (its trust in the folder), or tells the
+/// question and not its answers (Codex, Qwen Code: `ToldAsk`).
 public struct AgentMenu: Equatable, Sendable {
     public struct Option: Equatable, Sendable {
         /// The answer's words, and what it says beside them.
@@ -35,19 +36,27 @@ public struct AgentMenu: Equatable, Sendable {
         switch answer {
         // The one for this time: "Yes, and don't ask again" is another answer.
         case "allow":
-            options.first {
-                $0.label.contains(/^(Yes$|Yes, (proceed|I trust)|(Allow|Approve|Trust|Run)\b(?!.*(always|session)))/)
-            }
-        case "deny": options.first { $0.label.contains(/^(No|Do not|Deny|Reject|Quit|Exit|Cancel)\b/) }
+            options.first { $0.label.contains(/^(Yes$|(Allow|Approve|Trust|Run)\b(?!.*(always|session)))/) }
+                ?? options.first { $0.label.contains(Self.once) }
+        case "deny":
+            options.first { $0.label.contains(/^(No|Do not|Deny|Reject|Quit|Exit|Cancel)\b(?!.*in the future)/) }
         default: options.first { $0.label == answer }
         }
     }
 }
 
 extension AgentMenu {
+    /// A "yes" that says itself it is for this time.
+    private static var once: Regex<(Substring, Substring)> {
+        /^Yes, (proceed|I trust|allow once|just this once|provide|restore previous mode|grant .* for this turn)\b/
+    }
+
     /// Reads the last menu of `screen`, a line a row. nil without one whose answers can all be told.
-    public static func read(_ screen: String) -> AgentMenu? {
-        if let menu = crush(screen) { return menu }
+    public static func read(_ screen: String) -> AgentMenu? { found(on: screen)?.menu }
+
+    /// The same, with all that stands over its answers.
+    static func found(on screen: String) -> (menu: AgentMenu, above: String)? {
+        if let menu = crush(screen) { return (menu, "") }
         let rows = screen.split(separator: "\n", omittingEmptySubsequences: false).map { Row(String($0)) }
         guard let found = rows.indices.reversed().lazy.compactMap({ group(at: $0, rows) }).first else { return nil }
         var menu = AgentMenu(options: found.options)
@@ -58,9 +67,20 @@ extension AgentMenu {
         if let own = menu.options.last, own.label.hasPrefix("Type your answer") || own.label.hasPrefix("❯") {
             (menu.ownWords, menu.isTyping) = (own.key, own.label.hasPrefix("❯"))
             menu.options.removeLast()
+        } else if let own = menu.options.last, own.label.contains(/^(> |Type something\.)/) {
+            // Qwen Code's is one of its numbers, and takes words while the cursor is on it.
+            (menu.ownWords, menu.isTyping) = ("\(menu.options.count)", own.marked)
+            menu.options.removeLast()
         }
         let labels = menu.labels
-        return labels.count > 1 && Set(labels).count == labels.count ? menu : nil
+        guard labels.count > 1, Set(labels).count == labels.count else { return nil }
+        return (menu, rows[..<found.first].map(\.words).joined(separator: "\n"))
+    }
+
+    /// The words of `screen`, without frames and a scroll bar.
+    static func words(on screen: String) -> String {
+        screen.split(separator: "\n", omittingEmptySubsequences: false).map { Row(String($0)).words }
+            .joined(separator: "\n")
     }
 
     /// One row of the screen without the frame it stands in.
@@ -68,13 +88,17 @@ extension AgentMenu {
         /// The frame's mark at its start and where that is, if it has one.
         let frame: Int?
         let text: String
-        private static let bars: Set<Character> = ["│", "┃", "║"]
+        private static let bars: Set<Character> = ["│", "┃", "║"], scrollBar: Set<Character> = ["│", "█"]
 
         init(_ raw: String) {
             var cells = Array(raw), frame: Int?
             // A box in a box has a bar for each; a bar further in marks a command (`code`).
             if let bar = cells.firstIndex(where: { $0 != " " }), Self.bars.contains(cells[bar]) {
                 (frame, cells[bar]) = (bar, " ")
+            }
+            // At the edge of a screen that scrolls: Qwen Code's bar goes away after a moment.
+            if frame == nil, cells.suffix(2).first == " ", cells.last.map(Self.scrollBar.contains) == true {
+                cells.removeLast()
             }
             while let last = cells.last, last == " " || (frame != nil && Self.bars.contains(last)) {
                 cells.removeLast()
@@ -128,12 +152,19 @@ extension AgentMenu {
     private static func group(at index: Int, _ rows: [Row]) -> (options: [Option], first: Int)? {
         guard let last = rows[index].answer ?? plain(rows[index]), last.option.label != "" else { return nil }
         var options: [Option] = [], first = index, at: Int?, kind = Kind.words, rest = "", pointers = 0
+        var restAt = 0
         for row in stride(from: index, through: 0, by: -1) {
             guard !rows[row].isRule else { break }
             if let answer = rows[row].answer, at == nil || (answer.at == at && answer.kind == kind) {
                 (at, kind, first) = (answer.at, answer.kind, row)
                 var option = answer.option
-                if !rest.isEmpty { option.label += " " + rest }
+                // What an answer means goes on under itself.
+                let note = option.note.isEmpty ? nil : rows[row].text.range(of: option.note, options: .backwards)
+                if !rest.isEmpty, let note, rows[row].text[..<note.lowerBound].count <= restAt {
+                    option.note += " " + rest
+                } else if !rest.isEmpty {
+                    option.label += " " + rest
+                }
                 rest = ""
                 options.insert(option, at: 0)
                 pointers += option.marked ? 1 : 0
@@ -142,6 +173,7 @@ extension AgentMenu {
                 options.insert(other.option, at: 0)
             } else if kind == .numbers, let at, rows[row].indent > at {
                 rest = rows[row].words + (rest.isEmpty ? "" : " " + rest)   // a long answer's next line
+                restAt = rows[row].indent
             } else {
                 break
             }
@@ -178,6 +210,7 @@ extension AgentMenu {
                 continue
             }
             let words = row.words
+            if words.contains(/^Question \d+\/\d+\b/) { break }   // the top of Codex's, which has no frame
             if let line = words.wholeMatch(of: /[│┆] ?(.*)/)?.1 {
                 (code, isNew) = ([String(line)] + code, true)
             } else if words.hasPrefix("…") {

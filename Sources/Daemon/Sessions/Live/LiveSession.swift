@@ -314,10 +314,7 @@ final class LiveSession: Sendable {
                 if st.lastHookAt > arm.at {
                     st.interruptArmed = nil
                 } else if Self.printedStopped(arm.seen) {
-                    st.detector.interrupted()
-                    st.nothingAsked()
-                    st.record.summary = "Stopped by you"
-                    st.interruptArmed = nil
+                    st.stoppedByUser()
                 } else if Date().timeIntervalSince(arm.at) > 10 {
                     st.interruptArmed = nil
                 }

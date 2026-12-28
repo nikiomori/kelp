@@ -65,8 +65,9 @@ extension LiveSession {
         var compactSummary: String?
         /// The last output or hook on the clock that stands still while the Mac sleeps (`releaseStale`).
         var lastLifeUp = ProcessInfo.processInfo.systemUptime
-        /// When the latest hook heard ran (`SessionHook.at`).
-        var newestHook: TimeInterval = 0
+        /// When the latest hook heard ran (`SessionHook.at`), the latest that told of no permission dialog, and those
+        /// that did since (`newest`).
+        var newestHook: TimeInterval = 0, newestSaid: TimeInterval = 0, askedAt: Set<TimeInterval> = []
         /// When a line went into an agent whose hooks haven't spoken yet, so a hook should come now (`hooksSilent`).
         var lineSentUp: TimeInterval?
         /// What its shell tool ran (`ran`), the last `commandLimit`; `commandChanges` counts the changes, for the watchers.

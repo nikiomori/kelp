@@ -49,10 +49,15 @@ public struct SessionHook: InternalMethod {
         }
         public init?(hook payload: JSONValue) {
             guard payload["hook_event_name"]?.string == "MessageDisplay", payload["agent_id"]?.string == nil,
-                let message = payload["message_id"]?.string, let index = payload["index"]?.int,
-                let text = payload["delta"]?.string
+                let message = payload["message_id"]?.string
             else { return nil }
-            self.init(message: message, index: index, text: text)
+            if let index = payload["index"]?.int, let text = payload["delta"]?.string {
+                self.init(message: message, index: index, text: text)
+            } else if let all = payload["displayed_text"]?.string {   // Qwen Code: all of it so far, each time
+                self.init(message: message, index: 0, text: all)
+            } else {
+                return nil
+            }
         }
     }
     /// When the hook ran, on the clock of this boot. Hooks arrive out of order when the agent doesn't wait for one (a
@@ -196,16 +201,19 @@ extension SessionHook {
         return exits.isEmpty ? nil : exits
     }
 
+    static func ask(of payload: JSONValue) -> JSONValue {
+        .obj([
+            "notification_type": "permission_request", "tool_name": payload["tool_name"] ?? .null,
+            "tool_input": payload["tool_input"] ?? .null, "cwd": payload["cwd"] ?? .null,
+            "permission_suggestions": payload["permission_suggestions"] ?? .null
+        ])
+    }
+
     /// Returns what a Claude Code hook's JSON says beyond its event name, for the session's row or for how the turn
     /// ended.
     public static func notification(of payload: JSONValue) -> JSONValue? {
         switch payload["hook_event_name"]?.string {
-        case "PermissionRequest":   // The dialog's tool input says more than any notice text.
-            .obj([
-                "notification_type": "permission_request", "tool_name": payload["tool_name"] ?? .null,
-                "tool_input": payload["tool_input"] ?? .null, "cwd": payload["cwd"] ?? .null,
-                "permission_suggestions": payload["permission_suggestions"] ?? .null
-            ])
+        case "PermissionRequest": ask(of: payload)   // The dialog's tool input says more than any notice text.
         case "StopFailure":   // An API error ended the turn: the text names it, and `error` is its kind.
             .obj([
                 "notification_type": "stop_failure", "message": payload["last_assistant_message"] ?? .null,

@@ -63,11 +63,11 @@ extension LiveSession.State {
 
     /// Whether nothing came up on screen since a send's `text` went in. A dialog that opens in those moments would take
     /// the send's Enter as its answer, usually "Yes". The text's own first line next to the input box's cursor ("❯ 1.
-    /// fix the tests") isn't a menu.
-    func takesEnter(after text: String) -> Bool {
-        guard steering == nil, !asks, !trustQuestionOpen() else { return false }
+    /// fix the tests") isn't a menu. Words that answer (`answers`) are in a menu's own row for them, after its ">".
+    func takesEnter(after text: String, answers: Bool = false) -> Bool {
+        guard steering == nil, answers || !asks, !trustQuestionOpen() else { return false }
         guard menuOpen(), let option = AgentManifest.AutoAnswer.optionAtCursor(menuScreen()) else { return true }
-        return text.hasPrefix(option)
+        return text.hasPrefix(answers ? option.replacing(/^\d+\.\ >\ */, with: "") : option)
     }
 
     /// Whether the agent takes `text` as soon as it shows it: Claude Code, but for a command or an "@" file, whose list
@@ -101,103 +101,6 @@ extension LiveSession.State {
 }
 
 extension LiveSession {
-    /// Steers an armed menu answer, on every tick. It reads the latest menu render and presses Enter only when the
-    /// cursor sits on the wanted option.
-    func steer() {
-        let key = state.withLock { state -> (String, UUID?)? in
-            guard let st = state.steering else { return nil }
-            if Date().timeIntervalSince(st.since) > 30 || (st.questionId != nil && st.questionId != state.menuID) {
-                state.steering = nil
-                return nil
-            }
-            guard Date().timeIntervalSince(st.lastKey) > 0.7 else { return nil }
-            let screen = state.menuScreen()
-            // The dialog it was armed for has to be the one on screen, at every key: another menu is never pressed.
-            if let must = st.screen,
-                must.firstMatch(in: screen, range: NSRange(screen.startIndex..., in: screen)) == nil || state.typedYet
-            {
-                state.steering = nil
-                return nil
-            }
-            guard let option = AgentManifest.AutoAnswer.optionAtCursor(screen) else { return nil }
-            if st.choose.firstMatch(in: option, range: NSRange(option.startIndex..., in: option)) != nil {
-                state.steering = nil
-                state.dialogSettled = true
-                return ("\r", st.questionId)
-            }
-            state.steering?.lastKey = Date()
-            return ("\u{1B}[B", st.questionId)   // menus wrap, so stepping down always reaches it
-        }
-        // Queue the menu key after any pending text and its Enter.
-        if let (key, menuID) = key { write(Data(key.utf8), menuID: menuID) }
-    }
-
-    /// Answers the menu the agent shows (a permission request) from outside the terminal — a notification's Allow,
-    /// Deny or This Session.
-    /// The cursor is walked to the option and Enter pressed only there (see `steer`). Returns nil when no such menu is
-    /// on screen, or it isn't the one `question` was about, so a banner left from before never answers what came after
-    /// it.
-    func choose(_ answer: String, to question: String? = nil, menuID: UUID? = nil) -> Session? {
-        if state.withLock({ $0.dialog.menu != nil }) { return pick(answer, to: question, menuID: menuID) }
-        return state.withLock { state in
-            if let menuID, state.menuID != menuID || state.kelpQuestion != nil { return nil }
-            if let question, !state.asksOnly(question) { return nil }
-            let inTmux = state.record.tmux != nil,
-                screen = inTmux ? StartupQuestion.optionsOnLines(state.menuScreen()) : state.menuScreen()
-            let pattern =
-                switch answer {
-                case "allow": #"^(\d+\.\s*)?(Yes|Allow|Approve)\b(?!,)"#
-                case "deny": #"^(\d+\.\s*)?(No|Deny|Reject)\b"#
-                // Only an answer kept for this chat: Claude Code's "… during this session", Codex's "… for this command
-                // in this session" or "… for these files". "Don't ask again for npm test commands" is saved for good.
-                case "session": #"^(\d+\.\s*)?Yes\b.*(\b(during|in|for) this (session|conversation)|for these files)\b"#
-                // one of its answers, by its label
-                default: #"^(\d+\.\s*)?"# + NSRegularExpression.escapedPattern(for: answer) + #"\s*$"#
-                }
-            let lines = screen.split(whereSeparator: \.isNewline).map {
-                $0.trimmingCharacters(in: CharacterSet(charactersIn: " ❯›>"))
-            }
-            guard AgentManifest.AutoAnswer.optionAtCursor(screen) != nil,
-                let re = try? NSRegularExpression(pattern: pattern),
-                lines.contains(where: { re.firstMatch(in: $0, range: NSRange($0.startIndex..., in: $0)) != nil })
-            else { return nil }
-            state.approval = nil
-            // tmux sends only the cells that changed, so the option a moving cursor reaches can't be read, and the
-            // option's number picks it instead.
-            let option = lines.first { re.firstMatch(in: $0, range: NSRange($0.startIndex..., in: $0)) != nil }
-            if inTmux, let number = option?.prefix(while: \.isNumber), !number.isEmpty {
-                write(Data(number.utf8), menuID: menuID)
-            } else {
-                state.steering = (re, Date(), .distantPast, nil, menuID)
-            }
-            state.detector.input()
-            state.record.unread = false
-            // A "No" ends the turn: the screen says so.
-            if state.saysItself {
-                state.interruptArmed = (Date(), "")
-                if state.answeredOne() { state.detector.override(.working, because: "an answer from a notification") }
-            } else {
-                state.detector.answered()
-            }
-            return state.sync() ?? state.record
-        }
-    }
-
-    /// Take the hook's answer while the same question is current, then update its session before a new hook can run.
-    func answeredThroughHook(_ question: String?, take: (UUID) -> Bool) -> Bool {
-        state.withLockUnchecked { state in
-            guard state.kelpQuestion == nil, question.map(state.asksOnly) ?? true, take(state.menuID) else {
-                return false
-            }
-            state.detector.input()
-            state.record.unread = false
-            _ = state.answeredOne()
-            state.detector.override(.working, because: "an answer from Kelp, through its hook")
-            _ = state.sync()
-            return true
-        }
-    }
-
     /// A terminal's size (`session.resize`). While a redraw has the program a row shorter, it's the size the redraw
     /// gives back, once the program read the shrink: `kelp attach` sends its size as it attaches, just as `repaint`
     /// shrinks (first the frame it was made with, then its laid-out one), and applying that there undid the shrink
@@ -328,8 +231,12 @@ extension LiveSession {
     /// the order typed.
     /// `paste` sends the text as a paste even on one line (when the program takes pastes), so a leading "!" or "/" (an
     /// issue title) is text, not a mode or command. Without it one line is typed as keys, so `kelp send <id> /compact`
-    /// still runs the command. `from` says whose words they are (`TurnRights`).
-    func type(_ text: String, enter: Bool, paste: Bool, from: TypedFrom = .user, _ locked: inout State) {
+    /// still runs the command. `from` says whose words they are (`TurnRights`), and `answers` that they go into the row
+    /// a menu has for them.
+    func type(
+        _ text: String, enter: Bool, paste: Bool, from: TypedFrom = .user, answers: Bool = false,
+        _ locked: inout State
+    ) {
         locked.detector.input()
         locked.typedYet = true
         locked.inputs += 1
@@ -367,7 +274,7 @@ extension LiveSession {
             guard enter else { return }
             waitToEnter(printedSince: from, quick: quick)
             let safe = state.withLock { state in
-                if state.takesEnter(after: typed) { return true }
+                if state.takesEnter(after: typed, answers: answers) { return true }
                 state.enterHeld()
                 return false
             }
