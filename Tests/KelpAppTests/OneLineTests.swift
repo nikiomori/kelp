@@ -1,6 +1,7 @@
 import Agents
 import AppKit
 import Core
+import DesignKit
 import TestSupport
 import Testing
 import WorkbenchKit
@@ -18,6 +19,12 @@ import WorkbenchKit
         UserDefaults.standard.setVolatileDomain(
             kept.merging(["agents.available": agents, BrowserHistory.key: [String]()]) { $1 },
             forName: UserDefaults.argumentDomain)
+    }
+    /// The pages visited, newest first.
+    func visited(_ pages: [String]) {
+        let now = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+        UserDefaults.standard.setVolatileDomain(
+            now.merging([BrowserHistory.key: pages]) { $1 }, forName: UserDefaults.argumentDomain)
     }
     func end() { UserDefaults.standard.setVolatileDomain(kept, forName: UserDefaults.argumentDomain) }
 }
@@ -91,6 +98,70 @@ extension OneAtATime {
             #expect(place.commandRows("") == [.chat(rig.chat(1))])
             #expect(
                 place.commandRows("", chats: true) == [.start(repo: "r1", name: "Atlas", ""), .chat(rig.chat(1))])
+        }
+
+        /// Those of a kind stand together, under one heading.
+        @Test func whatIsOfAKindStandsTogether() throws {
+            let rig = try LineRig(sight: .web), place = rig.place
+            defer { rig.end() }
+            let pages = (0..<12).map { "https://tides.example/kinds/\($0)" }
+            for page in pages where page.hasSuffix("1") || page < pages[6] { place.tabs.open(page, inFront: false) }
+            rig.known.visited(pages)
+            func kinds(chats: Bool) -> String {
+                place.commandRows("", chats: chats).map {
+                    switch $0 {
+                    case .start: "+"
+                    case .chat: "c"
+                    case .tab: "t"
+                    case .visited: "v"
+                    default: "?"
+                    }
+                }.joined()
+            }
+            #expect(kinds(chats: false) == "ttttccvv")   // more tabs are open, and leave room for what isn't
+            #expect(kinds(chats: true) == "+ccttv")
+        }
+
+        /// It stands over the middle of its page, or of the window while there is none in sight.
+        @Test(arguments: [Sight.web, .both, .chats]) func itStandsOverItsPage(sight: Sight) throws {
+            let rig = try LineRig(sight: sight), place = rig.place, window = rig.halves.window
+            defer { rig.end() }
+            window.layoutIfNeeded()
+            place.showCommand()
+            let line = try #require(place.command)
+            var middle = window.frame.midX
+            if sight != .chats {
+                let card = try #require(place.frontPage?.placeBar.card)
+                middle = window.convertToScreen(card.convert(card.bounds, to: nil)).midX
+            }
+            #expect(line.frame == PlaceCommand.frame(in: window.frame, middle: middle))
+        }
+
+        /// As near to that middle as the window has room for it.
+        @Test(arguments: [(800.0, 460.0), (700, 360), (1500, 920), (100, 0)])
+        func itStaysInTheWindow(middle: CGFloat, start: CGFloat) {
+            let frame = PlaceCommand.frame(in: NSRect(x: 0, y: 0, width: 1600, height: 900), middle: middle)
+            #expect(frame.minX == start && frame.width == 680 && frame.maxY == 740)
+        }
+
+        /// Its card ends at the last row. More rows than there is room for scroll in it.
+        @Test(arguments: [(2, false), (120, true)]) func itsCardIsAsHighAsItsRows(pages: Int, fills: Bool) async throws
+        {
+            let rig = try LineRig(sight: .web), place = rig.place
+            defer { rig.end() }
+            rig.known.visited((0..<pages).map { "https://tides.example/\($0)" })
+            place.showCommand(.history)
+            let view = try #require(place.command?.contentView)
+            func isDrawn(_ up: CGFloat) -> Bool {
+                view.layoutSubtreeIfNeeded()
+                guard let shot = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return false }
+                view.cacheDisplay(in: view.bounds, to: shot)
+                let scale = CGFloat(shot.pixelsHigh) / view.bounds.height
+                let y = shot.pixelsHigh - Int(up * scale)
+                return shot.colorAt(x: shot.pixelsWide / 2, y: y).map { $0.alphaComponent > 0.9 } ?? false
+            }
+            #expect(try await waitFor { isDrawn(view.bounds.height - Metrics.blockGap - Metrics.pageTop) })
+            #expect(isDrawn(Metrics.blockGap + Metrics.gapWide) == fills)
         }
 
         /// At a page ⌘N asks for the task. With only the chats there it doesn't (`theWordsReachTheAgent`).

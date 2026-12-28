@@ -133,6 +133,22 @@ extension View {
     public func quietNote() -> some View { font(.ui(TextSize.row)).foregroundStyle(.secondary) }
 }
 
+@MainActor
+extension NSAttributedString {
+    /// A palette row's name with what was typed in bold, each word of it where it first occurs. A line of output is set
+    /// monospaced (`mono`), a size smaller as code is in the chrome.
+    public static func found(_ title: String, by typed: String, mono: Bool = false) -> NSAttributedString {
+        let font = mono ? NSFont.uiMono(TextSize.row) : .ui(TextSize.body)
+        let bold = mono ? NSFont.uiMono(TextSize.row, weight: .semibold) : .ui(TextSize.body, weight: .semibold)
+        let text = NSMutableAttributedString(string: title, attributes: [.font: font])
+        for word in typed.split(separator: " ") {
+            let range = (title as NSString).range(of: String(word), options: .caseInsensitive)
+            if range.location != NSNotFound { text.addAttribute(.font, value: bold, range: range) }
+        }
+        return text
+    }
+}
+
 extension NSParagraphStyle {
     /// One line cut short with "…". Styled text needs it in the string itself, because it ignores the field's own line
     /// break mode. Shared by every thread: nothing changes it after it's made.

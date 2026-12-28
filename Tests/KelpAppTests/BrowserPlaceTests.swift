@@ -107,9 +107,9 @@ func closingBringsATabThatWasOpen(closed: String, seen: [String], front: String?
         AddressSuggestions.rows(typed, tabs: [tab], visited: visited, titles: titles)
     }
     #expect(rows("") == [])
-    #expect(rows("inb") == [.tab(tab), .search("inb")])
-    #expect(rows("mail") == [.tab(tab), .search("mail")])   // the open tab, not its address again
-    #expect(rows("plans tide") == [.visited(visited[1], title: "Tide plans"), .search("plans tide")])
+    #expect(rows("inb") == [.search("inb"), .tab(tab)])
+    #expect(rows("mail") == [.search("mail"), .tab(tab)])   // the open tab, not its address again
+    #expect(rows("plans tide") == [.search("plans tide"), .visited(visited[1], title: "Tide plans")])
     #expect(rows("docs").count == 2)   // one address a page, whatever its query
     // Before anything is typed: what was seen last, an open page as its tab, and never the page in front.
     let last = AddressSuggestions.last(visited, tabs: [tab], titles: titles, but: visited[2])
@@ -529,16 +529,18 @@ func aPagesNameLeavesOutItsSites(title: String, site: String?, name: String?) {
     #expect(BrowserHistory.name(title, on: site) == name)
 }
 
-/// The history says when: the time today, else the day.
-@Test func theHistorySaysWhenAPageWasSeen() throws {
+/// The history's days: by name for the last two, with the year only once that is another.
+@Test(
+    arguments: [
+        (4.0, "Today"), (15.5, "Yesterday"), (38, "Yesterday"), (5 * 24, "Monday, March 9"),
+        (90 * 24, "Sunday, December 14, 2025"), (nil, "Earlier")
+    ] as [(Double?, String)])
+func aPageStandsUnderItsDay(hoursAgo: Double?, day: String) throws {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = .current
     let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 3, day: 14, hour: 15)))
-    let morning = now.addingTimeInterval(-4 * 3600), earlier = now.addingTimeInterval(-5 * 86400)
-    let said = [morning, earlier].map {
-        BrowserHistory.when($0.timeIntervalSinceReferenceDate, now: now, calendar: calendar)
-    }
-    #expect(said[0] == morning.formatted(date: .omitted, time: .shortened) && said[1] != said[0])
+    let time = hoursAgo.map { now.addingTimeInterval(-$0 * 3600).timeIntervalSinceReferenceDate }
+    #expect(BrowserHistory.day(time, now: now, calendar: calendar) == day)
 }
 
 /// A pinned site stood half under the address: a page's news while the list bounced left it where it was. A list that

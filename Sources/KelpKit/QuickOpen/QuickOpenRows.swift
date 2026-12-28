@@ -88,18 +88,3 @@ extension QuickOpen {
         )
     }
 }
-
-extension QuickOpen {
-    /// Returns the title with what was typed in bold, each word of the query where it first occurs.
-    /// A line of output is set monospaced (`mono`), a size smaller as code is in the chrome.
-    static func highlighted(_ title: String, _ query: String, mono: Bool = false) -> NSAttributedString {
-        let font = mono ? NSFont.uiMono(TextSize.row) : .ui(TextSize.body)
-        let bold = mono ? NSFont.uiMono(TextSize.row, weight: .semibold) : .ui(TextSize.body, weight: .semibold)
-        let text = NSMutableAttributedString(string: title, attributes: [.font: font])
-        for word in query.split(separator: " ") where !word.isEmpty {
-            let range = (title as NSString).range(of: String(word), options: .caseInsensitive)
-            if range.location != NSNotFound { text.addAttribute(.font, value: bold, range: range) }
-        }
-        return text
-    }
-}

@@ -1,6 +1,7 @@
 // What the search engine suggests under the words typed, and what never goes to it.
 import AppKit
 import Core
+import DesignKit
 import TestSupport
 import Testing
 
@@ -42,6 +43,49 @@ func theFirstLettersGoToTheSite(typed: String, address: String?, tab: String?) {
     let visited = ["https://www.youtube.com/watch?v=1", "http://localhost:8104/plans", "https://wikipedia.org/"]
     let row = BrowserPlace.top(typed, tabs: tabs, visited: visited)
     #expect(row == (address.map { .search($0) } ?? tabs.first { $0.id == tab }.map { .tab($0) }))
+}
+
+/// What the words can do comes first and needs no heading, even an open tab they go to. What was found has one each.
+@Test func aHeadingSaysWhatTheRowsUnderItAre() {
+    let tab = AddressSuggestions.Row.tab(.init(id: "t", address: "https://tides.example/")),
+        search =
+            AddressSuggestions.Row.search("ti")
+    let chat = ListedChat(id: "c", title: "Tides", agent: "claude", project: "Atlas")
+    let pages = ["a", "b", "c"].map { AddressSuggestions.Row.visited("https://\($0).example/", title: "") }
+    func headings(_ rows: [AddressSuggestions.Row]) -> [Int: String] { AddressSuggestions.headings(rows) }
+    #expect(headings([]) == [:])
+    #expect(headings([tab, search, .tell(chat, "ti")]) == [:])
+    #expect(
+        headings([tab, search, tab, .chat(chat), pages[0], pages[1], .suggested("tide")])
+            == [2: "Open Tabs", 3: "Chats", 4: "Visited", 6: "Suggestions"])
+    #expect(headings([tab, .chat(chat), pages[0]]) == [0: "Open Tabs", 1: "Chats", 2: "Visited"])
+    let days = ["https://a.example/": "Today", "https://b.example/": "Today"]
+    #expect(AddressSuggestions.headings(pages) { days[$0] ?? "Earlier" } == [0: "Today", 2: "Earlier"])
+}
+
+/// Each word typed is bold in a name found by it, where it first stands.
+@MainActor
+@Test(arguments: [
+    ("Tide API: Limits", "tide", ["Tide"]), ("Old maps of the coast", "coast MAPS", ["maps", "coast"]),
+    ("Tide", "", []), ("Tide", "moon", [])
+])
+func theWordsTypedAreBold(name: String, typed: String, bold: [String]) {
+    let text = NSAttributedString.found(name, by: typed)
+    var found: [String] = []
+    text.enumerateAttribute(.font, in: NSRange(location: 0, length: text.length)) { font, range, _ in
+        if font as? NSFont == .ui(TextSize.body, weight: .semibold) {
+            found.append((name as NSString).substring(with: range))
+        }
+    }
+    #expect(found == bold)
+}
+
+/// A site whose icon isn't known has its letter, as in the list of tabs.
+@MainActor @Test func aSiteWithoutAnIconHasItsLetter() throws {
+    let rig = try AskRig()
+    defer { rig.window.orderOut(nil) }
+    let list = AddressSuggestions(rig.place)
+    #expect(list.icon("https://nowhere.example/a")?.accessibilityDescription == "nowhere.example")
 }
 
 /// Rows that come under a pointer at rest leave Return its first row; the pointer chooses once it moves.
@@ -131,7 +175,7 @@ extension OneAtATime {
         rig.place.suggest(under: rig.tab)
         let list = try #require(rig.place.suggestions), search = AddressSuggestions.Row.search("tide")
         field.stringValue = "tidewater.example"   // what the field makes of it
-        list.move(-1)
+        list.move(1)
         #expect(list.chosen.map { list.rows[$0] } == search)
         #expect(try await waitFor { list.rows.contains(.suggested("tide times")) })
         #expect(list.chosen.map { list.rows[$0] } == search)
@@ -145,6 +189,26 @@ extension OneAtATime {
         list.ask("tide")
         #expect(try await waitFor { list.suggested.contains("tide times") })
         #expect(answers == 1)   // not the one for "tidal"
+    }
+
+    /// The list hangs from the address's plate, edge under edge, and is as high as its rows.
+    @Test func theListIsAsWideAsTheAddress() throws {
+        let rig = try AskRig(), field = rig.tab.address
+        defer {
+            rig.place.closeSuggestions()
+            rig.window.orderOut(nil)
+        }
+        rig.window.layoutIfNeeded()
+        let plate = try #require(rig.tab.plate), before = rig.window.childWindows ?? []
+        field.stringValue = "zebra crossing times"
+        rig.place.suggest(under: rig.tab)
+        let card = try #require(rig.window.childWindows?.first { !before.contains($0) })
+        let under = rig.window.convertToScreen(plate.convert(plate.bounds, to: nil))
+        #expect(plate.bounds.width >= Metrics.popoverWidth && card.frame.width == under.width)
+        #expect(card.frame.minX == under.minX && card.frame.maxY < under.minY)
+        let rows = try #require(rig.place.suggestions?.rows)
+        #expect(rows == [.search("zebra crossing times")])
+        #expect(card.frame.height == TextSize.of(Metrics.rowMenu) + 2 * Metrics.gapWide)
     }
 
     /// Back from an address that couldn't be opened is the page the user was on.
