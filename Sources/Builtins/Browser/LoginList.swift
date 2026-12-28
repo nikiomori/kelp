@@ -8,14 +8,20 @@ import SwiftUI
 @MainActor @Observable
 final class LoginChoices {
     enum Row: Hashable {
-        case account(BrowserPasswords.Entry), strong(String), all
+        case account(BrowserPasswords.Entry), theirs(Theirs), strong(String), all
     }
+    /// An account in a password manager of the user's.
+    struct Theirs: Hashable { let login: BrowserPasswords.Login, manager: String }
     /// Another site's frame that the field is in, and the page around it.
     struct Frame: Equatable { let site: String, page: String }
     let rows: [Row], frame: Frame?
+    /// Whether the user has a password manager here too, so each account says where it is saved.
+    let managed: Bool
     var chosen = 0
 
-    init(_ rows: [Row], in frame: Frame? = nil) { (self.rows, self.frame) = (rows + [.all], frame) }
+    init(_ rows: [Row], in frame: Frame? = nil, managed: Bool = false) {
+        (self.rows, self.frame, self.managed) = (rows + [.all], frame, managed)
+    }
     func move(by offset: Int) { chosen = (chosen + offset + rows.count) % rows.count }
 }
 
@@ -32,10 +38,10 @@ final class LoginList {
     static let tooSoon: TimeInterval = 0.4
 
     init(
-        _ rows: [LoginChoices.Row], in frame: LoginChoices.Frame? = nil,
+        _ rows: [LoginChoices.Row], in frame: LoginChoices.Frame? = nil, managed: Bool = false,
         onPick: @escaping (LoginChoices.Row) -> Void
     ) {
-        choices = LoginChoices(rows, in: frame)
+        choices = LoginChoices(rows, in: frame, managed: managed)
         self.onPick = onPick
     }
     isolated deinit { close() }
@@ -152,7 +158,9 @@ struct LoginListView: View {
     }
 
     @ViewBuilder private func icon(_ row: LoginChoices.Row) -> some View {
-        if case .account(let entry) = row {
+        if case .theirs(let one) = row {
+            Image(systemName: LoginSources.symbol(one.manager)).foregroundStyle(Color(nsColor: .themeAccent))
+        } else if case .account(let entry) = row, !choices.managed {
             Image(nsImage: IconTile.site(entry.login.host, size: Metrics.control))
         } else {
             Image(systemName: "key").foregroundStyle(.secondary)
@@ -162,6 +170,7 @@ struct LoginListView: View {
     private func title(_ row: LoginChoices.Row) -> String {
         switch row {
         case .account(let entry): entry.login.username
+        case .theirs(let one): one.login.username
         case .strong: String(localized: "Use a Strong Password")
         case .all: String(localized: "All Passwords…")
         }
@@ -169,7 +178,10 @@ struct LoginListView: View {
 
     private func detail(_ row: LoginChoices.Row) -> String? {
         switch row {
-        case .account(let entry): entry.tags.isEmpty ? nil : entry.tags.map(PasswordTag.title).joined(separator: ", ")
+        case .account(let entry):
+            choices.managed || !entry.tags.isEmpty
+                ? ((choices.managed ? ["Kelp"] : []) + entry.tags.map(PasswordTag.title)).joined(separator: ", ") : nil
+        case .theirs(let one): one.manager
         case .strong(let site): String(localized: "\(BrowserPasswords.strongLength) characters, saved for \(site)")
         case .all: nil
         }

@@ -82,6 +82,17 @@ private typealias Login = BrowserPasswords.Login
     }
 }
 
+/// The accounts of a list, each with where it is.
+@MainActor private func rows(_ list: LoginList) -> [String] {
+    list.choices.rows.compactMap { row in
+        switch row {
+        case .account(let entry): "\(entry.login.username): Kelp"
+        case .theirs(let one): "\(one.login.username): \(one.manager)"
+        case .strong, .all: nil
+        }
+    }
+}
+
 private let signIn = """
     <form action='/session'><label>Email <input id='who'></label>
     <input id='pw' type='password' autocomplete='current-password'><button>Log in</button></form>
@@ -130,6 +141,59 @@ extension OneAtATime {
             #expect(try await page.click("who"))
             if case .account(let first) = try await page.offered().choices.rows[0] { #expect(first.login == ben) }
         }
+    }
+
+    /// An account of the user's Bitwarden is in the list before Kelp's, is typed from there, and isn't offered to Kelp
+    /// once the site took it. The list doesn't sync, which can wait for the network.
+    @Test(.timeLimit(minutes: 1)) func aConnectedManagersAccountsAreInTheList() async throws {
+        try await withPage(signIn) { page in
+            let app = page.tab.app, bitwarden = Bitwarden.of(app)
+            app.part { ChromiumLogins.All(app) }.browsers = []
+            let kept = ["robin", "ada"].map { bitwardenItem($0, [page.site], "from bitwarden") }
+            let tool = try standIn(["items.json": String(decoding: JSONEncoder().encode(kept), as: UTF8.self)])
+            defer { drop(tool) }
+            (bitwarden.tool, bitwarden.account) = (tool, "robin@example.com")
+            try await page.save("ada", "one")
+            // Locked: only Kelp's.
+            #expect(try await page.click("who"))
+            #expect(try await rows(page.offered()) == ["ada: Kelp"])
+            page.tab.logins.closeList()
+
+            try await bitwarden.unlock("made-up master")
+            #expect(try await page.click("who"))
+            let list = try await page.offered()
+            #expect(rows(list) == ["robin: Bitwarden", "ada: Kelp"])   // Ada is in both
+            let synced = tool.folder.appendingPathComponent("synced").path
+            #expect(!FileManager.default.fileExists(atPath: synced))
+            #expect(list.take(36))   // Return
+            try #require(try await waitFor { try await page.value("pw") == "from bitwarden" })
+            #expect(FileManager.default.fileExists(atPath: synced))   // the password is today's
+            #expect(try await page.value("who") == "robin")
+            #expect(page.tab.usedSavedPassword)
+            try await page.send(["who": "robin", "pw": "from bitwarden"])
+            page.tab.logins.took()
+            #expect(try await waitFor { !page.tab.logins.holds })
+            #expect(page.tab.logins.card == nil)
+            // One they typed themselves is asked about as ever.
+            try await page.send(["who": "sam", "pw": "typed"])
+            page.tab.logins.took()
+            #expect(try await waitFor { page.card != nil })
+        }
+    }
+
+    /// With Bitwarden's extension on, its accounts are the extension's to show.
+    @Test(.timeLimit(minutes: 1), arguments: [true, false])
+    func bitwardensExtensionShowsItsOwnAccounts(isOn: Bool) async throws {
+        guard #available(macOS 15.4, *) else { return }
+        let app = AppModel(), bitwarden = Bitwarden.of(app)
+        app.part { ChromiumLogins.All(app) }.browsers = []
+        bitwarden.account = "robin@example.com"
+        #expect(LoginSources.inTabs(app).map(\.name) == ["Bitwarden"])
+        WebExtensions.of(app).added = [
+            AddedExtension(id: "7E57-VAULT", name: "Bitwarden Password Manager", path: "/nowhere", on: isOn)
+        ]
+        #expect(LoginSources.inTabs(app).map(\.name) == (isOn ? [] : ["Bitwarden"]))
+        #expect(LoginSources.connected(app).map(\.name) == ["Bitwarden"])   // agents have it all the same
     }
 
     /// The list opens for a person's click, and closes at any key that isn't its own, which the page gets.

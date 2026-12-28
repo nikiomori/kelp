@@ -17,7 +17,7 @@ struct ManagerSettings: View {
                 "Agents can sign in with your logins there. You’re asked about each, and they never see a password."
             )
             .foregroundStyle(.secondary)
-            row(Text(verbatim: bitwarden.name), state, "shield.lefthalf.filled") {
+            row(Text(verbatim: bitwarden.name), state) {
                 if bitwarden.account == nil {
                     Button("Connect…") { Task { _ = await bitwarden.connect() } }
                 } else {
@@ -28,7 +28,8 @@ struct ManagerSettings: View {
             // Google's is always there to be found, the others where there is something to connect.
             ForEach(browsers, id: \.name) { browser in
                 let isChrome = browser.name == ChromiumLogins.chrome
-                row(isChrome ? Text("Google, from Chrome") : Text(verbatim: browser.name), state(browser), "globe") {
+                row(isChrome ? Text("Google, from Chrome") : Text(verbatim: browser.name), state(browser), browser.name)
+                {
                     if browser.isConnected {
                         Button("Disconnect") { browser.disconnect() }
                     } else if here.contains(browser.name) {
@@ -41,14 +42,14 @@ struct ManagerSettings: View {
     }
 
     private func row(
-        _ name: Text, _ state: Text, _ icon: String, @ViewBuilder _ buttons: () -> some View
+        _ name: Text, _ state: Text, _ manager: String = "Bitwarden", @ViewBuilder _ buttons: () -> some View
     ) -> some View {
         LabeledContent(content: buttons) {
             Label {
                 name
                 state.font(.ui(TextSize.caption)).foregroundStyle(.secondary)
             } icon: {
-                Image(systemName: icon).foregroundStyle(Color(nsColor: .themeAccent))
+                Image(systemName: LoginSources.symbol(manager)).foregroundStyle(Color(nsColor: .themeAccent))
             }
         }
     }

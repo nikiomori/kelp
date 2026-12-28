@@ -23,6 +23,8 @@ final class PageLogins: NSObject, WKScriptMessageHandler {
     private var named: (origin: String, name: String)?
     /// The strong password put in the page's form, and the login it is saved under once that has a name.
     private(set) var made: (origin: String, password: String, login: BrowserPasswords.Login?)?
+    /// What was filled in from the user's password manager, which has it: Kelp doesn't ask to save that.
+    var filled: (origin: String, password: String)?
     private(set) var card: NSView?
     /// Counts what was asked for, so a late answer of the Keychain's shows nothing.
     private(set) var asked = 0
@@ -119,7 +121,7 @@ final class PageLogins: NSObject, WKScriptMessageHandler {
 
     /// Another document came: the site took the password unless it asks for one again.
     func arrived() {
-        guard sent != nil, let tab else { return made = nil }   // they left the form without sending it
+        guard sent != nil, let tab else { return (made, filled) = (nil, nil) }   // they left without sending it
         tab.web.evaluateJavaScript("window.__kelpLogins?.asks()", in: nil, in: BrowserTab.world) { [weak self] said in
             guard let self else { return }
             if case .success(let asks) = said, asks as? Bool == true { refused() } else { took() }
@@ -164,14 +166,22 @@ final class PageLogins: NSObject, WKScriptMessageHandler {
             Banner.show(String(localized: "Couldn’t read the password from your Keychain."), style: .error)
             return
         }
+        // The managers' first; one that Kelp has too is Kelp's.
+        let managers = LoginSources.inTabs(tab.app), saved = Set(entries.map(\.login))
+        let theirs = strong ? [] : await LoginSources.accounts(at: target.origin, in: managers)
+        let all =
+            theirs.filter { !saved.contains($0.login) }.map(LoginChoices.Row.theirs)
+            + entries.map(LoginChoices.Row.account)
         // Without a username to save it under, a made password would be lost.
         guard turn == asked, tab.holds(target), tab.view.window != nil,
-            strong ? named || entries.count == 1 : !entries.isEmpty
+            strong ? named || entries.count == 1 : !all.isEmpty
         else { return }
         let rows: [LoginChoices.Row] =
-            strong ? [.strong(URL(string: target.origin)?.host ?? "")] : entries.map { .account($0) }
+            strong ? [.strong(URL(string: target.origin)?.host ?? "")] : all
         let frame = target.around.map { LoginChoices.Frame(site: Self.name(target.origin), page: Self.name($0)) }
-        let list = LoginList(rows, in: frame) { [weak self] row in self?.pick(row, at: target) }
+        let list = LoginList(rows, in: frame, managed: !managers.isEmpty) { [weak self] row in
+            self?.pick(row, at: target)
+        }
         self.list = list
         list.show(under: field, of: tab.web)
     }
@@ -189,6 +199,7 @@ final class PageLogins: NSObject, WKScriptMessageHandler {
         closeList()
         switch row {
         case .account(let entry): Task { await tab?.fill(entry.login, at: target) }
+        case .theirs(let one): Task { await tab?.fill(one.login, from: one.manager, at: target) }
         case .strong: Task { await useStrong(at: target) }
         case .all: tab.map { $0.app.workbench.open($0.passwords) }
         }
@@ -231,7 +242,9 @@ final class PageLogins: NSObject, WKScriptMessageHandler {
     /// Asks whether to save what the user signed in with, if it is new.
     private func ask() async {
         guard let tab, let typed = sent, tab.isPersonal else { return sent = nil }
-        (sent, made) = (nil, nil)
+        let isTheirs = filled?.origin == typed.origin && filled?.password == typed.password
+        (sent, made, filled) = (nil, nil, nil)
+        guard !isTheirs else { return }
         asking = true
         defer { asking = false }
         let store = tab.web.configuration.websiteDataStore.identifier

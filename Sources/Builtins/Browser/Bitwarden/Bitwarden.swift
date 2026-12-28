@@ -108,12 +108,17 @@ final class Bitwarden: LoginSource {
     }
 
     /// The logins Bitwarden has for the page at `origin`, as its own rules match them.
-    func logins(at origin: String) async throws -> [FoundLogin] {
+    func logins(at origin: String) async throws -> [FoundLogin] { try await saved(at: origin, synced: true) }
+    func accounts(at origin: String) async throws -> [BrowserPasswords.Login] {
+        try await saved(at: origin, synced: false).map(\.login)
+    }
+
+    private func saved(at origin: String, synced: Bool) async throws -> [FoundLogin] {
         guard let line else { throw Locked() }
         used()
         do {
             // One added on the phone a minute ago. Without the network it answers from what it has.
-            do { _ = try await line.request("POST", "/sync") } catch let error as BitwardenLine.Said {
+            do { if synced { _ = try await line.request("POST", "/sync") } } catch let error as BitwardenLine.Said {
                 Logger.kelp("browser").error("syncing Bitwarden: \(error)")
             }
             let url = origin.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""

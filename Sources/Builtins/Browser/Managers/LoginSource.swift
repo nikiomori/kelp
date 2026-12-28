@@ -1,6 +1,7 @@
 import Core
 import Foundation
 import KelpKit
+import os
 
 /// A password manager of the user's whose logins agents may sign in with, each once the user allowed it.
 @MainActor protocol LoginSource: AnyObject {
@@ -17,6 +18,8 @@ import KelpKit
     func unlock(_ password: String) async throws
     /// The logins it has for the page at `origin` that Kelp may type there.
     func logins(at origin: String) async throws -> [FoundLogin]
+    /// Those it would list under a field of the user's own page: at once, and without asking them anything.
+    func accounts(at origin: String) async throws -> [BrowserPasswords.Login]
     func answers(to name: String) -> Bool
 }
 
@@ -72,6 +75,43 @@ struct FoundLogin: Equatable, Sendable {
         let asked = connected.isEmpty ? Array(may.prefix(1)) : connected
         return asked.isEmpty ? nil : asked.map(\.name).joined(separator: " or ")
     }
+
+    /// Those whose accounts belong under the fields of the user's own pages. Bitwarden's extension shows its own there.
+    static func inTabs(_ app: AppModel) -> [any LoginSource] {
+        connected(app).filter { !($0 is Bitwarden && hasBitwardensExtension(app)) }
+    }
+    private static func hasBitwardensExtension(_ app: AppModel) -> Bool {
+        guard #available(macOS 15.4, *) else { return false }
+        let extensions = WebExtensions.of(app)
+        extensions.recall()
+        return extensions.added.contains { $0.on && $0.name.localizedCaseInsensitiveContains("Bitwarden") }
+    }
+
+    /// The accounts of `managers` for the user's own page at `origin`. One that can't be read now has none to show.
+    /// Limit: Bitwarden answers one thing at a time, so the list waits while an agent's sign-in syncs it.
+    static func accounts(at origin: String, in managers: [any LoginSource]) async -> [LoginChoices.Theirs] {
+        var all: [LoginChoices.Theirs] = []
+        for manager in managers where manager.isOpen && manager.mayHelp(at: origin) {
+            do {
+                all += try await manager.accounts(at: origin).map { .init(login: $0, manager: manager.name) }.filter {
+                    one in
+                    !all.contains { $0.login == one.login }
+                }
+            } catch { Logger.kelp("browser").error("listing \(manager.name)'s accounts: \(error)") }
+        }
+        return all
+    }
+
+    /// The password `manager` has for `login` now; nil when it has the login no more.
+    static func password(
+        for login: BrowserPasswords.Login, in manager: String, _ app: AppModel
+    ) async throws -> String? {
+        try await connected(app).first { $0.name == manager }?.logins(at: login.origin)
+            .first { $0.login == login }?.password
+    }
+
+    /// What stands for a manager beside its name.
+    static func symbol(_ manager: String) -> String { manager == "Bitwarden" ? "shield.lefthalf.filled" : "globe" }
 
     /// The logins agents were let use from managers that are still connected.
     static func lent(_ passwords: BrowserPasswords, _ app: AppModel) async throws -> [BrowserPasswords.Entry] {
