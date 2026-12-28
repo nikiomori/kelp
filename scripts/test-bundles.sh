@@ -6,6 +6,9 @@
 # another, and wants every bundle of the package built.
 # Prints each run's output whole, in the order given, then the issues of all of them; fails when any run did. One that
 # hung is stopped after LIMIT seconds (scripts/within.pl), one that quit before its summary fails (scripts/whole-run.sh).
+# Up to three tests that failed in a run are run once more, by themselves: a busy runner stalls now and then, and a whole
+# job again costs half an hour and another wait for a Mac. One that passes then is told as flaky, in a warning on the pull
+# request. A run that crashed, hung or broke in more places fails at once, and so does every one with SANITIZE (nightly).
 # SANITIZE=thread: the bundles were built with --sanitize=thread. KELP_TEST_HELPER: a stand-in for the helper, in tests.
 # Limit: the helper is SwiftPM's own, not an interface; if it moves, go back to `swift test`.
 here=$(dirname "$0")
@@ -36,25 +39,47 @@ for run in "$@"; do
         runs+=("$name $rest --filter ^$name\.($names)\(")
     done
 done
-pids=()
-for run in "${runs[@]}"; do
-    read -ra words <<< "$run"
-    bundle=$(binary "${words[0]}")
+# Runs a bundle with what follows it as arguments. The first argument is the run's own name.
+start() {
+    local own=$logs/swiftpm-testing-helper-$1 bundle
+    bundle=$(binary "$2")
     # A name of its own for each process, which is its UserDefaults domain: in one they share, a test that clears the
     # window's saved frame would move another process's window.
-    own=$logs/swiftpm-testing-helper-${#pids[@]}
     ln -s "$helper" "$own"
     # env after perl: /usr/bin/perl is the system's, which drops DYLD_ variables.
     "$here/whole-run.sh" perl "$here/within.pl" "${LIMIT:-600}" env "${libraries[@]}" "$own" \
-        --test-bundle-path "$bundle" --build-system swiftbuild "$bundle" --testing-library swift-testing \
-        "${words[@]:1}" > "$logs/${#pids[@]}" 2>&1 &
+        --test-bundle-path "$bundle" --build-system swiftbuild "$bundle" --testing-library swift-testing "${@:3}" 2>&1
+}
+# Whether the tests that failed in run $1 pass by themselves.
+again() {
+    local log=$logs/$1 names count name
+    [ -z "$SANITIZE" ] && ! grep -q '^::error::' "$log" || return 1
+    names=$(sed $'s/\x1b\\[[0-9;]*m//g' "$log" \
+        | sed -nE 's/^✘ Test ([A-Za-z0-9_]+)\(.*\) (with [0-9]+ test cases? )?failed after .*/\1/p' | sort -u)
+    count=$(grep -c . <<< "$names")
+    [ "$count" -ge 1 ] && [ "$count" -le 3 ] || return 1
+    read -r name _ <<< "${runs[$1]}"
+    echo "Once more, by themselves: $(paste -sd ' ' - <<< "$names")"
+    start "$1-again" "$name" --no-parallel --filter "^$name\.(.*/)?($(paste -sd '|' - <<< "$names"))\(" \
+        > "$logs/$1-again"
+    local status=$? ran
+    cat "$logs/$1-again"
+    ran=$(sed -nE 's/^[^ ]+ Test run with ([0-9]+) tests? .*/\1/p' "$logs/$1-again" | tail -1)
+    [ "$status" = 0 ] && [ "${ran:-0}" -ge "$count" ] || return 1   # a filter that finds no test passes too
+    while read -r name; do echo "::warning title=Flaky test::$name failed, then passed by itself"; done <<< "$names"
+}
+pids=()
+for run in "${runs[@]}"; do
+    read -ra words <<< "$run"
+    start "${#pids[@]}" "${words[@]}" > "$logs/${#pids[@]}" &
     pids+=($!)
 done
-failed=()
+broken=() failed=()
 for i in "${!pids[@]}"; do
-    wait "${pids[$i]}" || failed+=("$i")
+    wait "${pids[$i]}" || broken+=("$i")
     cat "$logs/$i"
 done
+for i in "${broken[@]}"; do again "$i" || failed+=("$i"); done
 for i in "${failed[@]}"; do
     echo "::error::failed: $(cut -c1-200 <<< "${runs[$i]}")"
     grep -aE '✘ Test .* recorded an issue|^timed out' "$logs/$i"

@@ -160,3 +160,63 @@ func aSplitBundleRunsEveryTestOnce(tests: [String], exits: Int32) throws {
         #expect(runs.count == 1, "\(test) in \(filters)")
     }
 }
+
+/// What a stand-in run says the first time and when what failed is run again, and whether the bundle passes for it.
+struct RunAgain: Sendable, CustomTestStringConvertible {
+    let testDescription: String
+    var failed = ["slow()"], first = "", again = "✔ Test run with 1 test in 0 suites passed after 0.1 seconds."
+    var sanitize = "", triesAgain = true, passes = false
+}
+
+/// A test that failed is run once more by itself, and passes only when it does then: told as flaky. Many failures, a
+/// run that quit, a second run without the test, and one with the sanitizer (nightly) fail as they did.
+@Test(
+    arguments: [
+        RunAgain(testDescription: "passes by itself", passes: true),
+        RunAgain(
+            testDescription: "three, one with arguments", failed: ["a()", "b(x:_:) with 2 test cases", "c()"],
+            again: "✔ Test run with 3 tests in 1 suite passed after 0.1 seconds.", passes: true),
+        RunAgain(testDescription: "fails again", again: "✘ Test run with 1 test in 0 suites failed after 0.1 seconds."),
+        RunAgain(
+            testDescription: "the test isn't found",
+            again: "✔ Test run with 0 tests in 0 suites passed after 0.1 seconds."),
+        RunAgain(testDescription: "quits again", again: ""),
+        RunAgain(testDescription: "four failed", failed: ["a()", "b()", "c()", "d()"], triesAgain: false),
+        RunAgain(testDescription: "no test failed", failed: [], triesAgain: false),
+        RunAgain(testDescription: "another run quit", first: "◇ Test run started.", triesAgain: false),
+        RunAgain(testDescription: "with the sanitizer", sanitize: "thread", triesAgain: false)
+    ])
+func aFailedTestIsRunOnceMoreByItself(run: RunAgain) throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("again-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let helper = folder.appendingPathComponent("helper")
+    let failures = run.failed.map { "echo '✘ Test \($0) failed after 0.1 seconds with 1 issue.'" }
+    try """
+    #!/bin/sh
+    shift 7
+    echo "◇ Test run started."
+    echo "got: $*"
+    case "$*" in *--filter*) echo '\(run.again)'; case '\(run.again)' in *failed*) exit 1;; esac; exit 0;; esac
+    \(failures.joined(separator: "\n"))
+    echo "✘ Test run with 9 tests in 0 suites failed after 0.1 seconds with 1 issue."
+    echo '\(run.first)'
+    exit 1
+    """.write(to: helper, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: helper.path)
+    let process = Process(), out = Pipe()
+    process.executableURL = URL(fileURLWithPath: "/bin/bash")
+    process.arguments = [root.appendingPathComponent("scripts/test-bundles.sh").path, "Big"]
+    process.environment = ProcessInfo.processInfo.environment
+        .merging(["KELP_TEST_HELPER": helper.path, "LIMIT": "20", "SANITIZE": run.sanitize]) { $1 }
+    process.standardOutput = out
+    try process.run()
+    let printed = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    process.waitUntilExit()
+    #expect((process.terminationStatus == 0) == run.passes, "\(printed)")
+    let names = run.failed.map { String($0.prefix { $0 != "(" }) }
+    let filter = "got: --no-parallel --filter ^Big\\.(.*/)?(\(names.joined(separator: "|")))\\(\n"
+    #expect(printed.contains(filter) == run.triesAgain, "\(printed)")
+    let flaky = names.filter { printed.contains("::warning title=Flaky test::\($0) failed, then passed by itself\n") }
+    #expect(flaky == (run.passes ? names : []), "\(printed)")
+}
