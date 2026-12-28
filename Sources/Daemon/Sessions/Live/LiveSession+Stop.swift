@@ -7,35 +7,40 @@ import Foundation
 
 extension LiveSession {
     /// Presses the keys that stop the turn, or the first of them for what the agent asks: it closes that. Returns
-    /// whether there was anything to stop.
+    /// whether its field is to be looked at then (`takeBack`): nothing else is typed until it was.
     private func pressStop() -> Bool {
-        let keys = state.withLock { st -> ArraySlice<String> in
+        let (keys, looks) = state.withLock { st -> (ArraySlice<String>, Bool) in
             // Before its first prompt an agent asks whether to start at all, and the key would quit it.
-            guard st.waits ? st.typedYet : st.record.status == .working else { return [] }
-            // Pressed once more as it stops, ⌃C would be on its way to quit it. Marked here, for a double click.
-            guard Date().timeIntervalSince(st.stopKeyAt) >= 2 else { return [] }
+            guard st.waits ? st.typedYet : st.record.status == .working,
+                // Pressed once more as it stops, ⌃C would be on its way to quit it. Marked here, for a double click.
+                Date().timeIntervalSince(st.stopKeyAt) >= 2
+            else { return ([], false) }
             st.stopKeyAt = Date()
-            return st.agent.stopKeys.prefix(st.waits ? 1 : .max)
+            let looks =
+                !st.tuning && st.record.status == .working && st.agent.givesBack != nil && st.kept.typing.isEmpty
+            if looks { st.tuning = true }
+            return (st.agent.stopKeys.prefix(st.waits ? 1 : .max), looks)
         }
         for (index, key) in keys.enumerated() {
             if index > 0 { sends.async { Thread.sleep(forTimeInterval: 0.15) } }   // two at once are read as one key
             userInput(Data(key.utf8))
         }
-        return !keys.isEmpty
+        return looks
     }
 
     /// Stops the turn, or closes what the agent asks. A message the agent took back for it leaves its field, and with
     /// `takes` the chat too: its words are returned.
     @discardableResult
-    func stop(takes: Bool = false) async throws -> String? {
-        let looks = state.withLock { st -> Bool in
-            guard !st.tuning, st.record.status == .working, st.agent.givesBack != nil, st.kept.typing.isEmpty
-            else { return false }
-            st.tuning = true   // nothing else is typed until its field was looked at
-            return true
-        }
-        defer { if looks { state.withLock { $0.tuning = false } } }
-        guard pressStop(), looks, let sent = try await givenBack() else { return nil }
+    func stop(takes: Bool = false) async throws -> String? { pressStop() ? try await takeBack(takes) : nil }
+
+    /// Stops the turn of a chat whose tab closes. The keys are on their way when this returns, before any typed next.
+    func stopClosing() {
+        if pressStop() { _ = Task { try await takeBack(false) } }
+    }
+
+    private func takeBack(_ takes: Bool) async throws -> String? {
+        defer { state.withLock { $0.tuning = false } }
+        guard let sent = try await givenBack() else { return nil }
         write(Data(repeating: 0x7F, count: sent.text.utf16.count + 10))
         guard try await soon(20, { field().isEmpty }) else {
             noteUnsent(sent.text)

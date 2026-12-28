@@ -67,7 +67,7 @@ extension SessionHold: Handled {
         guard let record = try holding.running(id) else { return Done() }   // nothing runs that could come back
         holding.live.holds.start(id)
         // The turn stops, the conversation stays.
-        if record.stopsWhenClosed, let live = holding.live[id] { _ = Task { try await live.stop() } }
+        if record.stopsWhenClosed { holding.live[id]?.stopClosing() }
         return Done()
     }
 }
