@@ -263,37 +263,50 @@ extension SidebarCell {
     /// Shows the badges only while the name fits beside them, so they step aside before the name truncates. Left to
     /// itself, the stack squeezes the name instead ("kdrde…  +2 −1").
     func fitBadges() {
-        guard let rowStack = changes.superview as? NSStackView else { return }
+        rowStack.place(rowParts)
+        guard rowParts.contains(changes) else { return }
         // The chip and a built-in's button come under the pointer as the git marks do, so they too show only beside the
         // whole name: squeezed, the name dropped words as the pointer passed.
-        let fitted: [NSView] = [changes, pr, ci, chip, markButton]
-        let others = rowStack.views.filter { view in !view.isHidden && !fitted.contains { $0 === view } }
+        let own: [NSView] = if case .agent = node.kind { [markButton, chip] } else { [] }
+        let fitted = own + [changes, pr, ci]
+        // At rest the names are all the list says, and nothing is measured.
+        guard hovering else { return fitted.forEach { show($0, false) } }
+        let others = rowParts.filter { view in !view.isHidden && !fitted.contains { $0 === view } }
         var room = bounds.width - 2 - others.reduce(0) { $0 + width(of: $1) + rowStack.spacing }
         let gap = rowStack.spacing
         // A project's + counts at rest too, so the pointer changes only where the marks stand, not which of them show:
         // counted only while it showed, a logo dropped out under the pointer.
         if let add, add.isHidden { room -= width(of: add) + gap }
         // A badge's width is asked for only when the row has the badge, as working it out takes a button's layout.
-        // The marks show only under the pointer, so the names are all the list says at rest.
         func take(_ badge: NSView, _ has: Bool, _ need: @autoclosure () -> CGFloat) {
-            guard has, hovering else { return rowStack.setVisibilityPriority(.notVisible, for: badge) }
-            let need = need(), show = room >= need + gap || badge === spelling
-            if show { room -= need + gap }
-            rowStack.setVisibilityPriority(show ? .mustHold : .notVisible, for: badge)
+            guard has else { return show(badge, false) }
+            let need = need(), fits = room >= need + gap || badge === spelling
+            if fits { room -= need + gap }
+            show(badge, fits)
         }
         // Room goes first to the agent's own marks, then to what stays longest: a failed CI, the changes, the PR.
-        for mark in [markButton, chip] as [NSView] where !mark.isHidden && rowStack.views.contains(mark) {
-            take(mark, true, width(of: mark))
-        }
+        for mark in own where !mark.isHidden { take(mark, true, width(of: mark)) }
         take(ci, hasBadge.ci, ci.intrinsicContentSize.width + ciMark.overhang)
         // On a chat, its branch's mark (or its PR) is what the row is about, so it keeps its room before the dot.
         if case .agent = node.kind {
             take(pr, hasBadge.pr, pr.intrinsicContentSize.width)
-            let prShows = !hasBadge.pr || rowStack.visibilityPriority(for: pr) == .mustHold
+            let prShows = !hasBadge.pr || shows(pr)
             take(changes, hasBadge.changes && prShows, changes.intrinsicContentSize.width)
         } else {
             take(changes, hasBadge.changes, changes.intrinsicContentSize.width)
             take(pr, hasBadge.pr, pr.intrinsicContentSize.width)
         }
+    }
+    /// Whether the row shows `mark` now: it has it, and room for it.
+    func shows(_ mark: NSView) -> Bool {
+        mark.superview === rowStack && !mark.isHidden && rowStack.visibilityPriority(for: mark) == .mustHold
+    }
+    /// The git marks step out by their priority once they are in the stack, as the chip and the button do.
+    private func show(_ mark: NSView, _ on: Bool) {
+        if on, mark.superview == nil {
+            mark.isHidden = false
+            rowStack.place(rowParts)
+        }
+        if mark.superview != nil { rowStack.setVisibilityPriority(on ? .mustHold : .notVisible, for: mark) }
     }
 }
