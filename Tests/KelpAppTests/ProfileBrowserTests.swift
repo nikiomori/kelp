@@ -76,7 +76,7 @@ extension OneAtATime {
 
     /// Sign Out clears cookies but not explicitly saved passwords. Deleting the profile forgets both.
     @Test func aProfilesStoreGoesWithItAndWithSignOut() async throws {
-        let work = profile(UUID().uuidString, separate: true)
+        let work = profile(UUID().uuidString, separate: true), app = try app([work], bound: work.id)
         let passwords = BrowserPasswords(store: work.browserStore)
         let login = try #require(BrowserPasswords.Login(site: "example.com", username: "test"))
         try await passwords.save("test only", for: login)
@@ -86,7 +86,9 @@ extension OneAtATime {
             let store = WKWebsiteDataStore(forIdentifier: work.browserStore), cookies = store.httpCookieStore
             await cookies.setCookie(cookie)
             #expect(await cookies.allCookies().count == 1)
-            await BrowserSettings.signOutEverywhere()
+            await ClearSheet.clear(.copies, since: .distantPast, in: app)
+            #expect(await cookies.allCookies().count == 1)
+            await ClearSheet.clear(.cookies, since: .now - 3600, in: app)
             #expect(await cookies.allCookies().isEmpty)
             #expect(try await passwords.password(for: login) == "test only")
         }

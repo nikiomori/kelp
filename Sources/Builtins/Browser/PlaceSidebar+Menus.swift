@@ -153,9 +153,7 @@ extension PlaceSidebar {
         menu.addItem(.separator())
         OtherMacs.of(place.app).add(to: menu, place)
         menu.add(String(localized: "Show All History…")) { place.showCommand(.history) }
-        menu.add(String(localized: "Clear History…")) {
-            Task { await BrowserHistory.askToClear(place.app) }
-        }
+        menu.add(String(localized: "Clear Browsing Data…")) { Task { await ClearSheet.ask(place.app) } }
         menu.autoenablesItems = false
         return menu
     }

@@ -195,7 +195,8 @@ func aNoteIsNamedAfterItsPage(title: String, file: String) throws {
 @Test(arguments: [
     ("https://www.github.com/a/b", "Pull requests", "github.com  Pull requests"),
     ("https://atlas.example:8443/", nil, "atlas.example:8443"),
-    ("http://atlas.example/a", "Maps", "http://atlas.example  Maps"),   // it isn't secure, and says so
+    ("http://atlas.example/a", "Maps", "atlas.example  Not Secure"),
+    ("http://localhost:3000/a", "Maps", "localhost:3000  Maps"),   // nobody between this Mac and itself
     ("https://en.wikipedia.org/wiki/Whale", "Whale - Wikipedia", "en.wikipedia.org  Whale"),
     ("https://www.youtube.com/", "YouTube", "youtube.com"),   // nothing is said twice
     ("about:blank", nil, "")

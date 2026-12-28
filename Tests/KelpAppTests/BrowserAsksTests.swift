@@ -15,6 +15,7 @@ import WebKit
 
     init() throws {
         _ = testHome
+        unlink(Paths.root.appendingPathComponent("browser-downloads.plist").path)   // another test's
         app = AppModel(builtins: Builtins.all)
         app.extensions.reload()
         main = MainWindowController(app: app)

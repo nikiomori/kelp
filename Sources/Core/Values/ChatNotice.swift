@@ -23,13 +23,19 @@ public struct ChatNotice: Codable, Sendable, Equatable {
         case allowed
         /// The user denied it.
         case denied
+        /// The agent's program said `text` in its terminal, or warned of it.
+        case said, warned
+        /// What the chat is about: `text`, which the agent's program wrote for someone who was away.
+        case recap
+        /// A request to the model failed, `times` times in a row or in one turn. `text` says why, the last time.
+        case requestFailed
     }
     public var kind: Kind
     public var text: String?, from: String?
     /// What it unfolds to.
     public var more: String?
     public var answer: String?
-    public var before: Int?, after: Int?, checks: Int?, seconds: Double?, busy: Bool?
+    public var before: Int?, after: Int?, checks: Int?, seconds: Double?, busy: Bool?, times: Int?
     public init(_ kind: Kind, _ text: String? = nil, from: String? = nil, more: String? = nil) {
         self.kind = kind
         self.text = text
@@ -52,6 +58,9 @@ public struct ChatNotice: Codable, Sendable, Equatable {
         case .answered: "\(text) \(answer ?? "")"
         case .allowed: "Allowed: \(text)"
         case .denied: "Denied: \(text)"
+        case .said, .warned: text
+        case .recap: "Recap: \(text)"
+        case .requestFailed: "Request failed: \(text)"
         }
     }
 }

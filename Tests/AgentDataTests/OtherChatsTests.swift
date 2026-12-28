@@ -295,6 +295,16 @@ private func counted(_ what: String, _ sent: Int) -> [String: Any] {
     #expect(StepResult.read("d", picture: nil, in: url)?.text == "No such folder")
 }
 
+@Test func aCopilotsFailedRequestSaysWhy() throws {
+    let url = try copilot([
+        ("user.message", ["content": "Fix it"]),
+        ("session.error", ["errorType": "query", "message": "400 The model can't do this.", "statusCode": 400])
+    ])
+    let turns = try readChat(url).turns
+    #expect(turns.map(\.role) == [.user, .did])
+    #expect(turns.last?.note?.kind == .requestFailed && turns.last?.note?.text == "400 The model can't do this.")
+}
+
 @Test(arguments: [("interactive", ChatSetup.Mode.manual), ("plan", .plan), ("autopilot", .auto), ("new", nil)])
 func aCopilotsModeIsRead(says: String, mode: ChatSetup.Mode?) throws {
     let url = try copilot([

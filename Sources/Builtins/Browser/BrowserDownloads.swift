@@ -111,6 +111,7 @@ extension BrowserTab: WKDownloadDelegate {
         async -> URL?
     {
         downloadDecided = nil
+        if let item = asked.again { return goOn(item, download, response) }
         // A page can't fill ~/Downloads unasked: a file the user didn't click for is asked about, once per site.
         let host = response.url?.host ?? web.url?.host
         if !agentAnswers, !asked.usersLoad, host.map(Self.downloadsAllowed.contains) != true {
@@ -122,7 +123,7 @@ extension BrowserTab: WKDownloadDelegate {
             ? FileManager.default.temporaryDirectory.appendingPathComponent("kelp-downloads", isDirectory: true)
             : Self.downloadsFolder(app)
         do { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) } catch {
-            failed(name, error)
+            failed(name, error.localizedDescription)
             return nil
         }
         let safe = (name as NSString).lastPathComponent.isEmpty ? "download" : (name as NSString).lastPathComponent
@@ -140,6 +141,7 @@ extension BrowserTab: WKDownloadDelegate {
 
     func downloadDidFinish(_ download: WKDownload) {
         guard let (to, source, page) = downloading.removeValue(forKey: ObjectIdentifier(download)) else { return }
+        if let item = asked.again, !item.isWhole { return Downloads.of(app).startOver(item, in: self) }
         var props: [String: Any] = [
             kLSQuarantineTypeKey as String: kLSQuarantineTypeWebDownload, kLSQuarantineAgentNameKey as String: "Kelp"
         ]
@@ -151,7 +153,7 @@ extension BrowserTab: WKDownloadDelegate {
         values.quarantineProperties = props
         Downloads.of(app).ended(download)
         do { try file.setResourceValues(values) } catch {
-            failed(to.lastPathComponent, error)
+            failed(to.lastPathComponent, error.localizedDescription)
             return
         }
         if agentAnswers {
@@ -171,19 +173,19 @@ extension BrowserTab: WKDownloadDelegate {
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         downloadDecided = nil
-        Downloads.of(app).ended(download, error.localizedDescription)
-        let name =
-            downloading.removeValue(forKey: ObjectIdentifier(download))?.to.lastPathComponent
-            ?? String(localized: "a file")
-        failed(name, error)
+        let why = Downloads.of(app).failed(download, error, resume: resumeData)
+        let name = downloading.removeValue(forKey: ObjectIdentifier(download))?.to.lastPathComponent
+        // One that was refused before it had a name, which the user knows.
+        if name == nil, !agentAnswers, (error as NSError).code == NSURLErrorCancelled { return }
+        failed(name ?? String(localized: "a file"), why ?? error.localizedDescription)
     }
 
-    private func failed(_ name: String, _ error: Error) {
+    private func failed(_ name: String, _ why: String) {
         if agentAnswers {
-            noteDownload("\(name) failed: \(error.localizedDescription)")
+            noteDownload("\(name) failed: \(why)")
             return
         }
-        Banner.show(String(localized: "Couldn’t download \(name): \(error.localizedDescription)"), style: .error)
+        Banner.show(String(localized: "Couldn’t download \(name): \(why)"), style: .error)
     }
 
     /// Notes a download the agent's page made, in the page's console and in the answer of the action that started it.

@@ -112,3 +112,23 @@ extension LiveSession {
         }
     }
 }
+
+// MARK: - The chat's name
+
+extension LiveSession {
+    /// Names the chat by `message`, sent to it from outside its terminal, when that is the first one.
+    func named(by message: String) {
+        guard let first = state.withLock({ $0.firstPrompt(message) }) else { return }
+        let name = callbacks.firstPrompt
+        DispatchQueue.global().async { name(first) }   // it runs git
+    }
+}
+
+extension LiveSession.State {
+    /// `line` when it is the first of 8 characters or more, once. A command by itself says nothing of the work.
+    mutating func firstPrompt(_ line: String) -> String? {
+        guard !sawFirstPrompt, line.count >= 8, !line.hasPrefix("/") || line.contains(" ") else { return nil }
+        sawFirstPrompt = true
+        return line
+    }
+}

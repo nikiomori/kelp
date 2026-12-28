@@ -132,6 +132,83 @@ func workInTheBackgroundIsANote(summary: String, status: String?, note: ChatNoti
         try notes([line]) == [ChatNotice(.failed, "Run the tests", more: "swift test"), ChatNotice(.finished, "make")])
 }
 
+@Test func ohMyPisServersAreNotes() throws {
+    let ended: [String: Any] = [
+        "type": "custom_message", "customType": "launch-completion",
+        "details": [
+            "daemons": [
+                ["state": "failed", "label": "site", "command": "bun run dev"], ["state": "exited", "name": "database"]
+            ]
+        ]
+    ]
+    #expect(try notes([ended]) == [ChatNotice(.failed, "site", more: "bun run dev"), ChatNotice(.finished, "database")])
+    let heard: [String: Any] = [
+        "type": "custom_message", "customType": "async-notify",
+        "details": ["reports": [["id": "site", "pattern": "Local", "lines": ["Local: 3000", "Ready"]]]]
+    ]
+    #expect(try notes([heard]) == [ChatNotice(.heard, "site", more: "Local: 3000\nReady")])
+}
+
+/// What Claude Code's program prints. A suggestion isn't in its terminal either.
+@Test(
+    arguments: [
+        ("informational", "notice", "Goal paused · send a message to continue", ChatNotice.Kind.said),
+        ("informational", "warning", "A hook blocked the turn.", .warned),
+        ("informational", "suggestion", "Try it", nil),
+        ("informational", "notice", "", nil), ("scheduled_task_fire", nil, "Claude resuming /loop wakeup", .said),
+        ("away_summary", nil, "You are fixing the queue. Next: the tests.", .recap)
+    ] as [(String, String?, String, ChatNotice.Kind?)])
+func whatTheProgramPrintsIsANote(subtype: String, level: String?, text: String, kind: ChatNotice.Kind?) throws {
+    var line: [String: Any] = ["type": "system", "subtype": subtype, "content": text]
+    line["level"] = level
+    #expect(try notes([line]) == (kind.map { [ChatNotice($0, text)] } ?? []))
+    guard let kind else { return }
+    line["content"] = text + "\nMore of it."
+    #expect(try notes([line]) == [ChatNotice(kind, text, more: text + "\nMore of it.")])
+}
+
+private func failed(_ text: String, more: String? = nil, times: Int? = nil) -> ChatNotice {
+    var note = ChatNotice(.requestFailed, text, more: more)
+    note.times = times
+    return note
+}
+private func pi(_ role: String, _ text: String?, _ fields: [String: Any] = [:]) -> [String: Any] {
+    let content = text.map { [["type": "text", "text": $0]] } ?? []
+    return ["type": "message", "message": ["role": role, "content": content].merging(fields) { $1 }]
+}
+
+/// Pi writes down each request that failed, and oh-my-pi how many did, with the answer. Those of a turn are one line,
+/// where the first of them was.
+@Test func theRequestsOfATurnThatFailedAreOneLine() throws {
+    let refused = pi(
+        "assistant", nil, ["stopReason": "error", "errorMessage": #"429: {"message":"Too many requests"}"#])
+    let turns = try chat([
+        pi("user", "Go"), refused, refused, pi("assistant", "One.", ["stopReason": "stop"]), pi("user", "On"), refused
+    ])
+    #expect(turns.map(\.role) == [.user, .did, .agent, .user, .did])
+    #expect(turns.compactMap(\.note) == [2, 1].map { failed("429: Too many requests", times: $0) })
+    let again: [String: Any] = [
+        "stopReason": "stop",
+        "providerRetries": [["status": 503, "reason": "Unavailable"], ["status": 429, "reason": "Too Many Requests"]]
+    ]
+    let answered = try chat([pi("user", "Go"), pi("assistant", "One.", again), pi("assistant", "Two.", again)])
+    #expect(answered.map(\.role) == [.user, .did, .agent, .agent], "they failed before the answer came")
+    #expect(answered.compactMap(\.note) == [failed("429 Too Many Requests", times: 4)])
+    let cut = try chat([pi("user", "Go"), pi("assistant", "Half", ["stopReason": "error", "errorMessage": "Lost"])])
+    #expect(cut.map(\.role) == [.user, .agent, .did], "the error came after what was said")
+}
+
+/// Codex says why its turn failed only where it notes the turn's end.
+@Test(arguments: [
+    ("429 Provider error\nPlease retry shortly.", "429 Provider error Please retry shortly."),
+    (#"{"error": {"message": "Not supported", "type": "server_error"}}"#, "Not supported"), (nil, nil)
+])
+func codexSaysWhyATurnFailed(error: String?, words: String?) throws {
+    var end: [String: Any] = ["type": "task_complete"]
+    end["error"] = error.map { ["message": $0] }
+    #expect(try notes([["type": "event_msg", "payload": end]]) == (words.map { [failed($0)] } ?? []))
+}
+
 @Test func aNoteStandsBetweenWordsAndTheUsersOwnWordsArent() throws {
     let turns = try chat([
         user("Go"), says("One."), user(notice(#"Background command "Build" completed"#, "completed")), says("Two.")

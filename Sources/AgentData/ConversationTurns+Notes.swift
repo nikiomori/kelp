@@ -20,6 +20,14 @@ extension ConversationTurns {
         switch (entry["type"] as? String, attached?["type"] as? String ?? entry["subtype"] as? String) {
         case ("attachment", "goal_status"?): return goal(attached ?? [:]).map { [($0, nil)] } ?? []
         case ("attachment", "queued_command"?): return sent(attached?["prompt"], attached?["origin"])
+        case ("system", "informational"?) where ["info", "suggestion"].contains(entry["level"] as? String): return []
+        case ("system", "informational"?), ("system", "scheduled_task_fire"?):
+            return said(entry["level"] as? String == "warning" ? .warned : .said, entry["content"])
+        case ("system", "away_summary"?): return said(.recap, entry["content"])
+        case ("event_msg", _):
+            let event = entry["payload"] as? [String: Any]
+            guard event?["type"] as? String == "task_complete" else { return [] }
+            return failed(event?["error"]).map { [($0, nil)] } ?? []
         case ("user", _):
             let result = entry["toolUseResult"] as? [String: Any]
             if let answers = result?["answers"] as? [String: String] {
@@ -43,6 +51,21 @@ extension ConversationTurns {
         case ("custom_message", _): return jobs(entry)
         default: return []
         }
+    }
+
+    /// A line of the agent's terminal.
+    private static func said(_ kind: ChatNotice.Kind, _ content: Any?) -> [(note: ChatNotice, call: String?)] {
+        let all = (content as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let line = all.split(whereSeparator: \.isNewline).first.map(String.init) else { return [] }
+        return [(ChatNotice(kind, line, more: rest(all, after: line)), nil)]
+    }
+
+    /// A request that failed, by what the agent wrote down of it.
+    fileprivate static func failed(_ error: Any?) -> ChatNotice? {
+        let words = (error as? [String: Any])?["message"] as? String ?? error as? String
+        // The reason often stands below a status, so all of it goes in the line.
+        let all = words.map { ProviderError.words($0).split(whereSeparator: \.isNewline).joined(separator: " ") }
+        return WorkLog.firstLine(all).map { ChatNotice(.requestFailed, $0, more: rest(all, after: $0)) }
     }
 
     private static func answered(
@@ -112,14 +135,29 @@ extension ConversationTurns {
         WorkLog.firstLine(body).map { ChatNotice(.message, $0, from: name, more: rest(body, after: $0)) }
     }
 
-    /// oh-my-pi's commands in the background. Its agents have rows.
+    /// oh-my-pi's commands in the background, and the servers it looks after. Its agents have rows.
     private static func jobs(_ entry: [String: Any]) -> [(note: ChatNotice, call: String?)] {
-        let jobs = (entry["details"] as? [String: Any])?["jobs"] as? [[String: Any]] ?? []
-        guard entry["customType"] as? String == "async-result" else { return [] }
-        return jobs.filter { $0["type"] as? String == "bash" }.map { job in
-            let kind: ChatNotice.Kind = job["status"] as? String == "failed" ? .failed : .finished
-            let name = WorkLog.firstLine(job["intent"] as? String ?? job["label"] as? String)
-            return (ChatNotice(kind, name, more: rest(job["label"] as? String, after: name)), nil)
+        func all(_ key: String) -> [[String: Any]] {
+            (entry["details"] as? [String: Any])?[key] as? [[String: Any]] ?? []
+        }
+        func ended(_ failed: Bool, _ name: Any?, _ command: Any?) -> (note: ChatNotice, call: String?) {
+            let name = WorkLog.firstLine(name as? String ?? command as? String)
+            return (ChatNotice(failed ? .failed : .finished, name, more: rest(command as? String, after: name)), nil)
+        }
+        switch entry["customType"] as? String {
+        case "async-result":
+            return all("jobs").filter { $0["type"] as? String == "bash" }
+                .map { ended($0["status"] as? String == "failed", $0["intent"], $0["label"]) }
+        case "launch-completion":
+            return all("daemons").map {
+                ended($0["state"] as? String == "failed", $0["label"] ?? $0["name"], $0["command"])
+            }
+        case "async-notify":
+            return all("reports").map {
+                let lines = ($0["lines"] as? [String] ?? []).joined(separator: "\n")
+                return (ChatNotice(.heard, WorkLog.firstLine($0["id"] as? String), more: rest(lines)), nil)
+            }
+        default: return []
         }
     }
 
@@ -145,10 +183,28 @@ extension ConversationTurns.Reader {
             let content = (entry["message"] as? [String: Any])?["content"]
             sources[last].note?.more = ConversationTurns.rest(JSONL.texts(content).joined(separator: "\n\n"))
         }
-        for (note, call) in ConversationTurns.notes(entry) {
-            endRun()
-            turns.append(.init(role: .did, text: note.words))
-            sources.append(Source(at: entry["timestamp"] as? String, calls: call.map { [$0] } ?? [], note: note))
-        }
+        for (note, call) in ConversationTurns.notes(entry) { add(note, call: call) }
+    }
+
+    private mutating func add(_ note: ChatNotice, call: String? = nil) {
+        endRun()
+        turns.append(.init(role: .did, text: note.words))
+        sources.append(Source(at: at, calls: call.map { [$0] } ?? [], note: note))
+    }
+
+    /// Notes the requests that failed for a message of pi's or oh-my-pi's. Those of one turn are one line.
+    mutating func noteFailures(of message: [String: Any]) {
+        let again = message["providerRetries"] as? [[String: Any]] ?? []   // sent again until one was taken
+        let ended = message["stopReason"] as? String == "error"
+        let last = [again.last?["status"], again.last?["reason"]].compactMap { $0.map { "\($0)" } }
+        guard ended || !again.isEmpty,
+            var failed = ConversationTurns.failed(ended ? message["errorMessage"] : last.joined(separator: " "))
+        else { return }
+        let asked = turns.lastIndex { $0.role == .user } ?? 0
+        let before = sources.indices.last { $0 >= asked && sources[$0].note?.kind == .requestFailed }
+        failed.times = again.count + (ended ? 1 : 0) + (before.flatMap { sources[$0].note?.times } ?? 0)
+        guard let before else { return add(failed) }
+        sources[before].note = failed
+        turns[before].text = failed.words
     }
 }

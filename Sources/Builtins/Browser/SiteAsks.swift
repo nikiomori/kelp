@@ -7,8 +7,11 @@ import KelpKit
 import WebKit
 
 extension SiteList {
-    /// Who may use the camera, the microphone or the Mac's place without asking again ("camera meet.example.com").
+    /// Who may use the camera, the microphone or the Mac's place, or open windows, without asking again ("camera
+    /// meet.example.com").
     static let capture = SiteList(key: StateSet.captureKey)
+    /// Who gets a no to those, without a question.
+    static let never = SiteList(key: "browser.neverSites")
 
     /// The name a site is kept by: its host, and for any but the usual https one its scheme and port too, as what one
     /// server on this Mac may do is not for the next.
@@ -52,6 +55,8 @@ struct PageAsks {
     var news: [String: SiteNews.Answer] = [:]
     /// Whether the page may go, while that is asked (PageLeaving.swift).
     let leaving = PageLeaving()
+    /// The download that goes on in this tab, which is made for it alone (DownloadsAgain.swift).
+    var again: Downloads.Item?
 }
 
 // MARK: the camera, the microphone and the Mac's place
@@ -99,6 +104,7 @@ extension BrowserTab {
         }
         if isShut { return .deny }
         let entries = wanted.map { "\($0) \(site)" }
+        if !isPrivate, entries.contains(where: { SiteList.never.has($0, app) }) { return .deny }
         if !isPrivate, entries.allSatisfy({ SiteList.capture.has($0, app) }) { return .grant }
         guard asked.refused.isDisjoint(with: entries) else { return .deny }
         let detail =
@@ -117,20 +123,12 @@ extension BrowserTab {
 
     /// The ⋯ menu's ways to take back what this page's site may use without asking.
     func addCapture(to menu: NSMenu) {
-        addAllowed(["camera", "microphone"], String(localized: "Camera and Microphone Allowed Here"), to: menu)
-        addAllowed(["location"], String(localized: "Location Allowed Here"), to: menu)
+        addAllowed(.capture, String(localized: "Camera and Microphone Allowed Here"), to: menu)
+        addAllowed(.location, String(localized: "Location Allowed Here"), to: menu)
     }
-    private func addAllowed(_ things: [String], _ title: String, to menu: NSMenu) {
-        guard !isPrivate, let site = listed else { return }
-        let entries = things.map { "\($0) \(site)" }.filter { SiteList.capture.has($0, app) }
-        guard !entries.isEmpty else { return }
-        menu.add(title) { [weak self] in
-            guard let self else { return }
-            for entry in entries { SiteList.capture.set(entry, false, app) }
-            guard things != ["location"] else { return }
-            web.setCameraCaptureState(.none)
-            web.setMicrophoneCaptureState(.none)
-        }.state = .on
+    private func addAllowed(_ wish: SiteWish, _ title: String, to menu: NSMenu) {
+        guard answer(wish) == .allow else { return }
+        menu.add(title) { [weak self] in self?.set(wish, .ask) }.state = .on
     }
 
     /// Whether the page sees or hears the user now, or would with a click on the bar's red button.

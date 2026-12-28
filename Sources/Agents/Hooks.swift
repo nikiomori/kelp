@@ -208,17 +208,42 @@ public enum Hooks {
         return LimitScreens.parse(text).first { $0.percent >= 100 }
     }
 
-    /// The Kilo Code and OpenCode plugin (`HookTransport.pluginDir`): busy means working, a permission or a question
-    /// means waiting, and idle means done. A subagent's session (one with a parent) goes idle before the turn ends, so
-    /// it is skipped. The `kelp hook` runs happen one after another, so they arrive in order.
+    /// The Kilo Code and OpenCode plugin (`HookTransport.pluginDir`): busy means working, and idle means done. What it
+    /// asks goes to Kelp whole, and Kelp's answer back (`questions`). A subagent's session (one with a parent) goes
+    /// idle before the turn ends, so it is skipped, but it asks in the chat's terminal. The `kelp hook` runs happen one
+    /// after another, so they arrive in order.
     public static let pluginJS = """
         // Kelp's status hooks, for Kelp's sessions only (written by Kelp; changes are overwritten).
         import { spawn } from "node:child_process";
         const children = new Set(), texts = new Set();
         \(reporter(skip: "!process.env.KELP_SESSION || state === last && chat === lastChat"))
-        export const KelpStatus = async () => ({
+        \(asking)
+        \(questions)
+        // Kilo takes the answer to some only from its own dialog: a command out of its sandbox, a skill's.
+        const own = ({ permission, metadata, approval }) => permission === "sandbox_escalation" ||
+          metadata?.skillShell || metadata?.sandboxEscalation || approval?.capabilities?.automatic === false;
+        export const KelpStatus = async ({ client } = {}) => ({
           event: async ({ event }) => {
-            const p = event?.properties ?? {};
+            const p = event?.properties ?? {}, id = p.id, sessionID = p.sessionID;
+            switch (event?.type) {
+              case "permission.asked":
+                if (own(p)) return report("waiting");
+                return permit(id, sessionID, p.permission, p.metadata ?? {}, p.patterns ?? [], (response) =>
+                  client.postSessionIdPermissionsPermissionId(
+                    { path: { id: sessionID, permissionID: id }, body: { response } }));
+              case "question.asked": {
+                const several = p.questions.map((one) => ({ ...one, multiSelect: !!one.multiple }));
+                const answer = (how, body) => client._client.post({
+                  url: `/question/{requestID}/${how}`, path: { requestID: id }, body,
+                  headers: { "Content-Type": "application/json" },
+                });
+                return question(
+                  id, sessionID, several, (answers) => answer("reply", { answers }), () => answer("reject"));
+              }
+              case "permission.replied": case "question.replied": case "question.rejected":
+                return asked.has(p.requestID) ? over(p.requestID) : report("working");
+            }
+            if (event?.type === "session.error" || p.status?.type === "idle") ended(sessionID);
             if (p.info?.parentID) children.add(p.info.id);
             if (children.has(p.sessionID ?? p.info?.id)) return;
             if (p.sessionID && event?.type?.startsWith("session.")) chat = p.sessionID;
@@ -228,8 +253,6 @@ public enum Hooks {
                 if (p.status?.type === "idle") report("done");   // newer versions send only this
                 if (p.status?.type === "offline") report("waiting");   // Kilo: no network, the person retries
                 break;
-              case "permission.asked": case "question.asked": report("waiting"); break;
-              case "permission.replied": case "question.replied": case "question.rejected": report("working"); break;
               case "session.idle": case "session.error": report("done"); break;
               // A thought's pieces come the same way, so the parts that are words are kept by their id.
               case "message.part.updated": if (p.part?.type === "text") texts.add(p.part.id); break;
@@ -242,20 +265,42 @@ public enum Hooks {
 
     /// OpenCode 2's hooks, as a plugin of its terminal UI, because the UI's process belongs to the session. Its server
     /// may be shared by every terminal and started with the first terminal's environment. Only the session the terminal
-    /// shows counts,
-    /// because the server sends every terminal's events. A subagent's run ends before its parent's, so only the shown
-    /// session's own start and end count, while a subagent's questions do count.
+    /// shows counts, because the server sends every terminal's events. A subagent's run ends before its parent's, so
+    /// only the shown session's own start and end count, while a subagent's questions do count.
     public static let tuiPluginJS = """
         // Kelp's status hooks, for Kelp's sessions only (written by Kelp; changes are overwritten).
         import { spawn } from "node:child_process";
         \(reporter(skip: "state === last && chat === lastChat"))
+        \(asking)
+        \(questions)
+        // The call that needs the permission says what it would do, as in OpenCode's own dialog.
+        const permission = ({ session }, { id: requestID, sessionID, action, resources = [], source }) => {
+          const call = session.message.get(sessionID, source?.messageID)?.content?.find((one) => one.id === source.id);
+          return permit(requestID, sessionID, action, call?.state?.input ?? {}, resources, (decision) =>
+            session.permission.reply({ sessionID, requestID, decision }));
+        };
+        const form = ({ session }, { id: formID, sessionID, fields = [], metadata, location }) => {
+          const known = fields.every(({ type, when }) => ["string", "multiselect"].includes(type) && !when);
+          if (metadata?.kind !== "question" || !known) return report("waiting");
+          const label = (one) => one.label ?? one.value;
+          return question(formID, sessionID, fields.map(({ key, title, description, type, options = [] }) => ({
+            question: description ?? title ?? key, header: title, multiSelect: type === "multiselect",
+            options: options.map((one) => ({ label: label(one), description: one.description })),
+          })), (answers) => session.form.reply({ sessionID, formID, answer: Object.fromEntries(
+            fields.map(({ key, type, options = [] }, index) => {
+              const all = answers[index].map((said) => options.find((one) => label(one) === said)?.value ?? said);
+              return [key, type === "multiselect" ? all : all[0]];
+            })) }, location), () => session.form.cancel({ sessionID, formID }, location));
+        };
         export default {
           id: "kelp.status",
           setup(api) {
             if (!process.env.KELP_SESSION) return;
             return api.data.listen(({ details: event }) => {
-              const route = api.ui.router.current(), d = event?.data ?? {};
-              const id = event?.type === "form.created" ? d.form?.sessionID : d.sessionID;
+              const route = api.ui.router.current(), d = event?.data ?? {}, answered = d.requestID ?? d.id;
+              if (/\\.(replied|rejected|cancelled)$/.test(event?.type) && asked.has(answered)) return over(answered);
+              if (/^session\\.execution\\.(succeeded|interrupted|failed)$/.test(event?.type)) ended(d.sessionID);
+              const id = d.form?.sessionID ?? d.sessionID;
               if (route?.type !== "session" || !id) return;
               const shown = api.data.session.root(route.sessionID), own = id === shown;
               if (!own && api.data.session.root(id) !== shown) return;
@@ -265,7 +310,8 @@ public enum Hooks {
                 case "session.execution.succeeded": case "session.execution.interrupted":
                   if (own) report("done"); break;
                 case "session.execution.failed": if (own) report("error"); break;
-                case "permission.asked": case "form.created": report("waiting"); break;
+                case "permission.asked": permission(api.data, d); break;
+                case "form.created": form(api.data, d.form); break;
                 case "permission.replied": case "permission.rejected": case "form.replied": case "form.cancelled":
                   report("working"); break;
                 case "session.text.delta": if (own) say(`${d.assistantMessageID} ${d.ordinal}`, d.delta); break;
@@ -313,12 +359,13 @@ public enum Hooks {
 
     /// Writes the config dir for `HookTransport.pluginDir`: the plugin, and OpenCode 2's plugin in `tuiPlugin(in:)`.
     public static func writePlugin(dir: URL) throws {
-        let plugins = dir.appendingPathComponent("plugin"), tui = tuiPlugin(in: dir)
-        try Paths.ensure(plugins)
+        let plugin = plugin(in: dir), tui = tuiPlugin(in: dir)
+        try Paths.ensure(plugin.deletingLastPathComponent())
         try Paths.ensure(tui)
-        try pluginJS.write(to: plugins.appendingPathComponent("kelp.js"), atomically: true, encoding: .utf8)
+        try pluginJS.write(to: plugin, atomically: true, encoding: .utf8)
         try tuiPluginJS.write(to: tui.appendingPathComponent("tui.js"), atomically: true, encoding: .utf8)
     }
+    public static func plugin(in dir: URL) -> URL { dir.appendingPathComponent("plugin/kelp.js") }
 
     /// OpenCode 2 loads a folder's `tui.js` as a plugin of its terminal UI (not `index.js` or `server.js`, which would
     /// be its server's).

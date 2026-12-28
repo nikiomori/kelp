@@ -35,7 +35,10 @@ private func note(_ kind: ChatNotice.Kind, _ text: String? = nil, _ change: (ino
         note(.model, "claude-sonnet-5-6") { ($0.from, $0.busy) = ("claude-opus-5-6", true) },
         "Opus 5.6 is busy. This turn goes on with Sonnet 5.6."
     ),
-    (note(.model, "claude-sonnet-5-6"), "This turn goes on with Sonnet 5.6.")
+    (note(.model, "claude-sonnet-5-6"), "This turn goes on with Sonnet 5.6."),
+    (note(.said, "Goal paused"), "Goal paused"), (note(.recap, "The queue is next."), "Recap: The queue is next."),
+    (note(.requestFailed, "429"), "Request failed: 429"),
+    (note(.requestFailed, "429") { $0.times = 3 }, "Request failed 3 times: 429")
 ])
 @MainActor func aNoteInWords(note: ChatNotice, words: String) { #expect(ChatNoteLine.words(note) == words) }
 

@@ -23,6 +23,8 @@ final class PlaceAddress: PointerControl {
     /// As wide as it gets, with the buttons at both sides out of its way, and the least it is squeezed to.
     private static let widest: CGFloat = 440, least: CGFloat = 160
     private let icon = NSImageView(), words = LitLabel(labelWithString: "")
+    /// Around the icon: a click opens the site's card (SiteCard.swift). Not while an agent has the page.
+    let door = PointerControl()
     private let take = PointerButton(), second = PointerButton()
     private let row = NSStackView(), tools = NSStackView()
     private(set) var address: AddressField?
@@ -35,6 +37,12 @@ final class PlaceAddress: PointerControl {
         super.init(frame: .zero)
         restFill = .fillRest   // as the search in the window's bar
         icon.imageScaling = .scaleProportionallyUpOrDown
+        icon.setAccessibilityElement(false)
+        icon.translatesAutoresizingMaskIntoConstraints = false
+        door.addSubview(icon)
+        door.layer?.cornerRadius = Metrics.radiusSM
+        door.setAccessibilityRole(.button)
+        door.setAccessibilityLabel(String(localized: "About This Site"))
         words.lineBreakMode = .byTruncatingTail
         words.font = .ui(TextSize.body)
         words.setContentCompressionResistancePriority(.init(200), for: .horizontal)
@@ -48,16 +56,20 @@ final class PlaceAddress: PointerControl {
         }
         row.spacing = Metrics.gapWide
         row.detachesHiddenViews = true
-        row.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.gapWide, bottom: 0, right: Metrics.lineGap)
+        row.edgeInsets = NSEdgeInsets(
+            top: 0, left: Metrics.gapWide - Metrics.lineGap, bottom: 0, right: Metrics.lineGap)
         row.setClippingResistancePriority(.init(1), for: .horizontal)
         tools.detachesHiddenViews = true
         pin(row)
         let high = TextSize.barCapsule
         NSLayoutConstraint.activate(
-            [take, second].map { $0.heightAnchor.constraint(equalToConstant: high - 2 * Metrics.lineGap) } + [
+            [take, second, door].map { $0.heightAnchor.constraint(equalToConstant: high - 2 * Metrics.lineGap) } + [
                 heightAnchor.constraint(equalToConstant: high),
                 icon.widthAnchor.constraint(equalToConstant: Metrics.iconSlot),
                 icon.heightAnchor.constraint(equalToConstant: Metrics.iconSlot),
+                icon.centerXAnchor.constraint(equalTo: door.centerXAnchor),
+                icon.centerYAnchor.constraint(equalTo: door.centerYAnchor),
+                door.widthAnchor.constraint(equalToConstant: Metrics.iconSlot + 2 * Metrics.lineGap),
                 widthAnchor.constraint(lessThanOrEqualToConstant: Self.widest),
                 // Under the window's own size, and the middle before the width: it narrows between the buttons at its
                 // sides, and leaves the middle only at its least.
@@ -80,7 +92,8 @@ final class PlaceAddress: PointerControl {
         site = address.widthAnchor.constraint(equalToConstant: 0).withPriority(.init(460))
         address.setContentHuggingPriority(.init(1), for: .horizontal)
         self.tools.setViews(tools, in: .trailing)
-        row.setViews(lead + [icon, address, words, self.tools, second, take], in: .leading)
+        row.setViews(lead + [door, address, words, self.tools, second, take], in: .leading)
+        row.setCustomSpacing(Metrics.gapWide - Metrics.lineGap, after: door)   // the icon stands where it stood
         show(hold: nil)
     }
     /// Gives the field back to the page's own bar.
@@ -92,16 +105,21 @@ final class PlaceAddress: PointerControl {
     }
 
     /// The icon of the page's site, or the glyph of an address that is none.
-    func show(icon image: NSImage) {
-        guard hold == nil else { return kept = image }
-        (kept, icon.image) = (image, image)
-        icon.contentTintColor = .secondaryLabelColor
+    func show(icon image: NSImage, warns: Bool, opens: (() -> Void)?) {
+        (kept, self.warns, door.onClick) = (image, warns, opens)
+        showIcon()
     }
-    private var kept: NSImage?
+    private var kept: NSImage?, warns = false
+    private func showIcon() {
+        icon.image = hold.map(\.logo) ?? kept
+        icon.contentTintColor = hold == nil && warns ? .systemRed : .secondaryLabelColor
+        door.isEnabled = hold == nil && door.onClick != nil
+        door.toolTip = door.isEnabled ? door.accessibilityLabel() : nil
+    }
 
     func show(hold: Hold?) {
         self.hold = hold
-        icon.image = hold.map(\.logo) ?? kept
+        showIcon()
         words.stringValue = hold?.words ?? ""
         words.toolTip = hold?.tip
         words.working = hold?.acts == true

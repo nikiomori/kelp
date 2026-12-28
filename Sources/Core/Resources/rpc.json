@@ -1965,6 +1965,9 @@
           },
           "text" : {
             "type" : "string"
+          },
+          "times" : {
+            "type" : "integer"
           }
         },
         "required" : [
@@ -1984,7 +1987,11 @@
           "model",
           "answered",
           "allowed",
-          "denied"
+          "denied",
+          "said",
+          "warned",
+          "recap",
+          "requestFailed"
         ],
         "type" : "string"
       },

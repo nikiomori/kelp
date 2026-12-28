@@ -55,7 +55,8 @@ extension Builtins {
             custom: { AnyView(BrowserSettings(app: app)) },
             keywords: [
                 "Default Browser", "Downloads", "History", "Extensions", "Add-ons", "Translate", "Memory", "Sleep",
-                "Saved Passwords", "Password Tags", "Password", "Login", "Cookies", "Sign Out",
+                "Saved Passwords", "Password Tags", "Password", "Login", "Cookies", "Sign Out", "Cache",
+                "Clear Browsing Data",
                 "Your login for agents", "--shared", "Password Managers", "Bitwarden"
             ],
             order: 74)
@@ -63,8 +64,7 @@ extension Builtins {
 }
 
 /// The sites where agents use the user's login from Kelp's browser (`AgentSites`), each with the chat it was first
-/// allowed for and when. Remove takes one away; the user stays signed in there. Sign Out of All Sites empties Kelp's
-/// browser, for the user too.
+/// allowed for and when. Remove takes one away; the user stays signed in there.
 struct BrowserSettings: View {
     let app: AppModel
 
@@ -99,15 +99,6 @@ struct BrowserSettings: View {
                 }
             }
         }
-        TitledSection("Kelp’s browser") {
-            LabeledContent {
-                Button("Sign Out of All Sites…") { Task { await signOut() } }
-            } label: {
-                Text("Cookies and site data")
-                Text("Your logins in Kelp’s browser, yours and the ones agents use.")
-                    .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
-            }
-        }
     }
 
     /// "Allowed for “read x posts” · Nov 27".
@@ -119,25 +110,5 @@ struct BrowserSettings: View {
 
     private func remove(_ site: String) {
         Task { await app.call(SettingsAgentSite(site: site)) }
-    }
-
-    private func signOut() async {
-        guard
-            await confirm(
-                String(localized: "Sign out of all sites in Kelp’s browser?"),
-                detail: String(
-                    localized: "Its cookies and site data go, for you and for agents. Kelp’s own pages stay."),
-                action: String(localized: "Sign Out"), destructive: true)
-        else { return }
-        await Self.signOutEverywhere()
-    }
-
-    /// Removes the cookies and site data of the store every profile shares and of each profile's own.
-    static func signOutEverywhere() async {
-        let own = await WKWebsiteDataStore.allDataStoreIdentifiers.map { WKWebsiteDataStore(forIdentifier: $0) }
-        for store in [WKWebsiteDataStore.default()] + own {
-            await store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
-            await BrowserTab.signIns(in: store) { try await $0.signedOut { _ in true } }
-        }
     }
 }

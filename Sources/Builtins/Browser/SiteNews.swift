@@ -196,23 +196,22 @@ extension BrowserTab {
                 localized: "They come while its tab is open. The page’s ⋯ menu turns them off."),
             action: String(localized: "Allow"), cancel: String(localized: "Don’t Allow"))
         let yes = await runSheet(alert, on: web.window) == .alertFirstButtonReturn
-        setNews(site, yes)
+        setNews(site, yes ? .allow : .never)
         return yes ? "granted" : "denied"
     }
-    private func setNews(_ site: String, _ on: Bool) {
-        SiteList.news.set(site, on, app)
-        SiteList.noNews.set(site, !on, app)
+    func setNews(_ site: String, _ answer: SiteAnswer) {
+        SiteList.news.set(site, answer == .allow, app)
+        SiteList.noNews.set(site, answer == .never, app)
         addNewsScript()
         stayAwake()
     }
 
     /// The ⋯ menu's switch, once the site has asked.
     func addNews(to menu: NSMenu) {
-        guard home != nil, !isPrivate, let site = listed, tellsNews || SiteList.noNews.has(site, app) else { return }
+        guard home != nil, answer(.news) != .ask else { return }
         menu.add(String(localized: "Notifications from This Site")) { [weak self] in
             guard let self else { return }
-            setNews(site, !tellsNews)
-            web.reload()   // the page learns it as it loads
+            set(.news, tellsNews ? .never : .allow)
         }.state = tellsNews ? .on : .off
     }
 }

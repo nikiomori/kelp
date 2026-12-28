@@ -715,8 +715,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Browser/OtherMacs.swift": (
             10, "the Macs' lists of tabs, in a folder the user picked: the daemon has no part in it"
         ),
-        "Builtins/Browser/PlaceDownloads.swift": (
-            2, "the part that came of a download the user stopped, or quit Kelp during, removed"
+        "Builtins/Browser/DownloadsAgain.swift": (
+            6, "the list of downloads, in Kelp's home, and the part that came of a file, removed or gone on from"
         ),
         "Builtins/Browser/PageSend.swift": (
             1, "a page's picture on its way to an agent, downloaded to the temporary folder and removed once it's read"

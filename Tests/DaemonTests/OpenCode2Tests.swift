@@ -1,3 +1,5 @@
+import Agents
+import Core
 import Foundation
 import Testing
 
@@ -48,21 +50,20 @@ import Testing
     #expect(try plugins() as? [String] == ["./b.js", "/k/hooks-opencode/tui"])
 }
 
-/// Kilo with Kelp's KILO_CONFIG_DIR reads the global AGENTS.md only there: the person's is linked in, and goes with it.
-@Test func kiloGetsThePersonsAgentsFile() throws {
-    let root = tmp().appendingPathComponent(UUID().uuidString)
-    let dir = root.appendingPathComponent("hooks-kilo"), config = root.appendingPathComponent("config")
-    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    try FileManager.default.createDirectory(
-        at: config.appendingPathComponent("kilo"), withIntermediateDirectories: true)
-    let link = dir.appendingPathComponent("AGENTS.md")
-    try SessionSetup.linkKiloInstructions(into: dir, config: config)
-    #expect(!FileManager.default.fileExists(atPath: link.path))
-    try "be brief".write(to: config.appendingPathComponent("kilo/AGENTS.md"), atomically: true, encoding: .utf8)
-    try SessionSetup.linkKiloInstructions(into: dir, config: config)
-    try SessionSetup.linkKiloInstructions(into: dir, config: config)   // again: the link is made anew
-    #expect(try String(contentsOf: link, encoding: .utf8) == "be brief")
-    try FileManager.default.removeItem(at: config.appendingPathComponent("kilo/AGENTS.md"))
-    try SessionSetup.linkKiloInstructions(into: dir, config: config)
-    #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).isEmpty)
+/// Kilo's settings name Kelp's plugin. A config dir would keep its screen empty while it installs a package there. With
+/// settings of the person's own in that variable, its screen is read.
+@Test(arguments: [nil, #"{"theme":"nord"}"#]) func kiloGetsThePluginInItsSettings(theirs: String?) throws {
+    let w = try daemon()
+    defer { w.d.stop() }
+    var kilo = try #require(AgentManifest.presets.first { $0.id == "kilo" })
+    kilo.env[SessionSetup.kiloConfig] = theirs
+    let setup = w.d.sessions.setup
+    let env = setup.launchEnv(kilo, Session(id: "s", cwd: w.root.path, command: "kilo", agent: "kilo", argv: ["kilo"]))
+    #expect(env["KILO_CONFIG_DIR"] == nil)
+    #expect((setup.wiredHooks(kilo, env: env, argv: ["kilo"]).hooks == nil) == (theirs != nil))
+    guard theirs == nil else { return #expect(env[SessionSetup.kiloConfig] == theirs) }
+    let config = try JSONDecoder().decode(
+        [String: [URL]].self, from: Data(try #require(env[SessionSetup.kiloConfig]).utf8))
+    let plugin = try #require(config["plugin"]?.first)
+    #expect(try String(contentsOf: plugin, encoding: .utf8) == Hooks.pluginJS)
 }

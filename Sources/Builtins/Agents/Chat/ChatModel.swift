@@ -112,18 +112,6 @@ final class ChatModel {
     /// The answers that are over. Words an error cut short are none, so the work before them stays open.
     var answers: [String: ChatAnswer] { ChatAnswer.all(turns, working: working || stopped != nil) }
 
-    /// Why the turn stopped, when an error ended it. A plan limit is said by the pane's strip.
-    var stopped: String? {
-        guard let session, session.status == .error, session.limitHit == nil, sent.isEmpty else { return nil }
-        return session.summary.isEmpty ? String(localized: "An error ended the turn.") : session.summary
-    }
-    /// The turns without the agent's own words for the error, which would say it twice.
-    func turns(without error: String) -> [Turn] {
-        guard var last = turns.last, last.role == .agent, last.text.hasSuffix(error) else { return turns }
-        last.text = last.text.dropLast(error.count).trimmingCharacters(in: .whitespacesAndNewlines)
-        return turns.dropLast() + (last.text.isEmpty ? [] : [last])
-    }
-
     /// The messages shown in another language, by their turn (`ChatTranslation`).
     var translations: [String: ChatTranslation] = [:]
     /// The chat's switch: everything the agent writes shows translated (`ChatTranslateAll`).
