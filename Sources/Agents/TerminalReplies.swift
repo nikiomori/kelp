@@ -18,6 +18,7 @@ public enum TerminalReplies {
             #"\x1B\]52;[^\x07\x1B]*(?:\x07|\x1B\\)"#,   // OSC 52 copies, as a replay puts old text on the clipboard
             #"\x1BP[+$]q[^\x1B]*\x1B\\"#,   // XTGETTCAP, DECRQSS
             #"\x1B_G[^\x1B]*a=q[^\x1B]*\x1B\\"#,   // kitty graphics "can you show images?" (Claude Code at start)
+            #"\x1B_25a1;s\x1B\\"#,   // "can you draw my own glyphs?" (oh-my-pi at start)
             #"\x1BZ"#
         ].joined(separator: "|"))
     private static let replies = try? NSRegularExpression(
@@ -28,8 +29,8 @@ public enum TerminalReplies {
             #"\x1B\[[IO]"#,   // focus in / out
             #"\x1B\][0-9]+;[^\x07\x1B]*(?:\x07|\x1B\\)"#,   // OSC answers
             #"\x1BP[^\x1B]*\x1B\\"#,   // DCS answers (XTVERSION "ghostty 1.3…")
-            #"\x1B_G[^\x1B]*\x1B\\"#   // kitty graphics answers ("i=31;OK"). Read as keys, they made
-            // a launch prompt's Enter answer "trust this folder?" with No
+            #"\x1B_[^\x1B]*\x1B\\"#   // kitty graphics answers ("Gi=31;OK"), and glyphs' ("25a1;s;fmt=glyf"). Read as
+            // keys, they made a launch prompt's Enter answer "trust this folder?" with No
         ].joined(separator: "|"))
 
     // What a program that asked for it hears beside key presses: the mouse (SGR, mode 1006: the button's code, then

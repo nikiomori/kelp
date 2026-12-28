@@ -6916,6 +6916,10 @@
             "$ref" : "#/components/schemas/ChatSetup",
             "description" : "What the chat runs with."
           },
+          "signIn" : {
+            "description" : "What it asks first is a sign-in, which only its terminal does. What is sent meanwhile is held (`Session.next`).",
+            "type" : "boolean"
+          },
           "turns" : {
             "description" : "Oldest first.",
             "items" : {

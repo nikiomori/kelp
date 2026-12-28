@@ -114,7 +114,9 @@ extension SessionConversation: Handled {
             chat.asksFirst = true
             return chat
         }
-        return .init(turns: [], more: false, known: chat?.known ?? false, asksFirst: true, setup: chat?.setup)
+        return .init(
+            turns: [], more: false, known: chat?.known ?? false, asksFirst: true,
+            signIn: live?.signsIn == true ? true : nil, setup: chat?.setup)
     }
 }
 

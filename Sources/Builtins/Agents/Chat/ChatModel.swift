@@ -21,8 +21,9 @@ final class ChatModel {
     var sent: [String] { sending.filter { !cameBack($0) } }
     var sending: [String] = []
     @ObservationIgnored private var heard: String?
-    /// What was sent to a bot is held again: OpenBot didn't take it, and the chat says why (`stopped`).
-    private func cameBack(_ text: String) -> Bool { isBot && session?.next?.contains(text) == true }
+    /// What was sent is held again: OpenBot didn't take it, and the chat says why (`stopped`), or the agent has no
+    /// account yet.
+    private func cameBack(_ text: String) -> Bool { session?.next?.contains(text) == true }
     /// The question whose answers take clicks: a new one's do only after a moment, so a click or ↩ meant for something
     /// else can't answer it.
     private(set) var armed: String?
