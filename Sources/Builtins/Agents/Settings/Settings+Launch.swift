@@ -93,7 +93,8 @@ extension AgentsSettings {
 
     /// The Launch section: how Kelp starts the agent, with its binary, arguments and environment (and a provider's
     /// variables). The fields are bordered and near as wide as the text settings' fields, with room for a longer name
-    /// ("Argumentos") beside them; the environment's is as wide as the card, because an agent's environment lines are long.
+    /// ("Argumentos") beside them; the environment's is as wide as the card, because an agent's environment lines are
+    /// long.
     func launch(_ agentManifest: AgentManifest) -> some View {
         Section {
             input("Command", $command, .command)
