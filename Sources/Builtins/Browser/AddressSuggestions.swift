@@ -30,6 +30,8 @@ final class AddressSuggestions {
         }
     }
     private(set) var rows: [Row] = []
+    /// Whether an empty tab goes to what was picked in it: until it's there the words stay, without the list.
+    var leaves = false
     /// What the one line lists first.
     var first = PlaceCommand.First.pages
     /// The row the arrows are on. nil: Return takes what is typed.
@@ -360,7 +362,9 @@ extension BrowserPlace {
             let left = tabs.front
             view.window?.makeFirstResponder(nil)   // the field shows its page's address again
             bring(page.id)
-            if let left, tabs[left]?.address == PlaceTabs.blank { tabs.close(left) }   // it was opened to get here
+            // It was opened to get here, maybe to a tab of another space.
+            guard let left, let space = all.space(of: left) else { return }
+            if all.spaces[space].tabs[left]?.address == PlaceTabs.blank { all.spaces[space].tabs.close(left) }
         case .visited(let address, _): go(address)
         case .search(let words): go(BrowserHistory.address(for: words))
         case .suggested(let words): go(BrowserTab.search(words, with: app.settings[SettingKeys.search]))

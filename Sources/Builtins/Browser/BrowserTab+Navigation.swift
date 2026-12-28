@@ -228,7 +228,9 @@ extension BrowserTab {
         if let previewFile, raw == start { return loadPreview(previewFile) }
         let typed = raw.trimmingCharacters(in: .whitespaces)
         guard !typed.isEmpty, typed != "https:", !typed.hasPrefix("about:blank") else {
-            return showStart(true)
+            guard home != nil, web.url != nil else { return showStart(true) }
+            address.abortEditing()   // no address: the page stays, and so does its own
+            return showPage()
         }
         guard
             let url = URL(

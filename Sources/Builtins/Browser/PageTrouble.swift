@@ -24,7 +24,7 @@ struct PageTrouble: Equatable {
                 symbol: "wifi.slash", title: String(localized: "This tab is set to Offline"),
                 text: String(localized: "Set its network to Full Speed to open \(site)."))
         }
-        let isServer = url.map(BrowserTab.isLocal) == true
+        let isServer = url.map { BrowserTab.isLocal($0) && $0.port != nil } == true   // it is known by its port
         switch error.domain == NSURLErrorDomain && !site.isEmpty ? error.code : 0 {
         case NSURLErrorCannotConnectToHost, NSURLErrorNetworkConnectionLost:
             return .init(
@@ -100,15 +100,23 @@ struct PageTroubleView: View {
     }
 }
 
+/// Scrolling over it is the page's: a swipe goes back, or to the agents, from here too.
+final class PageTroubleHost: NSHostingView<PageTroubleView> {
+    weak var web: NSView?
+    override func scrollWheel(with event: NSEvent) { web?.scrollWheel(with: event) }
+}
+
 extension BrowserTab {
-    /// Puts it over the page, or takes it away.
+    /// Puts it over the page, or takes it away. A page that an agent has out of view gets it once it is back
+    /// (`placeWeb`).
     func show(_ trouble: PageTrouble?) {
         let cover = meter.cover, was = cover.trouble
-        cover.trouble = nil
+        (cover.trouble, cover.says) = (nil, trouble)
         was?.removeFromSuperview()
         web.setAccessibilityHidden(trouble != nil)
-        guard let trouble, let stage = web.superview else { return }
-        let view = NSHostingView(rootView: PageTroubleView(trouble: trouble, ways: ways(out: trouble)))
+        guard let trouble, park == nil, let stage = web.superview else { return }
+        let view = PageTroubleHost(rootView: PageTroubleView(trouble: trouble, ways: ways(out: trouble)))
+        view.web = web
         view.sizingOptions = []
         view.translatesAutoresizingMaskIntoConstraints = false
         stage.addSubview(view, positioned: .above, relativeTo: web)
@@ -131,11 +139,13 @@ extension BrowserTab {
         case .server: return [way(String(localized: "Try Now")) { $0.reloadPage() }]
         case .certificate where agent: return [way(String(localized: "Try Again")) { $0.reloadPage() }]
         case .certificate:
-            let safe: PageTroubleView.Way? =
+            let safe =
                 canGoBack || home?.opener(of: self) != nil
                 ? way(String(localized: "Go Back")) { $0.goBack() }
-                : home.map { home in way(String(localized: "Close Tab")) { home.close($0) } }
-            return [safe, way(String(localized: "Open Anyway")) { $0.openAnyway() }].compactMap { $0 }
+                : way(String(localized: "Close Tab")) { tab in
+                    if let home = tab.home { home.close(tab) } else { tab.app.workbench.closeTab(uri: tab.uri) }
+                }
+            return [safe, way(String(localized: "Open Anyway")) { $0.openAnyway() }]
         }
     }
 }

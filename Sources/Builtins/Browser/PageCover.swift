@@ -14,6 +14,8 @@ final class PageCover {
     fileprivate(set) var line: AddressSuggestions?
     /// What stands over a page that didn't open (PageTrouble.swift).
     var trouble: NSView?
+    /// What that says, also while the page is out of view and has nothing over it.
+    var says: PageTrouble?
 
     init() {
         plate.fill = .cardGround
@@ -55,10 +57,14 @@ extension BrowserTab {
     /// Whether the page shows, not the start page or the cover.
     var hasDrawn: Bool { ports.isHidden && meter.cover.plate.isHidden }
 
-    /// A tab whose first address turned out to be a download, or was stopped, has no page: it shows the start page.
+    /// A tab whose first address turned out to be a download, or was stopped, has no page: it shows the start page, and
+    /// one that was empty is empty again.
     func uncoverIfNothingCame() {
-        guard web.url == nil, !web.isLoading, !meter.cover.plate.isHidden else { return }
-        showDrawn()
+        let cover = meter.cover
+        guard web.url == nil, !web.isLoading, !cover.plate.isHidden || emptyLine != nil else { return }
+        if !cover.plate.isHidden { showDrawn() }
+        cover.line?.leaves = false
+        if start == PlaceTabs.blank { page = (URL(string: start), nil) }
         showStart(true)
     }
 }

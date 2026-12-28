@@ -555,7 +555,7 @@ func aPageStandsUnderItsDay(hoursAgo: Double?, day: String) throws {
     let scroll = try #require(place.side.row(first)?.enclosingScrollView)
     #expect(scroll.verticalScrollElasticity == .none)
     scroll.contentView.setBoundsOrigin(NSPoint(x: 0, y: 21))
-    place.tabs.open("about:blank#news", inFront: false)
+    place.tabs.open("http://127.0.0.1:9/news", inFront: false)
     #expect(try await waitFor { scroll.contentView.bounds.minY == 0 })
 
     for number in 0..<60 { place.tabs.open("about:blank#\(number)", inFront: false) }

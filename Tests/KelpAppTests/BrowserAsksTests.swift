@@ -393,28 +393,23 @@ extension OneAtATime {
                     rig.tab.load("https://localhost:\(port)/")   // until the server listens
                     return false
                 })
-            // Another page whose window this is can't press it.
             rig.tab.web.loadHTMLString("<title>Evil</title>", baseURL: URL(string: "https://evil.example"))
             #expect(try await waitFor { rig.tab.page.title == "Evil" && !rig.tab.web.isLoading })
             _ = try await rig.tab.web.evaluateJavaScript("var w = open('https://localhost:\(port)/', 'x'); 0")
             #expect(try await waitFor { rig.place.frontPage?.failed != nil })
             let opened = try #require(rig.place.frontPage)
-            _ = try await rig.tab.web.evaluateJavaScript(
-                "var a = document.createElement('a'); a.href = 'kelp-anyway:'; a.target = 'x'; "
-                    + "document.body.append(a); a.click(); 0")
-            for _ in 0..<3 { _ = try await rig.read("document.title") }   // the click was handled before these
-            #expect(BrowserTab.trusted["localhost:\(port)"] == nil && opened.failed != nil)
-            // Nor from within it: it can't reach into Kelp's page, and what it puts in its place is a page of its own.
+            // Another page whose window this is can't reach into it. What it puts in its place is a page of its own,
+            // without Kelp's buttons.
             #expect(try await waitFor { !opened.web.isLoading })
-            let press =
-                "(() => { try { w.document.querySelector('a').click(); return 'pressed' } catch { return 'no' } })()"
+            let press = "(() => { try { w.document.body.click(); return 'pressed' } catch { return 'no' } })()"
             #expect(try await rig.tab.web.evaluateJavaScript(press) as? String == "no")
+            #expect(opened.meter.cover.trouble != nil && opened.failed != nil)
             _ = try await rig.tab.web.evaluateJavaScript("w.location = 'about:blank'; 0")
             let write =
-                "(() => { try { w.document.body.innerHTML = '<a href=kelp-anyway:>Go</a>'; return true } catch { return false } })()"
+                "(() => { try { w.document.body.innerHTML = 'Mine'; return true } catch { return false } })()"
             #expect(try await waitFor { try await rig.tab.web.evaluateJavaScript(write) as? Bool == true })
-            _ = try await rig.tab.web.evaluateJavaScript(press)
-            for _ in 0..<3 { _ = try await rig.read("document.title") }
+            #expect(try await rig.tab.web.evaluateJavaScript(press) as? String == "pressed")
+            #expect(try await waitFor { opened.meter.cover.trouble == nil })
             #expect(BrowserTab.trusted["localhost:\(port)"] == nil)
             #expect(opened.failed == nil && opened.page.url?.host != "localhost")
 

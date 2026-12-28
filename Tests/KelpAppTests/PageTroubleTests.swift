@@ -13,6 +13,7 @@ import WorkbenchKit
 @Test(
     arguments: [
         ("http://localhost:5173/", NSURLErrorCannotConnectToHost, "Nothing answers at localhost:5173", .server),
+        ("http://localhost/", NSURLErrorCannotConnectToHost, "Nothing answers at localhost", .site),   // no port
         ("https://tides.example/a", NSURLErrorCannotConnectToHost, "Nothing answers at tides.example", .site),
         ("https://tides.example/", NSURLErrorNotConnectedToInternet, "You’re offline", .site),
         ("https://tdies.example/", NSURLErrorCannotFindHost, "There’s no site at tdies.example", .site),
@@ -45,11 +46,44 @@ func aFailedPageSaysWhatHappened(address: String, code: Int, title: String, kind
     #expect(names(tab, NSURLErrorServerCertificateUntrusted, at: site) == ["Close Tab", "Open Anyway"])
     #expect(names(tab, NSURLErrorTimedOut, at: site) == ["Try Again"])
     #expect(names(tab, NSURLErrorCannotConnectToHost, at: "http://localhost:5173/") == ["Try Now"])
+    let besideAnAgent = BrowserTab(uri: PlaceTabs.blank, app: app)
+    #expect(names(besideAnAgent, NSURLErrorServerCertificateUntrusted, at: site) == ["Close Tab", "Open Anyway"])
     let agents = BrowserTab(uri: TabURI.agentPage(PlaceTabs.blank), app: app)
     #expect(names(agents, NSURLErrorServerCertificateUntrusted, at: site) == ["Try Again"])
 }
 
+/// Fingers on it scroll the page under it, which knows a swipe.
+@MainActor @Test func aSwipeOverTheTroubleIsThePages() throws {
+    final class Page: NSView {
+        var heard = 0
+        override func scrollWheel(with event: NSEvent) { heard += 1 }
+    }
+    let page = Page(), host = PageTroubleHost(rootView: PageTroubleView(trouble: .crashes, ways: []))
+    host.web = page
+    let swipe = try #require(
+        CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: 9, wheel3: 0))
+    host.scrollWheel(with: try #require(NSEvent(cgEvent: swipe)))
+    #expect(page.heard == 1)
+}
+
 extension OneAtATime {
+    /// An agent's page is held out of view while it works. What failed there, or before, is said once it is back.
+    @MainActor @Test(arguments: [true, false]) func thePageComesBackWithItsTrouble(failsAway: Bool) throws {
+        let rig = try AskRig(), tab = rig.tab
+        defer { rig.window.orderOut(nil) }
+        if !failsAway { tab.show(.crashes) }
+        tab.park = PagePark(tab.web)
+        if failsAway { tab.show(.crashes) }
+        tab.leavePark()
+        rig.window.layoutIfNeeded()
+        let view = try #require(tab.meter.cover.trouble as? PageTroubleHost)
+        #expect(view.window === rig.window && view.frame == tab.web.frame && view.frame.width > 100)
+        #expect(view.web === tab.web && view.superview?.subviews.filter { $0 is PageTroubleHost }.count == 1)
+        tab.show(nil)
+        tab.placeWeb()
+        #expect(tab.meter.cover.trouble == nil && view.superview == nil && !tab.web.isAccessibilityHidden())
+    }
+
     /// It stands over the page until another comes, and its button tries again.
     @MainActor @Test(.timeLimit(minutes: 1)) func theTroubleGoesOnceAPageComes() async throws {
         let (free, address) = try await serving { _ in "" }   // a port nobody has

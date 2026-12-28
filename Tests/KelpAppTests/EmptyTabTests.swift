@@ -3,6 +3,7 @@ import DesignKit
 import TestSupport
 import Testing
 import WorkbenchKit
+import os
 
 @testable import BuiltinBrowser
 @testable import KelpApp
@@ -31,6 +32,17 @@ private func loose(_ names: String) -> PlaceTabs {
     #expect(layout().frames[.tab("+")] != nil)
 }
 
+/// Nothing goes out of the list: a window that a page opened without an address has its row, and so has a second empty
+/// tab.
+@MainActor @Test func onlyOneEmptyTabIsNewTab() {
+    var tabs = loose("a+b")
+    tabs.pages.append(.init(id: "second", address: PlaceTabs.blank))
+    let frames = PlaceLayout(tabs, width: 240).frames
+    #expect(frames[.tab("+")] == nil && frames[.tab("second")] != nil && tabs.new?.id == "+")
+    tabs.pages[1].opener = "a"
+    #expect(PlaceLayout(tabs, width: 240).frames[.tab("+")] != nil && tabs.new?.id == "second")
+}
+
 /// Where the empty tab stands among the others makes no difference to where one dropped between them goes.
 @MainActor @Test(arguments: ["+abc", "a+bc", "ab+c", "abc+"]) func aDropPassesTheEmptyTab(names: String) throws {
     let tabs = loose(names), layout = PlaceLayout(tabs, width: 240, lifted: "c")
@@ -48,6 +60,30 @@ private func loose(_ names: String) -> PlaceTabs {
     tabs.front = "+"
     tabs.choose(number)
     #expect(tabs.front == front)
+}
+
+/// It stays first of the loose ones, where New Tab is, whatever opens after it: the next tab, and those below one, are
+/// as the list has them.
+@Test func theEmptyTabStaysFirst() {
+    var tabs = loose("+ab")
+    tabs.open("https://c.example/")
+    #expect(tabs.pages.map(\.id).firstIndex(of: "+") == 0 && tabs.pages.count == 4)
+    tabs.front = "+"
+    tabs.step(1)
+    #expect(tabs[tabs.front]?.address == "https://c.example/")
+}
+
+/// It isn't picked with the others: nobody sees it among them.
+@MainActor @Test func theEmptyTabIsNotPicked() {
+    let place = BrowserPlace(AppModel())
+    place.tabs = loose("a+b")
+    place.tabs.front = "a"
+    place.pick("b", range: true)
+    #expect(place.picked == ["a", "b"])
+    place.picked = []
+    place.tabs.front = "+"
+    place.pick("b", range: false)
+    #expect(place.picked.isEmpty && place.tabs.front == "b")
 }
 
 /// As many sites as stand in the width, seven at most.
@@ -141,9 +177,68 @@ extension OneAtATime {
             #expect(line.rows.isEmpty)
         }
 
+        /// Stopped on its way, it is empty again and has the list back for another try.
+        @Test(.timeLimit(minutes: 1)) func aStoppedOneIsEmptyAgain() async throws {
+            let asked = OSAllocatedUnfairLock(initialState: false)
+            let (server, address) = try await serving(slow: "GET") { _ in
+                asked.withLock { $0 = true }
+                return ""
+            }
+            let (rig, tab, line) = try await empty(), place = rig.place
+            defer {
+                server.cancel()
+                rig.end()
+            }
+            try type(address, in: tab)
+            #expect(try await waitFor { !line.rows.isEmpty })
+            typed(in: tab)?.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+            #expect(try await waitFor(20) { asked.withLock { $0 } })
+            #expect(line.leaves && place.tabs.new == nil)
+            tab.web.stopLoading()
+            #expect(try await waitFor { !line.leaves && place.tabs.new?.id == "new" })
+            place.newTab()
+            #expect(tab.emptyLine === line && typed(in: tab)?.string == address)   // what was typed is still there
+        }
+
+        /// A tab of another space comes in front there, and no empty one stays behind here.
+        @Test(.timeLimit(minutes: 1)) func pickingATabElsewhereLeavesNoEmptyOne() async throws {
+            let (rig, _, _) = try await empty(["about:blank#tide"]), place = rig.place, home = place.all.current
+            defer { rig.end() }
+            place.all.add("Work")
+            let there = place.all.current, id = place.tabs.open("about:blank#there")
+            let other = try #require(place.tabs[id])
+            place.all.current = home
+            place.tabs.front = "new"
+            place.pick(.tab(other), in: place.frontPage)
+            #expect(place.all.current == there && place.tabs.front == id)
+            #expect(place.all.space(home)?.tabs["new"] == nil)
+        }
+
+        /// With its address taken away a page stays, and gets it back: nothing covers it.
+        @Test(.timeLimit(minutes: 1), arguments: ["", "about:blank"])
+        func aPageIsNotCoveredByTheEmptyOne(address: String) async throws {
+            let (rig, tab, _) = try await empty(), url = "https://tide.example/"
+            defer { rig.end() }
+            tab.web.loadHTMLString("<title>Tide</title>", baseURL: URL(string: url))
+            #expect(try await waitFor { tab.page.title == "Tide" && tab.emptyLine == nil })
+            tab.address.stringValue = ""
+            tab.load(address)
+            #expect(tab.emptyLine == nil && !tab.placeBar.plate.isHidden && tab.address.stringValue != "")
+        }
+
+        /// The last tab closed leaves an empty one, which has the keys before the window is laid out again.
+        @Test(.timeLimit(minutes: 1)) func theOneThatIsLeftHasTheKeys() async throws {
+            let (rig, tab, _) = try await empty(), place = rig.place
+            defer { rig.end() }
+            place.tabs = PlaceTabs(pages: [.init(id: "last", address: "about:blank#last", title: "Last")])
+            place.tabs.close("last")
+            let left = try #require(place.frontPage)
+            #expect(left !== tab && place.tabs.new != nil && typed(in: left) != nil)
+        }
+
         /// New Tab is underlined while the empty tab is in front, and otherwise leads back to it.
         @Test(.timeLimit(minutes: 1)) func newTabIsItsRow() async throws {
-            let (rig, _, _) = try await empty(["about:blank#tide"]), place = rig.place
+            let (rig, _, _) = try await empty(["http://127.0.0.1:9/tide"]), place = rig.place
             defer { rig.end() }
             let side = PlaceSidebar(place)
             side.frame = NSRect(x: 0, y: 0, width: 240, height: 600)

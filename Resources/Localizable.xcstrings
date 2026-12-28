@@ -650,7 +650,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "它可能繁忙，或连接速度较慢。"
+            "value": "网站可能繁忙，或网络连接较慢。"
           }
         }
       }
@@ -1240,7 +1240,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La página se abre sola en cuanto se inicie tu servidor."
+            "value": "La página se abrirá sola en cuanto se inicie tu servidor."
           }
         },
         "ja": {
@@ -1262,13 +1262,13 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сайт может не работать, или его блокирует эта сеть."
+            "value": "Возможно, сайт не работает или его блокирует эта сеть."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Website ist vielleicht ausgefallen, oder dieses Netzwerk blockiert sie."
+            "value": "Vielleicht ist die Website ausgefallen oder dieses Netzwerk blockiert sie."
           }
         },
         "es": {
@@ -1314,13 +1314,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@にサイトはありません"
+            "value": "%@というサイトは見つかりません"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 上没有网站"
+            "value": "找不到网站 %@"
           }
         }
       }
@@ -1364,7 +1364,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Страница всё время падает"
+            "value": "Страница постоянно закрывается из-за сбоя"
           }
         },
         "de": {
@@ -1398,7 +1398,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сертификат этого сайта нельзя проверить"
+            "value": "Не удаётся проверить сертификат этого сайта"
           }
         },
         "de": {
@@ -1478,7 +1478,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esta pestaña está en Sin conexión"
+            "value": "Esta pestaña está en «Sin conexión»"
           }
         },
         "ja": {

@@ -485,10 +485,11 @@ extension OneAtATime {
             #expect(title() == here)
             rig.bench.showWeb()
             #expect(title() == there)
-            let place = try #require(rig.bench.place as? BrowserPlace), tabs = place.tabs.pages.count
+            let place = try #require(rig.bench.place as? BrowserPlace)
+            place.restore()
+            place.tabs.open("http://127.0.0.1:9/")
             rig.delegate.runCommand(item)
-            // It asks what goes in the tab, or has one.
-            #expect((place.command != nil) != (place.tabs.pages.count > tabs))
+            #expect(command == "terminal.new" ? place.command != nil : place.all.isPrivate)
             place.closeCommand()
             rig.bench.showChats()
             #expect(title() == here)

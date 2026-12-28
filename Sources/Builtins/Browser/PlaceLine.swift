@@ -32,8 +32,6 @@ struct PlaceLine<Rest: View>: View {
     @State private var words = ""
     /// The site that is searched, and the one Tab would search.
     @State private var site: SiteSearch?
-    /// Whether the page goes to what was picked: until it's there the words stay, without the list.
-    @State private var leaves = false
     private var offered: SiteSearch? {
         history || site != nil ? nil : SiteSearch.find(typed, in: BrowserHistory.urls)
     }
@@ -49,7 +47,7 @@ struct PlaceLine<Rest: View>: View {
             .onExitCommand { onClose.map { $0() } ?? empty() }
             .onAppear { fill() }
             .onChange(of: words) {
-                leaves = false
+                list.leaves = false
                 fill()
             }
             .onChange(of: list.first) {
@@ -77,7 +75,7 @@ struct PlaceLine<Rest: View>: View {
                 .background(Color(nsColor: .fillRest), in: .rect(cornerRadius: Metrics.radiusXL, style: .continuous))
             if typed.isEmpty, site == nil {
                 rest.padding(.top, Metrics.blockGap + Metrics.gapWide)
-            } else if !leaves {
+            } else if !list.leaves {
                 found
             }
         }
@@ -123,8 +121,8 @@ struct PlaceLine<Rest: View>: View {
         list.fill(rows(typed, list.suggested, site))
     }
     private func pick(_ row: AddressSuggestions.Row) {
+        if onClose == nil { if row.isChat { empty() } else { list.leaves = true } }
         onPick(row)
-        if onClose == nil { if row.isChat { empty() } else { leaves = true } }
     }
     private func empty() { (words, site) = ("", nil) }
     /// Searches a site, or with none everything again.

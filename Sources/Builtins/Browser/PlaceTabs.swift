@@ -91,10 +91,15 @@ struct PlaceTabs: Codable, Equatable {
     var splits: [Split]?
     static let blank = "about:blank", mostClosed = 50
 
-    /// Whether a tab is an empty one under the line. New Tab is its row: the list has no other of that name.
-    func isNew(_ page: Page) -> Bool {
-        page.address == Self.blank && page.loose && page.name == nil && page.title.isEmpty && split(page.id) == nil
+    /// The empty tab under the line, whose row New Tab is. A window that a page opened without an address isn't empty,
+    /// and one more empty tab has a row of its own.
+    var new: Page? {
+        pages.first {
+            $0.address == Self.blank && $0.loose && $0.opener == nil && $0.name == nil && $0.title.isEmpty
+                && split($0.id) == nil
+        }
     }
+    func isNew(_ page: Page) -> Bool { page.address == Self.blank && page.id == new?.id }
 
     subscript(id: String?) -> Page? { pages.first { $0.id == id } }
     func index(_ id: String?) -> Int? { pages.firstIndex { $0.id == id } }

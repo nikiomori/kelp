@@ -85,7 +85,7 @@ extension BrowserPlace {
         come(front)
     }
     /// New Tab in the list: the empty tab, or one more.
-    func comeToNewTab() { tabs.pages.first(where: tabs.isNew).map { choose($0.id) } ?? newTab() }
+    func comeToNewTab() { tabs.new.map { choose($0.id) } ?? newTab() }
     /// ⌘N beside a page: the same line, with a new chat first.
     func newChat() {
         if smallWithKeys != nil { comeForward() }

@@ -37,7 +37,7 @@ extension OneAtATime {
 
         #expect(place.side.row(id)?.agent.isHidden == false)
 
-        place.open(PlaceTabs.blank)   // the user goes on to another tab, and to the projects
+        place.open("http://127.0.0.1:9/")   // the user goes on to another tab, and to the projects
         let other = try #require(place.tabs.front)
         #expect(try await waitFor { place.side.row(other)?.agent.isHidden == true })
         app.workbench.see(.chats)

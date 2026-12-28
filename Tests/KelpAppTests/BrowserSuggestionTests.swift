@@ -155,7 +155,8 @@ extension OneAtATime {
     /// The field completes an address; the engine's answer is still for what was typed, and moves nothing the arrows
     /// chose. One that comes after the words changed is left.
     @Test(.timeLimit(minutes: 1)) func theAnswerIsForWhatWasTyped() async throws {
-        let rig = try AskRig(), real = SearchSuggestions.fetch, field = rig.tab.address
+        let rig = try AskRig(), real = SearchSuggestions.fetch
+        let tab = try #require(rig.place.open("http://127.0.0.1:9/")), field = tab.address
         let kept = (BrowserHistory.urls, BrowserHistory.titles, BrowserHistory.times)
         defer {
             SearchSuggestions.fetch = real
@@ -172,7 +173,7 @@ extension OneAtATime {
             return Data(#"["tide",["tide times","tidal power"]]"#.utf8)
         }
         field.stringValue = "tide"
-        rig.place.suggest(under: rig.tab)
+        rig.place.suggest(under: tab)
         let list = try #require(rig.place.suggestions), search = AddressSuggestions.Row.search("tide")
         field.stringValue = "tidewater.example"   // what the field makes of it
         list.move(1)
@@ -193,15 +194,16 @@ extension OneAtATime {
 
     /// The list hangs from the address's plate, edge under edge, and is as high as its rows.
     @Test func theListIsAsWideAsTheAddress() throws {
-        let rig = try AskRig(), field = rig.tab.address
+        let rig = try AskRig(), tab = try #require(rig.place.open("http://127.0.0.1:9/")), field = tab.address
         defer {
             rig.place.closeSuggestions()
             rig.window.orderOut(nil)
         }
         rig.window.layoutIfNeeded()
-        let plate = try #require(rig.tab.plate), before = rig.window.childWindows ?? []
+        let plate = try #require(tab.plate), before = rig.window.childWindows ?? []
+        #expect(!plate.isHidden)
         field.stringValue = "zebra crossing times"
-        rig.place.suggest(under: rig.tab)
+        rig.place.suggest(under: tab)
         let card = try #require(rig.window.childWindows?.first { !before.contains($0) })
         let under = rig.window.convertToScreen(plate.convert(plate.bounds, to: nil))
         #expect(plate.bounds.width >= Metrics.popoverWidth && card.frame.width == under.width)

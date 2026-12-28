@@ -5,10 +5,13 @@ import DesignKit
 import KelpKit
 
 extension BrowserPlace {
-    /// Adds a tab to the picked ones or takes it from them, or picks all from the tab in front to it.
+    /// Adds a tab to the picked ones or takes it from them, or picks all from the tab in front to it. The empty tab is
+    /// New Tab in the list, and is none of them.
     func pick(_ id: String, range: Bool) {
         guard let front = tabs.front else { return }
-        let rows = tabs.shown.map(\.id).filter { tabs.unit($0)[0] == $0 }
+        let new = tabs.new?.id
+        guard front != new else { return tabs.front = id }
+        let rows = tabs.shown.map(\.id).filter { tabs.unit($0)[0] == $0 && $0 != new }
         let id = tabs.unit(id)[0], from = tabs.unit(front)[0]
         if range, let one = rows.firstIndex(of: from), let other = rows.firstIndex(of: id) {
             picked = Set(rows[min(one, other)...max(one, other)])

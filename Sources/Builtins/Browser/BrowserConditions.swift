@@ -90,6 +90,7 @@ extension BrowserTab {
         } else {
             NSLayoutConstraint.activate(webFill)
         }
+        if let trouble = meter.cover.says { show(trouble) }
         words.lay()
     }
 
