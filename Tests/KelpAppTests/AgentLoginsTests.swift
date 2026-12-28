@@ -201,7 +201,7 @@ final class LoginSite: @unchecked Sendable {   // its state is only touched on `
 }()
 
 /// An agent's page at a site, whose passwords are gone once `body` is done.
-@MainActor private func withSite(
+@MainActor func withSite(
     _ path: String, secure: Bool = true, _ body: (AgentPage) async throws -> Void
 ) async throws {
     _ = TestIsolation.root
@@ -226,7 +226,7 @@ final class LoginSite: @unchecked Sendable {   // its state is only touched on `
     try await forget()
 }
 
-@MainActor private final class AgentPage {
+@MainActor final class AgentPage {
     let app = AppModel(), tab: BrowserTab, site: LoginSite, passwords = BrowserPasswords(store: nil)
 
     init(_ site: LoginSite) {
@@ -234,6 +234,7 @@ final class LoginSite: @unchecked Sendable {   // its state is only touched on `
         var chat = Session(id: "c1", worktreeId: "w", cwd: "/tmp", command: "claude", agent: "claude")
         chat.title = "Search ranking"
         app.sessions = [chat]
+        Bitwarden.of(app).isInstalled = { false }   // whatever is on the Mac that runs the tests
         tab = BrowserTab(uri: TabURI.agentPage("about:blank", session: "c1"), app: app)
     }
 

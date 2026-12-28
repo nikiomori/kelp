@@ -7,8 +7,9 @@ import WebKit
 
 extension BrowserTab {
     /// Where an agent's page may be signed in: its address, its site, and the passwords of the project's profile.
-    private struct SignInPlace {
+    struct SignInPlace {
         let url: URL, origin: String, passwords: BrowserPasswords, store: UUID?, chat: BrowserPasswords.Chat
+        var session: String?
         var site: String { BrowserPasswords.site(origin) }
     }
 
@@ -28,31 +29,47 @@ extension BrowserTab {
         let store = PasswordBook.store(of: args["workspace"]?.string, app)
         return SignInPlace(
             url: url, origin: origin, passwords: BrowserPasswords(store: store), store: store,
-            chat: .init(title: session.displayTitle, agent: session.agent))
+            chat: .init(title: session.displayTitle, agent: session.agent), session: session.id)
     }
 
     /// Lists the site's accounts, or signs in with one. A password the user hid isn't there for an agent: it hears the
     /// same words as when there is none. For one the user wants to be asked about, the answer is what to ask
     /// (`BrowserRelay.askForPassword`), and kelpd sends the command again once they allowed it (`allowed`).
+    /// Where Kelp keeps none, or for the account "bitwarden", it looks in the user's Bitwarden (`askBitwarden`).
     func login(_ args: JSONValue) async throws -> JSONValue {
-        let place = try signInPlace(args)
-        let accounts = try await place.passwords.entries()
-            .filter { $0.login.origin == place.origin && $0.ruling != .hidden }
+        let place = try signInPlace(args), bitwarden = Bitwarden.of(app)
+        let known = try await place.passwords.entries() + (bitwarden.account == nil ? [] : place.passwords.lent())
+        let here = known.filter { $0.login.origin == place.origin }, accounts = here.filter { $0.ruling != .hidden }
         // The page may have gone to another site while the user was asked.
-        let allowed = args["allowed"].flatMap { $0["origin"]?.string == place.origin ? $0["user"]?.string : nil }
-        guard let wanted = allowed ?? args["account"]?.string else {
+        let answer = args["allowed"].flatMap { $0["origin"]?.string == place.origin ? $0 : nil }
+        if let answer, let signedIn = try await signIn(allowedIn: bitwarden, answer, at: place, known: here) {
+            return signedIn
+        }
+        let allowed = answer?["user"]?.string, wanted = allowed ?? args["account"]?.string
+        let named = wanted.map { name in accounts.contains { $0.login.username == name } } ?? false
+        if wanted == nil ? accounts.isEmpty : !named && wanted?.lowercased() == Bitwarden.name.lowercased(),
+            let ask = try await askBitwarden(bitwarden, at: place, known: here)
+        {
+            return ask
+        }
+        guard let wanted else {
             let rows = accounts.map { entry in
                 JSONValue.object(
                     ["user": .string(entry.login.username)].merging(entry.purpose.map { ["for": .string($0)] } ?? [:]) {
                         $1
                     })
             }
-            return .object(["site": .string(place.site), "accounts": .array(rows)])
+            var listed: [String: JSONValue] = ["site": .string(place.site), "accounts": .array(rows)]
+            if !rows.isEmpty, bitwarden.account != nil, bitwarden.mayHelp(at: place.origin) {
+                listed["manager"] = .string(Bitwarden.name)
+            }
+            return .object(listed)
         }
         let numbered = Int(wanted).flatMap { accounts.indices.contains($0 - 1) ? accounts[$0 - 1] : nil }
         guard let entry = accounts.first(where: { $0.login.username == wanted }) ?? numbered else {
             throw RPCError.invalidParams("No account \(wanted) for \(place.site): kelp browser login lists them.")
         }
+        if entry.manager != nil { return try await signIn(with: entry, in: bitwarden, at: place) }
         if entry.ruling == .ask {
             guard allowed == entry.login.username else {
                 guard try await run(Self.signsInJS) as? Bool == true else {
@@ -67,11 +84,15 @@ extension BrowserTab {
             }
             try await place.passwords.allow(entry.login, true)
         }
-        let password = try await place.passwords.password(for: entry.login)
-        return try await shut(at: place, password) {
-            try await $0.signIn(as: entry.login.username)
+        return try await signIn(entry.login, place.passwords.password(for: entry.login), at: place)
+    }
+
+    /// Signs the agent's page in with a password it doesn't see.
+    func signIn(_ login: BrowserPasswords.Login, _ password: String, at place: SignInPlace) async throws -> JSONValue {
+        try await shut(at: place, password) {
+            try await $0.signIn(as: login.username)
         } then: {
-            try await place.passwords.used(entry.login, by: place.chat)
+            try await place.passwords.used(login, by: place.chat)
         }
     }
 
@@ -159,6 +180,7 @@ extension BrowserTab {
                 let passwords = BrowserPasswords(store: PasswordBook.store(of: args["workspace"]?.string, app))
                 let usable = try await passwords.entries().filter { $0.login.origin == origin && $0.ruling != .hidden }
                 form["accounts"] = .int(usable.count)
+                if usable.isEmpty, Bitwarden.of(app).mayHelp(at: origin) { form["manager"] = .string(Bitwarden.name) }
             }
             fields["form"] = .object(form)
             return .object(fields)
@@ -178,12 +200,7 @@ extension BrowserTab {
             chat: .init(title: session.displayTitle, agent: session.agent))
         do {
             if entry.ruling == .ask { try await place.passwords.allow(entry.login, true) }
-            let password = try await place.passwords.password(for: entry.login)
-            _ = try await shut(at: place, password) {
-                try await $0.signIn(as: entry.login.username)
-            } then: {
-                try await place.passwords.used(entry.login, by: place.chat)
-            }
+            _ = try await signIn(entry.login, place.passwords.password(for: entry.login), at: place)
             key.handed = entry.login.username
         } catch {
             Banner.show(String(localized: "Couldn’t sign the page in: \(AppModel.message(error))"), style: .error)
@@ -206,7 +223,7 @@ extension BrowserTab {
     }
 
     /// Whether the agent's page shows a sign-in form, so the user isn't asked for nothing.
-    private static let signsInJS = """
+    static let signsInJS = """
         window.__kelpAnywhere = true;
         \(LoginFormsJS.forms)
         return allForms().filter(signIn).length === 1;

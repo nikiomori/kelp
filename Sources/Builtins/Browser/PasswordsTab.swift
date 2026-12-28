@@ -138,7 +138,7 @@ struct PasswordsPage: View {
                 Divider()
                 if let entry = list.current(chosen) {
                     PasswordDetail(app: app, store: store, entry: entry, tags: list.tags).id(entry.login)
-                        .contextMenu { menu(entry.login) }
+                        .contextMenu { menu(entry) }
                 } else {
                     EmptyState(String(localized: "No Matches"), symbol: "magnifyingglass")
                 }
@@ -216,6 +216,9 @@ struct PasswordsPage: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: Metrics.gap)
+                if let manager = entry.manager {
+                    Text(verbatim: manager).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+                }
                 ForEach(entry.tags, id: \.self) { PasswordTag(name: $0) }
             }
             .padding(.horizontal, Metrics.gapWide)
@@ -230,14 +233,24 @@ struct PasswordsPage: View {
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
         .onHover { hovered = $0 ? entry.login : (hovered == entry.login ? nil : hovered) }
-        .contextMenu { menu(entry.login) }
+        .contextMenu { menu(entry) }
     }
 
-    @ViewBuilder private func menu(_ login: BrowserPasswords.Login) -> some View {
+    @ViewBuilder private func menu(_ entry: BrowserPasswords.Entry) -> some View {
+        let login = entry.login, lent = entry.manager != nil
         Button("Copy Username") { copyText(login.username) }
-        Button("Replace Password…") { editor = .replace(login) }
-        Divider()
-        Button("Remove…") { remove(login) }
+        if lent {   // its password is the manager's: only what agents were allowed is Kelp's
+            Divider()
+            Button("Remove") { forget(login) }
+        } else {
+            Button("Replace Password…") { editor = .replace(login) }
+            Divider()
+            Button("Remove…") { remove(login) }
+        }
+    }
+
+    private func forget(_ login: BrowserPasswords.Login) {
+        Task { await book.change(store) { try await $0.remove(login) } }
     }
 
     private func remove(_ login: BrowserPasswords.Login) {
@@ -256,7 +269,11 @@ struct PasswordsPage: View {
     private func read() async {
         let passwords = BrowserPasswords(store: store)
         do {
-            let entries = try await passwords.entries(), tags = try await passwords.rules().tags.map(\.name)
+            let lent = Bitwarden.of(app).account == nil ? [] : try await passwords.lent()
+            let entries = try await (passwords.entries() + lent).sorted {
+                ($0.login.origin, $0.login.username) < ($1.login.origin, $1.login.username)
+            }
+            let tags = try await passwords.rules().tags.map(\.name)
             guard !Task.isCancelled else { return }
             var next = list ?? PasswordList()
             (next.entries, next.tags) = (entries, tags)

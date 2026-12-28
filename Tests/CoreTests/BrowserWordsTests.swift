@@ -53,6 +53,10 @@ import Testing
         (["kind": "signIn", "accounts": 2], "sign-in form · Kelp keeps 2 accounts here: kelp browser login"),
         (["kind": "signIn", "accounts": 1], "sign-in form · Kelp keeps 1 account here: kelp browser login"),
         (
+            ["kind": "signIn", "accounts": 0, "manager": "Bitwarden"],
+            "sign-in form · no accounts in Kelp: kelp browser login asks the user for theirs in Bitwarden"
+        ),
+        (
             ["kind": "signIn", "accounts": 0],
             "sign-in form · no accounts here: kelp browser signup on its sign-up page, or kelp browser ask"
         ),

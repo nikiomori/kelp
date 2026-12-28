@@ -64,42 +64,6 @@ package actor BrowserPasswords {
         origin.range(of: "://").map { String(origin[$0.upperBound...]) } ?? origin
     }
 
-    /// What agents may do with a password, the laxest first.
-    package enum Rule: Int, Codable, CaseIterable, Sendable, Comparable {
-        case use, ask, hidden
-        package static func < (a: Rule, b: Rule) -> Bool { a.rawValue < b.rawValue }
-    }
-
-    /// A label on passwords that says what agents may do with them.
-    package struct Tag: Codable, Hashable, Sendable {
-        package let name: String
-        package var rule: Rule
-        package init(_ name: String, _ rule: Rule) { (self.name, self.rule) = (name, rule) }
-
-        package static let work = "Work", test = "Test accounts", hidden = "Private"
-        package static let first = [Tag(work, .ask), Tag(test, .use), Tag(hidden, .hidden)]
-    }
-
-    /// The chat whose agent made a password or signed in with it.
-    package struct Chat: Codable, Hashable, Sendable {
-        package let title: String, agent: String?
-        package init(title: String, agent: String?) { (self.title, self.agent) = (title, agent) }
-    }
-
-    /// A saved password as it is listed: everything but the password.
-    package struct Entry: Hashable, Sendable, Identifiable {
-        package let login: Login, tags: [String], made: Date?, used: Date?
-        /// The chat that made it and what for, and the chat that used it last; nil for the user.
-        package var maker: Chat?, purpose: String?, user: Chat?
-        /// When the user let agents use it without asking again.
-        package var allowed: Date?
-        /// What agents may do with it, and the tag that says so (nil: it has no tag).
-        package let rule: Rule, ruledBy: String?
-        package var id: Login { login }
-        /// What an agent that wants it meets now: an answer given once holds, unless a tag hides the password.
-        package var ruling: Rule { rule == .ask && allowed != nil ? .use : rule }
-    }
-
     /// What one Keychain item holds.
     private struct Vault: Codable {
         struct Item: Codable {
@@ -107,6 +71,7 @@ package actor BrowserPasswords {
             var made: Date?
             var used: Date?
             var maker: Chat?, purpose: String?, user: Chat?, allowed: Date?
+            var manager: String?
         }
         var items: [Item] = [], tags = Tag.first
         /// What agents may do with a password without a tag.
@@ -115,6 +80,9 @@ package actor BrowserPasswords {
         var never: [String]?
         /// Where the user signed in, the latest first. Optional for the same reason.
         var signIns: [SignIn]?
+        /// Logins of the user's password manager that they let agents use: the answer, its tags and when it was used,
+        /// with no password. Apart from `items`, so nothing fills, exports or counts one as saved here.
+        var lent: [Item]?
 
         /// The strictest of `names`' tags. A tag the vault doesn't know hides the password, the safe way to be wrong.
         func ruling(_ names: [String]) -> (rule: Rule, tag: String?) {
@@ -125,11 +93,31 @@ package actor BrowserPasswords {
 
     package func entries() throws -> [Entry] {
         let vault = try read()
-        return vault.items.map { item in
+        return Self.listed(vault.items, in: vault)
+    }
+
+    /// The logins agents were let use from the user's password manager. One saved in Kelp too is Kelp's.
+    package func lent() throws -> [Entry] {
+        let vault = try read(), saved = Set(vault.items.map(\.login))
+        return Self.listed((vault.lent ?? []).filter { !saved.contains($0.login) }, in: vault)
+    }
+
+    /// Notes that the user let agents use `login`, whose password stays in `manager`.
+    package func lend(_ login: Login, from manager: String) throws {
+        try change { vault in
+            var item = vault.lent?.first { $0.login == login } ?? .init(login: login, password: "", made: .now)
+            (item.manager, item.allowed) = (manager, .now)
+            vault.lent = (vault.lent ?? []).filter { $0.login != login } + [item]
+        }
+    }
+
+    private static func listed(_ items: [Vault.Item], in vault: Vault) -> [Entry] {
+        items.map { item in
             let (rule, tag) = vault.ruling(item.tags)
             return Entry(
                 login: item.login, tags: item.tags, made: item.made, used: item.used, maker: item.maker,
-                purpose: item.purpose, user: item.user, allowed: item.allowed, rule: rule, ruledBy: tag)
+                purpose: item.purpose, user: item.user, allowed: item.allowed, rule: rule, ruledBy: tag,
+                manager: item.manager)
         }.sorted { ($0.login.origin, $0.login.username) < ($1.login.origin, $1.login.username) }
     }
 
@@ -256,21 +244,6 @@ package actor BrowserPasswords {
         if after != before { try change { $0.signIns = after } }
     }
 
-    /// A password nobody has to remember: 20 characters, three groups of six with a capital and a digit among them, as
-    /// Apple's are, which sites' rules accept. Letters and digits that look alike are left out.
-    package static func strong() -> String {
-        let letters = Array("abcdefghijkmnpqrstuvwxyz"), capitals = Array("ABCDEFGHJKLMNPQRSTUVWXYZ")
-        var random = SystemRandomNumberGenerator()   // the system's secure one
-        func pick(_ from: [Character]) -> Character { from[Int.random(in: from.indices, using: &random)] }
-        var characters = (0..<strongLength - 2).map { _ in pick(letters) }
-        let places = characters.indices.shuffled(using: &random)
-        characters[places[0]] = pick(capitals)
-        characters[places[1]] = pick(Array("23456789"))
-        return stride(from: 0, to: characters.count, by: 6).map { String(characters[$0..<$0 + 6]) }
-            .joined(separator: "-")
-    }
-    package static let strongLength = 20
-
     package func password(for login: Login) throws -> String {
         guard let item = try read().items.first(where: { $0.login == login }) else {
             throw Keychain.error(errSecItemNotFound)
@@ -287,7 +260,12 @@ package actor BrowserPasswords {
         try change(login) { ($0.used, $0.user) = (.now, chat) }
     }
 
-    package func remove(_ login: Login) throws { try change { $0.items.removeAll { $0.login == login } } }
+    package func remove(_ login: Login) throws {
+        try change { vault in
+            vault.items.removeAll { $0.login == login }
+            vault.lent?.removeAll { $0.login == login }
+        }
+    }
 
     package func setTags(_ tags: [String], for login: Login) throws { try change(login) { $0.tags = tags } }
 
@@ -312,7 +290,7 @@ package actor BrowserPasswords {
     /// Forgets a tag nobody wears. One on a password stays, or the password would lose its rule unawares.
     package func removeTag(_ name: String) throws {
         try change { vault in
-            guard !vault.items.contains(where: { $0.tags.contains(name) }) else { return }
+            guard !(vault.items + (vault.lent ?? [])).contains(where: { $0.tags.contains(name) }) else { return }
             vault.tags.removeAll { $0.name == name }
         }
     }
@@ -327,8 +305,12 @@ package actor BrowserPasswords {
 
     private func change(_ login: Login, _ body: (inout Vault.Item) -> Void) throws {
         try change { vault in
-            guard let at = vault.items.firstIndex(where: { $0.login == login }) else { return }
-            body(&vault.items[at])
+            if let at = vault.items.firstIndex(where: { $0.login == login }) {
+                body(&vault.items[at])
+            } else if var lent = vault.lent, let at = lent.firstIndex(where: { $0.login == login }) {
+                body(&lent[at])
+                vault.lent = lent
+            }
         }
     }
     private func change(_ body: (inout Vault) -> Void) throws {

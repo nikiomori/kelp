@@ -60,3 +60,68 @@ import Testing
     window.layoutIfNeeded()
     #expect(pane.frame.width == 400)
 }
+
+/// What the card shows for each question about a login in the user's password manager, and what its answers do. The
+/// field for the master password comes only for a question Kelp's browser asked: the same words on a row, which an
+/// agent can write, show no card.
+@MainActor @Test func theCardAsksForAPasswordManagersLogin() async throws {
+    let app = AppModel(), asks = app.part { LoginAsks() }
+    var typed: [String] = [], connected = 0, stopped = 0
+    func ask(_ kind: PasswordAsk.Kind, _ users: [String] = []) -> LoginAsks.Ask {
+        LoginAsks.Ask(
+            kind, site: "shop.example", manager: "Bitwarden", users: users,
+            unlock: {
+                typed.append($0)
+                return "Invalid master password."
+            },
+            connect: {
+                connected += 1
+                return false
+            }, stopOffering: { stopped += 1 })
+    }
+    let unlock = ask(.unlock)
+    var row = Session(id: "s1", cwd: "/", command: "claude", agent: "claude")
+    (row.status, row.summary) = (.waiting, unlock.question)
+    app.upsert(row)
+    let card = LoginAskCard(app: app, session: "s1")
+    #expect(asks.current(row) == nil && card.isHidden)   // an agent's words alone
+    card.show(row.summary)
+    #expect(card.isHidden)
+
+    func shown<V: NSView>(_ type: V.Type) -> [V] {
+        card.allSubviews(of: type).filter { !$0.isHiddenOrHasHiddenAncestor }
+    }
+    func titles() -> [String] { shown(NSButton.self).map(\.title) }
+    func words() -> String { shown(NSTextField.self).map(\.stringValue).joined(separator: "|") }
+
+    card.show(unlock.question, unlock)
+    #expect(titles() == ["Not Now", "Unlock"])
+    let field = try #require(shown(NSSecureTextField.self).first)
+    field.stringValue = "made-up"
+    click(try #require(shown(NSButton.self).last))
+    #expect(try await waitFor { words().contains("Invalid master password.") })
+    #expect(typed == ["made-up"] && field.stringValue.isEmpty)
+
+    let pick = ask(.pick, ["robin", "robin+test"])
+    asks.asks["s1"] = pick
+    card.show(pick.question, pick)
+    #expect(shown(NSSecureTextField.self).isEmpty)
+    #expect(titles() == ["robin", "robin+test", "Deny", "Always Allow"])
+    #expect(words().contains("Let agents sign in to shop.example?") && words().contains("From your Bitwarden."))
+    #expect(shown(PrivateView.self).count == 1)   // the names, in a picture of the window an agent takes
+    click(shown(NSButton.self)[1])
+    click(shown(NSButton.self)[3])
+    #expect(asks.asks["s1"]?.picked == "robin+test")
+
+    let one = ask(.login, ["robin"])
+    card.show(one.question, one)
+    #expect(titles() == ["Deny", "Always Allow"] && words().contains("sign in to shop.example as robin?"))
+
+    let offer = ask(.offer)
+    card.show(offer.question, offer)
+    #expect(titles() == ["Don’t Offer Again", "Not Now", "Connect…"])
+    click(shown(NSButton.self)[2])
+    #expect(try await waitFor { connected == 1 })
+    click(shown(NSButton.self)[0])
+    #expect(stopped == 1)
+}

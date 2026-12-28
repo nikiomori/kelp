@@ -184,7 +184,10 @@ public enum BrowserWords {
                     let purpose = account["for"]?.string.map { " (\($0))" } ?? ""
                     return "\(at + 1) \(account["user"]?.string ?? "")\(purpose)"
                 }
-                return (rows.isEmpty ? ["no accounts for \(site)"] : ["accounts for \(site):"] + rows)
+                let more = fields["manager"]?.string.map {
+                    ["the user may have others in \($0): kelp browser login \($0.lowercased()) asks them"]
+                }
+                return ((rows.isEmpty ? ["no accounts for \(site)"] : ["accounts for \(site):"] + rows) + (more ?? []))
                     .joined(separator: "\n")
             }
             lines = (action == .signup ? ["password made and saved for \(site)"] : []) + ["signed in → \(page)"]
@@ -224,6 +227,9 @@ public enum BrowserWords {
         switch form["kind"]?.string {
         case "signIn":
             let count = form["accounts"]?.int ?? 0
+            if count == 0, let manager = form["manager"]?.string {
+                return "sign-in form · no accounts in Kelp: kelp browser login asks the user for theirs in \(manager)"
+            }
             guard count > 0 else {
                 return "sign-in form · no accounts here: kelp browser signup on its sign-up page, or kelp browser ask"
             }

@@ -122,10 +122,15 @@ extension UIBrowser: AsyncHandled {
             return try await forward(relay, driver: driver, asker: asker)
         }
         try relay.mayUsePasswords(driver)
-        let answer = try await forward(relay, driver: driver)
-        guard action == .login, let ask = answer["ask"] else { return answer }
-        try await relay.askForPassword(ask, driver: driver, asker: asker)
-        return try await forward(relay, driver: driver, allowed: ask)
+        var answer = try await forward(relay, driver: driver)
+        // The user's password manager is opened first, then they say which login: a question each, till they deny one.
+        while action == .login, let ask = answer["ask"] {
+            guard try await relay.askForPassword(ask, driver: driver, asker: asker) else {
+                return .object(["site": ask["site"] ?? "", "accounts": .array([])])
+            }
+            answer = try await forward(relay, driver: driver, allowed: ask)
+        }
+        return answer
     }
 
     fileprivate func forward(
