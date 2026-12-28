@@ -396,6 +396,11 @@ private func gave(_ id: String, _ content: Any, failed: Bool = false, told: Stri
 }
 
 /// Why a turn failed is said, and nothing is of one that went well or that the person stopped.
+@Test func aDroidsPlanIsSaidWhereItIsSubmitted() throws {
+    let url = try droid([("assistant", [use("a", "ExitSpecMode", ["plan": "1. Free the slot"])], [:])], end: "")
+    #expect(try readChat(url).turns.map(\.text) == ["1. Free the slot"])
+}
+
 @Test(arguments: [("model_usage_exhausted", ["Go", "No credit"]), ("completed", ["Go"])])
 func aFailedDroidTurnSaysWhy(end: String, said: [String]) throws {
     let url = try droid(

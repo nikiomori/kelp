@@ -56,7 +56,10 @@ public enum ChatLines {
         // Crush
         "multiedit": "edit", "fetch": "web_extract", "agentic_fetch": "web_extract", "todos": "todo",
         // Cursor
-        "Shell": "bash", "StrReplace": "edit", "WebFetch": "web_extract"
+        "Shell": "bash", "StrReplace": "edit", "WebFetch": "web_extract",
+        // What they ask, and their plans
+        "ask_user_question": "ask", "ask_user": "ask", "question": "ask", "AskQuestion": "ask",
+        "exit_plan_mode": PlanAsk.tool, "ExitSpecMode": PlanAsk.tool, "CreatePlan": PlanAsk.tool
     ]
     /// The names of pi's arguments for theirs.
     private static let arguments = [
@@ -75,11 +78,15 @@ public enum ChatLines {
         ]
     }
 
-    static func result(_ id: String, _ content: [[String: Any]], diff: [String], failed: Bool) -> [String: Any] {
-        [
-            "role": "toolResult", "toolCallId": id, "content": content, "isError": failed,
-            "details": ["diff": diff.joined(separator: "\n")]
+    /// `answers` is what the user said to what the call asked.
+    static func result(
+        _ id: String, _ content: [[String: Any]], diff: [String], failed: Bool, answers: [Answer] = []
+    ) -> [String: Any] {
+        let details: [String: Any] = [
+            "diff": diff.joined(separator: "\n"),
+            "answers": answers.map { ["question": $0.question, "answer": $0.answer] }
         ]
+        return ["role": "toolResult", "toolCallId": id, "content": content, "isError": failed, "details": details]
     }
 
     /// What a chat runs on now, as pi's lines, and how full its context is.
@@ -183,7 +190,7 @@ public enum ChatLines {
 /// became of a call.
 enum GrokChat {
     static func messages(_ data: Data, summary: Data? = nil) -> Data {
-        var out: [[String: Any]] = [], calls: [String: Int] = [:], prompting = false
+        var out: [[String: Any]] = [], calls: [String: Int] = [:], prompting = false, plan = GrokPlan()
         for line in JSONL.lines(data) {
             // Most lines are its hooks', and long: they are told by their bytes.
             guard line.range(of: hook) == nil, let entry = JSONL.object(line),
@@ -217,19 +224,26 @@ enum GrokChat {
             case "tool_call":
                 guard let id = update["toolCallId"] as? String, calls[id] == nil else { continue }
                 calls[id] = out.count
-                out.append(say(call(id, update), at))
+                let (name, sent) = plan.read(call(update))
+                out.append(say(ChatLines.call(id, name, sent), at))
             case "tool_call_update":
                 guard let id = update["toolCallId"] as? String, let status = update["status"] as? String,
                     ["completed", "failed"].contains(status)
                 else { continue }
                 let output = update["rawOutput"] as? [String: Any]
-                // What it searched the web for comes with what it found.
-                if let query = (output?["action"] as? [String: Any])?["query"] as? String, let index = calls[id] {
+                // What it searched the web for comes with what it found, as a plan does with its yes.
+                let query = ((output?["action"] as? [String: Any])?["query"] as? String).map {
+                    ("WebSearch", ["query": $0])
+                }
+                if let (name, sent) = query ?? GrokPlan.approved(output), let index = calls[id] {
                     let before = out[index]
-                    out[index] = say(ChatLines.call(id, "WebSearch", ["query": query]), at)
+                    out[index] = say(ChatLines.call(id, name, sent), at)
                     out[index]["timestamp"] = before["timestamp"]
                 }
                 out.append(ChatLines.message(result(id, update, output, failed: status == "failed"), at: at))
+                if let words = GrokPlan.changes(update) {
+                    out.append(ChatLines.message(["role": "user", "content": [ChatLines.text(words)]], at: at))
+                }
             default: break
             }
         }
@@ -246,15 +260,15 @@ enum GrokChat {
         ChatLines.message(["role": "assistant", "content": [block]], at: at)
     }
 
-    private static func call(_ id: String, _ update: [String: Any]) -> [String: Any] {
+    private static func call(_ update: [String: Any]) -> (name: String, sent: [String: Any]) {
         let sent = update["rawInput"] as? [String: Any] ?? [:]
         let tool = (update["_meta"] as? [String: Any])?["x.ai/tool"] as? [String: Any]
         let name = tool?["name"] as? String ?? sent["variant"] as? String ?? update["title"] as? String ?? "tool"
         // An MCP server's tool is called through one of its own.
         if name == "use_tool", let inner = sent["tool_name"] as? String {
-            return ChatLines.call(id, inner, sent["tool_input"] as? [String: Any] ?? [:])
+            return (inner, sent["tool_input"] as? [String: Any] ?? [:])
         }
-        return ChatLines.call(id, name, sent)
+        return (name, sent)
     }
 
     private static func result(
@@ -266,8 +280,12 @@ enum GrokChat {
             changed(from: $0["oldText"] as? String ?? "", to: $0["newText"] as? String ?? "")
         }
         let code = (output?["exit_code"] as? NSNumber)?.intValue ?? 0
+        let answers = ChatLines.answers((output?["UserAnswered"] as? [String: Any])?["answers"]) { one in
+            ((one["picked"] as? [String] ?? []) + [one["typed"] as? String].compactMap { $0 }).joined(separator: ", ")
+        }
         return ChatLines.result(
-            id, blocks, diff: diff, failed: failed || output?["type"] as? String == "Bash" && code != 0)
+            id, blocks, diff: diff, failed: failed || output?["type"] as? String == "Bash" && code != 0,
+            answers: answers)
     }
 
     /// The lines that differ, as pi has them: a sign, a number and the line.

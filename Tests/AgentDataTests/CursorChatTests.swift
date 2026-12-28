@@ -139,6 +139,33 @@ private func called(_ id: String) -> Data {
     #expect(lines.contains(#""content":"Look""#) && lines.contains(#""status":"in_progress""#))   // the whole list
 }
 
+/// What it asked stays with the answers, which its file has by the ids of the options, and its plan is said.
+@Test func aCursorsQuestionStaysWithItsAnswer() throws {
+    let questions: [[String: Any]] = [
+        [
+            "id": "l", "prompt": "Which limit?",
+            "options": [["id": "a", "label": "Three"], ["id": "b", "label": "Five"]]
+        ],
+        ["id": "n", "prompt": "What goes in?", "options": [["id": "a", "label": "The cause"]], "allowMultiple": true]
+    ]
+    let answers: [[String: Any]] = [
+        ["questionId": "n", "selectedOptionIds": ["a"], "freeformText": "And the fix"],
+        ["questionId": "l", "selectedOptionIds": ["b"]]
+    ]
+    let messages = [
+        sent([("a", "AskQuestion", ["title": "Limits", "questions": questions]), ("b", "CreatePlan", ["plan": "1. Go"])]
+        ),
+        came("a", "ok", ["success": ["answers": answers]]), came("b", "ok", ["success": [:]])
+    ]
+    let turns = try readChat(cursor([("Go", [called("a"), called("b")])], messages)).turns
+    #expect(
+        turns.map(\.note) == [
+            nil, asked("Which limit?", "Five", "Three\nFive"),
+            asked("What goes in?", "The cause, And the fix", "The cause"), nil
+        ])
+    #expect(turns.last?.text == "1. Go")
+}
+
 /// A call at work is only in the message being written, and one taken out by /summarize in no message.
 @Test func aCursorsCallsAreShownBeforeTheyEndAndAfterTheyAreForgotten() throws {
     let writing = sent([("a", "Read", ["path": "/p/a"]), ("b", "Shell", ["command": "sleep 9"])])

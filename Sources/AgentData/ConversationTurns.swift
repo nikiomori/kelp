@@ -101,6 +101,8 @@ public enum ConversationTurns {
         /// The calls nothing came of yet, and the run without its edits among them.
         var waiting: Set<String> = []
         private var settled = Run(), plans = PlanFiles(), places = Places()
+        /// What was asked and isn't answered yet, by the call, and the form that the next message answers.
+        var asked: [String: [Asked]] = [:], closed: [SessionQuestion]?
         private(set) var at: String?   // the entry's being read
         private var before: String?   // the entry's before it
         private var thought: SessionConversation.Thought?   // not followed by a step or words yet
@@ -135,6 +137,7 @@ public enum ConversationTurns {
             before = self.at
             self.at = at
             known = known || ["user", "assistant", "message", "response_item"].contains(entry["type"] as? String)
+            hear(entry)
             if commands { note(entry) }
             if commands, readCommand(entry) { return }
             if let sent = JSONL.sentAmid(entry) { return say("user", sent, at: at, amid: true) }
@@ -154,10 +157,11 @@ public enum ConversationTurns {
             case ("event_msg", "task_complete"?): end()
             case ("response_item", "reasoning"?): think(JSONL.texts(payload?["summary"]).joined(separator: "\n\n"))
             case ("response_item", let kind?) where kind.hasSuffix("_call"):
-                let sent = payload?["arguments"] ?? payload?["input"] ?? payload?["action"]
+                let raw = payload?["arguments"] ?? payload?["input"] ?? payload?["action"]
+                let sent: Any? = (raw as? String).flatMap { JSONL.object(Data($0.utf8)) } ?? raw
                 let name = payload?["name"] as? String ?? (kind == "local_shell_call" ? "shell" : nil)
-                called(payload?["call_id"] ?? payload?["id"], at: at) {
-                    $0.used(name, (sent as? String).flatMap { JSONL.object(Data($0.utf8)) } ?? sent)
+                if !asks(name, sent, call: payload?["call_id"]) {
+                    called(payload?["call_id"] ?? payload?["id"], at: at) { $0.used(name, sent) }
                 }
             default: break
             }
@@ -241,9 +245,10 @@ public enum ConversationTurns {
                         guard item["type"] as? String == "text", let raw = item["text"] as? String else { return nil }
                         return JSONL.typed(raw)
                     }.joined(separator: "\n\n")
-                    add(text, role: .user, at: at, pictures: WorkLog.pictures(items))
+                    if !answersForm(text) { add(text, role: .user, at: at, pictures: WorkLog.pictures(items)) }
                 }
             case "assistant":
+                _ = answersForm("")   // no message came of it
                 // Asked for again, it came after those requests failed; an error comes after what was said before it.
                 let failed = message["stopReason"] as? String == "error"
                 if commands, !failed { noteFailures(of: message) }
@@ -254,13 +259,9 @@ public enum ConversationTurns {
                         if let raw = item["text"] as? String, let text = Self.said(raw) { add(text, role: .agent) }
                     case "toolCall":
                         let name = item["name"] as? String, sent = item["arguments"] as? [String: Any]
-                        // What a question's form explains is said as much as the rest (`AskForm`).
-                        if name == "ask", let form = (sent?["html"] as? String).flatMap(AskForm.init) {
-                            add(form.about, role: .agent)
-                        }
                         if let plan = plans.called(item["id"], name, sent) {
                             add(plan, role: .agent)
-                        } else {
+                        } else if !asks(name, sent, call: item["id"]) {
                             called(item["id"], at: at) { $0.usedPi(name, sent) }
                         }
                     default: break
@@ -286,11 +287,8 @@ public enum ConversationTurns {
                 let name = item["name"] as? String
                 if name == PlanAsk.tool, let plan = (item["input"] as? [String: Any])?["plan"] as? String {
                     add(plan, role: .agent)
-                } else {
-                    called(item["id"], at: at) {
-                        // Its answer has a line of its own (`ChatNotice`).
-                        if name != "AskUserQuestion" { $0.used(name, item["input"]) }
-                    }
+                } else if !asks(name, item["input"], call: item["id"]) {
+                    called(item["id"], at: at) { $0.used(name, item["input"]) }
                 }
             }
         }
@@ -319,7 +317,7 @@ public enum ConversationTurns {
                 text: String(all.prefix(Self.longestThought)), seconds: (thought?.seconds ?? 0) + (took ?? 0))
         }
 
-        private mutating func add(
+        mutating func add(
             _ text: String, role: Turn.Role, at: String? = nil, pictures: Int = 0,
             printed: SessionConversation.Turn.Printed? = nil, amid: Bool = false
         ) {

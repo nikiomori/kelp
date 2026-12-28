@@ -105,6 +105,25 @@ func anOpenCodeChatHasItsSteps(parts: Bool) throws {
     #expect(try #require(ChatLines.read(url, count: 10)).whole == false)
 }
 
+/// What it asked stays with what the user answered to each question, in their order.
+@Test func anOpenCodeQuestionStaysWithItsAnswer() throws {
+    let questions: [[String: Any]] = [
+        ["question": "Which limit?", "options": [["label": "Five", "description": "Faster"]]],
+        ["question": "What goes in?", "multiple": true, "options": [["label": "The cause"], ["label": "The fix"]]]
+    ]
+    let state: [String: Any] = [
+        "status": "completed", "input": ["questions": questions],
+        "metadata": ["answers": [["Five"], ["The cause", "The fix"]]]
+    ]
+    let content = [ran("a", "question", state, at: 1)]
+    let db = try openCode([("assistant", ["content": content])], parts: false)
+    #expect(
+        try readChat(#require(OpenCodeChat.url("ses_1", in: db))).turns.map(\.note) == [
+            asked("Which limit?", "Five", "Five: Faster"),
+            asked("What goes in?", "The cause, The fix", "The cause\nThe fix")
+        ])
+}
+
 /// A turn that failed says why, and one the person stopped doesn't.
 @Test(arguments: [("provider.quota", ["Go", "No balance"]), ("aborted", ["Go"])])
 func aFailedOpenCodeTurnSaysWhy(type: String, said: [String]) throws {
@@ -151,6 +170,15 @@ func anOlderOpenCodeChatHasItsSteps(both: Bool) throws {
                     "metadata": ["filediff": ["patch": patch]]
                 ])
         ), ("m2", tool("c", "read", ["status": "error", "input": ["filePath": "/p/x"], "error": "No such file"])),
+        (
+            "m2",
+            tool(
+                "d", "question",
+                [
+                    "status": "completed", "input": ["questions": [["question": "Which limit?"]]],
+                    "metadata": ["answers": [["Five"]]]
+                ])
+        ),
         ("m2", ["type": "text", "text": "Fixed.", "time": ["start": 1_797_947_323_000, "end": 1_797_947_348_000]])
     ]
     var sql = """
@@ -173,9 +201,10 @@ func anOlderOpenCodeChatHasItsSteps(both: Bool) throws {
     let db = try chatDatabase("kilo/kilo.db", sql)
     #expect(OpenCodeChat.newest(cwd: "/no such/p", since: .distantPast, in: db)?.fragment == "ses_1")
     let url = try #require(OpenCodeChat.url("ses_1", in: db)), chat = try readChat(url)
-    #expect(chat.turns.map(\.role) == [.user, .did, .agent] && chat.turns.map(\.text)[0] == "Fix it")
-    #expect(chat.turns[0].steps?.first?.pictures == 1 && chat.turns[2].text == "Fixed.")
-    #expect(chat.turns[2].at == Date(timeIntervalSince1970: 1_797_947_348))   // when it was all said
+    #expect(chat.turns.map(\.role) == [.user, .did, .did, .agent] && chat.turns.map(\.text)[0] == "Fix it")
+    #expect(chat.turns[0].steps?.first?.pictures == 1 && chat.turns[3].text == "Fixed.")
+    #expect(chat.turns[2].note == asked("Which limit?", "Five"))
+    #expect(chat.turns[3].at == Date(timeIntervalSince1970: 1_797_947_348))   // when it was all said
     let run = chat.turns[1]
     #expect(run.thought?.text == "Look first." && run.steps?.map(\.tool) == ["Bash", "Edit", "Read"])
     #expect(run.steps?.map(\.failed) == [true, nil, true])

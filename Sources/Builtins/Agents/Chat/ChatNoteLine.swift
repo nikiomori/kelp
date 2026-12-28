@@ -43,7 +43,7 @@ struct ChatNoteLine: View {
 
     private var line: some View {
         HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
-            text.lineLimit(note.more == nil ? nil : 1)
+            text.lineLimit(note.more == nil || open && note.kind == .answered ? nil : 1)
                 .fixedSize(horizontal: false, vertical: true)
             if note.more != nil {
                 Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny))

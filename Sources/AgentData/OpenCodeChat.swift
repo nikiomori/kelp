@@ -207,7 +207,11 @@ public enum OpenCodeChat {
         let files = detail?["files"] as? [[String: Any]] ?? [detail?["filediff"] as? [String: Any] ?? [:]]
         let diff = files.flatMap { ChatLines.numbered(diff: $0["patch"] as? String ?? "") }
         let code = (detail?["exit"] as? NSNumber)?.intValue ?? 0
-        return ChatLines.result(id, content, diff: diff, failed: failed || code != 0)
+        // The answers to each question, in the questions' order.
+        let asked = ChatLines.answers((state["input"] as? [String: Any])?["questions"]) { _ in "" }.map(\.question)
+        let answers = (detail?["answers"] as? [[String]] ?? []).map { $0.joined(separator: ", ") }
+        return ChatLines.result(
+            id, content, diff: diff, failed: failed || code != 0, answers: Array(zip(asked, answers)))
     }
 
     /// A picture's bytes, as they are or in a data: link.

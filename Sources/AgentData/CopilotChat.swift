@@ -8,7 +8,7 @@ public enum CopilotChat {
     static func messages(_ data: Data) -> Data {
         var out: [[String: Any]] = [], assets: [String: [String: Any]] = [:], model: String?, effort: String?
         var mode: ChatSetup.Mode?
-        var used: Int?, window: Int?
+        var used: Int?, window: Int?, forms: [String: CopilotForm] = [:]
         for line in JSONL.lines(data) {
             // Most lines are its hooks', and long: they are told by their bytes.
             guard line.range(of: hook) == nil, let entry = JSONL.object(line), entry["agentId"] == nil,
@@ -25,7 +25,13 @@ public enum CopilotChat {
                 out.append(ChatLines.message(["role": "user", "content": content], at: at))
             case "assistant.message":
                 model = event["model"] as? String ?? model
-                out.append(ChatLines.message(["role": "assistant", "content": said(event)], at: at))
+                for call in event["toolRequests"] as? [[String: Any]] ?? [] where call["name"] as? String == "ask_user"
+                {
+                    guard let id = call["toolCallId"] as? String, let sent = call["arguments"] as? [String: Any]
+                    else { continue }
+                    forms[id] = CopilotForm(sent, in: line)
+                }
+                out.append(ChatLines.message(["role": "assistant", "content": said(event, forms)], at: at))
             case "session.error":
                 let failed = ["role": "assistant", "content": [], "stopReason": "error"] as [String: Any]
                 out.append(ChatLines.message(failed.merging(["errorMessage": event["message"] ?? ""]) { $1 }, at: at))
@@ -41,9 +47,14 @@ public enum CopilotChat {
             case "session.model_change": effort = event["reasoningEffort"] as? String ?? effort
             case "session.binary_asset":
                 if let id = event["assetId"] as? String { assets[id] = event }
+            case "human_response.recorded":
+                // What the user wants changed in its plan, which they typed at the plan and not as a prompt.
+                guard let words = (event["response"] as? [String: Any])?["feedback"] as? String, !words.isEmpty
+                else { continue }
+                out.append(ChatLines.message(["role": "user", "content": [ChatLines.text(words)]], at: at))
             case "tool.execution_complete":
                 if let id = event["toolCallId"] as? String {
-                    out.append(ChatLines.message(result(id, event, assets), at: at))
+                    out.append(ChatLines.message(result(id, event, assets, forms[id]), at: at))
                 }
             default: break
             }
@@ -64,7 +75,7 @@ public enum CopilotChat {
 
     private static let hook = Data(#"{"type":"hook."#.utf8)
 
-    private static func said(_ event: [String: Any]) -> [[String: Any]] {
+    private static func said(_ event: [String: Any], _ forms: [String: CopilotForm]) -> [[String: Any]] {
         var blocks: [[String: Any]] = []
         if let thought = event["reasoningText"] as? String, !thought.isEmpty {
             blocks.append(["type": "thinking", "thinking": thought])
@@ -74,26 +85,28 @@ public enum CopilotChat {
             guard let id = call["toolCallId"] as? String, let name = call["name"] as? String else { continue }
             // A patch is sent as it is, and not in an object.
             let patch = (call["arguments"] as? String).map { ["input": $0] as [String: Any] }
-            blocks.append(ChatLines.call(id, name, patch ?? call["arguments"] as? [String: Any] ?? [:]))
+            var sent = forms[id]?.call ?? patch ?? call["arguments"] as? [String: Any] ?? [:]
+            if name == "exit_plan_mode" { sent["plan"] = sent["summary"] }
+            blocks.append(ChatLines.call(id, name, sent))
         }
         return blocks
     }
 
     private static func result(
-        _ id: String, _ event: [String: Any], _ assets: [String: [String: Any]]
+        _ id: String, _ event: [String: Any], _ assets: [String: [String: Any]], _ form: CopilotForm?
     ) -> [String: Any] {
-        let result = event["result"] as? [String: Any]
+        let result = event["result"] as? [String: Any], detail = result?["detailedContent"] as? String
         let words =
             result?["content"] as? String ?? (event["error"] as? [String: Any])?["message"] as? String ?? ""
         // A file it only looked at comes as a diff too, one that changes nothing.
-        let diff = ChatLines.numbered(diff: result?["detailedContent"] as? String ?? "", from: "\ndiff --git ")
+        let diff = ChatLines.numbered(diff: detail ?? "", from: "\ndiff --git ")
         let code = ((event["shellExecution"] as? [String: Any])?["exitCode"] as? NSNumber)?.intValue ?? 0
         return ChatLines.result(
             id,
             [ChatLines.text(words.replacing(ending.regex, with: ""))]
                 + pictures(result?["binaryResultsForLlm"], assets),
             diff: diff.contains { !$0.hasPrefix(" ") } ? diff : [],
-            failed: event["success"] as? Bool == false || code != 0)
+            failed: event["success"] as? Bool == false || code != 0, answers: form?.answers(in: detail) ?? [])
     }
 
     /// The pictures sent with a message, or shown by a tool. Their bytes are in an event of their own, before it.

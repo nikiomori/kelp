@@ -109,8 +109,12 @@ final class ChatModel {
     /// What of the work under a message is open, by the part's id (`ChatPart`).
     @ObservationIgnored var openedParts: [String: ChatOpened] = [:]
 
-    /// The answers that are over. Words an error cut short are none, so the work before them stays open.
-    var answers: [String: ChatAnswer] { ChatAnswer.all(turns, working: working || stopped != nil) }
+    /// The answers that are over. Words an error cut short are none, so the work before them stays open, nor are those
+    /// before a question the agent goes on from.
+    var answers: [String: ChatAnswer] {
+        let waits = session?.questions != nil || kind.map { $0 != .reply && $0 != .look } == true
+        return ChatAnswer.all(turns, working: working || stopped != nil || waits)
+    }
 
     /// The messages shown in another language, by their turn (`ChatTranslation`).
     var translations: [String: ChatTranslation] = [:]
@@ -139,8 +143,9 @@ final class ChatModel {
     var found = ChatFound()
 
     /// What the chat asks, as its card shows it. nil while it asks nothing.
-    var asks: StripCardKind? {
-        guard let session, session.status == .waiting, !askedElsewhere, !asksFirst else { return nil }
+    var asks: StripCardKind? { askedElsewhere || asksFirst ? nil : kind }
+    private var kind: StripCardKind? {
+        guard let session, session.status == .waiting else { return nil }
         return session.asksWhole != nil && session.choices == nil ? .permission : StripCardKind.of(session)
     }
 

@@ -75,10 +75,11 @@ enum QwenChat {
         let words = display as? String ?? (sent?["output"] ?? sent?["error"]) as? String ?? ""
         let output = words.wholeMatch(of: wrapped.regex).map { String($0.1) } ?? words
         let pictures = (response["parts"] as? [[String: Any]] ?? parts).compactMap(picture)
-        let diff = (display as? [String: Any])?["fileDiff"] as? String ?? ""
+        let drawn = display as? [String: Any], diff = drawn?["fileDiff"] as? String ?? ""
         return ChatLines.result(
             id, [ChatLines.text(output)] + pictures, diff: ChatLines.numbered(diff: diff),
-            failed: ["error", "cancelled"].contains(shown?["status"] as? String))
+            failed: ["error", "cancelled"].contains(shown?["status"] as? String),
+            answers: ChatLines.answers(drawn?["answers"]) { $0["answer"] as? String })
     }
 
     /// A failed command's output comes as the model is told it.
