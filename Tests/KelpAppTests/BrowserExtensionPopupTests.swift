@@ -16,6 +16,12 @@ extension OneAtATime {
             let picked;
             chrome.runtime.onMessage.addListener((asked, from, answer) => {
                 if (asked.pick) return void picked(asked.pick);
+                if (asked.look) {
+                    const seen = (chrome.extension.getViews?.() ?? []).map(view => view.location.href);
+                    chrome.runtime.getContexts({ contextTypes: ['TAB'] }).then(open =>
+                        answer([...seen, ...open.map(one => one.documentUrl)].join()));
+                    return true;
+                }
                 (async () => {
                     const under = await chrome.windows.get(from.tab.windowId);
                     const own = await chrome.windows.create({
@@ -38,7 +44,10 @@ extension OneAtATime {
             chrome.runtime.sendMessage({ url }).then(said => { document.documentElement.dataset.said = said; });
             """,
             "pop.html": "<title>Passkeys</title><script src=\"pop.js\"></script>",
-            "pop.js": "globalThis.pick = () => { chrome.runtime.sendMessage({ pick: 'robin' }); };"
+            "pop.js": """
+            globalThis.pick = () => { chrome.runtime.sendMessage({ pick: 'robin' }); };
+            globalThis.look = () => chrome.runtime.sendMessage({ look: true });
+            """
         ]
 
         /// Runs `body` with a page open that asks the extension at once.
@@ -90,6 +99,18 @@ extension OneAtATime {
                 #expect(try await waitFor(20) { try await said(rig) == "popup \(end) 1" })
                 #expect(all.popups.isEmpty && !popup.isVisible && popup.parent == nil)
                 #expect(rig.place.tabs.pages.count == tabs)
+            }
+        }
+
+        /// Bitwarden's background looks at its open pages every ten seconds. WebKit crashed there, and the window went.
+        @Test(.timeLimit(minutes: 1)) func theBackgroundLooksAtItsPages() async throws {
+            guard #available(macOS 15.4, *) else { return }
+            try await asked(by: "https://a.example") { _, all, _ in
+                #expect(try await waitFor(20) { all.popups.first?.page.web.title == "Passkeys" })
+                let popup = try #require(all.popups.first), web = popup.page.web
+                let seen = try await web.callAsyncJavaScript("return await look()", contentWorld: .page) as? String
+                #expect(seen == web.url?.absoluteString)
+                #expect(popup.isVisible)
             }
         }
 
