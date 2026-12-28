@@ -93,19 +93,25 @@ extension LiveSession.State {
         return Date().timeIntervalSince(since) < 1.2
     }
 
-    /// Before its first prompt an agent may ask without a word to its terminal.
-    private var asksAtStart: Bool {
-        !typedYet && readsDialogs && record.status == .idle && !answersItself && (trustQuestionOpen() || menuOpen())
+    /// An agent may ask without a word to its terminal before its first prompt, and as its turn ends (Codex, whether to
+    /// build the plan it made). A menu that came of what was typed or sent since is the user's own (/model).
+    private var asksUnsaid: Bool {
+        guard readsDialogs, !answersItself else { return false }
+        guard typedYet else { return record.status == .idle && (trustQuestionOpen() || menuOpen()) }
+        guard record.status == .done, let ended = record.statusAt, Date().timeIntervalSince(ended) < 10 else {
+            return false
+        }
+        return ended > max(lastInputAt ?? .distantPast, lastSentAt) && menuOpen()
     }
     /// Whether what is up after an answer is the agent's next question: it reported several as one and has said nothing
-    /// since, or it is still starting. At any other time a numbered message above may look like one.
+    /// since, or it may ask without a word. At any other time a numbered message above may look like one.
     private var asksOn: Bool {
-        kept.reportAsked != nil || agent.hooks == nil && detector.hooked && detector.status == .working || asksAtStart
+        kept.reportAsked != nil || agent.hooks == nil && detector.hooked && detector.status == .working || asksUnsaid
     }
     /// Whether a tick has a question to read or an answer to give (`atRest`).
     var dialogAwaited: Bool {
         dialog.goal != nil || dialog.answered != nil || dialog.isMissing
-            || logSize != dialog.read && (dialog.saysSignIn && !signInStands || asksAtStart)
+            || logSize != dialog.read && (dialog.saysSignIn && !signInStands || asksUnsaid)
     }
     var drawn: Data { historyModes.restore + ring.suffix(LiveSession.ringLimit) }
 
@@ -115,7 +121,7 @@ extension LiveSession.State {
         guard looksForDialog, !dialog.isSignIn, !signInStands, now >= dialog.next else { return nil }
         if dialog.goal == nil {
             guard !dialog.isClosing, logSize != dialog.read || dialog.answered != nil || dialog.isMissing,
-                dialog.menu != nil || dialog.answered != nil || dialog.saysSignIn || waits || asksAtStart
+                dialog.menu != nil || dialog.answered != nil || dialog.saysSignIn || waits || asksUnsaid
             else { return nil }
         }
         dialog.read = logSize
@@ -140,6 +146,7 @@ extension LiveSession.State {
             if let before = dialog.menu?.isSignIn == true ? .idle : dialog.before {
                 record.summary = ""
                 detector.override(before, because: "the question on its screen is over")
+                _ = settled()
             }
             dialogOver()
             return true
@@ -158,9 +165,17 @@ extension LiveSession.State {
         (dialog.menu, dialog.saysSignIn) = (menu, menu.isSignIn)
         (record.choices, record.asksWhole) = (menu.isSignIn || menu.options.isEmpty ? nil : menu.labels, command)
         record.choiceNotes = menu.options.allSatisfy(\.note.isEmpty) ? nil : menu.options.map(\.note)
-        let note = menu.words.filter { $0 != record.summary && $0 != command }.joined(separator: "\n")
-        record.asksNote = note.isEmpty ? nil : note
+        // Over a question that a turn ends with stands what was said in that turn.
+        let words = dialog.before == .done ? [] : menu.words.filter { $0 != record.summary && $0 != command }
+        record.asksNote = words.isEmpty ? nil : words.joined(separator: "\n")
         return true
+    }
+
+    /// The row as it is once the question was answered. Whoever did was there: the turn it ended isn't news again.
+    fileprivate mutating func settled() -> Session {
+        _ = sync()
+        if record.status != .waiting { record.unread = false }   // another question is
+        return record
     }
 
     /// Something else answered the question (`SessionDecide`): it isn't asked again while the agent takes it off.
@@ -254,11 +269,12 @@ extension LiveSession {
     /// Before the first prompt they wait for the question's answer. Returns false when it takes none.
     func say(_ words: String, to question: String) throws -> Bool {
         let (shown, starts, asked) = state.withLock { ($0.dialog.menu, !$0.typedYet, $0.record) }
+        let isPlan = state.withLock { $0.dialog.before == .done }   // its turn is over: nothing is denied
         guard let shown else { return false }
         if !starts, shown.ownWords != nil { return pick(words, own: true, to: question, menuID: nil) != nil }
         if !starts {
             guard pick("deny", to: question, menuID: nil) != nil else { return false }
-            note(asked, denied: true)
+            if !isPlan { note(asked, denied: true) }
         }
         try submit(words, enter: true)
         return true
@@ -278,7 +294,7 @@ extension LiveSession {
             let before = st.dialog.before ?? (st.typedYet ? nil : .idle)
             st.dialogOver()
             st.dialog.goal = (answer, own, now, told, nil, Date())
-            (st.dialogSettled, st.record.unread) = (true, false)
+            st.dialogSettled = true
             if st.menuFollows {
                 st.answeredInItsMenu()
             } else if let before {
@@ -288,7 +304,7 @@ extension LiveSession {
                 st.detector.input()
                 st.detector.answered()
             }
-            return st.sync() ?? st.record
+            return st.settled()
         }
         if session != nil { _ = walk(now) }
         return session

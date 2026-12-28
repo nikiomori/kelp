@@ -44,7 +44,7 @@ func commandsThatStartWithTheWordComeFirst(query: String, found: [String]) {
 /// another agent's, and none that is off.
 @Test(
     arguments: [
-        ("codex", ["/compact", "/init", "$tidy"]), ("copilot", ["/compact", "/init", "/tidy"]),
+        ("codex", ["/compact", "/init", "/plan", "$tidy"]), ("copilot", ["/compact", "/init", "/tidy"]),
         ("grok", ["/compact", "/tidy"]), ("opencode", ["/compact", "/init"]), ("pi", ["/compact", "/skill:tidy"]),
         ("qwen", ["/compress", "/init"]), ("kilo", ["/compact"]),
         ("droid", ["/compact"]), ("cursor", ["/summarize", "/tidy"])
@@ -239,7 +239,7 @@ extension OneAtATime {
         let window = field(model, handle)
         let text = try #require(window.firstResponder as? NSTextView)
         text.insertText("/", replacementRange: NSRange(location: 0, length: 0))
-        #expect(try await waitFor(5) { handle.list?.rows.count == 2 })
+        #expect(try await waitFor(5) { handle.list?.rows.count == 3 })
         text.doCommand(by: #selector(NSResponder.moveDown(_:)))
         text.doCommand(by: #selector(NSResponder.insertNewline(_:)))
         #expect(text.string == "/init " && model.draft.text == "/init " && handle.list?.isOpen == false)
@@ -326,6 +326,30 @@ extension OneAtATime {
         }
         await model.followCommand("/" + name, after: last, wait: .seconds(wait))
         #expect(shown == shows)
+    }
+
+    /// One the chat offers leaves no line there, as setting Codex's plan mode, and has no screen either. Qwen Code's
+    /// /init asks before it replaces a QWEN.md.
+    @Test(arguments: [
+        ("codex", "plan", false), ("codex", "status", true), ("qwen", "compress", false), ("qwen", "init", true)
+    ])
+    func aCommandOfferedInTheChatStaysThere(agent: String, name: String, shows: Bool) async {
+        let (app, model, _, _) = claudeField()
+        app.sessions[0].agent = agent
+        var shown = false
+        model.showTerminal = { shown = true }
+        await model.followCommand("/" + name, after: model.turns.last?.id, wait: .seconds(0.05))
+        #expect(shown == shows)
+    }
+
+    /// A message being typed keeps its field: the rest of it would go to the terminal.
+    @Test func theTerminalDoesntComeUnderWhatIsTyped() async {
+        let (_, model, _, _) = claudeField()
+        var shown = false
+        model.showTerminal = { shown = true }
+        model.draft.text = "Look at the"
+        await model.followCommand("/context", after: model.turns.last?.id, wait: .seconds(0.05))
+        #expect(!shown)
     }
 
     private func claudeField() -> (AppModel, ChatModel, ChatField.Handle, NSTextView) {

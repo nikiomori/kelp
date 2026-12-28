@@ -131,6 +131,21 @@ extension OneAtATime {
             #expect(rig.notifier.posted["s3"] != nil)
         }
 
+        /// A turn that ended with a question (Codex, whether to build its plan) is told as that, not as finished too.
+        @Test func aTurnThatEndsWithAQuestionIsNotFinished() async throws {
+            let rig = try PageRig(.chats), app = rig.app
+            defer { rig.end() }
+            for chat in [1, 2] {
+                app.sessions[chat].statusAt = Date(timeIntervalSinceNow: -60)   // a shorter turn isn't told
+                let before = app.sessions[chat]
+                (app.sessions[chat].status, app.sessions[chat].unread) = (.done, true)
+                rig.notifier.statusChanged(app.sessions[chat], before)
+            }
+            app.sessions[1].status = .waiting
+            #expect(try await waitFor(10) { rig.notifier.posted["s3"] != nil })
+            #expect(rig.notifier.posted["s2"] == nil)
+        }
+
         /// Held while the user types, news is counted at the top too if they are at a page by then, and else told.
         @Test(arguments: [true, false]) func whatWasHeldIsToldWhereTheUserIs(atPage: Bool) throws {
             let rig = try PageRig(), app = rig.app, notifier = rig.notifier
