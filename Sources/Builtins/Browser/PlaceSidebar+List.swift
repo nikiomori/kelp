@@ -8,11 +8,12 @@ extension PlaceSidebar {
     func update() {
         if let lift, place.tabs[lift.id] == nil, place.tabs.group(lift.id) == nil { endDrag() }
         let listed = listed, shown = listed.shown(with: lift?.id), groups = listed.groups, first = tabs.isEmpty
-        for (id, tab) in tabs where !shown.contains(where: { $0.id == id }) {
+        let here = Set(shown.map(\.id)), driven = BrowserMarks.driven(nil, place.app)
+        for (id, tab) in tabs where !here.contains(id) {
             tab.removeFromSuperview()
             tabs[id] = nil
         }
-        for page in shown { show(page, on: tabs[page.id] ?? made(page.id)) }
+        for page in shown { show(page, by: driven[page.id], on: tabs[page.id] ?? made(page.id)) }
         newTab.showNew(sight: listed[place.shownTab].map { listed.isNew($0) ? sight(of: $0.id) : .none } ?? .none)
         for (id, name) in names where !groups.contains(where: { $0.id == id }) {
             name.removeFromSuperview()
@@ -37,21 +38,27 @@ extension PlaceSidebar {
     }
 
     func show(_ page: PlaceTabs.Page, on tab: PlaceTab) {
-        let app = place.app, by = BrowserMarks.driven(nil, app)[page.id],
-            kind = by.flatMap { app.session($0.session)?.agent }
-        tab.paired = place.tabs.split(page.id) != nil
-        tab.isFront = page.id == place.shownTab && app.workbench.inPlace
-        tab.ending = place.ending(page.id)
-        tab.picked = place.picked.contains(place.tabs.unit(page.id)[0])
-        tab.show(
-            page, sight: tab.isUpright ? .none : sight(of: page.id), icon: icon(page),
-            live: place.live[page.id], mark: place.folders.mark(page))
-        let watch = place.live[page.id]?.pageWatch.state ?? .off
-        tab.show(watch)
-        tab.show(
-            agent: by.flatMap { _ in app.catalog.icon(kind, size: Metrics.iconSlot) },
-            named: by.map { _ in String(localized: "\(app.catalog.name(kind)) has this page") }, hold: by?.hold)
-        if by == nil, watch == .off, place.lookIn.page(page.id) != nil { tab.toolTip = nil }   // the card says it
+        show(page, by: BrowserMarks.driven(nil, place.app)[page.id], on: tab)
+    }
+    /// The list hears of every tab's news, and a row that says what it said is left alone.
+    private func show(_ page: PlaceTabs.Page, by: BrowserMarks.Driver?, on tab: PlaceTab) {
+        let app = place.app, live = place.live[page.id], kind = by.flatMap { app.session($0.session)?.agent }
+        let who = by.map { _ in String(localized: "\(app.catalog.name(kind)) has this page") }
+        let look = PlaceTab.Look(
+            page: page, paired: place.tabs.split(page.id) != nil,
+            isFront: page.id == place.shownTab && app.workbench.inPlace, ending: place.ending(page.id),
+            picked: place.picked.contains(place.tabs.unit(page.id)[0]),
+            sight: tab.isUpright ? .none : sight(of: page.id), icon: icon(page), mark: place.folders.mark(page),
+            sound: live?.sound, loads: live?.loading == true, watch: live?.pageWatch.state ?? .off,
+            agent: who.flatMap { _ in app.catalog.icon(kind, size: Metrics.iconSlot) }, who: who, hold: by?.hold,
+            hasCard: place.lookIn.page(page.id) != nil, isNamed: tab.naming != nil, font: .ui(TextSize.row))
+        guard tab.look != look else { return }
+        tab.look = look
+        (tab.paired, tab.isFront, tab.ending, tab.picked) = (look.paired, look.isFront, look.ending, look.picked)
+        tab.show(page, sight: look.sight, icon: look.icon, live: live, mark: look.mark)
+        tab.show(look.watch)
+        tab.show(agent: look.agent, named: who, hold: look.hold)
+        if by == nil, look.watch == .off, look.hasCard { tab.toolTip = nil }   // the card says it
     }
 
     /// The tab the keys are in, and those that are only in sight: the chats have the keys, or a page beside it does.
