@@ -12,6 +12,9 @@ import KelpKit
 final class BackgroundFetch {
     static func of(_ app: AppModel) -> BackgroundFetch { app.part { BackgroundFetch(app: app) } }
     static let every: TimeInterval = 300, markAfter: TimeInterval = 3600
+    /// How often a project's folders are read after a fetch even when no branch moved, for what no watch hears: files
+    /// changed from another computer on a shared disk, or in a tracked folder named as build output is (`FileWatcher`).
+    static let readEvery: TimeInterval = 900
 
     /// Why a project's last background fetch failed, since when they have, and when the last fetch that worked was.
     struct Trouble: Equatable {
@@ -27,6 +30,9 @@ final class BackgroundFetch {
     @ObservationIgnored var clock: () -> Date = Date.init
     @ObservationIgnored private let app: AppModel
     @ObservationIgnored private var tried: [String: Date] = [:]
+    /// The fetch after which all of a project's folders were read last, by project id: what it said of the branches
+    /// (`QuietFetch.refs`), and when.
+    @ObservationIgnored private var read: [String: (refs: String?, at: Date)] = [:]
     /// The fetch under way, by project id.
     @ObservationIgnored private(set) var running: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var loop: Task<Void, any Error>?
@@ -90,7 +96,8 @@ final class BackgroundFetch {
         }
     }
 
-    private func finished(_ repo: String, _ outcome: QuietFetch) {
+    /// Keeps what a fetch of project `repo` came to, and has git read again where that may say something new.
+    func finished(_ repo: String, _ outcome: QuietFetch) {
         guard outcome.ran else { return }
         if let kind = outcome.trouble {
             troubles[repo] = Trouble(
@@ -99,8 +106,15 @@ final class BackgroundFetch {
         }
         troubles[repo] = nil
         fetches += 1
-        // Worktrees share the project's refs, and only the project's folder sees them move.
-        for id in folders(of: repo) { app.watchAgain(.git, app.gitKey(id)) }
+        // Worktrees share the project's refs, and only the project's folder sees them all move. When none moved since
+        // all were read, git is read again only where it failed. An older daemon doesn't say: all are read.
+        let still = read[repo].map { $0.refs == outcome.refs && clock().timeIntervalSince($0.at) < Self.readEvery }
+        let all = outcome.refs == nil || still != true
+        if all { read[repo] = (outcome.refs, clock()) }
+        for key in Set(folders(of: repo).map { app.gitKey($0) })
+        where all || app.latest(GitEvent.self, key)?.isPartial == true {
+            app.watchAgain(.git, key)
+        }
     }
 
     /// Waits for the background fetch of workspace `wid`'s project, if one runs, so a pull or push by hand doesn't
@@ -156,6 +170,13 @@ final class BackgroundFetch {
     }
 
     private func folders(of repo: String) -> [String] { app.worktrees.filter { $0.repoId == repo }.map(\.id) }
+}
+
+extension GitEvent {
+    /// Whether git failed for some of it: the folder, one of the repositories in it, or the counts of its lines.
+    fileprivate var isPartial: Bool {
+        error != nil || stats == nil || (repos?.count ?? 0) != (repoBranches?.count ?? 0)
+    }
 }
 
 /// Whether Kelp fetches by itself, read only here and in Settings.
