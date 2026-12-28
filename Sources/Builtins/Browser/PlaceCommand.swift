@@ -49,15 +49,21 @@ final class PlaceCommand: NSPanel {
     }
     private var isLeaving = false
 
-    func show(over window: NSWindow) {
-        let room = window.frame, margin = Metrics.blockGap   // round the card, for its shadow
-        let width = min(Metrics.quickOpenWidth, room.width - 2 * Metrics.sheetInset) + 2 * margin
-        let top = room.maxY - (room.height / 5).rounded() + margin
-        let frame = NSRect(x: (room.midX - width / 2).rounded(), y: room.minY, width: width, height: top - room.minY)
-        setFrame(frame, display: false)
+    /// Over the middle of `page`, or of the window with none in sight.
+    func show(over window: NSWindow, page: NSView? = nil) {
+        let middle = page.map { window.convertToScreen($0.convert($0.bounds, to: nil)).midX }
+        setFrame(Self.frame(in: window.frame, middle: middle ?? window.frame.midX), display: false)
         floatIn()
         window.addChildWindow(self, ordered: .above)
         makeKeyAndOrderFront(nil)
+    }
+    /// Where it stands in the window `room`: over `middle`, as far as the window leaves it room there.
+    nonisolated static func frame(in room: NSRect, middle: CGFloat) -> NSRect {
+        let margin = Metrics.blockGap   // round the card, for its shadow
+        let width = min(Metrics.quickOpenWidth, room.width - 2 * Metrics.sheetInset) + 2 * margin
+        let top = room.maxY - (room.height / 5).rounded() + margin
+        let x = min(max(middle - width / 2, room.minX), room.maxX - width)
+        return NSRect(x: x.rounded(), y: room.minY, width: width, height: top - room.minY)
     }
     /// The keys go back to what had them, unless another window took them.
     func goAway() {
@@ -111,23 +117,16 @@ private struct CommandView: View {
                     .buttonStyle(.plain).fixedSize()
                 }
             }
-            .padding(Metrics.pageTop)
+            .padding([.horizontal, .top], Metrics.pageTop)
+            .padding(.bottom, list.rows.isEmpty ? Metrics.pageTop : Metrics.inset)
             if !list.rows.isEmpty {
-                Divider()
-                if history {
-                    ScrollViewReader { scroll in
-                        ScrollView {
-                            SuggestionsView(list: list, times: BrowserHistory.times, onForget: forget, onPick: onPick)
-                        }
-                        .onChange(of: list.chosen) { list.chosen.map { scroll.scrollTo(list.rows[$0]) } }
-                    }
-                } else {
-                    SuggestionsView(list: list, onPick: onPick)
-                }
+                SuggestionsView(
+                    list: list, typed: typed, times: history ? BrowserHistory.times : nil,
+                    onForget: history ? { forget($0) } : nil, onPick: onPick)
             }
         }
         .floatingCard(radius: Metrics.radiusXL)
-        .padding(Metrics.blockGap)   // its shadow's room; a long history ends inside the window
+        .padding(Metrics.blockGap)   // its shadow's room; a long list ends inside the window
         .frame(maxHeight: .infinity, alignment: .top)
         .onExitCommand(perform: onClose)
         .onAppear {
@@ -182,7 +181,7 @@ extension BrowserPlace {
         closeSuggestions()
         let line = PlaceCommand(self, first) { [weak self] in self?.closeCommand() }
         command = line
-        line.show(over: window)
+        line.show(over: window, page: app.workbench.inPlace ? frontPage?.placeBar.card : nil)
     }
     func closeCommand() {
         let line = command
@@ -214,9 +213,12 @@ extension BrowserPlace {
         let open = (openPages + (all.isPrivate ? tabs.pages : [])).filter { $0.id != here }
         let tasks = tasks(typed), talks = openChats
         guard !typed.isEmpty else {
-            let pages = AddressSuggestions.last(visited, tabs: open, titles: titles, but: tabs[here ?? ""]?.address)
-            let others = talks.filter { $0.id != chat }.map(AddressSuggestions.Row.chat)
-            return chats ? tasks + others.prefix(4) + pages.prefix(3) : pages + others.prefix(2)
+            let last = AddressSuggestions.last(visited, tabs: open, titles: titles, but: tabs[here ?? ""]?.address)
+            let others = talks.filter { $0.id != chat }.map(AddressSuggestions.Row.chat).prefix(chats ? 4 : 2)
+            // However many tabs are open, some of what isn't is there too.
+            let most = chats ? 3 : 6, pages = Array(last.filter(\.isTab).prefix(most * 2 / 3))
+            let seen = last.filter(\.isVisited).prefix(most - pages.count)
+            return (chats ? tasks + others + pages : pages + others) + seen
         }
         let found = AddressSuggestions.rows(typed, tabs: open, visited: visited, titles: titles)
         let goes = [Self.top(typed, tabs: open, visited: visited), .search(typed)].compactMap { $0 }

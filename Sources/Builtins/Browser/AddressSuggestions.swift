@@ -13,6 +13,14 @@ final class AddressSuggestions {
         /// On the one line (`PlaceCommand`): an open chat, the words for the chat in use, and a new chat with them.
         case chat(ListedChat), tell(ListedChat, String), start(repo: String, name: String, String)
         var isTab: Bool { if case .tab = self { true } else { false } }
+        var isVisited: Bool { if case .visited = self { true } else { false } }
+        /// Something to do with the words typed, not something found by them.
+        var isDeed: Bool {
+            switch self {
+            case .search, .site, .tell, .start: true
+            case .tab, .visited, .suggested, .chat: false
+            }
+        }
     }
     private(set) var rows: [Row] = []
     /// What the one line lists first.
@@ -45,7 +53,27 @@ final class AddressSuggestions {
         let pages = BrowserHistory.matches(typed, in: visited, titles: titles, most: 6)
             .filter { !shown.contains($0) }.map { Row.visited($0, title: titles[$0] ?? "") }
         let search = typed.contains("://") ? [] : [Row.search(typed)]
-        return open.map(Row.tab) + pages + search
+        return search + open.map(Row.tab) + pages
+    }
+
+    /// How many rows are what the words typed can do. They come first and need no heading. An open tab among them is
+    /// the one the first letters are of.
+    nonisolated static func deeds(_ rows: [Row]) -> Int { rows.lastIndex(where: \.isDeed).map { $0 + 1 } ?? 0 }
+    /// The headings over what was found, by the row each stands over. The history has its days (`day`, by address).
+    nonisolated static func headings(_ rows: [Row], day: ((String) -> String)? = nil) -> [Int: String] {
+        var over: [Int: String] = [:], last: String?
+        for index in rows.indices.dropFirst(deeds(rows)) {
+            let heading =
+                switch rows[index] {
+                case .visited(let address, _): day?(address) ?? String(localized: "Visited")
+                case .chat: String(localized: "Chats")
+                case .suggested: String(localized: "Suggestions")
+                default: String(localized: "Open Tabs")
+                }
+            if heading != last { over[index] = heading }
+            last = heading
+        }
+        return over
     }
 
     /// Before anything is typed: the pages seen last, those still open as their tabs, without the one in front.
@@ -53,15 +81,15 @@ final class AddressSuggestions {
         _ visited: [String], tabs: [PlaceTabs.Page], titles: [String: String], but front: String?
     ) -> [Row] {
         let open = Dictionary(tabs.map { ($0.address, $0) }) { first, _ in first }
-        return BrowserHistory.distinct(visited, titles: titles, but: front).prefix(6)
+        return BrowserHistory.distinct(visited, titles: titles, but: front)
             .map { address in open[address].map(Row.tab) ?? .visited(address, title: titles[address] ?? "") }
     }
 
-    /// The site's own icon, or nil while none is known.
-    func icon(_ address: String) -> NSImage? { place.flatMap { SiteIcons.of($0.app).icon(address) } }
+    /// The site's icon, or its letter while none is known, as in the list of tabs.
+    func icon(_ address: String) -> NSImage? { place.map { SiteIcons.of($0.app).shown(address) } }
     /// An agent's logo, that of the one new chats start with if none is named.
     func logo(_ agent: String?) -> NSImage? {
-        place.flatMap { $0.app.catalog.icon(agent ?? $0.app.catalog.defaultAgent, size: Metrics.appIcon) }
+        place.flatMap { $0.app.catalog.icon(agent ?? $0.app.catalog.defaultAgent, size: Metrics.iconMenu) }
     }
     /// The chat of a row, while its state has a mark: as in Quick Open, one with nothing to say has none.
     func marked(_ chat: ListedChat) -> Session? {
@@ -87,7 +115,7 @@ final class AddressSuggestions {
         }
     }
     /// The words typed. The field may hold more: the rest of an address it completed.
-    @ObservationIgnored private(set) var asked = ""
+    private(set) var asked = ""
 
     /// Where the pointer is on screen. A test has its own.
     @ObservationIgnored var pointer: () -> NSPoint = { NSEvent.mouseLocation }
@@ -104,15 +132,19 @@ final class AddressSuggestions {
         (self.rows, chosen, rested) = (rows, was.flatMap(rows.firstIndex(of:)) ?? first, pointer())
     }
 
-    func show(_ rows: [Row], under field: NSView, again: Bool = false) {
+    /// Shows the rows on a card under the address's plate, as wide as it.
+    func show(_ rows: [Row], under plate: NSView, again: Bool = false) {
         take(rows, again: again, first: nil)
         guard card == nil else { return }
-        let width = min(max(field.bounds.width, Metrics.popoverWidth), Metrics.quickOpenWidth)
+        let width = min(max(plate.bounds.width, Metrics.popoverWidth), Metrics.quickOpenWidth)
         let card = Popover.make(
-            Popover.host(SuggestionsView(list: self) { [weak self] in self?.place?.pick($0) }.frame(width: width)),
+            Popover.host(TypedSuggestions(list: self) { [weak self] in self?.place?.pick($0) }.frame(width: width)),
             behavior: .semitransient)
         self.card = card
-        card.show(relativeTo: .zero, of: field, preferredEdge: field.isFlipped ? .maxY : .minY)
+        // A card's text starts where what opened it does; this one's edge stands there.
+        card.show(
+            relativeTo: plate.bounds.offsetBy(dx: Metrics.popoverInset, dy: 0), of: plate,
+            preferredEdge: plate.isFlipped ? .maxY : .minY)
     }
 
     /// The rows of the one line, which has no card of its own here: its first row is chosen.
@@ -145,98 +177,138 @@ final class AddressSuggestions {
     }
 }
 
+/// The list on its card under the address.
+private struct TypedSuggestions: View {
+    let list: AddressSuggestions, onPick: (AddressSuggestions.Row) -> Void
+    var body: some View {
+        SuggestionsView(list: list, typed: list.asked, onPick: onPick).padding(.top, Metrics.gapWide)
+    }
+}
+
+/// The rows of the browser's lists, as Quick Open's: a heading says what those under it are. It is as high as they are,
+/// and scrolls where there is less room.
 struct SuggestionsView: View {
     let list: AddressSuggestions
-    /// In the history each page says when it was, and one can go.
-    var times: [String: Double] = [:], onForget: ((String) -> Void)?
+    /// The words typed, bold in the names found by them.
+    var typed = ""
+    /// In the history each page says when it was, under its day, and one can go.
+    var times: [String: Double]?, onForget: ((String) -> Void)?
     let onPick: (AddressSuggestions.Row) -> Void
+    private var rowHeight: CGFloat { TextSize.of(Metrics.rowMenu) }
+    private var headingHeight: CGFloat { TextSize.of(Metrics.rowSection) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(list.rows.enumerated()), id: \.element) { index, row in
-                Button {
-                    onPick(row)
-                } label: {
-                    line(row).padding(.horizontal, Metrics.gapWide)
-                        .frame(minHeight: TextSize.of(Metrics.rowSection))
-                        .rowPlate(hovered: false, selected: index == list.chosen).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .onContinuousHover { if case .active = $0 { list.point(at: index) } }
-                .contextMenu {
-                    if let onForget, case .visited(let address, _) = row {
-                        Button("Remove from History") { onForget(address) }
+        let deeds = AddressSuggestions.deeds(list.rows)
+        let headings = AddressSuggestions.headings(
+            list.rows, day: times.map { times in { BrowserHistory.day(times[$0]) } })
+        // Said, not measured: a long history makes only the rows in sight.
+        let height =
+            CGFloat(list.rows.count) * rowHeight + CGFloat(headings.count) * headingHeight + Metrics.gapWide
+        ScrollViewReader { scroll in
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(list.rows.enumerated()), id: \.element) { index, row in
+                        VStack(alignment: .leading, spacing: 0) {   // one with its heading, which scrolls in with it
+                            if let heading = headings[index] {
+                                Text(verbatim: heading).sectionTitle().padding(.bottom, Metrics.gapTight)
+                                    .frame(height: headingHeight, alignment: .bottom)
+                                    .padding(.horizontal, Metrics.gapWide).accessibilityAddTraits(.isHeader)
+                            }
+                            button(row, at: index, isDeed: index < deeds)
+                        }
                     }
                 }
+                .padding([.horizontal, .bottom], Metrics.gapWide)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .onChange(of: list.chosen) { list.chosen.map { scroll.scrollTo(list.rows[$0]) } }
+        }
+        .frame(idealHeight: height, maxHeight: height)
+    }
+
+    private func button(_ row: AddressSuggestions.Row, at index: Int, isDeed: Bool) -> some View {
+        Button {
+            onPick(row)
+        } label: {
+            line(row, isDeed: isDeed).padding(.horizontal, Metrics.gapWide).frame(height: rowHeight)
+                .rowPlate(hovered: false, selected: index == list.chosen).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onContinuousHover { if case .active = $0 { list.point(at: index) } }
+        .contextMenu {
+            if let onForget, case .visited(let address, _) = row {
+                Button("Remove from History") { onForget(address) }
             }
         }
-        .padding(Metrics.rowPlateInset)
     }
 
-    @ViewBuilder private func site(_ address: String, or symbol: String) -> some View {
-        if let icon = list.icon(address) {
-            Image(nsImage: icon).resizable().scaledToFit().frame(width: Metrics.appIcon, height: Metrics.appIcon)
-                .frame(width: Metrics.iconSlot)
-        } else {
-            Image(systemName: symbol).foregroundStyle(.secondary).frame(width: Metrics.iconSlot)
+    @ViewBuilder private func icon(_ image: NSImage?, or symbol: String = "magnifyingglass") -> some View {
+        Group {
+            if let image {
+                Image(nsImage: image).resizable().scaledToFit().padding(Metrics.lineGap / 2)
+            } else {
+                Image(systemName: symbol).font(.symbol()).foregroundStyle(.secondary)
+            }
         }
+        .frame(width: TextSize.of(Metrics.iconMenu), height: TextSize.of(Metrics.iconMenu))
     }
-    @ViewBuilder private func logo(_ agent: String?) -> some View {
-        if let logo = list.logo(agent) {
-            Image(nsImage: logo).resizable().scaledToFit().frame(width: Metrics.appIcon, height: Metrics.appIcon)
-                .frame(width: Metrics.iconSlot)
-        }
+    private func name(_ text: String) -> some View {
+        Text(AttributedString(.found(text, by: typed))).layoutPriority(1)
+    }
+    private func detail(_ text: String) -> some View {
+        Text(verbatim: text).font(.ui(TextSize.row)).foregroundStyle(.secondary).truncationMode(.middle)
     }
 
-    private func line(_ row: AddressSuggestions.Row) -> some View {
+    private func line(_ row: AddressSuggestions.Row, isDeed: Bool) -> some View {
         HStack(spacing: Metrics.gapWide) {
             switch row {
+            case .tab(let page) where isDeed:
+                icon(list.icon(page.address))
+                Text("Go to \(BrowserHistory.shown(page.address))")
             case .tab(let page):
-                site(page.address, or: "square.on.square")
-                Text(verbatim: page.name ?? (page.title.isEmpty ? BrowserHistory.bare(page.address) : page.title))
-                Spacer(minLength: Metrics.gapWide)
-                Text("Go to Tab").foregroundStyle(.secondary)
+                icon(list.icon(page.address))
+                name(page.name ?? (page.title.isEmpty ? BrowserHistory.bare(page.address) : page.title))
             case .visited(let address, let title):
-                site(address, or: "clock")
-                Text(verbatim: title.isEmpty ? BrowserHistory.shown(address) : title).layoutPriority(1)
-                if !title.isEmpty {
-                    Text(verbatim: BrowserHistory.shown(address)).foregroundStyle(.secondary).truncationMode(.middle)
-                }
-                Spacer(minLength: 0)
-                if let time = times[address] {
-                    Text(verbatim: BrowserHistory.when(time)).foregroundStyle(.secondary).fixedSize()
-                }
+                icon(list.icon(address))
+                name(title.isEmpty ? BrowserHistory.shown(address) : title)
+                if !title.isEmpty { detail(BrowserHistory.shown(address)) }
+            case .search(let words) where BrowserHistory.isAddress(words):
+                icon(list.icon(BrowserWords.address(BrowserHistory.address(for: words))))
+                Text("Go to \(words)")
             case .search(let words):
-                let goes = BrowserHistory.isAddress(words)
-                site(goes ? BrowserHistory.address(for: words) : "", or: goes ? "globe" : "magnifyingglass")
-                Text(goes ? "Go to \(words)" : "Search for “\(words)”")
-                Spacer(minLength: 0)
+                icon(nil)
+                Text("Search for “\(words)”")
             case .site(let search, let words):
-                site(search.address, or: "magnifyingglass")
+                icon(list.icon(search.address))
                 Text("Search \(search.name) for “\(words)”")
-                Spacer(minLength: 0)
             case .suggested(let words):
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary).frame(width: Metrics.iconSlot)
-                Text(verbatim: words)
-                Spacer(minLength: 0)
+                icon(nil)
+                name(words)
             case .chat(let chat):
-                logo(chat.agent)
-                Text(verbatim: chat.title).layoutPriority(1)
-                Text(verbatim: chat.project).foregroundStyle(.secondary)
-                Spacer(minLength: Metrics.gapWide)
-                if let session = list.marked(chat) { StatusIcon(status: session.shownStatus, of: session).fixedSize() }
-                Text("Go to Chat").foregroundStyle(.secondary)
-            case .tell(let chat, let words):
-                logo(chat.agent)
-                Text("Ask \(chat.title) “\(words)”")
-                Spacer(minLength: 0)
-            case .start(_, let name, let words):
-                logo(nil)
-                Text(words.isEmpty ? "New chat in \(name)" : "New chat in \(name) “\(words)”")
-                Spacer(minLength: 0)
+                icon(list.logo(chat.agent))
+                name(chat.title)
+                detail(chat.project)
+            case .tell(let chat, _):
+                icon(list.logo(chat.agent))
+                Text("Ask in “\(chat.title)”")
+            case .start(_, let project, _):
+                icon(list.logo(nil))
+                Text("Start a chat in \(project)")
             }
+            Spacer(minLength: Metrics.gapWide)
+            end(row)
         }
-        .font(.ui(TextSize.row)).lineLimit(1)
+        .font(.ui(TextSize.body)).lineLimit(1)
+    }
+    /// What stands at the row's end: when a page was seen, or that a chat is at work.
+    @ViewBuilder private func end(_ row: AddressSuggestions.Row) -> some View {
+        if case .chat(let chat) = row, let session = list.marked(chat) {
+            StatusIcon(status: session.shownStatus, of: session).fixedSize()
+        }
+        if case .visited(let address, _) = row, let time = times?[address] {
+            Text(Date(timeIntervalSinceReferenceDate: time), style: .time)
+                .font(.ui(TextSize.caption)).monospacedDigit().foregroundStyle(.secondary).fixedSize()
+        }
     }
 }
 
@@ -265,7 +337,8 @@ extension BrowserPlace {
         list.onSuggested = { [weak self, weak tab] in
             if let tab { self?.suggest(under: tab, again: true) }
         }
-        list.show(rows + list.suggested.map(AddressSuggestions.Row.suggested), under: tab.address, again: again)
+        list.show(
+            rows + list.suggested.map(AddressSuggestions.Row.suggested), under: tab.plate ?? tab.address, again: again)
     }
     func closeSuggestions() {
         suggestions?.close()

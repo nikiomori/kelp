@@ -32,13 +32,17 @@ enum BrowserHistory {
     @MainActor static var times: [String: Double] {
         UserDefaults.standard.dictionary(forKey: timesKey) as? [String: Double] ?? [:]
     }
-    /// The time for a page of today, and the day for an earlier one.
-    static func when(_ time: Double, now: Date = .now, calendar: Calendar = .current) -> String {
+    /// The day a page stands under, with its year once that is another. One whose time isn't known, as those of another
+    /// browser's, is from before all of them.
+    static func day(_ time: Double?, now: Date = .now, calendar: Calendar = .current) -> String {
+        guard let time else { return String(localized: "Earlier") }
         let date = Date(timeIntervalSinceReferenceDate: time)
-        if calendar.isDate(date, inSameDayAs: now) { return date.formatted(date: .omitted, time: .shortened) }
-        let day = DateFormatter()
-        (day.dateStyle, day.doesRelativeDateFormatting) = (.medium, true)
-        return day.string(from: date)
+        if calendar.isDate(date, inSameDayAs: now) { return String(localized: "Today") }
+        if let last = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: last) {
+            return String(localized: "Yesterday")
+        }
+        let day = Date.FormatStyle(capitalizationContext: .beginningOfSentence).weekday(.wide).month(.wide).day()
+        return date.formatted(calendar.isDate(date, equalTo: now, toGranularity: .year) ? day : day.year())
     }
     @MainActor static func forget(_ address: String) {
         keep(urls.filter { $0 != address }, titles.filter { $0.key != address })
