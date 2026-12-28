@@ -67,7 +67,7 @@ extension OneAtATime {
             rig.halves.lay()
             let tab = try #require(place.frontPage)
             place.newTab()
-            #expect(try await waitFor { typed(in: tab) != nil })
+            #expect(typed(in: tab) != nil)   // at once: what is typed next goes there
             return (rig, tab, try #require(tab.emptyLine))
         }
         /// The editor of the line in the tab's page, while it has the keys.
@@ -87,7 +87,7 @@ extension OneAtATime {
             #expect(tab.placeBar.plate.isHidden && place.command == nil)
             rig.halves.window.makeFirstResponder(nil)
             place.run("editor.goToLine")
-            #expect(try await waitFor { typed(in: tab) != nil })
+            #expect(typed(in: tab) != nil)
             tab.load("http://localhost:1/")
             #expect(try await waitFor(20) { tab.failed != nil && !tab.placeBar.plate.isHidden })
             #expect(tab.emptyLine == nil)
@@ -166,7 +166,7 @@ extension OneAtATime {
             let tab = try #require(place.frontPage), line = try #require(tab.emptyLine)
             #expect(tab.isPrivate)
             place.newTab()
-            #expect(try await waitFor { typed(in: tab) != nil })
+            #expect(typed(in: tab) != nil)
             try type("tide", in: tab)   // a chat is called "Share a tide"
             #expect(try await waitFor { line.rows.contains(.search("tide")) })
             #expect(!line.rows.contains(where: \.isChat) && place.commandRows("tide").contains(where: \.isChat))

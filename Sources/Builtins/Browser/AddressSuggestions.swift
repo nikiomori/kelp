@@ -30,8 +30,6 @@ final class AddressSuggestions {
         }
     }
     private(set) var rows: [Row] = []
-    /// Counts the times the line was asked to take the keys.
-    var calls = 0
     /// What the one line lists first.
     var first = PlaceCommand.First.pages
     /// The row the arrows are on. nil: Return takes what is typed.

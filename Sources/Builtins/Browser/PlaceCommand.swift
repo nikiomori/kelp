@@ -37,7 +37,6 @@ final class PlaceCommand: NSPanel {
                     place?.openNew(row)
                 }, onClose: onClose
             ) {})
-        list.calls = 1
         NotificationCenter.default.addObserver(
             self, selector: #selector(keysMoved), name: NSWindow.didBecomeKeyNotification, object: nil)
     }
@@ -58,6 +57,7 @@ final class PlaceCommand: NSPanel {
         floatIn()
         window.addChildWindow(self, ordered: .above)
         makeKeyAndOrderFront(nil)
+        contentView?.focusLine()
     }
     /// Where it stands in the window `room`: over `middle`, as far as the window leaves it room there.
     nonisolated static func frame(in room: NSRect, middle: CGFloat) -> NSRect {

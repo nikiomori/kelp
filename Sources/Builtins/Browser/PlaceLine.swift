@@ -1,8 +1,22 @@
 // The one line that starts everything, and what it finds under it: on ⌘T's card over the window, and in the page of an
 // empty tab.
+import AppKit
 import DesignKit
 import KelpKit
 import SwiftUI
+
+extension NSView {
+    /// Gives the keys to the line in this view, at once. SwiftUI's own way (`@FocusState`) now and then loses a request
+    /// made while the field is still coming into its window.
+    func focusLine() {
+        layoutSubtreeIfNeeded()   // makes the field
+        if let field = Self.field(in: self) { window?.makeFirstResponder(field) }
+    }
+    private static func field(in view: NSView) -> NSTextField? {
+        if let field = view as? NSTextField, field.isEditable { return field }
+        return view.subviews.lazy.compactMap(field).first
+    }
+}
 
 struct PlaceLine<Rest: View>: View {
     let list: AddressSuggestions
@@ -29,16 +43,11 @@ struct PlaceLine<Rest: View>: View {
             ?? (history
                 ? String(localized: "Search history") : String(localized: "Address, search, or a task for an agent"))
     }
-    @FocusState private var typing: Bool
 
     var body: some View {
         Group { if onClose == nil { inPage } else { onCard } }
             .onExitCommand { onClose.map { $0() } ?? empty() }
             .onAppear { fill() }
-            .onChange(of: list.calls, initial: true) {
-                guard list.calls > 0 else { return }
-                (typing, leaves) = (true, false)
-            }
             .onChange(of: words) {
                 leaves = false
                 fill()
@@ -82,7 +91,7 @@ struct PlaceLine<Rest: View>: View {
                     .background(Color(nsColor: .fillSelected), in: .rect(cornerRadius: Metrics.radiusSM))
             }
             TextField(prompt, text: $words)
-                .textFieldStyle(.plain).font(.ui(TextSize.title)).focused($typing)
+                .textFieldStyle(.plain).font(.ui(TextSize.title))
                 .onSubmit { list.chosen.map { pick(list.rows[$0]) } }
                 .onKeyPress(.downArrow) { move(1) }
                 .onKeyPress(.upArrow) { move(-1) }

@@ -371,8 +371,8 @@ extension BrowserTab {
     /// An empty page waits for its address.
     func focus() {
         if words.takeKeys() { return }
-        if let line = emptyLine {
-            line.calls += 1
+        if emptyLine != nil {
+            ports.focusLine()
         } else if web.url == nil {
             view.window?.makeFirstResponder(address)
         } else {
