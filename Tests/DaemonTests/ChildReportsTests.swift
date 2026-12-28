@@ -390,7 +390,7 @@ private func loneAgent() async throws -> (w: World, s: Session) {
     _ = try await w.c.call(start)
     #expect(
         try await now()?.runningSubagents.map { [$0.id, $0.kind, $0.task] } == [["a1", "Explore", "Counts files"]])
-    #expect(try await now()?.status == .waiting)
+    #expect(try await waitFor(5) { try await now()?.status == .waiting })
     _ = try await w.c.call(SessionWrite(id: s.id, base64: Data("\n".utf8).base64EncodedString()))   // now it reports a1 done
     #expect(
         try await waitFor(5) {

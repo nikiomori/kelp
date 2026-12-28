@@ -49,12 +49,14 @@ extension BrowserTab {
         if navigation == nil || navigation !== asked.errorPage {   // Kelp's own page about a failure keeps it
             loadError = nil
             failed = nil
+            asked.typed = nil
             takeBackNews()
             asked.window = nil
             placeBar.blocked.isHidden = true
             serving.key = nil
             readNext()
             holds = PageHolds(posted: sendsForm)
+            if sendsForm { asked.sentForm = true }
         }
         if !ports.isHidden || !meter.cover.plate.isHidden { hideUndrawn(answered: true) }
         slowDown()   // another site's document comes in a process of its own
@@ -83,10 +85,7 @@ extension BrowserTab {
         awake = nil   // it was the last document's
         stayAwake()
         key.read()
-        if !agent, !isPrivate, home?.remembers(self) != false, let url = webView.url?.withoutWords {
-            BrowserHistory.visited(url, title: webView.title)
-            SiteIcons.of(app).learn(from: self)
-        }
+        remember()
         if home != nil {
             Task { await translation.arrived() }
             Task { await reader.arrived() }
@@ -102,6 +101,7 @@ extension BrowserTab {
     /// something loads again. Not before WebKit is done here: it also says so in the middle of a load whose process
     /// macOS wouldn't start, and a load begun there failed inside the one before, and so on, until the app went down.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        asked.leaving.answer(true)
         guard signInCover == nil else { return }   // Kelp ended it
         if asked.saysError {   // not even Kelp's own page gets a process: Reload tries again
             asked.saysError = false
@@ -145,6 +145,7 @@ extension BrowserTab {
             return
         }
         failed = ns.userInfo[NSURLErrorFailingURLErrorKey] as? URL ?? failed
+        if let next = meant(ns) { return load(next) }
         if let failed, Self.isLocal(failed) { serving.key = app.workbench.workspaceId }
         loadError =
             ns.localizedDescription
@@ -164,6 +165,24 @@ extension BrowserTab {
                     : String(localized: "Reload (⌘R) tries again."))
         say(EmptyStateView.html(String(localized: "Can’t Open This Page"), text: text))
     }
+    /// Where what was typed leads once the address Kelp made of it failed: to the same site without https, which it may
+    /// not have, or to a search for a name that is no site's. Never past a certificate that can't be checked.
+    func meant(_ error: NSError) -> String? {
+        guard let typed = asked.typed, error.domain == NSURLErrorDomain else { return nil }
+        asked.typed = nil
+        let made = BrowserWords.address(typed)
+        // Another host's failure is of the one it was sent on to.
+        guard made.hasPrefix("https://"), failed?.host?.lowercased() == URL(string: made)?.host?.lowercased() else {
+            return nil
+        }
+        switch error.code {
+        case NSURLErrorSecureConnectionFailed, NSURLErrorCannotConnectToHost: return "http://" + typed
+        case NSURLErrorCannotFindHost where BrowserHistory.mayBeWords(typed):
+            return Self.search(typed, with: app.settings[SettingKeys.search])
+        default: return nil
+        }
+    }
+
     /// Kelp's own page in place of one that failed. It has an address no site shares: a page at about:blank belongs to
     /// the one that opened its window, which could write in it and press what it offers.
     static let errorAddress = "kelp-error:page"
@@ -222,22 +241,18 @@ extension BrowserTab {
         guard
             let url = URL(
                 string: BrowserHistory.isAddress(typed)
-                    ? Self.scheme(typed) : Self.search(typed, with: app.settings[SettingKeys.search]))
+                    ? BrowserWords.address(typed) : Self.search(typed, with: app.settings[SettingKeys.search]))
         else {
             NSSound.beep()
             return
         }
         if needsNewPage(for: url) { return home?.renew(self, at: url.absoluteString) ?? () }
+        asked.typed = agent || agentAnswers || typed.contains("://") ? nil : typed
         if raw == start, web.url == nil { hideUndrawn() }   // opened by a link: the start page never was there
         web.load(URLRequest(url: url))
         address.stringValue = url.absoluteString
     }
 
-    /// An address with its scheme: a server on this Mac or a bare number's is plain http.
-    nonisolated static func scheme(_ typed: String) -> String {
-        if typed.contains("://") { return typed }
-        return (typed.hasPrefix("localhost") || typed.first?.isNumber == true ? "http://" : "https://") + typed
-    }
     nonisolated static func search(_ words: String, with engine: SearchEngine = .duckduckgo) -> String {
         query(words, at: engine.address)
     }

@@ -14,17 +14,19 @@ private typealias Step = SessionConversation.Step
 private let edit = Step(tool: "Edit", detail: "/p/a.swift", id: "e", waits: true)
 
 /// The question is matched with the call it is about: by the file it names, or as the only call that waits.
-@Test(arguments: [
-    ("Allow editing a.swift?", [edit], "e"), ("Allow editing /p/a.swift?", [edit], "e"),
-    ("Allow editing b.swift?", [edit], nil),
-    ("Allow writing b.swift?", [edit, Step(tool: "Write", detail: "b.swift", id: "w", waits: true)], "w"),
-    ("Allow editing a.swift?", [Step(tool: "Edit", detail: "/p/a.swift", id: "e")], nil),   // it is done
-    ("Allow apply_patch?", [Step(tool: "apply_patch", detail: "a.swift", id: "c", waits: true)], "c"),
-    ("Allow Create?", [Step(tool: "Write", detail: "b.swift", id: "w", waits: true)], "w"),
-    ("Needs your permission", [edit], "e"),
-    ("Needs your permission", [edit, Step(tool: "Bash", detail: "make", id: "b", waits: true)], nil),
-    ("Allow make?", [edit], nil), ("Allow make?", [Step(tool: "Bash", detail: "make", id: "b", waits: true)], nil)
-])
+@Test(
+    arguments: [
+        ("Allow editing a.swift?", [edit], "e"), ("Allow editing /p/a.swift?", [edit], "e"),
+        ("Allow editing b.swift?", [edit], nil),
+        ("Allow writing b.swift?", [edit, Step(tool: "Write", detail: "b.swift", id: "w", waits: true)], "w"),
+        ("Allow editing a.swift?", [Step(tool: "Edit", detail: "/p/a.swift", id: "e")], nil),   // it is done
+        ("Allow apply_patch?", [Step(tool: "apply_patch", detail: "a.swift", id: "c", waits: true)], "c"),
+        ("Allow Create?", [Step(tool: "Write", detail: "b.swift", id: "w", waits: true)], "w"),
+        ("Allow Edit to a.swift?", [edit], "e"),   // Grok's words
+        ("Needs your permission", [edit], "e"),
+        ("Needs your permission", [edit, Step(tool: "Bash", detail: "make", id: "b", waits: true)], nil),
+        ("Allow make?", [edit], nil), ("Allow make?", [Step(tool: "Bash", detail: "make", id: "b", waits: true)], nil)
+    ] as [(String, [Step], String?)])
 private func aQuestionIsAboutTheCallThatWaits(question: String, steps: [Step], id: String?) {
     let step = AskedChange.step(asked: question, in: steps) { $0.hasPrefix("/") ? $0 : "/p/" + $0 }
     #expect(step?.id == id)

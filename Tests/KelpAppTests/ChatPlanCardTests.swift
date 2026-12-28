@@ -34,3 +34,16 @@ private func waiting(_ summary: String, _ id: String = "s") -> Session {
     app.sessions = [session]
     #expect(model.asks == .permission && StripCardKind.of(session) == .look)
 }
+
+/// A question with its answers known is asked with them, a permission's too, in the chat and on the strip. The strip
+/// lets a command run only when all of it fits its card.
+@MainActor @Test func aCommandWithItsOwnAnswersIsAskedWithThem() {
+    let app = AppModel(builtins: [])
+    var session = waiting("Allow Edit to a.swift?")
+    (session.choices, session.asksWhole) = (["Yes", "No, reject"], "touch a && ls")
+    app.sessions = [session]
+    #expect(ChatModel(id: "s", app: app).asks == .choices(["Yes", "No, reject"]))
+    #expect(StripCardKind.of(session) == .choices(["Yes", "No, reject"]))
+    #expect(StripCard.whole("touch a && ls") == "touch a && ls")
+    #expect(StripCard.whole(String(repeating: "touch a && ", count: 40)) == nil)
+}

@@ -39,7 +39,7 @@ final class PageVisit: NSObject, WKNavigationDelegate {
     private var arrival: CheckedContinuation<Bool, Never>?
 
     override init() {
-        let setup = WKWebViewConfiguration()
+        let setup = WKWebViewConfiguration.ofBrowser()
         setup.websiteDataStore = .nonPersistent()
         setup.applicationNameForUserAgent = BrowserTab.safariName
         setup.mediaTypesRequiringUserActionForPlayback = .all

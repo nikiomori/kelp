@@ -44,7 +44,7 @@ struct AskedChange: Equatable {
                 waiting.first {
                     path($0.detail) == path((String(what.dropFirst(verb.count)) as NSString).expandingTildeInPath)
                 }
-            } else if waiting.count == 1, what.map({ edits.contains($0.lowercased()) }) ?? true {
+            } else if waiting.count == 1, what.map({ edits.contains($0.prefix { $0 != " " }.lowercased()) }) ?? true {
                 waiting.first
             } else {
                 nil as SessionConversation.Step?
@@ -54,10 +54,17 @@ struct AskedChange: Equatable {
 }
 
 extension ChatModel {
+    /// Whether the agent asks something before it starts, so what is sent waits. One that quit there left nothing newer
+    /// to read, and asks no more.
+    var waitsToStart: Bool { conversation?.asksFirst == true && session?.status != .exited }
+    /// The same, with answers only its terminal has.
+    var asksFirst: Bool { waitsToStart && session?.choices == nil }
+
     /// The edit the agent waits to be allowed. nil for anything else it asks, and for an agent that writes a call down
     /// only once it is allowed.
     var wanted: SessionConversation.Step? {
-        guard asks == .permission, let session, let steps = turns.last?.steps else { return nil }
+        guard let session, asks == .permission || session.asksPermission, let steps = turns.last?.steps
+        else { return nil }
         return AskedChange.step(asked: session.summary, in: steps, path: fullPath)
     }
 
@@ -94,9 +101,12 @@ struct AskedLines: View {
             .font(.uiMono(TextSize.row))
             VStack(alignment: .leading, spacing: 0) {
                 // The buttons under it stay in sight, however much changes.
-                ScrollView { ChatDiffLines(lines: change.whole ? change.lines : Array(change.lines.prefix(few))) }
-                    .scrollBounceBehavior(.basedOnSize)
-                    .frame(maxHeight: model.height / 2).fixedSize(horizontal: false, vertical: true)
+                ScrollView {
+                    ChatDiffLines(
+                        lines: change.whole ? change.lines : Array(change.lines.prefix(few)), inset: Metrics.gapWide)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(maxHeight: model.height / 2).fixedSize(horizontal: false, vertical: true)
                 if !change.whole, change.lines.count > few {
                     Button(String(localized: "Show All (\(change.lines.count) lines)")) { model.change?.whole = true }
                         .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.row))
@@ -107,7 +117,7 @@ struct AskedLines: View {
             .background(Color(nsColor: model.app.themes.terminalBackground))
             .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous))
         }
-        .padding(.horizontal, Metrics.inset)
+        .padding(.horizontal, Metrics.gapWide)
     }
     private var few: Int { AskedChange.few }
 }

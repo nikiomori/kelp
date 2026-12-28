@@ -24,7 +24,7 @@ struct ChatFoot: View {
             if model.botSleeps {
                 Text("OpenBot is closed. Writing starts it in the background.")
                     .font(.ui(TextSize.body)).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Metrics.gapWide)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Metrics.chatGap)
             }
             box
                 .overlay(alignment: .top) {
@@ -33,7 +33,7 @@ struct ChatFoot: View {
                         .alignmentGuide(.top) { $0[.bottom] + Metrics.gap }
                 }
         }
-        .padding(.horizontal, Metrics.chatInset).padding(.bottom, Metrics.chatInset)
+        .padding(.bottom, Metrics.chatInset)
         .task(id: model.session?.status) { await model.readComments() }
         .onChange(of: model.editing) { before, now in
             if before != nil, now == nil { field.focus() }
@@ -44,63 +44,70 @@ struct ChatFoot: View {
 
     private var box: some View {
         let shape = RoundedRectangle(cornerRadius: Metrics.radiusXL, style: .continuous)
-        return VStack(alignment: .leading, spacing: Metrics.inset) {
-            if let asks = model.asks, let session = model.session {
-                let card = AskCard(model: model, session: session, kind: asks)
-                // One too long for the pane scrolls, so the field under it is always there.
-                ViewThatFits(in: .vertical) {
-                    card
-                    ScrollView { card }
-                }
+        return VStack(alignment: .leading, spacing: Metrics.lineGap) {
+            if isTold {
+                VStack(alignment: .leading, spacing: Metrics.gapWide) { told }
+                    .padding(.top, Metrics.inset).padding(.horizontal, Metrics.gap)
             }
-            if !model.comments.isEmpty || !model.draft.files.isEmpty {
-                HStack(spacing: Metrics.gapWide) {
-                    if !model.comments.isEmpty { ChatComments(model: model) }
-                    if !model.draft.files.isEmpty { ChatFiles(model: model) }
-                }
-                .padding(.horizontal, Metrics.gapWide)
+            ChatFieldLine(typed: ChatField.width(of: model.draft.text, or: placeholder)) {
+                ChatField(model: model, handle: field, picker: picker, placeholder: placeholder)
+                settings
             }
-            if let wrong = model.misspelt {
-                Text("No command `/\(wrong.name)`. Did you mean `/\(wrong.meant)`? ↩ again sends it as text.")
-                    .font(.ui(TextSize.body)).foregroundStyle(.secondary)
-                    .padding(.horizontal, model.asks == nil ? Metrics.gapWide : Metrics.inset)
-            }
-            if let changing = model.changing, model.tuned != nil {
-                Text("Reopening this chat with \(changing.name)…")
-                    .font(.ui(TextSize.body)).foregroundStyle(.secondary).padding(.horizontal, Metrics.gapWide)
-            }
-            ChatField(model: model, handle: field, picker: picker, placeholder: placeholder)
-                .padding(.horizontal, model.asks == nil ? Metrics.gapWide : Metrics.inset)
-            foot.padding(.leading, Metrics.gapTight)
+            .padding(.leading, Metrics.chatGap).padding([.vertical, .trailing], Metrics.gap)
         }
-        .padding(.top, Metrics.pageTop).padding([.horizontal, .bottom], Metrics.gapWide)
         .background(Color(nsColor: .fillRest), in: shape)
         .overlay(shape.strokeBorder(Color(nsColor: .separatorColor), lineWidth: Metrics.sheetEdge))
     }
 
-    /// The + and Send, with the chat's settings between them, on two lines in a pane too narrow for one.
-    @ViewBuilder private var foot: some View {
-        if let setup = model.setup, setup != ChatSetup() {
-            let settings = ChatSetupLine(model: model, setup: setup)
-            ViewThatFits(in: .horizontal) {
-                if waits { line(ChatSetupLine(model: model, setup: setup, when: when)) }
-                line(settings)
-                settings.stacked(attach, button)
+    /// Whether something stands over the words.
+    private var isTold: Bool {
+        model.asks != nil || !model.comments.isEmpty || !model.draft.files.isEmpty || model.misspelt != nil
+            || model.changing != nil && model.tuned != nil
+    }
+    @ViewBuilder private var told: some View {
+        if let asks = model.asks, let session = model.session {
+            let card = AskCard(model: model, session: session, kind: asks)
+            // One too long for the pane scrolls, so the field under it is always there.
+            ViewThatFits(in: .vertical) {
+                card
+                ScrollView { card }
             }
-        } else {
-            HStack(spacing: Metrics.inset) {
-                attach
-                Spacer(minLength: 0)
-                if waits { when }
-                button
+        }
+        if !model.comments.isEmpty || !model.draft.files.isEmpty {
+            HStack(spacing: Metrics.gapWide) {
+                if !model.comments.isEmpty { ChatComments(model: model) }
+                if !model.draft.files.isEmpty { ChatFiles(model: model) }
             }
+            .padding(.horizontal, Metrics.gapWide)
+        }
+        if let wrong = model.misspelt {
+            Text("No command `/\(wrong.name)`. Did you mean `/\(wrong.meant)`? ↩ again sends it as text.")
+                .font(.ui(TextSize.body)).foregroundStyle(.secondary).padding(.horizontal, Metrics.gapWide)
+        }
+        if let changing = model.changing, model.tuned != nil {
+            Text("Reopening this chat with \(changing.name)…")
+                .font(.ui(TextSize.body)).foregroundStyle(.secondary).padding(.horizontal, Metrics.gapWide)
         }
     }
 
-    private func line(_ settings: ChatSetupLine) -> some View {
+    /// The + and Send, with the chat's settings between them, on two lines in a pane too narrow for one.
+    @ViewBuilder private var settings: some View {
+        let when = waits ? when : nil
+        if let setup = model.setup, setup != ChatSetup() {
+            let settings = ChatSetupLine(model: model, setup: setup, when: when)
+            ViewThatFits(in: .horizontal) {
+                line { settings }
+                settings.stacked(attach, button)
+            }
+        } else {
+            line { when }
+        }
+    }
+
+    private func line(@ViewBuilder _ settings: () -> some View) -> some View {
         HStack(spacing: Metrics.inset) {
-            attach
-            settings
+            attach.padding(.trailing, -Metrics.gapTight)   // its sign, not its square, stands as far as the rest
+            settings()
             button
         }
     }
@@ -143,7 +150,9 @@ struct ChatFoot: View {
     private var placeholder: String {
         switch model.asks {
         case .permission? where model.session?.summary == PlanAsk.question: String(localized: "Or say what to change")
-        case .permission?: String(localized: "Or tell it what to do instead")
+        case .choices? where model.waitsToStart: message   // it waits for the answer
+        case .choices? where model.session?.asksWhole != nil || model.asking != nil, .permission?:
+            String(localized: "Or tell it what to do instead")
         case .look? where model.isBot && model.sheet == nil: message
         case .look? where model.sheet?.question.options.isEmpty == true: String(localized: "Your answer")
         case .choices?, .look?: String(localized: "Or type another answer")
@@ -159,13 +168,62 @@ struct ChatFoot: View {
 private struct SendButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous)
         return configuration.label.font(.symbol(Metrics.iconPoint))
             .foregroundStyle(Color(nsColor: enabled ? .windowBackgroundColor : .secondaryLabelColor))
             .frame(width: Metrics.sendButton, height: Metrics.sendButton)
             .background(Color(nsColor: enabled ? .labelColor : .fillSelected), in: shape)
             .contentShape(shape)
             .pressDip(configuration.isPressed)
+    }
+}
+
+/// The field's words with the settings at their right end, on one line. Words that need more take the whole width, with
+/// the settings under them at the right; so do the field's own words in a pane too narrow for both.
+struct ChatFieldLine: Layout {
+    /// How wide what is typed is on one line. nil for more than a line.
+    let typed: CGFloat?
+    static let gap = Metrics.inset, under = Metrics.gapWide
+
+    /// The width of the words beside `settings`, or nil where they don't fit there.
+    func beside(_ width: CGFloat, _ settings: CGFloat) -> CGFloat? {
+        let left = width - settings - Self.gap
+        return typed.map { $0 <= left } == true ? left : nil
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.replacingUnspecifiedDimensions().width
+        let (words, settings) = frames(width, subviews)
+        return CGSize(width: width, height: max(words.maxY, settings.maxY))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let (words, settings) = frames(bounds.width, subviews)
+        for (view, frame) in zip(subviews, [words, settings]) {
+            view.place(
+                at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: .init(frame.size))
+        }
+    }
+
+    private func frames(_ width: CGFloat, _ views: Subviews) -> (words: CGRect, settings: CGRect) {
+        func size(_ view: Int, _ width: CGFloat?) -> CGSize {
+            views[view].sizeThatFits(.init(width: width, height: nil))
+        }
+        let line = size(1, nil)
+        if let left = beside(width, line.width) {
+            let words = size(0, left).height, height = max(words, line.height)
+            return (
+                CGRect(x: 0, y: (height - words) / 2, width: left, height: words),
+                CGRect(x: width - line.width, y: height - line.height, width: line.width, height: line.height)
+            )
+        }
+        // As far in from the field's right side as from its left.
+        let words = size(0, width - Self.under).height, settings = size(1, width), top = Metrics.gapTight
+        return (
+            CGRect(x: 0, y: top, width: width - Self.under, height: words),
+            CGRect(
+                x: width - settings.width, y: top + words + Self.under, width: settings.width, height: settings.height)
+        )
     }
 }
 
@@ -227,6 +285,13 @@ struct ChatField: NSViewRepresentable {
             list.took(row)
             if run, row.runs, alone { send() }
         }
+    }
+
+    /// How wide `text` is on one line, or the field's own words while nothing is typed. nil for more than a line.
+    static func width(of text: String, or placeholder: String) -> CGFloat? {
+        guard !text.contains(where: \.isNewline) else { return nil }
+        let words = (text.isEmpty ? placeholder : text) as NSString
+        return ceil(words.size(withAttributes: [.font: NSFont.ui(TextSize.reading)]).width) + Metrics.gapTight
     }
 
     @MainActor final class Coordinator { var history = ChatHistory() }

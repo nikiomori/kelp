@@ -35,6 +35,21 @@ extension SettingKeys {
     static let search = Setting("browser.search", SearchEngine.duckduckgo)
 }
 
+extension WKWebViewConfiguration {
+    /// How a page of the browser's is set up. All share what runs their processes: with one of its own each tab waited
+    /// for macOS to write it down (`IORegisterForSystemPower`), on the main thread, and that can take 15 seconds.
+    static func ofBrowser() -> WKWebViewConfiguration {
+        let setup = WKWebViewConfiguration()
+        setup.sharePool()
+        return setup
+    }
+    /// For a setup WebKit made: what an extension's own pages start from.
+    func sharePool() {
+        setValue(Self.pool, forKey: "processPool")   // by name: Apple calls it deprecated, and it does this still
+    }
+    private static let pool = WKWebViewConfiguration().value(forKey: "processPool")
+}
+
 /// WebKit's own menu on a link says "New Window", which here is a tab.
 final class BrowserWeb: WKWebView {
     override init(frame: CGRect, configuration: WKWebViewConfiguration) {

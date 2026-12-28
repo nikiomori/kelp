@@ -24,24 +24,14 @@ struct ChatView: View {
     private static let end = "end"
 
     var body: some View {
-        VStack(spacing: 0) {
-            content.frame(maxWidth: .infinity, maxHeight: .infinity)
-                .overlay {
-                    GeometryReader { room in
-                        ChatCorner(app: model.app, session: model.id, room: room.size)
-                        if let aside = model.aside {
-                            ChatAsideCard(model: model, aside: aside, field: field, room: room.size.height / 2)
-                                .padding(.horizontal, Metrics.chatInset)
-                                .padding(.bottom, TextSize.of(Metrics.row) + 2 * Metrics.gapWide)   // over “Latest”
-                                .frame(maxWidth: Self.column + 2 * Metrics.chatInset, alignment: .trailing)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                        }
-                    }
+        GeometryReader { pane in
+            let place = ChatPlacing(pane.size.width)
+            VStack(spacing: 0) {
+                content(place).frame(maxWidth: .infinity, maxHeight: .infinity).overlay { over(place) }
+                if model.session?.status != .exited {
+                    ChatFoot(model: model, field: field).inColumn(of: place)
+                        .layoutPriority(1)   // a long question takes the room of the talk over it
                 }
-            if model.session?.status != .exited {
-                ChatFoot(model: model, field: field)
-                    .frame(maxWidth: Self.column + 2 * Metrics.chatInset)
-                    .layoutPriority(1)   // a long question takes the room of the talk over it
             }
         }
         .background { ChatLanguages(model: model) }
@@ -70,11 +60,24 @@ struct ChatView: View {
             })
     }
 
-    @ViewBuilder private var content: some View {
+    /// What floats over the conversation, at the right edge of its words.
+    private func over(_ place: ChatPlacing) -> some View {
+        GeometryReader { room in
+            ChatCorner(app: model.app, session: model.id, room: room.size).inColumn(of: place, .trailing)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+            if let aside = model.aside {
+                ChatAsideCard(model: model, aside: aside, field: field, room: room.size.height / 2)
+                    .padding(.bottom, TextSize.of(Metrics.row) + 2 * Metrics.gapWide)   // over “Latest”
+                    .inColumn(of: place, .trailing).frame(maxHeight: .infinity, alignment: .bottom)
+            }
+        }
+    }
+
+    @ViewBuilder private func content(_ place: ChatPlacing) -> some View {
         if !model.asksFirst,
             !model.turns.isEmpty || !model.sent.isEmpty || model.asks != nil || model.neverSent
         {
-            conversation
+            conversation(place)
         } else if let failed = model.failed {
             EmptyState(String(localized: "Can’t Read This Conversation"), symbol: "exclamationmark.triangle") {
                 Text(failed)
@@ -102,74 +105,58 @@ struct ChatView: View {
                 .font(.ui(TextSize.heading, weight: .medium)).offset(y: -Metrics.emptyLift)
         } else if model.working {
             VStack(alignment: .leading) {
-                ChatLive(model: model)
+                ChatLive(model: model).padding(.horizontal, Metrics.chatGap)
                 Spacer(minLength: 0)
             }
-            .frame(maxWidth: Self.column, alignment: .leading).padding(Metrics.chatInset)
+            .inColumn(of: place).padding(.top, Metrics.pageInset)
         } else if slow {
             LoadingLine(String(localized: "Reading the conversation…")).offset(y: -Metrics.emptyLift)
         }
     }
 
-    private var conversation: some View {
-        let answers = model.answers, stopped = model.stopped
-        let sent = model.sent.enumerated().map { ChatModel.Turn(id: "sent \($0)", role: .user, text: $1) }
-        let edits = model.editable(answers, sent: sent)
-        let items = ChatItem.all(stopped.map { model.turns(without: $0) } ?? model.turns, answers)
+    private func conversation(_ place: ChatPlacing) -> some View {
+        let answers = model.answers, stopped = model.stopped, edits = model.editable(answers)
+        let items = ChatItem.all(
+            stopped.map { model.turns(without: $0) } ?? model.turns, answers, open: model.unfolded)
         let folded = Set(items.compactMap { if case .fold(let fold) = $0 { fold.id } else { nil } })
-        let prompts = model.marked, versions = model.versions
+        let prompts = model.marked, versions = model.versions, last = model.turns.last?.id
         let edited = model.editing.flatMap { edit in items.firstIndex { $0.id == edit.turn } } ?? items.endIndex
-        let pale = edited < items.endIndex ? InkShade.other.rawValue : 1
         return GeometryReader { pane in
             ScrollViewReader { scroll in
                 ScrollView {
                     VStack(alignment: .leading, spacing: Metrics.chatGap) {
-                        if model.conversation?.more == true { earlier(scroll) }
-                        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                            switch item {
-                            case .turn(let turn) where turn.id == model.editing?.turn:
-                                if let edit = model.editing {
+                        if model.conversation?.more == true { earlier(scroll).frame(width: place.column) }
+                        ForEach(ChatPart.all(items)) { part in
+                            ChatPartView(
+                                part: part, model: model, code: model.app.themes.codeInk, place: place,
+                                page: last.map { part.fold?.has($0) == true } == true ? model.pageNow : nil
+                            ) { turn, index in
+                                if turn.id == model.editing?.turn, let edit = model.editing {
                                     ChatEditBox(model: model, edit: edit).id(turn.id).zIndex(1)
                                     if index + 1 < items.count { ChatLeaves() }
+                                } else {
+                                    TurnView(
+                                        turn: turn, model: model, code: model.app.themes.codeInk,
+                                        page: turn.id == last ? model.pageNow : nil,
+                                        answer: answers[turn.id]?.timed(!folded.contains(ChatFold.id(of: turn.id))),
+                                        needle: model.found.needle, place: edits[turn.id],
+                                        isWork: part.fold?.has(turn.id) == true
+                                    ).equatable().id(turn.id)
+                                        .background { if turn.role == .user { self.place(of: turn.id) } }
+                                    ForEach(versions[turn.id] ?? [], id: \.conversation) {
+                                        ChatVersionLine(version: $0, model: model)
+                                    }
                                 }
-                            case .turn(let turn):
-                                TurnView(
-                                    turn: turn, model: model, code: model.app.themes.codeInk,
-                                    page: turn.id == model.turns.last?.id ? model.pageNow : nil,
-                                    answer: answers[turn.id]?.timed(!folded.contains(ChatFold.id(of: turn.id))),
-                                    needle: model.found.needle, place: edits[turn.id]
-                                ).equatable().id(turn.id)
-                                    .background { if turn.role == .user { place(of: turn.id) } }
-                                    .opacity(index > edited ? pale : 1)
-                                    .padding(.bottom, ChatItem.hasRoom(items, index, edits) ? ChatEditRow.room : 0)
-                                    .zIndex(edits[turn.id] == nil ? 0 : 1)   // Edit lies over what is under it
-                                ForEach(versions[turn.id] ?? [], id: \.conversation) {
-                                    ChatVersionLine(version: $0, model: model)
-                                }
-                            case .fold(let fold):
-                                ChatFoldView(
-                                    fold: fold, model: model, code: model.app.themes.codeInk,
-                                    needle: model.found.needle
-                                ).opacity(index > edited ? pale : 1)
                             }
+                            .opacity(part.start > edited ? InkShade.other.rawValue : 1)
+                            .zIndex(part.start <= edited && edited < part.start + part.items.count ? 1 : 0)
                         }
-                        if let stopped, let session = model.session {
-                            ChatStopped(model: model, reason: stopped, session: session)
-                        }
-                        ForEach(sent) {
-                            PromptBand(text: $0.text, model: model).opacity(InkShade.line.rawValue)
-                                .padding(.bottom, edits[$0.id] == nil ? 0 : ChatEditRow.room)
-                        }
-                        let saying = model.saying
-                        ForEach(Array(saying.enumerated()), id: \.offset) {
-                            SayingText(text: $1, model: model, open: $0 == saying.count - 1)
-                        }
-                        if model.asks == nil, model.working { ChatLive(model: model) }
+                        Group { now(stopped) }.frame(width: place.column, alignment: .leading)
                     }
-                    .frame(maxWidth: Self.column, alignment: .leading)
-                    .padding(.horizontal, Metrics.chatInset).padding(.vertical, Metrics.pageInset)
+                    .padding(.leading, place.lead)
+                    .padding(.top, Metrics.pageTop).padding(.bottom, Metrics.pageInset)
                     // A short chat starts at the top, as in the terminal; a long one opens at its end.
-                    .frame(maxWidth: .infinity, minHeight: pane.size.height, alignment: .top)
+                    .frame(maxWidth: .infinity, minHeight: pane.size.height, alignment: .topLeading)
                     .background {
                         GeometryReader { place in
                             let below = place.frame(in: .scrollView).maxY - pane.size.height
@@ -195,7 +182,7 @@ struct ChatView: View {
                 .overlay(alignment: .bottom) {
                     if away {
                         LatestPill { scroll.scrollTo(Self.end, anchor: .bottom) }
-                            .padding(.bottom, Metrics.gapWide).transition(.opacity)
+                            .padding(.bottom, Metrics.gapWide).inColumn(of: place, .center).transition(.opacity)
                     }
                 }
                 .animation(.easeOut(duration: Motion.duration(Motion.fast)), value: away)
@@ -204,7 +191,7 @@ struct ChatView: View {
                         ChatMarks(
                             prompts: prompts, turns: model.turns, now: places.now(prompts.map(\.id), atEnd: !away)
                         ) { go(to: $0, scroll) }
-                        .frame(width: Metrics.chatInset + Metrics.cardWidth)
+                        .frame(width: Metrics.chatInset * 2 + Metrics.cardWidth)
                         .padding(.vertical, Metrics.pageInset).padding(.trailing, Self.edge)
                     }
                 }
@@ -216,14 +203,34 @@ struct ChatView: View {
                 .onChange(of: model.seeks) { _, turn in
                     guard let turn else { return }
                     model.seeks = nil
-                    // Work that is folded has its agents under its line.
-                    let place = ChatItem.all(model.turns, model.answers).first { $0.holds(turn) }
-                    go(to: place?.id ?? turn, scroll)
+                    // Work that is folded has its agents under the message it was done for.
+                    let part = ChatPart.all(ChatItem.all(model.turns, model.answers)).first {
+                        $0.fold?.hides(turn) == true
+                    }
+                    go(to: part?.id ?? turn, scroll)
                 }
                 .onChange(of: model.found.steps) {
                     if let spot = model.found.spot { scroll.scrollTo(spot, anchor: .center) }
                 }
             }
+        }
+    }
+
+    /// Under what is on record: a turn that failed, messages on their way, and what the agent does now.
+    @ViewBuilder private func now(_ stopped: String?) -> some View {
+        if let stopped, let session = model.session {
+            ChatStopped(model: model, reason: stopped, session: session)
+        }
+        ForEach(Array(model.sent.enumerated()), id: \.offset) {
+            PromptBand(text: $1, model: model).opacity(InkShade.line.rawValue)
+        }
+        let saying = model.saying
+        ForEach(Array(saying.enumerated()), id: \.offset) {
+            SayingText(text: $1, model: model, open: $0 == saying.count - 1)
+                .padding(.horizontal, Metrics.chatGap)
+        }
+        if model.asks == nil, model.working {
+            ChatLive(model: model).padding(.horizontal, Metrics.chatGap)
         }
     }
 

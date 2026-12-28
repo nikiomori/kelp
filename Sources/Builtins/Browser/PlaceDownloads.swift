@@ -31,6 +31,24 @@ final class Downloads {
     }
     /// Newest first, since Kelp started.
     private(set) var items: [Item] = []
+    var areComing: Bool { items.contains { $0.state == .coming } }
+
+    init() {
+        // The part of a file that came looks like a whole one.
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.quit() }   // delivered on the main queue
+        }
+    }
+    func quit() {
+        for item in items where item.state == .coming {
+            stop(item)
+            Logger.kelp("browser").attempt("removing what came of a download") {
+                try FileManager.default.removeItem(at: item.file)
+            }
+        }
+    }
     func shown(_ shut: Set<String>) -> [Item] { items.filter { $0.space.map(shut.contains) != true } }
     func glance(_ shut: Set<String> = []) -> Glance {
         let items = shown(shut)

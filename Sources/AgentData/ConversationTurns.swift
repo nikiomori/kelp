@@ -295,8 +295,9 @@ public enum ConversationTurns {
             if run.line != nil, one.line != nil, (run.helpers > 0) != (one.helpers > 0) { endRun() }
             use(&run)
             run.note(call: id, at: at)
-            if let id = id as? String, waiting.contains(id), !one.edited.isEmpty {
+            if let id = id as? String, waiting.contains(id), !one.edited.isEmpty || one.commands > 0 {
                 settled.wanted += one.edited.filter { !settled.wanted.contains($0) }
+                settled.wantedCommands += one.commands
             } else {
                 use(&settled)
             }
@@ -347,8 +348,8 @@ public enum ConversationTurns {
                 sources.append(
                     Source(
                         at: run.at, calls: run.calls, edited: run.edited, thought: thought,
-                        asking: settled.wanted.isEmpty ? nil : settled.line, deeds: run.deeds,
-                        askingDeeds: settled.wanted.isEmpty ? nil : settled.deeds))
+                        asking: settled.asks ? settled.line : nil, deeds: run.deeds,
+                        askingDeeds: settled.asks ? settled.deeds : nil))
                 thought = nil
             }
             (run, settled) = (Run(), Run())

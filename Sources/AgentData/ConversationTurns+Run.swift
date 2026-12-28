@@ -6,8 +6,9 @@ extension ConversationTurns {
     struct Run {
         var patterns = 0, commands = 0, others = 0, helpers = 0
         var read: [String] = [], edited: [String] = [], artifacts: [String] = []
-        /// The files it waits to be allowed to edit.
-        var wanted: [String] = []
+        /// The files it waits to be allowed to edit, and how many commands to run.
+        var wanted: [String] = [], wantedCommands = 0
+        var asks: Bool { !wanted.isEmpty || wantedCommands > 0 }
         /// The ids of the calls, and when the first was made.
         var calls: [String] = [], at: String?
 
@@ -63,7 +64,8 @@ extension ConversationTurns {
             let all = [
                 ChatDeed(.searched, patterns), ChatDeed(.read, read.count), ChatDeed(.edited, edited.count),
                 ChatDeed(.ran, commands), ChatDeed(.artifacts, artifacts.count), ChatDeed(.agents, helpers),
-                ChatDeed(.tools, others), ChatDeed(.wants, wanted.count, names: names(wanted))
+                ChatDeed(.tools, others), ChatDeed(.wants, wanted.count, names: names(wanted)),
+                ChatDeed(.wantsRun, wantedCommands)
             ].filter { $0.count > 0 }
             // When a few files changed and nothing else happened, their names say more than their number.
             if all.count == 1, (1...3).contains(edited.count) {
@@ -87,6 +89,7 @@ extension ConversationTurns {
                 case .agents: "started " + many("agent")
                 case .tools: "used " + many("tool")
                 case .wants: "wants to edit " + (names ?? "")
+                case .wantsRun: "wants to run " + many("command")
                 }
             }
             guard let first = parts.first else { return nil }

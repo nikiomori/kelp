@@ -16,7 +16,7 @@ export const list = async () => ({ agents: window.rows });
 export const read = id => new Promise(resolve => window.marks.push({ id, resolve }));
 export const get = (id, signal, seen) => new Promise((resolve, reject) => window.reads.push({ id, signal, seen, resolve, reject }));
 export const reply = (id, text) => new Promise((resolve, reject) => window.replies.push({ id, text, resolve, reject }));
-export const choose = (id, answer, question) => new Promise(resolve => window.chosen.push({ id, answer, question, resolve }));
+export const choose = (id, answer, question, asked, whole) => new Promise(resolve => window.chosen.push({ id, answer, question, whole, resolve }));
 // "$ <command>" stands for a code block, as md.js makes one.
 export const replyNodes = text => text?.startsWith('$ ') ? [Object.assign(document.createElement('pre'), { textContent: text.slice(2) })] : [text || ''];
 export const photo = (id, bytes) => new Promise((resolve, reject) => { window.photos.push({ id, bytes, resolve, reject }); window.onPhoto(); });
@@ -468,7 +468,16 @@ async function run() {
   await settle();
   check(document.querySelector('#a-choices .note')?.textContent && !document.querySelector('#a-choices button').disabled,
     'A question that changed should say so beside its answers');
+  // A command asked about by its answers: all of it shows, and the answer says which command that was.
+  event({ ...asking, ask: { kind: 'question', text: 'Write notes', choices: ['Yes, proceed', 'No, reject'], whole: 'touch a &&\nls', note: 'Not reviewed' } });
+  check(document.getElementById('a-about').textContent === 'touch a &&\nls' && document.getElementById('a-about-note').textContent === 'Not reviewed',
+    'A command should show whole above its answers');
+  document.querySelector('#a-choices button').click();
+  check(chosen[1]?.whole === 'touch a &&\nls', 'The answer should say which command it is for');
+  chosen[1].resolve({ ok: false });
+  await settle();
   event({ ...asking, ask: { kind: 'question', text: 'CSV or JSON?' } });
+  check(document.getElementById('a-about').hidden && document.getElementById('a-about-note').hidden, 'A question without a command should show none');
   check(document.getElementById('a-choices').hidden && field.placeholder === (ru ? 'Ответить' : 'Answer'),
     'A question without answers is answered by typing alone');
 

@@ -100,15 +100,10 @@ final class ChatModel {
     /// The turn to scroll to, asked for from outside the page.
     var seeks: String?
 
-    /// The finished turns whose work is open (`ChatFold`).
+    /// The work that is open (`ChatFold`).
     var unfolded: Set<String> = []
-    /// Opens the work `turn` is a part of, for find to go there.
-    func unfold(_ turn: String) {
-        for case .fold(let fold) in ChatItem.all(turns, answers)
-        where fold.work.contains(where: { $0.id == turn }) {
-            unfolded.insert(fold.id)
-        }
-    }
+    /// What of the work under a message is open, by the part's id (`ChatPart`).
+    @ObservationIgnored var openedParts: [String: ChatOpened] = [:]
 
     /// The answers that are over. Words an error cut short are none, so the work before them stays open.
     var answers: [String: ChatAnswer] { ChatAnswer.all(turns, working: working || stopped != nil) }
@@ -154,7 +149,7 @@ final class ChatModel {
     /// What the chat asks, as its card shows it. nil while it asks nothing.
     var asks: StripCardKind? {
         guard let session, session.status == .waiting, !askedElsewhere, !asksFirst else { return nil }
-        return session.asksWhole != nil ? .permission : StripCardKind.of(session)
+        return session.asksWhole != nil && session.choices == nil ? .permission : StripCardKind.of(session)
     }
 
     /// What its card is set up for. An agent may ask first and say what it offers a moment later (oh-my-pi).
@@ -180,10 +175,6 @@ final class ChatModel {
         return [.done, .error].contains(session.status)
             || session.status != .working && !session.title.isEmpty && !session.titleManual
     }
-
-    /// Whether the agent asks something in its terminal before it starts, so what is sent waits. One that quit there
-    /// left nothing newer to read, and asks no more.
-    var asksFirst: Bool { conversation?.asksFirst == true && session?.status != .exited }
 
     /// The agent's words as it shows them, message by message, until its file has them. A message cut to fit keeps its
     /// end, and one that was stopped has more in the file, so its last words are looked for.
@@ -238,8 +229,9 @@ final class ChatModel {
         let (value, error) = await app.tryCall(SessionConversation(id: id, limit: limit))
         guard !Task.isCancelled, limit == self.limit else { return }   // more was asked for since
         failed = error
-        // Nothing to read now (its host is away): what is shown stays.
-        if let read = value ?? nil { show(read) }
+        // Nothing to read now (its host is away): what is shown stays. A question before the start is over then: the
+        // agent has written nothing yet.
+        if let read = value ?? nil { show(read) } else if error == nil { conversation?.asksFirst = nil }
         loaded = true
     }
 
@@ -282,8 +274,8 @@ final class ChatModel {
         }
         if !comments.isEmpty, !command { return await sendWithComments(text) }
         // An answer of the user's own to a question with answers to pick, for the hook that waits for it.
-        if case .choices? = asks, !command, let asked = session?.questions, asked.count == 1,
-            await app.call(SessionAnswer(id: id, answers: [asked[0].question: [text]])) == true
+        if case .choices? = asks, !command, !waitsToStart, let asked = session?.oneQuestion,
+            await app.call(SessionAnswer(id: id, answers: [asked: [text]])) == true
         {
             return true
         }
@@ -319,7 +311,7 @@ final class ChatModel {
             if await app.call(no) != true {
                 await stop()
             }
-        case .choices?, .look?: await stop()
+        case .choices?, .look?: if !waitsToStart { await stop() }   // ⎋ there quits the agent
         case .reply?, nil: break
         }
         let last = turns.last?.id   // before it is sent: what it prints can be here before the daemon's answer
@@ -367,10 +359,10 @@ final class ChatModel {
 
     func pick(_ index: Int) {
         guard case .choices(let labels)? = asks, labels.indices.contains(index), isArmed else { return }
-        let question = session?.summary
+        let question = session?.summary, whole = session?.asksWhole
         Task {
             // The question is gone, or its menu can't be read: the terminal has it.
-            if await app.call(SessionChoose(id: id, answer: labels[index], question: question)) != true {
+            if await app.call(SessionChoose(id: id, answer: labels[index], question: question, whole: whole)) != true {
                 showTerminal()
             }
         }

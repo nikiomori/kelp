@@ -51,7 +51,9 @@ extension BrowserTab: WKDownloadDelegate {
         if home?.takes(action, from: self) == true { return (.cancel, preferences) }
         if action.shouldPerformDownload { downloadDecided = Date() }
         asked.usersLoad = action.isUsers
-        if action.targetFrame?.isMainFrame == true { sendsForm = action.request.httpMethod == "POST" }
+        let sends = action.request.httpMethod == "POST"
+        // Limit: a part of the page that is sent on from there counts too; the tab only opens without its Back list.
+        if action.targetFrame?.isMainFrame == true { sendsForm = sends } else if sends { asked.sentForm = true }
         return (action.shouldPerformDownload ? .download : .allow, preferences)
     }
 

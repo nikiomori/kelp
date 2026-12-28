@@ -87,14 +87,14 @@ extension BrowserPlace {
     }
     /// Closes the pages of tabs that stay. False when one doesn't close.
     private func letGo(_ ids: [String]) async -> Bool {
-        for id in ids {
-            if let tab = live[id], await !tab.close() { return false }
-            drop(id)
-        }
+        guard await closePages(of: ids) else { return false }
+        ids.forEach(drop)
         return true
     }
     /// Forgets a tab's page. A download may keep the page, but not what it plays.
     func drop(_ id: String) {
+        if let tab = live[id] { keepState(of: tab, as: id) }   // for Reopen Closed Tab
+        live[id]?.asked.leaving.agreed = true
         live[id]?.web.loadHTMLString("", baseURL: nil)
         (live[id], asleep[id]) = (nil, nil)
     }
@@ -110,8 +110,7 @@ extension BrowserPlace {
         guard let folder = tabs.group(id) else { return }
         let space = all.current, inside = inside(id)
         Task {
-            for tab in inside.compactMap({ live[$0] }) where await !tab.close() { return }
-            guard let at = all.space(ofFolder: id) else { return }
+            guard await closePages(of: inside), let at = all.space(ofFolder: id) else { return }
             all.spaces[at].tabs.close(folder: id)
             if !inside.isEmpty {
                 offer(back: String(localized: "Closed the folder “\(folder.name)”."), in: space) { $0.reopen(id) }

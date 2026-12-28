@@ -346,8 +346,7 @@ extension Sessions {
             if snapshot.status != ls.snapshot.status, !live.holds.hides(snapshot) { events.heard(snapshot) }
             publishHere(ls)
             ls.noteTurn(snapshot.status, remotes: remotes)
-            // A question answered in the terminal lets its hook go with no answer. The status read is the current one,
-            // because a change queued before a new question's hook registered its wait mustn't end that wait.
+            // Answered in the terminal, a question's hook goes without. Read as it is now: a new one may wait already.
             if ls.snapshot.status != .waiting { permissions.answerPermission(sid, nil) }
             if snapshot.status == .exited { _ = live.remove(ls) }
         }
@@ -366,6 +365,7 @@ extension Sessions {
         callbacks.turnEnded = { [weak self] prompt, sent in
             self?.keepArtifactVersions(session: sid, worktree: rec.worktreeId, prompt: prompt, sent: sent)
         }
+        callbacks.openCommands = { [weak self] ls in self.map { ls.openCommands($0.agentUsage) } ?? [] }
         if let bot = rec.bot {
             callbacks.say = { [weak self] text in if let self { bots.say(text, in: sid, to: bot, self) } }
         }

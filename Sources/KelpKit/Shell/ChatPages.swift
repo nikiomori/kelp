@@ -86,14 +86,17 @@ extension Workbench {
     func bringPage() {
         guard following.isOn else { return }
         guard let workspace = following.workspace, hasPageBeside(workspace) else { return letGoOfPage() }
+        put(pageOfChat(in: workspace), in: workspace)
+    }
+    /// The page of the chat in use that the pages' half shows with it.
+    func pageOfChat(in workspace: String) -> TabRef? {
         let layout = layouts[workspace], inPanes = Set(layout.groups.values.compactMap { $0.selectedTab?.id })
         let pages = layout.allTabs.filter { isPage($0.uri) && !inPanes.contains($0.id) }
         let chats = ChatTabs(app: app), driven = ChatTabs.drivers(in: workspace, app)
-        let next = following.chat.flatMap { chat in
+        return following.chat.flatMap { chat in
             pages.first { $0.id == following.seen[chat] }
                 ?? pages.last { chats.belongs($0, to: chat, driven: driven) }
         }
-        put(next, in: workspace)
     }
 
     /// The user goes to one of their own tabs: it stays, whichever chat they use.

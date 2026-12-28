@@ -321,6 +321,7 @@ final class Sessions: Sendable, WorkspaceSessions {
         DispatchQueue.concurrentPerform(iterations: all.count) { all[$0].drainInput(within: 2) }
         return all.compactMap { ls in
             guard live.remove(ls.snapshot.id) != nil, let fd = ls.pty.handOver() else { return nil }
+            ls.tellNow()
             publishLast(ls)
             return ls.handedOver(fd: fd)
         }

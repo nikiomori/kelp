@@ -43,20 +43,9 @@ struct ChatEdit: Equatable {
     }
 }
 
-extension ChatItem {
-    /// Whether the message at `index` has room under it for its time and Edit: from when it is sent, so that nothing
-    /// moves as the answer comes. A line of folded work leaves enough by itself.
-    static func hasRoom(_ items: [ChatItem], _ index: Int, _ edits: [String: ChatEdit.Place]) -> Bool {
-        guard edits[items[index].id] != nil else { return false }
-        if index + 1 < items.count, case .fold = items[index + 1] { return false }
-        return true
-    }
-}
-
 extension ChatModel {
-    /// Also those `sent` that its file doesn't have yet.
-    func editable(_ answers: [String: ChatAnswer], sent: [Turn] = []) -> [String: ChatEdit.Place] {
-        canAskAside ? ChatEdit.places(turns + sent, answers, more: conversation?.more == true) : [:]
+    func editable(_ answers: [String: ChatAnswer]) -> [String: ChatEdit.Place] {
+        canAskAside ? ChatEdit.places(turns, answers, more: conversation?.more == true) : [:]
     }
 
     func edit(_ turn: Turn, at place: ChatEdit.Place) async {
@@ -104,10 +93,9 @@ extension ChatModel {
     }
 }
 
-/// Under a message pointed at: when it was sent, and Edit. It lies beside the short line that says how long the work
-/// took, so nothing moves; where words come right after the message, room is kept for it (`room`).
+/// Over the end of the last line of a message pointed at: when it was sent, and Edit.
+/// What follows the message stays where it is.
 struct ChatEditRow: View {
-    static var room: CGFloat { TextSize.of(Metrics.row) + Metrics.gapTight - Metrics.gap }
     let turn: ChatModel.Turn, place: ChatEdit.Place, model: ChatModel, pointed: Bool
     @State private var over = false
 
@@ -128,9 +116,17 @@ struct ChatEditRow: View {
             }
             .buttonStyle(PointerButtonStyle(flush: true))
         }
-        .fixedSize().padding(.top, Metrics.gapTight)
+        .fixedSize().padding(.leading, Metrics.sheetInset * 2)
+        .background { ground }
+        .padding(Metrics.gapWide)
         .opacity(pointed || over ? 1 : 0)
-        .contentShape(Rectangle())   // after the fade: the pointer coming down from the message finds it
+        .contentShape(Rectangle())   // after the fade, so the pointer finds it
         .onHover { over = $0 }
+    }
+
+    /// The message's own ground, in which a long line fades out before the time.
+    private var ground: some View {
+        Color(nsColor: model.app.themes.terminalBackground).overlay(Color(nsColor: .fillRest))
+            .mask(LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: UnitPoint(x: 0.14, y: 0.5)))
     }
 }

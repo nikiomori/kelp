@@ -15,7 +15,7 @@ struct ChatAnswer: Equatable {
     var last = false
     /// The agent was woken after it and went on, so the prompt's turn doesn't end here.
     var goesOn = false
-    /// How long it took is said over it (`ChatFoldView`).
+    /// How long it took is said over it (`ChatFold.title`).
     var untimed = false
     func timed(_ on: Bool) -> ChatAnswer {
         var answer = self
@@ -59,10 +59,11 @@ struct ChatAnswer: Equatable {
     /// Whether something that happened at `at` belongs to this turn.
     func holds(_ at: Date) -> Bool { at <= ended && at > after ?? .distantPast }
 
-    var words: String {
+    /// When it came, and how long it took.
+    var words: [String] {
         let time = ended.formatted(date: .omitted, time: .shortened)
-        guard !untimed, let began, ended > began else { return time }
-        return time + " · " + Self.took(ended.timeIntervalSince(began))
+        guard !untimed, let began, ended > began else { return [time] }
+        return [time, Self.took(ended.timeIntervalSince(began))]
     }
     static func took(_ seconds: Double) -> String {
         Duration.seconds(max(1, seconds.rounded())).formatted(
@@ -70,32 +71,35 @@ struct ChatAnswer: Equatable {
     }
 }
 
-/// Under an answer: copy it, read it in another language, go on from it in another chat, put the files back as they
-/// were before it.
+/// Under an answer: when it came, then copy it, read it in another language, go on from it in another chat, put the
+/// files back as they were before it.
 struct ChatActs: View {
     let text: String, answer: ChatAnswer, model: ChatModel
     /// Set when it can be translated: whether it is, and what the button does.
     var translate: (on: Bool, toggle: () -> Void)?
 
     var body: some View {
-        HStack(spacing: Metrics.iconGap) {
-            act("doc.on.doc", String(localized: "Copy Answer")) { copyText(text) }
-            if let translate {
-                Button(action: translate.toggle) { Image(systemName: "translate") }
-                    .buttonStyle(IconButtonStyle(String(localized: "Translate"), size: .row, isOn: translate.on))
-            }
-            if goesBack, AgentActions(model.app).canFork(model.id) {
-                act("arrow.triangle.branch", String(localized: "Fork After This Answer")) {
-                    Task { await model.fork(after: answer) }
-                }
-            }
-            if goesBack {
-                act("arrow.uturn.backward", String(localized: "Undo Turn…")) { Task { await model.undo(answer) } }
-            }
-            Text(verbatim: answer.words).font(.ui(TextSize.caption).monospacedDigit()).foregroundStyle(.secondary)
-                .padding(.leading, Metrics.gap)
+        HStack(spacing: Metrics.gapWide) {
+            HStack(spacing: Metrics.inset) { ForEach(answer.words, id: \.self) { Text(verbatim: $0) } }
+                .font(.ui(TextSize.caption).monospacedDigit()).foregroundStyle(.secondary)
+            HStack(spacing: Metrics.iconGap) { icons }
         }
-        .padding(.leading, -Metrics.gapTight)
+    }
+
+    @ViewBuilder private var icons: some View {
+        act("doc.on.doc", String(localized: "Copy Answer")) { copyText(text) }
+        if let translate {
+            Button(action: translate.toggle) { Image(systemName: "translate") }
+                .buttonStyle(IconButtonStyle(String(localized: "Translate"), size: .row, isOn: translate.on))
+        }
+        if goesBack, AgentActions(model.app).canFork(model.id) {
+            act("arrow.triangle.branch", String(localized: "Fork After This Answer")) {
+                Task { await model.fork(after: answer) }
+            }
+        }
+        if goesBack {
+            act("arrow.uturn.backward", String(localized: "Undo Turn…")) { Task { await model.undo(answer) } }
+        }
     }
 
     private var goesBack: Bool { model.canGoBack && !answer.goesOn }

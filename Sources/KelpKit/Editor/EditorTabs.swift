@@ -186,6 +186,7 @@ extension EditorArea {
         guard layout.allTabs.contains(where: { $0.id == id }) else { return true }   // gone while it asked (its workspace closed)
         let pages = sid.map(layout.pages(of:)) ?? []   // they go with their chat
         for page in pages {
+            (contents[page.id] as? SleepingTab)?.goesWithItsChat()
             _ = await contents[page.id]?.close()
             if remember { rememberClosing(page.id) }
             drop(page.id)

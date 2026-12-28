@@ -103,85 +103,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Sends the banners held while you typed, once you're in another app.
     func applicationDidResignActive(_ notification: Notification) { notifier.releaseHeld() }
 
-    /// Asks about unsaved files before quitting, like any Mac app. The question is a sheet, and the app quits once it's
-    /// answered and every remote file's save has come back (but not if one failed).
-    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        let edited = app.workbench.editedFiles
-        guard !edited.isEmpty, !unsavedAnswered else { return confirmQuit() }
-        let system = Self.systemQuit
-        var answered: Bool?
-        Task {
-            let answer = await runSheet(UnsavedChanges.alert(edited, quitting: true))
-            let done = await UnsavedChanges.settle(edited, answer)
-            answered = done ? await UnsavedChanges.written(edited) : false
-            if answered == true, !system {
-                unsavedAnswered = true
-                NSApp.terminate(nil)
-            }
-        }
-        // When logging out or shutting down, a cancel here cancels the logout, so the answer is waited for in place,
-        // serving events and the main actor's tasks meanwhile. `terminateLater` won't do, because until its reply
-        // AppKit runs a modal mode in which the main actor's tasks don't run, so the question could never be asked.
-        guard system else { return .terminateCancel }   // ⌘Q asks in a sheet, then quits again
-        while answered == nil {
-            if let event = NSApp.nextEvent(matching: .any, until: .now + 0.1, inMode: .default, dequeue: true) {
-                NSApp.sendEvent(event)
-            }
-        }
-        return answered == true ? .terminateNow : .terminateCancel
-    }
-    /// Whether macOS asked to quit because the user logs out, restarts or shuts down (the quit's Apple event says
-    /// why). A ⌘Q or a script's quit gives no reason.
-    private static var systemQuit: Bool {
-        NSAppleEventManager.shared().currentAppleEvent?.attributeDescriptor(forKeyword: kAEQuitReason) != nil
-    }
-    /// Whether the unsaved-files question was answered (saved, or Don't Save), so the next terminate goes through.
-    private var unsavedAnswered = false
-
-    /// Asks before quitting when Settings › General › Ask before quitting is on, so ⌘Q and closing the window ask in a
-    /// sheet. A relaunch, an update, a logout and an answered unsaved-files question are already a choice, so they
-    /// don't ask.
-    private func confirmQuit() -> NSApplication.TerminateReply {
-        guard app.settings[SettingKeys.confirmQuit], !Self.quitChosen, !unsavedAnswered, !Self.systemQuit else {
-            return .terminateNow
-        }
-        guard !askingToQuit else { return .terminateCancel }   // ignores a second ⌘Q while the sheet is up
-        askingToQuit = true
-        Task {
-            let alert = NSAlert()
-            alert.messageText = String(localized: "Quit Kelp?")   // as the setting that turns this off promises it
-            alert.addButton(withTitle: String(localized: "Quit"))
-            alert.addButton(withTitle: String(localized: "Cancel"))
-            alert.showsSuppressionButton = true
-            let quit = await runSheet(alert) == .alertFirstButtonReturn
-            askingToQuit = false
-            if alert.suppressionButton?.state == .on { app.settings.set(SettingKeys.confirmQuit, false) }
-            guard quit else { return }
-            Self.quitChosen = true
-            NSApp.terminate(nil)
-        }
-        return .terminateCancel
-    }
-    private var askingToQuit = false
-    /// Set by quits the user chose some other way (Relaunch, Install Update), so those don't ask again.
-    static var quitChosen = false
+    /// Whether all that quitting would lose was settled, so the next terminate goes through.
+    var mayQuit = false
+    /// Whether the user answered a question about it (saved, Don't Save, Leave), which "Quit Kelp?" would only repeat.
+    var unsavedAnswered = false
+    /// Whether "Quit Kelp?" is up.
+    var askingToQuit = false
 
     /// Quits with the last window, because the daemon keeps the sessions alive.
     func applicationShouldTerminateAfterLastWindowClosed(_ application: NSApplication) -> Bool { true }
+
     /// Opens a new copy of Kelp, then quits this one. The daemon and everything running in it carry on under the new
-    /// window.
+    /// window. What would be lost is asked about first, or with Stay there would be two.
     static func relaunch() {
-        let fresh = NSWorkspace.OpenConfiguration()
-        fresh.createsNewApplicationInstance = true
-        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: fresh) { _, error in
-            Task { @MainActor in
-                if let error {
-                    Banner.show(
-                        String(localized: "Couldn’t relaunch Kelp: \(error.localizedDescription)"), style: .error)
-                } else {
-                    quitChosen = true
-                    NSApp.terminate(nil)
-                }
+        Task {
+            let me = NSApp.delegate as? AppDelegate
+            if let me, me.losesByQuitting, await !me.askToQuit() { return }
+            let fresh = NSWorkspace.OpenConfiguration()
+            fresh.createsNewApplicationInstance = true
+            do {
+                _ = try await NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: fresh)
+                quitChosen = true
+                NSApp.terminate(nil)
+            } catch {
+                me?.mayQuit = false
+                me?.unsavedAnswered = false
+                Banner.show(String(localized: "Couldn’t relaunch Kelp: \(error.localizedDescription)"), style: .error)
             }
         }
     }

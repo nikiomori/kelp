@@ -4,20 +4,18 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// At the message field's foot: the permission mode, how full the context is, and the model with its effort, which are
-/// menus that change them for this chat. For an agent Kelp can't change them for, they are plain words.
+/// At the message field's right end: the permission mode, how full the context is, and the model with its effort, which
+/// are menus that change them for this chat. For an agent Kelp can't change them for, they are plain words.
 struct ChatSetupLine: View {
     let model: ChatModel, setup: ChatSetup
-    /// When a message typed now is sent.
+    /// When a message typed now is sent. It stands in the place of the mode and the model, which can't change then.
     var when: Text?
 
     var body: some View {
         HStack(spacing: Metrics.inset) {
-            mode
-            Spacer(minLength: 0)
-            when
+            if let when { when } else { mode }
             context
-            engine
+            if when == nil { engine }
         }
         .font(.ui(TextSize.body)).lineLimit(1)
     }

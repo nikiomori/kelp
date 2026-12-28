@@ -50,6 +50,8 @@ struct PlaceSpaces: Codable, Equatable {
     func space(_ id: String) -> Space? { spaces.first { $0.id == id } }
     /// The space that holds a tab.
     func space(of page: String) -> Int? { spaces.firstIndex { $0.tabs[page] != nil } }
+    /// The id of that space.
+    func space(holding page: String) -> String? { space(of: page).map { spaces[$0].id } }
     func space(ofFolder id: String) -> Int? { spaces.firstIndex { $0.tabs.group(id) != nil } }
 
     mutating func closeUnused(kept: Set<String>, now: Date = .now) {

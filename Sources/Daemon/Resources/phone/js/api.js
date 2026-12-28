@@ -168,7 +168,7 @@ export function unpair() {
 export const list = signal => api('GET', 'agents', undefined, signal);
 // `seen`: the conversation the page shows (`conversation`), so an unchanged one comes back as `same` alone.
 export const get = (agent, signal, seen) => api('GET', `agents/${id(agent)}`, seen ? { seen } : undefined, signal);
-export const choose = (agent, answer, question, questionId) => api('POST', `agents/${id(agent)}/choose`, { answer, question, questionId });
+export const choose = (agent, answer, question, questionId, whole) => api('POST', `agents/${id(agent)}/choose`, { answer, question, questionId, whole });
 /** The answers to a dialog of several questions: by each question's words, the labels picked or your own words. */
 export const answer = (agent, answers) => api('POST', `agents/${id(agent)}/answer`, { answers });
 /** Takes back a message that waits for the turn's end, or with `now` sends it at once. {ok: false}: it waits no more. */

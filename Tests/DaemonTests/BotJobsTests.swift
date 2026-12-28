@@ -130,6 +130,21 @@ private struct JobRig {
     #expect(try rig.d.store.sessions().filter { $0.bot != nil }.map(\.id) == [job.id])   // no news of its own chat
 }
 
+/// A job that begins and asks while a look is under way asks in its own chat too.
+@Test(.timeLimit(minutes: 1)) func whatAJobAsksDuringALookIsTheJobs() async throws {
+    let jobs = try await JobRig(), rig = jobs.rig
+    defer { rig.d.stop() }
+    let job = try await jobs.give("Publish it")
+    try await waitFor { rig.d.sessions.bots.kept(rig.d.sessions).jobs.first?.sent == ["d1"] }
+    rig.door.meanwhile { [openbot = rig.openbot, door = rig.door] in
+        try? openbot.delivery("d1", to: "ada", "running", turn: "t1")
+        try? openbot.turn("t1", of: "ada", from: 1)
+        door.waits("ada", #"{"requestId":"ask","kind":"command","command":"npm publish"}"#, "approvals")
+    }
+    #expect(try await jobs.job(job.id) { $0.status == .waiting }.summary == "Allow npm publish?")
+    #expect(try rig.d.store.sessions().filter { $0.bot != nil }.map(\.id) == [job.id])
+}
+
 /// A job outlives kelpd: the next one knows which messages are its.
 @Test(.timeLimit(minutes: 1)) func aJobGoesOnOverARestart() async throws {
     let jobs = try await JobRig(), rig = jobs.rig
