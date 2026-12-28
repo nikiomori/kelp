@@ -57,6 +57,16 @@ func eachListHoldsItsTasks(source: TaskSource, ids: [String]) {
     #expect(rows.filter(source.holds).compactMap(\.task.id).sorted() == ids)
 }
 
+/// A tag is a word that starts with `#`, up to its first sign that is no letter, digit, `_` or `-`.
+@Test(arguments: [
+    ("Fix it #Design #ui-2 now", ["design", "ui-2"]), ("#first", ["first"]), ("a#b ##c # d #", []), ("No tags", []),
+    ("#один, #два.", ["один", "два"]), ("#a_b(c)\t#x", ["a_b", "x"]), ("Issue #212: twice #212", ["212", "212"])
+])
+func aTagIsAWordAfterAHash(title: String, tags: [String]) {
+    let line = TaskLine(id: "a", text: title, line: 4)
+    #expect(TaskRow(task: line, page: list, repo: "kelp", work: .none).tags == tags)
+}
+
 /// Now puts the person's turn first; the logbook groups by day, newest first; the other lists by project and place,
 /// and search reads words and `#tags`.
 @Test func listsComeInGroups() {

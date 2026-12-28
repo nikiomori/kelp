@@ -87,6 +87,7 @@ public enum TaskLines {
     static let issueNumber = HeldRegex(#/\/(?:issues|pull)\/(\d+)/#)
     static let issueKey = HeldRegex(#/\/([A-Z][A-Z0-9]+-\d+)/#)
     static let pageLink = HeldRegex(#/\]\(([^)\s]+\.md)\)/#)
+    static let tag = HeldRegex(#/(?:^|\s)#([\p{L}\p{N}_-]+)/#)
     static let heading = HeldRegex(#/^(#{1,6})\s+(.*?)\s*#*\s*$/#)
     static let goalLine = HeldRegex(#/^\s*\*\*(.+?):\*\*\s*(.*?)\s*$/#)
     static let sectionName = HeldRegex(#/^#{2,6}\s+(.*?)\s*#*\s*$/#)
