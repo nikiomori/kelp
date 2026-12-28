@@ -117,6 +117,7 @@ extension AgentManifest {
         .init(
             id: "fx", name: "fx", command: "fx", hooks: .herdr, modelFlag: "--model", resumeArgs: ["--continue"],
             install: "curl -fsSL https://fx.sh/setup.sh | bash", update: "fx upgrade",
+            newestAt: "https://releases.fx.sh/latest.txt",
             about: "Vercel’s small native agent, any model", site: "fx.sh"),
         // Other agents people run. Kelp offers whichever of these actually work on this Mac (AgentAvailability).
         // Grok's installer runs again as the update.
@@ -124,7 +125,8 @@ extension AgentManifest {
             id: "grok", name: "Grok", command: "grok", modelFlag: "--model", resumeArgs: ["--continue"],
             sessionIdFlag: "--session-id", resumeIdFlag: "--resume",
             install: "curl -fsSL https://x.ai/cli/install.sh | bash",
-            update: "curl -fsSL https://x.ai/cli/install.sh | bash", about: "xAI’s coding agent", color: "#262626",
+            update: "curl -fsSL https://x.ai/cli/install.sh | bash", newestAt: "https://x.ai/cli/stable",
+            about: "xAI’s coding agent", color: "#262626",
             apps: ["Grok"], site: "grok.com", stopKeys: ctrlC),
         .init(
             id: "antigravity", name: "Antigravity", command: "agy", env: ["AGY_CLI_OSC7501": "on"],
@@ -144,10 +146,11 @@ extension AgentManifest {
         .init(
             // Kimi reports through OSC 7501 like Pi (the same terminal code), and the variable makes it report even
             // when the terminal's DA reply comes first.
+            // Limit: the older Kimi CLI 1.x, in Python, has no `upgrade`, so its update fails and ends in a terminal.
             id: "kimi", name: "Kimi", command: "kimi", env: ["PI_PROGRAM_STATUS": "1"], modelFlag: "--model",
             autoAnswers: [trust], resumeArgs: ["--continue"],
             install: "curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash", update: "kimi upgrade",
-            about: "Moonshot AI’s coding agent", apps: ["Kimi"], site: "kimi.com"),
+            npm: "@moonshot-ai/kimi-code", about: "Moonshot AI’s coding agent", apps: ["Kimi"], site: "kimi.com"),
         // Muse reports through OSC 7501 once Kelp answers its probe. It has no update command, because its launcher
         // looks for a new version itself, at most once an hour, when Muse starts.
         // Limit: a chat closed before its first message has nothing for `resume --last` to find, and Muse says so and
@@ -182,6 +185,8 @@ extension AgentManifest {
             install: "curl -fsSL https://app.factory.ai/cli | sh", update: "droid update", npm: "droid",
             about: "Factory’s agent", apps: ["Factory"],
             site: "factory.ai"),
+        // Limit: Hermes' updates aren't offered. Its releases are numbered ahead of its main branch, so an agent that
+        // `hermes update` brought up to date could still read as older than the newest one.
         .init(
             id: "hermes", name: "Hermes", command: "hermes", modelFlag: "--model",
             install: "curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash", update: "hermes update",
@@ -203,7 +208,8 @@ extension AgentManifest {
             id: "goose", name: "Goose", command: "goose", modelFlag: "--model",
             install:
                 "curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh | CONFIGURE=false bash",
-            update: "goose update", about: "Open source, extensible agent, any model"),
+            update: "goose update", newestAt: "https://api.github.com/repos/aaif-goose/goose/releases/latest",
+            about: "Open source, extensible agent, any model"),
         .init(
             id: "auggie", name: "Augment", command: "auggie", modelFlag: "--model",
             install: "npm install -g @augmentcode/auggie", update: "npm install -g @augmentcode/auggie@latest",

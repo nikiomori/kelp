@@ -126,9 +126,10 @@ final class PullSign: NSView {
     private func move(to next: Stand) {
         aim = next
         guard aim != shown else { return }
-        if Motion.reduced || window?.isVisible != true { return land() }
+        guard let window, window.isVisible, !Motion.reduced else { return land() }
         guard ticks == nil else { return }
-        let link = displayLink(target: self, selector: #selector(tick))
+        // The window's: AppKit calls a view's own link only while the view shows, and this is hidden before the first.
+        let link = window.displayLink(target: self, selector: #selector(tick))
         link.add(to: .main, forMode: .common)
         (ticks, ticked) = (link, link.timestamp)
     }

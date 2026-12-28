@@ -136,9 +136,10 @@ extension BrowserTab {
 
     func followCapture() {
         placeBar.blocked.onClick = { [weak self] in
-            guard let self, let address = asked.window?.absoluteString else { return }
-            placeBar.blocked.isHidden = true
-            home?.open(address, from: self)
+            guard let self else { return }
+            let button = placeBar.blocked
+            let below = button.isFlipped ? button.bounds.height + Metrics.menuDrop : -Metrics.menuDrop
+            blockedMenu()?.popUp(positioning: nil, at: NSPoint(x: 0, y: below), in: button)
         }
         let show: @Sendable () -> Void = { [weak self] in
             MainActor.assumeIsolated { self?.showCapture() }   // WebKit changes these on the main thread
