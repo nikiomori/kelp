@@ -59,6 +59,8 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
         var root = "", paths: [String] = [], fuzzy: [ProjectFiles.FuzzyPath] = []
     }
     var commandsOnly = false
+    /// The chrome's font as the cells on screen were made.
+    private var cellFont: NSFont?
     /// The Hosts in ~/.ssh/config, read each time the palette opens: one typed alone is offered over SSH (`Pasted`).
     var sshHosts: [String] = []
     /// The title bar's Search pill, which the palettes grow out of.
@@ -343,7 +345,10 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
         } else {
             rows = (heading.map { [Row.heading($0)] } ?? []) + items.map(Row.item)
         }
-        table.refillRows()
+        // A cell made before Text size or the theme's face changed keeps its fonts.
+        let font = NSFont.ui(TextSize.row)
+        if font == cellFont { table.refillRows() } else { table.reloadData() }
+        cellFont = font
         fitHeight()
         if let first = rows.firstIndex(where: { if case .item = $0 { true } else { false } }) {
             // A setting's choices open on the one in effect.
@@ -356,6 +361,8 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
             if left != nil { back = nil }
             table.selectRowIndexes([left ?? ticked ?? first], byExtendingSelection: false)
             table.scrollRowToVisible(left ?? ticked ?? 0)
+        } else {
+            table.deselectAll(nil)   // "No matches" isn't a choice
         }
         tryOn()   // the same row index may hold another choice now, and no selection-change call comes
     }
