@@ -57,6 +57,10 @@ func extensionFolder() throws -> URL {
     all.added = [one]
     #expect(try await waitFor { all.running[one.id] != nil || !all.problems.isEmpty })
     #expect(all.problems == [:])
+    // What WebKit makes for the extension itself runs in the pages' pool: a new one can stop the main thread for 15 s.
+    func pool(_ setup: WKWebViewConfiguration?) -> NSObject? { setup?.value(forKey: "processPool") as? NSObject }
+    let shared = try #require(pool(.ofBrowser()))
+    #expect(pool(all.running[one.id]?.webViewConfiguration) === shared)
     let tab = try #require(place.frontPage)
     tab.web.loadHTMLString("<p>hello</p>", baseURL: URL(string: "https://a.example"))
     #expect(

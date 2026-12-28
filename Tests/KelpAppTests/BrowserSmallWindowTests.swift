@@ -37,7 +37,7 @@ extension OneAtATime {
                         charactersIgnoringModifiers: letter, isARepeat: false, keyCode: code)))
         }
 
-        @Test func aLinkIsReadAndClosedWithoutTheTabs() throws {
+        @Test func aLinkIsReadAndClosedWithoutTheTabs() async throws {
             let (rig, tabs) = try rig()
             defer { end(rig) }
             rig.app.workbench.open(fromApp: "about:blank#news")
@@ -45,8 +45,9 @@ extension OneAtATime {
             #expect(!rig.app.workbench.inPlace && rig.place.tabs == tabs)
             #expect(window.page.view.window === window && window.page.uri == "about:blank#news")
             #expect(try press(13, "ц", in: window))   // ⌘W with a Russian layout
-            #expect(rig.place.small.isEmpty && !window.isVisible)
-            #expect(rig.place.tabs == tabs && !rig.app.workbench.inPlace)
+            #expect(try await waitFor { rig.place.small.isEmpty && !window.isVisible })   // the page was asked first
+            // Not their addresses: the made-up one goes once its blank page has said where it is.
+            #expect(rig.place.tabs.pages.map(\.id) == tabs.pages.map(\.id) && !rig.app.workbench.inPlace)
         }
 
         /// The tab is the window's page as it is, and never among the private ones.
@@ -78,7 +79,7 @@ extension OneAtATime {
 
         /// ⌘-click opens a tab behind and leaves the user reading; ⇧-click shows it, in the main window. An address
         /// typed goes to the window's own page.
-        @Test func whatASmallWindowOpensGoesToTheTabs() throws {
+        @Test func whatASmallWindowOpensGoesToTheTabs() async throws {
             let (rig, tabs) = try rig()
             defer { end(rig) }
             let place = rig.place
@@ -105,7 +106,7 @@ extension OneAtATime {
             #expect(place.glance == nil && place.tabs[place.tabs.front]?.address == "https://b.example/")
             #expect(rig.app.workbench.inPlace)
             place.close(window.page)   // window.close()
-            #expect(place.small.isEmpty)
+            #expect(try await waitFor { place.small.isEmpty })
         }
 
         /// What it opens has its logins, whichever space the main window shows.
@@ -144,13 +145,14 @@ extension OneAtATime {
             #expect(rig.app.workbench.inPlace)
         }
         /// So does Close Tab from the menu: the window goes, and no tab of the main one.
-        @Test func closeTabIsForTheWindowWithTheKeys() throws {
+        @Test func closeTabIsForTheWindowWithTheKeys() async throws {
             let (rig, tabs) = try rig()
             defer { end(rig) }
             let place = rig.place
             place.small.append(KeySmallWindow("about:blank#news", in: place))
             place.run("editor.closeTab")
-            #expect(place.small.isEmpty && place.tabs == tabs && !rig.app.workbench.inPlace)
+            #expect(try await waitFor { place.small.isEmpty })
+            #expect(place.tabs.pages.map(\.id) == tabs.pages.map(\.id) && !rig.app.workbench.inPlace)
         }
 
         /// Its page is a tab as it is only where the logins are those it has.

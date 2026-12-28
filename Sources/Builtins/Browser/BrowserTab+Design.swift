@@ -10,8 +10,9 @@ import WebKit
 extension BrowserTab {
     // MARK: Design Mode
     /// Closes the tab. The click watch goes with it, because a tab closed in Design Mode would otherwise leave it on
-    /// every click, and a recording under way is saved.
+    /// every click, and a recording under way is saved. A page that holds something not saved may stay (`mayLeave`).
     func close() async -> Bool {
+        guard await mayLeave() else { return false }
         if let monitor = clickWatch {
             NSEvent.removeMonitor(monitor)
             clickWatch = nil

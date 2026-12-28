@@ -156,7 +156,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +3: whether Back leads from a page to the user's agent, going there, and two fingers pulling its tab.
     // +6: the line under a name, solid where the keys are and dotted where it is only in sight (`NameLine`), which the
     // browser's tabs have as the chats do.
-    #expect(declared == 718, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +1: what came of asking the pages whether Kelp may quit (`QuitAnswer`).
+    #expect(declared == 719, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -202,7 +203,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // One loop of its own, on purpose: a logout's quit needs its answer before applicationShouldTerminate returns.
     #expect(
         try matches(#"nextEvent\(matching: \.any"#, in: appDirs).map { $0.split(separator: ":")[0] } == [
-            "Sources/KelpKit/App/AppDelegate.swift"
+            "Sources/KelpKit/App/AppDelegate+Quit.swift"
         ])
 }
 
@@ -699,10 +700,13 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Browser/OtherMacs.swift": (
             10, "the Macs' lists of tabs, in a folder the user picked: the daemon has no part in it"
         ),
-        "Builtins/Browser/PlaceDownloads.swift": (1, "the part that came of a download the user stopped, removed"),
+        "Builtins/Browser/PlaceDownloads.swift": (
+            2, "the part that came of a download the user stopped, or quit Kelp during, removed"
+        ),
         "Builtins/Browser/PageSend.swift": (
             1, "a page's picture on its way to an agent, downloaded to the temporary folder and removed once it's read"
         ),
+        "Builtins/Browser/PageStates.swift": (4, "where each tab was, kept in Kelp's home until the tab is forgotten"),
         "Builtins/Browser/PlaceNotes.swift": (3, "the notes beside pages, in Kelp's own folder"),
         "Builtins/Browser/SiteIcons.swift": (4, "the sites' icons, kept in Kelp's home until the history is cleared"),
         "Builtins/Browser/WebExtensionFiles.swift": (

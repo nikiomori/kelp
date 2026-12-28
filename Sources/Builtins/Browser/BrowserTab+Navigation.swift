@@ -56,6 +56,7 @@ extension BrowserTab {
             serving.key = nil
             readNext()
             holds = PageHolds(posted: sendsForm)
+            if sendsForm { asked.sentForm = true }
         }
         if !ports.isHidden || !meter.cover.plate.isHidden { hideUndrawn(answered: true) }
         slowDown()   // another site's document comes in a process of its own
@@ -84,10 +85,7 @@ extension BrowserTab {
         awake = nil   // it was the last document's
         stayAwake()
         key.read()
-        if !agent, !isPrivate, home?.remembers(self) != false, let url = webView.url?.withoutWords {
-            BrowserHistory.visited(url, title: webView.title)
-            SiteIcons.of(app).learn(from: self)
-        }
+        remember()
         if home != nil {
             Task { await translation.arrived() }
             Task { await reader.arrived() }
@@ -103,6 +101,7 @@ extension BrowserTab {
     /// something loads again. Not before WebKit is done here: it also says so in the middle of a load whose process
     /// macOS wouldn't start, and a load begun there failed inside the one before, and so on, until the app went down.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        asked.leaving.answer(true)
         guard signInCover == nil else { return }   // Kelp ended it
         if asked.saysError {   // not even Kelp's own page gets a process: Reload tries again
             asked.saysError = false

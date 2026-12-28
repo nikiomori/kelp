@@ -19,6 +19,7 @@ extension SiteList {
 }
 
 /// What was asked on a tab's pages and answered.
+@MainActor
 struct PageAsks {
     /// What the user refused. A site that asks again gets the same answer until they reload it or type an address.
     var refused: Set<String> = []
@@ -29,6 +30,10 @@ struct PageAsks {
     /// The extension whose own page the tab was made for.
     var extensionPage: String?
     var watches: [NSKeyValueObservation] = []
+    /// The page noted in the history last (PageSteps.swift).
+    let steps = PageSteps()
+    /// Whether a page this tab was at came of a form that was sent. WebKit's record of the tab holds what was sent.
+    var sentForm = false
     /// The load of Kelp's own page about the last failure.
     var errorPage: WKNavigation?
     /// Whether that load is on its way: nothing else may go to its address.
@@ -45,6 +50,8 @@ struct PageAsks {
     var window: URL?
     /// The page's notifications that are up, each with the answer it waits for (SiteNews.swift).
     var news: [String: SiteNews.Answer] = [:]
+    /// Whether the page may go, while that is asked (PageLeaving.swift).
+    let leaving = PageLeaving()
 }
 
 // MARK: the camera, the microphone and the Mac's place

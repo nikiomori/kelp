@@ -125,9 +125,12 @@ extension BrowserPlace {
     func small(of page: BrowserTab?) -> SmallWindow? { page.flatMap { page in small.first { $0.page === page } } }
 
     func close(_ window: SmallWindow) {
-        letGo(of: window)
-        window.page.web.loadHTMLString("", baseURL: nil)   // a download may keep the page, but not what it plays
-        Task { _ = await window.page.close() }
+        Task {
+            guard await window.page.close() else { return }
+            window.page.asked.leaving.agreed = true
+            letGo(of: window)
+            window.page.web.loadHTMLString("", baseURL: nil)   // a download may keep the page, but not what it plays
+        }
     }
 
     var hasKeys: Bool { smallWithKeys != nil || command != nil }
@@ -162,7 +165,12 @@ extension BrowserPlace {
         let fits = spaces.first { all.space($0) != nil && all.logins(of: $0) == own }, there = fits ?? spaces[0]
         var id = ""
         all.change(there) { id = $0.tabs.open(page.uri, inFront: false) }
-        if fits == nil { page.web.loadHTMLString("", baseURL: nil) } else { live[id] = page }
+        if fits == nil {
+            page.asked.leaving.agreed = true
+            page.web.loadHTMLString("", baseURL: nil)
+        } else {
+            live[id] = page
+        }
         all.change(there) {
             $0.tabs.front = id
             $0.tabs.closeBlank()

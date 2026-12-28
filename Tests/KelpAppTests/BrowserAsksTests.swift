@@ -26,6 +26,9 @@ import WebKit
         tab = try #require(place.frontPage)
         window = try #require(main.window)
         window.makeKeyAndOrderFront(nil)
+        // WebKit takes the camera's API from the pages of a program without words of its own about the camera (since macOS
+        // 27.2.1), and the tests' program has none. Kelp's Info.plist has them.
+        tab.web.configuration.preferences.setValue(true, forKey: "mediaDevicesEnabled")
         tab.wakeForAgent()   // counts as seen under other windows: WebKit holds a hidden page's camera back
     }
 

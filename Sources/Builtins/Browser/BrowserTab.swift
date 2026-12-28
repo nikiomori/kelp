@@ -362,6 +362,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
             web.observe(\.url) { [weak self] _, _ in
                 MainActor.assumeIsolated {
                     self?.showPage()
+                    self?.stepped()
                     self?.key.read()
                 }
             },
