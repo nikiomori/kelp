@@ -52,9 +52,9 @@ struct OnePasswordTool: ManagerTool {
         return URL(string: "https://cache.agilebits.com/dist/1P/op2/pkg/v\(version)/op_darwin_\(chip)_v\(version).zip")
     }
 
-    /// Runs one command and returns what it printed; the user has `seconds` to answer 1Password. Its home is a folder of
-    /// Kelp's: in the user's it would look into 1Password's own files for whether it may ask the app, and macOS asks the
-    /// user about that. It is told so instead.
+    /// Runs one command and returns what it printed; the user has `seconds` to answer 1Password. Its home is a folder
+    /// of Kelp's: in the user's it would look into 1Password's own files for whether it may ask the app, and macOS asks
+    /// the user about that. It is told so instead.
     @concurrent func run(_ words: [String], within seconds: TimeInterval) async throws -> JSONValue {
         guard trusts(program) else { throw UntrustedTool(maker: Self.maker) }
         let own = ProcessInfo.processInfo.environment.filter { ["HTTPS_PROXY", "NO_PROXY"].contains($0.key) }
