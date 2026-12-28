@@ -167,7 +167,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +2: two fingers that rest on a swipe back: a page hears them before AppKit does, and fills the agent's sign.
     // +2: a host's file copied here (`HostCopy`), for Files as well as for a terminal.
     // +4: which files are shown rather than read as text (`FilePreviews`), which tabs, chats and panels all ask.
-    #expect(declared == 750, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +3: a file's own app, whether that would run it, and opening it there (`WorkspaceActions.ownApp`, `runs`, `open`).
+    // +1: a tab's own zoom, which most tabs don't have (`TabContent.zoomContent`).
+    #expect(declared == 751, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -185,8 +187,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     }
     // 15: ⌥⌘↩ hands the selection of whatever tab is in front to an agent (`sendSelectionToAgent`): a file's, a diff's
     // and a terminal's each answer it, and the command can't know their kinds.
-    #expect(requirements.count <= 15, "\(requirements)")
-    #expect(requirements.count >= 15, "fewer now: lower the ceiling")
+    // 16: ⌘+, ⌘− and ⌘0 zoom a picture or a PDF in front, and size the text over any other tab (`zoomContent`).
+    #expect(requirements.count <= 16, "\(requirements)")
+    #expect(requirements.count >= 16, "fewer now: lower the ceiling")
 }
 
 /// The daemon's events reach the app as their types (`RPCClient.onEvent`, decoded once on the client's reader thread):

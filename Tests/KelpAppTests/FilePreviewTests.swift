@@ -152,7 +152,7 @@ extension AppOfItsOwn {
         #expect(key.editor?.text == "-----BEGIN PRIVATE KEY-----\n" && key.following == nil)
         let picture = try await opened("a.tga", try pictureFile(.png), in: rig)
         #expect(picture.editor == nil)
-        #expect(try await waitFor { picture.following?.shown is ImagePreview })
+        #expect(try await waitFor { picture.following?.shown is PicturePreview })
     }
 
     /// A file focused while it is still read has the keys once it shows, so ⌘C and the arrows work at once.

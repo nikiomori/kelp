@@ -176,7 +176,7 @@ extension Builtins {
                 cmd("files.rename", "Rename") { FilesPanel.shown(app) { $0.rename() } },
                 cmd("files.moveToTrash", "Move to Trash") { FilesPanel.shown(app) { $0.trashSelected() } },
                 cmd("editor.goToLine", "Go to Line…", "cmd+l") {
-                    if fileTab(app) != nil { app.workbench.openQuickly(text: ":") }
+                    if let tab = fileTab(app), !tab.askPage() { app.workbench.openQuickly(text: ":") }
                 },
                 cmd("editor.jumpToDefinition", "Jump to Definition", "ctrl+cmd+j") { fileTab(app)?.jumpToDefinition() },
                 cmd("editor.jumpToDefinitionBeside", "Jump to Definition Beside") {
