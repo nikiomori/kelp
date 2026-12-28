@@ -41,11 +41,12 @@ struct PageReader {
     private mutating func read(_ block: Markup, _ place: Place) {
         guard let lines = lines(of: block) else { return }
         let start = offset(block)
-        if start < source.length, source.unit(start) == 91 { tie(lines) }   // [
+        if start < source.length, [91, 94].contains(source.unit(start)) { tie(lines) }   // [ or ^[
         switch block {
         case let quote as BlockQuote:
-            if quote.childCount == 0 { tie(lines) }
-            guard !draws || !alert(lines.lowerBound) else { return add(object: .page, lines, place) }
+            let isAlert = draws && alert(lines.lowerBound)
+            if quote.childCount == 0 || isAlert { tie(lines) }
+            guard !isAlert else { return add(object: .page, lines, place) }
             let inside = Place(depth: place.depth, quote: place.quote + 1)
             // `>` alone is a character being typed, until something follows it.
             guard quote.childCount > 0 || source.text(lines.lowerBound).contains("> ") else {
@@ -265,6 +266,7 @@ struct PageReader {
         while last > first, !isFenced, source.isBlank(last), !source.isAfterBreak(last) { last -= 1 }
         // These end for cmark on the line it reads next, which is another block's: a heading underlined, and code in a
         // list or a quote that isn't closed.
+        // Limit: `---` four spaces in, which are words, is taken for the underline when that is right under it.
         if block is Heading, last > first + 1, source.isUnderline(last - 1) { last -= 1 }
         if isFenced, !source.isFence(last), let code = block as? CodeBlock {
             last = min(last, first + code.code.utf8.count { $0 == 10 })
