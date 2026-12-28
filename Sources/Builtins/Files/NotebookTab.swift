@@ -12,7 +12,7 @@ import WebKit
 final class NotebookTab: NSViewController {
     let app: AppModel
     let url: URL, path: String, worktreeId: String?
-    private let web = WKWebView()
+    private let web = WKWebView(frame: .zero, configuration: .pooled())
     private let links: PreviewLinks
     /// What the tab is doing or what the notebook holds, a sentence that wraps in a narrow pane.
     private let status = NSTextField.sentence("", font: .ui(TextSize.caption))

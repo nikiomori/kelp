@@ -168,7 +168,7 @@ extension MarkdownTab {
     static func drawn(_ file: URL, html: String? = nil, width: Double, height: Double?) async throws -> (
         WKWebView, NSSize
     ) {
-        let config = WKWebViewConfiguration()
+        let config = WKWebViewConfiguration.pooled()
         config.defaultWebpagePreferences.allowsContentJavaScript = false
         // Short at first, so a page shorter than the view measures as itself.
         let web = WKWebView(frame: NSRect(x: 0, y: 0, width: width, height: height ?? 40), configuration: config)

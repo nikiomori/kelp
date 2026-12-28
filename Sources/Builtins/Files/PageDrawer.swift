@@ -53,7 +53,8 @@ final class PageDrawer: NSObject, WKNavigationDelegate {
     private func webView() async -> WKWebView {
         if let web { return web }
         // Off screen: nothing else sizes it.
-        let made = WKWebView(frame: NSRect(x: 0, y: 0, width: Self.width, height: 800))
+        let made = WKWebView(
+            frame: NSRect(x: 0, y: 0, width: Self.width, height: 800), configuration: .pooled())
         made.navigationDelegate = self
         web = made
         // The first page a web view loads can't read the pictures beside the file; those after it can.

@@ -1,6 +1,7 @@
 import AppKit
 import Core
 import Foundation
+import SwiftUI
 import TestSupport
 import Testing
 import WorkbenchKit
@@ -30,6 +31,33 @@ import WorkbenchKit
         #expect(!pane.sendSelectionToAgent())
     }
 }
+
+/// What floats in a terminal's corner is made once there is something to float: SwiftUI worked each empty one out again
+/// at every switch of workspace. It stays under a card that was there before it.
+@MainActor @Test(.timeLimit(minutes: 1)) func aTerminalsCornerComesWithWhatItShows() async throws {
+    _ = testHome
+    let shown = CornerWords()
+    let app = AppModel(builtins: [
+        Builtin("test.corner", "Corner", "", icon: "doc") { _ in
+            Contributions(chatCorner: { _, _ in shown.words.map { AnyView(Text(verbatim: $0)) } })
+        }
+    ])
+    app.extensions.reload()
+    let pane = PaneView(session: Session(id: "c", cwd: "/", command: "codex", agent: "codex", status: .idle), app: app)
+    await mainActorTurns()
+    #expect(pane.corner == nil)
+    let card = NSView()
+    pane.overlay(card)
+    shown.words = "localhost:5173"
+    #expect(try await waitFor { pane.corner != nil })
+    let corner = try #require(pane.corner)
+    #expect(corner.superview === pane && !corner.isHidden)
+    #expect(pane.subviews.filter { [pane.ghostty, corner, card].contains($0) } == [pane.ghostty, corner, card])
+    shown.words = "localhost:5174"
+    await mainActorTurns()
+    #expect(pane.corner === corner)
+}
+@MainActor @Observable private final class CornerWords { var words: String? }
 
 /// In an agent's own pane a selection can be quoted back to it: Quote in Reply comes before Send Selection to Agent,
 /// with no key of its own, and ⌘P has it while that agent is in front with text selected. A shell's pane has none.

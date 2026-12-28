@@ -42,13 +42,10 @@ final class TabTitle: WordsLabel {
         guard let whole else { return nil }
         let key = "\(Self.widest.pointSize) \(whole)"   // the text size changes the widths
         if let cachedForms, cachedForms.key == key { return cachedForms.forms }
-        var forms = [CGFloat](), room = CGFloat.infinity
-        while true {
-            let form = TitleWords.short(whole) { width(of: $0, in: Self.widest) <= room }
+        var forms = [width(of: whole, in: Self.widest)]
+        for form in TitleWords.forms(whole) {
             let wide = width(of: form, in: Self.widest)
-            if let last = forms.last, wide >= last { break }   // nothing shorter by words
-            forms.append(wide)
-            room = wide - 1
+            if wide < forms[forms.count - 1] { forms.append(wide) }
         }
         cachedForms = (key, forms)
         return forms

@@ -123,8 +123,8 @@ extension LiveSession {
         /// for what the agent asks before that; after it, a matching line is something the agent read or wrote, not its
         /// own dialog.
         var typedYet = false
-        /// Kelp has one of the agent's own screens open to change what the chat runs with (`tune`), so nothing else is
-        /// typed.
+        /// Kelp has one of the agent's own screens open to change what the chat runs with (`tune`), or looks at the
+        /// agent's field after a stop (`stop`), so nothing else is typed.
         var tuning = false, dialog = Dialog()
         /// A menu answer in progress: it moves one step at a time, re-reading the screen, and presses Enter only on the
         /// wanted option. `screen` is what must still be on screen for each key (the dialog being answered); it is nil
@@ -142,14 +142,14 @@ extension LiveSession {
         /// What the user sent to start this turn: a message queued during it doesn't name it.
         var turnPrompt = ""
         /// The last line sent (a prompt): what a turn that starts is named after in its history.
-        var lastSent = ""
+        var lastSent = "", lastSentAt = Date.distantPast
         /// What was sent while this turn ran (marks sent with Send Now): at its end, the pages they were about hand
         /// their marks back as the turn's own prompt's do.
         var turnSent: [String] = []
 
         /// A line sent with Return.
         mutating func sent(_ text: String) {
-            lastSent = text
+            (lastSent, lastSentAt) = (text, Date())
             if inTurn { turnSent.append(text) }
         }
 
@@ -313,9 +313,9 @@ extension LiveSession {
         /// names the session.
         mutating func noteTyping(_ data: Data) -> String? {
             let text = String(decoding: data, as: UTF8.self)
-            // Esc puts nothing in the box, so it doesn't count as filling it; otherwise a report waiting for an empty
-            // box would wait for the next Return.
-            if text != "\u{1B}", LiveSession.kittyKey(text)?.key != 27 { kept.boxEmpty = false }
+            // A stop puts nothing in the box, so it doesn't count as filling it; otherwise a report waiting for an
+            // empty box would wait for the next Return.
+            if !LiveSession.isStopKey(data) { kept.boxEmpty = false }
             if kept.pasting || text.contains("\u{1B}[200~") || text.contains("\u{1B}[201~") { return notePaste(text) }
             if let kitty = LiveSession.kittyKey(text) {
                 switch (kitty.key, kitty.mods) {

@@ -1,5 +1,6 @@
 import Core
 import Foundation
+import KelpKit
 import WebKit
 
 /// A page of Kelp's own, shown nowhere, that signs in with a password an agent mustn't see. The agent's page never
@@ -19,7 +20,7 @@ final class HiddenSignIn: NSObject, WKNavigationDelegate {
 
     init(origin: String, password: String, in store: WKWebsiteDataStore) {
         (self.origin, self.password) = (origin, password)
-        let setup = WKWebViewConfiguration.ofBrowser()
+        let setup = WKWebViewConfiguration.pooled()
         setup.websiteDataStore = store
         setup.applicationNameForUserAgent = BrowserTab.safariName
         web = WKWebView(frame: CGRect(x: 0, y: 0, width: 1280, height: 800), configuration: setup)
