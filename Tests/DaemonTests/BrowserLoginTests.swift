@@ -155,3 +155,65 @@ func aLoginQuestionNamesItsSite(question: String, site: String?) {
     }
     #expect(host?.message.contains("stay on this Mac") == true)
 }
+
+/// A login of the user's password manager takes a question at a time: to connect it, to open it, which login. Each
+/// Allow sends the command again with what was allowed. The questions that need more than Allow get no Allow on the
+/// row, and the row names no account the agent wasn't let use.
+@Test func aPasswordManagersLoginIsAskedForStepByStep() async throws {
+    let w = try await world(agents: [bot])
+    defer { w.d.stop() }
+    let wt = try await firstWorkspace(w)
+    let agent = try await w.c.call(SessionCreate(worktreeId: wt.id, agent: "bot"))
+    let relay = BrowserRelay.of(w.d), permissions = w.d.sessions.permissions
+    func ask(_ kind: PasswordAsk.Kind) -> JSONValue {
+        .object([
+            "kind": .string(kind.rawValue), "site": "shop.example", "origin": "https://shop.example",
+            "manager": "Bitwarden"
+        ])
+    }
+    let steps: [(kind: PasswordAsk.Kind, question: String)] = [
+        (.offer, "Is your login for shop.example in Bitwarden?"),
+        (.unlock, "Unlock Bitwarden to sign in to shop.example?"), (.pick, "Let agents sign in to shop.example?")
+    ]
+    // The app's window: each step wants the next one, and after the last the page is signed in.
+    let asks = steps.map { ask($0.kind) }
+    w.c.onEvent = { [c = w.c] event in
+        guard let event = event as? UIBrowserEvent else { return }
+        let done = event.args?["allowed"].flatMap(asks.firstIndex(of:)).map { $0 + 1 } ?? 0
+        c.notify(
+            UIBrowserReply(
+                request: event.request, result: done < asks.count ? .object(["ask": asks[done]]) : "signed in"))
+    }
+    _ = try await w.c.call(UIPublish(state: ShownUI()))
+    func login() async throws -> JSONValue {
+        let call = UIBrowser(action: .login, args: .object([:]), worktreeId: wt.id)
+        return try await Sessions.$asker.withValue(agent.id) { try await call.handle(relay, conn: 0) }
+    }
+    func answer(_ step: Int, _ answer: String) async throws {
+        let question = steps[step].question
+        #expect(
+            try await waitFor {
+                let waits = permissions.kelpWaits.withLock { $0[agent.id]?.count == 1 }
+                return try waits && summary(w, agent.id) == question
+            }, "\(question)")
+        #expect(try w.d.store.session(agent.id)?.asksPermission == false, "\(question)")
+        #expect(permissions.answerKelp(agent.id, question: nil, answer, run: PasswordAsk.run(question)))
+    }
+
+    // Not wanting to connect it is no answer about an account: the agent hears what it heard before there was an offer.
+    let refused = Task { try await login() }
+    try await answer(0, "deny")
+    #expect(try await refused.value == .object(["site": "shop.example", "accounts": .array([])]))
+    #expect(try await login()["accounts"] == .array([]))   // nor is it offered twice in a turn
+    permissions.endKelpQuestions(agent.id)
+
+    let signing = Task { try await login() }
+    for step in steps.indices { try await answer(step, "allow") }
+    #expect(try await signing.value == "signed in")
+
+    let shut = Task { try await login() }
+    try await answer(0, "allow")
+    try await answer(1, "deny")
+    let no = await #expect(throws: RPCError.self) { try await shut.value }
+    #expect(no?.message == "The user didn't let you use their Bitwarden on shop.example: go on without it.")
+}

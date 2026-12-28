@@ -49,14 +49,31 @@ extension BrowserRelay {
         }
     }
 
-    /// Asks on the agent's row for the password the app named (`ask`: its site and user). The app keeps an Allow with
-    /// the password, for every agent.
-    func askForPassword(_ ask: JSONValue, driver: Driver, asker: pid_t?) async throws {
+    /// Asks on the agent's row what the app named (`ask`: a `PasswordAsk.Kind`, its site, user and password manager).
+    /// The app keeps an Allow with the login, for every agent. False when the user wouldn't connect their manager: the
+    /// agent then hears that there are no accounts, as it would without the offer.
+    func askForPassword(_ ask: JSONValue, driver: Driver, asker: pid_t?) async throws -> Bool {
+        let kind = ask["kind"]?.string.flatMap(PasswordAsk.Kind.init) ?? .login
+        let user = ask["user"]?.string, manager = ask["manager"]?.string
         guard let session = driver.session.flatMap(asks.existing), let site = ask["site"]?.string,
-            let user = ask["user"]?.string
+            kind == .login ? user != nil : manager != nil
         else { throw RPCError.refused("kelp browser login runs in a session of Kelp's: its row asks the user.") }
-        let question = PasswordAsk.question(site: site, user: user)
-        try await asks.allow(
-            session, question, run: PasswordAsk.run(question), to: "sign in to \(site) as \(user)", asker: asker)
+        let question = PasswordAsk.question(kind, site: site, user: user, manager: manager)
+        let what =
+            switch kind {
+            case .login: "sign in to \(site) as \(user ?? "")"
+            case .pick: "sign in to \(site)"
+            case .unlock, .offer: "use their \(manager ?? "") on \(site)"
+            }
+        do {
+            try await asks.allow(
+                session, question, run: PasswordAsk.run(question), to: what,
+                within: kind == .offer ? Self.offerFor : UIBrowserAsk.wait, asker: asker)
+            return true
+        } catch  where kind == .offer {
+            return false
+        }
     }
+    /// An agent whose user is away goes on without the offer after this long, as nothing is known to be there.
+    private static let offerFor: TimeInterval = 120
 }

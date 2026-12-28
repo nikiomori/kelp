@@ -5,6 +5,21 @@ import Foundation
 public enum PasswordAsk {
     private static let start = "Let agents sign in to "
 
+    /// What is asked about a login: whether agents may use it, which of several (`pick`), and before that the user's
+    /// password manager opened (`unlock`) or connected (`offer`). All but the first are answered on the card over the
+    /// agent's terminal alone: Allow by itself wouldn't say which, nor give the master password.
+    public enum Kind: String, CaseIterable, Sendable { case login, pick, unlock, offer }
+
+    /// The question of `kind`, for a login in `manager`, or in Kelp when it's nil.
+    public static func question(_ kind: Kind, site: String, user: String? = nil, manager: String? = nil) -> String {
+        switch kind {
+        case .login: question(site: site, user: user ?? "")
+        case .pick: "\(start)\(site)?"
+        case .unlock: "Unlock \(manager ?? "") to sign in to \(site)?"
+        case .offer: "Is your login for \(site) in \(manager ?? "")?"
+        }
+    }
+
     /// It says what Allow gives: every agent may use this password from then on, not this chat alone.
     public static func question(site: String, user: String) -> String { "\(start)\(site) as \(user)?" }
     public static func asks(_ question: String) -> Bool {

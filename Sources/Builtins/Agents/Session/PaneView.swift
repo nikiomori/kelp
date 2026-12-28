@@ -106,7 +106,8 @@ final class PaneView: NSView {
         if let wid = session.worktreeId {   // an agent started by typing in a terminal asks there too
             let sid = session.id
             track(owner: self) { [app] in
-                app.session(sid)?.asksPermission == true
+                let row = app.session(sid)
+                return row?.asksPermission == true || app.part { LoginAsks() }.current(row) != nil
             } changed: { [weak self] asks in
                 if asks { self?.showAskCard(worktree: wid) }
             }

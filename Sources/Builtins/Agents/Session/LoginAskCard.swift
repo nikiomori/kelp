@@ -4,14 +4,17 @@ import DesignKit
 import KelpKit
 
 /// A card over the bottom of an agent's terminal while its row asks whether the agent may use the user's login on a
-/// site (`kelp browser open --shared`, `AgentSites.question`) or a saved password of theirs (`kelp browser login`,
-/// `PasswordAsk.question`): the question, where the answer is kept, Deny and Allow.
+/// site (`kelp browser open --shared`, `AgentSites.question`), a saved password of theirs (`kelp browser login`,
+/// `PasswordAsk.question`) or one in their password manager (`LoginAsks`): the question, where the answer is kept, and
+/// the answers.
 /// The row only says the question; this is where it is answered, as a database change is (`DatabaseAskCard`).
 @MainActor
 final class LoginAskCard: NSView {
     private let app: AppModel, session: String
     private let title = NSTextField(wrappingLabelWithString: ""), detail = NSTextField(wrappingLabelWithString: "")
-    private let allow = NSButton()
+    private let allow = NSButton(), deny = NSButton(), never = NSButton()
+    private let accounts = NSStackView.column([], spacing: Metrics.gap), password = NSSecureTextField()
+    private var ask: LoginAsks.Ask?
 
     init(app: AppModel, session: String) {
         self.app = app
@@ -24,61 +27,156 @@ final class LoginAskCard: NSView {
         title.maximumNumberOfLines = 2
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         detail.font = .ui(TextSize.row)
-        detail.textColor = .secondaryLabelColor
         detail.maximumNumberOfLines = 3
-        let deny = NSButton(title: String(localized: "Deny"), target: self, action: #selector(denied))
-        (allow.target, allow.action) = (self, #selector(allowed))
-        for button in [deny, allow] { button.bezelStyle = .push }   // neither takes Return: the terminal does
+        password.placeholderString = String(localized: "Master password")
+        (password.target, password.action) = (self, #selector(allowed))
+        (password.cell as? NSTextFieldCell)?.sendsActionOnEndEditing = false
+        never.title = String(localized: "Don’t Offer Again")
+        for (button, action) in [
+            (never, #selector(refusedForGood)), (deny, #selector(denied)), (allow, #selector(allowed))
+        ] {
+            (button.target, button.action) = (self, action)
+            button.bezelStyle = .push   // none takes Return: the terminal does
+        }
         let head = NSStackView(views: [mark, title])
         head.spacing = Metrics.gap
-        let buttons = NSStackView(views: [NSView(), deny, allow])
+        let buttons = NSStackView(views: [NSView(), never, deny, allow])
         buttons.spacing = Metrics.gapWide
-        let stack = NSStackView.column([head, detail, buttons], spacing: Metrics.gap)
+        let rows = [head, detail, accounts, password, buttons]
+        let stack = NSStackView.column(rows, spacing: Metrics.gap)
         stack.edgeInsets = NSEdgeInsets(
             top: Metrics.inset, left: Metrics.inset, bottom: Metrics.inset, right: Metrics.inset)
-        for view in [head, detail, buttons] {
+        for view in rows {
             view.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -2 * Metrics.inset).isActive = true
         }
         pin(FloatingCard(stack))
         isHidden = true
         track(owner: self) { [app] in
-            app.session(session).map { $0.asksPermission ? $0.summary : "" } ?? ""
-        } changed: { [weak self] question in
-            self?.show(question)
+            let row = app.session(session)
+            let ask = app.part { LoginAsks() }.current(row)
+            return ask?.question ?? (row?.asksPermission == true ? row?.summary : nil) ?? ""
+        } changed: { [weak self, app] question in
+            self?.show(question, app.part { LoginAsks() }.current(app.session(session)))
         }
     }
     required init?(coder: NSCoder) { fatalError() }
 
     /// Comes in while the row asks for the user's login, and goes the way a row does once it is answered.
-    func show(_ question: String) {
+    func show(_ question: String, _ ask: LoginAsks.Ask? = nil) {
         let password = PasswordAsk.asks(question)
-        guard password || AgentSites.asksLogin(question) else {
+        self.password.stringValue = ""
+        self.ask = ask
+        guard ask != nil || password || AgentSites.asksLogin(question) else {
             if !isHidden, let superview { leaveGhost(in: superview) }
             isHidden = true
             return
         }
         title.stringValue = question
-        allow.title = password ? String(localized: "Always Allow") : String(localized: "Allow")
-        detail.stringValue =
-            password
-            ? String(localized: "They never see the password. The Passwords tab keeps your answer.")
-            : String(
-                localized:
-                    "There it acts as you, with your login from Kelp’s browser. Settings › Browser keeps the site."
-            )
+        fill(password: password)
         guard isHidden else { return }
         isHidden = false
         comeIn()
     }
 
-    @objc private func allowed() { answer("allow") }
+    private func fill(password: Bool) {
+        let kind = ask?.kind
+        never.isHidden = kind != .offer
+        self.password.isHidden = kind != .unlock
+        deny.title = kind == .offer || kind == .unlock ? String(localized: "Not Now") : String(localized: "Deny")
+        allow.title =
+            switch kind {
+            case .offer: String(localized: "Connect…")
+            case .unlock: String(localized: "Unlock (manager)", defaultValue: "Unlock")
+            case nil where !password: String(localized: "Allow")
+            case .login, .pick, nil: String(localized: "Always Allow")
+            }
+        say(words(password: password))
+        accounts.isHidden = kind != .pick
+        accounts.setViews([], in: .top)
+        guard let ask, kind == .pick else { return }
+        for user in ask.users {
+            let account = NSButton(radioButtonWithTitle: user, target: self, action: #selector(picked))
+            account.state = user == ask.users.first ? .on : .off
+            accounts.addArrangedSubview(account)
+        }
+    }
+
+    private func words(password: Bool) -> String {
+        guard let ask else {
+            return password
+                ? String(localized: "They never see the password. The Passwords tab keeps your answer.")
+                : String(
+                    localized:
+                        "There it acts as you, with your login from Kelp’s browser. Settings › Browser keeps the site."
+                )
+        }
+        switch ask.kind {
+        case .login, .pick:
+            return String(
+                localized: "From your \(ask.manager). They never see the password. The Passwords tab keeps your answer."
+            )
+        case .unlock: return ""
+        case .offer:
+            let agent = app.session(session).map { app.catalog.name($0.agent) } ?? ""
+            return [
+                String(localized: "\(agent) needs to sign in there, and Kelp has no password for it."),
+                String(localized: "Connect \(ask.manager) once and agents can ask for a login.")
+            ].joined(separator: " ")
+        }
+    }
+
+    private func say(_ words: String, wrong: Bool = false) {
+        detail.stringValue = words
+        detail.textColor = wrong ? .textRed : .secondaryLabelColor
+        detail.isHidden = words.isEmpty
+    }
+
+    /// One of the radio buttons: AppKit turns the others off, as they share this action.
+    @objc private func picked() {}
+
     @objc private func denied() { answer("deny") }
+    @objc private func refusedForGood() {
+        ask?.stopOffering()
+        answer("deny")
+    }
+    @objc private func allowed() {
+        guard let ask else { return answer("allow") }
+        switch ask.kind {
+        case .login: answer("allow")
+        case .pick:
+            let on = accounts.arrangedSubviews.firstIndex { ($0 as? NSButton)?.state == .on }
+            app.part { LoginAsks() }.asks[session]?.picked = on.map { ask.users[$0] }
+            answer("allow")
+        case .unlock:
+            let typed = password.stringValue
+            guard !typed.isEmpty, allow.isEnabled else { return }
+            Task { await open { await ask.unlock(typed) } }
+        case .offer:
+            Task {
+                await open {
+                    let connected = await ask.connect()
+                    return connected ? nil : ""
+                }
+            }
+        }
+    }
+
+    /// Opens or connects the manager, and answers Allow once it is. What went wrong stays on the card.
+    private func open(_ opened: () async -> String?) async {
+        allow.isEnabled = false
+        defer { allow.isEnabled = true }
+        guard let wrong = await opened() else { return answer("allow") }
+        password.stringValue = ""
+        if !wrong.isEmpty { say(wrong, wrong: true) }
+    }
+
     /// The answer names the login question's run, so it answers that question alone. A row whose words only look
     /// like it (a shell command's permission, worded by the agent) shows the card, but its buttons answer nothing.
     private func answer(_ action: String) {
-        guard let question = app.session(session)?.summary else { return }
+        guard let question = ask?.question ?? app.session(session)?.summary else { return }
         let run =
-            PasswordAsk.asks(question) ? PasswordAsk.run(question) : AgentSites.asked(question).map(AgentSites.run)
+            ask != nil || PasswordAsk.asks(question)
+            ? PasswordAsk.run(question) : AgentSites.asked(question).map(AgentSites.run)
         guard let run else { return }
         Notifications.answer(app, session, action, question: question, run: run)
     }

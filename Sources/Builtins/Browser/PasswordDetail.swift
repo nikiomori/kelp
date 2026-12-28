@@ -30,16 +30,20 @@ struct PasswordDetail: View {
                         .accessibilityLabel(Text("Copy the username"))
                 }
                 line("Password") {
-                    if let shown {
+                    if let manager = entry.manager {
+                        Text("In \(manager)")
+                    } else if let shown {
                         Text(verbatim: shown).font(.ui(TextSize.row).monospaced()).textSelection(.enabled)
                     } else {
                         // The same dots for every password, so they don't tell how long it is.
                         Text(verbatim: String(repeating: "•", count: 16)).accessibilityLabel(Text("Hidden"))
                     }
                 } actions: {
-                    Button(shown == nil ? "Show" : "Hide") { toggle() }
-                        .accessibilityLabel(shown == nil ? Text("Show the password") : Text("Hide the password"))
-                    Button("Copy") { copy() }.accessibilityLabel(Text("Copy the password"))
+                    if entry.manager == nil {
+                        Button(shown == nil ? "Show" : "Hide") { toggle() }
+                            .accessibilityLabel(shown == nil ? Text("Show the password") : Text("Hide the password"))
+                        Button("Copy") { copy() }.accessibilityLabel(Text("Copy the password"))
+                    }
                 }
                 if let purpose = entry.purpose {
                     line("For") { Text(verbatim: purpose).textSelection(.enabled) }
@@ -58,26 +62,31 @@ struct PasswordDetail: View {
                             .accessibilityLabel(Text("Ask before agents use this password"))
                     }
                 }
-                line("Made by") { who(entry.maker, entry.made, style: .long) }
+                if entry.manager == nil { line("Made by") { who(entry.maker, entry.made, style: .long) } }
                 line("Last used") {
                     if let used = entry.used { who(entry.user, used, time: .short) } else { Text("not yet") }
                 }
                 Divider()
-                Label {
-                    Text(
-                        Self.hasTouchID
-                            ? String(localized: "Show and Copy ask for Touch ID")
-                            : String(localized: "Show and Copy ask for your Mac’s password"))
-                } icon: {
-                    Image(systemName: Self.hasTouchID ? "touchid" : "lock")
-                }
-                .font(.ui(TextSize.caption)).foregroundStyle(.secondary).padding(.top, Metrics.gapWide)
+                if entry.manager == nil { owners }
             }
             .font(.ui(TextSize.row)).controlSize(.small).buttonStyle(BarButtonStyle())
             .padding(.horizontal, Metrics.pageInset).padding(.vertical, Metrics.pageTop)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onDisappear { shown = nil }
+    }
+
+    /// Who may see the password.
+    private var owners: some View {
+        Label {
+            Text(
+                Self.hasTouchID
+                    ? String(localized: "Show and Copy ask for Touch ID")
+                    : String(localized: "Show and Copy ask for your Mac’s password"))
+        } icon: {
+            Image(systemName: Self.hasTouchID ? "touchid" : "lock")
+        }
+        .font(.ui(TextSize.caption)).foregroundStyle(.secondary).padding(.top, Metrics.gapWide)
     }
 
     private func line(

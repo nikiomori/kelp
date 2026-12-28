@@ -321,8 +321,9 @@ import Testing
     // Builtins +1: a frame that no longer answers took its sign-in with it (`BrowserTab.signInShown`).
     // Builtins +1: a wait in the chat view that a newer question ends (`ChatModel.passed`).
     // Builtins +1: a locked Keychain only leaves the user's login out of a given page's line (`BrowserTab.signIns`).
+    // Builtins +1: the wait before Bitwarden closes, ended because it was used again or closed (`Bitwarden.used`).
     let ceilings = [
-        "Daemon": 39, "Core": 17, "Builtins": 32, "KelpKit": 6, "DesignKit": 4, "EditorKit": 3, "kelp": 2, "KelpVM": 2,
+        "Daemon": 39, "Core": 17, "Builtins": 33, "KelpKit": 6, "DesignKit": 4, "EditorKit": 3, "kelp": 2, "KelpVM": 2,
         "Agents": 1, "LSPKit": 1, "GitKit": 1, "Integrations": 1
     ]
     let modules = try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("Sources").path)
