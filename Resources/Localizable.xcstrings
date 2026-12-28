@@ -1674,7 +1674,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pida algo arriba o inicie un chat en un proyecto."
+            "value": "Pide algo arriba o inicia un chat en un proyecto."
           }
         },
         "ja": {
@@ -1708,7 +1708,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pregunte o inicie algo"
+            "value": "Pregunta o inicia algo"
           }
         },
         "ja": {
@@ -1742,7 +1742,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pregunte qué está atascado o inicie agentes en cualquier proyecto. Usa su plan de %@."
+            "value": "Pregunta qué está atascado o inicia agentes en cualquier proyecto. Usa tu plan de %@."
           }
         },
         "ja": {
@@ -2348,7 +2348,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "In einem neuen Branch…"
+            "value": "In einem neuen Branch …"
           }
         },
         "es": {
@@ -2552,7 +2552,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gruppe aus %lld machen…"
+            "value": "Gruppe aus %lld machen …"
           }
         },
         "es": {
@@ -7031,6 +7031,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld 条备注"
+          }
+        }
+      }
+    },
+    "%lld of %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld von %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld de %2$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld/%2$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld из %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld/%2$@"
           }
         }
       }
@@ -21449,6 +21483,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "每天"
+          }
+        }
+      }
+    },
+    "Percent": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prozent"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porcentaje"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パーセント"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Процент"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "百分比"
+          }
+        }
+      }
+    },
+    "Per month": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro Monat"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por mes"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1か月あたり"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По месяцам"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每月"
           }
         }
       }
@@ -39171,6 +39273,40 @@
         }
       }
     },
+    "Archived": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archiv"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アーカイブ"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Архив"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "归档"
+          }
+        }
+      }
+    },
     "Archived Groups": {
       "localizations": {
         "ru": {
@@ -48162,6 +48298,40 @@
         }
       }
     },
+    "Environment Variables": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Umgebungsvariablen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Variables de entorno"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "環境変数"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переменные окружения"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "环境变量"
+          }
+        }
+      }
+    },
     "Equalize Panes": {
       "extractionState": "manual",
       "localizations": {
@@ -50902,6 +51072,40 @@
     "Git": {
       "extractionState": "manual",
       "shouldTranslate": false
+    },
+    "Git and GitHub": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git und GitHub"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git y GitHub"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git と GitHub"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git и GitHub"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git 和 GitHub"
+          }
+        }
+      }
     },
     "Git Isn’t Available": {
       "localizations": {
@@ -56494,6 +56698,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "要显示的限额"
+          }
+        }
+      }
+    },
+    "Line": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linie"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Línea"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "線"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Линия"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "线"
           }
         }
       }
@@ -66960,13 +67198,13 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auf Standard zurücksetzen …"
+            "value": "Zurücksetzen …"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Restablecer valor por omisión…"
+            "value": "Restablecer…"
           }
         },
         "ja": {
@@ -69770,7 +70008,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "An %@ senden…"
+            "value": "An %@ senden …"
           }
         },
         "es": {
@@ -69804,7 +70042,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "An einen neuen Chat senden…"
+            "value": "An einen neuen Chat senden …"
           }
         },
         "es": {
@@ -70110,7 +70348,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Teil dieser Seite senden…"
+            "value": "Teil dieser Seite senden …"
           }
         },
         "es": {
@@ -81192,13 +81430,13 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Änderungen synchronisieren"
+            "value": "Synchronisieren"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sincronizar cambios"
+            "value": "Sincronizar"
           }
         },
         "ja": {
@@ -82265,25 +82503,25 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Закоммитить %lld файл"
+                  "value": "Коммит %lld файла"
                 }
               },
               "few": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Закоммитить %lld файла"
+                  "value": "Коммит %lld файлов"
                 }
               },
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Закоммитить %lld файлов"
+                  "value": "Коммит %lld файлов"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Закоммитить %lld файла"
+                  "value": "Коммит %lld файла"
                 }
               }
             }
@@ -82313,13 +82551,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Hacer commit de %lld archivo"
+                  "value": "Commit de %lld archivo"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Hacer commit de %lld archivos"
+                  "value": "Commit de %lld archivos"
                 }
               }
             }
@@ -84222,7 +84460,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dir zugewiesen"
+            "value": "Ihnen zugewiesen"
           }
         },
         "es": {
@@ -88969,6 +89207,40 @@
         }
       }
     },
+    "Commit email": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E-Mail in Commits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Correo en los commits"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コミットのメール"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Почта в коммитах"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提交者邮箱"
+          }
+        }
+      }
+    },
     "Commit the staged files on “%@” (⌘↩ in the message)": {
       "localizations": {
         "ru": {
@@ -92214,6 +92486,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld 个新拉取请求"
+          }
+        }
+      }
+    },
+    "%lld not applied": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld nicht angewendet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld sin aplicar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 件未適用"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не применено: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个未应用"
           }
         }
       }
@@ -104445,7 +104751,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commit-Prompt bearbeiten…"
+            "value": "Commit-Prompt bearbeiten …"
           }
         },
         "es": {
@@ -104479,7 +104785,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Modell-ID eingeben…"
+            "value": "Modell-ID eingeben …"
           }
         },
         "es": {
@@ -104566,6 +104872,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "提交信息提示词"
+          }
+        }
+      }
+    },
+    "Commit name": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name in Commits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre en los commits"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コミットの名前"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя в коммитах"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提交者姓名"
           }
         }
       }
@@ -112931,7 +113271,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Importieren…"
+            "value": "Importieren …"
           }
         },
         "es": {
@@ -129959,25 +130299,25 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Что получает новый чат"
+            "value": "В новом чате"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Was ein neuer Chat erhält"
+            "value": "Im neuen Chat"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lo que recibe un chat nuevo"
+            "value": "En un chat nuevo"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "新しいチャットに提供されるもの"
+            "value": "新しいチャットの内容"
           }
         },
         "zh-Hans": {
@@ -139244,6 +139584,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "已搁置，%lld 个"
+          }
+        }
+      }
+    },
+    "Part": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teil"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parte"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内訳"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часть"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分"
           }
         }
       }
@@ -165604,7 +165978,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notiere die erste: ⌃⌥⌘T von überall."
+            "value": "Notieren Sie die erste: ⌃⌥⌘T von überall."
           }
         },
         "es": {
@@ -169745,7 +170119,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Integrationen…"
+            "value": "Integrationen …"
           }
         },
         "es": {
@@ -171581,7 +171955,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Passwort hinzufügen…"
+            "value": "Passwort hinzufügen …"
           }
         },
         "es": {
@@ -178801,7 +179175,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Agent zu dieser Seite fragen…"
+            "value": "Agent zu dieser Seite fragen …"
           }
         },
         "es": {
@@ -179005,7 +179379,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bereich umbenennen…"
+            "value": "Bereich umbenennen …"
           }
         },
         "es": {
@@ -179039,7 +179413,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bereich löschen…"
+            "value": "Bereich löschen …"
           }
         },
         "es": {
@@ -179175,7 +179549,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Adresse öffnen…"
+            "value": "Adresse öffnen …"
           }
         },
         "es": {
@@ -179277,7 +179651,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seite drucken…"
+            "value": "Seite drucken …"
           }
         },
         "es": {
@@ -179345,7 +179719,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verlauf…"
+            "value": "Verlauf …"
           }
         },
         "es": {
@@ -180263,7 +180637,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ganzen Verlauf zeigen…"
+            "value": "Ganzen Verlauf zeigen …"
           }
         },
         "es": {
@@ -180297,7 +180671,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verlauf löschen…"
+            "value": "Verlauf löschen …"
           }
         },
         "es": {
@@ -180909,7 +181283,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Als Standard festlegen…"
+            "value": "Als Standard festlegen …"
           }
         },
         "es": {
@@ -181215,7 +181589,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hinzufügen…"
+            "value": "Hinzufügen …"
           }
         },
         "es": {
@@ -181963,7 +182337,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Einstellungen für Erweiterungen…"
+            "value": "Einstellungen für Erweiterungen …"
           }
         },
         "es": {
@@ -182031,7 +182405,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Neuer Bereich…"
+            "value": "Neuer Bereich …"
           }
         },
         "es": {
@@ -183119,7 +183493,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Importieren…"
+            "value": "Importieren …"
           }
         },
         "es": {
@@ -183289,7 +183663,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lesezeichendatei…"
+            "value": "Lesezeichendatei …"
           }
         },
         "es": {
@@ -183909,7 +184283,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Optionen…"
+            "value": "Optionen …"
           }
         },
         "es": {
@@ -184453,7 +184827,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird hinzugefügt…"
+            "value": "Wird hinzugefügt …"
           }
         },
         "es": {
@@ -185609,7 +185983,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Von allen Websites abmelden…"
+            "value": "Von allen Websites abmelden …"
           }
         },
         "es": {
@@ -186535,7 +186909,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Als PDF sichern…"
+            "value": "Als PDF sichern …"
           }
         },
         "es": {
@@ -187816,6 +188190,82 @@
         }
       }
     },
+    "%lld asks you": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld fragt Sie"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld fragen Sie"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld asks you"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld ask you"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld te pregunta"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld te preguntan"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 件が確認待ち"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "спрашивают вас: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个在问你"
+          }
+        }
+      }
+    },
     "Copy Image Address": {
       "localizations": {
         "ru": {
@@ -188133,7 +188583,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seite hinzufügen…"
+            "value": "Seite hinzufügen …"
           }
         },
         "es": {
@@ -188303,7 +188753,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Neuer Ordner mit Neuigkeiten einer Seite…"
+            "value": "Neuer Ordner mit Neuigkeiten einer Seite …"
           }
         },
         "es": {
@@ -188711,7 +189161,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Teile dieser Website ausblenden…"
+            "value": "Teile dieser Website ausblenden …"
           }
         },
         "es": {
@@ -189035,7 +189485,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "其中的标签页会使用其他空间的账户重新载入。独立的登录状态会保留，以便您重新启用。"
+            "value": "其中的标签页会使用其他空间的账户重新载入。独立的登录状态会保留，以便你重新启用。"
           }
         }
       }
@@ -189459,7 +189909,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Entsperren…"
+            "value": "Entsperren …"
           }
         },
         "es": {
@@ -189867,7 +190317,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ordner auswählen…"
+            "value": "Ordner auswählen …"
           }
         },
         "es": {
@@ -190565,7 +191015,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在每台 Mac 上选择同一个文件夹，例如 iCloud 云盘中的文件夹。其中的列表已加密：只有输入了您配对码的 Mac 才能读取。私密标签页和锁定的空间不会包含在内。"
+            "value": "在每台 Mac 上选择同一个文件夹，例如 iCloud 云盘中的文件夹。其中的列表已加密：只有输入了你配对码的 Mac 才能读取。私密标签页和锁定的空间不会包含在内。"
           }
         }
       }
@@ -191843,7 +192293,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zum Chat hinzufügen…"
+            "value": "Zum Chat hinzufügen …"
           }
         },
         "es": {
@@ -191878,7 +192328,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lesezeichen und Verlauf aus %@ holen…"
+            "value": "Lesezeichen und Verlauf aus %@ holen …"
           }
         },
         "es": {
@@ -192120,7 +192570,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deine Änderungen darauf sind möglicherweise nicht gesichert."
+            "value": "Ihre Änderungen darauf sind möglicherweise nicht gesichert."
           }
         },
         "es": {

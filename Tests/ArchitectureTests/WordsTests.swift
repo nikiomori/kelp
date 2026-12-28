@@ -1,8 +1,9 @@
 import Foundation
 import Testing
 
-/// Every phrase the app says through `String(localized:)` is in the String Catalog: one left out shows in English in
-/// every language, and nothing else says so. A phrase's values (`\(name)`, or `%d` filled in later) match any mark.
+/// Every phrase the app says, through `String(localized:)` or as a SwiftUI view's words, is in the String Catalog: one
+/// left out shows in English in every language, and nothing else says so. A phrase's values (`\(name)`, or `%d` filled in
+/// later) match any mark.
 @Test func everyPhraseIsInTheCatalog() throws {
     let file = root.appendingPathComponent("Resources/Localizable.xcstrings")
     let json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
@@ -10,14 +11,24 @@ import Testing
     let keys = try #require(json["strings"] as? [String: Any]).keys.map { $0.replacing(mark, with: "\u{0}") }
     let known = Set(keys.map { $0.replacing("%%", with: "%") })
     var missing: [String] = [], read = 0
-    for file in sources(appDirs + ["Sources/DesignKit"]) {
-        for head in file.text.matches(of: #/String\(\s*localized:\s*"(?!"")/#) {
-            guard let phrase = phrase(file.text[head.range.upperBound...])?.replacing(mark, with: "\u{0}")
+    let view =
+        #"\b(?:Text|Button|Toggle|Picker|Label|LabeledContent|Section|TitledSection|SettingField|Menu|help)\(\s*"#
+    let heads = try [
+        #"String\(\s*localized:\s*"#, view,
+        view + #"[\w.]+ \? "#, view + #"[\w.]+ \? "[^"\n]*" : "#   // each side of `Text(months ? "…" : "…")`
+    ].map { try NSRegularExpression(pattern: $0 + #""(?!"")"#) }
+    for file in sources(appDirs + ["Sources/DesignKit", "Sources/EditorKit"]) {
+        let whole = NSRange(file.text.startIndex..., in: file.text)
+        for head in heads.flatMap({ $0.matches(in: file.text, range: whole) }) {
+            guard let head = Range(head.range, in: file.text),
+                let phrase = phrase(file.text[head.upperBound...])?.replacing(mark, with: "\u{0}")
             else { continue }
             read += 1
             // Only values and signs ("%lld%%"): nothing to translate.
             guard phrase.contains(where: \.isLetter), !known.contains(phrase) else { continue }
-            missing.append("\(file.path):\(line(of: head.range.lowerBound, in: file.text)) \(phrase)")
+            let start = file.text[..<head.lowerBound].lastIndex(of: "\n") ?? file.text.startIndex
+            guard !file.text[start..<head.lowerBound].contains("//") else { continue }   // an example in a comment
+            missing.append("\(file.path):\(line(of: head.upperBound, in: file.text)) \(phrase)")
         }
     }
     #expect(read > 3000, "\(read): the phrases weren't found")

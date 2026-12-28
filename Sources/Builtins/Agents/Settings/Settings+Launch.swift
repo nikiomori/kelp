@@ -109,8 +109,12 @@ extension AgentsSettings {
         } header: {
             Text("Launch").font(.ui(TextSize.body, weight: .semibold))
         } footer: {
+            // As a plain string: read as Markdown, two *_ in a row turned to italics in Japanese and Chinese.
             Text(
-                "Values of *_KEY, *_TOKEN and *_SECRET are kept in your login keychain, not in the agent’s file. Agents are JSON files in ~/.kelp/agents — add a file to add any CLI agent."
+                String(
+                    localized:
+                        "Values of *_KEY, *_TOKEN and *_SECRET are kept in your login keychain, not in the agent’s file. Agents are JSON files in ~/.kelp/agents — add a file to add any CLI agent."
+                )
             )
             .font(.ui(TextSize.caption)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
