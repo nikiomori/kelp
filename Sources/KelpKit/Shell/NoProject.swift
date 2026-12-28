@@ -16,7 +16,7 @@ final class NoProject: NSObject {
     lazy var hotKey = GlobalHotKey(key: kVK_ANSI_K, signature: OSType(0x4B524C4C)) { [weak self] in self?.newChat() }
 
     /// The path of the No Project project, so lists of projects can tell it apart.
-    static var path: String { resolved(Paths.scratch.path) }
+    static let path = resolved(Paths.scratch.path)
     static func holds(_ repo: Repo?) -> Bool { repo.map { holds(path: $0.path) } ?? false }
     static func holds(path candidate: String) -> Bool { resolved(candidate) == path }
     /// Each path without its symlinks, asked of the disk once. Every project's name asks whether it's this project, for

@@ -1,5 +1,6 @@
 import Core
 import Foundation
+import SQLite3
 import TestSupport
 import Testing
 
@@ -15,6 +16,28 @@ extension OpenBot {
 private func readBot(_ bot: String, in openbot: Bots) throws -> SessionConversation.Conversation {
     let look = try #require(OpenBot.looks(in: openbot.folder)?.first { $0.bot.id == bot })
     return try readChat(look.chat)
+}
+
+/// A look at a database writes next to nothing: its copy is a clone, and what is in the WAL is read there. Written back
+/// into the copy as it closed, it was 8.6 GB on the disk in nine hours with one bot's chat open.
+@Test func aLookAtADatabaseLeavesItsWALAlone() throws {
+    let db = tmp().appendingPathComponent("a.db")
+    var writer: OpaquePointer?
+    defer { sqlite3_close(writer) }
+    try #require(sqlite3_open(db.path, &writer) == SQLITE_OK)
+    let rows = "WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM c WHERE i < 500)"
+    let sql = "PRAGMA journal_mode = wal; CREATE TABLE t(x); \(rows) INSERT INTO t SELECT randomblob(1000) FROM c"
+    try #require(sqlite3_exec(writer, sql, nil, nil, nil) == SQLITE_OK)
+    func size(_ path: String) -> Int? { (try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? Int }
+    let looked = AgentDatabases.copied(db) { copy in
+        let before = [size(copy.path), size(copy.path + "-wal")]
+        var count = 0
+        AgentDatabases.query(copy, "SELECT count(*) FROM t") { count = AgentDatabases.int($0, 0) }
+        #expect(count == 500)   // rows only the WAL has
+        #expect([size(copy.path), size(copy.path + "-wal")] == before)
+        return true
+    }
+    #expect(looked == true)
 }
 
 /// A bot shows only while a local program may talk to it: by its own switch, or by the one for all.

@@ -68,12 +68,12 @@ extension SidebarController {
         track(owner: self) { [app] in
             app.arrangement.mutes
         } changed: { [weak self] _ in
-            self?.updateVisibleCells()
+            self?.updateRowsSoon()
         }
         track(owner: self) { [app] in
             app.arrangement.projectLook
         } changed: { [weak self] _ in
-            self?.updateVisibleCells()
+            self?.updateRowsSoon()
         }
     }
 
@@ -86,7 +86,7 @@ extension SidebarController {
                 return [work?.commits ?? -1, work?.files ?? -1, app.workbench.layouts[$0.id].allTabs.count]
             }
         } changed: { [weak self] _ in
-            self?.updateVisibleCells()
+            self?.updateRowsSoon()
         }
     }
 }

@@ -140,10 +140,24 @@ extension AppModel {
 
 /// The latest pushed values of one kind, by key (`AppModel.latest`).
 @MainActor
-@Observable
-package final class Latest<E: Pushed> {
+package final class Latest<E: Pushed>: Observable {
     /// Written only by `AppModel.land`. A built-in only reads it.
-    package internal(set) var byKey: [String: E] = [:]
+    package internal(set) var byKey: [String: E] {
+        get {
+            readers.access(self, keyPath: path)
+            return values
+        }
+        _modify {
+            readers.willSet(self, keyPath: path)
+            defer { readers.didSet(self, keyPath: path) }
+            yield &values
+        }
+    }
+    private var values: [String: E] = [:]
+    private let readers = ObservationRegistrar()
+    /// Kept, and so not `@Observable`: in a generic class Swift puts it together anew at every read, and every row and
+    /// mark in the window reads here, which was a tenth of what an agent's news cost.
+    private let path = \Latest<E>.byKey
 }
 
 /// Watches one key of a topic at a time, such as the workspace a panel shows. Setting `key` watches it, and nil stops

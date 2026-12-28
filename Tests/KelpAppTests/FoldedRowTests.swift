@@ -54,8 +54,7 @@ extension OneAtATime {
             cell.fitBadges()
             cell.layoutSubtreeIfNeeded()
             #expect(cell.title.stringValue == chat.title, "\(width) pt")
-            let row = try #require(cell.chip.superview as? NSStackView)
-            #expect((row.visibilityPriority(for: cell.chip) == .mustHold) == chipShows, "\(width) pt")
+            #expect(cell.shows(cell.chip) == chipShows, "\(width) pt")
         }
     }
 
@@ -85,15 +84,12 @@ extension OneAtATime {
             let card = try #require(CardModel(.agent("c"), app: vc.app))
             #expect(card.branch?.id == "b" && card.folder == "b")
             // Short of room for both, the branch's mark stays and the changes dot steps aside.
-            let row = try #require(cell.pr.superview as? NSStackView)
             for width in stride(from: 280, through: 120, by: -2) {
                 cell.hasBadge = (true, true, false)
                 vc.view.frame.size.width = CGFloat(width)
                 vc.view.layoutSubtreeIfNeeded()
                 cell.fitBadges()
-                if row.visibilityPriority(for: cell.changes) == .mustHold {
-                    #expect(row.visibilityPriority(for: cell.pr) == .mustHold, "at \(width) pt")
-                }
+                if cell.shows(cell.changes) { #expect(cell.shows(cell.pr), "at \(width) pt") }
             }
         }
         // A worktree its CLI made, no group of Kelp's, marks the row and fills the card the same way.

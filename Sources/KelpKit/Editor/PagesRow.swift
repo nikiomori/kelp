@@ -13,6 +13,12 @@ final class PagesRow: NSView {
         clipsToBounds = true
         strip.addsTabs = false
         strip.low = true
+        show([], chosen: nil)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// The name and the strip come with the first page: most panes never have one.
+    private func fill() {
         let name = NSTextField(labelWithString: String(localized: "Its pages"))
         name.font = .ui(TextSize.row)
         name.textColor = .secondaryLabelColor
@@ -28,12 +34,11 @@ final class PagesRow: NSView {
             strip.trailingAnchor.constraint(equalTo: trailingAnchor), strip.topAnchor.constraint(equalTo: topAnchor),
             heightAnchor.constraint(equalTo: strip.heightAnchor).withPriority(999)
         ])
-        show([], chosen: nil)
     }
-    required init?(coder: NSCoder) { fatalError() }
 
     /// Without pages there is no row. `chosen` is the page that shows.
     func show(_ pages: [TabStrip.Item], chosen: String?) {
+        if !pages.isEmpty, strip.superview == nil { fill() }
         isHidden = pages.isEmpty
         shut.isActive = pages.isEmpty
         strip.set(pages, selected: chosen)

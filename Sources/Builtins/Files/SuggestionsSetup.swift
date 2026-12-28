@@ -13,7 +13,8 @@ extension Suggestions {
         id: String, size: String
     ) {
         memory >= 32 << 30
-            ? ("hf.co/mradermacher/Seed-Coder-8B-Base-GGUF:Q4_K_M", "5.1 GB") : ("qwen2.5-coder:1.5b-base", "1 GB")
+            ? ("hf.co/mradermacher/Seed-Coder-8B-Base-GGUF:Q4_K_M", bytes(5_100_000_000, file: true))
+            : ("qwen2.5-coder:1.5b-base", bytes(1_000_000_000, file: true))
     }
 
     func turnOn() async {

@@ -22862,13 +22862,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@%lld%% en los %lld días anteriores"
+            "value": "%@%lld%% frente a los %lld días anteriores"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "前の%3$lld日間で%1$@%2$lld%%"
+            "value": "前の%3$lld日間比 %1$@%2$lld%%"
           }
         },
         "zh-Hans": {
@@ -82533,13 +82533,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Datei committen"
+                  "value": "Commit: %lld Datei"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Dateien committen"
+                  "value": "Commit: %lld Dateien"
                 }
               }
             }
@@ -82551,13 +82551,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Commit de %lld archivo"
+                  "value": "Commit: %lld archivo"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Commit de %lld archivos"
+                  "value": "Commit: %lld archivos"
                 }
               }
             }
@@ -82566,7 +82566,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld個のファイルをコミット"
+            "value": "%lldファイルをコミット"
           }
         },
         "zh-Hans": {

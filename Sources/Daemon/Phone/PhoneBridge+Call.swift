@@ -155,10 +155,9 @@ extension PhoneBridge {
                 _ = try await call(SessionMarkRead(id: id))
                 return Reply(status: 204)
             case "stop":
-                // Sends Esc, as if the user pressed it in the agent's terminal. The agent stops what it is doing and
-                // waits, and the session doesn't end.
-                _ = try await call(SessionWrite(id: id, text: "\u{1B}"))
-                return Reply(status: 204)
+                // The agent stops what it is doing and waits. A message it took back is the user's to send again.
+                guard let back = try await call(SessionStop(id: id, takes: true)) else { return Reply(status: 204) }
+                return Reply(status: 200, body: .object(["text": .string(back)]))
             case "choose":
                 let no = Reply(status: 200, body: .object(["ok": .bool(false)]))
                 guard let answer = sent?["answer"]?.string, let question = sent?["question"]?.string,

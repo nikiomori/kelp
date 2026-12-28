@@ -92,9 +92,20 @@ public struct SessionKill: RPCMethod {
     public var id: String
     public init(id: String) { self.id = id }
 }
+/// Stops an agent's turn, or closes what it asks, with its own keys. Some agents take a message back for it that they
+/// had not begun to answer. With `takes` its words are the answer, and nowhere else; else the chat still shows it.
+public struct SessionStop: InternalMethod {
+    public static let name = "session.stop"
+    public typealias Result = String?
+    public var id: String, takes: Bool
+    public init(id: String, takes: Bool = false) {
+        self.id = id
+        self.takes = takes
+    }
+}
 /// Keeps a session whose tab was closed running out of sight for a minute, then ends it as `session.kill` does. Until
-/// then it is left out of `session.list` and its changes are told to no one; a working agent's turn stops, as Esc
-/// stops it. An ended session isn't held.
+/// then it is left out of `session.list` and its changes are told to no one; a working agent's turn stops, as
+/// `session.stop` stops it. An ended session isn't held.
 public struct SessionHold: InternalMethod {
     public static let name = "session.hold"
     public typealias Result = Done

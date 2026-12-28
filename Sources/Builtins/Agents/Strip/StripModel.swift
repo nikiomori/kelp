@@ -135,6 +135,14 @@ enum StripModel {
         app.workbench.show(workspace: item.workspace)
     }
 
+    /// Returns the item with its workspace's CI mark, the one a built-in puts on the tile. It runs inside `track`, so
+    /// it only reads marks and starts no work.
+    static func ci(_ item: StripItem, _ app: AppModel) -> StripItem {
+        var with = item
+        with.ci = app.extensions.rowMarks(.workspace(item.workspace)).first { $0.place == .tile }
+        return with
+    }
+
     /// The project's icon, or the face of a bot.
     static func showIcon(_ item: StripItem, in view: NSImageView, _ app: AppModel) {
         if let repo = item.repo {

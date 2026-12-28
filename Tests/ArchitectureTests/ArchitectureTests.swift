@@ -157,7 +157,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +6: the line under a name, solid where the keys are and dotted where it is only in sight (`NameLine`), which the
     // browser's tabs have as the chats do.
     // +1: what came of asking the pages whether Kelp may quit (`QuitAnswer`).
-    #expect(declared == 719, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +2: how every web view is set up, so all share one of WebKit's process pools (`WKWebViewConfiguration.pooled`).
+    #expect(declared == 721, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -333,6 +334,15 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
 @Test func urlsLeaveKelpThroughOneDoor() throws {
     let opens = try matches(#"NSWorkspace\.shared\.open\((?!\s*\[)|\.open\(\s*\w+, configuration:"#, in: appDirs)
     #expect(opens.map { String($0.split(separator: ":")[0]) } == ["Sources/KelpKit/Shared/PreviewLinks.swift"])
+}
+
+/// Kelp's web views share a process pool (`WKWebViewConfiguration.pooled`): each pool of its own registers with the Mac's
+/// power management on the main thread, which stood still for 15 s at a time.
+@Test func webViewsShareAPool() throws {
+    let own = try matches(
+        #"WKWebViewConfiguration\(\)|\b(?:WKWebView|DropWebView|BrowserWeb)\((?:\)|frame:(?![\s\S]{0,120}?configuration:))"#,
+        in: appDirs)
+    #expect(own.filter { !$0.hasPrefix("Sources/KelpKit/Shared/WebPool.swift") } == [])
 }
 
 /// Outside text reaches an agent in one frame (`Untrusted.frame`): a second hand-made one would differ in what it escapes.
