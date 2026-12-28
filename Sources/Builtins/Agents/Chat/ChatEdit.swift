@@ -30,8 +30,8 @@ struct ChatEdit: Equatable {
             switch turn.role {
             case .user where ClaudeCommands.parse(turn.text) != nil: break   // nothing the agent was asked
             case .user:
-                // A picture pasted in the terminal is only a number in the words.
-                if !PromptBand.split(turn.text).words.isEmpty, !turn.text.contains("[Image #") {
+                // A picture the agent has no record of is only a number in the words.
+                if !turn.words.isEmpty, !ChatPicture.all(turn.steps).isEmpty || !turn.text.contains("[Image #") {
                     places[turn.id] = place
                 }
                 place = nil
@@ -56,12 +56,23 @@ extension ChatModel {
             guard let whole = read?.turns.first(where: { $0.id == turn.id }) else { return }
             text = whole.text
         }
-        let words = PromptBand.split(text).words
-        let rest = text.range(of: words).map { text[$0.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines) }
-        editing = ChatEdit(
-            turn: turn.id, place: place, draft: ChatDraft(text: words), rest: rest.flatMap { $0.isEmpty ? nil : $0 })
+        let (words, extras, comments) = PromptBand.split(text, ChatPicture.all(turn.steps))
+        let rest = [extras, comments].compactMap(\.self).joined(separator: "\n\n")
+        let draft = ChatDraft(text: words, files: await files(of: turn))
+        editing = ChatEdit(turn: turn.id, place: place, draft: draft, rest: rest.isEmpty ? nil : rest)
         let files = await filesToPutBack(since: turn)
         if editing?.turn == turn.id { editing?.files = files }
+    }
+
+    /// A message's pictures as files to send again: the user's own, which the message names, or copies of what the
+    /// agent has on record, made where it runs.
+    func files(of turn: Turn) async -> [String] {
+        let recorded = ChatPicture.all(turn.steps), named = ChatPicture.sent(turn.text, recorded).files
+        guard named.count < recorded.count else { return named }
+        var copies: [String] = []
+        for picture in recorded { if let copy = await file(picture) { copies.append(copy.path) } }
+        guard !copies.isEmpty, let cwd = session?.cwd, TerminalPaths.host(cwd) != nil else { return copies }
+        return await app.call(HostPaste(sessionId: id, paths: copies)) ?? []
     }
 
     /// The turn a copy ends with to go on from before the edited message, nil in it for a chat with nothing said.

@@ -347,21 +347,23 @@ extension LiveSession {
             locked.kept.draftWaiting = true
         }   // a draft is left for the user to read and send
         if let say = callbacks.say { return sends.async { say(text) } }
-        let takesPastes = locked.kept.pasteMode, whole = locked.body(ofOwn: text)
+        let takesPastes = locked.kept.pasteMode, notOwn = locked.notOwn(in: text)
         var text = Self.typeable(text)
         // Text not to be sent (a draft, such as an issue's text) goes to a program that takes no pastes as one line,
         // because each newline would submit a line of it, and nothing should go before the user presses Return.
         if !enter, !takesPastes { text = text.replacingOccurrences(of: "\n", with: " ") }
         let quick = locked.showsTextAtOnce(text)
-        // A program that never asked for pastes (a plain line reader) has no modes to trip: it gets the text as is.
-        let typed = text,
-            body = !takesPastes ? text : whole ?? (paste || text.contains("\n") ? Self.pasted(text) : text)
+        let typed = text
         // One after another, Enter included: two quick sends must arrive as text, Enter, text, Enter, not text, text,
         // Enter, Enter.
         sends.async { [weak self] in
             guard let self else { return }
+            // A program that never asked for pastes (a plain line reader) has no modes to trip: it gets the text as is.
+            let (left, isHeld) = takesPastes ? give(typed) : (typed, false)
+            if isHeld, enter { return state.withLock { $0.hold(left, notOwn: notOwn, paste: paste) } }
+            let keys = takesPastes ? Self.keys(left, notOwn: notOwn, paste: paste) : left
             let from = state.withLock { $0.logSize }
-            pty.write(Data(body.utf8))
+            pty.write(Data(keys.utf8))
             guard enter else { return }
             waitToEnter(printedSince: from, quick: quick)
             let safe = state.withLock { state in

@@ -67,6 +67,11 @@ final class PairedChat {
     let f = try await PairedChat()
     defer { f.w.d.stop() }
     try await f.say("working")
+    // A photo's path isn't a command.
+    let photo = "/var/T/kelp-0A1B2C3D.jpg Look"
+    #expect(try await f.post("reply", .object(["text": .string(photo)])).status == 204)
+    #expect(try await f.held() == [photo])
+    #expect(try await f.post("next", .object(["text": .string(photo)])).body?["ok"] == .bool(true))
     for words in ["first words", "second words"] {
         #expect(try await f.post("reply", .object(["text": .string(words)])).status == 204)
     }

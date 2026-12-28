@@ -74,10 +74,20 @@ func commandsThatStartWithTheWordComeFirst(query: String, found: [String]) {
 @Test(arguments: [
     (" Look ", ["/a/b.png"], "claude", "@/a/b.png Look"), ("Look", ["/a/my b.png"], "claude", "@\"/a/my b.png\" Look"),
     ("Look", ["/a/b.png", "/c.txt"], "codex", "/a/b.png /c.txt Look"), ("", ["/a/b.png"], "claude", "@/a/b.png"),
-    ("/review", ["/c.txt"], "claude", "/review @/c.txt"), ("Hi", [], "claude", "Hi")
+    ("/review", ["/c.txt"], "claude", "/review @/c.txt"), ("Hi", [], "claude", "Hi"),
+    // Pictures the agent can get come first, named as a terminal names a file. One not there is a path.
+    ("Look", ["/c.txt", "/tmp/kelp-1/b c.png"], "claude", #"/tmp/kelp-1/b\ c.png @/c.txt Look"#),
+    ("/Users/me is full", ["/tmp/kelp-1/b.JPG"], "codex", "/tmp/kelp-1/b.JPG /Users/me is full"),
+    ("/review", ["/tmp/kelp-1/b.png"], "claude", "/review @/tmp/kelp-1/b.png")
 ])
 func filesGoWithTheWords(text: String, files: [String], agent: String, message: String) {
     #expect(ChatDraft(text: text, files: files).message(to: agent) == message)
+}
+
+/// A message taken back is in the field as it was, with its pictures as tiles.
+@Test func aMessageTakenBackHasItsPicturesAgain() {
+    let draft = ChatDraft(text: "Look at\nthis", files: ["/tmp/kelp-1/b c.png", "/tmp/kelp-1/a.gif"])
+    #expect(["claude", "codex"].allSatisfy { ChatDraft(sent: draft.message(to: $0)) == draft })
 }
 
 @Test func upBringsBackWhatWasSent() {
@@ -92,6 +102,8 @@ func filesGoWithTheWords(text: String, files: [String], agent: String, message: 
     #expect(history.step(-1, field: "", sent: sent) == nil)
     #expect(history.step(1, field: "", sent: sent) == "two")   // from the last one again
     #expect(history.step(1, field: "", sent: []) == nil)
+    var alone = ChatHistory()   // the last one a picture without words
+    #expect(["", "two"] == [1, 1].map { alone.step($0, field: "", sent: ["two", ""]) })
 }
 
 @MainActor private func session(_ id: String, _ agent: String = "claude", cwd: String = "/p") -> Session {
@@ -138,6 +150,27 @@ extension OneAtATime {
         text.doCommand(by: #selector(NSResponder.cancelOperation(_:)))   // ⎋
         #expect(try await waitFor { text.string == "Fix the queue\nand its name" })
         #expect(model.draft == ChatDraft(text: text.string, files: ["/tmp/queue.txt"]) && model.sent.isEmpty)
+    }
+
+    /// ↑ brings back a message with its pictures, and ↓ takes them away again. The user's own file stays.
+    @Test func upBringsBackAMessageWithItsPictures() async throws {
+        let model = ChatModel(id: "a", app: BareApp().app), window = field(model, ChatField.Handle())
+        shownWindows.append(window)
+        let text = try #require(window.firstResponder as? NSTextView)
+        let sent = ["/tmp/kelp-1/a.png Look", "/tmp/kelp-1/b.png", "Go on"].enumerated().map {
+            SessionConversation.Turn(id: "\($0)", role: .user, text: $1)
+        }
+        model.show(.init(turns: sent, more: false, known: true))
+        model.draft.files = ["/tmp/notes.txt"]
+        let steps = [
+            (true, "Go on", []), (true, "", ["/tmp/kelp-1/b.png"]), (true, "Look", ["/tmp/kelp-1/a.png"]),
+            (false, "", ["/tmp/kelp-1/b.png"]), (false, "Go on", []), (false, "", [])
+        ]
+        for (up, words, pictures) in steps {
+            text.doCommand(by: up ? #selector(NSResponder.moveUp(_:)) : #selector(NSResponder.moveDown(_:)))
+            #expect(
+                try await waitFor { text.string == words && model.draft.files == ["/tmp/notes.txt"] + pictures })
+        }
     }
 
     /// What isn't sent stays with its chat, and goes with it.

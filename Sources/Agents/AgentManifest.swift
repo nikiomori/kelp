@@ -90,6 +90,8 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
     public var stopKeys: [String] = ["\u{1B}"]
     /// What it does with a message it was stopped over before its first word. nil: the message stays said.
     public var givesBack: GivesBack?
+    /// What it makes of a picture's path pasted at its prompt, as a terminal pastes a file dropped on it. nil: words.
+    public var pictures: Pictures?
     /// Whether the agent has account profiles. Each login gets a config folder of its own, and the variable from
     /// `AgentHome` points the agent at it.
     public var profiles = false
@@ -126,6 +128,15 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
         case copied
     }
 
+    public enum Pictures: String, Codable, Sendable, CaseIterable {
+        /// The picture goes to the model, with its file's path.
+        case named
+        /// The picture goes alone, or with the path of a copy.
+        case bare
+        /// The same, and Kelp doesn't know how its conversation keeps one: the chat shows it by its path.
+        case unread
+    }
+
     public struct Provider: Codable, Sendable, Equatable {
         public var name: String, env: [String]
         public init(_ name: String, _ env: [String]) {
@@ -147,7 +158,7 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
         install: String? = nil, update: String? = nil, npm: String? = nil, newestAt: String? = nil,
         about: String? = nil, color: String? = nil, apps: [String] = [], site: String? = nil, featured: Int? = nil,
         transcript: Transcript? = nil, limitScreen: LimitScreen? = nil, stopKeys: [String] = ["\u{1B}"],
-        givesBack: GivesBack? = nil, profiles: Bool = false, providers: [Provider] = []
+        givesBack: GivesBack? = nil, pictures: Pictures? = nil, profiles: Bool = false, providers: [Provider] = []
     ) {
         self.id = id
         self.name = name
@@ -181,6 +192,7 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
         self.limitScreen = limitScreen
         self.stopKeys = stopKeys
         self.givesBack = givesBack
+        self.pictures = pictures
         self.profiles = profiles
         self.providers = providers
     }
@@ -238,6 +250,9 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
         givesBack =
             try container.decodeIfPresent(String.self, forKey: .givesBack).map { GivesBack(rawValue: $0) }
             ?? preset?.givesBack
+        pictures =
+            try container.decodeIfPresent(String.self, forKey: .pictures).map { Pictures(rawValue: $0) }
+            ?? preset?.pictures
         profiles = try container.decodeIfPresent(Bool.self, forKey: .profiles) ?? preset?.profiles ?? false
         providers = try container.decodeIfPresent([Provider].self, forKey: .providers) ?? preset?.providers ?? []
     }
@@ -246,7 +261,8 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
         case id, name, command, args, env, waitingPatterns, quietSeconds, tracksStatus, modelFlag, models, effortArgs,
             autoAnswers, resumeArgs
         case sessionIdFlag, resumeIdFlag, pluginDirFlag, contextFlag, extensionFlag, install, update, npm, newestAt
-        case about, color, apps, site, featured, transcript, limitScreen, stopKeys, givesBack, profiles, providers
+        case about, color, apps, site, featured, transcript, limitScreen, stopKeys, givesBack, pictures
+        case profiles, providers
         // The keys that `hooks` is stored under in agent files.
         case hooksSettingsFlag, hooksConfigDirEnv, hooksSettingsEnv, hooksHerdr, hooksCodexConfig
     }
@@ -292,6 +308,7 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
         try fact(limitScreen, preset?.limitScreen, .limitScreen)
         try fact(stopKeys, (preset ?? Self(id: "", name: "", command: "")).stopKeys, .stopKeys)
         try fact(givesBack, preset?.givesBack, .givesBack)
+        try fact(pictures, preset?.pictures, .pictures)
         try fact(profiles, preset?.profiles ?? false, .profiles)
         try fact(providers, preset?.providers ?? [], .providers)
     }

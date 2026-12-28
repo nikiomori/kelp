@@ -25,3 +25,15 @@ test('every word of the page is listed once, in both languages', () => {
   assert.deepEqual(russian.filter((name, i) => russian.indexOf(name) !== i), []);
   assert.deepEqual(russian.toSorted(), english.toSorted());
 });
+
+// The Mac names a photo sent from the phone by its file, and the agent puts a mark of its own in its place.
+test('a picture sent is a word in its message', () => {
+  const source = page.split('\nconst withoutPaths = ')[1].split(';\n')[0];
+  const withoutPaths = new Function('S', `return ${source}`)({ photo: 'Photo' });
+  for (const [sent, shown] of [
+    ['/var/folders/T/kelp-0A1B2C3D.jpg Look', '[Photo] Look'], ['@/var/folders/T/kelp-0A1B2C3D.png', '[Photo]'],
+    ['[Image #1] [Image #2]  Look', '[Photo] [Photo]  Look'], ['[Image 1] Look', '[Photo] Look'],
+    ['[image: kelp-0A1B2C3D.jpg] Look', '[Photo] Look'], ['Look at [Image #1]', 'Look at [Image #1]'],
+    ['Look at /p/kelp-look.jpg', 'Look at /p/kelp-look.jpg'],
+  ]) assert.equal(withoutPaths(sent), shown);
+});

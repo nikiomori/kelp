@@ -74,9 +74,10 @@ struct ChatFoot: View {
             }
         }
         if !model.comments.isEmpty || !model.draft.files.isEmpty {
+            @Bindable var model = model
             HStack(spacing: Metrics.gapWide) {
                 if !model.comments.isEmpty { ChatComments(model: model) }
-                if !model.draft.files.isEmpty { ChatFiles(model: model) }
+                if !model.draft.files.isEmpty { ChatFiles(files: $model.draft.files) }
             }
             .padding(.horizontal, Metrics.gapWide)
         }
@@ -251,7 +252,33 @@ struct ChatField: NSViewRepresentable {
         return ceil(words.size(withAttributes: [.font: NSFont.ui(TextSize.reading)]).width) + Metrics.gapTight
     }
 
-    @MainActor final class Coordinator { var history = ChatHistory() }
+    /// Goes back through the messages sent.
+    @MainActor final class Coordinator {
+        private var history = ChatHistory()
+        /// The pictures of the message shown, among the files that go with what is typed.
+        private var files: [String] = []
+
+        /// Shows the message `by` further back in the field, once its pictures are read. False when there is none.
+        func step(_ by: Int, in prompt: StartPrompt, _ model: ChatModel) -> Bool {
+            let asked = model.prompts, field = prompt.value
+            let sent = asked.map { ChatPicture.sent($0.text, ChatPicture.all($0.steps)).words }
+            guard let words = history.step(by, field: field, sent: sent) else { return false }
+            let show = { [weak prompt] (files: [String]) in
+                guard let prompt, prompt.value == field else { return }   // something was typed meanwhile
+                model.draft.files = model.draft.files.filter { !self.files.contains($0) } + files
+                self.files = files
+                prompt.value = words
+                prompt.focus()
+            }
+            let turn = history.back > 0 ? asked[asked.count - history.back] : nil
+            guard let turn, !ChatPicture.split(turn.text, ChatPicture.all(turn.steps)).pictures.isEmpty else {
+                show([])
+                return true
+            }
+            Task { show(await model.files(of: turn)) }
+            return true
+        }
+    }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> StartPrompt {
@@ -313,13 +340,7 @@ struct ChatField: NSViewRepresentable {
                 return true
             case #selector(NSResponder.moveUp(_:)), #selector(NSResponder.moveDown(_:)):
                 let by = command == #selector(NSResponder.moveUp(_:)) ? -1 : 1
-                if prompt.value.isEmpty, model.move(by) { return true }
-                guard let sent = coordinator.history.step(-by, field: prompt.value, sent: model.messages) else {
-                    return false
-                }
-                prompt.value = sent
-                prompt.focus()
-                return true
+                return prompt.value.isEmpty && model.move(by) || coordinator.step(-by, in: prompt, model)
             default: return false
             }
         }

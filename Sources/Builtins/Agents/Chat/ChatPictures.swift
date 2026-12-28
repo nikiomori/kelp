@@ -11,17 +11,36 @@ struct ChatPicture: Hashable {
     var step: String, index: Int
     /// The name of the file it was read from.
     var name: String?
+    /// The file itself, for one of a message that the agent has no picture of on record.
+    var file: String?
 
-    @MainActor static func all(_ steps: [SessionConversation.Step]?) -> [ChatPicture] {
+    static func all(_ steps: [SessionConversation.Step]?) -> [ChatPicture] {
         (steps ?? []).flatMap { step -> [ChatPicture] in
             guard let id = step.id else { return [] }
-            let file = (step.detail as NSString).lastPathComponent as NSString
-            let name = TerminalPaths.images.contains(file.pathExtension.lowercased()) ? file.deletingPathExtension : nil
-            return (0..<(step.pictures ?? 0)).map {
-                ChatPicture(step: id, index: $0, name: name)
-            }
+            return (0..<(step.pictures ?? 0)).map { ChatPicture(step: id, index: $0, name: name(step.detail)) }
         }
     }
+
+    private static func name(_ path: String) -> String? {
+        let file = (path as NSString).lastPathComponent as NSString
+        return TerminalPaths.images.contains(file.pathExtension.lowercased()) ? file.deletingPathExtension : nil
+    }
+
+    /// A message's pictures and its words. The agent has the pictures on record with the message, and marks for them in
+    /// the words. Until it has the message, and with one told only their paths, they are the files it begins with.
+    static func split(_ message: String, _ recorded: [ChatPicture] = []) -> (pictures: [ChatPicture], words: String) {
+        let sent = Self.sent(message, recorded)
+        guard recorded.isEmpty else { return (recorded, sent.words) }
+        return (sent.files.map { ChatPicture(step: $0, index: 0, name: name($0), file: $0) }, sent.words)
+    }
+    /// A message without the marks, and the pictures whose files it names.
+    static func sent(_ message: String, _ recorded: [ChatPicture]) -> SentPictures {
+        let marked = recorded.isEmpty ? nil : message.prefixMatch(of: marks.regex)?.range.upperBound
+        return SentPictures(marked.map { message[$0...].trimmingCharacters(in: .whitespacesAndNewlines) } ?? message)
+    }
+    /// "[Image #1]" of Claude Code, Codex and Grok, "[Image 1]" of OpenCode and Kilo, "[image: Queue.png]" of Copilot.
+    /// One among the words is a part of the sentence.
+    private static let marks = HeldRegex(/\s*(?:\[(?:Image #?\d+|image: [^\]\n]+)\]\s*)*/)
 
     /// How large a picture is drawn, whole: all of one height in a row, larger alone, and none larger than it is.
     static func size(_ picture: CGSize, alone: Bool) -> CGSize {
@@ -101,16 +120,15 @@ private struct ChatPictureTile: View {
     @State private var missing = false
 
     var body: some View {
+        let shows = picture.name ?? String(localized: "Picture")
         Group {
-            if let image {
-                PictureFace(
-                    image: image, shows: picture.name ?? String(localized: "Picture"), alone: alone, open: open
-                ) { await model.file(picture) }
+            if let image = image ?? model.thumbnails[picture]?.image {
+                PictureFace(image: image, shows: shows, alone: alone, open: open) { await model.file(picture) }
             } else {
                 RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous).fill(Color(nsColor: .fillRest))
                     .overlay { if missing { Image(systemName: "photo").foregroundStyle(.secondary) } }
                     .frame(width: Metrics.chatPictureRow, height: Metrics.chatPictureRow)
-                    .accessibilityLabel(String(localized: "Picture"))
+                    .help(shows).accessibilityLabel(shows)
             }
         }
         .task(id: [picture.step, "\(picture.index)", "\(alone)"]) {
@@ -193,7 +211,12 @@ struct PictureFace: View {
 
 extension ChatModel {
     private func bytes(_ picture: ChatPicture) async -> Data? {
-        (await app.quiet(SessionStepResult(id: id, step: picture.step, picture: picture.index)) ?? nil)?.picture
+        if let file = picture.file.map(URL.init(fileURLWithPath:)) {
+            return await Task.detached {
+                Logger.kelp("chat").attempt("reading a picture sent") { try Data(contentsOf: file) }
+            }.value
+        }
+        return (await app.quiet(SessionStepResult(id: id, step: picture.step, picture: picture.index)) ?? nil)?.picture
     }
 
     /// A copy of a picture, sharp at the size it is drawn (`ChatPicture.size`), kept while the chat is shown.

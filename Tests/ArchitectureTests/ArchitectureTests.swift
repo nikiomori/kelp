@@ -694,7 +694,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             3, "a file from this Mac dropped or pasted for a host's session, and a pasted image or long text, saved"
         ),
         "Builtins/Agents/Chat/ChatPictures.swift": (
-            5, "a picture from a chat, in the temporary folder for Quick Look, copied, or saved where the user picked"
+            6, "a picture sent, shown, or one from a chat, for Quick Look, copied, or saved where the user picked"
         ),
         "Builtins/Agents/Chat/ChatBlock.swift": (2, "a picture an answer names, shown: its date, and an SVG's bytes"),
         "Builtins/Browser/BrowserTab+Navigation.swift": (1, "a local page, shown: it reloads as its folder changes"),

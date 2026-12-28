@@ -40,30 +40,31 @@ private struct DropScene {
     }
 }
 
-/// The paths are typed in the order dropped, each copied file by its path on the host, once the copy is back.
+/// The paths come in the order dropped, each copied file by its path on the host, once the copy is back.
 @MainActor
-@Test func filesAreTypedByTheirPathsOnTheHostInOrder() async throws {
+@Test func filesGoByTheirPathsOnTheHostInOrder() async throws {
     let scene = try DropScene()
     var asked: [[String]] = []
-    let typed = await HostDrop.typed([scene.project + "/src/a.ts", scene.file, scene.file], remotes: scene.remotes) {
+    let there = await HostDrop.there([scene.project + "/src/a.ts", scene.file, scene.file], remotes: scene.remotes) {
         asked.append($0)
         return ["/tmp/kelp-501/paste/shot 1.png"]
     }
     #expect(asked == [[scene.file]])
-    #expect(typed == #"/srv/app/src/a.ts /tmp/kelp-501/paste/shot\ 1.png /tmp/kelp-501/paste/shot\ 1.png "#)
+    let shot = "/tmp/kelp-501/paste/shot 1.png"
+    #expect(there == ["/srv/app/src/a.ts", shot, shot])
 }
 
-/// A copy that failed types nothing (its banner says why), and with nothing to copy the host isn't asked.
+/// Nothing goes when a copy failed (its banner says why), and with nothing to copy the host isn't asked.
 @MainActor
-@Test func aFailedCopyTypesNothing() async throws {
+@Test func aFailedCopyGivesNothing() async throws {
     let scene = try DropScene()
-    #expect(await HostDrop.typed([scene.file], remotes: scene.remotes) { _ in nil } == nil)
+    #expect(await HostDrop.there([scene.file], remotes: scene.remotes) { _ in nil } == nil)
     var asked = false
-    let typed = await HostDrop.typed([scene.project + "/README.md"], remotes: scene.remotes) { _ in
+    let there = await HostDrop.there([scene.project + "/README.md"], remotes: scene.remotes) { _ in
         asked = true
         return nil
     }
-    #expect(typed == "/srv/app/README.md " && !asked)
+    #expect(there == ["/srv/app/README.md"] && !asked)
 }
 
 /// ⌘V is the key's letter, or where V is on a layout with no Latin letter there; other keys and modifiers aren't.

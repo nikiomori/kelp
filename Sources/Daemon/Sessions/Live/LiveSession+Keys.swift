@@ -118,7 +118,7 @@ extension LiveSession {
 extension LiveSession {
     /// Names the chat by `message`, sent to it from outside its terminal, when that is the first one.
     func named(by message: String) {
-        guard let first = state.withLock({ $0.firstPrompt(message) }) else { return }
+        guard let first = state.withLock({ $0.firstPrompt(SentPictures(message).words) }) else { return }
         let name = callbacks.firstPrompt
         DispatchQueue.global().async { name(first) }   // it runs git
     }

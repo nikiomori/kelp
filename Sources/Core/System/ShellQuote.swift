@@ -25,8 +25,9 @@ public enum ShellQuote {
         "\"" + text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
     }
 
-    /// Splits a command line the way a shell would. Whitespace separates words, '…' is taken as it is, "…" allows \"
-    /// and \\ inside, and \ escapes the one character after it.
+    /// Splits a command line the way a shell would. Whitespace separates words (not the narrow space macOS puts in a
+    /// screenshot's name, "9.41 AM"), '…' is taken as it is, "…" allows \" and \\ inside, and \ escapes the one
+    /// character after it.
     public static func words(_ text: String) -> [String] {
         var words: [String] = [], word = "", quote: Character?, escaped = false, started = false
         for c in text {
@@ -40,7 +41,7 @@ public enum ShellQuote {
             } else if c == "\"" || c == "'" {
                 quote = c
                 started = true
-            } else if c.isWhitespace {
+            } else if c.isWhitespace, c.isASCII {
                 if started || !word.isEmpty { words.append(word) }
                 word = ""
                 started = false

@@ -4,7 +4,6 @@ import SQLite3
 
 /// Crush's conversations: a database for each project, with a row per message in `messages`, whose blocks are in
 /// `parts`. A chat is named by the database's URL with its id after a "#".
-/// Limit: a picture in a prompt isn't shown.
 public enum CrushChat {
     static let file = "crush.db"
     /// Crush's data folder, with the list of its projects.
@@ -83,6 +82,9 @@ public enum CrushChat {
         let content = blocks.compactMap { type, data -> [String: Any]? in
             switch type {
             case "text": return (data["text"] as? String).map(ChatLines.text)
+            case "binary":
+                guard let mime = data["MIMEType"] as? String, mime.hasPrefix("image/") else { return nil }
+                return ["type": "image", "data": data["Data"] ?? "", "mimeType": mime]
             case "reasoning":
                 let words = data["thinking"] as? String ?? ""
                 return words.isEmpty ? nil : ["type": "thinking", "thinking": words]

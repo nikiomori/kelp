@@ -45,6 +45,7 @@ import Testing
     #expect(BrowserWords.text(.eval, "", .object(["n": .int(1)])) == nil)   // eval's value, as the page gave it
     #expect(ShellQuote.words(#"type e3 "a b" 'c "d"' e\ f"#) == ["type", "e3", "a b", #"c "d""#, "e f"])
     #expect(ShellQuote.words("  drag e1   '#col'  ") == ["drag", "e1", "#col"])
+    #expect(ShellQuote.words("open 9.41\u{202F}AM.png") == ["open", "9.41\u{202F}AM.png"])   // no space to a shell
 }
 
 /// A new page with a sign-in or sign-up form gets a line under its address that says what the agent signs in with.

@@ -9,7 +9,9 @@ import WorkbenchKit
 /// file: its changed lines when it has changes, the lines around the line named, or the picture.
 @MainActor
 enum TerminalPaths {
-    static let images: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "heic", "tiff", "bmp", "svg", "ico"]
+    nonisolated static let images: Set<String> = [
+        "png", "jpg", "jpeg", "gif", "webp", "heic", "tiff", "bmp", "svg", "ico"
+    ]
 
     /// Turns a path an agent printed ("Sources/App.swift:12:5", "~/x.md", or "a/src/x.ts" from a diff) into an existing
     /// file and its line, looked up from `cwd`, or from the one folder in `elsewhere` (the other projects) that has the
