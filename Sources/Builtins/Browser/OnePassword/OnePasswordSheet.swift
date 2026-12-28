@@ -34,13 +34,10 @@ struct OnePasswordSheet: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             if accounts.count > 1 {
-                Form {
-                    Picker("Account", selection: $account) {
-                        ForEach(accounts, id: \.self) { Text(verbatim: $0.name).tag(Optional($0)) }
-                    }
-                    .formField(Text("Account"))
+                Picker("Account", selection: $account) {
+                    ForEach(accounts, id: \.self) { Text(verbatim: $0.name).tag(Optional($0)) }
                 }
-                .formStyle(.columns).disabled(work != nil)
+                .disabled(work != nil)
             }
             VStack(alignment: .leading, spacing: Metrics.lineGap) {
                 Text("1Password then asks you whether Kelp may read it, and again after 10 minutes without use.")
