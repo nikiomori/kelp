@@ -130,6 +130,7 @@ final class FileTab: SavableTab {
             let followed = FollowedPreview(url: url, app: app)
             following = followed
             view = Self.frame(followed, of: filePath, in: folder, inPage: inPage, app: app)
+            offerSend(in: followed)
             return
         }
         if !remote, !inPage, url.pathExtension.lowercased() == "ipynb" {
@@ -172,6 +173,7 @@ final class FileTab: SavableTab {
             case .success(.shown(let file)):
                 let preview = FollowedPreview(url: URL(fileURLWithPath: file), app: app)
                 following = preview
+                offerSend(in: preview)
                 box.pin(Self.frame(preview, of: filePath, in: root, inPage: inPage, app: app))
                 if focusWhenLoaded { focus() }
             // The file was moved or deleted (often by an agent) after the tab opened. Say so, rather than show an empty

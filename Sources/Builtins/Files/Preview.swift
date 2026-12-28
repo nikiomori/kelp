@@ -84,6 +84,8 @@ final class FollowedPreview {
     /// The file version on screen. It is nil until the daemon pushes the first version, which is the one already shown.
     private var stamp: FileStamp?
     private let version: Watched
+    /// What a PDF's own menu does for Send to Agent.
+    var onSend: (() -> Void)?
     /// Set when the tab was focused while the file was still being read, so the preview takes the keys once it shows.
     private var focusWhenShown = false
 
@@ -140,6 +142,7 @@ final class FollowedPreview {
         shown.removeFromSuperview()
         shown = next
         view.pin(next)
+        (next as? LinkedPDFView)?.onSend = onSend
         (next as? any PreviewInBar)?.fill(bar)
         if focused { focus() }
     }

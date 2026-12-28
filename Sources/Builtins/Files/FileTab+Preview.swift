@@ -16,4 +16,12 @@ extension FileTab {
         pdf.askPage()
         return true
     }
+
+    /// What Send to Agent types after the file's path: the words selected in a PDF, and the page they are on.
+    var quoteInPDF: String { (following?.shown as? LinkedPDFView)?.quote ?? "" }
+
+    /// Puts Send to Agent in the menu of `preview`. A file inside another page has none: the page hands itself over.
+    func offerSend(in preview: FollowedPreview) {
+        if !inPage { preview.onSend = { [weak self] in self?.sendSelectionToAgent() } }
+    }
 }

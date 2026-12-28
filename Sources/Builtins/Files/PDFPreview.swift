@@ -22,6 +22,8 @@ final class LinkedPDFView: PDFView, PreviewInBar, ZoomingPreview {
     /// The document's bytes, which ⌘F reads a document of its own from (`PDFWords`).
     private(set) var bytes = Data()
     private(set) lazy var finder = PDFFind(self)
+    /// Hands the file, or the words selected in it, to the agent. Nil inside another page, which has no Send to Agent.
+    var onSend: (() -> Void)?
     /// "Page 3 of 12". A click asks for a page to go to.
     private lazy var pageButton = EditorStatusBar.button(
         "", tip: app.extensions.hint(String(localized: "Go to Page…"), "editor.goToLine")
@@ -88,6 +90,29 @@ final class LinkedPDFView: PDFView, PreviewInBar, ZoomingPreview {
         finder.perform(NSFindPanelAction(rawValue: UInt((sender as? NSMenuItem)?.tag ?? 1)))
     }
     @objc private func otherPagesInSight() { finder.mark() }
+
+    // MARK: the words selected
+
+    /// The words selected, as an agent is given them after the file's path: the page they are on, as the bar counts
+    /// them, and a quote of each line. Nil with nothing selected.
+    var quote: String? {
+        guard let document, let selection = currentSelection else { return nil }
+        let lines = (selection.string ?? "").split(whereSeparator: \.isNewline).map { "> " + $0 }
+        let pages = selection.pages.map { document.index(for: $0) + 1 }
+        guard !lines.isEmpty, let first = pages.min(), let last = pages.max() else { return nil }
+        let place = first == last ? "page \(first)" : "pages \(first)-\(last)"
+        return ", \(place):\n" + lines.joined(separator: "\n") + "\n"
+    }
+
+    /// PDFKit's own menu, with Send to Agent at its end.
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard onSend != nil else { return super.menu(for: event) }
+        let menu = super.menu(for: event) ?? NSMenu()
+        if !menu.items.isEmpty { menu.addItem(.separator()) }
+        let send = menu.add(String(localized: "Send to Agent")) { [weak self] in self?.onSend?() }
+        app.extensions.showKey("editor.sendToAgent", on: send)
+        return menu
+    }
 
     // MARK: pages and zoom
 

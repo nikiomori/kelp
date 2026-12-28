@@ -65,9 +65,10 @@ extension FileTab {
     }
 
     /// Types "path:12-30" (the selected lines, else the file alone) into the agent's prompt without pressing Return.
-    /// The agent reads the file itself.
+    /// The agent reads the file itself. It is given the words selected in a PDF, whose lines have no numbers.
     @discardableResult func sendSelectionToAgent() -> Bool {
-        FileActions(app).sendToAgent(path, lines: selectedText?.isEmpty == false ? selectedLines : nil)
+        let lines = selectedText?.isEmpty == false ? selectedLines : nil
+        FileActions(app).sendToAgent(path, lines: lines, note: quoteInPDF)
         return true
     }
 
