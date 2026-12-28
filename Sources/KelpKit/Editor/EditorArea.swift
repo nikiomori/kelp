@@ -396,9 +396,8 @@ final class EditorArea: NSViewController {
         guard let group = groupViews[gid], let model = layout.groups[gid] else { return }
         // While the page beside the chats has the keys, no pane there has them.
         let away = app.workbench.webHasKeys && !app.workbench.inOwnWindow(workspaceId)
-        group.strip.focused =
-            !away
-            && (layout.focused == gid || layout.focused == nil && layout.root?.sessions.first == gid)
+        let isHere = layout.focused == gid || layout.focused == nil && layout.root?.sessions.first == gid
+        group.strip.focused = !away && isHere
         group.strip.zoomed = zoomed == gid || layout.folded != nil
         group.strip.canZoom = (layout.root?.sessions.count ?? 0) > 1 || layout.folded != nil
         let agent = app.catalog.startable.map { _ in app.catalog.defaultAgent(in: worktree) }
@@ -416,7 +415,11 @@ final class EditorArea: NSViewController {
         group.pages.strip.focused = away
         group.pages.show(rows.pages.map(item), chosen: page)
         for strip in group.strips { (strip.lit, strip.pointing) = (litTabs, app.workbench.pointed != nil) }
-        group.strip.control = (visible as? SwitchingTab)?.control
+        // A page with the keys doesn't change which chat you're in.
+        let chat = visible as? SwitchingTab, isOther = !isHere && chat?.isChat == true
+        group.strip.control = chat?.control
+        group.strip.isOther = isOther
+        if chat?.isOther != isOther { chat?.isOther = isOther }
         group.show(visible?.view)
         noteShown(model.selectedTab?.id)
         // The pane you're in needs no edge to be found by: what it asks is in front of you.

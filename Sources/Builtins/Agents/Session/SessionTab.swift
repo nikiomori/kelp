@@ -12,6 +12,11 @@ final class SessionTab: SwitchingTab {
     let pane: PaneView
     private var chatSwitch: ChatSwitch?
     var control: TabControl? { chatSwitch?.control }
+    var isOther: Bool {
+        get { pane.isOther }
+        set { pane.isOther = newValue }
+    }
+    var isChat: Bool { session?.isChat == true }
     var uri: String { TabURI.session(sessionId) }
     var view: NSView { pane }
 
