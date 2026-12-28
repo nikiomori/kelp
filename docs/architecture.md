@@ -90,8 +90,8 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   (`DiffRows` in Git, `FileSync` in Files), tested in KelpAppTests.
 - **Browser ownership**: a `kelp browser` page belongs to the chat kelpd says sent the command; its tab keeps that
   owner in its URI (`agentweb:?session=…&url=…`), so it is found again after a restart. It stands in no pane
-  (`WorkspaceLayout.small`): a small live picture over its chat, until the user opens it beside. It is closed, moved and
-  reopened with its chat. A subagent gets a page of its
+  (`WorkspaceLayout.small`): a small live picture over its chat, until the user opens it, on a card over the chats
+  (`Workbench.look`) or beside them. It is closed, moved and reopened with its chat. A subagent gets a page of its
   own on its `open`: Codex says which thread and call it is (`CODEX_THREAD_ID`, `CODEX_TOOL_CALL_ID`), Claude Code's
   is the running `kelp browser` command with those words. The user's login from Kelp's browser goes only to a site the
   user allowed (`browser.agentSites`, which agents can't set): `open --shared` asks on the agent's row, Allow keeps the

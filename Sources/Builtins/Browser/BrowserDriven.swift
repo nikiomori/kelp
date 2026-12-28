@@ -91,9 +91,10 @@ extension BrowserTab {
     }
 
     /// The page as it looks now, and where the agent's pointer is on it, in shares of its size (nil before the agent
-    /// pointed at anything).
+    /// pointed at anything). There is none of a page that hasn't drawn yet, which WebKit would give white.
     struct Picture { let image: NSImage, pointer: CGPoint? }
     func picture() async -> Picture? {
+        guard hasDrawn else { return nil }
         let small = WKSnapshotConfiguration()
         small.snapshotWidth = 480
         let place = "return window.__kelpAt ? [__kelpAt[0] / innerWidth, __kelpAt[1] / innerHeight] : null"

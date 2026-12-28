@@ -16,7 +16,10 @@ extension Workbench {
         if isWhole, sight != .both { see(chatPage?.tab == tab ? .web : .chats) }
     }
 
-    /// Opens a page that stands small over its chat beside that chat, with the keys in it (a click on its picture).
+    /// Whether a page stands in no pane, only small over its chat or in the pages' half.
+    package func isSmall(_ tab: String, in workspace: String) -> Bool { layouts[workspace].isSmall(tab) }
+
+    /// Opens a page that stands small over its chat beside that chat, with the keys in it.
     package func showSmallPage(_ tab: String, workspace: String) { editors?.area(workspace)?.select(tab) }
 
     /// Mutes or unmutes a web page from its row.

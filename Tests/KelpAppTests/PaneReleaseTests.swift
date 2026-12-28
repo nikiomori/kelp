@@ -56,6 +56,10 @@ import WorkbenchKit
     shown.words = "localhost:5174"
     await mainActorTurns()
     #expect(pane.corner === corner)
+    // As large as what it shows, at the pane's edge: the clicks beside it are the terminal's.
+    pane.setFrameSize(NSSize(width: 800, height: 600))
+    pane.layoutSubtreeIfNeeded()
+    #expect(corner.frame.maxX == 800 && (50..<200).contains(corner.frame.width) && corner.frame.height < 60)
 }
 @MainActor @Observable private final class CornerWords { var words: String? }
 

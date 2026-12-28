@@ -156,6 +156,60 @@ extension OneAtATime {
             #expect(!small.isFolded)
         }
 
+        /// Nothing stands over the chat until there is a picture of the page; then the page before stays until the next
+        /// one has its own. One that is late, asks or is only a name doesn't wait.
+        @Test func itComesOnceWithThePageInIt() throws {
+            let rig = try ChatPagesRig(), app = rig.halves.app, pages = AgentPages.of(app)
+            defer { rig.end() }
+            rig.halves.see(.chats)
+            let small = SmallPages(app: app, session: "s1")
+            func shown(late: String? = nil, hasRoom: Bool = true) -> String? {
+                small.shown(hasRoom: hasRoom, late: late).map { $0.id ?? "a name" }
+            }
+            func works(_ id: String, in uri: String) throws {
+                let tab = try rig.opens(uri),
+                    page = AgentPages.Page(session: "s1", subagent: nil, workspace: "a", tab: tab.id)
+                pages.drives(id, page, handle: try #require(rig.bench.content(tab, in: "a") as? BrowserTab))
+                pages.acted(id, "clicks")
+            }
+            func pictured(_ id: String) {
+                pages.pictures[id] = .init(image: NSImage(size: .init(width: 16, height: 10)), pointer: nil)
+            }
+
+            try rig.opens(ones)
+            #expect(shown() == "a name")   // not loaded since Kelp started
+            try works("p1", in: ones)
+            #expect(shown() == nil && shown(late: "p1") == "p1" && shown(hasRoom: false) == "p1")
+            small.isFolded = true
+            #expect(shown() == "p1")
+            small.isFolded = false
+            pictured("p1")
+            #expect(shown() == "p1")
+            try works("p2", in: newer)
+            #expect(shown() == "p1" && shown(late: "p1") == "p1" && shown(late: "p2") == "p2")
+            pages.change("p2") { $0.holder = .asked("Sign in for me?") }
+            #expect(shown() == "p2")
+            pages.change("p2") { $0.holder = .agent }
+            pictured("p2")
+            #expect(shown() == "p2")
+            pages.closed("p2")
+            #expect(pages.pictures["p2"] == nil && shown() == "p1")
+        }
+
+        /// A page that hasn't drawn has no picture, which would be white, and is pictured once it draws.
+        @Test func aPageIsPicturedOnceItHasDrawn() async throws {
+            let rig = try ChatPagesRig(), pages = AgentPages.of(rig.halves.app)
+            defer { rig.end() }
+            let tab = try rig.opens(ones), page = try #require(rig.bench.content(tab, in: "a") as? BrowserTab)
+            page.watch()
+            pages.drives(page.pageId, .init(session: "s1", subagent: nil, workspace: "a", tab: tab.id), handle: page)
+            page.hideUndrawn()
+            #expect(await page.picture() == nil)
+            #expect(pages.pages[page.pageId]?.seen == nil)
+            page.showDrawn()
+            #expect(page.hasDrawn && pages.pages[page.pageId]?.seen != nil)
+        }
+
         /// An agent's command on a small page works as on one in sight, and its picture has the agent's pointer.
         @Test func theAgentWorksInIt() async throws {
             let rig = try ChatPagesRig(), app = rig.halves.app, requests = BrowserRequests(app: app)
