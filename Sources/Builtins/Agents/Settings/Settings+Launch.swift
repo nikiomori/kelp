@@ -92,8 +92,8 @@ extension AgentsSettings {
     }
 
     /// The Launch section: how Kelp starts the agent, with its binary, arguments and environment (and a provider's
-    /// variables). The fields are bordered and as wide as the text settings' fields; the environment's is as wide as
-    /// the card, because an agent's environment lines are long.
+    /// variables). The fields are bordered and near as wide as the text settings' fields, with room for a longer name
+    /// ("Argumentos") beside them; the environment's is as wide as the card, because an agent's environment lines are long.
     func launch(_ agentManifest: AgentManifest) -> some View {
         Section {
             input("Command", $command, .command)
@@ -126,13 +126,17 @@ extension AgentsSettings {
         let line: @Sendable (ViewDimensions) -> CGFloat = {
             lines.upperBound > 1 ? $0[.firstTextBaseline] : $0[VerticalAlignment.center]
         }
+        let short = Metrics.settingField - Metrics.pageInset   // every name fits beside it, so the fields line up
         return LabeledContent {
             TextField(
                 "", text: text, prompt: prompt.map { Text($0) }, axis: lines.upperBound > 1 ? .vertical : .horizontal
             )
             .lineLimit(lines).textFieldStyle(.roundedBorder).multilineTextAlignment(.leading)
             .labelsHidden()   // the border on the row's edge (`settingFieldWidth`)
-            .frame(minWidth: Metrics.settingField, maxWidth: lines.upperBound > 1 ? .infinity : Metrics.settingField)
+            .frame(
+                minWidth: lines.upperBound > 1 ? Metrics.settingField : short,
+                maxWidth: lines.upperBound > 1 ? .infinity : short
+            )
             .focused($field, equals: which).onSubmit(persist)
             .alignmentGuide(.firstTextBaseline, computeValue: line)
         } label: {
