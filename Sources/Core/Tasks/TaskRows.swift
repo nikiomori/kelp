@@ -30,8 +30,19 @@ public enum TaskWork: Int, Comparable, Sendable {
 
 /// One task as the lists show it: the line, its page and project, and the work of its chats.
 public struct TaskRow: Equatable, Sendable {
-    public var task: TaskLine, page: TaskPage, repo: String
+    public let task: TaskLine
+    public var page: TaskPage, repo: String
     public var work: TaskWork
+    /// The `#words` in the line, as tags: found once, as every list with a tag asks each row for them.
+    public let tags: [String]
+
+    public init(task: TaskLine, page: TaskPage, repo: String, work: TaskWork) {
+        (self.task, self.page, self.repo, self.work) = (task, page, repo, work)
+        tags =
+            task.title.contains("#")
+            ? task.title.matches(of: TaskLines.tag.regex).map { String($0.output.1).lowercased() } : []
+    }
+
     public var id: String { Self.id(page.path, task) }
     /// The id of the row of `task` on the page `path`: its own id, or its line while it has none.
     public static func id(_ path: String, _ task: TaskLine) -> String { "\(path)#\(task.id ?? String(task.line))" }
@@ -40,10 +51,6 @@ public struct TaskRow: Equatable, Sendable {
         if page.isList == true { return task.section ?? page.title }
         if page.group == true { return page.title }
         return [page.title, task.section].compactMap { $0 }.joined(separator: " › ")
-    }
-    /// The `#words` in the line, as tags.
-    public var tags: [String] {
-        task.title.matches(of: #/(?:^|\s)#([\p{L}\p{N}_-]+)/#).map { String($0.output.1).lowercased() }
     }
     /// True while the person's turn is up: an agent asks, a proposal waits to be taken, or the work waits for a look.
     public var waitsForYou: Bool { task.state == .open && (task.proposed == true || work == .asks || work == .review) }

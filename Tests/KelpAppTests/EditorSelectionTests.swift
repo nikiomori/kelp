@@ -137,6 +137,39 @@ extension OneAtATime {
     #expect(hidden(md, line: 3) == "\nmore")
 }
 
+/// The scopes on screen ask whether a block reaches the top line, and the arrows by the line numbers whether there is
+/// one: the text is read as far as that takes, not to the block's end, which held each step of a scroll near the top of
+/// a long file. The answers are the same.
+@MainActor
+@Test(arguments: [
+    "[\n  1,\n\n  2\n]\n[\n  3\n]\n", "a\n  b\n    c\n\n\n    d\n  e\n\nf\n",
+    "# A\ntext\n\n\n## B\n\nmore\n\n# C\nend\n",
+    "// MARK: One\nlet a = 1\n\n\n// MARK: Two\n//#region x\nlet c = 3\n//#endregion\n"
+])
+func aBlockIsReadAsFarAsAsked(_ text: String) {
+    let long = NSString(string: text + "[\n" + String(repeating: "  0,\n", count: 5000)), e = foldEditor(text, "a.md")
+    var starts: [Int] = [], at = 0
+    while at < (text as NSString).length {
+        starts.append(at)
+        at = NSMaxRange(long.lineRange(for: NSRange(location: at, length: 0)))
+    }
+    for line in starts.map({ long.lineRange(for: NSRange(location: $0, length: 0)) }) {
+        let whole = e.foldRegion(line, in: text as NSString)
+        #expect((e.foldRegion(line, in: text as NSString, past: 0) != nil) == (whole != nil))
+        for top in starts {
+            let part = e.foldRegion(line, in: text as NSString, past: top)
+            #expect(
+                part.map { NSLocationInRange(top, $0) } == whole.map { NSLocationInRange(top, $0) }, "\(line) \(top)")
+        }
+    }
+    let block = long.lineRange(for: NSRange(location: at, length: 0)), next = NSMaxRange(block)
+    #expect(Folds.region(of: block, in: long, past: next).map(NSMaxRange) == next + 4)
+    #expect(Folds.region(of: block, in: long).map(NSMaxRange) == long.length - 1)
+    let heading = NSString(string: "# A\n" + String(repeating: "text\n", count: 5000))
+    let first = heading.lineRange(for: NSRange(location: 0, length: 0))
+    #expect(Folds.section(first, in: heading, markdown: true, past: 4).map(NSMaxRange) == 8)
+}
+
 @MainActor @Test func foldAllTakesTheOutermostAndALevelGoesDeeper() {
     let e = foldEditor("class A {\n    func f() {\n        let x = 1\n    }\n}\n", "lvl.swift")
     e.foldAll()

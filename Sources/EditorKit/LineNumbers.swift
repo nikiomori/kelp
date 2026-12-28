@@ -238,7 +238,7 @@ final class LineNumbers: NSRulerView {
             let line = string.lineRange(for: NSRange(location: start, length: 0))
             let folded = tv.folds.fold(at: MultiCursor.lineEnd(string, start)) != nil
             let shown = folded || hovering ? 1 : chevronFill
-            guard shown > 0, folded || editor.foldRegion(line, in: string) != nil else { return }
+            guard shown > 0, folded || editor.foldRegion(line, in: string, past: 0) != nil else { return }
             let config = NSImage.SymbolConfiguration(pointSize: font.pointSize * 0.62, weight: Metrics.iconWeight)
                 .applying(.init(paletteColors: [color]))
             guard let img = NSImage.symbol(folded ? "chevron.right" : "chevron.down").withSymbolConfiguration(config)

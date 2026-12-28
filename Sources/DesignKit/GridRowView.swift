@@ -16,7 +16,7 @@ public final class GridRowView: NSTableRowView {
     }
 
     /// Whether an agent's last change touched the row: a bar at the leading edge of its number says so.
-    public var marked = false
+    public var marked = false { didSet { if marked != oldValue { needsDisplay = true } } }
 
     /// The bar goes over the selection too, so it is drawn after it; its colour follows light and dark.
     override public func draw(_ dirtyRect: NSRect) {

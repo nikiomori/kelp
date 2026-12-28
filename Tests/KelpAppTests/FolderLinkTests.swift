@@ -116,7 +116,7 @@ extension AppOfItsOwn {
         #expect(try await waitFor { panel.nodes.first?.children?.map(\.name) == ["App.swift"] })   // narrowed
         panel.reveal(rig.repo + "/Sources/Files/Views")
         #expect(panel.search.stringValue.isEmpty && !panel.isNarrowed)
-        #expect(chosen() == "Sources/Files/Views")
+        #expect(try await waitFor { chosen() == "Sources/Files/Views" })   // once the whole tree is back
 
         panel.reveal(rig.repo + "/build/out")
         #expect(chosen() == "build")

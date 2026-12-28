@@ -10,7 +10,7 @@ import WebKit
 @testable import BuiltinBrowser
 @testable import KelpKit
 
-private func extensionFolder(_ manifest: String, _ files: [String: String]) throws -> URL {
+func extensionFolder(_ manifest: String, _ files: [String: String]) throws -> URL {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("shim-" + UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     for (name, text) in files.merging(["manifest.json": manifest], uniquingKeysWith: { one, _ in one }) {
@@ -103,7 +103,7 @@ func theShimComesFirstInAPage(page: String, want: String) {
 extension OneAtATime {
     /// Runs an extension as one from a store, on a page. Gives its context.
     @available(macOS 15.4, *)
-    private func run(_ folder: URL, as id: String, in rig: AskRig) async throws -> WKWebExtensionContext {
+    func runFromStore(_ folder: URL, as id: String, in rig: AskRig) async throws -> WKWebExtensionContext {
         let all = WebExtensions.of(rig.app), kept = try await WebExtensionFiles.keep(folder, as: id, rig.app)
         all.added = [AddedExtension(id: id, name: "Made", path: kept.path)]
         #expect(try await waitFor(40) { all.running[id] != nil || !all.problems.isEmpty })
@@ -148,7 +148,7 @@ extension OneAtATime {
             WebExtensionFiles.remove(id)
             rig.window.orderOut(nil)
         }
-        let context = try await run(folder, as: id, in: rig)
+        let context = try await runFromStore(folder, as: id, in: rig)
         rig.tab.web.loadHTMLString("<p>hello</p>", baseURL: URL(string: "https://a.example"))
         #expect(
             try await waitFor(40) { try await rig.read("document.documentElement.dataset.said ?? ''") == "heard it" })
@@ -185,7 +185,7 @@ extension OneAtATime {
             WebExtensionFiles.remove(id)
             rig.window.orderOut(nil)
         }
-        _ = try await run(folder, as: id, in: rig)
+        _ = try await runFromStore(folder, as: id, in: rig)
         rig.tab.web.loadHTMLString("<p>hello</p>", baseURL: URL(string: "https://a.example"))
         #expect(
             try await waitFor(40) {
@@ -227,7 +227,7 @@ extension OneAtATime {
             WebExtensionFiles.remove(id)
             rig.window.orderOut(nil)
         }
-        let context = try await run(folder, as: id, in: rig), row = rig.tab.placeBar.extensions
+        let context = try await runFromStore(folder, as: id, in: rig), row = rig.tab.placeBar.extensions
         #expect(try await waitFor { !row.arrangedSubviews.isEmpty })
         (row.arrangedSubviews.first as? IconButton)?.onClick?()
         let popup = try #require(context.action(for: rig.tab)?.popupWebView)
@@ -256,7 +256,7 @@ extension OneAtATime {
             WebExtensionFiles.remove(id)
             rig.window.orderOut(nil)
         }
-        _ = try await run(folder, as: id, in: rig)
+        _ = try await runFromStore(folder, as: id, in: rig)
         let row = rig.tab.placeBar.extensions
         #expect(try await waitFor { !row.arrangedSubviews.isEmpty })
         (row.arrangedSubviews.first as? IconButton)?.onClick?()

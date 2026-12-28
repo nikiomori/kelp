@@ -150,7 +150,7 @@ final class FileTab: SavableTab {
     /// rule). A read that fails says why, with Try Again, unless reading again can't help (a device, a binary file).
     private func read(into box: EditorBox) -> Task<Void, Never> {
         box.subviews.forEach { $0.removeFromSuperview() }   // what a failed read showed
-        let app = app, filePath = path, host = RemoteHost.containing(path)?.remote.host
+        let app = app, filePath = path, url = url, host = RemoteHost.containing(path)?.remote.host
         let wait = LoadingView()
         wait.place(in: box)
         if let host {
@@ -173,7 +173,9 @@ final class FileTab: SavableTab {
                     if focusWhenLoaded { focus() }
                     return
                 }
-                result = .success(try await app.get(FilesRead(path: filePath)))
+                let file = try await app.get(FilesRead(path: filePath))
+                await CodeEditor.prepare(file.text, url: url)
+                result = .success(file)
             } catch { result = .failure(error) }
             guard let self else { return }
             await wait.settled()

@@ -37,11 +37,12 @@ final class SyntaxHighlighter {
     static let syncLimit = 100_000
 
     init?(_ language: CodeLanguage) {
-        guard let treeLanguage = language.language, let highlightQuery = TreeSitterModel.shared.query(for: language.id),
+        let queries = GrammarQueries.of(language)
+        guard let treeLanguage = language.language, let highlightQuery = queries.highlights,
             worker.setLanguage(treeLanguage)
         else { return nil }
         query = highlightQuery
-        bracketQuery = Self.bracketQuery(language.id, treeLanguage)
+        bracketQuery = queries.brackets
     }
 
     /// Describes an edit about to happen: `range` of the current text becomes `text`. Positions come from `lines`,
@@ -177,7 +178,7 @@ final class SyntaxHighlighter {
         let key = language.tsName + "\u{0}" + text
         if let known = seen[key] { return known }
         if parsers[language.id] == nil, let treeLanguage = language.language,
-            let highlightQuery = TreeSitterModel.shared.query(for: language.id)
+            let highlightQuery = GrammarQueries.of(language).highlights
         {
             let newParser = Parser()
             if newParser.reads(treeLanguage) { parsers[language.id] = (newParser, highlightQuery) }
@@ -195,7 +196,7 @@ final class SyntaxHighlighter {
     }
 
     /// A language by the name an injection or a fenced block gives it (`js`, `markdown_inline`, `yml`).
-    static func language(named name: String) -> CodeLanguage? {
+    nonisolated static func language(named name: String) -> CodeLanguage? {
         let normalized = name.lowercased().replacingOccurrences(of: "_", with: "-")
         let aliases = [
             "js": "javascript", "ts": "typescript", "sh": "bash", "shell": "bash", "zsh": "bash", "console": "bash",
