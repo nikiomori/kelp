@@ -109,8 +109,10 @@ extension OneAtATime {
         grid.set("11", row: 1, column: 1)
         grid.onEdit("11", 1, 1, ["B", "10"])
         #expect(editor.text == "name,sold\nB,11\nA,9\n")
+        table.selectRowIndexes([0], byExtendingSelection: false)
         table.sortDescriptors = [NSSortDescriptor(key: "1", ascending: true)]
         #expect(field(0)?.stringValue == "A")
+        #expect(table.selectedRowIndexes.isEmpty, "another record is there now, and Delete would take it")
         #expect(editor.text == "name,sold\nB,11\nA,9\n", "sorting shows; the file stays")
         editor.apply(text: "name,sold\nC,1\n", selection: NSRange(location: 0, length: 0))
         csv.changed()

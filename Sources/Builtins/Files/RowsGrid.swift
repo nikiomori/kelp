@@ -195,6 +195,7 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
 
     func tableView(_: NSTableView, sortDescriptorsDidChange _: [NSSortDescriptor]) {
         commit()   // the cell typed in shows another row next
+        table.deselectAll(nil)   // so does a chosen row, and Delete would take that one
         sort()
         table.refillRows()
     }
