@@ -131,8 +131,8 @@ extension AgentsSettings {
                 "", text: text, prompt: prompt.map { Text($0) }, axis: lines.upperBound > 1 ? .vertical : .horizontal
             )
             .lineLimit(lines).textFieldStyle(.roundedBorder).multilineTextAlignment(.leading)
-            .frame(width: lines.upperBound > 1 ? nil : Metrics.settingField)   // a line: every page's field width
-            .padding(.trailing, -Metrics.gapTight)   // the border on the row's edge (`settingFieldWidth`)
+            .labelsHidden()   // the border on the row's edge (`settingFieldWidth`)
+            .frame(minWidth: Metrics.settingField, maxWidth: lines.upperBound > 1 ? .infinity : Metrics.settingField)
             .focused($field, equals: which).onSubmit(persist)
             .alignmentGuide(.firstTextBaseline, computeValue: line)
         } label: {

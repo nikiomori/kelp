@@ -374,3 +374,29 @@ func aLapsedPairingCodeStays(link: String?, shown: String?, lapses: Double, kept
     }
     #expect(height("Reset to Default") == height(nil))
 }
+
+/// A text field's border is as wide on every Settings page (`Metrics.settingField`) and ends on its row's edge, where a
+/// switch ends: on Settings › Profiles it stood out past the edge, and the others were narrower.
+@MainActor @Test func aTextFieldEndsOnItsRowsEdge() throws {
+    let m = settingsModel()
+    let prefix = SettingSpec(key: "test.prefix", title: "Branch prefix", type: .string, help: "Before a branch’s name.")
+    let form = laidOut(
+        Form {
+            SettingRow(spec: prefix)
+            SettingField("Name", text: .constant("Personal"))
+            Color.red.frame(height: 10).background(Edge())
+        }.formStyle(.grouped).environment(m))
+    let edge = try #require(views(EdgeView.self, in: form).first)
+    let row = edge.convert(edge.bounds, to: form)
+    let fields = views(NSTextField.self, in: form).filter(\.isEditable).map { $0.convert($0.bounds, to: form) }
+    #expect(fields.count == 2)
+    for field in fields {
+        #expect(abs(field.maxX - row.maxX) < 1 && abs(field.width - Metrics.settingField) < 1, "\(field) in \(row)")
+    }
+}
+/// As wide as its row: where the row's edges are.
+private final class EdgeView: NSView {}
+private struct Edge: NSViewRepresentable {
+    func makeNSView(context: Context) -> EdgeView { EdgeView() }
+    func updateNSView(_ view: EdgeView, context: Context) {}
+}
