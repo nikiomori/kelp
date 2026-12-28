@@ -286,7 +286,6 @@ extension LiveSession {
                 type(text, enter: enter, paste: false, &state)
             } else {
                 state.pendingPrompts.append((text, !enter, false))
-                state.sawFirstPrompt = true
             }
         }
     }

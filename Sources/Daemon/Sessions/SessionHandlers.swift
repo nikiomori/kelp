@@ -134,6 +134,7 @@ extension SessionSend: SessionInput {
         // unread draft in the box, or text still waiting ahead, the text is queued and typed once the program is ready
         // for it (`LiveSession.submit`). A paused session wakes on its lane, not on the reader thread (`SessionInput`).
         try session.submit(text, enter: enter != false)
+        if enter != false { session.named(by: text) }
         return Done()
     }
 }
