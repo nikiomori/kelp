@@ -164,6 +164,33 @@ private let trust = """
     #expect(row?.status == .idle && row?.unread == false && row?.summary.isEmpty == true)
 }
 
+/// Crush reports each permission in the same words, so what its dialog says is asked, and a letter answers it.
+@Test func crushsPermissionIsAskedInItsDialogsWords() async throws {
+    let box = """
+          ╭──────────────────────────────────────────────────╮
+        I │ Permission Required ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │
+          │                                                  │
+          │ Tool write                                       │
+          │ File notes.md                                    │
+          │                                                  │
+          │     1 + # Notes                                  │
+          │                                                  │
+          │         Allow      Allow for Session      Deny   │
+          │                                                  │
+          │ ←/→ choose • enter confirm • esc deny            │
+          ╰──────────────────────────────────────────────────╯
+        """
+    let a = try await Asked(asker("asker", box, reports: blocked("Permission required"), ends: "s"))
+    defer { a.w.d.stop() }
+    try #require(try await waitFor(15) { !a.told.isEmpty })
+    let row = try #require(a.told.first)
+    #expect(row.summary == "Allow writing notes.md?" && row.choices == ["Allow", "Allow for Session", "Deny"])
+    #expect(row.asksPermission)   // so the chat looks for the change it would make
+    #expect(
+        try await a.w.c.call(SessionChoose(id: a.id, answer: "Allow for Session", question: "Allow writing notes.md?")))
+    #expect(try await waitFor(10) { a.pressed == "s;" })
+}
+
 /// A key the agent didn't take leaves its question open, so it is asked again.
 @Test func aLostKeyAsksAgain() async throws {
     let keyed = "  Trust this folder?\n\n    Yes, proceed        y\n    No, quit            n"

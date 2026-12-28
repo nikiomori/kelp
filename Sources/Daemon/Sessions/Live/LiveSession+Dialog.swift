@@ -101,8 +101,8 @@ extension LiveSession.State {
             dialog.before = record.status
             detector.override(.waiting, because: "a question on its screen")
         }
-        // A report's words for it stay, since the row and its banner say them already.
-        if dialog.before != nil || record.summary.isEmpty {
+        // A report's words for it stay, since the row and its banner say them already. Crush's say nothing.
+        if dialog.before != nil || ["", AgentMenu.crushsReport].contains(record.summary) {
             record.summary = menu.question ?? menu.words.first ?? ProgramStatus.ask("question") ?? ""
         }
         if dialog.menu != nil { menuID = UUID() }   // its report, or its status, gave the first one its own

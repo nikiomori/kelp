@@ -7,7 +7,7 @@ public enum HookTransport: Sendable, Equatable {
     case settingsFlag(String)
     /// An OpenCode-style config dir in `{env}` with Kelp's plugin in it (Kilo Code, OpenCode). The agent still reads
     /// its own config dir too. OpenCode 2 would read only that dir, so its terminal UI gets the plugin from the dir's
-    /// `tui` folder instead.
+    /// `tui` folder instead, and Kilo Code's settings name the plugin (`SessionSetup.kiloConfig`).
     case pluginDir(env: String)
     /// The same hooks file, named in `{env}`. It stands in for the file the agent reads by default (`replaces`) and
     /// carries over that file's settings, because Qwen Code's system settings are an admin's policy.

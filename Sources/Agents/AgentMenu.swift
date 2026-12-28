@@ -1,7 +1,7 @@
 import Foundation
 
 /// The question an agent has open, read off its screen as it is drawn: for one that says only that it asks (Grok,
-/// Antigravity, Copilot, Cursor), or asks before it says anything (its trust in the folder).
+/// Antigravity, Copilot, Cursor, Crush, Pi), or asks before it says anything (its trust in the folder).
 public struct AgentMenu: Equatable, Sendable {
     public struct Option: Equatable, Sendable {
         /// The answer's words, and what it says beside them.
@@ -36,7 +36,7 @@ public struct AgentMenu: Equatable, Sendable {
             options.first {
                 $0.label.contains(/^(Yes$|Yes, (proceed|I trust)|(Allow|Approve|Trust|Run)\b(?!.*(always|session)))/)
             }
-        case "deny": options.first { $0.label.contains(/^(No|Deny|Reject|Quit|Exit|Cancel)\b/) }
+        case "deny": options.first { $0.label.contains(/^(No|Do not|Deny|Reject|Quit|Exit|Cancel)\b/) }
         default: options.first { $0.label == answer }
         }
     }
@@ -45,6 +45,7 @@ public struct AgentMenu: Equatable, Sendable {
 extension AgentMenu {
     /// Reads the last menu of `screen`, a line a row. nil without one whose answers can all be told.
     public static func read(_ screen: String) -> AgentMenu? {
+        if let menu = crush(screen) { return menu }
         let rows = screen.split(separator: "\n", omittingEmptySubsequences: false).map { Row(String($0)) }
         guard let found = rows.indices.reversed().lazy.compactMap({ group(at: $0, rows) }).first else { return nil }
         var menu = AgentMenu(options: found.options)
@@ -94,7 +95,7 @@ extension AgentMenu {
 
         /// The row as one of a menu's answers. `at` is where its number, key or words begin.
         var answer: (option: Option, at: Int, kind: Kind)? {
-            let row = /^( *)([❯›▶>●] +)?((\d{1,2})[.)] +|\[(\w)\] +|(\w) (?=[(\[]))?([(\[][●○•✓✔x ][)\]] +)?(\S.*)$/
+            let row = /^( *)([❯›▶>●→] +)?((\d{1,2})[.)] +|\[(\w)\] +|(\w) (?=[(\[]))?([(\[][●○•✓✔x ][)\]] +)?(\S.*)$/
             guard let found = text.wholeMatch(of: row)?.output else { return nil }
             let mark = found.7.map(String.init), pointed = found.2 != nil
             guard mark != nil || found.3 != nil || pointed else {
@@ -191,7 +192,15 @@ extension AgentMenu {
         }
         // Words that stop short hide a part of what they ask about, as a command's missing rows do.
         if code.isEmpty, said.contains(where: { $0.contains(/…\W*$/) }) { isCut = true }
-        if let asked = said.lastIndex(where: { $0.hasSuffix("?") }) { question = said.remove(at: asked) }
+        if let asked = said.lastIndex(where: { $0.hasSuffix("?") }) {
+            question = said.remove(at: asked)
+        } else if let asked = said.lastIndex(where: { $0.contains(/^[^.?]+\?\ /) }),
+            let mark = said[asked].firstIndex(of: "?")
+        {
+            // "Trust this folder? Codex can read, edit, and run files here, …"
+            question = String(said[asked][...mark])
+            said[asked] = said[asked][mark...].dropFirst().trimmingCharacters(in: .whitespaces)
+        }
         words = said
         // A line that goes on in the next row ends in "·".
         let lines = code.reduce(into: "") { $0 += $1.hasSuffix("·") ? $1.dropLast() + " " : $1 + "\n" }
