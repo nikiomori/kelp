@@ -9,10 +9,6 @@ import WorkbenchKit
 /// file: its changed lines when it has changes, the lines around the line named, or the picture.
 @MainActor
 enum TerminalPaths {
-    nonisolated static let images: Set<String> = [
-        "png", "jpg", "jpeg", "gif", "webp", "heic", "tiff", "bmp", "svg", "ico"
-    ]
-
     /// Turns a path an agent printed ("Sources/App.swift:12:5", "~/x.md", or "a/src/x.ts" from a diff) into an existing
     /// file and its line, looked up from `cwd`, or from the one folder in `elsewhere` (the other projects) that has the
     /// file, since an agent may name another project's files.
@@ -272,11 +268,11 @@ final class PreviewModel {
     /// stall the window.
     func load(worktree: String?) async {
         let path = path, line = line
-        if TerminalPaths.images.contains((path as NSString).pathExtension.lowercased()) {
+        if FilePreviews.pictures.contains((path as NSString).pathExtension.lowercased()) {
             image = await Task.detached { FileManager.default.contents(atPath: path) }.value.flatMap {
                 NSImage(data: $0)
             }
-            return
+            if image != nil { return }   // a damaged one says what it is, as any file does
         }
         let excerpt = await Task.detached { Self.excerpt(path, around: line) }.value
         // When the file has uncommitted changes, show those instead: the hunk that holds the line asked about, or else

@@ -166,7 +166,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // or beside the chats, where it opens in place of that one.
     // +2: two fingers that rest on a swipe back: a page hears them before AppKit does, and fills the agent's sign.
     // +2: a host's file copied here (`HostCopy`), for Files as well as for a terminal.
-    #expect(declared == 743, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +4: which files are shown rather than read as text (`FilePreviews`), which tabs, chats and panels all ask.
+    #expect(declared == 747, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -752,7 +753,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Browser/PasswordExport.swift": (
             1, "the passwords exported to a file the user picked in a save panel: the daemon never sees one"
         ),
-        "Builtins/Files/Preview.swift": (1, "an image's bytes, shown"),
+        "Builtins/Files/Preview.swift": (3, "an image's or a PDF's bytes, shown, and whether an image is too big"),
         "Builtins/Files/PageTools+Page.swift": (
             1, "a pasted picture saved in the temporary folder, for the daemon to copy beside the file"
         ),

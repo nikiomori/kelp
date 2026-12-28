@@ -1,4 +1,5 @@
 import AppKit
+import Core
 import DesignKit
 import EditorKit
 import KelpKit
@@ -56,6 +57,20 @@ extension FileTab {
             String(localized: "File Not Found"), text: String(localized: "It was moved or deleted."),
             buttons: [close, files])
         return container
+    }
+
+    /// Returns what the tab says instead of the text when the daemon refuses to read the file (`files.read`), here or
+    /// on a host.
+    static func reason(_ unopenable: Unopenable) -> String {
+        switch unopenable {
+        case .special: String(localized: "Kelp opens files, not devices or pipes.")
+        case .tooBig(let size):
+            String(
+                localized:
+                    "Too big to open here (\(DesignKit.bytes(size, file: true))). Open it with another app."
+            )
+        case .binary: String(localized: "Binary file — open it with another app.")
+        }
     }
 
     /// Returns the view the tab shows instead of the file when it couldn't be opened.

@@ -55,10 +55,9 @@ final class FileTab: SavableTab {
     /// True for a file in a remote project. Such a file gets no language server, formatter or notebook here, and its
     /// preview shows a local copy.
     let remote: Bool
-    /// The preview of a remote image or PDF, once its copy is here.
-    private var preview: NSView?
-    /// A preview of a file here, built again when the file is written over.
-    private var following: FollowedPreview?
+    /// The preview of a file that isn't text, or of its copy here when it is on a host. It is built again when the file
+    /// is written over.
+    private(set) var following: FollowedPreview?
     private var pendingLine: Int?
     /// True in a field, which saves by itself.
     let isField: Bool
@@ -150,7 +149,7 @@ final class FileTab: SavableTab {
     /// rule). A read that fails says why, with Try Again, unless reading again can't help (a device, a binary file).
     private func read(into box: EditorBox) -> Task<Void, Never> {
         box.subviews.forEach { $0.removeFromSuperview() }   // what a failed read showed
-        let app = app, filePath = path, url = url, host = RemoteHost.containing(path)?.remote.host
+        let app = app, filePath = path, host = RemoteHost.containing(path)?.remote.host
         let wait = LoadingView()
         wait.place(in: box)
         if let host {
@@ -158,30 +157,19 @@ final class FileTab: SavableTab {
         } else {
             wait.wait(String(localized: "Reading the file…"))
         }
-        let copied = remote && Preview.canPreview(url)
         return Task { [weak self, box] in
-            let result: Result<FilesRead.Result, Error>
-            do {
-                if copied {
-                    let copy = URL(fileURLWithPath: try await app.get(FilesFetch(path: filePath)))
-                    let previewView = await Preview.view(for: copy, app: app)
-                    guard let self else { return }
-                    await wait.settled()
-                    wait.dismiss()
-                    preview = previewView
-                    box.pin(previewView)
-                    if focusWhenLoaded { focus() }
-                    return
-                }
-                let file = try await app.get(FilesRead(path: filePath))
-                await CodeEditor.prepare(file.text, url: url)
-                result = .success(file)
-            } catch { result = .failure(error) }
+            let result: Result<Opened, Error>
+            do { result = .success(try await Self.open(filePath, app: app)) } catch { result = .failure(error) }
             guard let self else { return }
             await wait.settled()
             wait.dismiss()
             switch result {
-            case .success(let file): loaded(file, in: box)
+            case .success(.text(let file)): loaded(file, in: box)
+            case .success(.shown(let file)):
+                let preview = FollowedPreview(url: URL(fileURLWithPath: file), app: app)
+                following = preview
+                box.pin(preview.view)
+                if focusWhenLoaded { focus() }
             // The file was moved or deleted (often by an agent) after the tab opened. Say so, rather than show an empty
             // buffer that ⌘S would write.
             case .failure(let error as RPCError)
@@ -199,6 +187,27 @@ final class FileTab: SavableTab {
                 }
             }
         }
+    }
+
+    /// What a file opens as: its text, or a preview of the file at a path on this Mac.
+    private enum Opened { case text(FilesRead.Result), shown(String) }
+
+    /// Reads the file at `path`, as text unless it is always shown as it is. What turns out not to be text is shown too
+    /// when this Mac can show it. A host's file is copied here for that.
+    private static func open(_ path: String, app: AppModel) async throws -> Opened {
+        let url = URL(fileURLWithPath: path)
+        if !Preview.canPreview(url) {
+            do {
+                let file = try await app.get(FilesRead(path: path))
+                await CodeEditor.prepare(file.text, url: url)
+                return .text(file)
+            } catch {
+                guard let unopenable = Unopenable(error), unopenable != .special, FilePreviews.kind(path) != nil else {
+                    throw error
+                }
+            }
+        }
+        return .shown(try await app.get(FilesFetch(path: path)))   // a file on this Mac is its own copy
     }
 
     /// Called once the file's text arrives. Shows the editor (Markdown with its preview, or code with a status bar),
@@ -330,9 +339,8 @@ final class FileTab: SavableTab {
 
     func focus() {
         guard let editor else {
-            // A preview (an image, a PDF) takes the keys itself, so ⌘C copies from it.
-            let shown = preview ?? following?.shown ?? view
-            if shown.acceptsFirstResponder { shown.window?.makeFirstResponder(shown) } else { focusWhenLoaded = true }
+            if let following { return following.focus() }
+            if view.acceptsFirstResponder { view.window?.makeFirstResponder(view) } else { focusWhenLoaded = true }
             return
         }
         editor.focus()
@@ -354,20 +362,6 @@ final class FileTab: SavableTab {
     var known: (stamp: FileStamp, text: String?)?
     var reading = false
     var readAgain = false
-
-    /// Returns what the tab says instead of the text when the daemon refuses to read the file (`files.read`), here or
-    /// on a host.
-    static func reason(_ unopenable: Unopenable) -> String {
-        switch unopenable {
-        case .special: String(localized: "Kelp opens files, not devices or pipes.")
-        case .tooBig(let size):
-            String(
-                localized:
-                    "Too big to open here (\(DesignKit.bytes(size, file: true))). Open it with another app."
-            )
-        case .binary: String(localized: "Binary file — open it with another app.")
-        }
-    }
 
     /// Adds the file's items to the context menu on its tab.
 
