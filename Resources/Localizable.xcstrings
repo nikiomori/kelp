@@ -7137,6 +7137,74 @@
         }
       }
     },
+    "This page tried to open a window": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Страница пыталась открыть окно"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Seite wollte ein Fenster öffnen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La página intentó abrir una ventana"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このページがウインドウを開こうとしました"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此页面尝试打开窗口"
+          }
+        }
+      }
+    },
+    "Always Allow from %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всегда разрешать с %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Von %@ immer erlauben"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitir siempre de %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@からは常に許可"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "始终允许来自 %@ 的窗口"
+          }
+        }
+      }
+    },
     "They never see the password. The Passwords tab keeps your answer.": {
       "localizations": {
         "ru": {
@@ -187538,40 +187606,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法存储图片：%@"
-          }
-        }
-      }
-    },
-    "This page tried to open a window: click to open it": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Страница пыталась открыть окно: нажмите, чтобы открыть"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diese Seite wollte ein Fenster öffnen: zum Öffnen klicken"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La página intentó abrir una ventana: haz clic para abrirla"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このページがウインドウを開こうとしました：クリックして開きます"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "此页面尝试打开窗口：点按以打开"
           }
         }
       }

@@ -47,7 +47,11 @@ extension OneAtATime {
             #expect(try await waitFor { try await rig.read("String(window.got)") == "false" })
             let button = rig.tab.placeBar.blocked
             #expect(rig.place.tabs.pages.count == 1 && !button.isHidden)
-            button.onClick?()
+            let menu = try #require(rig.tab.blockedMenu())
+            let host = try #require(URL(string: address)?.port.map { "localhost:\($0)" })
+            #expect(menu.items.map(\.title) == ["Open \(host)", "Always Allow from \(host)"])
+            menu.performActionForItem(at: 0)
+            #expect(rig.tab.answer(.popups) == .ask)   // this once
             #expect(try await waitFor { rig.place.frontPage?.page.title == "Ad" && button.isHidden })
             _ = try await rig.tab.web.evaluateJavaScript("open('/ad'); 0")   // counts as the user's own act
             #expect(try await waitFor { rig.place.tabs.pages.count == 3 })
@@ -55,6 +59,34 @@ extension OneAtATime {
             #expect(try await waitFor { !button.isHidden })
             rig.tab.web.loadHTMLString("<title>Else</title>", baseURL: URL(string: "https://else.example"))
             #expect(try await waitFor { rig.tab.page.title == "Else" && button.isHidden })
+        }
+
+        /// Always Allow opens the window that was blocked, and the site's next ones by themselves. Not for the site the
+        /// page went to while the menu was up.
+        @Test(.timeLimit(minutes: 1)) func alwaysAllowIsForTheSiteThatWasBlocked() async throws {
+            let (server, address) = try await serving { request in
+                request.contains("GET /ad")
+                    ? http("<title>Ad</title>")
+                    : http("<title>Site</title><script>setTimeout(() => { window.got = !!open('/ad') }, 50)</script>")
+            }
+            defer { server.cancel() }
+            let rig = try AskRig(), button = rig.tab.placeBar.blocked
+            defer { rig.window.orderOut(nil) }
+            rig.tab.load(address)
+            #expect(try await waitFor { !button.isHidden })
+            let late = try #require(rig.tab.blockedMenu())
+            rig.tab.web.loadHTMLString("<title>Else</title>", baseURL: URL(string: "https://else.example"))
+            #expect(try await waitFor { rig.tab.page.title == "Else" && !rig.tab.web.isLoading })
+            #expect(rig.tab.blockedMenu() == nil)
+            late.performActionForItem(at: 1)
+            #expect(rig.tab.answer(.popups) == .ask && rig.place.tabs.pages.count == 1)
+
+            rig.tab.load(address)
+            #expect(try await waitFor { !button.isHidden })
+            try #require(rig.tab.blockedMenu()).performActionForItem(at: 1)
+            #expect(rig.tab.answer(.popups) == .allow && button.isHidden && rig.place.tabs.pages.count == 2)
+            rig.tab.reloadPage()
+            #expect(try await waitFor { rig.place.tabs.pages.count == 3 })
         }
 
         /// A site whose pop-ups are allowed opens them, and one that may never isn't even offered.

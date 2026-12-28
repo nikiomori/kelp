@@ -8,10 +8,10 @@ import KelpKit
 @MainActor
 final class PlaceBar {
     let add = TextButton(String(localized: "Add"), symbol: "plus") {}
-    /// Only once the page tried to open a window by itself. A click opens it.
+    /// Only once the page tried to open a window by itself. A click asks what to do with it.
     let blocked = IconButton(
         .symbol("rectangle.on.rectangle.slash"),
-        tip: String(localized: "This page tried to open a window: click to open it"), target: nil, action: nil)
+        tip: String(localized: "This page tried to open a window"), target: nil, action: nil)
     /// Only while the page uses the camera or the microphone.
     let capture = IconButton(.symbol("video.fill"), tip: "", target: nil, action: nil)
     /// Only while a video plays in the page: puts it in a window over the others, or back.
