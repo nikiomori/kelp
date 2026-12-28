@@ -50,7 +50,7 @@ import Testing
         return url
     }
     let mine = try database(root: nil, age: 30), helper = try database(root: UUID().uuidString.lowercased(), age: 5)
-    _ = try database(root: nil, age: 1)   // another Antigravity's
+    let other = try database(root: nil, age: 1)   // another Antigravity's
     let p = Process(), inputs = try [mine, helper].map { try FileHandle(forReadingFrom: $0) }
     defer { for input in inputs { try? input.close() } }
     p.executableURL = URL(fileURLWithPath: "/bin/sleep")
@@ -68,6 +68,10 @@ import Testing
     let read = Conversations.antigravityFile(of: session, open: open)
     #expect(read?.lastPathComponent == mine.lastPathComponent)
     #expect(Conversations.antigravityFile(of: session, open: []) == nil)   // nothing asked yet
+    // Asleep, it is the one its command names, though another's was written to last.
+    var paused = session
+    paused.argv = ["agy", "--conversation", mine.deletingPathExtension().lastPathComponent]
+    #expect(Conversations.antigravityFile(of: paused, open: nil, all: [other, mine])?.path == mine.path)
 }
 
 /// A database's newest rows go to its WAL, over its older ones, so its size alone doesn't say that it changed.
@@ -103,12 +107,12 @@ import Testing
     try add(UUID().uuidString, parent: "'\(old)'", at: now + 20)   // a helper's
     func chat(_ argv: [String]) -> String? {
         let session = Session(cwd: "/no such/p", command: "crush", agent: "crush", argv: argv)
-        return Conversations.crushChat(of: session, root: root)?.fragment
+        return Conversations.crushChat(of: session, named: Conversations.named(session), root: root)?.fragment
     }
     #expect(chat(["crush"]) == nil)   // nothing asked yet
     #expect(chat(["crush", "--continue"]) == old)
     try add(mine, at: now + 10)
-    #expect(chat(["crush"]) == mine)
+    #expect(chat(["crush"]) == mine && chat(["crush", "--session", old]) == old)
 }
 
 /// Copilot's own chat by the file it holds open, and once it ended the newest of its folder.
@@ -130,6 +134,8 @@ import Testing
     }
     #expect(read(["old"]) == "old" && read(nil) == "mine")
     #expect(read(["new"]) == nil && read([]) == nil)   // nothing asked yet
+    session.argv = ["copilot", "--resume", "old"]
+    #expect(read(nil) == "old")
 }
 
 /// OpenCode's chat is the one its plugin names, and two chats of its one database are told apart.
@@ -141,6 +147,9 @@ import Testing
     let two = try #require(Conversations.openCodeChat(of: session, shown: "ses_2", in: db))
     #expect(one.fragment == "ses_1" && one.path == db.path && ChatFile.version(of: one) != ChatFile.version(of: two))
     #expect(Conversations.openCodeChat(of: session, shown: "$(id)", in: db) == nil)
+    var paused = session
+    paused.argv = ["opencode", "--session", "ses_1"]
+    #expect(Conversations.openCodeChat(of: paused, shown: nil, in: db) == one)
 }
 
 /// Droid and Qwen Code name their chat's file with each hook. Before the first, it is the newest of the chat's folder.
@@ -158,10 +167,9 @@ func theNewestChatOfItsFolderIsFound(agent: String, inside: String) throws {
     #expect(Conversations.newestChat(of: session, root: root)?.lastPathComponent == "mine.jsonl")
     session.createdAt = Date()
     #expect(Conversations.newestChat(of: session, root: root) == nil)
-    // Qwen Code opened again in one (`AgentTuning`) is in that one, however long ago it was written.
+    // The one its command names is its own, however long ago it was written.
     session.argv = [agent, "--resume", "old"]
-    #expect(
-        Conversations.newestChat(of: session, root: root)?.lastPathComponent == (agent == "qwen" ? "old.jsonl" : nil))
+    #expect(Conversations.newestChat(of: session, root: root)?.lastPathComponent == "old.jsonl")
 }
 
 /// Cursor's own chat among those it holds open, and once it ended the one it was opened again in, or else the newest of

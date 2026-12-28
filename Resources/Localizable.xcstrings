@@ -69,6 +69,40 @@
         }
       }
     },
+    "%@ isn’t signed in.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В %@ не выполнен вход."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist nicht angemeldet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ no tiene la sesión iniciada."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@にサインインしていません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 未登录。"
+          }
+        }
+      }
+    },
     "%@ update available": {
       "localizations": {
         "ru": {
@@ -1517,6 +1551,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "请在终端中回答。"
+          }
+        }
+      }
+    },
+    "Sign in, or choose a provider, in its terminal.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Войдите или выберите провайдера в его терминале."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Melde dich in seinem Terminal an oder wähle dort einen Anbieter."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicia sesión o elige un proveedor en su terminal."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ターミナルでサインインするか、プロバイダを選んでください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在其终端中登录或选择提供商。"
           }
         }
       }

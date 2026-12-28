@@ -143,7 +143,8 @@ extension SessionRestart: Handled {
         }
         // The new session pins an id of its own, never the old one's.
         launch.argv = Self.withoutSessionId(
-            resume != false ? sessions.setup.resumeArgv(old, manifest) : old.argv, flag: manifest.sessionIdFlag)
+            resume != false ? sessions.setup.resumeArgv(old, manifest) : manifest.afresh(old.argv),
+            flag: manifest.sessionIdFlag)
         let session = try sessions.spawn(cwd: old.cwd, manifest: manifest, worktreeId: old.worktreeId, launch)
         try sessions.passChildren(of: old.id, to: session.id, owed: owed)
         sessions.discard(old, keepTmux: old.tmux == nil || resume != false)   // its exit, still to come, doesn't save it again

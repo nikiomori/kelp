@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// Questions an agent asks before its prompt is usable: "do you trust this folder?" and numbered menus ("New MCP server
@@ -27,5 +28,35 @@ public enum StartupQuestion {
     public static func menuOpen(_ screen: String) -> Bool {
         guard let option = AgentManifest.AutoAnswer.optionAtCursor(screen) else { return false }
         return option.range(of: #"^\d+\.\s"#, options: .regularExpression) != nil
+    }
+
+    /// The row of an agent that has no account, or no provider, to work with.
+    public static let notSignedIn = "Not signed in"
+    /// What such an agent has at the start of a line of its first screen. Grok, Qwen Code and Antigravity report it
+    /// (`kind=auth`), and Claude Code answers a message with it.
+    private static let signIns = [
+        Session.codexAgent: "Choose how you want to use Codex", "copilot": "Please use /login to sign in",
+        "crush": "To start, let's choose a provider and model", "cursor": "Press any key to log in",
+        "droid": "Please login with your Factory account", "kilo": "Connect a provider",
+        "omp": "Sign in to your providers", "pi": "Warning: No models available"
+    ]
+    /// Those with a prompt all the same. The words stay above it after a sign-in, which starts with a key typed there.
+    private static let havePrompt: Set = ["copilot", "pi"]
+
+    /// Whether `printed`, by `agent` as it started, has its words for that. In a wide terminal Codex moves the cursor
+    /// from each of them to the next. Without the first one there is nothing to take the escapes out for.
+    public static func saysSignIn(_ printed: Data, agent: String) -> Bool {
+        guard let words = signIns[agent], printed.range(of: Data(words.prefix { $0 != " " }.utf8)) != nil
+        else { return false }
+        return StatusDetector.stripANSI(String(decoding: printed, as: UTF8.self)).contains(words)
+    }
+
+    /// The sign-in `agent` waits for on its drawn `screen`, as a question with no answers but its terminal's. `typed`:
+    /// something was typed since it started.
+    public static func signIn(on screen: String, agent: String, typed: Bool) -> AgentMenu? {
+        guard let words = signIns[agent], !typed || !havePrompt.contains(agent) else { return nil }
+        let frame = CharacterSet.whitespaces.union(.init(charactersIn: "│┃║"))
+        let isShown = screen.split(separator: "\n").contains { $0.trimmingCharacters(in: frame).hasPrefix(words) }
+        return isShown ? AgentMenu(options: [], question: notSignedIn, isSignIn: true) : nil
     }
 }

@@ -120,14 +120,19 @@ public struct SessionConversation: InternalMethod {
         /// The agent asks something before it starts (whether to trust the folder, a new MCP server), and what is sent
         /// waits until that is answered. Without `turns` when only its terminal can answer it.
         public var asksFirst: Bool?
+        /// What it asks first is a sign-in, which only its terminal does. What is sent meanwhile is held
+        /// (`Session.next`).
+        public var signIn: Bool?
         /// What the chat runs with.
         public var setup: ChatSetup?
         /// Its goal and its plan.
         public var aims: ChatAims?
         public init(
-            turns: [Turn], more: Bool, known: Bool, asksFirst: Bool? = nil, setup: ChatSetup? = nil
+            turns: [Turn], more: Bool, known: Bool, asksFirst: Bool? = nil, signIn: Bool? = nil,
+            setup: ChatSetup? = nil
         ) {
             self.asksFirst = asksFirst
+            self.signIn = signIn
             self.setup = setup
             self.turns = turns
             self.more = more

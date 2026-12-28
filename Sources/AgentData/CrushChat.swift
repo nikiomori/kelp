@@ -39,7 +39,7 @@ public enum CrushChat {
         } ?? nil
     }
 
-    static func url(_ id: String, in db: URL) -> URL? {
+    public static func url(_ id: String, in db: URL) -> URL? {
         UUID(uuidString: id) == nil ? nil : URL(string: db.absoluteString + "#" + id)
     }
 

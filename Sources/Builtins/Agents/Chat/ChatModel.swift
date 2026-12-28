@@ -23,8 +23,8 @@ final class ChatModel {
     @ObservationIgnored private var heard: String?
     /// The draft the last message was written from.
     @ObservationIgnored var lastSent: (text: String, draft: ChatDraft)?
-    /// What was sent to a bot is held again: OpenBot didn't take it, and the chat says why (`stopped`).
-    private func cameBack(_ text: String) -> Bool { isBot && session?.next?.contains(text) == true }
+    /// What was sent is held again: OpenBot didn't take it (`stopped` says why), or the agent has no account yet.
+    private func cameBack(_ text: String) -> Bool { session?.next?.contains(text) == true }
     /// The question whose answers take clicks: a new one's do only after a moment, so a click or ↩ meant for something
     /// else can't answer it.
     private(set) var armed: String?
@@ -54,8 +54,8 @@ final class ChatModel {
     /// The agent's model, effort or mode is being changed, on its screen or by opening the chat again.
     var tuning: Bool { changing != nil }
     var changing: Changing?
-    /// `name` is the choice as its menu says it.
-    struct Changing { var to: SessionTune, name: String }
+    /// The change last asked for: the next one goes in after it.
+    @ObservationIgnored var lastChange: Task<Void, Never>?
     /// The chat was opened again: what the pane attached to is gone.
     @ObservationIgnored var reopened: () -> Void = {}
     /// The message sent before that is being changed.

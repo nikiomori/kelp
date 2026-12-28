@@ -351,7 +351,8 @@ func anOverrideOfPisFamilyTakesTheExtension(command: String, flag: String?) thro
             "é\u{1B}P+q544e\u{1B}\\é\u{1B}[c\u{1B}]0;title\u{07}\u{1B}\u{1B}[6n\u{1B}[6",
             "éé\u{1B}]0;title\u{07}\u{1B}\u{1B}[6"
         ),
-        ("a\u{1B}_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\u{1B}\\b", "ab")   // its image question at start
+        ("a\u{1B}_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\u{1B}\\b", "ab"),   // its image question at start
+        ("a\u{1B}_25a1;s\u{1B}\\b", "ab")   // oh-my-pi's, whether its own glyphs are drawn
     ]
     for (history, kept) in replayed {
         #expect(String(bytes: TerminalReplies.withoutQueries(Data(history.utf8)), encoding: .utf8) == kept)
@@ -361,6 +362,7 @@ func anOverrideOfPisFamilyTakesTheExtension(command: String, flag: String?) thro
         ("\u{1B}]11;rgb:1e1e/1e1e/2222\u{07}", true),
         ("\u{1B}_Gi=31;OK\u{1B}\\", true), ("\u{1B}_Gi=31;EINVAL:unsupported\u{1B}\\\u{1B}[?62;22c", true),
         ("\u{1B}[>4;2m\u{1B}[?1004;2$y", true),   // as Crush hears it
+        ("\u{1B}_25a1;s;fmt=glyf\u{1B}\\", true),   // as oh-my-pi does
         ("\u{1B}[A", false),   // arrow key
         ("\u{1B}[97;5u", false),   // kitty key press
         ("fix it\r", false)

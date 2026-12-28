@@ -31,11 +31,20 @@ extension LiveSession {
     /// Stops the turn, or closes what the agent asks. A message the agent took back for it leaves its field, and with
     /// `takes` the chat too: its words are returned.
     @discardableResult
-    func stop(takes: Bool = false) async throws -> String? { pressStop() ? try await takeBack(takes) : nil }
+    func stop(takes: Bool = false) async throws -> String? {
+        // The key would close the model screen (`tune`).
+        if state.withLock(\.tuning) { _ = try await soon(30) { !state.withLock(\.tuning) } }
+        return pressStop() ? try await takeBack(takes) : nil
+    }
 
-    /// Stops the turn of a chat whose tab closes. The keys are on their way when this returns, before any typed next.
+    /// Stops the turn of a chat whose tab closes. The keys are on their way when this returns, before any typed next,
+    /// unless Kelp has the model screen open.
     func stopClosing() {
-        if pressStop() { _ = Task { try await takeBack(false) } }
+        if state.withLock(\.tuning) {
+            _ = Task { try await stop() }
+        } else if pressStop() {
+            _ = Task { try await takeBack(false) }
+        }
     }
 
     private func takeBack(_ takes: Bool) async throws -> String? {
@@ -80,7 +89,7 @@ extension LiveSession {
     }
 
     /// Looks `times` times, a tenth of a second apart, whether `done` is so.
-    private func soon(_ times: Int, _ done: () -> Bool) async throws -> Bool {
+    func soon(_ times: Int, _ done: () -> Bool) async throws -> Bool {
         for _ in 0..<times {
             try await Task.sleep(for: .milliseconds(100))
             if done() { return true }

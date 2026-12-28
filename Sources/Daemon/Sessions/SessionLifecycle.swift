@@ -105,22 +105,6 @@ extension Sessions {
         return ls
     }
 
-    /// Makes the conversation the hooks name the one the session continues. After /resume or /clear in Claude Code, a
-    /// wake must bring back that conversation, not the id Kelp started with (an old conversation under the new title).
-    func follow(_ ls: LiveSession, transcript: String) {
-        let conversation = URL(fileURLWithPath: transcript).deletingPathExtension().lastPathComponent
-        let session = ls.snapshot
-        // Only a conversation's own file counts (a subagent's is agent-….jsonl); the manifest is read when changed.
-        guard UUID(uuidString: conversation) != nil,
-            !session.argv.contains(where: { $0.lowercased() == conversation.lowercased() }),
-            let manifest = try? setup.manifest(session.agent, command: nil, fallbackArgv: session.argv)
-        else { return }
-        let argv = manifest.following(session.argv, conversation: conversation)
-        guard argv != session.argv else { return }
-        _ = ls.update { $0.argv = argv }
-        publish(ls)
-    }
-
     /// Saves a running session's record as it is when written, in order with its status changes (see LiveSession.emit).
     /// A copy taken on a request's thread could otherwise land after a newer status and put an old one back. The
     /// closure holds the session until it ran, so a session that just ended and left `live` still has its record saved.
@@ -364,6 +348,7 @@ extension Sessions {
         callbacks.turnStopped = { [weak self] turn, tree in self?.turns.stopped(turn, tree: tree) }
         callbacks.turnEnded = { [weak self] prompt, sent in
             self?.keepArtifactVersions(session: sid, worktree: rec.worktreeId, prompt: prompt, sent: sent)
+            if let self, let ls = existing(sid), setup.noteConversation(of: ls, among: live.all) { publish(ls) }
         }
         callbacks.openCommands = { [weak self] ls in self.map { ls.openCommands($0.agentUsage) } ?? [] }
         if let bot = rec.bot {

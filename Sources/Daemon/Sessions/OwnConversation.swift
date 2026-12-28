@@ -1,0 +1,83 @@
+import Agents
+import Core
+import Foundation
+
+// Which conversation a chat is in, kept in its argv, so that it wakes in that one. "The latest here", which every agent
+// can open, may be another chat's.
+
+extension SessionSetup {
+    /// Makes the conversation the hooks name the one the session continues. After /resume or /clear in Claude Code, a
+    /// wake must bring back that conversation, not the id Kelp started with (an old conversation under the new title).
+    /// Returns whether that is another one.
+    func follow(_ ls: LiveSession, transcript: String) -> Bool {
+        let conversation = URL(fileURLWithPath: transcript).deletingPathExtension().lastPathComponent
+        // Only a conversation's own file counts (a subagent's is agent-….jsonl); the manifest is read when changed.
+        guard UUID(uuidString: conversation) != nil,
+            !ls.snapshot.argv.contains(where: { $0.lowercased() == conversation.lowercased() })
+        else { return false }
+        return keep(ls) { $0.following($1, conversation: conversation) }
+    }
+
+    /// Notes the conversation of an agent that isn't told one as it starts (`sessionIdFlag`), when a turn of it ended.
+    /// Returns whether that is another one. `others` are the chats that run.
+    func noteConversation(of ls: LiveSession, among others: [LiveSession]) -> Bool {
+        let session = ls.snapshot, conversations = agentUsage.conversations
+        guard Conversations.found.contains(session.agent ?? ""), session.tmux == nil,
+            conversations.host(of: session) == nil,
+            // Crush's is the last one written to, which another's at work in the folder may be.
+            session.agent != "crush" || !others.contains { $0 !== ls && $0.isAtWork(beside: session) },
+            let conversation = conversations.conversation(of: session, live: ls)
+        else { return false }
+        return keep(ls) { $0.opening(conversation, $1) }
+    }
+
+    /// Keeps what `argv` makes of the session's. Returns whether that changed it.
+    private func keep(_ ls: LiveSession, _ argv: (AgentManifest, [String]) -> [String]?) -> Bool {
+        let session = ls.snapshot
+        guard let manifest = try? manifest(session.agent, command: nil, fallbackArgv: session.argv),
+            let argv = argv(manifest, session.argv), argv != session.argv
+        else { return false }
+        return ls.update { if $0.argv == session.argv { $0.argv = argv } }.argv == argv
+    }
+
+    /// The argv that wakes a chat whose agent wasn't told which conversation is its own: in the one it was in. One in
+    /// which nothing was said starts over: it has none, and some agents end when there is nothing to go on with.
+    /// Limit: one cut short in its first turn takes the newest written in its folder since it started.
+    func ownConversation(_ rec: Session, _ manifest: AgentManifest) -> [String] {
+        let conversations = agentUsage.conversations
+        guard Conversations.found.contains(rec.agent ?? ""), conversations.host(of: rec) == nil,
+            Conversations.named(rec) == nil
+        else { return manifest.resuming(rec.argv) }
+        if rec.title.isEmpty, !manifest.resumes(rec.argv) { return rec.argv }
+        let left = conversations.conversation(leftBy: rec)
+        return left.flatMap { manifest.opening($0, rec.argv) } ?? manifest.resuming(rec.argv)
+    }
+}
+
+extension LiveSession {
+    fileprivate func isAtWork(beside session: Session) -> Bool {
+        let own = snapshot
+        return own.agent == session.agent && own.cwd == session.cwd && turnStarted != nil
+    }
+}
+
+extension AgentManifest {
+    /// Returns `argv` opening `conversation`. nil for an agent with no option that names one.
+    func opening(_ conversation: String, _ argv: [String]) -> [String]? {
+        guard let flag = resumeIdFlag, !conversation.hasPrefix("-") else { return nil }
+        return AgentTuning(agent: id)?.argv(argv, conversation: conversation, .init())
+            ?? afresh(argv) + [flag, conversation]
+    }
+
+    /// Returns `argv` naming no conversation, so it starts a new one with the same settings.
+    func afresh(_ argv: [String]) -> [String] {
+        if transcript == .codex { return Array(argv.prefix { $0 != "resume" && $0 != "fork" }) }
+        var fresh = argv.filter { $0 != "--fork-session" }
+        for flag in [sessionIdFlag, resumeIdFlag].compactMap({ $0 }) {
+            guard let index = fresh.firstIndex(of: flag) else { continue }
+            let named = index + 1 < fresh.count && !fresh[index + 1].hasPrefix("-")
+            fresh.removeSubrange(index...(named ? index + 1 : index))
+        }
+        return fresh.filter { !resumeArgs.contains($0) }
+    }
+}

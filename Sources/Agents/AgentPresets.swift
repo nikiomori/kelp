@@ -61,7 +61,7 @@ extension AgentManifest {
         .init(
             id: "opencode", name: "OpenCode", command: "opencode", hooks: .pluginDir(env: "OPENCODE_CONFIG_DIR"),
             modelFlag: "-m",
-            resumeArgs: ["--continue"],
+            resumeArgs: ["--continue"], resumeIdFlag: "--session",
             install: "curl -fsSL https://opencode.ai/install | bash", update: "opencode upgrade", npm: "@opencode/cli",
             about: "Open source, works with any model provider", site: "opencode.ai", featured: 3,
             stopKeys: escTwice, givesBack: .taken),
@@ -82,7 +82,7 @@ extension AgentManifest {
             id: "cursor", name: "Cursor Agent", command: "cursor-agent",
             waitingPatterns: defaultWaiting + [#"\(esc or n\b"#, #"Keep \(n\)"#], modelFlag: "--model",
             autoAnswers: [trust],
-            resumeArgs: ["resume"],
+            resumeArgs: ["resume"], resumeIdFlag: "--resume",
             install: "curl https://cursor.com/install -fsS | bash",
             update: "curl https://cursor.com/install -fsS | bash",
             newestAt: "https://cursor.com/install",
@@ -130,7 +130,7 @@ extension AgentManifest {
             id: "antigravity", name: "Antigravity", command: "agy", env: ["AGY_CLI_OSC7501": "on"],
             modelFlag: "--model",
             effortArgs: Dictionary(uniqueKeysWithValues: efforts.map { ($0, ["--effort", $0]) }),
-            resumeArgs: ["--continue"],
+            resumeArgs: ["--continue"], resumeIdFlag: "--conversation",
             install: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
             about: "Google’s Antigravity agent in the terminal", apps: ["Antigravity"], site: "antigravity.google",
             featured: 2),   // no update command, as it updates itself while it runs
@@ -138,7 +138,7 @@ extension AgentManifest {
             id: "qwen", name: "Qwen Code", command: "qwen",
             hooks: .settingsFile(
                 env: "QWEN_CODE_SYSTEM_SETTINGS_PATH", replaces: "/Library/Application Support/QwenCode/settings.json"),
-            modelFlag: "--model", resumeArgs: ["--continue"],
+            modelFlag: "--model", resumeArgs: ["--continue"], resumeIdFlag: "--resume",
             install: "npm install -g @qwen-code/qwen-code", update: "qwen update",
             npm: "@qwen-code/qwen-code", about: "Alibaba’s open source agent", site: "qwen.ai", givesBack: .copied),
         .init(
@@ -164,11 +164,11 @@ extension AgentManifest {
             id: "kilo", name: "Kilo Code", command: "kilo", env: ["KILO_NO_DAEMON": "1"],
             hooks: .pluginDir(env: "KILO_CONFIG_DIR"),
             modelFlag: "--model",
-            resumeArgs: ["--continue"],
+            resumeArgs: ["--continue"], resumeIdFlag: "--session",
             install: "npm install -g @kilocode/cli", update: "kilo upgrade", npm: "@kilocode/cli",
             about: "Open source agent, any model provider", site: "kilo.ai", stopKeys: escTwice),
         .init(
-            id: "crush", name: "Crush", command: "crush", resumeArgs: ["--continue"],
+            id: "crush", name: "Crush", command: "crush", resumeArgs: ["--continue"], resumeIdFlag: "--session",
             // Upgrade through Homebrew or npm, whichever installed it: `brew upgrade` alone fails on an npm install.
             install: "brew install charmbracelet/tap/crush",
             update:
@@ -178,7 +178,7 @@ extension AgentManifest {
             about: "Charm’s open source agent, any model", site: "charm.land", stopKeys: escTwice),
         .init(
             id: "droid", name: "Droid", command: "droid", hooks: .settingsFlag("--settings"),
-            resumeArgs: ["--resume", "--last"],
+            resumeArgs: ["--resume", "--last"], resumeIdFlag: "--resume",
             install: "curl -fsSL https://app.factory.ai/cli | sh", update: "droid update", npm: "droid",
             about: "Factory’s agent", apps: ["Factory"],
             site: "factory.ai"),
@@ -188,6 +188,7 @@ extension AgentManifest {
             about: "Nous Research’s self-improving agent", color: "#408CD9", site: "hermes-agent.nousresearch.com"),
         .init(
             id: "copilot", name: "GitHub Copilot", command: "copilot", modelFlag: "--model", resumeArgs: ["--continue"],
+            resumeIdFlag: "--resume",
             install: "npm install -g @github/copilot", update: "copilot update",
             npm: "@github/copilot", about: "GitHub Copilot in the terminal", site: "github.com",
             stopKeys: ctrlC),
