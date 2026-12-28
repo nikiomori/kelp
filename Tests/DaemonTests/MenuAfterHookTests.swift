@@ -263,6 +263,27 @@ extension Asked {
     #expect(try await waitFor(15) { try await a.row()?.choices == ["The cause", "The fix"] })
 }
 
+/// Words for a plan go in after its question's "No". Its turn was over, so nothing is noted as denied.
+@Test func wordsForAPlanDenyNothing() async throws {
+    func plan(_ at: Int) -> String {
+        "  Implement this plan?\n\n"
+            + ["Yes, implement this plan", "No, stay in Plan mode"].enumerated()
+            .map { "\($0 == at ? "›" : " ") \($0 + 1). \($1)" }.joined(separator: "\n")
+            + "\n\n  enter select · esc back"
+    }
+    let a = try await Asked(asker("ready", plan(0), plan(1), "› Ask Codex to do anything"))
+    defer { a.w.d.stop() }
+    try await a.working()
+    try await a.hears("Stop", "done")
+    let live = try #require(a.w.d.sessions.existing(a.id))
+    live.write(Data("y".utf8))
+    try #require(try await waitFor(15) { try await a.row()?.summary == "Implement this plan?" })
+    let answers = ["Implement this plan?": ["Make it shorter."]]
+    #expect(try await a.w.c.call(SessionAnswer(id: a.id, answers: answers)))
+    #expect(try await waitFor(15) { a.pressed?.replacing(";", with: "") == "yARROWRETMake it shorter.RET" })
+    #expect(live.state.withLock { $0.kept.permissions.isEmpty })
+}
+
 /// Between two pages the row doesn't say that something is asked which nobody knows yet.
 @Test func theNextPageIsWaitedFor() throws {
     var s = LiveSession.State(

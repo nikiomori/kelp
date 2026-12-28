@@ -304,6 +304,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         // For Claude Code, use its own last reply, because the terminal text around it (spinners, mode lines) reads as
         // nonsense when summarized. Wait first: the Stop hook can come before the transcript has the final message.
         try? await Task.sleep(for: .milliseconds(1200))
+        // A turn that ended with a question (Codex, whether to build its plan) is told as the question.
+        if session.status == .done, app.session(session.id)?.status == .waiting { return }
         // When nobody is at the Mac, a recap made from a fork of the conversation (what it did, what's left) waits for
         // whoever comes back. It is made only for a banner that will show, because a recap is a run of Claude and isn't
         // worth it for a muted row or a short turn.

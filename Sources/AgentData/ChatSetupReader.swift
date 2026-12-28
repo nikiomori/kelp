@@ -6,6 +6,8 @@ struct ChatSetupReader: Sendable {
     private(set) var setup = ChatSetup()
     /// The time of the last message or tool's result, and of the one the last answer came after.
     private var asked: String?, answered: String?
+    /// Whom Codex asks, which goes on after its plan mode.
+    private var asks: ChatSetup.Mode?
     /// How many tokens a provider's model takes, for pi, whose chats don't say.
     var window: @Sendable (_ provider: String, _ model: String) -> Int? = { ModelWindows.pi($0, $1) }
     // Claude Code's own words after /model and /effort. A model set between two turns is in no reply yet.
@@ -67,12 +69,14 @@ struct ChatSetupReader: Sendable {
             if let model = payload?["model"] as? String { setup.model = model }
             if let effort = payload?["effort"] as? String { setup.effort = effort }
             // Codex: who is asked before a command runs: the person, a reviewer of its own, or nobody.
-            if let asks = payload?["approval_policy"] as? String {
+            if let policy = payload?["approval_policy"] as? String {
                 let reviewer = payload?["approvals_reviewer"] as? String ?? "user"
                 let free = (payload?["sandbox_policy"] as? [String: Any])?["type"] as? String == "danger-full-access"
-                setup.mode =
-                    asks == "never" ? free ? .bypassPermissions : .dontAsk : reviewer == "user" ? .manual : .auto
+                asks = policy == "never" ? free ? .bypassPermissions : .dontAsk : reviewer == "user" ? .manual : .auto
             }
+            setup.mode = Self.plans(payload) ? .plan : asks
+        case "event_msg" where payload?["type"] as? String == "thread_settings_applied":   // Codex, between two turns
+            setup.mode = Self.plans(payload?["thread_settings"]) ? .plan : asks
         case "event_msg" where payload?["type"] as? String == "token_count":
             let info = payload?["info"] as? [String: Any], last = info?["last_token_usage"] as? [String: Any]
             if let used = last?["total_tokens"] as? Int,
@@ -82,6 +86,11 @@ struct ChatSetupReader: Sendable {
             }
         default: break
         }
+    }
+
+    private static func plans(_ settings: Any?) -> Bool {
+        let mode = (settings as? [String: Any])?["collaboration_mode"] as? [String: Any]
+        return mode?["mode"] as? String == "plan"
     }
 
     private mutating func readSet(_ said: String) {

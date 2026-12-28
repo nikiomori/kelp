@@ -82292,6 +82292,40 @@
         }
       }
     },
+    "Make a plan before anything changes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сначала составить план, ничего не меняя"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erst planen, bevor etwas geändert wird"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hacer un plan antes de cambiar nada"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変更する前に計画を立てる"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先制定计划，再做更改"
+          }
+        }
+      }
+    },
     "Write instructions for this project": {
       "localizations": {
         "ru": {

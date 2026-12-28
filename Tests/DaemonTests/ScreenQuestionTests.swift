@@ -404,6 +404,51 @@ private let login = "Please login with your Factory account to continue."
     #expect(try await waitFor(15) { a.pressed == "RET;h;i;RET;" })
 }
 
+/// A turn may end with a question that nothing tells of: Codex, whether to build the plan it made. It is asked while the
+/// turn is done, and that turn is no news again once it's answered. A menu that comes of what the user types in the
+/// terminal, or sends (/model), is their own.
+@Test(arguments: ["", "typed", "sent"]) func whatATurnEndsWithIsAsked(usersOwn: String) async throws {
+    let plan = """
+        • Proposed Plan
+
+          1. Put the file back before the slot is freed
+
+          Implement this plan?
+
+        › 1. Yes, implement this plan          Switch to Default and start coding
+          2. Yes, clear context and implement  Fresh thread with this plan
+          3. No, stay in Plan mode             Continue planning with the model
+
+          enter select · esc back
+        """
+    let a = try await Asked(asker("asker", "ready", then: plan, ends: "RET"))
+    defer { a.w.d.stop() }
+    let live = try #require(a.w.d.sessions.existing(a.id))
+    try #require(try await waitFor(15) { live.startedUp })
+    a.prompted()
+    for state in ["working", "done"] { _ = try await a.w.c.call(SessionReport(id: a.id, state: state)) }
+    try #require(try await waitFor(5) { try await a.row()?.status == .done })
+    switch usersOwn {
+    case "typed": live.userInput(Data("x".utf8))
+    case "sent": _ = try await a.w.c.call(SessionSend(id: a.id, text: "x", enter: true))
+    default: live.write(Data("x".utf8))
+    }
+    try #require(try await waitFor(10) { live.state.withLock { $0.menuOpen() } })
+    guard usersOwn.isEmpty else {
+        live.readDialog()
+        #expect(try await a.row()?.status == .done && a.told.isEmpty)
+        return
+    }
+    try #require(try await waitFor(10) { !a.told.isEmpty })
+    let row = try #require(a.told.first)
+    #expect(row.summary == "Implement this plan?" && row.choices?.count == 3)
+    #expect(row.choiceNotes?.first == "Switch to Default and start coding" && row.asksNote == nil)
+    #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "Yes, implement this plan", question: row.summary)))
+    #expect(try await waitFor(10) { a.pressed == "x;RET;" })
+    let answered = try #require(try await a.row())
+    #expect(answered.status == .done && !answered.unread)
+}
+
 /// Answers aren't offered to a sign-in, which only the terminal does, nor to a command some of which is hidden.
 @Test(arguments: [
     (blocked("Sign in required", kind: "auth"), command),
