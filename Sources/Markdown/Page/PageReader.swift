@@ -252,6 +252,12 @@ struct PageReader {
         last = min(max(first, last), source.count - 1)
         let isFenced = block is CodeBlock && ["```", "~~~"].contains(where: source.text(first).contains)
         while last > first, !isFenced, source.isBlank(last), !source.isAfterBreak(last) { last -= 1 }
+        // These end for cmark on the line it reads next, which is another block's: a heading underlined, and code in a
+        // list or a quote that isn't closed.
+        if block is Heading, last > first + 1, source.isUnderline(last - 1) { last -= 1 }
+        if isFenced, !source.isFence(last), let code = block as? CodeBlock {
+            last = min(last, first + code.code.utf8.count { $0 == 10 })
+        }
         return first < source.count ? first...last : nil
     }
 

@@ -44,6 +44,12 @@ func page(_ md: String) -> [String] {
         // Marks aren't shown; the blank line between two blocks isn't either.
         ("# Plan\n\nThe **new** one.\n", ["# Plan", "The new one."]),
         ("## Closed ##\nText\n", ["## Closed", "Text"]), ("Under\n===\n\nx", ["# Under", "x"]),
+        // What's right under an underlined heading isn't the heading's, nor what follows code that isn't closed yet.
+        ("Under\n===\nx\ny", ["# Under", "x y"]), ("> a\n> ---\nb", ["│## a", "b"]),
+        ("a\n---\n---\nb", ["## a", "rule ---", "b"]), ("a\nb\n---\n- c", ["## a\nb", "• c"]),
+        ("- a\n\n  ```\n  x\n\nb\nc", ["• a", "code^ x", "code$ ", "b c"]), ("> ```\n> x\nb", ["│code^$ x", "b"]),
+        // A return alone doesn't end a line, as it does for cmark: it's a program's progress, say, copied from a terminal.
+        ("```\n1%\r2%\r3%\r4%\n```\n\n```\nx\n```", ["code^$ 1%\r2%\r3%\r4%", "code^$ x"]),
         // A paragraph wrapped by hand is one, its line breaks spaces.
         ("one\ntwo\n  three\n", ["one two three"]), ("one\r\ntwo\r\n\r\nthree\r\n", ["one two", "three"]),
         ("one\\\ntwo  \nthree", ["one", "↳two", "↳three"]),

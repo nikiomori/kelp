@@ -164,7 +164,9 @@ struct SourceLines {
             text(line) + (isEmptyItem(line) || isAfterBreak(line) ? "\u{E000}" : "")
         }
         let blank = (0..<start).map { String(repeating: " ", count: ends[$0] - starts[$0]) }
-        return (blank + lines).joined(separator: "\n")
+        let text = (blank + lines).joined(separator: "\n")
+        // cmark ends a line at a return as well, and would count those after it otherwise.
+        return text.utf8.contains(13) ? text.replacing("\r", with: " ") : text
     }
 
     /// A list item's marks at `start`: where they end, how wide the gap after the `-` or `1.` is, and where the `[` of
@@ -205,10 +207,13 @@ struct SourceLines {
         return item.end == ends[line] && (1...4).contains(item.gap)
     }
 
-    /// Whether a line has a code block's closing marks and nothing else.
-    func isFence(_ line: Int) -> Bool {
+    /// Whether a line has a code block's closing marks and nothing else, or those a heading is underlined with.
+    func isFence(_ line: Int) -> Bool { marks("`~", on: line) >= 3 }
+    func isUnderline(_ line: Int) -> Bool { marks("=-", on: line) > 0 }
+    /// How many marks a line has, when it's nothing but one of `kinds`.
+    private func marks(_ kinds: String, on line: Int) -> Int {
         let marks = text(line).trimmingPrefix { $0.isWhitespace || $0 == ">" }.reversed().drop { $0.isBlank }
-        return marks.count >= 3 && (marks.allSatisfy { $0 == "`" } || marks.allSatisfy { $0 == "~" })
+        return kinds.contains { kind in marks.allSatisfy { $0 == kind } } ? marks.count : 0
     }
 
     /// Whether a blank line is the new one of a line break. Its paragraph ends there: another blank line is after it,
