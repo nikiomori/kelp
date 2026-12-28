@@ -9,33 +9,20 @@ extension UsageReportView {
     /// The split's rows as the system's table (`UsageGroupTable`), eight and the rest on request. A row under the
     /// pointer lights its part of the bars. A click on an agent, a model or a project narrows the page to it, and a
     /// click on it again goes back to all; a click on a chat Kelp has opens it.
-    func table(_ usage: UsageAgents.Result) -> some View {
-        let total = spanTotal(usage)
-        let weeks = split == .chat ? chatShares(usage) : [:]
+    func table(_ usage: UsageAgents.Result, _ figures: UsageFigures) -> some View {
         let order = Binding {
             orders[split] ?? .init(by: .cost, ascending: false)
         } set: {
             orders[split] = $0
         }
-        let shown = shown(usage)
-        let cells = Dictionary(shown.map { ($0.id, cells($0, usage, total: total, week: weeks[$0.id] ?? nil)) }) {
-            a, _ in
-            a
-        }
-        let figures = shown.map { "\($0.id):\($0.cost):\($0.tokens):\(weeks[$0.id].map { "\($0 ?? -1)" } ?? "")" }
+        let shown = figures.shown, shares = figures.shares
+        let cells = Dictionary(shown.map { ($0.id, cells($0, usage, figures)) }, uniquingKeysWith: { a, _ in a })
+        let rows = shown.map { "\($0.id):\($0.cost):\($0.tokens):\(shares[$0.id].map { "\($0 ?? -1)" } ?? "")" }
         return UsageGroupTable(
             ids: shown.map(\.id), cells: cells,
-            stamp: "\(split) \(range) \(byCost) \(colouredIds) \(figures.joined(separator: ","))",
+            stamp: "\(split) \(range) \(byCost) \(figures.coloured) \(rows.joined(separator: ","))",
             nameTitle: Self.nameTitle(split), autosave: Self.autosave(split), selected: chosen(usage), order: order,
             columns: Self.columns(split), hovered: $lit)
-    }
-
-    /// The rows the table lists, in its order: eight, or all of them after Show All.
-    func shown(_ usage: UsageAgents.Result) -> [UsageSplit.Row] {
-        let order = orders[split] ?? .init(by: .cost, ascending: false)
-        let weeks = split == .chat ? chatShares(usage) : [:]
-        let sorted = Self.sorted(rows(usage), by: order, names: name, shares: weeks)
-        return showsAll ? sorted : Array(sorted.prefix(Self.listed))
     }
 
     static func columns(_ split: UsageSplit) -> [UsageGroupTable.Column] {
@@ -80,18 +67,18 @@ extension UsageReportView {
     }
 
     /// A row's cells in its split's columns.
-    private func cells(_ row: UsageSplit.Row, _ usage: UsageAgents.Result, total: Double, week: Double?) -> [AnyView] {
-        let value = byCost ? row.cost : Double(row.tokens)
+    private func cells(_ row: UsageSplit.Row, _ usage: UsageAgents.Result, _ figures: UsageFigures) -> [AnyView] {
+        let value = byCost ? row.cost : Double(row.tokens), color = figures.color(row.id), total = figures.total
         let name = HStack(spacing: Metrics.gap) {
-            Circle().fill(color(row.id)).frame(width: Metrics.legendDot, height: Metrics.legendDot)
-            Text(self.name(row.id)).lineLimit(1).truncationMode(split == .project ? .middle : .tail)
+            Circle().fill(color).frame(width: Metrics.legendDot, height: Metrics.legendDot)
+            Text(figures.name(row.id)).lineLimit(1).truncationMode(split == .project ? .middle : .tail)
         }
         let share: AnyView =
             byCost && row.cost == 0
             ? AnyView(Text("no list price").font(.ui(TextSize.caption)).foregroundStyle(.secondary))
             : AnyView(
                 HStack(spacing: Metrics.gapWide) {
-                    MeterBar(share: total > 0 ? value / total : 0, tint: color(row.id))
+                    MeterBar(share: total > 0 ? value / total : 0, tint: color)
                     Text(UsageSplit.share(value, of: total)).font(.ui(TextSize.caption)).monospacedDigit()
                 })
         let tokens = Text(count(row.tokens)).foregroundStyle(.secondary).monospacedDigit()
@@ -106,6 +93,7 @@ extension UsageReportView {
             ]
         case .chat:
             let chat = usage.chats?.first { $0.id == row.id }
+            let week = figures.shares[row.id] ?? nil
             let weekText = chat.flatMap { Self.weekText($0, share: week) } ?? money(row.cost, row.tokens)
             return [
                 cell(name), cell(Text(chat?.project ?? "").foregroundStyle(.secondary).lineLimit(1)), cell(share),

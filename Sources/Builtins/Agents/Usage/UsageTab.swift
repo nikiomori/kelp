@@ -31,7 +31,8 @@ struct UsageReportView: View {
     @State var selected: String?
     @State var model: String?
     @State var project: String?
-    /// The day under the pointer in the chart, and the table's row under it.
+    /// The chart's bar under the pointer (its date), and the table's row under it. The page only hands them down and
+    /// never reads them: reading one here would work the page out again as the pointer moves.
     @State var day: Date?
     @State var lit: String?
     @State var usage: UsageAgents.Result?
@@ -108,11 +109,18 @@ struct UsageReportView: View {
             // A read that fails over figures already shown leaves them there, with one line saying so.
             if let failed, usage != nil { FailureLine(failed) { Task { await load() } } }
             if let usage, !usage.days.isEmpty {
+                // Read once and handed on: each read takes every limit's text apart again. In here and not in `body`,
+                // because reading it is also what draws the page again with the settings (a new text size).
+                let plans = UsageView.rows(app), figures = figures(usage, plans)
                 kpis(usage).transition(.opacity)
-                splitBar(usage)
-                chart(usage).padding(.top, Metrics.gapWide)   // the week lines' names stand over it
-                table(usage)
-                foot(usage)
+                splitBar(figures)
+                UsageChart(
+                    figures: figures, byCost: byCost, months: months, since: usage.since, now: Date(),
+                    weekStart: weekStart(plans), amount: amount, day: $day, lit: $lit
+                )
+                .padding(.top, Metrics.gapWide)   // the week lines' names stand over it
+                table(usage, figures)
+                foot(figures)
             } else if let failed, usage == nil {
                 // With no figures yet, the failure is the block's state: the block every tab shows, with a way on.
                 EmptyState(
@@ -128,6 +136,14 @@ struct UsageReportView: View {
                 SpinnerView()
             }
         }
+    }
+
+    /// What the History shows of `usage` for what is chosen on the page now.
+    private func figures(_ usage: UsageAgents.Result, _ plans: [UsageView.Row]) -> UsageFigures {
+        UsageFigures(
+            usage, split: split, order: orders[split] ?? .init(by: .cost, ascending: false), byCost: byCost,
+            months: months, days: range, showsAll: showsAll,
+            shares: split == .chat ? Self.chatShares(usage, plans) : [:], name: name)
     }
 
     /// The block's title, the span and what the page is narrowed to, and the span's picker at the right. A read over
@@ -171,7 +187,7 @@ struct UsageReportView: View {
     }
 
     /// "Per day by [Agent | Model | Project | Chat]", and Cost or Tokens at the right.
-    private func splitBar(_ usage: UsageAgents.Result) -> some View {
+    private func splitBar(_ figures: UsageFigures) -> some View {
         HStack(alignment: .center, spacing: Metrics.gapWide) {
             Text(months ? "Per month" : "Per day").font(.ui(TextSize.body, weight: .semibold))
             Text("by").font(.ui(TextSize.caption)).foregroundStyle(.secondary)
@@ -189,7 +205,7 @@ struct UsageReportView: View {
             )
             .controlSize(.small).fixedSize()
             Spacer()
-            averageKey(usage)
+            averageKey(figures.average)
             Segments(
                 labels: [String(localized: "Cost"), String(localized: "Tokens")],
                 name: String(localized: "Measure"),
@@ -204,9 +220,9 @@ struct UsageReportView: View {
     }
 
     /// Show All under a long table, and the footnote. The ⓘ beside it says which agents are read and what is left out.
-    private func foot(_ usage: UsageAgents.Result) -> some View {
+    private func foot(_ figures: UsageFigures) -> some View {
         HStack(spacing: Metrics.gapWide) {
-            let count = rows(usage).count
+            let count = figures.rows.count
             if count > Self.listed {
                 Button(showsAll ? String(localized: "Show Fewer") : String(localized: "Show All \(count)")) {
                     showsAll.toggle()
@@ -232,11 +248,12 @@ struct UsageReportView: View {
             """)
 
     /// The weeks, to the hour, so a read isn't repeated each time a reset's minutes are read again.
-    private var weekKey: String { "\(weeks.values.map { Int($0 / 3600) }.sorted())" }
+    private var weekKey: String { "\(Self.weeks(UsageView.rows(app)).values.map { Int($0 / 3600) }.sorted())" }
 
     private func load() async {
         loading = true
         let narrowed = selected != nil || model != nil || project != nil
+        let weeks = Self.weeks(UsageView.rows(app))
         let read = await whileSlow {
             withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { slow = true }
         } during: {
