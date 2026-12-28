@@ -60,6 +60,8 @@ public struct PageMap: Equatable, Sendable {
     public internal(set) var joins: [Int] = []
     /// The table being typed in: its cells' words show (`opening`). It's still one row.
     public internal(set) var table: PageTable?
+    /// Its blocks can't be read one by one: a link defined in one is a link in all of them.
+    var isTied = false
 
     public init(_ text: String) {
         var reader = PageReader(text)

@@ -44,6 +44,12 @@ func page(_ md: String) -> [String] {
         // Marks aren't shown; the blank line between two blocks isn't either.
         ("# Plan\n\nThe **new** one.\n", ["# Plan", "The new one."]),
         ("## Closed ##\nText\n", ["## Closed", "Text"]), ("Under\n===\n\nx", ["# Under", "x"]),
+        // What's right under an underlined heading isn't the heading's, nor what follows code that isn't closed yet.
+        ("Under\n===\nx\ny", ["# Under", "x y"]), ("> a\n> ---\nb", ["│## a", "b"]),
+        ("a\n---\n---\nb", ["## a", "rule ---", "b"]), ("a\nb\n---\n- c", ["## a\nb", "• c"]),
+        ("- a\n\n  ```\n  x\n\nb\nc", ["• a", "code^ x", "code$ ", "b c"]), ("> ```\n> x\nb", ["│code^$ x", "b"]),
+        // A return alone doesn't end a line, as it does for cmark: it's a program's progress, say, copied from a terminal.
+        ("```\n1%\r2%\r3%\r4%\n```\n\n```\nx\n```", ["code^$ 1%\r2%\r3%\r4%", "code^$ x"]),
         // A paragraph wrapped by hand is one, its line breaks spaces.
         ("one\ntwo\n  three\n", ["one two three"]), ("one\r\ntwo\r\n\r\nthree\r\n", ["one two", "three"]),
         ("one\\\ntwo  \nthree", ["one", "↳two", "↳three"]),
@@ -93,6 +99,18 @@ func page(_ md: String) -> [String] {
         ("[a][r]\n\n[r]: http://e.com\n", ["a", "source [r]: http://e.com"])
     ] as [(String, [String])])
 func aTextIsAPage(md: String, rows: [String]) { #expect(page(md) == rows) }
+
+/// What's drawn whole is drawn by itself: its lines without the marks of the quote or the item it's in.
+@Test(
+    arguments: [
+        ("a\n\n| b |\n|---|\n| é |\n\nc", "| b |\n|---|\n| é |"),
+        ("- a\n\n  | b |\n  |---|\n  | c |", "| b |\n|---|\n| c |"),
+        ("> | b |\n> |---|\n> | > |", "| b |\n|---|\n| > |"), ("> <div>\n>   x\n> </div>", "<div>\n  x\n</div>")
+    ])
+func whatIsDrawnStandsByItself(md: String, source: String) throws {
+    let row = try #require(PageMap(md).rows.first { if case .object = $0.kind { true } else { false } })
+    #expect(row.source(in: md as NSString) == source)
+}
 
 /// The styles in a text: each with its words, and nothing hidden that isn't a mark.
 @Test(

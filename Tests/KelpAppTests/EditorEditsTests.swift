@@ -63,6 +63,15 @@ extension OneAtATime {
         #expect(tv.undoManager?.canUndo == false)   // the disk's change isn't an edit of yours
     }
 
+    /// A String over the text view's text gives its characters one by one: who asks for the text gets one of its own.
+    @Test func theTextGivenOutIsReadAtOnce() {
+        let text = "é, 👩‍👩‍👧\r\nend", (e, tv) = editor(text, selecting: [])
+        #expect(!tv.string.isContiguousUTF8 && e.text.isContiguousUTF8)
+        #expect(e.text == text && e.string.isEqual(to: text))
+        e.setText("")
+        #expect(e.text.isEmpty)
+    }
+
     @Test func whatChangedNeverSplitsASurrogatePair() {
         let (old, new) = CodeEditor.changed("a😀b", "a😁b")   // same high half, different low half
         #expect(old == NSRange(location: 1, length: 2) && new == NSRange(location: 1, length: 2))

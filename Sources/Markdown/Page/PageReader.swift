@@ -10,6 +10,10 @@ struct PageReader {
     var paragraph: ParagraphLines?
     /// The marker of the list item being read, until its first row takes it.
     private var marker: PageMap.Marker?
+    /// An address among words, and a line that defines a link or a footnote. Made once a page, and only for a page that
+    /// asks: a regex literal is parsed again each time it's evaluated.
+    lazy var address = /(?:https?:\/\/|www\.)[^\s<>"`]*[^\s<>"`.,;:!?'()\]*_~]/
+    private lazy var definition = /[ >]*\[(?:\^[^\]]+\]:|[^\]]+\]:[ \t]*\S+(?:[ \t]+["'(].*)?\s*$)/
 
     /// Whether the page draws what isn't words (`PageMap.Object.page`).
     let draws: Bool
@@ -36,8 +40,11 @@ struct PageReader {
 
     private mutating func read(_ block: Markup, _ place: Place) {
         guard let lines = lines(of: block) else { return }
+        let start = offset(block)
+        if start < source.length, source.unit(start) == 91 { tie(lines) }   // [
         switch block {
         case let quote as BlockQuote:
+            if quote.childCount == 0 { tie(lines) }
             guard !draws || !alert(lines.lowerBound) else { return add(object: .page, lines, place) }
             let inside = Place(depth: place.depth, quote: place.quote + 1)
             // `>` alone is a character being typed, until something follows it.
@@ -67,6 +74,7 @@ struct PageReader {
         guard let item = item as? ListItem, let lines = lines(of: item) else { return }
         let start = offset(item), line = lines.lowerBound
         let inside = Place(depth: place.depth + 1, quote: place.quote)
+        if item.childCount == 0 { tie(lines) }
         guard let mark = source.item(at: start, line) else { return item.children.forEach { read($0, inside) } }
         // `-` or `1.` alone is a character being typed, until a space follows it.
         guard item.childCount > 0 else { return add(.text, lines, from: start, place) }
@@ -74,6 +82,13 @@ struct PageReader {
         if let box = mark.box, let state = item.checkbox { marker = .box(done: state == .checked, at: box) }
         for child in item.children { read(child, inside) }
         marker = nil
+    }
+
+    /// A paragraph's first lines, underlined as a heading or not, can define links for every block. cmark takes them
+    /// out of the tree, and with them what may be all of an item or a quote.
+    private mutating func tie(_ lines: ClosedRange<Int>) {
+        let words = source.begin(lines.lowerBound)..<source.end(lines.upperBound)
+        if source.first("]:", in: words) != nil { map.isTied = true }
     }
 
     private mutating func read(_ heading: Heading, _ lines: ClosedRange<Int>, _ place: Place) {
@@ -109,11 +124,11 @@ struct PageReader {
         let words = source.string(whole)
         // Footnotes, and links' definitions among them, are lines of their own: the Markdown reader takes them for
         // words.
-        if words.first == "[", words.split(separator: "\n").allSatisfy(Self.isDefinition) {
+        if words.first == "[", words.split(separator: "\n").allSatisfy({ $0.prefixMatch(of: definition) != nil }) {
             for line in lines { add(.source, line...line, from: source.start(line, past: place.quote), place) }
             return
         }
-        let comment = comment(closing: paragraph, lines.upperBound)
+        let comment = words.utf8.contains(UInt8(ascii: "<")) ? comment(closing: paragraph, lines.upperBound) : nil
         let own = comment.map { source.string(NSRange(location: start, length: max(0, $0 - start))) }
         guard !drawn(paragraph.children.dropLast(comment == nil ? 0 : 1), own ?? words) else {
             return add(object: .page, lines, place)
@@ -155,17 +170,14 @@ struct PageReader {
         return source.begin(line) + at - (hasSpace ? 1 : 0)
     }
 
-    private static func isDefinition(_ line: Substring) -> Bool {
-        line.prefixMatch(of: /[ >]*\[(?:\^[^\]]+\]:|[^\]]+\]:[ \t]*\S+(?:[ \t]+["'(].*)?\s*$)/) != nil
-    }
-
     /// Whether the reading page draws the paragraph: it has a picture, a formula or HTML in it.
-    private func drawn(_ parts: some Sequence<Markup>, _ words: String) -> Bool {
-        guard draws else { return false }
+    private func drawn(_ parts: @autoclosure () -> some Sequence<Markup>, _ words: String) -> Bool {
+        // Without one of their marks the tree needn't be looked through.
+        guard draws, words.utf8.contains(where: { "!<$".utf8.contains($0) }) else { return false }
         func has(_ markup: Markup) -> Bool {
             markup is Image || markup is InlineHTML || markup.children.contains(where: has)
         }
-        if parts.contains(where: has) { return true }
+        if parts().contains(where: has) { return true }
         var math = MarkdownMath()
         return words.contains("$") && math.takeOut(words) != words
     }
@@ -251,6 +263,12 @@ struct PageReader {
         last = min(max(first, last), source.count - 1)
         let isFenced = block is CodeBlock && ["```", "~~~"].contains(where: source.text(first).contains)
         while last > first, !isFenced, source.isBlank(last), !source.isAfterBreak(last) { last -= 1 }
+        // These end for cmark on the line it reads next, which is another block's: a heading underlined, and code in a
+        // list or a quote that isn't closed.
+        if block is Heading, last > first + 1, source.isUnderline(last - 1) { last -= 1 }
+        if isFenced, !source.isFence(last), let code = block as? CodeBlock {
+            last = min(last, first + code.code.utf8.count { $0 == 10 })
+        }
         return first < source.count ? first...last : nil
     }
 
