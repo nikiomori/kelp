@@ -83,6 +83,8 @@ struct RuleRecords {
         (.session(mine.id), SessionMarkRead(id: mine.id), true, "and marks it read"),
         (.session(mine.id), SessionPermissionWait(id: mine.id), true, "and waits on its own question"),
         (.session(mine.id), SessionGiven(id: mine.id), true, "and hears of its project's pages"),
+        (.session(mine.id), TreeList(), true, "and reads the task tree it may be a part of"),
+        (.session(mine.id), TreeAllow(id: "t", revision: 1), false, "whose OK is the user's"),
         (.session(mine.id), SessionSend(id: child.id, text: "go"), true, "it sends into a session it started"),
         (.session(mine.id), CommentSend(id: wt.id, session: child.id), true, "and its comments there"),
         (.session(mine.id), UIBrowserAsk(question: "Sign in", worktreeId: wt.id), true, "it hands its page over"),

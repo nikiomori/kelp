@@ -276,6 +276,7 @@ func printDecision(on payload: JSONValue?, of hook: SessionHook) async throws {
         case "client": try await clients(sub, client)
         case "artifact": try await artifacts(sub, client)
         case "task": try await tasks(sub, client)
+        case "tree": try await trees(sub, client)
         case "vm": try await vm(sub, client)
         case "db": try await db(sub, client)
         case "mcp": try await addons(.server, sub, client)

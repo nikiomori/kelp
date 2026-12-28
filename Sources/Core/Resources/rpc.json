@@ -8544,6 +8544,68 @@
         ],
         "type" : "string"
       },
+      "TaskTree" : {
+        "description" : "What the user wants, in their words, and the tasks Agents Overview's agent split it into (`tree.*`). kelpd keeps it, not that agent's chat, so another agent can take over in the middle. Which task may start is decided here, with no model.",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "made" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "questions" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TreeQuestion"
+            },
+            "type" : "array"
+          },
+          "repoId" : {
+            "type" : "string"
+          },
+          "revision" : {
+            "description" : "Counts the changes to what the user reads before an OK, so an OK covers only what was on screen (`allow`).",
+            "type" : "integer"
+          },
+          "state" : {
+            "$ref" : "#/components/schemas/TaskTree.State"
+          },
+          "tasks" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TreeTask"
+            },
+            "type" : "array"
+          },
+          "told" : {
+            "description" : "What the agent told the user last: what they have now.",
+            "type" : "string"
+          },
+          "words" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "id",
+          "made",
+          "questions",
+          "repoId",
+          "revision",
+          "state",
+          "tasks",
+          "words"
+        ],
+        "type" : "object"
+      },
+      "TaskTree.State" : {
+        "enum" : [
+          "draft",
+          "running",
+          "paused",
+          "done",
+          "stopped"
+        ],
+        "type" : "string"
+      },
       "TasksEvent" : {
         "description" : "A watched project's task pages (`WatchTopic.tasks`), read again when its `.kelp/artifacts` changes: the project's list first, then the other pages with tasks, the latest changed first. `error` says why they couldn't be read.",
         "properties" : {
@@ -8610,6 +8672,110 @@
           "windows"
         ],
         "type" : "object"
+      },
+      "TreeQuestion" : {
+        "description" : "Something only the user knows. The tasks it `holds` wait for the answer, and the rest goes on.",
+        "properties" : {
+          "answer" : {
+            "type" : "string"
+          },
+          "choices" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "holds" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "id" : {
+            "type" : "integer"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "choices",
+          "holds",
+          "id",
+          "text"
+        ],
+        "type" : "object"
+      },
+      "TreeTask" : {
+        "description" : "One task of a tree: what one agent does in one go, on a branch of its own.",
+        "properties" : {
+          "agent" : {
+            "description" : "The agent to give it to, or nil for the project's usual one.",
+            "type" : "string"
+          },
+          "allowed" : {
+            "description" : "Whether the user's OK covers it, as it is now.",
+            "type" : "boolean"
+          },
+          "chat" : {
+            "type" : "string"
+          },
+          "done" : {
+            "type" : "string"
+          },
+          "id" : {
+            "description" : "A short word for it (\"dial\"), one of a kind in its tree.",
+            "type" : "string"
+          },
+          "needs" : {
+            "description" : "The tasks it builds on, which have to be merged first.",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "note" : {
+            "description" : "Why it is stuck.",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "integer"
+          },
+          "state" : {
+            "$ref" : "#/components/schemas/TreeTask.State"
+          },
+          "title" : {
+            "description" : "`words` is all its agent is told, and `done` what a person can see once it's done.",
+            "type" : "string"
+          },
+          "words" : {
+            "type" : "string"
+          },
+          "worktreeId" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "allowed",
+          "done",
+          "id",
+          "needs",
+          "state",
+          "title",
+          "words"
+        ],
+        "type" : "object"
+      },
+      "TreeTask.State" : {
+        "enum" : [
+          "planned",
+          "working",
+          "ready",
+          "merged",
+          "stuck",
+          "dropped"
+        ],
+        "type" : "string"
       },
       "TypedAgent" : {
         "description" : "What a terminal was before the agent the user typed into it, kept while that agent runs (`Session.typed`). The session is that agent's chat until it ends, and then the terminal again.",
@@ -20461,6 +20627,310 @@
         }
       },
       "x-internal" : true
+    },
+    {
+      "description" : "The user's OK for the tasks of a tree as they were at `revision` (`TaskTree.revision`): from now on they start by themselves. Refused when the tasks have changed since.",
+      "name" : "tree.allow",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "revision",
+          "required" : true,
+          "schema" : {
+            "type" : "integer"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
+      "description" : "The user's answer to a question of the tree (`TreeQuestion.id`).",
+      "name" : "tree.answer",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "question",
+          "required" : true,
+          "schema" : {
+            "type" : "integer"
+          }
+        },
+        {
+          "name" : "words",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
+      "description" : "Asks the user something only they know. The tasks it `holds` wait for the answer.",
+      "name" : "tree.ask",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "choices",
+          "required" : true,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        {
+          "name" : "holds",
+          "required" : true,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "text",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
+      "description" : "Takes a task out. What needed it no longer waits for it, and its chat stays.",
+      "name" : "tree.drop",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "task",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
+      "description" : "The trees that aren't over, and those over in the last two weeks, the newest first.",
+      "name" : "tree.list",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "repoId",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "items" : {
+            "$ref" : "#/components/schemas/TaskTree"
+          },
+          "type" : "array"
+        }
+      }
+    },
+    {
+      "description" : "Begins a tree for what the user wants, and gives it to Agents Overview's agent to split into tasks.",
+      "name" : "tree.new",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "repoId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "words",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
+      "description" : "Adds a task, or rewrites the one of that id while it hasn't started: a field left out stays as it is. Either way it waits for the user's OK.",
+      "name" : "tree.put",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "agent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "done",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "needs",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        {
+          "name" : "task",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "title",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "words",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
+      "description" : "Says in a line or two what the user has now (`TaskTree.told`).",
+      "name" : "tree.tell",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "words",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
+      "description" : "Holds a tree (`paused`), lets it go on (`running`) or ends it (`stopped`). A task at work goes on in its chat.",
+      "name" : "tree.turn",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "state",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/TaskTree.State"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
     },
     {
       "description" : "`kelp browser` runs `action` on the browser tab of workspace `worktreeId`. The app performs it, and the app's answer is the result. It waits for the page for up to `wait` seconds.",
