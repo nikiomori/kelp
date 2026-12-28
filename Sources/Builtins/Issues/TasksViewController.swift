@@ -359,7 +359,7 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
             } catch {
                 await loadingView.settled()
                 guard gen == reloads else { return }
-                let message = (error as? RPCError)?.message ?? "\(error)"
+                let message = error.rpcMessage
                 // The same list's rows, read before, stay under a line that says why they couldn't be read again.
                 if !self.rows.isEmpty, listed == listKey(src, filterIndex), Forge.passing(message) {
                     return failureBar.show(message)

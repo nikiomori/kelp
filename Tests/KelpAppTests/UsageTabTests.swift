@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import DesignKit
 import Foundation
 import SwiftUI
 import Testing
@@ -77,6 +78,26 @@ import Testing
     #expect(UsageReportView.change(5, before: 0, days: 7) == "nothing the 7 days before")
     #expect(UsageReportView.change(5, before: nil, days: 365) == nil)
     #expect(CostSplit.share(0.5, of: 100) == "<1%" && CostSplit.share(57, of: 100) == "57%")
+}
+
+/// The parts of a cost fill their bar however small the cost: under a dollar, they filled as many hundredths of it as
+/// there were cents, with the rest hatched as if it were free.
+@MainActor @Test(arguments: [0.04, 0.6, 1, 250])
+func aCostsPartsFillTheirBar(total: Double) throws {
+    let bar = NSHostingView(
+        rootView: PartsBar(
+            [.init(id: "a", value: total * 0.9, color: .red), .init(id: "b", value: total * 0.1, color: .red)],
+            total: total
+        ).frame(width: 200))
+    bar.frame = NSRect(x: 0, y: 0, width: 200, height: PartsBar.height)
+    bar.layoutSubtreeIfNeeded()
+    let picture = try #require(bar.bitmapImageRepForCachingDisplay(in: bar.bounds))
+    bar.cacheDisplay(in: bar.bounds, to: picture)
+    let red = (0..<picture.pixelsWide).filter {
+        picture.colorAt(x: $0, y: picture.pixelsHigh / 2).map { $0.redComponent > 0.6 && $0.greenComponent < 0.5 }
+            ?? false
+    }
+    #expect(Double(red.count) / Double(picture.pixelsWide) > 0.95)
 }
 
 /// A limit says when it runs out at its pace: used up, full before it resets, or where it ends at the reset.
