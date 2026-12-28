@@ -37,6 +37,8 @@ final class ChatModel {
     var height: CGFloat = 0
     /// Kelp's own card about a database change is over the chat, with the change's rows, so the chat shows none.
     var askedElsewhere = false
+    /// You are in another pane, so what works this chat is fainter (`View.control(of:)`).
+    var isOther = false
     /// Shows the agent's terminal in the chat's place.
     @ObservationIgnored var showTerminal: () -> Void = {}
 

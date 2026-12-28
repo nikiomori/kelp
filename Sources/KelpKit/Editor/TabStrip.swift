@@ -76,6 +76,7 @@ final class TabStrip: NSView {
             if let control {
                 trailing.insertArrangedSubview(control.wide, at: 1)
                 trailing.insertArrangedSubview(control.narrow, at: 2)
+                fadeSides()
                 fitControl()
             }
             measured = nil
@@ -83,6 +84,21 @@ final class TabStrip: NSView {
         }
     }
     private let trailing = NSStackView()
+    /// The strip of a chat you aren't in: what stands beside its tabs is fainter, but for the zoom button.
+    var isOther = false {
+        didSet {
+            guard isOther != oldValue else { return }
+            NSAnimationContext.runAnimationGroup {
+                $0.duration = Motion.duration(Motion.fast)
+                fadeSides(animated: window != nil)
+            }
+        }
+    }
+    private func fadeSides(animated: Bool = false) {
+        for side in [adds, control?.wide, control?.narrow].compactMap({ $0 }) {
+            (animated ? side.animator() : side).alphaValue = isOther ? InkShade.beside.rawValue : 1
+        }
+    }
     /// Under this width the control is its small form, which leaves the tabs their room.
     private static let narrow: CGFloat = 400
     private func fitControl() {

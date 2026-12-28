@@ -43,7 +43,7 @@ struct ChatSetupLine: View {
     @ViewBuilder private var mode: some View {
         if let mode = setup.mode {
             choice(name(mode), nil, String(localized: "Permission Mode")) { [(nil, modes($0))] }
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondary).control(of: model)
         }
     }
     @ViewBuilder private var context: some View {
@@ -55,6 +55,7 @@ struct ChatSetupLine: View {
             choice(title, name == nil ? nil : effort, String(localized: "Model and Effort"), opens: true) {
                 [(String(localized: "Model"), models($0)), (String(localized: "Effort"), efforts($0))]
             }
+            .control(of: model)
         }
     }
 
@@ -132,6 +133,14 @@ extension ChatSetup {
         guard let model else { return nil }
         let name = UsageReportView.model(model)
         return models.first { $0.id == model } ?? models.first { $0.name == name || $0.id.hasSuffix("/" + model) }
+    }
+}
+
+extension View {
+    /// Something that works a chat, and not what is watched in it: in fainter ink while you're in another pane.
+    func control(of chat: ChatModel, _ fades: Bool = true) -> some View {
+        opacity(chat.isOther && fades ? InkShade.other.rawValue : 1)
+            .animation(.easeOut(duration: Motion.duration(Motion.fast)), value: chat.isOther)
     }
 }
 
