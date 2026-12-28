@@ -234,7 +234,7 @@ private final class Heard: @unchecked Sendable {
     ("Looked at 3 issues.\n\n[quiet] 3 issues, all labelled", RunVerdict.quiet("3 issues, all labelled")),
     ("**[quiet]** nothing since Monday\n", .quiet("nothing since Monday")), ("`[QUIET]`", .quiet("")),
     ("[failed]: Docker isn't running", .failed("Docker isn't running")),
-    ("- [failed]", .failed("The agent couldn't do it")),
+    ("- [failed]", .failed("The agent couldn’t do it")),
     ("[quiet] is what I'd say, but #131 is new.\nLabelled it.", nil), ("All quiet", nil), ("", nil)
 ])
 func aRunsLastLineIsItsVerdict(_ reply: String, _ verdict: RunVerdict?) {
@@ -355,7 +355,7 @@ private struct Runs {
     (RunCheck.mark, "\(RunCheck.mark)a new version is out", 0, false, .nothing),
     (RunCheck.mark, "\(RunCheck.mark)error: not signed in\nTry gh auth login", 4, false, .failed("Not signed in")),
     ("", "ssh: no route to host", 255, false, .failed("Ssh: no route to host")),
-    ("", "", 255, false, .failed("The command didn't run")),
+    ("", "", 255, false, .failed("The command didn’t run")),
     ("\(RunCheck.mark)#131", RunCheck.mark, 15, true, .failed("The command took over a minute"))
 ])
 func aCheckIsReadByWhatItPrinted(_ out: String, _ err: String, _ status: Int32, _ late: Bool, _ comes: RunCheck) {

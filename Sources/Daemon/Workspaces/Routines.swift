@@ -302,7 +302,7 @@ final class Routines: Sendable {
         // skipped, and nothing would say so.
         case .idle? where Date().timeIntervalSince(run.started) > Self.neverStartedAfter:
             (updated.outcome, updated.ended, updated.summary) = (
-                .failed, Date(), String(localized: "The agent didn't start on it")
+                .failed, Date(), String(localized: "The agent didn’t start on it")
             )
         case .working?, .idle?: updated.outcome = .running
         case .waiting?: (updated.outcome, updated.summary) = (.asked, session?.summary ?? "")

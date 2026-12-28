@@ -169,7 +169,7 @@ func aWordIsALinkWhenItsAWebAddress(word: String, link: String?) {
     #expect(PaneView.link(word)?.absoluteString == link)
 }
 
-/// Right-click on a link offers Open Link and Copy Link, on a file Open, Quick Look, Show in Finder and Copy Path,
+/// Right-click on a link offers Open Link and Copy Link, on a file Open, Quick Look, Reveal in Finder and Copy Path,
 /// above the menu's own items; elsewhere nothing is added.
 @MainActor @Test func aRightClickOnALinkOrAPathOffersIt() throws {
     _ = testHome
@@ -182,7 +182,7 @@ func aWordIsALinkWhenItsAWebAddress(word: String, link: String?) {
     let pane = PaneView(session: s, app: app)
     for (words, titles) in [
         (["http://localhost:5173/"], ["Open Link", "Copy Link", ""]),
-        (["src/session.ts:12", "session.ts:12"], ["Open", "Quick Look", "Show in Finder", "Copy Path", ""]),
+        (["src/session.ts:12", "session.ts:12"], ["Open", "Quick Look", "Reveal in Finder", "Copy Path", ""]),
         (["redirect"], [])
     ] {
         let menu = NSMenu()

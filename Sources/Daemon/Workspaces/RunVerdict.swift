@@ -28,7 +28,7 @@ enum RunVerdict: Codable, Sendable, Equatable {
         if let words = said("[quiet]") {
             self = .quiet(words)
         } else if let why = said("[failed]") {
-            self = .failed(why.isEmpty ? String(localized: "The agent couldn't do it") : why)
+            self = .failed(why.isEmpty ? String(localized: "The agent couldn’t do it") : why)
         } else {
             return nil
         }

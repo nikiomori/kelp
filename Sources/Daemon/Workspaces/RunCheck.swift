@@ -45,7 +45,7 @@ enum RunCheck: Equatable {
         if out.ran, result.status == 0 || err.words.isEmpty { return .nothing }
         return .failed(
             ProgramError.firstSentence(err.words).map { String($0.prefix(200)) }
-                ?? String(localized: "The command didn't run"))
+                ?? String(localized: "The command didn’t run"))
     }
 
     /// What the agent gets after the routine's prompt. Every line is quoted, so words from outside (an issue's title)
