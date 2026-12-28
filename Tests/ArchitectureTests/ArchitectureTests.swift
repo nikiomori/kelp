@@ -160,7 +160,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +2: how every web view is set up, so all share one of WebKit's process pools (`WKWebViewConfiguration.pooled`).
     // +13: what is asked about a login of the user's password manager (`LoginAsks`), which the browser knows and the
     // card over the agent's terminal shows.
-    #expect(declared == 734, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +4: an agent's page on a card over the chats (`Workbench.look`), until it ends; and whether a page stands small,
+    // or beside the chats, where it opens in place of that one.
+    #expect(declared == 738, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's

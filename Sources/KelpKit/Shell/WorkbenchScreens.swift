@@ -54,10 +54,10 @@ extension Workbench {
         return editorInSight?.layout.focusedGroup?.selectedTab?.uri == TabURI.session(id)
     }
 
-    /// The chats being looked at in the window in front, or nil when it shows none.
+    /// The chats being looked at in the window in front, or nil when it shows none, or has a page over them.
     func attendedInFront() -> [String]? {
         guard chatsInSight else { return nil }
-        if let editor = editorInFront() { return editor.attendedSessions }
+        if let editor = editorInFront() { return editor.sessionsInSight }
         guard page == TabURI.overview, let chatBeside, let front = activeWindow, front.isKeyWindow,
             front.occlusionState.contains(.visible)
         else { return nil }

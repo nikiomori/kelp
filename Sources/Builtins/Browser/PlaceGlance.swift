@@ -1,4 +1,5 @@
-// A quick look at a link: its page on a card over the one it's on, to close or to keep as a tab.
+// A quick look at a page on a card. A link's lies over the page it's on, to close or to keep as a tab; an agent's lies
+// over the chats, to close or to put beside them.
 import AppKit
 import DesignKit
 import KelpKit
@@ -9,20 +10,22 @@ final class PlaceGlance: NSView {
     enum Way { case close, tab, split }
     let page: BrowserTab
     private let ground = FillStack(), card: Card, name = NSTextField(labelWithString: "")
-    private let buttons: [IconButton]
+    private let buttons: [IconButton], isOverChats: Bool
     private let onWay: (Way) -> Void
 
-    init(_ page: BrowserTab, in place: BrowserPlace, onWay: @escaping (Way) -> Void) {
-        (self.page, self.onWay) = (page, onWay)
-        card = place.app.workbench.placeCard()
-        let hint = place.app.extensions.hint(String(localized: "Close"), "editor.closeTab")
-        buttons = [
-            IconButton(.symbol("arrow.up.left.and.arrow.down.right"), tip: String(localized: "Open as a Tab")) {
-                onWay(.tab)
-            },
-            IconButton(.symbol("rectangle.split.2x1"), tip: String(localized: "Open in Split View")) { onWay(.split) },
-            IconButton(.symbol("xmark"), tip: hint) { onWay(.close) }
-        ]
+    init(_ page: BrowserTab, overChats: Bool = false, onWay: @escaping (Way) -> Void) {
+        (self.page, self.onWay, isOverChats) = (page, onWay, overChats)
+        card = page.app.workbench.placeCard()
+        let hint = page.app.extensions.hint(String(localized: "Close"), "editor.closeTab")
+        let beside = overChats ? String(localized: "With the Chat") : String(localized: "Open in Split View")
+        let tab = IconButton(.symbol("arrow.up.left.and.arrow.down.right"), tip: String(localized: "Open as a Tab")) {
+            onWay(.tab)
+        }
+        buttons =
+            (overChats ? [] : [tab]) + [
+                IconButton(.symbol("rectangle.split.2x1"), tip: beside) { onWay(.split) },
+                IconButton(.symbol("xmark"), tip: hint) { onWay(.close) }
+            ]
         super.init(frame: .zero)
         ground.fill = .outside
         name.lineBreakMode = .byTruncatingTail
@@ -33,15 +36,21 @@ final class PlaceGlance: NSView {
         for part in [ground, card] as [NSView] { addSubview(part) }
         for part in [name, page.view] + buttons { card.addSubview(part) }
         track(owner: self) { [weak page] in
-            page.map { ($0.page.title ?? "").isEmpty ? BrowserHistory.bare($0.uri) : $0.page.title ?? "" } ?? ""
+            (page?.shownPage).map { ($0.page.title ?? "").isEmpty ? BrowserHistory.bare($0.uri) : $0.page.title ?? "" }
+                ?? ""
         } changed: { [weak self] in
             self?.name.stringValue = $0
         }
         setAccessibilityRole(.group)
-        setAccessibilityLabel(String(localized: "Quick Look at a Link"))
+        setAccessibilityLabel(
+            overChats ? String(localized: "Web Page") : String(localized: "Quick Look at a Link"))
+        if overChats { keepFromAgents() }
     }
     required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }
+    /// Over the chats the card has the keys, not the page: a key typed there takes the page from its agent, and so
+    /// would the Esc that closes the card.
+    override var acceptsFirstResponder: Bool { isOverChats }
 
     override func layout() {
         super.layout()
@@ -92,7 +101,7 @@ extension BrowserPlace {
     func look(at address: String) {
         closeGlance()
         let page = BrowserTab(uri: address, app: app, workspace: all.current, home: self)
-        let glance = PlaceGlance(page, in: self) { [weak self] in self?.glance(goes: $0) }
+        let glance = PlaceGlance(page) { [weak self] in self?.glance(goes: $0) }
         self.glance = glance
         half.cover(with: glance)
         if view.window != nil { page.focus() }

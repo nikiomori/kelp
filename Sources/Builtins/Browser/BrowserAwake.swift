@@ -20,10 +20,13 @@ extension BrowserTab {
     /// The action ended. Once the agent has done nothing for `awakeFor`, the page rests.
     func agentDone() {
         acting -= 1
-        AgentPages.of(app).change(pageId) { $0.seen = Date() }
+        noteSeen()
         guard acting == 0 else { return }
         resting.after(Self.awakeFor) { [weak self] in self?.rest() }
     }
+
+    /// The page looks another way than when its picture was taken.
+    func noteSeen() { if drive != nil { AgentPages.of(app).change(pageId) { $0.seen = Date() } } }
 
     /// The page goes back to being as awake as where it is.
     func rest() {

@@ -20,7 +20,12 @@ struct TerminalCorner: View {
     @MainActor @Observable final class Room { var size = CGSize.zero }
     let app: AppModel, session: String, room: Room
     var body: some View {
-        if let corner = app.extensions.all.chatCorner?(session, room.size) { corner.padding(Metrics.gapWide) }
+        if let corner = app.extensions.all.chatCorner?(session, room.size) {
+            // What grows does so from this corner: larger than its view, as it is until that follows, it would stand
+            // about the middle.
+            corner.padding(Metrics.gapWide)
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topTrailing)
+        }
     }
 }
 

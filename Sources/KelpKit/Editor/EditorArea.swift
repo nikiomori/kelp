@@ -48,6 +48,8 @@ final class EditorArea: NSViewController {
     var zoomed: String?
     /// Your tab while something opens aside: it stays in sight in a zoomed pane, or the one beside a web page.
     var staying: String?
+    /// The page looked at on a card over the area (`Workbench.look`).
+    var look: PageLook?
     /// The tabs of the chat in the light (`followLight`), for strips made after it changed.
     var litTabs: Set<String> = []
     /// The chats whose page asks the user in front of a pane here (`pagesAsking`), as the panes were last drawn.
@@ -67,6 +69,7 @@ final class EditorArea: NSViewController {
         let app = self.app
         let area = AreaView()
         area.cameBack = { [weak self] in self?.refreshUnshown() }
+        area.left = { [weak self] in self?.endLook() }
         view = area
         // A tab opened, replaced or closed in this workspace while another workspace is on screen lands in the layout,
         // and is drawn here.
@@ -539,11 +542,12 @@ final class EditorArea: NSViewController {
     }
 }
 
-/// The area's own view. It is told when it comes back into a window, so the tabs that changed meanwhile are drawn then.
+/// The area's own view. It is told when it leaves its window, and when it comes back into one, so the tabs that changed
+/// meanwhile are drawn then.
 private final class AreaView: NSView {
-    var cameBack: @MainActor () -> Void = {}
+    var cameBack: @MainActor () -> Void = {}, left: @MainActor () -> Void = {}
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if window != nil { cameBack() }
+        if window != nil { cameBack() } else { left() }
     }
 }

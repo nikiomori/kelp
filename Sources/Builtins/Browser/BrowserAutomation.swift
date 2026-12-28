@@ -205,6 +205,22 @@ extension BrowserTab {
         web.frame = CGRect(origin: .zero, size: Self.laptop)
     }
 
+    /// An agent's page left the screen for its small picture over the chat. It is a laptop's size there, however narrow
+    /// it stood, so nothing of it is cut; the picture is taken anew once the page has laid itself out.
+    func wentSmall() {
+        let tab = host ?? self   // a helper's page is in its chat's tab
+        guard drive != nil, let place = app.workbench.place(of: tab),
+            app.workbench.isSmall(place.tab, in: place.workspace)
+        else { return }
+        if park == nil { web.frame = CGRect(origin: .zero, size: viewport ?? Self.laptop) } else { placeWeb() }
+        Task {
+            do { _ = try await laidOut() } catch {
+                Logger.kelp("browser").info("a small page has no size yet: \(error.localizedDescription)")
+            }
+            noteSeen()
+        }
+    }
+
     /// The size of a page that no pane shows and the agent gave none.
     static let laptop = CGSize(width: 1280, height: 800)
 

@@ -15,7 +15,7 @@ extension Builtins {
             # Using a web page in Kelp
 
             This session runs inside Kelp and the `kelp` CLI is on PATH. `kelp browser` drives a page of your own:
-            the user sees every step in a small picture over your chat, and a click opens the page beside it. It never
+            the user sees every step in a small picture over your chat, and a click opens the page over it. It never
             opens by itself: when they have to do something there, `kelp browser ask` them. It's Safari's engine
             (WebKit), in Kelp's window. To only read a public page, an API or docs, fetch it (curl, your fetch tool):
             the browser is for using a page, one its script draws, your dev server.
