@@ -15,7 +15,7 @@ struct SavePasswordCard: View {
     /// The password manager it goes to; nil: it stays in Kelp. A closed one is unlocked on the card.
     var manager: (any LoginSource)?
     let answer: (Answer) -> Void
-    @State private var password = MasterPassword()
+    @State private var password = UnlockPassword()
 
     /// Takes no Return: the page has the keys.
     static func floating(

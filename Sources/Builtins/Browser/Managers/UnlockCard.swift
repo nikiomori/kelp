@@ -5,7 +5,7 @@ import SwiftUI
 
 /// What a card asks to open a closed password manager. Only the card holds what is typed.
 @MainActor @Observable
-final class MasterPassword {
+final class UnlockPassword {
     var typed = ""
     private(set) var wrong: String?
     private var opening = false
@@ -26,7 +26,7 @@ final class MasterPassword {
 }
 
 struct UnlockField: View {
-    @Bindable var password: MasterPassword
+    @Bindable var password: UnlockPassword
     /// Whether it takes the keys as it appears.
     var takesKeys = false
     let submit: () -> Void
@@ -49,7 +49,7 @@ struct UnlockCard: View {
     let site: String
     /// Whether the manager is open now, or the user put it off.
     let done: (Bool) -> Void
-    @State private var password = MasterPassword()
+    @State private var password = UnlockPassword()
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.inset) {
