@@ -15,12 +15,13 @@ final class PicturePreview: NSScrollView, PreviewInBar, ZoomingPreview {
     /// Whether the picture is as large as fits. It has nowhere to scroll then, so it needs no scrollers.
     private var fits = true { didSet { (hasVerticalScroller, hasHorizontalScroller) = (!fits, !fits) } }
 
-    init(_ picture: ImagePreview, app: AppModel) {
+    /// `checkered` puts squares behind the picture, for one that may be transparent in places.
+    init(_ picture: ImagePreview, app: AppModel, checkered: Bool = false) {
         (self.picture, self.app) = (picture, app)
         super.init(frame: .zero)
         contentView = MiddleClip()
         drawsBackground = false
-        documentView = picture
+        documentView = checkered ? Checkers(picture) : picture
         allowsMagnification = true
         (minMagnification, maxMagnification) = (0.01, 16)   // the least fits a picture of 50,000 pixels
         autohidesScrollers = true
@@ -41,7 +42,8 @@ final class PicturePreview: NSScrollView, PreviewInBar, ZoomingPreview {
 
     private func measureUp() {
         let size = picture.image?.size ?? .zero
-        documentView?.setFrameSize(size)
+        picture.setFrameSize(size)
+        documentView?.setFrameSize(size)   // the squares, when it has them
         measure.stringValue = "\(Int(size.width)) × \(Int(size.height))"
         weight.stringValue = picture.bytes.map { DesignKit.bytes($0.count, file: true) } ?? ""
     }
@@ -117,6 +119,31 @@ private final class MiddleClip: NSClipView {
         if seen.width > shown.width { seen.origin.x = shown.midX - seen.width / 2 }
         if seen.height > shown.height { seen.origin.y = shown.midY - seen.height / 2 }
         return seen
+    }
+}
+
+/// The squares behind a picture that is transparent in places, as picture editors draw them: a white drawing would be
+/// nothing on a white tab.
+private final class Checkers: NSView {
+    init(_ picture: NSView) {
+        super.init(frame: .zero)
+        addSubview(picture)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func draw(_ dirtyRect: NSRect) {
+        // A big picture has bigger squares, so there are never more than a hundred in a row to draw.
+        let side = max(Metrics.gapWide, max(bounds.width, bounds.height) / 100), seen = dirtyRect.intersection(bounds)
+        guard !seen.isEmpty else { return }
+        let columns = Int(seen.minX / side)...Int(seen.maxX / side)
+        let squares = (Int(seen.minY / side)...Int(seen.maxY / side)).flatMap { row in
+            columns.filter { ($0 + row).isMultiple(of: 2) }.map { column in
+                NSRect(x: CGFloat(column) * side, y: CGFloat(row) * side, width: side, height: side)
+                    .intersection(bounds)
+            }
+        }
+        NSColor.quaternaryLabelColor.setFill()
+        NSGraphicsContext.current?.cgContext.fill(squares)
     }
 }
 

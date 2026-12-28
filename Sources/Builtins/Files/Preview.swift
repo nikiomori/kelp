@@ -11,9 +11,10 @@ import UniformTypeIdentifiers
 /// `PicturePreview`, and everything else that Quick Look can show.
 @MainActor
 enum Preview {
-    /// Whether the file at `url` is shown without reading it as text. A zip shows its name and size.
+    /// Whether the file at `url` is shown without reading it as text. A zip shows its name and size. An SVG is read, as
+    /// its picture and its text take turns (`SVGPicture`).
     static func canPreview(_ url: URL) -> Bool {
-        url.pathExtension.lowercased() == "zip" || FilePreviews.kind(url.path) == .always
+        url.pathExtension.lowercased() == "zip" || FilePreviews.kind(url.path) == .always && !SVGPicture.shows(url.path)
     }
 
     /// Returns the preview view for `url`. A PDF's or image's bytes are read off the main thread, so a file on a slow

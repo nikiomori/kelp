@@ -23,6 +23,8 @@ final class FileTab: SavableTab {
     private(set) var markdown: MarkdownTab?
     /// A CSV file's table (`CSVGrid`), shown instead of its text.
     var csv: CSVGrid?
+    /// An SVG's picture, shown instead of its text.
+    var svg: SVGPicture?
     /// A page an agent made is named by its title, not "doc.md", and its icon shows what kind of page it is.
     var pageTitle: String?
     private var pageKind: Artifacts.Kind?
@@ -222,7 +224,7 @@ final class FileTab: SavableTab {
         let text = file.text
         // A copy of a host's file is read only: an edit would reach the copy, never the host.
         let host = RemoteHost.copied(path), editable = !inPage && host == nil && CodeEditor.canEdit(text)
-        if !editable, !inPage { sayReadOnly(host) }
+        if !editable, !inPage, !SVGPicture.shows(path) { sayReadOnly(host) }   // a picture is to look at
         let codeEditor = CodeEditor(text: text, url: url, editable: editable)
         codeEditor.view.clipsToBounds = true
         editor = codeEditor
@@ -268,6 +270,10 @@ final class FileTab: SavableTab {
             grid.onEditing = { [weak bar] in bar?.editing = $0 }
             bar.editing = false   // it opens as a table
             box.pin(stacked(bars(withTrustBar(crumbs), conflictBar), grid.view, bar))
+        } else if SVGPicture.shows(path) {
+            let picture = SVGPicture(editor: codeEditor, url: url, bar: bar, app: app)
+            svg = picture
+            box.pin(stacked(bars(withTrustBar(crumbs), conflictBar), picture.view, bar))
         } else {
             box.pin(stacked(bars(withTrustBar(crumbs), conflictBar), codeEditor.view, bar))
         }
@@ -339,10 +345,13 @@ final class FileTab: SavableTab {
             if view.acceptsFirstResponder { view.window?.makeFirstResponder(view) } else { focusWhenLoaded = true }
             return
         }
-        editor.focus()
+        if let svg { svg.focus() } else { editor.focus() }
         if let line = pendingLine {
             pendingLine = nil
-            DispatchQueue.main.async { [weak self] in self?.editor?.goTo(line: line) }
+            DispatchQueue.main.async { [weak self] in
+                self?.svg?.showText()
+                self?.editor?.goTo(line: line)
+            }
         }
     }
     func goTo(line: Int) {
@@ -351,6 +360,7 @@ final class FileTab: SavableTab {
             focusWhenLoaded = true
             return
         }
+        svg?.showText()   // a line is in the text
         editor.goTo(line: line)
         if !inPage { editor.focus() }
     }

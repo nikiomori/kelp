@@ -51,6 +51,7 @@ extension FileTab {
 
     func edited(_ text: String) {
         csv?.changed()   // a CSV's table follows its text
+        svg?.changed()   // and an SVG's picture
         edits += 1
         backup.keep(text)
         if autosave { autosaving.after(0.6) { [weak self] in Task { await self?.autosaveNow() } } }

@@ -5,7 +5,7 @@ extension FileTab {
     /// ⌘+, ⌘− and ⌘0 over a preview change its zoom, never the size of the code's text: one that can't be zoomed (a
     /// film) beeps.
     func zoomContent(by step: Double?) -> Bool {
-        guard let shown = following?.shown else { return false }
+        guard let shown = following?.shown ?? svg?.preview else { return false }
         if let preview = shown as? any ZoomingPreview { preview.zoom(by: step) } else { NSSound.beep() }
         return true
     }
