@@ -58,11 +58,11 @@ final class Folds: @unchecked Sendable {   // used on the main thread only, wher
     // MARK: Regions
 
     /// What folding `line` hides: from its end to the end of the last following line that's further in. Nil when the
-    /// next non-blank line isn't further in.
-    static func region(of line: NSRange, in string: NSString) -> NSRange? {
+    /// next non-blank line isn't further in. `past`: as for `CodeEditor.foldRegion`.
+    static func region(of line: NSRange, in string: NSString, past: Int = .max) -> NSRange? {
         guard let own = indent(line, in: string) else { return nil }
         var last: NSRange?, at = NSMaxRange(line)
-        while at < string.length {
+        while at < string.length, last.map({ $0.location < past }) ?? true {
             let next = string.lineRange(for: NSRange(location: at, length: 0))
             if let level = indent(next, in: string) { if level > own { last = next } else { break } }
             at = NSMaxRange(next)
