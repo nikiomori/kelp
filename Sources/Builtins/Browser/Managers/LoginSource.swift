@@ -7,6 +7,8 @@ import os
 @MainActor protocol LoginSource: AnyObject {
     /// Its name in the questions, in the Passwords tab and for `kelp browser login <name>`.
     var name: String { get }
+    /// The account it is connected to, where it has one.
+    var account: String? { get }
     var isConnected: Bool { get }
     /// Whether it answers now: a closed one asks the user for its master password first.
     var isOpen: Bool { get }
@@ -24,6 +26,7 @@ import os
 }
 
 extension LoginSource {
+    var account: String? { nil }
     /// Whether a sign-in at `origin` may use it, or offer it: its logins are typed on https pages only.
     func mayHelp(at origin: String) -> Bool { origin.hasPrefix("https://") && (isConnected || offers) }
     func answers(to name: String) -> Bool { name.lowercased() == self.name.lowercased() }
