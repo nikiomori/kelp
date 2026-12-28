@@ -178,6 +178,7 @@ extension Sessions {
         let held = live.holds.hides(session)   // a closed tab's session, kept for Undo: nobody hears of it
         if !held { notify(session) }
         turns.databases.databases?.agents.heard(session, closed: held)   // its turn's work, and Allow All
+        if let folder = session.branchFolder { watches.follow(.init(topic: .git, key: session.branchKey), in: folder) }
         let turn = session.status.rawValue   // a turn ended or began: news for its context and its (slowed) work map
         let read: [WatchTopic] = [.context, .work, .conversation]
         read.forEach { watches.touched(.init(topic: $0, key: session.id), tag: turn) }

@@ -61,6 +61,34 @@ extension Git {
         return FileManager.default.fileExists(atPath: path + "/.git", isDirectory: &dir) && !dir.boolValue
     }
 
+    /// Where git keeps the state of the checkout at `top` when its `.git` is a file (a linked worktree, a submodule):
+    /// the folder all of the repository's worktrees share, and which of its file events are about this checkout, named
+    /// as if its `.git` were a folder. nil for any other checkout, and when that folder is gone.
+    /// Of the branches only the one checked out here counts, with its namesake on a remote. Otherwise each commit would
+    /// have git read again in every worktree.
+    /// Limit: a branch that follows one of another name (origin/main) isn't told when that one moves.
+    public static func gitElsewhere(_ top: String) -> (
+        folder: String, about: @Sendable ([FileWatcher.Change]) -> [FileWatcher.Change]
+    )? {
+        guard isLinkedWorktree(top), let own = gitDir(top).flatMap({ Paths.real($0.path) }),
+            let shared = commonDir(top).flatMap({ Paths.real($0.path) })
+        else { return nil }
+        @Sendable func about(_ changes: [FileWatcher.Change]) -> [FileWatcher.Change] {
+            lazy var branch = headBranch(top)   // read only once some branch moved
+            return changes.compactMap { change in
+                // An event that names no item (history dropped, a folder to scan again) could be about anything.
+                if change.flags & FileWatcher.Change.itemFlags == 0 { return .init(path: top, flags: change.flags) }
+                let mine = Paths.relative(change.path, to: own)
+                guard let file = mine ?? Paths.relative(change.path, to: shared) else { return nil }
+                let counts =
+                    mine != nil || file == "packed-refs" || file == "info/exclude"
+                    || file.hasPrefix("refs/") && branch.map { file.hasSuffix("/" + $0) } == true
+                return counts ? .init(path: top + "/.git/" + file, flags: change.flags) : nil
+            }
+        }
+        return (shared, about)
+    }
+
     /// A main checkout's default branch read off its files, as `defaultBranch` asks git: origin's HEAD, else main or
     /// master where one is there, else the branch checked out. No git runs, because a folder of repositories
     /// (`RepoKey`) names each one's base wherever its project's is read.
