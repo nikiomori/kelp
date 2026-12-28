@@ -4,60 +4,14 @@ import Foundation
 /// beside the page, `data-field="clients.csv:name"` (its text, or a picture's `src`), and the page is shown and
 /// exported once a row.
 public enum DataRows {
-    /// The rows of a CSV file (RFC 4180: quotes, doubled quotes, line breaks inside quotes), the first being the names;
-    /// its cells split by commas, or by semicolons when its first line has those and no commas (as a European
-    /// spreadsheet writes it).
+    /// The rows of a CSV file (`CSVText`), the first being the names, without those that have nothing in them.
     public static func parse(_ text: String) -> [[String]] {
-        // "\r\n" is one Character in Swift, so lines are made plain first; Excel's CSV UTF-8 starts with a BOM.
-        var text = text.replacingOccurrences(of: "\r\n", with: "\n")
-        if text.first == "\u{FEFF}" { text.removeFirst() }
-        let split = separator(text)
-        var rows: [[String]] = [], row: [String] = [], cell = "", quoted = false
-        var chars = Array(text)[...]
-        while let char = chars.popFirst() {
-            if quoted {
-                if char == "\"" {
-                    if chars.first == "\"" {
-                        cell.append("\"")
-                        chars = chars.dropFirst()
-                    } else {
-                        quoted = false
-                    }
-                } else {
-                    cell.append(char)
-                }
-                continue
-            }
-            switch char {
-            case "\"": quoted = true
-            case split:
-                row.append(cell)
-                cell = ""
-            case "\n":
-                row.append(cell)
-                rows.append(row)
-                (row, cell) = ([], "")
-            default: cell.append(char)
-            }
-        }
-        if !cell.isEmpty || !row.isEmpty { rows.append(row + [cell]) }
-        return rows.filter { !$0.allSatisfy(\.isEmpty) }
-    }
-
-    /// What a CSV's cells are split by: commas, or semicolons when its first line has those and no commas.
-    public static func separator(_ text: String) -> Character {
-        let head = text.prefix { $0 != "\n" && $0 != "\r" }
-        return head.contains(",") || !head.contains(";") ? "," : ";"
+        CSVText(text).rows.filter { !$0.allSatisfy(\.isEmpty) }
     }
 
     /// `rows` as CSV split by `separator`, a cell quoted when it holds one, a quote or a line break.
     public static func write(_ rows: [[String]], separator: Character = ",") -> String {
-        rows.map { row in
-            row.map { cell in
-                cell.contains(where: { $0 == separator || $0 == "\"" || $0.isNewline })
-                    ? "\"" + cell.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : cell
-            }.joined(separator: String(separator))
-        }.joined(separator: "\n") + "\n"
+        rows.map { CSVText.line($0, separator) + "\n" }.joined()
     }
 
     /// The CSV files the page's elements take columns of, in the order they first appear.

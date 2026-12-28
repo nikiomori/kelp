@@ -250,7 +250,7 @@ final class FileTab: SavableTab {
                 box.pin(stacked(bars(md.header(else: crumbs), conflictBar), md.view, bar))
             }
             md.attach(bar)
-        } else if ["csv", "tsv"].contains(url.pathExtension.lowercased()) {   // a table to change in place
+        } else if CSVGrid.shows(path) {   // a table to change in place
             let grid = CSVGrid(editor: codeEditor, path: path)
             csv = grid
             bar.show(modes: grid.modes)
