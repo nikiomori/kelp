@@ -37,6 +37,8 @@ final class JointMerges: Sendable {
     }
 
     /// Reads the joint pull request, and merges it or lets go of it once it's time.
+    /// Limit: gh won't merge into a branch with a merge queue and delete the joint one in one go, so there the user
+    /// merges it.
     func look(_ joint: JointMerge, handing follows: PRFollows) async {
         guard let repo = forges.store.look("the project of #\(joint.number)", { try $0.repo(joint.repoId) }) else {
             return forget(joint)   // the project is gone
