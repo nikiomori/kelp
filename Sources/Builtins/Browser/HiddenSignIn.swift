@@ -40,8 +40,9 @@ final class HiddenSignIn: NSObject, WKNavigationDelegate {
         }
     }
 
-    /// Fills the site's sign-in form and sends it, in two steps where the site asks for the username first.
-    func signIn(as username: String) async throws {
+    /// Fills the site's sign-in form and sends it, in two steps where the site asks for the username first. Then types
+    /// the code of a two-step login, when there is one (`code`).
+    func signIn(as username: String, code: OneTimeCode? = nil) async throws {
         let values: [String: Any] = ["username": username, "password": password]
         guard let first = try await fill(Self.signInJS, values.merging(["needsPassword": false]) { $1 }) else {
             throw RPCError.invalidParams(
@@ -56,8 +57,25 @@ final class HiddenSignIn: NSObject, WKNavigationDelegate {
             try await send()
         }
         switch try await answer() {
-        case .taken: return
+        case .taken: if let code { try await enter(code) }
         case .signIn(let said), .refused(let said): throw refusal(said)   // it asks again
+        }
+    }
+
+    /// Types the code where the site asks for it, and sends it. A site that doesn't ask has signed in already.
+    /// Limit: asked on another address (`login.` after `www.`), the code isn't typed, and the agent's page asks for it.
+    private func enter(_ code: OneTimeCode) async throws {
+        guard try await fill("return codeFields().length ? 'code' : null;", [:]) != nil else { return }
+        while code.left(at: .now) < 3 { try await pause() }   // it would be old when it arrives
+        guard try await fill(Self.codeJS, ["code": code.code(at: .now)]) != nil else { return }
+        // Many pages send themselves at the last digit. Sent again, the code is one that was used.
+        for _ in 0..<10 { try await pause() }
+        if !web.isLoading, try await script(Self.start + "return codeFields().length > 0;")?.bool == true {
+            try await send()
+        }
+        switch try await answer(toCode: true) {
+        case .taken: return
+        case .signIn(let said), .refused(let said): throw refusal(said)
         }
     }
 
@@ -120,14 +138,15 @@ final class HiddenSignIn: NSObject, WKNavigationDelegate {
         if let stopped { throw stopped }
     }
 
-    /// Waits until the site took what was sent (it asks for no password any more) or refused it.
-    private func answer() async throws -> Answer {
+    /// Waits until the site took what was sent (it asks for no password any more, nor for the code that was sent) or
+    /// refused it.
+    private func answer(toCode: Bool = false) async throws -> Answer {
         let sent = Date()
         var gone = 0, asked = 0
         while Date() < end {
             try await pause()
             if let stopped { throw stopped }
-            guard !web.isLoading, let now = try await state() else {
+            guard !web.isLoading, let now = try await state(toCode) else {
                 (gone, asked) = (0, 0)
                 continue
             }
@@ -141,8 +160,11 @@ final class HiddenSignIn: NSObject, WKNavigationDelegate {
     }
 
     /// Whether the page asks for a password, in the document that was sent or a later one, and what it says is wrong.
-    private func state() async throws -> (asks: Bool, same: Bool, signIn: Bool, said: String?)? {
-        guard let now = try await script(LoginFormsJS.forms + Self.stateJS), now != .null else { return nil }
+    private func state(
+        _ sentCode: Bool = false
+    ) async throws -> (asks: Bool, same: Bool, signIn: Bool, said: String?)? {
+        guard let now = try await script(LoginFormsJS.forms + Self.stateJS, ["sentCode": sentCode]), now != .null
+        else { return nil }
         return (now["asks"]?.bool == true, now["same"]?.bool == true, now["signIn"]?.bool == true, now["said"]?.string)
     }
 
@@ -228,19 +250,27 @@ final class HiddenSignIn: NSObject, WKNavigationDelegate {
         window.__kelpForm = formOf(fresh[0]);
         return 'all';
         """
+    private static let codeJS = """
+        const fields = codeFields();
+        if (!fields.length) return null;
+        window.__kelpForm = fields[0].form || {send: boxOf(fields[0])?.send, elements: []};
+        if (fields.length === 1) put(fields, code); else fields.forEach((field, i) => put([field], code[i] || ''));
+        return 'code';
+        """
     /// Sends the form as Return in it does: with its first button.
     private static let sendJS = """
         \(LoginFormsJS.forms)
         const form = window.__kelpForm, button = sender(form);
         for (let i = 0; button?.disabled && i < 20; i++) await new Promise(r => setTimeout(r, 100));
-        setTimeout(() => button ? button.click() : form.requestSubmit(), 0);
+        setTimeout(() => button ? button.click() : form.requestSubmit?.(), 0);
         return true;
         """
     private static let stateJS = """
         const wrong = '[role=alert], [aria-live]:not([aria-live=off]), [class*=error i], [class*=alert i]';
         const said = [...document.querySelectorAll(wrong)].filter(shown).map(e => e.innerText.trim()).find(t => t);
         return {
-          asks: [...document.querySelectorAll('input[type=password]')].some(shown),
+          asks: [...document.querySelectorAll('input[type=password]')].some(shown) ||
+            sentCode && codeFields().length > 0,
           same: !!window.__kelpForm, signIn: allForms().some(signIn),
           said: said ? said.replace(/\\s+/g, ' ').slice(0, 200) : null
         };

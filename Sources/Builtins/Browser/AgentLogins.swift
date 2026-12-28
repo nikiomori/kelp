@@ -88,10 +88,13 @@ extension BrowserTab {
         return try await signIn(entry.login, place.passwords.password(for: entry.login), at: place)
     }
 
-    /// Signs the agent's page in with a password it doesn't see.
-    func signIn(_ login: BrowserPasswords.Login, _ password: String, at place: SignInPlace) async throws -> JSONValue {
+    /// Signs the agent's page in with a password it doesn't see, and the code of a two-step login (`code`), which it
+    /// doesn't see either.
+    func signIn(
+        _ login: BrowserPasswords.Login, _ password: String, code: OneTimeCode? = nil, at place: SignInPlace
+    ) async throws -> JSONValue {
         try await shut(at: place, password) {
-            try await $0.signIn(as: login.username)
+            try await $0.signIn(as: login.username, code: code)
         } then: {
             try await place.passwords.used(login, by: place.chat)
         }

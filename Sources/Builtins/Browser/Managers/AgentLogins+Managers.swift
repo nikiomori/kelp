@@ -45,9 +45,9 @@ extension BrowserTab {
             let login = BrowserPasswords.Login(site: place.origin, username: user),
             !known.contains(where: { $0.login == login && $0.ruling == .hidden })
         else { throw RPCError.refused("The user didn't say which account: kelp browser login asks them again.") }
-        let manager = try connected(name), password = try await password(for: login, in: manager, at: place)
+        let manager = try connected(name), found = try await find(login, in: manager, at: place)
         try await place.passwords.lend(login, from: manager.name)
-        return try await signIn(login, password, at: place)
+        return try await signIn(login, found.password, code: found.code, at: place)
     }
 
     /// Signs in with a login the user let agents use before, asking again if they took that back.
@@ -60,7 +60,8 @@ extension BrowserTab {
             guard manager.isOpen else { return ask(.unlock, manager, at: place) }
             return ask(.login, manager, at: place, [entry.login.username])
         }
-        return try await signIn(entry.login, password(for: entry.login, in: manager, at: place), at: place)
+        let found = try await find(entry.login, in: manager, at: place)
+        return try await signIn(entry.login, found.password, code: found.code, at: place)
     }
 
     private func connected(_ name: String) throws -> any LoginSource {
@@ -70,12 +71,12 @@ extension BrowserTab {
         return manager
     }
 
-    private func password(
-        for login: BrowserPasswords.Login, in manager: any LoginSource, at place: SignInPlace
-    ) async throws -> String {
+    private func find(
+        _ login: BrowserPasswords.Login, in manager: any LoginSource, at place: SignInPlace
+    ) async throws -> FoundLogin {
         do {
             if let found = try await manager.logins(at: place.origin).first(where: { $0.login == login }) {
-                return found.password
+                return found
             }
         } catch is Bitwarden.Locked {
             throw RPCError.refused("The user's \(manager.name) closed: kelp browser login asks them to open it.")
