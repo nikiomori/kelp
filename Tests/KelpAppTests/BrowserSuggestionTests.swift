@@ -157,12 +157,10 @@ extension OneAtATime {
     @Test(.timeLimit(minutes: 1)) func theAnswerIsForWhatWasTyped() async throws {
         let rig = try AskRig(), real = SearchSuggestions.fetch
         let tab = try #require(rig.place.open("http://127.0.0.1:9/")), field = tab.address
-        let kept = (BrowserHistory.urls, BrowserHistory.titles, BrowserHistory.times)
+        let kept = BrowserHistory.pages
         defer {
             SearchSuggestions.fetch = real
-            UserDefaults.standard.set(kept.0, forKey: BrowserHistory.key)
-            UserDefaults.standard.set(kept.1, forKey: BrowserHistory.titlesKey)
-            UserDefaults.standard.set(kept.2, forKey: BrowserHistory.timesKey)
+            BrowserHistory.pages = kept
             rig.place.closeSuggestions()
             rig.window.orderOut(nil)
         }
