@@ -160,7 +160,7 @@ final class DaemonLink {
             do {
                 _ = try await rpc.call(DaemonUpgrade())
                 upgrading = true
-            } catch { refusal = (error as? RPCError)?.message ?? "\(error)" }
+            } catch { refusal = error.rpcMessage }
         }
         if !upgrading {
             if info.liveSessions > 0 {
