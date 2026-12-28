@@ -129,4 +129,9 @@ final class TaskCell: NSView, Hoverable {
     }
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
+    /// Hidden, it hears no exit.
+    override func viewDidHide() {
+        super.viewDidHide()
+        hovering = false
+    }
 }

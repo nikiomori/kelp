@@ -142,7 +142,8 @@ extension OneAtATime {
         let app = threeTasks()
         let controller = TasksController(model: TasksModel(app: app))
         let model = controller.model
-        _ = controller.view
+        let window = inAWindow(controller)
+        defer { withExtendedLifetime(window) {} }
         model.start()
         model.source = .all
         model.board = true
@@ -164,11 +165,7 @@ extension OneAtATime {
     /// tab, scroll sideways instead of widening the window.
     @Test(arguments: [false, true]) func aWindowWithTheTasksTabKeepsItsWidth(board: Bool) async throws {
         let controller = TasksController(model: TasksModel(app: threeTasks()))
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled, .resizable],
-            backing: .buffered, defer: true)
-        window.contentView = NSView()
-        window.contentView?.pin(controller.view)   // held by constraints, as the editor area holds a tab
+        let window = inAWindow(controller)
         let model = controller.model
         model.start()
         model.source = .all
@@ -187,7 +184,8 @@ extension OneAtATime {
     @Test func theBoardKeepsTheCardsOfTasksThatStay() async throws {
         let controller = TasksController(model: TasksModel(app: threeTasks()))
         let model = controller.model
-        _ = controller.view
+        let window = inAWindow(controller)
+        defer { withExtendedLifetime(window) {} }
         model.start()
         model.source = .all
         model.board = true
@@ -209,6 +207,66 @@ extension OneAtATime {
             #expect(column.bounds.insetBy(dx: -0.5, dy: -0.5).contains(card.frame), "\(card.frame) in \(column.bounds)")
         }
     }
+
+    /// A board makes the cards in sight, not one for every task: five hundred at once stopped the window for seconds.
+    /// Scrolled, the next tasks come in the cards of those that went, each where a column of all of them has it, and a
+    /// card held down stays with its task.
+    @Test func theBoardMakesTheCardsInSight() throws {
+        let app = AppModel(builtins: [])
+        let list = TaskPage(
+            path: "/tmp/kelp-board-long/.kelp/artifacts/tasks/doc.md", slug: "tasks", title: "Tasks",
+            tasks: (0..<300).map { TaskLine(id: "t\($0)", text: "Task \($0)", line: 4 + $0, section: "Inbox") },
+            isList: true, sections: ["Inbox"])
+        let board = TaskBoard(model: TasksModel(app: app)), scroll = board.scroll
+        scroll.frame = NSRect(x: 0, y: 0, width: 1400, height: 600)
+        let rows = TaskViews.rows([("r", [list])], session: app.session)
+        board.show([(.ideas, rows), (.plan, []), (.done, Array(rows.prefix(2)))])
+        /// The numbers of the first column's tasks shown, by their cards, each checked to be in its place.
+        func shown() throws -> [Int: NSView] {
+            var out: [Int: NSView] = [:]
+            for cell in cells(in: scroll) {
+                let card = try #require(cell.superview), column = try #require(card.superview)
+                guard column.frame.minX < 100 else { continue }
+                let words = cell.accessibilityLabel()?.split(separator: ",").first?.split(separator: " ").last
+                let number = try #require(words.flatMap { Int($0) })
+                let step = TextSize.of(Metrics.rowTwoLine) + Metrics.gap
+                #expect(column.bounds.height - card.frame.minY == CGFloat(300 - number) * step - Metrics.gap)
+                #expect(!card.isHidden && card.frame.width == column.bounds.width)
+                out[number] = card
+            }
+            return out
+        }
+        func go(to y: CGFloat) {
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: y))
+            scroll.reflectScrolledClipView(scroll.contentView)
+        }
+        let first = try shown(), all = try #require(scroll.documentView).frame.height
+        #expect(first.keys.sorted() == Array(0..<first.count) && (8..<20).contains(first.count))
+        #expect(all > 300 * TextSize.of(Metrics.rowTwoLine))
+        let held = try #require(first[1])
+        let click = { (type: NSEvent.EventType) in
+            try #require(
+                NSEvent.mouseEvent(
+                    with: type, location: NSPoint(x: -9, y: -9), modifierFlags: [], timestamp: 0, windowNumber: 0,
+                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        held.mouseDown(with: try click(.leftMouseDown))
+        go(to: all - 600)
+        let last = try shown()
+        #expect(last[1] === held && last.keys.filter { $0 != 1 }.min().map { $0 > 280 } == true && last[299] != nil)
+        #expect(last.values.count { card in !first.values.contains { $0 === card } } <= 2, "their cards are used again")
+        held.mouseUp(with: try click(.leftMouseUp))
+        go(to: 3000)
+        #expect(try shown()[1] == nil)
+        go(to: 0)
+        #expect(try shown().keys.sorted() == first.keys.sorted())
+        // Narrower than its columns, it scrolls sideways, and stands as tall as the tab when the tasks are few.
+        scroll.frame.size.width = 300
+        #expect(try #require(scroll.documentView).frame.width >= 3 * 160 && !(try shown()).isEmpty)
+        board.show([(.ideas, []), (.plan, []), (.done, Array(rows.prefix(2)))])
+        #expect(try #require(scroll.documentView).frame.height == scroll.contentView.bounds.height)
+        #expect(cells(in: scroll).count == 2)
+    }
 }
 
 /// An app with one project whose list has three tasks: two open, one done today.
@@ -226,6 +284,17 @@ extension OneAtATime {
         ], isList: true, sections: ["Inbox", "Now"])
     app.latest(TasksEvent.self).byKey["r"] = TasksEvent(repo: "r", pages: [list])
     return app
+}
+
+/// A window of 900 × 600 with the tab in it, held by constraints, as the editor area holds a tab.
+@MainActor private func inAWindow(_ controller: TasksController) -> NSWindow {
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled, .resizable],
+        backing: .buffered, defer: true)
+    window.contentView = NSView()
+    window.contentView?.pin(controller.view)
+    window.layoutIfNeeded()
+    return window
 }
 
 /// The task cells under `view`, in its subviews' order.
@@ -341,6 +410,7 @@ extension OneAtATime {
         tasks: [TaskLine(id: "a", text: "Fix the inset", line: 4, section: "Inbox")], isList: true,
         sections: ["Inbox"])
     let board = TaskBoard(model: TasksModel(app: app))
+    board.scroll.frame = NSRect(x: 0, y: 0, width: 900, height: 600)
     board.show([(.ideas, TaskViews.rows([("r", [list])], session: app.session))])
     func all(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(all) }
     let card = try #require(all(board.scroll).first { $0 is TaskCell }?.superview)
