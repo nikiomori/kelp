@@ -48,7 +48,9 @@ extension Builtins {
                     SettingKeys.bigPage, "Say when a page grows past", .number,
                     "Only beside an agent: a line under its address, with Open Again. Kelp never closes it.",
                     options: ["0", "1", "2", "4"],
-                    labels: ["0": String(localized: "Never"), "1": "1 GB", "2": "2 GB", "4": "4 GB"])
+                    labels: [
+                        "0": String(localized: "Never"), "1": bytes(1 << 30), "2": bytes(2 << 30), "4": bytes(4 << 30)
+                    ])
             ],
             custom: { AnyView(BrowserSettings(app: app)) },
             keywords: [

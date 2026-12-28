@@ -22862,13 +22862,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@%lld%% en los %lld días anteriores"
+            "value": "%@%lld%% frente a los %lld días anteriores"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "前の%3$lld日間で%1$@%2$lld%%"
+            "value": "前の%3$lld日間比 %1$@%2$lld%%"
           }
         },
         "zh-Hans": {
