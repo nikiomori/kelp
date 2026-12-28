@@ -9,14 +9,21 @@ extension LiveSession {
     /// `says` means the hook says what the status is. A tool's hook doesn't, and it runs side by side with
     /// AskUserQuestion's own hook for the same event. When the tool's hook was taken for the latest, it dropped that
     /// one, and the row kept asking.
-    func newest(_ at: TimeInterval?, says: Bool) -> Bool {
+    /// `asks` means it tells of a permission dialog. Several can be open at once, and one's hook heard first doesn't
+    /// make another's old: with that one dropped, its menu was taken for the first one's.
+    func newest(_ at: TimeInterval?, says: Bool, asks: Bool = false) -> Bool {
         state.withLock { st in
             st.spoke()
             guard let at else { return true }
             // The same time twice is a hook sent again after the daemon went away with its reply, and it was already
             // counted.
+            if asks {
+                guard at > st.newestSaid, st.askedAt.insert(at).inserted else { return false }
+                st.newestHook = max(st.newestHook, at)
+                return true
+            }
             guard says ? at > st.newestHook : at >= st.newestHook else { return false }
-            if says { st.newestHook = at }
+            if says { (st.newestHook, st.newestSaid, st.askedAt) = (at, at, []) }
             return true
         }
     }
@@ -32,17 +39,19 @@ extension LiveSession {
         at: TimeInterval? = nil, permission: JSONValue? = nil
     ) {
         state.withLock { st in
-            if let at, at < st.newestHook { return }
+            if let at, at < (asker == nil ? st.newestHook : st.newestSaid) { return }
             let said = st.record.summary, awaited = st.record.awaiting, offered = st.record.choices
             let allowed = st.record.allowsForSession, over = st.record.answered
             st.hook(
                 event, trigger: trigger, message: message, asker: asker, question: question, answered: answered,
-                goal: goal, choices: choices, notes: notes, questions: questions, allows: allows, whole: whole)
+                goal: goal, choices: choices, notes: notes, questions: questions, allows: allows, whole: whole,
+                asks: st.toldAsk(permission))
             let changed =
                 event == .waiting || st.record.summary != said || st.record.awaiting != awaited
                 || st.record.choices != offered || st.record.allowsForSession != allowed
                 || st.record.answered != over
-            let snapshot = st.sync() ?? (changed ? st.record : nil)
+            // A question told only once its menu is read (`defers`) isn't half told before that.
+            let snapshot = st.sync() ?? (changed && st.dialog.since == nil ? st.record : nil)
             if event == .waiting, asker != nil {
                 st.permissionHookAt = at
                 st.approval = permission.flatMap { ApprovalSource.hook($0, agent: st.record.agent) }
@@ -97,15 +106,22 @@ extension LiveSession {
 
     /// The agent says it has sat at its prompt for a minute. Claude Code says so only after a finished turn, not with a
     /// dialog open and not after Esc (2.1.316), so a row still working or asking missed a Stop. Droid says it instead
-    /// of a Stop when Esc stopped it.
+    /// of a Stop when Esc stopped it, and Qwen Code at once after an Esc or a "No", which finished nothing.
     func atPrompt() {
         state.withLock { st in
             guard !st.kept.holding, st.detector.status == .working || st.detector.status == .waiting else { return }
             st.nothingAsked()
-            st.detector.override(.done, because: "it says it sits at its prompt")
+            if let arm = st.interruptArmed, Date().timeIntervalSince(arm.at) < 5 {
+                st.stoppedByUser()
+            } else {
+                st.detector.override(.done, because: "it says it sits at its prompt")
+            }
             emit(st.sync())
         }
     }
+
+    /// Whether what the agent asks is on its screen, as its hook told it.
+    var menuFollows: Bool { state.withLock { $0.menuFollows } }
 
     /// Takes, once, the /goal the turn's prompt set, so the turn's first Stop goes by it.
     func takeGoalAsked() -> String? {
@@ -191,9 +207,12 @@ extension LiveSession {
 
     /// Records that a tool started or ended, or a batch of them did (`kelp hook command`), through `State.tool`.
     /// `step` is what a starting tool does, `plan` the agent's whole plan when the tool is its plan tool.
-    func tool(_ hook: String?, agent: String?, step: SessionStep? = nil, plan: SessionPlan? = nil) {
+    /// `asks` is the question it asks (`SessionHook.question`).
+    func tool(
+        _ hook: String?, agent: String?, step: SessionStep? = nil, plan: SessionPlan? = nil, asks: JSONValue? = nil
+    ) {
         state.withLock { st in
-            let stepped = st.tool(hook, agent: agent, step: step, plan: plan)
+            let stepped = st.tool(hook, agent: agent, step: step, plan: plan, asks: st.toldAsk(asks))
             emit(st.sync() ?? (stepped ? st.record : nil))
         }
     }

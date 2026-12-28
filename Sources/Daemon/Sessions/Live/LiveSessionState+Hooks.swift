@@ -74,11 +74,11 @@ extension LiveSession.State {
         let who = report.id ?? ""
         if report.state == "blocked" {
             guard !asked, detector.status != .waiting, record.subagents?[who] == nil, !answersItself else { return }
-            dialogOver()
-            dialog.isSignIn = report.kind == "auth"
-            approval = ApprovalSource.report(report, agent: record.agent)
             kept.reportAsked = .init(by: who, before: detector.status)
             kept.questionOpen = true
+            dialogOver()   // but for what the hook of Codex's question told, just before
+            dialog.isSignIn = report.kind == "auth"
+            approval = ApprovalSource.report(report, agent: record.agent)
             record.summary = report.msg ?? ProgramStatus.ask(report.kind) ?? ""
             (record.choices, record.questions, record.allowsForSession, record.asksWhole) = (nil, nil, nil, nil)
             detector.program(report.state, by: report.app)
@@ -87,6 +87,7 @@ extension LiveSession.State {
         if let question = kept.reportAsked, question.by == who {
             kept.reportAsked = nil
             kept.questionOpen = false
+            kept.toldAsks.removeAll(where: \.isForm)
             if dialog.isSignIn { signedIn() }
             if detector.status == .waiting, kept.asking.isEmpty {
                 record.summary = ""
@@ -118,16 +119,18 @@ extension LiveSession.State {
     /// - `question`: an AskUserQuestion dialog opened; `answered`: its result came back.
     /// - `goal`: what the prompt set as a /goal.
     /// - `choices`, `notes`, `questions`, `allows`, `whole`: what the question offers (`Session`).
+    /// - `asks`: a question whose menu comes after this hook, instead of `message` and what it offers.
     mutating func hook(
         _ event: HookEvent, trigger: String? = nil, message: String? = nil, asker: String? = nil,
         question: Bool = false, answered: Bool = false,
         goal: String? = nil, choices: [String]? = nil, notes: [String]? = nil, questions: [SessionQuestion]? = nil,
-        allows: String? = nil, whole: String? = nil
+        allows: String? = nil, whole: String? = nil, asks: ToldAsk? = nil
     ) {
         heard()
         // A question's answers hold only while the agent waits on it; what it says next (another dialog, its work) has
-        // its own.
-        dialogOver()
+        // its own. A menu read off the screen stays while it is there, whatever the agent comes to ask after it.
+        let stays = event == .waiting && menuFollows && (dialog.menu != nil || asker == nil && !question)
+        if !stays { dialogOver() }
         if event != .waiting {
             (record.choices, record.questions, record.allowsForSession, record.asksWhole) = (nil, nil, nil, nil)
         }
@@ -153,11 +156,16 @@ extension LiveSession.State {
         case .waiting:
             // A new dialog comes with PermissionRequest (`asker`) or a status change (`sync`). Claude Code's
             // Notification about the same open dialog, six seconds on, keeps the question the phone shows.
-            if asker != nil { menuID = UUID() }
+            if asker != nil, !stays { menuID = UUID() }
             // An agent that reports itself tells the one dialog on its screen (`Hooks.extensionJS`).
             if let asker { kept.asking[asker] = hooked ? kept.asking[asker, default: 0] + 1 : 1 }
             if question { kept.questionOpen = true }
-            if let message, !message.isEmpty {
+            if let asks {
+                tells(asks)
+                if !stays {
+                    (record.summary, record.asksWhole, record.asksNote) = (asks.question, asks.whole, asks.note)
+                }
+            } else if let message, !message.isEmpty {
                 record.summary = message
                 (record.choices, record.choiceNotes, record.allowsForSession) = (choices, notes, allows)
                 (record.questions, record.asksWhole) = (questions, whole)
@@ -169,6 +177,7 @@ extension LiveSession.State {
             // the dialog (`asked`). The dialog ends with its answer: a key, Kelp's Allow or Deny, its tools' batch
             // (`tool`), or the turn's end.
             if answered { kept.questionOpen = false } else { kept.turnRights.began() }
+            if answered { kept.toldAsks.removeAll(where: \.isForm) }
             goalAsked = goal
             compactSummary = nil
             if record.summary != compacting { record.summary = "" }   // the last turn's words, or the question just answered
@@ -198,11 +207,14 @@ extension LiveSession.State {
     /// that changed.
     /// Limit: when the dialog is answered outside Kelp, a long command reads Needs You until it ends.
     @discardableResult
-    mutating func tool(_ hook: String?, agent: String?, step: SessionStep? = nil, plan: SessionPlan? = nil) -> Bool {
+    mutating func tool(
+        _ hook: String?, agent: String?, step: SessionStep? = nil, plan: SessionPlan? = nil, asks: ToldAsk? = nil
+    ) -> Bool {
         lastLifeUp = ProcessInfo.processInfo.systemUptime
         switch hook {
         case "PreToolUse":
             guard agent == nil else { return false }   // a subagent's plan is its own
+            asks.map { tells($0) }
             var stepped = compactionOver()   // it works on, so any compaction goes on beside it
             if took(step) { stepped = true }
             if record.answered == true {   // woken with no prompt
@@ -275,6 +287,12 @@ extension LiveSession.State {
     /// because a batch's tools clear them all (`tool`).
     mutating func answeredOne() -> Bool {
         if let (who, open) = kept.asking.first { kept.asking[who] = open > 1 ? open - 1 : nil }
+        let menu = dialog.menu ?? dialog.goal?.of ?? dialog.answered?.menu
+        if let told = kept.toldAsks.firstIndex(where: {
+            !$0.isForm && $0.question == menu?.question ?? record.summary && (menu == nil || $0.whole == menu?.command)
+        }) {
+            kept.toldAsks.remove(at: told)
+        }
         return kept.asking.isEmpty && !kept.questionOpen
     }
 
@@ -289,6 +307,15 @@ extension LiveSession.State {
         kept.asking.removeAll()
         kept.questionOpen = false
         kept.reportAsked = nil
+        dialogOver()
+    }
+
+    /// The turn the user cut short, with a key or a "No", finished nothing.
+    mutating func stoppedByUser() {
+        detector.interrupted()
+        nothingAsked()
+        record.summary = "Stopped by you"
+        interruptArmed = nil
     }
 
     /// A sign of life from the agent: a hook, or what it printed.

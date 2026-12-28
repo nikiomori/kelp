@@ -13,7 +13,8 @@ struct AskCard: View {
             switch kind {
             case .permission: permission
             case .choices(let labels):
-                title(session.summary)
+                title(asks.title)
+                if let detail = asks.detail { command(detail).padding(.horizontal, Metrics.gapWide) }
                 asked
                 VStack(spacing: 0) {
                     ForEach(Array(labels.enumerated()), id: \.offset) { index, label in
@@ -51,6 +52,25 @@ struct AskCard: View {
         return notes[index]
     }
 
+    /// The question, and what it names when nothing under it shows that whole.
+    var asks: (title: String, detail: String?) {
+        // One of the agent's own may begin like a permission. It says what its answers mean.
+        guard session.questions == nil, session.choiceNotes == nil else {
+            return (session.oneQuestion ?? session.summary, nil)
+        }
+        let asked = StripModel.permission(session.summary), own = !session.summary.hasPrefix("Allow ")
+        if session.asksWhole != nil {
+            return (own || asked.detail != nil ? asked.title : String(localized: "Allow this command?"), nil)
+        }
+        guard model.asking != nil else { return asked }
+        // The change names its files, but none of its lines say that one is deleted.
+        let deletes = session.summary.hasPrefix("Allow deleting ")
+        // A question that names only the tool, or was read off the screen, has no file under it.
+        return (
+            own || asked.detail != nil ? asked.title : String(localized: "Allow editing?"), deletes ? asked.detail : nil
+        )
+    }
+
     /// What it asks about, whole: a command, or the lines an edit changes, and what else the agent says of it.
     @ViewBuilder private var asked: some View {
         if let whole = session.asksWhole {
@@ -60,9 +80,8 @@ struct AskCard: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .frame(maxHeight: model.height / 2).fixedSize(horizontal: false, vertical: true)
-        } else if let change = model.asking {
-            AskedLines(model: model, change: change)
         }
+        if let change = model.asking { AskedLines(model: model, change: change) }
         if let note = session.asksNote {
             Text(verbatim: note).font(.ui(TextSize.body)).foregroundStyle(.secondary).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true).padding(.horizontal, Metrics.gapWide)
@@ -70,17 +89,13 @@ struct AskCard: View {
     }
 
     @ViewBuilder private var permission: some View {
-        let asked = StripModel.permission(session.summary), routine = RoutineAsk(session.summary)
-        // A question that names only the tool, or was read off the screen, has no file under it.
-        title(
-            session.asksWhole != nil
-                ? String(localized: "Allow this command?")
-                : model.asking != nil && asked.detail == nil ? String(localized: "Allow editing?") : asked.title)
+        let asks = asks, routine = RoutineAsk(session.summary)
+        title(asks.title)
         if session.asksWhole != nil || model.asking != nil {
-            self.asked
+            asked
         } else if let routine {
             RoutineAsked(ask: routine).padding(.horizontal, Metrics.gapWide)
-        } else if let detail = asked.detail {
+        } else if let detail = asks.detail {
             // The buttons stand on a command's own line where they fit.
             ViewThatFits(in: .horizontal) {
                 if !detail.contains(where: \.isNewline) {
@@ -101,7 +116,7 @@ struct AskCard: View {
             Text("This Session allows \(kept) until this chat ends.").font(.ui(TextSize.caption))
                 .foregroundStyle(.secondary).padding(.horizontal, Metrics.gapWide)
         }
-        if session.asksWhole != nil || model.asking != nil || routine != nil || asked.detail == nil {
+        if session.asksWhole != nil || model.asking != nil || routine != nil || asks.detail == nil {
             answers.padding(.horizontal, Metrics.gapWide)
         }
     }

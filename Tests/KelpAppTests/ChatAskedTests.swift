@@ -12,15 +12,18 @@ import Testing
 
 private typealias Step = SessionConversation.Step
 private let edit = Step(tool: "Edit", detail: "/p/a.swift", id: "e", waits: true)
+private let patch = Step(tool: "apply_patch", detail: "a.swift, b.swift", id: "c", waits: true)
 
-/// The question is matched with the call it is about: by the file it names, or as the only call that waits.
+/// The question is matched with the call it is about: by the files it names, or as the only call that waits.
 @Test(
     arguments: [
         ("Allow editing a.swift?", [edit], "e"), ("Allow editing /p/a.swift?", [edit], "e"),
         ("Allow editing b.swift?", [edit], nil),
         ("Allow writing b.swift?", [edit, Step(tool: "Write", detail: "b.swift", id: "w", waits: true)], "w"),
         ("Allow editing a.swift?", [Step(tool: "Edit", detail: "/p/a.swift", id: "e")], nil),   // it is done
-        ("Allow apply_patch?", [Step(tool: "apply_patch", detail: "a.swift", id: "c", waits: true)], "c"),
+        ("Allow apply_patch?", [patch], "c"), ("Allow deleting b.swift, editing a.swift?", [edit, patch], "c"),
+        ("Allow editing a.swift, /p/b.swift?", [patch], "c"), ("Allow editing a.swift, b.s…?", [patch], "c"),
+        ("Allow editing a.swift?", [patch], nil), ("Allow deleting b.swift?", [edit], nil),
         ("Allow Create?", [Step(tool: "Write", detail: "b.swift", id: "w", waits: true)], "w"),
         ("Allow Edit to a.swift?", [edit], "e"),   // Grok's words
         ("Needs your permission", [edit], "e"),
@@ -30,6 +33,29 @@ private let edit = Step(tool: "Edit", detail: "/p/a.swift", id: "e", waits: true
 private func aQuestionIsAboutTheCallThatWaits(question: String, steps: [Step], id: String?) {
     let step = AskedChange.step(asked: question, in: steps) { $0.hasPrefix("/") ? $0 : "/p/" + $0 }
     #expect(step?.id == id)
+}
+
+/// A permission says what kind it is over what it names. A question of the agent's own that begins like one stays as it
+/// is asked, and whole.
+@Test(
+    arguments: [
+        ("Allow touch notes.txt?", nil, nil, nil, ["Allow this command?", "touch notes.txt"]),
+        ("Allow guests to edit?", nil, ["All of them", ""], nil, ["Allow guests to edit?"]),
+        ("Allow npm test …?", "npm test\nls", nil, nil, ["Allow this command?"]),
+        ("Allow editing a.swift, b.s…?", "Update a.swift\nUpdate b.swift", nil, nil, ["Allow editing?"]),
+        (
+            "Allow guests to edit, …", nil, nil, "Allow guests to edit, or to read?",
+            ["Allow guests to edit, or to read?"]
+        )
+    ] as [(String, String?, [String]?, String?, [String])])
+@MainActor private func onlyAPermissionIsTakenApart(
+    summary: String, whole: String?, notes: [String]?, own: String?, says: [String]
+) {
+    var s = Session(id: "a", worktreeId: "w", cwd: "/p", command: "codex", agent: "codex", status: .waiting)
+    (s.summary, s.asksWhole, s.choiceNotes, s.choices) = (summary, whole, notes, ["Yes", "No"])
+    s.questions = own.map { [SessionQuestion(question: $0, options: [.init(label: "Yes"), .init(label: "No")])] }
+    let card = AskCard(model: ChatModel(id: "a", app: BareApp().app), session: s, kind: .choices(["Yes", "No"]))
+    #expect([card.asks.title, card.asks.detail].compactMap(\.self) == says)
 }
 
 @Test func theCallsLinesKeepTheirPlaces() {

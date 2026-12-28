@@ -27,12 +27,11 @@ extension Hooks {
         if tool == PlanAsk.tool { return PlanAsk.question }
         func field(_ key: String) -> String? { input[key]?.string.map(oneLine).flatMap { $0.isEmpty ? nil : $0 } }
         // A path reads relative to the session's folder when inside it, or from "~" when elsewhere in the home folder.
-        func file(_ key: String) -> String? {
-            field(key).map { path in
-                notification["cwd"]?.string.flatMap { Paths.relative(path, to: $0) }
-                    ?? (path as NSString).abbreviatingWithTildeInPath
-            }
+        func short(_ path: String) -> String {
+            notification["cwd"]?.string.flatMap { Paths.relative(path, to: $0) }
+                ?? (path as NSString).abbreviatingWithTildeInPath
         }
+        func file(_ key: String) -> String? { field(key).map(short) }
         // A command with more lines than are shown ends in "…", because what's asked isn't all on screen
         // (`Hooks.shownWhole`).
         func whole(_ key: String) -> String? {
@@ -47,12 +46,26 @@ extension Hooks {
                 file("file_path").map { "editing " + $0 } ?? file("notebook_path").map { "editing " + $0 }
             case "Write": file("file_path").map { "writing " + $0 }
             case "Read": file("file_path").map { "reading " + $0 }
+            case "apply_patch": patching(input["command"]?.string ?? "", short)
             case "WebFetch": field("url").map { "fetching " + (URL(string: $0)?.host ?? $0) }
             case "WebSearch": field("query").map { "searching the web for “\($0)”" }
             default: whole("details").map { "\(name): \($0)" }   // oh-my-pi's own words for its other tools
             }
         let text = what ?? (name.isEmpty ? "this" : name)
         return "Allow " + (text.count > 120 ? String(text.prefix(119)) + "…" : text) + "?"
+    }
+
+    /// What a Codex patch does with its files, and first what it deletes: "deleting b.swift, editing a.swift, c.swift".
+    private static func patching(_ patch: String, _ short: (String) -> String) -> String? {
+        let files = patched(patch)
+        let does = [("Delete", "deleting"), ("Update", "editing"), ("Add", "writing")].compactMap { action, verb in
+            let names = files.filter { $0.action == action }.map { short($0.file) }
+            return names.isEmpty ? nil : verb + " " + names.joined(separator: ", ")
+        }
+        return does.isEmpty ? nil : does.joined(separator: ", ")
+    }
+    static func patched(_ patch: String) -> [(action: Substring, file: String)] {
+        patch.matches(of: /(?m)^\*\*\* (Add|Update|Delete) File: (.+)$/).map { ($0.1, oneLine(String($0.2))) }
     }
 
     /// Returns the labels of the answers that an AskUserQuestion dialog offers, but only for one question with one
@@ -100,19 +113,23 @@ extension Hooks {
     /// lines, doesn't, so it is answered in the agent's own dialog, never with one click on a banner or the Dock.
     public static func shownWhole(_ question: String) -> Bool { !question.hasSuffix("…?") }
 
-    /// Returns the whole command a permission asks to run, when its question shows only a part. nil for one too long to
-    /// read on a card.
+    /// Returns the whole command a permission asks to run, or what a Codex patch does with each file, when its question
+    /// shows only a part. nil for one too long to read on a card.
     public static func asksWhole(_ notification: JSONValue) -> String? {
         guard notification["notification_type"]?.string == "permission_request",
-            notification["tool_name"]?.string == "Bash", !shownWhole(permissionAsk(notification)),
-            let command = notification["tool_input"]?["command"]?.string?.trimmingCharacters(in: .newlines),
-            command.utf8.count <= 8 << 10
+            !shownWhole(permissionAsk(notification)), let command = notification["tool_input"]?["command"]?.string
         else { return nil }
-        return command
+        let whole: String? =
+            switch notification["tool_name"]?.string {
+            case "Bash": command.trimmingCharacters(in: .newlines)
+            case "apply_patch": patched(command).map { "\($0.action) \($0.file)" }.joined(separator: "\n")
+            default: nil
+            }
+        return whole.flatMap { $0.utf8.count <= 8 << 10 ? $0 : nil }
     }
 
     /// An agent's own question as its row shows it.
-    fileprivate static func asked(_ question: String) -> String {
+    static func asked(_ question: String) -> String {
         let line = oneLine(question)
         return line.count > 126 ? String(line.prefix(125)) + "…" : line
     }

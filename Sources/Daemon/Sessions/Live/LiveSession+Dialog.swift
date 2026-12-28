@@ -3,8 +3,9 @@ import Agents
 import Core
 import Foundation
 
-// The question an agent has open in its terminal, for one whose hooks don't tell it: read off the screen as it is
-// drawn, shown with its answers wherever a question is, and answered with the agent's own keys.
+// The question an agent has open in its terminal, for one whose hooks don't tell it, or tell it without its answers:
+// read off the screen as it is drawn, shown with its answers wherever a question is, and answered with the agent's own
+// keys.
 
 extension LiveSession.State {
     /// What was read, and an answer on its way to it.
@@ -14,9 +15,9 @@ extension LiveSession.State {
         var before: AgentStatus?
         /// It is a sign-in, which only the terminal does.
         var isSignIn = false
-        /// The answer the cursor is moved to, or words of the user's own, the question it is for, what was on screen
-        /// when the last key for it was pressed, and when.
-        var goal: (answer: String, own: Bool, of: AgentMenu, seen: AgentMenu?, at: Date)?
+        /// The answer the cursor is moved to, or words of the user's own, the question it is for and the words that was
+        /// read with, what was on screen when the last key for it was pressed, and when.
+        var goal: (answer: String, own: Bool, of: AgentMenu, told: [ToldAsk]?, seen: AgentMenu?, at: Date)?
         /// The question whose last key was pressed, and when: the agent takes a moment to take it off the screen.
         var answered: (menu: AgentMenu, at: Date)?
         var isClosing: Bool { goal != nil || answered.map { Date().timeIntervalSince($0.at) < 1 } == true }
@@ -31,13 +32,33 @@ extension LiveSession.State {
         var saysSignIn = false
         /// What waited to be typed, and is held over the chat's field since (`holdForSignIn`).
         var held: [(text: String, draft: Bool, paste: Bool)] = []
+
+        /// Whether `keys` pick one of its answers at once.
+        func takes(_ keys: Data) -> Bool { menu?.options.contains { $0.key.map { Data($0.utf8) } == keys } == true }
     }
 
     private var readsDialogs: Bool { record.isAgent && record.bot == nil && record.tmux == nil }
-    /// Whether what the agent asks is looked for on its screen: no hook told it, and Kelp isn't in its menus itself.
+    /// Whether what the agent asks is looked for on its screen: no hook told it with its answers, and Kelp isn't in its
+    /// menus itself.
     private var looksForDialog: Bool {
         readsDialogs && steering == nil && !tuning && kelpQuestion == nil && record.questions == nil
-            && (!asked || kept.reportAsked != nil)
+            && (!asked || kept.reportAsked != nil || menuFollows)
+    }
+    /// Whether a hook told what the agent asks, and only its menu has the answers.
+    var menuFollows: Bool { asked && kept.reportAsked == nil && agent.hooks?.menuFollows == true }
+    /// The words for the menu on its screen. nil: the screen has them all. An answer goes on in those it was given in,
+    /// though its question isn't among the open ones any more.
+    fileprivate var menusWords: [ToldAsk]? {
+        if let goal = dialog.goal { return goal.told }
+        return menuFollows || !kept.toldAsks.isEmpty ? kept.toldAsks : nil
+    }
+    /// What `hook` tells of a question, for an agent whose menu comes after it.
+    func toldAsk(_ hook: JSONValue?) -> ToldAsk? {
+        agent.hooks?.menuFollows == true ? hook.flatMap(ToldAsk.init) : nil
+    }
+    /// Notes what a hook told. A form's tool tells it as it starts, and Qwen Code's permission hook tells it again.
+    mutating func tells(_ ask: ToldAsk) {
+        if !ask.isForm || !kept.toldAsks.contains(ask) { kept.toldAsks.append(ask) }
     }
     /// Whether the agent asks something, told to the row yet or not.
     var waits: Bool { record.status == .waiting || detector.status == .waiting }
@@ -60,11 +81,13 @@ extension LiveSession.State {
     /// agent says at every start, until it has read its key) isn't told at all.
     mutating func defers(_ status: AgentStatus) -> Bool {
         guard status == .waiting, looksForDialog, record.choices == nil,
-            detector.reported || detector.source.hasPrefix("screen")
+            detector.reported || detector.source.hasPrefix("screen") || menuFollows
         else {
             dialog.since = nil
             return false
         }
+        // Between two pages of a form the row says nothing: the next one is on its way.
+        if dialog.since != .distantPast, dialog.goal != nil || dialog.answered != nil { dialog.since = Date() }
         let since = dialog.since ?? Date()
         dialog.since = since
         return Date().timeIntervalSince(since) < 1.2
@@ -73,6 +96,11 @@ extension LiveSession.State {
     /// Before its first prompt an agent may ask without a word to its terminal.
     private var asksAtStart: Bool {
         !typedYet && readsDialogs && record.status == .idle && !answersItself && (trustQuestionOpen() || menuOpen())
+    }
+    /// Whether what is up after an answer is the agent's next question: it reported several as one and has said nothing
+    /// since, or it is still starting. At any other time a numbered message above may look like one.
+    private var asksOn: Bool {
+        kept.reportAsked != nil || agent.hooks == nil && detector.hooked && detector.status == .working || asksAtStart
     }
     /// Whether a tick has a question to read or an answer to give (`atRest`).
     var dialogAwaited: Bool {
@@ -99,7 +127,7 @@ extension LiveSession.State {
     mutating func show(_ menu: AgentMenu?, command: String?) -> Bool {
         if let answered = dialog.answered {
             dialog.answered = nil   // still there: its key wasn't taken, so it is asked again
-            guard menu?.isSame(as: answered.menu) == true || waits else { return false }
+            guard waits || menu?.isSame(as: answered.menu) == true || menu != nil && asksOn else { return false }
         }
         guard let menu else {
             guard dialog.menu != nil || dialog.saysSignIn else { return false }
@@ -123,12 +151,12 @@ extension LiveSession.State {
             detector.override(.waiting, because: "a question on its screen")
         }
         // A report's words for it stay, since the row and its banner say them already. Crush's say nothing.
-        if dialog.before != nil || ["", AgentMenu.crushsReport].contains(record.summary) {
+        if dialog.before != nil || menusWords != nil || ["", AgentMenu.crushsReport].contains(record.summary) {
             record.summary = menu.question ?? menu.words.first ?? ProgramStatus.ask("question") ?? ""
         }
         if dialog.menu != nil { menuID = UUID() }   // its report, or its status, gave the first one its own
         (dialog.menu, dialog.saysSignIn) = (menu, menu.isSignIn)
-        (record.choices, record.asksWhole) = (menu.isSignIn ? nil : menu.labels, command)
+        (record.choices, record.asksWhole) = (menu.isSignIn || menu.options.isEmpty ? nil : menu.labels, command)
         record.choiceNotes = menu.options.allSatisfy(\.note.isEmpty) ? nil : menu.options.map(\.note)
         let note = menu.words.filter { $0 != record.summary && $0 != command }.joined(separator: "\n")
         record.asksNote = note.isEmpty ? nil : note
@@ -142,10 +170,25 @@ extension LiveSession.State {
         dialog.answered = (menu, Date())
     }
 
-    /// Forgets the question: it was answered, or is another now. One a hook told has its own end.
+    /// An answer from Kelp to what a hook told. The agent's hooks say the rest, but for a "No" that ends the turn,
+    /// which its screen says. What else it asks is told as that comes up (`defers`).
+    fileprivate mutating func answeredInItsMenu() {
+        detector.input()
+        interruptArmed = (Date(), "")
+        menuID = UUID()
+        if answeredOne() {
+            detector.override(.working, because: "an answer from Kelp")
+        } else {
+            (record.status, record.summary) = (.working, "")
+        }
+    }
+
+    /// Forgets the question: it was answered, or is another now. One a hook told with its answers has its own end.
     mutating func dialogOver() {
         let left = readsDialogs && record.questions == nil && record.choices != nil   // by the agent's last run
-        guard dialog.menu != nil || dialog.goal != nil || dialog.answered != nil || left else { return }
+        let told = !kept.toldAsks.isEmpty
+        if !asked { kept.toldAsks = [] }
+        guard dialog.menu != nil || dialog.goal != nil || dialog.answered != nil || told || left else { return }
         dialog = Dialog(saysSignIn: dialog.saysSignIn, held: dialog.held)
         (record.choices, record.choiceNotes, record.asksWhole, record.asksNote) = (nil, nil, nil, nil)
     }
@@ -166,22 +209,26 @@ extension LiveSession {
     /// Looks at the screen for a question, on every tick, or moves on to the answer picked for it.
     func readDialog() {
         state.withLock { if $0.holdForSignIn() { emit($0.record) } }
-        guard let size = pty.size, let drawn = state.withLock({ $0.dialogDue() }) else { return }
-        let read = menu(drawn, size)
+        guard let size = pty.size,
+            let (drawn, told) = state.withLock({ st in st.dialogDue().map { ($0, st.menusWords) } })
+        else { return }
+        let read = menu(drawn, size, told)
         // A question whose answer didn't get through is asked again.
         if state.withLock({ $0.dialog.goal != nil }), !walk(read) { return }
         // The agent's file has all of a command its dialog cuts. One that can't be shown whole is the terminal's.
-        let command = read.flatMap { Self.whole($0, callbacks.openCommands(self)) }
+        let command =
+            told == nil ? read.flatMap { Self.whole($0, callbacks.openCommands(self)) } : read?.command
         let menu = read?.isCut == true && command == nil ? nil : read
         state.withLock { st in
             if st.dialog.goal == nil, st.show(menu, command: command) { emit(st.sync() ?? st.record) }
         }
     }
 
-    private func menu(_ drawn: Data, _ size: (cols: UInt16, rows: UInt16)) -> AgentMenu? {
+    private func menu(_ drawn: Data, _ size: (cols: UInt16, rows: UInt16), _ told: [ToldAsk]?) -> AgentMenu? {
         let start = state.withLock { $0.dialog.saysSignIn ? ($0.agent.id, $0.typedYet) : nil }
         return Log.session.attempt("reading a question off the screen") {
             let screen = try Screen.text(of: drawn, cols: size.cols, rows: size.rows)
+            if let told { return AgentMenu.read(screen, told: told) }
             return start.flatMap { StartupQuestion.signIn(on: screen, agent: $0, typed: $1) } ?? AgentMenu.read(screen)
         } ?? nil
     }
@@ -219,7 +266,8 @@ extension LiveSession {
 
     /// Answers the question read off the screen, if it is still the one there. nil when it isn't.
     func pick(_ answer: String, own: Bool = false, to question: String?, menuID: UUID?) -> Session? {
-        guard let size = pty.size, let now = menu(state.withLock { $0.drawn }, size),
+        let (drawn, told) = state.withLock { ($0.drawn, $0.menusWords) }
+        guard let size = pty.size, let now = menu(drawn, size, told),
             let answer = own ? answer : now.option(for: answer)?.label
         else { return nil }
         let session = state.withLock { st -> Session? in
@@ -229,9 +277,11 @@ extension LiveSession {
             // Before its first prompt no turn goes on: "idle" after an answer there isn't one that ended.
             let before = st.dialog.before ?? (st.typedYet ? nil : .idle)
             st.dialogOver()
-            st.dialog.goal = (answer, own, now, nil, Date())
+            st.dialog.goal = (answer, own, now, told, nil, Date())
             (st.dialogSettled, st.record.unread) = (true, false)
-            if let before {
+            if st.menuFollows {
+                st.answeredInItsMenu()
+            } else if let before {
                 st.record.summary = ""
                 st.detector.override(before, because: "an answer from Kelp")
             } else {
@@ -260,13 +310,13 @@ extension LiveSession {
             let at = menu.options.firstIndex(where: \.marked)
             let key = to.flatMap { menu.options[$0].key ?? (at == $0 ? "\r" : nil) }
             if goal.own, menu.isTyping {
-                type(goal.answer, enter: true, paste: false, &st)
+                type(goal.answer, enter: true, paste: false, answers: true, &st)
             } else if !goal.own, !menu.isAway, let key {
                 write(Data(key.utf8))
             } else {
                 let step = at ?? 0 < to ?? 0 ? "\u{1B}[B" : "\u{1B}[A"
                 write(Data((menu.isAway ? "\t" : goal.own ? menu.ownWords ?? "" : step).utf8))
-                st.dialog.goal = (goal.answer, goal.own, goal.of, menu, Date())
+                st.dialog.goal = (goal.answer, goal.own, goal.of, goal.told, menu, Date())
                 return false
             }
             // Words take longer: their Return waits for them to show.

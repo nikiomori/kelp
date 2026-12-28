@@ -31,20 +31,25 @@ struct AskedChange: Equatable {
         }
     }
 
-    /// The edit among `steps` that `question` asks to allow. One that names its file is matched by it. One that names
-    /// only the tool, or nothing (read off the agent's screen), is about the one call that waits.
+    /// The edit among `steps` that `question` asks to allow. One that names its files is matched by them. One that
+    /// names only some, the tool, or nothing (read off the agent's screen) is about the one call that waits.
     static func step(
         asked question: String, in steps: [SessionConversation.Step], path: (String) -> String
     ) -> SessionConversation.Step? {
         let waiting = steps.filter { $0.waits == true }
         let edits = ["edit", "write", "multiedit", "apply_patch", "applypatch", "create", "write_file"]
+        let verbs = ["deleting", "editing", "writing"]
         let what = question.hasPrefix("Allow ") ? question.dropFirst(6).dropLast() : nil
+        let kind = what.map { $0.prefix { $0 != " " }.lowercased() }
+        // A Codex patch's: "deleting b.swift, editing a.swift, c.swift".
+        func files(_ names: some StringProtocol) -> Set<String> {
+            let names = String(names).replacing(/\b(deleting|editing|writing)\ /, with: "")
+            return Set(names.components(separatedBy: ", ").map { path(($0 as NSString).expandingTildeInPath) })
+        }
         let found =
-            if let what, let verb = ["editing ", "writing "].first(where: what.hasPrefix) {
-                waiting.first {
-                    path($0.detail) == path((String(what.dropFirst(verb.count)) as NSString).expandingTildeInPath)
-                }
-            } else if waiting.count == 1, what.map({ edits.contains($0.prefix { $0 != " " }.lowercased()) }) ?? true {
+            if let what, let kind, verbs.contains(kind), !what.hasSuffix("…") {
+                waiting.first { files($0.detail) == files(what) }
+            } else if waiting.count == 1, kind.map((edits + verbs).contains) ?? true {
                 waiting.first
             } else {
                 nil as SessionConversation.Step?

@@ -89,7 +89,7 @@ extension LiveSession {
             if st.saysItself {
                 // An answer to a question or a permission menu means the agent works again (Claude Code sends no hook
                 // for that).
-                if st.waits || st.asked, Self.answersMenu(keys) {
+                if st.waits || st.asked, Self.answersMenu(keys) || st.menuFollows && st.dialog.takes(keys) {
                     st.interruptArmed = (Date(), "")
                     if st.answeredOne() { st.detector.override(.working, because: "an answer typed in the terminal") }
                 }

@@ -32,6 +32,35 @@ func anotherToolIsAskedAboutInItsAgentsWords(details: String, asks: String) {
             ])) == asks)
 }
 
+/// A Codex patch is asked about by its files, and what it deletes comes first. A line it adds isn't one of its headers.
+@Test(arguments: [
+    (["Add File: /repo/notes.txt", "Add File: b.txt"], "Allow writing notes.txt, b.txt?"),
+    (["Update File: a.swift", "Delete File: src/b.swift"], "Allow deleting src/b.swift, editing a.swift?"),
+    (["Update File: a.swift\n+*** Delete File: b.swift"], "Allow editing a.swift?"), ([], "Allow apply_patch?")
+])
+func aPatchIsAskedAboutByItsFiles(headers: [String], asks: String) {
+    let patch = (["Begin Patch"] + headers + ["End Patch"]).map { "*** " + $0 }.joined(separator: "\n")
+    #expect(
+        Hooks.permissionAsk(
+            .obj([
+                "notification_type": "permission_request", "tool_name": "apply_patch", "cwd": "/repo",
+                "tool_input": .obj(["command": .string(patch)])
+            ])) == asks)
+}
+
+/// One of more files than the question can name says what it does with each.
+@Test(arguments: [2, 12]) func aPatchOfManyFilesIsToldWhole(count: Int) {
+    let files = (1...count).map { "Sources/Uploads/Part\($0).swift" }
+    let patch = files.map { "*** Update File: \($0)\n@@\n-one\n+two\n" }.joined() + "*** Delete File: old.swift\n"
+    let whole = Hooks.asksWhole(
+        .obj([
+            "notification_type": "permission_request", "tool_name": "apply_patch",
+            "tool_input": .obj(["command": .string(patch)])
+        ]))
+    let all = (files.map { "Update \($0)" } + ["Delete old.swift"]).joined(separator: "\n")
+    #expect(whole == (count == 2 ? nil : all))
+}
+
 /// One question with one answer to pick lists its answers for a click; several questions or answers don't.
 @Test func aQuestionOffersItsAnswersOnlyWhenOneClickSaysAll() {
     func ask(_ questions: [JSONValue]) -> JSONValue {

@@ -139,7 +139,7 @@ func anOverrideOfPisFamilyTakesTheExtension(command: String, flag: String?) thro
     #expect(v["tools"]?["sandbox"]?.bool == true)
     #expect(v["hooks"]?["Stop"]?.array?.count == 2 && v["hooks"]?["Notification"] != nil)
     try Hooks.writeSettings(to: out, over: dir.appendingPathComponent("none.json"))   // no such file: Kelp's hooks alone
-    #expect(try String(contentsOf: out, encoding: .utf8) == Hooks.settingsJSON())
+    #expect(try String(contentsOf: out, encoding: .utf8) == Hooks.settingsJSON(menuFollows: true))
     // There but not plain JSON (comments): not stood in for, so the caller wires no hooks.
     try Data("// policy\n{\"tools\":{}}".utf8).write(to: base)
     #expect(throws: (any Error).self) { try Hooks.writeSettings(to: out, over: base) }

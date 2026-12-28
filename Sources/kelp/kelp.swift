@@ -199,7 +199,7 @@ func printDecision(on payload: JSONValue?, of hook: SessionHook) async throws {
                     let said = try? JSONDecoder().decode(JSONValue.self, from: data)
                 {
                     // A question that only the agent's terminal can show is told by the terminal alone.
-                    guard let payload = AskForm.translated(said) else { return }
+                    guard let payload = AskForm.translated(SessionHook.inClaudesWords(said)) else { return }
                     hookPayload = payload
                     hook.hookName = payload["hook_event_name"]?.string
                     hook.agentId = payload["agent_id"]?.string
@@ -214,8 +214,9 @@ func printDecision(on payload: JSONValue?, of hook: SessionHook) async throws {
                         hook.command = AgentCommand(hook: payload)
                         hook.step = SessionStep(hook: payload)
                         hook.plan = SessionPlan(hook: payload)
+                        hook.notification = SessionHook.question(of: payload)
                     }
-                    hook.notification = SessionHook.notification(of: payload)
+                    hook.notification = hook.notification ?? SessionHook.notification(of: payload)
                     hook.goal = SessionHook.goal(of: payload)
                     hook.endedTasks = SessionHook.endedTasks(of: payload)
                     hook.endedExits = SessionHook.endedExits(of: payload)

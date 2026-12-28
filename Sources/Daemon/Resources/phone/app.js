@@ -48,8 +48,8 @@ const EN = {
   // What a permission asks, as the Mac's card titles it, from Kelp's question ("Allow rm -rf node_modules?",
   // "Allow editing App.swift?"). A tool's bare name keeps the question as it is.
   allowTo: {
-    run: 'Allow this command?', edit: 'Allow editing?', write: 'Allow writing?', read: 'Allow reading?',
-    fetch: 'Allow fetching?', search: 'Allow a web search?',
+    run: 'Allow this command?', delete: 'Allow deleting?', edit: 'Allow editing?', write: 'Allow writing?',
+    read: 'Allow reading?', fetch: 'Allow fetching?', search: 'Allow a web search?',
   },
   merge: 'Merge', runAgain: 'Run Again', stop: 'Stop', archive: 'Archive',
   mergeThis: checks => `Merge this pull request? ${checks ? `${checks[0]} of ${checks[1]} checks passed.` : 'No checks.'}`,
@@ -174,8 +174,8 @@ const RU = {
   notNow: 'Не сейчас',
   changed: 'Вопрос изменился. Посмотрите его и ответьте ещё раз.',
   allowTo: {
-    run: 'Разрешить эту команду?', edit: 'Разрешить правку?', write: 'Разрешить запись?', read: 'Разрешить чтение?',
-    fetch: 'Разрешить загрузку?', search: 'Разрешить поиск в сети?',
+    run: 'Разрешить эту команду?', delete: 'Разрешить удаление?', edit: 'Разрешить правку?', write: 'Разрешить запись?',
+    read: 'Разрешить чтение?', fetch: 'Разрешить загрузку?', search: 'Разрешить поиск в сети?',
   },
   merge: 'Влить', runAgain: 'Запустить снова', stop: 'Остановить', archive: 'В архив',
   mergeThis: checks => `Влить этот пул-реквест? ${checks ? `Проверок прошло: ${checks[0]} из ${checks[1]}.` : 'Проверок нет.'}`,
@@ -351,7 +351,10 @@ const planLine = plan => {
 };
 const planOf = a => (Array.isArray(a?.plan) && a.plan.length && a.status === 'working' ? a.plan : null);
 
-const VERBS = { editing: 'edit', writing: 'write', reading: 'read', fetching: 'fetch', 'searching the web for': 'search' };
+const VERBS = {
+  deleting: 'delete', editing: 'edit', writing: 'write', reading: 'read', fetching: 'fetch',
+  'searching the web for': 'search',
+};
 /** A permission as [the Mac card's title, on what (the command whole, so you see what you allow), the verb]. A tool's
     bare name ("Bash", "github: create_issue") keeps its question as the title, with nothing under it. Null if
     unread. */

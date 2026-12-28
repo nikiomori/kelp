@@ -152,7 +152,7 @@ struct ChatFoot: View {
         switch model.asks {
         case .permission? where model.session?.summary == PlanAsk.question: String(localized: "Or say what to change")
         case .choices? where model.waitsToStart: message   // it waits for the answer
-        case .choices? where model.session?.asksWhole != nil || model.asking != nil, .permission?:
+        case .choices? where model.session?.asksPermission == true || model.session?.asksWhole != nil, .permission?:
             String(localized: "Or tell it what to do instead")
         case .look? where model.isBot && model.sheet == nil: message
         case .look? where model.sheet?.question.options.isEmpty == true: String(localized: "Your answer")
