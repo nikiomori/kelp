@@ -50,6 +50,40 @@ func onePasswordsWordsAreUnderstood(words: String, failure: OnePasswordTool.Fail
     #expect(heard(tool).isEmpty)
 }
 
+private struct FetchedTool: ManagerTool {
+    static let maker = "Maker", team = "TEAM", packed = "tool"
+    nonisolated(unsafe) static var download: URL?
+    let folder: URL
+    var program: URL { folder.appendingPathComponent("tool-1") }
+    let trusts: @Sendable (URL) -> Bool = { (try? String(contentsOf: $0, encoding: .utf8)) == "signed" }
+}
+
+/// A manager's tool is kept once it is unpacked and its maker's. What went wrong is told as it was, and leaves nothing.
+@Test(.timeLimit(minutes: 1)) func aManagersToolIsFetchedOnce() async throws {
+    let site = try await LoginSite(secure: false)
+    defer { site.stop() }
+    FetchedTool.download = URL(string: site.origin + "/tool.zip")
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tool-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let tool = FetchedTool(folder: folder)
+    func fetch(_ code: Int32, _ words: String) async -> String? {
+        do {
+            try await tool.fetch { _, into in
+                try? FileManager.default.createDirectory(at: into, withIntermediateDirectories: true)
+                try? Data(words.utf8).write(to: into.appendingPathComponent("tool"))
+                return .init(code: code, stdout: "", stderr: "No space left on device", timedOut: false)
+            }
+            return nil
+        } catch { return await AppModel.message(error) }
+    }
+    #expect(await fetch(1, "signed") == "No space left on device")
+    #expect(await fetch(0, "changed") == UntrustedTool(maker: "Maker").errorDescription)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
+    #expect(await fetch(0, "signed") == nil)
+    #expect(await fetch(1, "") == nil && site.seen.count == 3)   // it is there now
+    #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["tool-1"])
+}
+
 extension OneAtATime {
     /// Connects the account the user picked, once 1Password let Kelp in, and is closed again after a time without use.
     /// 1Password knows who asks by the tool's session and the process below its leader, so the tool runs right under

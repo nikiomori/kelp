@@ -45,7 +45,8 @@ extension ManagerTool {
         }
         guard (answer as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
         let out = await unzip(file, work), new = work.appendingPathComponent(Self.packed)
-        guard out.code == 0, trusts(new) else { throw UntrustedTool(maker: Self.maker) }
+        guard out.code == 0 else { throw RPCError.internalError(out.stderr) }
+        guard trusts(new) else { throw UntrustedTool(maker: Self.maker) }
         if files.fileExists(atPath: program.path) { try files.removeItem(at: program) }
         try files.moveItem(at: new, to: program)
     }
