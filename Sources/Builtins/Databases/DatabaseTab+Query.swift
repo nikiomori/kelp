@@ -76,7 +76,7 @@ extension DatabaseTab {
         arrange()
         if editor.text.isEmpty, let from {   // selected, so typing a statement of one's own replaces it
             editor.setText("SELECT * FROM " + engine.table(from) + " LIMIT 100;")
-            editor.select(NSRange(location: 0, length: (editor.text as NSString).length))
+            editor.select(NSRange(location: 0, length: editor.string.length))
         }
         grid.editable = false
         grid.source = nil
@@ -92,7 +92,7 @@ extension DatabaseTab {
 
     /// The statement the cursor is in, between the semicolons around it, with quotes respected.
     func statementAtCursor() -> String {
-        let text = editor.text as NSString
+        let text = editor.string
         let at = editor.selectedRange
         if at.length > 0 { return text.substring(with: at) }
         var start = 0, quote: unichar?

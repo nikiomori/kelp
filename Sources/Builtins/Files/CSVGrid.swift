@@ -39,8 +39,8 @@ final class CSVGrid: NSObject, NSMenuDelegate {
         view.pin(shown)
     }
 
-    /// The file's text changed: drawn again, unless the table changed it.
-    func changed(_ text: String) { if !writing { grid.show(DataRows.parse(text)) } }
+    /// The file's text changed: the table is read again, unless it made the change or isn't shown (`modeChosen`).
+    func changed() { if !writing, modes.selectedSegment == 0 { grid.show(DataRows.parse(editor.text)) } }
 
     private func write() {
         writing = true

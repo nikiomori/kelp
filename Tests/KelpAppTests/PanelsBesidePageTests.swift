@@ -190,7 +190,7 @@ extension OneAtATime {
             func offers() -> Bool { place.menu(for: whales)?.items.contains { $0.title == "Rename Tab" } == true }
             rig.bench.showPanel(BrowserPlace.panel)
             #expect(try await waitFor { offers() })
-            if closed { rig.bench.panelClosed = true } else { rig.bench.showPanel("files") }
+            if closed { rig.bench.setPanel(open: false) } else { rig.bench.showPanel("files") }
             #expect(try await waitFor { !offers() })
             let keys = rig.window.firstResponder
             place.side.newFolder(with: [whales])

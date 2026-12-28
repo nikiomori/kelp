@@ -13,7 +13,7 @@ extension PageReader {
     }
 
     private mutating func read(_ node: Markup, inside outer: NSRange) {
-        guard let found = node.range, let paragraph else { return }
+        guard !(node is Text), let found = node.range, let paragraph else { return }
         let to = min(paragraph.offset(found.upperBound.line - 1, found.upperBound.column), NSMaxRange(outer))
         // A link over several lines is given its last line with the column it has on its first.
         for line in stride(from: found.lowerBound.line - 1, through: paragraph.first, by: -1) {
@@ -113,37 +113,32 @@ extension PageReader {
     /// Words with no marks of their own: a backslash that keeps a mark from being one isn't shown, and an address is a
     /// link by itself. Not inside code and links (`but`).
     private mutating func plain(_ range: NSRange, but: [PageMap.Span]) {
-        let words = source.string(range) as NSString
+        let end = NSMaxRange(range)
         /// The first `mark` from `from` on that isn't inside a style of `but` that `stands` tells.
         func find(_ mark: String, from: Int, _ stands: (PageMap.Span) -> Bool) -> Int? {
             var from = from
-            while from < words.length {
-                let found = words.range(of: mark, range: NSRange(location: from, length: words.length - from))
-                guard found.length > 0 else { return nil }
-                let at = range.location + found.location
-                guard let over = but.first(where: { NSLocationInRange(at, $0.range) && stands($0) }) else {
-                    return found.location
-                }
-                from = NSMaxRange(over.range) - range.location
+            while from < end, let at = source.first(mark, in: from..<end) {
+                guard let over = but.first(where: { NSLocationInRange(at, $0.range) && stands($0) }) else { return at }
+                from = NSMaxRange(over.range)
             }
             return nil
         }
-        var from = 0
+        var from = range.location
         while let at = find("\\", from: from, { $0.style == .code }) {
             from = at + 2
-            guard from <= words.length, let next = UnicodeScalar(words.character(at: at + 1)), next.isASCII,
+            guard from <= end, let next = UnicodeScalar(source.unit(at + 1)), next.isASCII,
                 Character(next).isPunctuation || Character(next).isSymbol
             else { continue }
-            hide(range.location + at, range.location + at + 1)
+            hide(at, at + 1)
         }
         for start in ["http", "www."] {
-            from = 0
+            from = range.location
             while let at = find(start, from: from, { _ in true }) {
                 from = at + start.count
-                let address = /(?:https?:\/\/|www\.)[^\s<>"`]*[^\s<>"`.,;:!?'()\]*_~]/
-                guard let found = words.substring(from: at).prefixMatch(of: address) else { continue }
-                let to = String(found.output), whole = NSRange(location: range.location + at, length: to.utf16.count)
-                from = at + whole.length
+                let rest = source.string(NSRange(location: at, length: end - at))
+                guard let found = rest.prefixMatch(of: address) else { continue }
+                let to = String(found.output), whole = NSRange(location: at, length: to.utf16.count)
+                from = NSMaxRange(whole)
                 guard !but.contains(where: { NSIntersectionRange($0.range, whole).length > 0 }) else { continue }
                 map.spans.append(
                     .init(range: whole, inner: whole, style: .link(start == "http" ? to : "https://" + to)))
@@ -162,33 +157,27 @@ extension PageReader {
 /// marks its further lines start with, and doesn't start a new line after a `\`: that column goes on from the last one.
 struct ParagraphLines {
     let first: Int
-    private let source: SourceLines, starts: [Int], base: Int
+    /// Where the words start on each line, in UTF-8.
+    private let source: SourceLines, starts: [Int]
 
     init(_ source: SourceLines, _ words: NSRange, _ quote: Int) {
-        self.source = source
-        first = source.line(at: words.location)
-        let last = max(first, source.line(at: NSMaxRange(words)))
-        starts = [words.location] + (first..<last).map { source.start($0 + 1, past: quote) }
-        base =
-            source.string(NSRange(location: source.begin(first), length: words.location - source.begin(first))).utf8
-            .count
+        let first = source.line(at: words.location), last = max(first, source.line(at: NSMaxRange(words)))
+        (self.source, self.first) = (source, first)
+        starts = (first...last).map { line in
+            let from = source.begin(line), at = line == first ? words.location : source.start(line, past: quote)
+            return source.byte(line) + source.string(NSRange(location: from, length: at - from)).utf8.count
+        }
     }
 
     /// The place in the text of a line and a UTF-8 column of cmark's.
     func offset(_ line: Int, _ column: Int) -> Int {
-        var index = min(max(0, line - first), starts.count - 1), left = column - 1 - base
-        while true {
-            let at = starts[index], next = source.next(first + index)
-            let words = source.string(NSRange(location: at, length: max(0, next - at)))
-            guard left >= words.utf8.count, index + 1 < starts.count else {
-                guard left > 0 else { return at }
-                return at
-                    + (words.utf8.index(words.startIndex, offsetBy: left, limitedBy: words.endIndex) ?? words.endIndex)
-                    .utf16Offset(in: words)
-            }
-            left -= words.utf8.count
-            index += 1
+        var line = min(max(first, line), first + starts.count - 1)
+        var left = max(0, source.byte(first) + column - 1 - starts[0])
+        while line + 1 < first + starts.count, left >= source.byte(line + 1) - starts[line - first] {
+            left -= source.byte(line + 1) - starts[line - first]
+            line += 1
         }
+        return source.offset(byte: min(starts[line - first] + left, source.byte(line + 1)))
     }
 }
 

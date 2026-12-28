@@ -1,9 +1,18 @@
 import AppKit
 
-// Reads of a text that need no view: whether it can be edited, its line breaks, its indent, and what two versions
-// don't share.
+// The editor's text, and reads of a text that need no view: whether it can be edited, its line breaks, its indent, and
+// what two versions don't share.
 
 extension CodeEditor {
+    /// The text, as a String of Swift's own. A String over a text view's text gives its characters one by one, and
+    /// whoever read it all took ten times longer. `string` is the text without a copy, for what a key asks.
+    public var text: String {
+        var units = [unichar](repeating: 0, count: string.length)
+        string.getCharacters(&units)
+        return String(decoding: units, as: UTF16.self)
+    }
+    public var string: NSString { textView.string as NSString }
+
     /// Whether editing `text` keeps the window responsive.
     public static func canEdit(_ text: String) -> Bool {
         var contents = text

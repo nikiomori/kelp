@@ -49,11 +49,11 @@ extension FileTab {
     // MARK: saving
 
     func edited(_ text: String) {
-        csv?.changed(text)   // a CSV's table follows its text
+        csv?.changed()   // a CSV's table follows its text
         edits += 1
         backup.keep(text)
         if autosave { autosaving.after(0.6) { [weak self] in Task { await self?.autosaveNow() } } }
-        editedStateMayHaveChanged()
+        editedStateMayHaveChanged(to: text)
         markdown?.textChanged()
         conflicts?.edited(editor?.lastEdit)
         guard lspOpenedOn != nil else { return }   // no language server has the file (none does on another machine)
@@ -150,13 +150,9 @@ extension FileTab {
     /// what this tab last saved), and then it is written over once. Call it only through `serially`. `checked` is the
     /// version a caller checked before a wait of its own (closing); without it, the version known now is used.
     private func write(overAnything: Bool = false, touched: Bool = false, checked: FileStamp? = nil) async -> Bool {
-        guard let buffer = self.text else { return true }
+        guard let text = self.text else { return true }
         guard !waitsForPieces() else { return false }
-        // Make a native Swift string off the main thread (5 MB took 400 ms on it). The buffer is compared against this
-        // text on every keystroke, and that is fast only with a Swift string on this side (`FileSync.same`). Take the
-        // version the save was checked against before the wait, because an agent's version read meanwhile isn't it.
         let at = edits, base = overAnything ? nil : checked ?? known?.stamp
-        let text = await Task.detached { String(decoding: Data(buffer.utf8), as: UTF8.self) }.value
         writing = true
         let res = await app.tryCall(FilesWrite(path: path, text: text, base: base))
         writing = false
@@ -203,14 +199,14 @@ extension FileTab {
     /// When no edit came since, the tab is no longer edited; otherwise the buffer is compared.
     private func saved(_ text: String, at: Int) {
         lastSaved = text
-        if at == edits { setEdited(false) } else { editedStateMayHaveChanged() }
+        if at == edits { setEdited(false) } else { editedStateMayHaveChanged(to: self.text) }
     }
 
     /// Works out after a keystroke whether the buffer differs from the saved text. Most keystrokes change the buffer's
     /// length, which answers at once. One that doesn't (a letter typed over, an undo back to the saved text) needs a
     /// compare, done off the main thread for a big file (33 ms for 5 MB). The tab counts as edited during that compare,
     /// so a quit right then still asks.
-    private func editedStateMayHaveChanged() {
+    private func editedStateMayHaveChanged(to text: String?) {
         comparing?.cancel()
         guard let text else { return setEdited(false) }
         let length = text.utf16.count
