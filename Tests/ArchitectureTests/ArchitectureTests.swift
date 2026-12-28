@@ -164,7 +164,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +1: whether the manager asks the user itself, so the card has no field (`LoginAsks.Ask.asksItself`).
     // +4: an agent's page on a card over the chats (`Workbench.look`), until it ends; and whether a page stands small,
     // or beside the chats, where it opens in place of that one.
-    #expect(declared == 740, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +2: two fingers that rest on a swipe back: a page hears them before AppKit does, and fills the agent's sign.
+    #expect(declared == 742, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
