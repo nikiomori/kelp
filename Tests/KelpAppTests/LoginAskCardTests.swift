@@ -67,9 +67,9 @@ import Testing
 @MainActor @Test func theCardAsksForAPasswordManagersLogin() async throws {
     let app = AppModel(), asks = app.part { LoginAsks() }
     var typed: [String] = [], connected = 0, stopped = 0
-    func ask(_ kind: PasswordAsk.Kind, _ users: [String] = []) -> LoginAsks.Ask {
+    func ask(_ kind: PasswordAsk.Kind, _ users: [String] = [], asksItself: Bool = false) -> LoginAsks.Ask {
         LoginAsks.Ask(
-            kind, site: "shop.example", manager: "Bitwarden", users: users,
+            kind, site: "shop.example", manager: "Bitwarden", users: users, asksItself: asksItself,
             unlock: {
                 typed.append($0)
                 return "Invalid master password."
@@ -101,6 +101,14 @@ import Testing
     click(try #require(shown(NSButton.self).last))
     #expect(try await waitFor { words().contains("Invalid master password.") })
     #expect(typed == ["made-up"] && field.stringValue.isEmpty)
+
+    // One that asks the user in its own window gets no field here.
+    let bare = ask(.unlock, asksItself: true)
+    card.show(bare.question, bare)
+    #expect(shown(NSSecureTextField.self).isEmpty && !words().contains("Invalid"))
+    #expect(titles() == ["Not Now", "Unlock"])
+    click(try #require(shown(NSButton.self).last))
+    #expect(try await waitFor { typed == ["made-up", ""] && words().contains("Invalid master password.") })
 
     let pick = ask(.pick, ["robin", "robin+test"])
     asks.asks["s1"] = pick

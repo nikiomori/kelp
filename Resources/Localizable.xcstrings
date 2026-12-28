@@ -9582,36 +9582,343 @@
         }
       }
     },
-    "The tool isn’t as Bitwarden signed it, so Kelp won’t run it.": {
+    "%@. 1Password asks you itself when Kelp needs a login.": {
+      "comment": "An account's email",
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Подпись Bitwarden у утилиты не сходится, поэтому Kelp её не запустит."
+            "value": "%@. 1Password сам спросит вас, когда Kelp понадобится логин."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Programm ist nicht so, wie Bitwarden es signiert hat, daher führt Kelp es nicht aus."
+            "value": "%@. 1Password fragt Sie selbst, wenn Kelp Zugangsdaten braucht."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La herramienta no está como la firmó Bitwarden, así que Kelp no la ejecuta."
+            "value": "%@. 1Password te pregunta directamente cuando Kelp necesita un inicio de sesión."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ツールがBitwardenの署名と一致しないため、Kelpは実行しません。"
+            "value": "%@。Kelpがログイン情報を必要とするとき、1Password自身が確認します。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "该工具与 Bitwarden 的签名不符，因此 Kelp 不会运行它。"
+            "value": "%@。Kelp 需要登录信息时，1Password 会自行询问你。"
+          }
+        }
+      }
+    },
+    "The tool isn’t as %@ signed it, so Kelp won’t run it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подпись %@ у утилиты не сходится, поэтому Kelp её не запустит."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Programm ist nicht so, wie %@ es signiert hat, daher führt Kelp es nicht aus."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La herramienta no está como la firmó %@, así que Kelp no la ejecuta."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ツールが%@の署名と一致しないため、Kelpは実行しません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该工具与 %@ 的签名不符，因此 Kelp 不会运行它。"
+          }
+        }
+      }
+    },
+    "Kelp can’t reach 1Password. Open it, and turn on “Integrate with 1Password CLI” in its Settings › Developer.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp не может связаться с 1Password. Откройте его и включите «Integrate with 1Password CLI» в его настройках, в разделе «Developer»."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp erreicht 1Password nicht. Öffnen Sie es und schalten Sie dort in den Einstellungen unter „Developer“ die Option „Integrate with 1Password CLI“ ein."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp no puede conectar con 1Password. Ábrelo y activa «Integrate with 1Password CLI» en sus ajustes, en «Developer»."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelpは1Passwordに接続できません。1Passwordを開き、設定の「Developer」で「Integrate with 1Password CLI」をオンにしてください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp 无法连接 1Password。请打开它，并在其设置的“Developer”中开启“Integrate with 1Password CLI”。"
+          }
+        }
+      }
+    },
+    "1Password didn’t let Kelp in.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1Password не пустил Kelp."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1Password hat Kelp nicht hereingelassen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1Password no dejó entrar a Kelp."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1PasswordがKelpのアクセスを許可しませんでした。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1Password 未允许 Kelp 访问。"
+          }
+        }
+      }
+    },
+    "Allow Kelp in System Settings › General › Login Items, then open Kelp again. Until then, 1Password can’t tell Kelp from what your agents run.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешите Kelp в «Системных настройках» › «Основные» › «Объекты входа» и откройте Kelp снова. До этого 1Password не отличит Kelp от того, что запускают ваши агенты."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erlauben Sie Kelp in Systemeinstellungen › Allgemein › Anmeldeobjekte und öffnen Sie Kelp dann erneut. Bis dahin kann 1Password Kelp nicht von dem unterscheiden, was Ihre Agenten ausführen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permite Kelp en Ajustes del Sistema › General › Ítems de inicio y vuelve a abrir Kelp. Hasta entonces, 1Password no puede distinguir Kelp de lo que ejecutan tus agentes."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "システム設定 › 一般 › ログイン項目でKelpを許可し、Kelpを開き直してください。それまで1Passwordは、Kelpとエージェントが実行するものを区別できません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在系统设置 › 通用 › 登录项中允许 Kelp，然后重新打开 Kelp。在此之前，1Password 无法区分 Kelp 与你的智能体所运行的程序。"
+          }
+        }
+      }
+    },
+    "Connect 1Password": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключить 1Password"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1Password verbinden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectar 1Password"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1Passwordを接続"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接 1Password"
+          }
+        }
+      }
+    },
+    "Open 1Password": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть 1Password"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1Password öffnen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir 1Password"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1Passwordを開く"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开 1Password"
+          }
+        }
+      }
+    },
+    "In 1Password, open Settings › Developer and turn on “Integrate with 1Password CLI”.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В 1Password откройте настройки, раздел «Developer», и включите «Integrate with 1Password CLI»."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnen Sie in 1Password die Einstellungen, dort „Developer“, und schalten Sie „Integrate with 1Password CLI“ ein."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En 1Password, abre los ajustes, sección «Developer», y activa «Integrate with 1Password CLI»."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1Passwordで設定の「Developer」を開き、「Integrate with 1Password CLI」をオンにしてください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 1Password 的设置中打开“Developer”，并开启“Integrate with 1Password CLI”。"
+          }
+        }
+      }
+    },
+    "1Password then asks you whether Kelp may read it, and again after 10 minutes without use.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Затем 1Password спросит вас, можно ли Kelp его читать, и спросит снова после 10 минут без использования."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1Password fragt Sie dann, ob Kelp es lesen darf, und nach 10 Minuten ohne Nutzung erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1Password te pregunta entonces si Kelp puede leerlo, y de nuevo tras 10 minutos sin uso."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "その後、Kelpに読み取りを許可するかを1Passwordが確認します。10分間使わないと、もう一度確認します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "随后 1Password 会询问你是否允许 Kelp 读取；10 分钟未使用后会再次询问。"
+          }
+        }
+      }
+    },
+    "Kelp asks through 1Password’s own command-line tool, a 15 MB download.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp обращается через собственный инструмент командной строки 1Password, это загрузка 15 МБ."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp fragt über das eigene Befehlszeilenprogramm von 1Password an, ein Download von 15 MB."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp pregunta a través de la herramienta de línea de comandos de 1Password, una descarga de 15 MB."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelpは1Password自身のコマンドラインツールを通して問い合わせます（15 MBのダウンロード）。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp 通过 1Password 自己的命令行工具进行询问，需下载 15 MB。"
           }
         }
       }

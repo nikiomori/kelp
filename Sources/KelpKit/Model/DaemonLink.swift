@@ -26,6 +26,9 @@ final class DaemonLink {
         connecting = nil
     }
     private var connecting: Task<Void, Never>?
+    /// Whether the app started this kelpd itself, as launchd couldn't. For macOS and other apps, what kelpd runs is
+    /// then what Kelp runs.
+    private(set) var isChild = false
     private var retryDelay = 1.0
     private var failing = false
 
@@ -43,6 +46,7 @@ final class DaemonLink {
             // By launchd first, so a Force Quit of Kelp leaves the agents be; if that kelpd doesn't answer, by the app.
             let isStarted = attempt == 0 ? await ServiceHost.start() : false
             if !isStarted { launchDaemon() }
+            isChild = !isStarted
             for _ in 0..<30 {
                 try? await Task.sleep(for: .milliseconds(100))
                 if dial() { break tries }

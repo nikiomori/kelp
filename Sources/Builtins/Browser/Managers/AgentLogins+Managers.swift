@@ -90,7 +90,7 @@ extension BrowserTab {
     ) -> JSONValue {
         if let session = place.session {
             app.part { LoginAsks() }.asks[session] = LoginAsks.Ask(
-                kind, site: place.site, manager: manager.name, users: names,
+                kind, site: place.site, manager: manager.name, users: names, asksItself: manager.asksItself,
                 unlock: { password in
                     do { try await manager.unlock(password) } catch { return AppModel.message(error) }
                     return nil

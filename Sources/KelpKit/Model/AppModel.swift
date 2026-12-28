@@ -94,6 +94,7 @@ package final class AppModel {
     var client: RPCClient? { daemon.client }
     /// Whether there's a connection to the daemon now (calls fail at once without one).
     var hasDaemon: Bool { client != nil }
+    package var isDaemonsParent: Bool { daemon.isChild }
     package var connected = false
     /// True while a new connection's state and settings are read (`opened`). The extensions they change load once, at
     /// the end.

@@ -81,7 +81,7 @@ final class LoginAskCard: NSView {
     private func fill(password: Bool) {
         let kind = ask?.kind
         never.isHidden = kind != .offer
-        self.password.isHidden = kind != .unlock
+        self.password.isHidden = kind != .unlock || ask?.asksItself == true
         deny.title = kind == .offer || kind == .unlock ? String(localized: "Not Now") : String(localized: "Deny")
         allow.title =
             switch kind {
@@ -151,7 +151,7 @@ final class LoginAskCard: NSView {
             answer("allow")
         case .unlock:
             let typed = password.stringValue
-            guard !typed.isEmpty, allow.isEnabled else { return }
+            guard ask.asksItself || !typed.isEmpty, allow.isEnabled else { return }
             Task { await open { await ask.unlock(typed) } }
         case .offer:
             Task {

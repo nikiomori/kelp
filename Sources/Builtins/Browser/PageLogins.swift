@@ -209,25 +209,38 @@ final class PageLogins: NSObject, WKScriptMessageHandler {
         }
     }
 
-    /// Asks for the manager's master password where the list was. Once it is open, the list comes back with what it
-    /// has.
+    /// Asks for the manager's master password where the list was, or has the manager ask the user. Once it is open, the
+    /// list comes back with what it has.
     private func unlock(_ name: String, at target: BrowserTab.PasswordFillTarget, under field: NSRect) {
         guard let tab, let manager = LoginSources.connected(tab.app).first(where: { $0.name == name }) else { return }
+        guard !manager.asksItself else {
+            Task {
+                do {
+                    try await manager.unlock("")
+                    await listAgain(under: field, at: target)
+                } catch {
+                    if case OnePasswordTool.Failure.refused = error { return }   // their own no
+                    Banner.show(AppModel.message(error), style: .error)
+                }
+            }
+            return
+        }
         let view = UnlockCard(manager: manager, site: Self.name(target.origin)) { [weak self] opened in
             guard let self, let card = unlocking, card.isShown else { return }   // they went on without it
             card.close()
             unlocking = nil
-            guard opened else { return }
-            Task {
-                await self.showList(strong: false, named: false, under: field, at: target)
-                if self.list == nil, tab.holds(target) {
-                    Banner.show(String(localized: "No saved passwords for this site"))
-                }
-            }
+            if opened { Task { await self.listAgain(under: field, at: target) } }
         }
         let card = Popover.make(Popover.host(view))
         unlocking = card
         card.show(relativeTo: field.offsetBy(dx: Metrics.popoverInset, dy: 0), of: tab.web, preferredEdge: .maxY)
+    }
+
+    private func listAgain(under field: NSRect, at target: BrowserTab.PasswordFillTarget) async {
+        await showList(strong: false, named: false, under: field, at: target)
+        if list == nil, tab?.holds(target) == true {
+            Banner.show(String(localized: "No saved passwords for this site"))
+        }
     }
 
     private func useStrong(at target: BrowserTab.PasswordFillTarget) async {

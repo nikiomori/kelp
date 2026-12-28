@@ -1,19 +1,14 @@
 import Core
 import Foundation
 import KelpKit
-import Security
-import os
 
-/// Bitwarden's own command-line tool, `bw`, in a folder of Kelp's. It is fetched from Bitwarden's releases when the
-/// user connects, and runs only as Bitwarden signed it. Kelp starts it itself, not through kelpd as other programs:
-/// what it says and is told are passwords, and any program of the user's may talk to kelpd.
-struct BitwardenTool: Sendable {
-    static let version = "2026.11.2"
+/// Bitwarden's own command-line tool, `bw`.
+struct BitwardenTool: ManagerTool {
+    static let version = "2026.11.2", maker = "Bitwarden", team = "LTZ2PFU5D6", packed = "bw"
     /// Where the tool and what it keeps are: the account's vault, encrypted with the master password.
     let folder: URL
     var program: URL { folder.appendingPathComponent("bw-\(Self.version)") }
-    /// Whether a program may run. Tests put a stand-in there.
-    var trusts: @Sendable (URL) -> Bool = BitwardenTool.isBitwardens
+    var trusts: @Sendable (URL) -> Bool = BitwardenTool.isSigned
 
     /// What the tool asks while it signs in.
     enum Question: String, CaseIterable, Sendable {
@@ -33,45 +28,8 @@ struct BitwardenTool: Sendable {
         return URL(string: "\(release)/bw-oss-macos\(chip)-\(version).zip")
     }
 
-    /// Fetches the tool unless it is there. `unzip` unpacks a file into a folder.
-    @concurrent func fetch(_ unzip: @Sendable (_ file: URL, _ into: URL) async -> Shell.Result) async throws {
-        let files = FileManager.default
-        try files.createDirectory(
-            at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        if trusts(program) { return }
-        guard let address = Self.download else { throw CocoaError(.fileNoSuchFile) }
-        let (file, answer) = try await URLSession.cookieless.download(from: address)
-        let work = folder.appendingPathComponent("new-\(UUID().uuidString)")
-        defer {
-            for left in [file, work] {
-                Logger.kelp("browser").attempt("removing Bitwarden's download") { try files.removeItem(at: left) }
-            }
-        }
-        guard (answer as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-        let out = await unzip(file, work), new = work.appendingPathComponent("bw")
-        guard out.code == 0, trusts(new) else { throw Untrusted() }
-        if files.fileExists(atPath: program.path) { try files.removeItem(at: program) }
-        try files.moveItem(at: new, to: program)
-    }
-
-    struct Untrusted: LocalizedError {
-        var errorDescription: String? {
-            String(localized: "The tool isn’t as Bitwarden signed it, so Kelp won’t run it.")
-        }
-    }
-
-    /// Whether the program is whole and signed by Bitwarden Inc.
-    static func isBitwardens(_ program: URL) -> Bool {
-        var code: SecStaticCode?, rule: SecRequirement?
-        let words = #"anchor apple generic and certificate leaf[subject.OU] = "LTZ2PFU5D6""#
-        guard SecStaticCodeCreateWithPath(program as CFURL, [], &code) == errSecSuccess, let code,
-            SecRequirementCreateWithString(words as CFString, [], &rule) == errSecSuccess, let rule
-        else { return false }
-        return SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSStrictValidate), rule) == errSecSuccess
-    }
-
     private func process(_ words: [String]) throws -> Process {
-        guard trusts(program) else { throw Untrusted() }
+        guard trusts(program) else { throw UntrustedTool(maker: Self.maker) }
         let process = Process(), own = ProcessInfo.processInfo.environment
         process.executableURL = program
         process.arguments = words

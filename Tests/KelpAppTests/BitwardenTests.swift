@@ -72,12 +72,12 @@ func bitwardensServerIsAnHTTPSOne(typed: String, address: String?) {
 
 /// Kelp runs the tool only as Bitwarden signed it: another program, signed or not, doesn't start.
 @Test func onlyBitwardensOwnToolRuns() async throws {
-    #expect(!BitwardenTool.isBitwardens(URL(fileURLWithPath: "/usr/bin/perl")))
+    #expect(!BitwardenTool.isSigned(URL(fileURLWithPath: "/usr/bin/perl")))
     var tool = try standIn()
     defer { drop(tool) }
-    tool.trusts = BitwardenTool.isBitwardens
-    await #expect(throws: BitwardenTool.Untrusted.self) { try await tool.run(["lock"]) }
-    await #expect(throws: BitwardenTool.Untrusted.self) { try await tool.serve() }
+    tool.trusts = BitwardenTool.isSigned
+    await #expect(throws: UntrustedTool.self) { try await tool.run(["lock"]) }
+    await #expect(throws: UntrustedTool.self) { try await tool.serve() }
     #expect(heard(tool).isEmpty)
 }
 

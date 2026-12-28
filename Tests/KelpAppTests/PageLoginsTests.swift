@@ -362,19 +362,61 @@ extension OneAtATime {
         }
     }
 
-    /// With Bitwarden's extension on, its accounts are the extension's to show.
-    @Test(.timeLimit(minutes: 1), arguments: [true, false])
-    func bitwardensExtensionShowsItsOwnAccounts(isOn: Bool) async throws {
+    /// 1Password asks the user in its own window, so its row brings no card of Kelp's. While it is open its accounts
+    /// are listed from what Kelp read then: a click in a field never makes it ask.
+    @Test(.timeLimit(minutes: 1)) func onePasswordOpensFromTheList() async throws {
+        try await withPage(signIn) { page in
+            let app = page.tab.app, onePassword = OnePassword.of(app)
+            app.part { ChromiumLogins.All(app) }.browsers = []
+            let kept = onePasswordItem("a1", "robin", [page.site], "from 1password")
+            let tool = try onePasswordStandIn([
+                "items.json": String(decoding: JSONEncoder().encode([kept]), as: UTF8.self),
+                "fail": "authorization prompt dismissed"
+            ])
+            defer { drop(tool) }
+            (onePassword.tool, onePassword.connected) = (tool, .init(id: "my", name: "robin@example.com"))
+            #expect(try await page.click("who"))
+            let closed = try await page.offered()
+            #expect(rows(closed) == ["unlock 1Password"])
+            #expect(closed.take(36))   // Return
+            #expect(try await waitFor { heard(tool).contains { $0.hasPrefix("item list") } })
+            #expect(page.tab.logins.unlocking == nil && page.tab.logins.list == nil && !onePassword.isOpen)
+            try tell(tool, "fail", nil)
+            try await onePassword.unlock("")
+            let before = heard(tool)
+            #expect(try await page.click("who"))
+            let list = try await page.offered()
+            #expect(rows(list) == ["robin: 1Password"] && heard(tool) == before)
+            #expect(list.take(36))   // Return
+            try #require(try await waitFor { try await page.value("pw") == "from 1password" })
+            #expect(try await page.value("who") == "robin")
+            // New ones stay in Kelp, which only reads 1Password.
+            try await page.signIn("ada", "one")
+            let card = try await page.asked()
+            #expect(card.isNew && card.manager == nil)
+            card.answer(.notNow)
+            // Locked in 1Password itself since: the next read finds out, and the list offers to unlock it again.
+            try tell(tool, "fail", "authorization prompt dismissed")
+            await #expect(throws: OnePasswordTool.Failure.refused) { try await onePassword.unlock("") }
+            #expect(!onePassword.isOpen)
+        }
+    }
+
+    /// With a manager's extension on, its accounts are the extension's to show.
+    @Test(.timeLimit(minutes: 1), arguments: ["Bitwarden", "1Password"], [true, false])
+    func aManagersExtensionShowsItsOwnAccounts(manager: String, isOn: Bool) async throws {
         guard #available(macOS 15.4, *) else { return }
-        let app = AppModel(), bitwarden = Bitwarden.of(app)
+        let app = AppModel()
         app.part { ChromiumLogins.All(app) }.browsers = []
-        bitwarden.account = "robin@example.com"
-        #expect(LoginSources.inTabs(app).map(\.name) == ["Bitwarden"])
+        Bitwarden.of(app).account = "robin@example.com"
+        OnePassword.of(app).connected = .init(id: "my", name: "robin@example.com")
+        let both = ["Bitwarden", "1Password"]
+        #expect(LoginSources.inTabs(app).map(\.name) == both)
         WebExtensions.of(app).added = [
-            AddedExtension(id: "7E57-VAULT", name: "Bitwarden Password Manager", path: "/nowhere", on: isOn)
+            AddedExtension(id: "7E57-VAULT", name: manager + " – Password Manager", path: "/nowhere", on: isOn)
         ]
-        #expect(LoginSources.inTabs(app).map(\.name) == (isOn ? [] : ["Bitwarden"]))
-        #expect(LoginSources.connected(app).map(\.name) == ["Bitwarden"])   // agents have it all the same
+        #expect(LoginSources.inTabs(app).map(\.name) == (isOn ? both.filter { $0 != manager } : both))
+        #expect(LoginSources.connected(app).map(\.name) == both)   // agents have it all the same
     }
 
     /// The list opens for a person's click, and closes at any key that isn't its own, which the page gets.
