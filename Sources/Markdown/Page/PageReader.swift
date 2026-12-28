@@ -40,8 +40,11 @@ struct PageReader {
 
     private mutating func read(_ block: Markup, _ place: Place) {
         guard let lines = lines(of: block) else { return }
+        let start = offset(block)
+        if start < source.length, source.unit(start) == 91 { tie(lines) }   // [
         switch block {
         case let quote as BlockQuote:
+            if quote.childCount == 0 { tie(lines) }
             guard !draws || !alert(lines.lowerBound) else { return add(object: .page, lines, place) }
             let inside = Place(depth: place.depth, quote: place.quote + 1)
             // `>` alone is a character being typed, until something follows it.
@@ -71,6 +74,7 @@ struct PageReader {
         guard let item = item as? ListItem, let lines = lines(of: item) else { return }
         let start = offset(item), line = lines.lowerBound
         let inside = Place(depth: place.depth + 1, quote: place.quote)
+        if item.childCount == 0 { tie(lines) }
         guard let mark = source.item(at: start, line) else { return item.children.forEach { read($0, inside) } }
         // `-` or `1.` alone is a character being typed, until a space follows it.
         guard item.childCount > 0 else { return add(.text, lines, from: start, place) }
@@ -78,6 +82,13 @@ struct PageReader {
         if let box = mark.box, let state = item.checkbox { marker = .box(done: state == .checked, at: box) }
         for child in item.children { read(child, inside) }
         marker = nil
+    }
+
+    /// A paragraph's first lines, underlined as a heading or not, can define links for every block. cmark takes them
+    /// out of the tree, and with them what may be all of an item or a quote.
+    private mutating func tie(_ lines: ClosedRange<Int>) {
+        let words = source.begin(lines.lowerBound)..<source.end(lines.upperBound)
+        if source.first("]:", in: words) != nil { map.isTied = true }
     }
 
     private mutating func read(_ heading: Heading, _ lines: ClosedRange<Int>, _ place: Place) {

@@ -100,6 +100,18 @@ func page(_ md: String) -> [String] {
     ] as [(String, [String])])
 func aTextIsAPage(md: String, rows: [String]) { #expect(page(md) == rows) }
 
+/// What's drawn whole is drawn by itself: its lines without the marks of the quote or the item it's in.
+@Test(
+    arguments: [
+        ("a\n\n| b |\n|---|\n| é |\n\nc", "| b |\n|---|\n| é |"),
+        ("- a\n\n  | b |\n  |---|\n  | c |", "| b |\n|---|\n| c |"),
+        ("> | b |\n> |---|\n> | > |", "| b |\n|---|\n| > |"), ("> <div>\n>   x\n> </div>", "<div>\n  x\n</div>")
+    ])
+func whatIsDrawnStandsByItself(md: String, source: String) throws {
+    let row = try #require(PageMap(md).rows.first { if case .object = $0.kind { true } else { false } })
+    #expect(row.source(in: md as NSString) == source)
+}
+
 /// The styles in a text: each with its words, and nothing hidden that isn't a mark.
 @Test(
     arguments: [

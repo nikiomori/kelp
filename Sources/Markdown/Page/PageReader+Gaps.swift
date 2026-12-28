@@ -24,6 +24,7 @@ extension PageReader {
         func start(_ own: Int) -> Int { waiting ?? own }
         while line < lines.upperBound {
             guard source.isBlank(line) else {
+                map.isTied = true
                 let from = source.begin(line)
                 append(.source, from: start(from), text: NSRange(location: from, length: source.end(line) - from), line)
                 waiting = nil

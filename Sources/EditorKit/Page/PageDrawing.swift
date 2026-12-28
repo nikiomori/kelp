@@ -223,7 +223,7 @@ extension EditorTextView {
     /// A dot to each line of text in the margins, fading out before the words.
     private func drawDots(in rect: NSRect) {
         let step = Self.dotStep, middle = (bounds.width / 2).rounded(), clear = PageLook.column / 2
-        guard bounds.width / 2 > clear else { return }
+        guard bounds.width / 2 > clear, let context = NSGraphicsContext.current?.cgContext else { return }
         let fade: CGFloat = 72
         for side in [-1.0, 1.0] {
             var away = (clear / step).rounded(.up) * step
@@ -235,9 +235,10 @@ extension EditorTextView {
                 page.look.dot.withAlphaComponent(page.look.dot.alphaComponent * strength).setFill()
                 var y = max(0, ((rect.minY - step / 2) / step).rounded(.down)) * step + step / 2
                 while y <= rect.maxY + 1 {
-                    NSBezierPath(ovalIn: NSRect(x: x - 1, y: y - 1, width: 2, height: 2)).fill()
+                    context.addEllipse(in: NSRect(x: x - 1, y: y - 1, width: 2, height: 2))
                     y += step
                 }
+                context.fillPath()
             }
         }
     }

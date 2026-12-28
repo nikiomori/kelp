@@ -149,9 +149,7 @@ extension PageMap {
             }
             let words = NSRange(location: start, length: cell.words.length)
             let span = read.spans.firstIndex(past: { $0.range.location >= start })
-            spans += read.spans[span...].prefix { $0.range.location < NSMaxRange(words) }.map {
-                Span(range: $0.range.moved(by), inner: $0.inner.moved(by), style: $0.style)
-            }
+            spans += read.spans[span...].prefix { $0.range.location < NSMaxRange(words) }.map { $0.moved(by) }
             let mark = read.hidden.firstIndex(past: { NSMaxRange($0) > start })
             map.hidden += read.hidden[mark...].prefix { $0.location < NSMaxRange(words) }.map { $0.moved(by) }
         }

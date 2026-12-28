@@ -203,7 +203,8 @@ extension [NSRange] {
 extension CodeEditor {
     static let inset = NSSize(width: 4, height: 6), linePadding: CGFloat = 5   // around code
 
-    /// Characters a page has at most: it's read again at each key, which takes 45 ms for that many.
+    /// Characters a page has at most: all of it is laid out again at each step of a pane being resized, which takes
+    /// 45 ms for that many.
     public static let pageLimit = 120_000
 
     /// What the text shows as.
