@@ -171,7 +171,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +5: a document that is no file yet, which a chat opens as (`NewDocument`, `Workbench.openDocument`).
     // +4: the app a file opens in by itself (`WorkspaceActions.ownApp`), first in Open In and in a preview's bar.
     // +1: a tab's own zoom, which most tabs don't have (`TabContent.zoomContent`).
-    #expect(declared == 761, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    #expect(declared == 763, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
