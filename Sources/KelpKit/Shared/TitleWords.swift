@@ -42,28 +42,47 @@ enum TitleWords {
     /// else the shortest, for the field to cut.
     static func short(_ title: String, fits: (String) -> Bool) -> String {
         guard !fits(title) else { return title }
+        let all = forms(title)
+        return all.first(where: fits) ?? all.last ?? title
+    }
+
+    /// The rule's shorter forms of `title`, each with fewer of its words, down to the last. None in a language written
+    /// without spaces.
+    static func forms(_ title: String) -> [String] {
+        if let forms = kept.object(forKey: title as NSString) as? [String] { return forms }
+        let forms = shorten(title)
+        kept.setObject(forms as NSArray, forKey: title as NSString)
+        return forms
+    }
+    // Kept, because telling a title's language takes longer than the rest, and its row and its tab ask over and over.
+    // NSCache is thread-safe.
+    nonisolated(unsafe) private static let kept = NSCache<NSString, NSArray>()
+
+    private static func shorten(_ title: String) -> [String] {
         let recognizer = NLLanguageRecognizer()
         recognizer.languageConstraints = Array(likely)
         recognizer.processString(title)
         let language = recognizer.dominantLanguage
-        if let language, unspaced.contains(language) { return title }
+        if let language, unspaced.contains(language) { return [] }
         let known = language == .russian ? russian : language == .english ? english : Words()
-        var words = title.split(separator: " ").map(String.init)
-        let said = { words.joined(separator: " ") }
+        var words = title.split(separator: " ").map(String.init), forms: [String] = []
+        func add() { forms.append(words.joined(separator: " ")) }
         words = words.enumerated().filter { $0.offset == words.count - 1 || !known.articles.contains(key($0.element)) }
             .map(\.element)
-        if fits(said()) { return said() }
+        add()
         if words.count > 2, known.tasks.contains(key(words[0])) { words.removeFirst() }
-        if fits(said()) { return said() }
-        if let cut = said().firstIndex(where: { ":—(".contains($0) }) {
-            let head = said()[..<cut].trimmingCharacters(in: .whitespaces)
+        add()
+        if let cut = forms[1].firstIndex(where: { ":—(".contains($0) }) {
+            let head = forms[1][..<cut].trimmingCharacters(in: .whitespaces)
             if !head.isEmpty { words = head.split(separator: " ").map(String.init) }
         }
-        while words.count > 1, !fits(said()) {
+        add()
+        while words.count > 1 {
             words.removeLast()
             while words.count > 1, known.linking.contains(key(words[words.count - 1])) { words.removeLast() }
+            add()
         }
-        return said()
+        return forms
     }
 
     private static func key(_ word: String) -> String {
