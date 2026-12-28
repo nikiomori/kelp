@@ -281,8 +281,8 @@ extension RecipeRender: Handled {
     }
 }
 
-/// Reads the versions of the agents on this Mac side by side, each through `offload`, and the latest version from npm
-/// where they publish there, else from the page their manifest names.
+/// Reads the versions of the agents on this Mac side by side, each through `offload`, and the newest one of each from
+/// npm's registry where it publishes there, else from the page its manifest names.
 extension AgentsVersions: AsyncHandled {
     static let agents = AgentAccess.reads
     func handle(_ sessions: Sessions) async throws -> [Item] {
@@ -300,23 +300,35 @@ extension AgentsVersions: AsyncHandled {
     }
 
     /// One agent's versions, nil when it isn't on this Mac.
-    static func read(_ manifest: AgentManifest) -> Item? {
+    static func read(_ manifest: AgentManifest, registry: String = "https://registry.npmjs.org") -> Item? {
         let path = Sessions.childPath   // the login shell's PATH: the first read waits for the shell
         guard let exe = LoginPath.find(manifest.command) else { return nil }
-        let latest: String? =
-            if let package = manifest.npm {
-                LoginPath.find("npm").flatMap {
-                    Subprocess.printed([$0, "view", package, "version"], path: path, timeout: 8)
-                }
-            } else {
-                manifest.newestAt.flatMap {
-                    Subprocess.printed(["/usr/bin/curl", "-fsSL", $0], path: path, timeout: 8)
-                }
-            }
         return Item(
             id: manifest.id,
             version: Subprocess.printed([exe, "--version"], path: path, timeout: 4).flatMap(AgentManifest.semver),
-            latest: latest.flatMap(AgentManifest.semver))
+            latest: newest(manifest, registry: registry, path: path))
+    }
+
+    /// The registry is asked without npm, because an agent from its own installer is often on a Mac that has none. npm
+    /// is asked when that gave nothing: it knows the user's mirror and proxy.
+    private static func newest(_ manifest: AgentManifest, registry: String, path: String) -> String? {
+        func page(_ url: String) -> String? {
+            Subprocess.printed(["/usr/bin/curl", "-fsSL", url], path: path, timeout: 8)
+        }
+        guard let package = manifest.npm else {
+            return manifest.newestAt.flatMap(page).flatMap(AgentManifest.semver)
+        }
+        struct Release: Decodable { let version: String }
+        if let printed = page("\(registry)/\(package)/latest"),
+            let release = Log.session.attempt(
+                "reading \(package) in npm's registry",
+                { try JSONDecoder().decode(Release.self, from: Data(printed.utf8)) })
+        {
+            return AgentManifest.semver(release.version)
+        }
+        return LoginPath.find("npm").flatMap {
+            Subprocess.printed([$0, "view", package, "version"], path: path, timeout: 8)
+        }.flatMap(AgentManifest.semver)
     }
 }
 

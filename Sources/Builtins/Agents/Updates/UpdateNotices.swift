@@ -12,14 +12,16 @@ final class UpdateNotices {
     static func start(_ app: AppModel) { _ = app.part { UpdateNotices(app: app) } }
 
     /// What the daemon keeps: the versions the user closed a card on, by agent, and when the agents were last checked
-    /// with nothing left to offer.
+    /// with nothing left to offer (`mark`).
     static let seenKey = "agentUpdates.seen", checkedKey = "agentUpdates.checked"
-    private static let day: TimeInterval = 86400
+    private static let day: TimeInterval = 86400, hour: TimeInterval = 3600
 
     private let app: AppModel
     private var offer: UpdateOffer?
     /// When the agents were last asked, so that coming and going doesn't ask again while this Mac is offline.
     private var asked = Date.distantPast
+    /// Whether the last check read every agent's versions.
+    private var complete = true
     /// Takes the card away after a time. Nil while no card shows.
     private var leave: (@MainActor (_ after: TimeInterval) -> Void)?
 
@@ -56,12 +58,19 @@ final class UpdateNotices {
         guard let versions = await app.quiet(AgentsVersions(), timeout: 60),
             versions.contains(where: { $0.latest != nil })   // else this Mac is offline, and it is asked again
         else { return }
+        complete = UpdateOffer.complete(versions, agents: app.catalog.all)
         let rows = UpdateOffer.rows(versions, agents: app.catalog.all, seen: seen)
         guard !rows.isEmpty else { return checked() }
         show(UpdateOffer(rows) { [app] in await Self.update($0, app) })
     }
 
-    private func checked() { app.uiState[Self.checkedKey] = .double(Date().timeIntervalSince1970) }
+    /// What is kept for a check made `now`: its time, put back when an agent didn't answer so that the next check is
+    /// due in an hour.
+    static func mark(_ now: Date, complete: Bool) -> Double {
+        now.timeIntervalSince1970 - (complete ? 0 : day - hour)
+    }
+
+    private func checked() { app.uiState[Self.checkedKey] = .double(Self.mark(Date(), complete: complete)) }
 
     func show(_ offer: UpdateOffer) {
         let card = UpdateCard(offer: offer, app: app) { [weak self] in self?.openInTerminal($0) }

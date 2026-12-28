@@ -36,12 +36,36 @@ func anAgentIsOfferedOnceForEachVersion(
     #expect(rows.map(\.id) == (offered ? [id] : []))
 }
 
+/// A check is complete once every agent on this Mac that Kelp could offer said both its versions.
+@MainActor
+@Test(
+    arguments: [
+        ([], true), ([("codex", "1.0.0", "1.0.0")], true),
+        ([("codex", "1.0.0", "1.0.0"), ("grok", "1.0.0", nil)], false),   // its page didn't load
+        ([("codex", nil, "1.0.0")], false),   // it was slow to start
+        ([("claude", nil, nil), ("antigravity", "1.0.0", nil)], true),   // they update themselves
+        ([("hermes", "1.0.0", nil)], true)   // nothing says which is newest
+    ] as [([(String, String?, String?)], Bool)])
+func aCheckIsCompleteWhenEveryAgentAnswered(items: [(String, String?, String?)], complete: Bool) {
+    let versions = items.map { AgentsVersions.Item(id: $0.0, version: $0.1, latest: $0.2) }
+    #expect(UpdateOffer.complete(versions, agents: AgentManifest.presets) == complete)
+}
+
 /// The agents are checked once a day, and again after a day whichever way the clock went.
 @MainActor
 @Test(arguments: [(nil, true), (0, false), (86000, false), (86400, true), (-3600, false), (-90000, true)])
 func agentsAreCheckedOnceADay(ago: Double?, due: Bool) {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
     #expect(UpdateNotices.due(checked: ago.map { now.timeIntervalSince1970 - $0 }, now: now) == due)
+}
+
+/// A check that an agent didn't answer is made again in an hour, not the next day.
+@MainActor
+@Test(arguments: [(true, 3600, false), (true, 86400, true), (false, 3500, false), (false, 3600, true)])
+func anIncompleteCheckIsMadeAgainInAnHour(complete: Bool, later: Double, due: Bool) {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let mark = UpdateNotices.mark(now, complete: complete)
+    #expect(UpdateNotices.due(checked: mark, now: now + later) == due)
 }
 
 /// Agents update one at a time, one asked for meanwhile takes its turn, and one that fails doesn't stop the rest.

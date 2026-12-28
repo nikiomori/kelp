@@ -131,6 +131,23 @@ private func finished(
     #expect(!AgentUpdates.outdated(running: nil, installed: "\(versions)/2.1.315"))
 }
 
+/// The newest version of an agent on npm is read from the registry itself, so a Mac without npm hears of it too. The
+/// release's own version counts, not the first number in its description.
+@Test func theNewestVersionOfAnAgentOnNpmIsInTheRegistry() throws {
+    let folder = tmp(), release = folder.appendingPathComponent("@maker/agent/latest")
+    try FileManager.default.createDirectory(
+        at: release.deletingLastPathComponent(), withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let program = folder.appendingPathComponent("agent")
+    try "#!/bin/sh\necho agent 1.9.0\n".write(to: program, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+    try #"{"dependencies":{"other":"7.8.9"},"version":"1.10.0"}"#.write(to: release, atomically: true, encoding: .utf8)
+    let agent = AgentManifest(id: "agent", name: "Agent", command: program.path, npm: "@maker/agent")
+    #expect(
+        AgentsVersions.read(agent, registry: folder.absoluteString)
+            == .init(id: "agent", version: "1.9.0", latest: "1.10.0"))
+}
+
 /// An agent that isn't on npm has its newest version read from the page its manifest names, whose first version number
 /// it is. Without a page nothing is known, so nothing is offered.
 @Test func theNewestVersionOfAnAgentOffNpmIsOnItsPage() throws {
