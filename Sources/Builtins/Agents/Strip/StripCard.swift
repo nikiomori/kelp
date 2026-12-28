@@ -196,10 +196,18 @@ final class StripCard {
 
     /// Sends an answer the user picked in the question's menu. If the question is gone (answered in the terminal, or
     /// another question is on screen), Kelp shows the agent instead.
+    /// `command` if the card shows all of it (`code`). A longer one is allowed in the chat.
+    static func whole(_ command: String) -> String? {
+        let rows = command.split(separator: "\n", omittingEmptySubsequences: false).map { $0.count / 40 + 1 }
+        return rows.reduce(0, +) <= codeRows ? command : nil
+    }
+    static let codeRows = 8
+
     func pick(_ label: String) {
-        let id = session, app = app, asked = question
+        let id = session, app = app, asked = question, command = app.session(id)?.asksWhole
+        let choice = SessionChoose(id: id, answer: label, question: asked, whole: command.flatMap(Self.whole))
         Task {
-            if await app.call(SessionChoose(id: id, answer: label, question: asked)) != true {
+            if await app.call(choice) != true {
                 NSApp.activate()
                 app.workbench.focus(session: id)
             }

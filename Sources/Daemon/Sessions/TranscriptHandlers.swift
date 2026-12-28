@@ -109,6 +109,11 @@ extension SessionConversation: Handled {
             chat?.setup = setup
         }
         guard starting, live?.asksSomething == true else { return chat }
+        // With its answers known it is asked in the chat, under what was said before.
+        if live?.snapshot.choices != nil, var chat {
+            chat.asksFirst = true
+            return chat
+        }
         return .init(turns: [], more: false, known: chat?.known ?? false, asksFirst: true, setup: chat?.setup)
     }
 }

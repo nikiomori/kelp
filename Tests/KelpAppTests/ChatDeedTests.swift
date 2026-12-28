@@ -35,7 +35,7 @@ func aRunsLineIsSaidFromItsCounts(calls: [(String, String)]) throws {
     arguments: [
         (ChatDeed.Kind.searched, "searched for %lld patterns"), (.read, "read %lld files"),
         (.edited, "edited %lld files"), (.ran, "ran %lld commands"), (.artifacts, "used %lld artifacts"),
-        (.agents, "started %lld agents"), (.tools, "used %lld tools")
+        (.agents, "started %lld agents"), (.tools, "used %lld tools"), (.wantsRun, "wants to run %lld commands")
     ])
 func oneOfAThingIsSaidAsOne(kind: ChatDeed.Kind, key: String) throws {
     let file = URL(filePath: #filePath).deletingLastPathComponent().appending(
@@ -54,6 +54,7 @@ func oneOfAThingIsSaidAsOne(kind: ChatDeed.Kind, key: String) throws {
     case .artifacts: run.artifacts = ["a"]
     case .agents: run.helpers = 1
     case .tools, .wants: run.others = 1
+    case .wantsRun: run.wantedCommands = 1
     }
     let one = try #require(found as? String).replacing("%lld", with: "1")
     #expect(run.line?.lowercased().hasPrefix(one) == true)

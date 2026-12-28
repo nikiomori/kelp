@@ -50,7 +50,8 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         "menuID", "permissionHookAt", "approval", "kelpQuestions",   // its commands' waits end with the daemon they waited on
         "told",   // the project's pages are told once more
         "saying",   // shown again from the conversation's file once the message is over
-        "tuning"   // a change of the model under way ends with the daemon that presses its keys
+        "tuning",   // a change of the model under way ends with the daemon that presses its keys
+        "dialog"   // read off the screen again
     ]
     #expect(
         Set(Mirror(reflecting: s).children.compactMap(\.label)) == carried.union(fromLaunch).union(settled).union(letGo)
@@ -238,6 +239,23 @@ private let turnEnd = String(decoding: (try? JSONEncoder().encode(TurnEnd())) ??
     next.start()
     defer { _ = next.terminate() }
     #expect(try await waitFor { seen.withLock { $0 } })
+}
+
+/// A question that came in the moment of an update, before the row was told, is told by the next kelpd.
+@Test func aQuestionNotToldYetGoesOverAnUpdate() async throws {
+    let agent = AgentManifest(id: "asker", name: "Asker", command: "/bin/cat")
+    let (d, c, root) = try daemon(agents: [agent])
+    defer { d.stop() }
+    let id = try await c.call(SessionCreate(cwd: root.path, agent: "asker")).id
+    try #require(d.sessions.existing(id)).state.withLock { st in
+        st.apply(.init(state: "blocked", kind: "permission", msg: "Which way?", app: "grok"))
+        #expect(st.sync()?.status != .waiting)
+    }
+    let next = try Daemon(root: root)
+    try next.start(adopting: try #require(d.handOver()) as Handover)
+    defer { next.stop() }
+    let row = try await client(root).call(SessionList()).first { $0.id == id }
+    #expect(row?.status == .waiting && row?.summary == "Which way?")
 }
 
 /// A question the kelpd before read off the screen is read again by the next one: Grok's opt-in banner, which the old

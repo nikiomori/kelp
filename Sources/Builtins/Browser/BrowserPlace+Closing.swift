@@ -93,6 +93,7 @@ extension BrowserPlace {
     }
     /// Forgets a tab's page. A download may keep the page, but not what it plays.
     func drop(_ id: String) {
+        if let tab = live[id] { keepState(of: tab, as: id) }   // for Reopen Closed Tab
         live[id]?.asked.leaving.agreed = true
         live[id]?.web.loadHTMLString("", baseURL: nil)
         (live[id], asleep[id]) = (nil, nil)

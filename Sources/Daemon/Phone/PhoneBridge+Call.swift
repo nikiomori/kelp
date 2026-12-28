@@ -169,7 +169,8 @@ extension PhoneBridge {
                 }
                 // One of the question's own answers, by its label, as a click on Kelp's banner picks it.
                 if session.choices?.contains(answer) == true {
-                    let chose = SessionChoose(id: id, answer: answer, question: question)
+                    let whole = sent?["whole"]?.string   // the command its card showed
+                    let chose = SessionChoose(id: id, answer: answer, question: question, whole: whole)
                     return Reply(status: 200, body: .object(["ok": .bool(try await call(chose))]))
                 }
                 guard ["allow", "deny", "session"].contains(answer), let questionId = sent?["questionId"]?.string,
@@ -259,8 +260,8 @@ extension PhoneBridge {
     private func say(_ text: String, to session: Session) async throws {
         let command = text.hasPrefix("/") && !text.contains("\n")
         // An answer of the user's own to a question with answers to pick, as in Kelp's chat.
-        if !command, session.status == .waiting, let asked = session.questions, asked.count == 1,
-            try await call(SessionAnswer(id: session.id, answers: [asked[0].question: [text]]))
+        if !command, session.status == .waiting, let asked = session.oneQuestion,
+            try await call(SessionAnswer(id: session.id, answers: [asked: [text]]))
         {
             return
         }

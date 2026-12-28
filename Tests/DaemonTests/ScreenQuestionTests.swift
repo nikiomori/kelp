@@ -1,0 +1,287 @@
+import Core
+import Foundation
+import Testing
+import os
+
+@testable import Agents
+@testable import Daemon
+
+// A question no hook tells of, read off the agent's screen and answered with its own keys.
+
+/// An agent that draws `screen`, notes each key it gets, draws `then` after the first that isn't `ends`, and says it is
+/// `after` once `ends` is one of them.
+private func asker(
+    _ id: String, _ screen: String, reports: String = "", then: String = "", ends: String, after: String = "working"
+) -> AgentManifest {
+    let script = """
+        stty -icanon -echo; printf '%s' "$1"; printf '\\033[2J\\033[H%s\\n' "$0"
+        while IFS= read -rsn1 k; do
+          if [ -z "$k" ]; then k=RET; fi
+          printf '%s;' "$(printf '%s' "$k" | tr '\\033' 'E')" >> "$2"
+          if [ -n "$4" ] && [ "$k" != "$3" ]; then printf '\\033[2J\\033[H%s\\n' "$4"; fi
+          if [ "$k" = "$3" ]; then printf '\\033[2J\\033[Hgone\\n'; [ -n "$1" ] && printf '\\033]7501;state=%s\\007' "$5"; fi
+        done
+        """
+    let keys = tmp().path + "-keys"
+    return AgentManifest(
+        id: id, name: "Asker", command: "/bin/bash", args: ["-c", script, screen, reports, keys, ends, then, after],
+        env: ["KEYS": keys])
+}
+
+private struct Asked {
+    let w: (d: Daemon, c: RPCClient, root: URL), id: String, keys: String
+    private let heard = OSAllocatedUnfairLock<[Session]>(initialState: [])
+    /// The rows a client was told that say it asks, in order.
+    var told: [Session] { heard.withLock { $0 } }
+    init(_ manifest: AgentManifest) async throws {
+        w = try daemon(agents: [manifest])
+        w.c.onNotification = { [heard] name, params in
+            guard name == Session.name, let row = try? params.decode(Session.self), row.status == .waiting else {
+                return
+            }
+            heard.withLock { $0.append(row) }
+        }
+        id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: manifest.id)).id
+        keys = manifest.env["KEYS"] ?? ""
+    }
+    /// As if its first prompt was sent, and it asks amid the turn.
+    func prompted() { w.d.sessions.existing(id)?.state.withLock { $0.typedYet = true } }
+    func row() async throws -> Session? { try await w.c.call(SessionList()).first { $0.id == id } }
+    var pressed: String? { FileManager.default.contents(atPath: keys).map { String(decoding: $0, as: UTF8.self) } }
+}
+
+private func blocked(_ message: String, kind: String = "permission") -> String {
+    "\u{1B}]7501;state=blocked:kind=\(kind):app=grok:msg=\(Data(message.utf8).base64EncodedString())\u{07}"
+}
+private let command = """
+      ┃
+      ┃  ›  Write down the findings
+      ┃  │ touch notes.txt &&·
+      ┃  ┆ ls
+      ┃
+      ┃  Auto-review blocked this action: Not confirmed.
+      ┃
+      ┃  2 (●) Yes, proceed
+      ┃  3 (○) No, reject (type to add feedback)
+      ┃
+    """
+private let trust = """
+    Do you trust the contents of this project?
+
+    > Yes, I trust this folder
+      No, exit
+
+      ↑/↓ Navigate · enter Confirm
+    """
+
+/// A command an agent only reports it asks about is shown whole with the agent's answers, and none but a card that
+/// showed it answers.
+@Test func aCommandOnTheScreenIsAskedWithItsAnswers() async throws {
+    let a = try await Asked(asker("asker", command, reports: blocked("Write down the findings"), ends: "2"))
+    defer { a.w.d.stop() }
+    try #require(try await waitFor(15) { try await a.row()?.choices == ["Yes, proceed", "No, reject"] })
+    let row = try #require(try await a.row())
+    #expect(row.status == .waiting && row.summary == "Write down the findings")
+    #expect(row.asksWhole == "touch notes.txt && ls")
+    #expect(row.asksNote == "Auto-review blocked this action: Not confirmed.")
+    let shown = row.asksWhole
+    for (question, whole) in [(row.summary, nil), (row.summary, "touch notes.txt"), ("An older one", shown)] {
+        #expect(
+            try await !a.w.c.call(
+                SessionChoose(id: a.id, answer: "Yes, proceed", question: question, whole: whole)))
+    }
+    #expect(a.pressed == nil)
+    #expect(
+        try await a.w.c.call(SessionChoose(id: a.id, answer: "Yes, proceed", question: row.summary, whole: shown)))
+    #expect(try await waitFor(10) { a.pressed == "2;" })
+    #expect(
+        try await waitFor(10) {
+            let now = try await a.row()
+            return now?.status == .working && now?.choices == nil && now?.asksWhole == nil && now?.asksNote == nil
+        })
+}
+
+/// A question is told once, with its answers: a card or a banner without them would change a moment later.
+@Test func aQuestionIsToldWithItsAnswers() async throws {
+    let a = try await Asked(asker("asker", command, reports: blocked("Write down the findings"), ends: "2"))
+    defer { a.w.d.stop() }
+    try #require(try await waitFor(15) { !a.told.isEmpty })
+    #expect(a.told.first?.choices == ["Yes, proceed", "No, reject"])
+    let live = try #require(a.w.d.sessions.existing(a.id))
+    #expect(live.asksSomething)
+}
+
+/// One that is over before its answers were found was none for the user: a sign-in said at every start, until the agent
+/// has read its key.
+@Test func whatIsOverAtOnceIsntTold() async throws {
+    let over = blocked("Sign in required", kind: "auth") + "\u{1B}]7501;state=idle\u{07}"
+    let a = try await Asked(asker("asker", "ready", reports: over, ends: "never"))
+    defer { a.w.d.stop() }
+    let live = try #require(a.w.d.sessions.existing(a.id))
+    try #require(try await waitFor(15) { live.statusWhy.contains("reported by") && live.startedUp })
+    #expect(a.told.isEmpty)
+    #expect(try await a.row()?.status == .idle)
+}
+
+/// Text sent in the moment a question isn't told yet isn't typed into it, where its Return would be an answer.
+@Test func textWaitsForAQuestionNotToldYet() async throws {
+    let a = try await Asked(asker("asker", "ready", ends: "never"))
+    defer { a.w.d.stop() }
+    let live = try #require(a.w.d.sessions.existing(a.id))
+    a.prompted()
+    live.state.withLock { st in
+        st.apply(.init(state: "blocked", kind: "permission", msg: "Write down?", app: "grok"))
+        #expect(st.sync()?.status != .waiting && st.record.status != .waiting)
+        #expect(!st.readyForText(submits: true))
+    }
+}
+
+/// An agent that asks before it says anything (Antigravity in a new folder) needs you, and the cursor on the answer is
+/// all it takes to pick it.
+@Test func trustAskedOnTheScreenIsAnswered() async throws {
+    let a = try await Asked(asker("asker", trust, ends: "RET"))
+    defer { a.w.d.stop() }
+    try #require(try await waitFor(15) { try await a.row()?.choices == ["Yes, I trust this folder", "No, exit"] })
+    let row = try #require(try await a.row())
+    #expect(row.status == .waiting && row.summary == "Do you trust the contents of this project?")
+    let chat = try await a.w.c.call(SessionConversation(id: a.id))
+    #expect(chat?.asksFirst == true)   // what is sent waits for the answer
+    #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "Yes, I trust this folder", question: row.summary)))
+    #expect(try await waitFor(10) { a.pressed == "RET;" })
+    #expect(try await waitFor(10) { try await a.row()?.status == .idle })
+}
+
+/// Before its first prompt an agent has no turn to end, so its "idle" after the answer is no finished turn.
+@Test func anAnswerBeforeTheFirstPromptFinishesNothing() async throws {
+    let a = try await Asked(asker("asker", trust, reports: blocked("Trust this folder?"), ends: "RET", after: "idle"))
+    defer { a.w.d.stop() }
+    try #require(try await waitFor(15) { try await a.row()?.choices?.count == 2 })
+    #expect(try await a.row()?.summary == "Trust this folder?")
+    #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "Yes, I trust this folder")))
+    let live = try #require(a.w.d.sessions.existing(a.id))
+    try #require(try await waitFor(10) { live.statusWhy.contains("reported by") })
+    let row = try await a.row()
+    #expect(row?.status == .idle && row?.unread == false && row?.summary.isEmpty == true)
+}
+
+/// A key the agent didn't take leaves its question open, so it is asked again.
+@Test func aLostKeyAsksAgain() async throws {
+    let keyed = "  Trust this folder?\n\n    Yes, proceed        y\n    No, quit            n"
+    let a = try await Asked(asker("asker", keyed, reports: blocked("Trust this folder?"), ends: "never"))
+    defer { a.w.d.stop() }
+    try #require(try await waitFor(15) { try await a.row()?.choices == ["Yes, proceed", "No, quit"] })
+    #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "Yes, proceed")))
+    #expect(try await a.row()?.choices == nil)
+    #expect(try await waitFor(10) { try await a.row()?.choices?.count == 2 })
+    #expect(try await a.row()?.status == .waiting && a.pressed == "y;")
+}
+
+/// Return waits for the cursor to be on the answer. This screen never moves it, so the question is asked again.
+@Test func returnWaitsForTheCursor() async throws {
+    let a = try await Asked(asker("asker", trust, ends: "never"))
+    defer { a.w.d.stop() }
+    try #require(try await waitFor(15) { try await a.row()?.choices?.count == 2 })
+    #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "No, exit")))
+    #expect(try await a.row()?.choices == nil)
+    #expect(try await waitFor(10) { try await a.row()?.choices?.count == 2 })
+    #expect(try await a.row()?.status == .waiting)
+    #expect(a.pressed == "E;[;B;")
+}
+
+/// An answer goes only to the question it was picked for: another with the same answers, come while the cursor moves
+/// (this one has it on the answer already), is asked anew.
+@Test func anAnswerIsForItsOwnQuestion() async throws {
+    let other = trust.replacingOccurrences(of: "contents", with: "tools")
+        .replacingOccurrences(of: "> Yes", with: "  Yes").replacingOccurrences(of: "  No", with: "> No")
+    let a = try await Asked(asker("asker", trust, then: other, ends: "RET"))
+    defer { a.w.d.stop() }
+    try #require(try await waitFor(15) { try await a.row()?.choices?.count == 2 })
+    #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "No, exit")))
+    #expect(try await waitFor(10) { try await a.row()?.summary == "Do you trust the tools of this project?" })
+    #expect(a.pressed == "E;[;B;")
+}
+
+/// Words of the user's own go into the row a question has for them, or after the "No" to a command.
+@Test func ownWordsAnswerTheQuestion() async throws {
+    let question = """
+          ┃  Which file goes first?
+          ┃
+          ┃  1 (○) The failed one  It keeps its place
+          ┃  2 (○) The next one
+          ┃  z (○) Type your answer here
+          ┃
+        """
+    let typing = question.replacingOccurrences(of: "(○) Type your answer here", with: "(●) ❯")
+    let agent = asker(
+        "asker", question, reports: blocked("Which file goes first?", kind: "question"), then: typing, ends: "RET")
+    let a = try await Asked(agent)
+    defer { a.w.d.stop() }
+    try #require(try await waitFor(15) { try await a.row()?.choices == ["The failed one", "The next one"] })
+    #expect(try await a.row()?.choiceNotes == ["It keeps its place", ""])
+    a.prompted()
+    #expect(try await a.w.c.call(SessionAnswer(id: a.id, answers: ["Which file goes first?": ["both"]])))
+    #expect(try await waitFor(10) { a.pressed == "z;b;o;t;h;RET;" })
+}
+@Test func ownWordsFollowTheNo() async throws {
+    let a = try await Asked(asker("asker", command, reports: blocked("Write down the findings"), ends: "3"))
+    defer { a.w.d.stop() }
+    try #require(try await waitFor(15) { try await a.row()?.choices?.count == 2 })
+    a.prompted()
+    #expect(try await a.w.c.call(SessionAnswer(id: a.id, answers: ["Write down the findings": ["use b"]])))
+    #expect(try await waitFor(10) { a.pressed == "3;u;s;e; ;b;RET;" })
+}
+
+/// An agent that starts again has none of the answers its last run asked for.
+@Test func anAgentStartedAgainAsksNothing() async throws {
+    let a = try await Asked(asker("asker", trust, ends: "RET"))
+    defer { a.w.d.stop() }
+    try #require(try await waitFor(15) { try await a.row()?.choices?.count == 2 })
+    let live = try #require(a.w.d.sessions.existing(a.id))
+    let state = live.state.withLock { st in
+        LiveSession.State(record: st.record, manifest: st.agent, logSize: 0, callbacks: .init(), trail: st.trail)
+    }
+    #expect(state.record.choices == nil && state.record.asksNote == nil)
+}
+
+/// Before the first prompt, words for the agent wait until its question is answered: they are no answer to it.
+@Test func aPromptWaitsForTheStartQuestion() async throws {
+    let a = try await Asked(asker("asker", trust, ends: "RET"))
+    defer { a.w.d.stop() }
+    try #require(try await waitFor(15) { try await a.row()?.choices?.count == 2 })
+    let question = "Do you trust the contents of this project?"
+    #expect(try await a.w.c.call(SessionAnswer(id: a.id, answers: [question: ["hi"]])))
+    #expect(try await a.row()?.choices?.count == 2 && a.pressed == nil)
+    #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "Yes, I trust this folder", question: question)))
+    #expect(try await waitFor(15) { a.pressed == "RET;h;i;RET;" })
+}
+
+/// Answers aren't offered to a sign-in, which only the terminal does, nor to a command some of which is hidden.
+@Test(arguments: [
+    (blocked("Sign in required", kind: "auth"), command),
+    (blocked("Write down"), command.replacingOccurrences(of: "┆ ls", with: "… Ctrl+F to expand")),
+    (
+        blocked("Run a command?"),
+        trust.replacingOccurrences(of: "the contents of this project", with: "npm run build -…")
+    )
+])
+func whatCantBeShownWholeIsLeftToTheTerminal(_ report: String, screen: String) async throws {
+    let a = try await Asked(asker("asker", screen, reports: report, ends: "2"))
+    defer { a.w.d.stop() }
+    try #require(try await waitFor(15) { try await a.row()?.status == .waiting })
+    let live = try #require(a.w.d.sessions.existing(a.id))
+    try #require(try await waitFor(15) { live.startedUp })
+    live.readDialog()
+    #expect(try await a.row()?.choices == nil)
+}
+
+/// The file has all of a command its dialog cuts, and that one is shown, not another that runs meanwhile.
+@Test(
+    arguments: [
+        ("mkdir a &&", true, ["sleep 9", "mkdir a && ls"], "mkdir a && ls"), ("mkdir a &&", true, ["sleep 9"], nil),
+        ("mkdir a", false, ["sleep 9", "mkdir  a"], "mkdir  a"), ("mkdir a", false, [], "mkdir a"),
+        (nil, false, ["mkdir a"], "mkdir a"), (nil, false, ["sleep 9", "ls"], nil), (nil, false, [], nil)
+    ] as [(String?, Bool, [String], String?)])
+func aCommandIsShownWhole(_ shown: String?, isCut: Bool, open: [String], whole: String?) {
+    let menu = AgentMenu(options: [], command: shown, isCut: isCut)
+    #expect(LiveSession.whole(menu, open) == whole)
+}

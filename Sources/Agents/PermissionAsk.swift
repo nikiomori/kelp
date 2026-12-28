@@ -123,13 +123,19 @@ extension Hooks {
 }
 
 extension Session {
+    /// The one question with answers to pick that it asks, by its words. nil for several, and for any other kind.
+    public var oneQuestion: String? {
+        guard let questions else { return choices == nil ? nil : summary }
+        return questions.count == 1 ? questions[0].question : nil
+    }
+
     /// Whether the session waits on a permission, such as "Claude needs your permission to use Bash" or a blocked OSC
     /// report of kind permission. Only a permission whose question shows all of it gets Allow / Deny where it's shown
     /// (`Hooks.shownWhole`). A question of the agent's own is none, whatever it speaks of.
     public var asksPermission: Bool {
         if let own = questions?.first, Hooks.asked(own.question) == summary { return false }
         let summary = summary.lowercased()
-        return status == .waiting && Hooks.shownWhole(self.summary)
+        return status == .waiting && Hooks.shownWhole(self.summary) && asksWhole == nil
             && (["permission", "approve", "allow"].contains { summary.contains($0) } || PasswordAsk.asks(self.summary))
     }
 }

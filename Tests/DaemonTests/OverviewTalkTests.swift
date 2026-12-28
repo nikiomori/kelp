@@ -113,6 +113,7 @@ private func rig() async throws -> Rig {
         "\($0)".contains("Fake is still answering")
     }
     try await report("blocked")
+    #expect(try await waitFor(5) { try store.session(r.chat.id)?.status == .waiting })
     await #expect { _ = try await r.w.c.call(OverviewSend(text: "and docs?")) } throws: {
         "\($0)".contains("answer that first")
     }

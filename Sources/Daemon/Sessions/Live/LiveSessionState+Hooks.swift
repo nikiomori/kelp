@@ -11,6 +11,8 @@ extension LiveSession.State {
         // Its extension told the whole question (`Hooks.extensionJS`), and tells its end too: anything in the session
         // can say "working", and the agent says it between two dialogs.
         if ["blocked", "working"].contains(report.state), self.asked { return }
+        dialogOver()
+        dialog.isSignIn = report.state == "blocked" && report.kind == "auth"
         if report.state == "blocked" {
             menuID = UUID()
             approval = ApprovalSource.report(report, agent: record.agent)
@@ -70,6 +72,8 @@ extension LiveSession.State {
         let who = report.id ?? ""
         if report.state == "blocked" {
             guard !asked, detector.status != .waiting, record.subagents?[who] == nil, !answersItself else { return }
+            dialogOver()
+            dialog.isSignIn = report.kind == "auth"
             approval = ApprovalSource.report(report, agent: record.agent)
             kept.reportAsked = .init(by: who, before: detector.status)
             kept.questionOpen = true
@@ -99,7 +103,7 @@ extension LiveSession.State {
     }
 
     /// Whether Kelp answers the agent's first question itself (`autoAnswers`), so nobody needs to be called for it.
-    private var answersItself: Bool {
+    var answersItself: Bool {
         steering != nil || answersDue > 0 || (!autoAnswers.isEmpty && !typedYet && trustQuestionOpen())
     }
 
@@ -120,6 +124,7 @@ extension LiveSession.State {
         heard()
         // A question's answers hold only while the agent waits on it; what it says next (another dialog, its work) has
         // its own.
+        dialogOver()
         if event != .waiting {
             (record.choices, record.questions, record.allowsForSession, record.asksWhole) = (nil, nil, nil, nil)
         }
@@ -253,9 +258,10 @@ extension LiveSession.State {
 
     /// A line went in and no hook came. They're off (disableAllHooks, a managed policy) or can't run (`kelp` not on PATH, a
     /// version that refuses the file), and with heuristics off the row would stay Idle however long the agent worked.
-    /// A hook that comes after all turns the heuristics back off (`StatusDetector.hook`).
+    /// A hook that comes after all turns the heuristics back off (`StatusDetector.hook`). A question the agent reported
+    /// stays until its report says it is over: read as quiet, it was Done, and nobody was asked.
     mutating func hooksSilent(at up: TimeInterval = ProcessInfo.processInfo.systemUptime) {
-        guard let sent = lineSentUp, up - sent > 15 else { return }
+        guard let sent = lineSentUp, up - sent > 15, kept.reportAsked == nil else { return }
         lineSentUp = nil
         detector.hooksSilent()
         record.summary = Self.noHooks

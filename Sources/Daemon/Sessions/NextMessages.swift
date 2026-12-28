@@ -62,7 +62,14 @@ extension SessionAnswer: Handled {
     static let agents = AgentAccess.none   // the user's answer
     var fence: Fence { Fence(actsOn: id, answersQuestion: true) }
     func handle(_ permissions: PermissionWaits) throws -> Bool {
-        guard let ls = permissions.live[id], let asked = ls.snapshot.questions,
+        guard let ls = permissions.live[id] else { return false }
+        // Words for a question read off the agent's screen, by what it says it asks.
+        if ls.snapshot.questions == nil, answers.count == 1, let own = answers[ls.snapshot.summary]?.first {
+            guard try ls.say(own, to: ls.snapshot.summary) else { return false }
+            ls.state.withLock { ls.emit($0.record) }
+            return true
+        }
+        guard let asked = ls.snapshot.questions,
             Set(asked.map(\.question)) == Set(answers.keys), !answers.values.contains([])
         else { return false }
         let answer = try SessionPermissionWait.encoded(answers)

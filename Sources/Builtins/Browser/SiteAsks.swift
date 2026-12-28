@@ -30,6 +30,10 @@ struct PageAsks {
     /// The extension whose own page the tab was made for.
     var extensionPage: String?
     var watches: [NSKeyValueObservation] = []
+    /// The page noted in the history last (PageSteps.swift).
+    let steps = PageSteps()
+    /// Whether a page this tab was at came of a form that was sent. WebKit's record of the tab holds what was sent.
+    var sentForm = false
     /// The load of Kelp's own page about the last failure.
     var errorPage: WKNavigation?
     /// Whether that load is on its way: nothing else may go to its address.
