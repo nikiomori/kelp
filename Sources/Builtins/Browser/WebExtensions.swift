@@ -54,6 +54,7 @@ final class WebExtensions: NSObject {
         // An app's extension is made for Safari and looks for its name. One from a store is told its own
         // (`ExtensionShim`).
         setup.webViewConfiguration.applicationNameForUserAgent = BrowserTab.safariName
+        setup.webViewConfiguration.sharePool()   // an extension its alarm woke had a new one each time, once a minute
         _ = Self.knowsChromes
         controller = WKWebExtensionController(configuration: setup)
         super.init()

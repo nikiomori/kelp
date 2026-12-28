@@ -40,8 +40,12 @@ extension WKWebViewConfiguration {
     /// for macOS to write it down (`IORegisterForSystemPower`), on the main thread, and that can take 15 seconds.
     static func ofBrowser() -> WKWebViewConfiguration {
         let setup = WKWebViewConfiguration()
-        setup.setValue(pool, forKey: "processPool")   // by name: Apple calls it deprecated, and it does this still
+        setup.sharePool()
         return setup
+    }
+    /// For a setup WebKit made: what an extension's own pages start from.
+    func sharePool() {
+        setValue(Self.pool, forKey: "processPool")   // by name: Apple calls it deprecated, and it does this still
     }
     private static let pool = WKWebViewConfiguration().value(forKey: "processPool")
 }
