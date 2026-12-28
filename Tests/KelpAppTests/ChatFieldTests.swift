@@ -1,3 +1,4 @@
+import Agents
 import AppKit
 import Core
 import SwiftUI
@@ -109,6 +110,34 @@ extension OneAtATime {
         app.part { ChatOffers() }.byPlace[["claude", "/p", ""]] = known
         #expect(await ChatModel(id: "a", app: app).offers() == known)
         #expect(await ChatModel(id: "b", app: app).offers() == .init())
+    }
+
+    /// Stopped before its first word, the agent takes the message back: it is in the field again with its file, before
+    /// what was typed since, and no longer shown as sent.
+    @Test func aMessageStoppedOverIsInTheFieldAgain() async throws {
+        let rig = try await AppRig(files: [:]), agent = FieldAgent(), handle = ChatField.Handle()
+        defer { rig.done() }
+        let folder = rig.root.appendingPathComponent("agents")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try JSONEncoder().encode(
+            AgentManifest(
+                id: "asker", name: "Asker", command: "/bin/bash", args: agent.args, env: agent.env, givesBack: .taken)
+        ).write(to: folder.appendingPathComponent("asker.json"))
+        let chat = try await rig.client.call(SessionCreate(cwd: rig.repo, agent: "asker"))
+        rig.app.sessions = [chat]
+        let model = ChatModel(id: chat.id, app: rig.app), window = field(model, handle)
+        shownWindows.append(window)
+        let text = try #require(window.firstResponder as? NSTextView)
+        func type(_ words: String) { text.insertText(words, replacementRange: NSRange(location: 0, length: 0)) }
+        type("Fix the queue")
+        model.draft.files = ["/tmp/queue.txt"]
+        handle.send()
+        #expect(try await waitFor(20) { agent.lines == ["/tmp/queue.txt Fix the queue"] && model.working })
+        #expect(model.sent == agent.lines && text.string.isEmpty && model.draft.isEmpty)
+        type("and its name")
+        text.doCommand(by: #selector(NSResponder.cancelOperation(_:)))   // ⎋
+        #expect(try await waitFor { text.string == "Fix the queue\nand its name" })
+        #expect(model.draft == ChatDraft(text: text.string, files: ["/tmp/queue.txt"]) && model.sent.isEmpty)
     }
 
     /// What isn't sent stays with its chat, and goes with it.

@@ -22,6 +22,14 @@ enum Screen {
         return try text(of: log, cols: start.cols, rows: start.rows)
     }
 
+    /// What stands before the cursor on its row after `bytes`.
+    static func beforeCursor(of bytes: Data, cols: UInt16, rows: UInt16) throws -> String {
+        let mark = "\u{10FFFD}"   // printed there, to be found in the text
+        let shown = try text(of: bytes + Data(mark.utf8), cols: cols, rows: rows)
+        guard let at = shown.range(of: mark) else { return "" }
+        return String(shown[..<at.lowerBound].split(separator: "\n", omittingEmptySubsequences: false).last ?? "")
+    }
+
     /// What a `cols`×`rows` terminal shows after `bytes`, as text: no scrollback, trailing spaces trimmed.
     static func text(of bytes: Data, cols: UInt16, rows: UInt16) throws -> String {
         var made: GhosttyTerminal?

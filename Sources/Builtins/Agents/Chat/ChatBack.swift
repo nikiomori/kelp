@@ -36,7 +36,10 @@ extension ChatModel {
                     localized:
                         "Something the agent started still runs. Stop it first, or send the message to a new chat."))
         }
-        guard await rests(), let point = await point(of: edit) else { return }
+        guard await rests() else { return }
+        // The agent took the message back as it stopped: its conversation is before it already.
+        guard turns.contains(where: { $0.id == edit.turn }) else { return await say(text) }
+        guard let point = await point(of: edit) else { return }
         var back: (plan: SessionTurnUndo.Plan, turn: String)?
         if edit.putsBack, let files = edit.files, files.why == nil {
             guard let plan = await app.call(SessionTurnUndo(id: id, turn: files.turn)) else { return }
@@ -64,6 +67,10 @@ extension ChatModel {
         reopened()
         sending = []
         await refresh()   // so what is sent next is told from what was there
+        await say(text)
+    }
+
+    private func say(_ text: String) async {
         editing = nil
         if await !send(text, now: true) {
             draft.text = [text, draft.text].filter { !$0.isEmpty }.joined(separator: "\n")

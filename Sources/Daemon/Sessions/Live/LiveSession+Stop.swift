@@ -1,0 +1,102 @@
+import Agents
+import Core
+import Foundation
+
+// Stopping an agent with its own keys, and what some do with a message they were stopped over before its first word
+// (`AgentManifest.GivesBack`): it stands in their own field again, where the next message would be glued to it.
+
+extension LiveSession {
+    /// Presses the keys that stop the turn, or the first of them for what the agent asks: it closes that. Returns
+    /// whether there was anything to stop.
+    private func pressStop() -> Bool {
+        let keys = state.withLock { st -> ArraySlice<String> in
+            // Before its first prompt an agent asks whether to start at all, and the key would quit it.
+            guard st.waits ? st.typedYet : st.record.status == .working else { return [] }
+            // Pressed once more as it stops, ⌃C would be on its way to quit it. Marked here, for a double click.
+            guard Date().timeIntervalSince(st.stopKeyAt) >= 2 else { return [] }
+            st.stopKeyAt = Date()
+            return st.agent.stopKeys.prefix(st.waits ? 1 : .max)
+        }
+        for (index, key) in keys.enumerated() {
+            if index > 0 { sends.async { Thread.sleep(forTimeInterval: 0.15) } }   // two at once are read as one key
+            userInput(Data(key.utf8))
+        }
+        return !keys.isEmpty
+    }
+
+    /// Stops the turn, or closes what the agent asks. A message the agent took back for it leaves its field, and with
+    /// `takes` the chat too: its words are returned.
+    @discardableResult
+    func stop(takes: Bool = false) async throws -> String? {
+        let looks = state.withLock { st -> Bool in
+            guard !st.tuning, st.record.status == .working, st.agent.givesBack != nil, st.kept.typing.isEmpty
+            else { return false }
+            st.tuning = true   // nothing else is typed until its field was looked at
+            return true
+        }
+        defer { if looks { state.withLock { $0.tuning = false } } }
+        guard pressStop(), looks, let sent = try await givenBack() else { return nil }
+        write(Data(repeating: 0x7F, count: sent.text.utf16.count + 10))
+        guard try await soon(20, { field().isEmpty }) else {
+            noteUnsent(sent.text)
+            return nil
+        }
+        return state.withLock { st in
+            guard takes, st.agent.givesBack == .taken else { return nil }   // the conversation has it still
+            st.kept.takenBack = DateInterval(start: sent.at, end: max(sent.at, Date()))
+            return sent.text
+        }
+    }
+
+    /// Whether the agent took back the message its conversation has from `at`. Its file keeps the message, last, until
+    /// the next one goes on from before it.
+    func tookBack(_ at: Date?) -> Bool {
+        guard let at, let span = state.withLock({ $0.kept.takenBack }) else { return false }
+        return span.contains(at)
+    }
+
+    /// After a stop of the user's own in the terminal: a message in the agent's field again is text not sent.
+    func noteGivenBack() {
+        _ = Task { if let sent = try await givenBack() { noteUnsent(sent.text) } }
+    }
+
+    private func noteUnsent(_ text: String) {
+        state.withLock { st in
+            guard st.kept.typing.isEmpty else { return }
+            (st.kept.typing, st.kept.boxEmpty) = (text, false)
+        }
+    }
+
+    /// The message sent last, once it stands in the agent's field again.
+    private func givenBack() async throws -> (text: String, at: Date)? {
+        let sent = state.withLock { (text: $0.lastSent, at: $0.lastSentAt) }
+        guard !sent.text.isEmpty else { return nil }
+        return try await soon(10) { Self.ends(sent.text, with: field()) } ? sent : nil
+    }
+
+    /// Looks `times` times, a tenth of a second apart, whether `done` is so.
+    private func soon(_ times: Int, _ done: () -> Bool) async throws -> Bool {
+        for _ in 0..<times {
+            try await Task.sleep(for: .milliseconds(100))
+            if done() { return true }
+        }
+        return false
+    }
+
+    /// The words before the cursor on its row, which stands in the agent's field.
+    private func field() -> String {
+        guard let size = pty.size else { return "" }
+        let row = Log.session.attempt("reading an agent's field") {
+            try Screen.beforeCursor(of: state.withLock { $0.drawn }, cols: size.cols, rows: size.rows)
+        }
+        return Self.words((row ?? "").drop { $0.isWhitespace || "❯›>╰─│┃".contains($0) })
+    }
+
+    /// Whether `row` of the field is the last of `text`, or stands for something pasted in it.
+    static func ends(_ text: String, with row: String) -> Bool {
+        !row.isEmpty && (words(text).hasSuffix(row) || row.contains(/\[(Pasted|Paste|Image)\b[^\]]*\]$/))
+    }
+    private static func words(_ text: some StringProtocol) -> String {
+        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+}

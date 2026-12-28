@@ -86,6 +86,10 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
     /// What the agent prints about its plan's limits while it runs, which its session reads (`LimitScreens.read`). It
     /// is nil when the agent prints nothing of the kind.
     public var limitScreen: LimitScreen?
+    /// The keys that stop its turn, pressed in its terminal one after another.
+    public var stopKeys: [String] = ["\u{1B}"]
+    /// What it does with a message it was stopped over before its first word. nil: the message stays said.
+    public var givesBack: GivesBack?
     /// Whether the agent has account profiles. Each login gets a config folder of its own, and the variable from
     /// `AgentHome` points the agent at it.
     public var profiles = false
@@ -115,6 +119,13 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
         case codex
     }
 
+    public enum GivesBack: String, Codable, Sendable, CaseIterable {
+        /// Takes it out of the conversation and puts it back into its own field.
+        case taken
+        /// Puts a copy into its field. The conversation keeps the message.
+        case copied
+    }
+
     public struct Provider: Codable, Sendable, Equatable {
         public var name: String, env: [String]
         public init(_ name: String, _ env: [String]) {
@@ -135,8 +146,8 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
         sessionIdFlag: String? = nil, resumeIdFlag: String? = nil,
         install: String? = nil, update: String? = nil, npm: String? = nil, newestAt: String? = nil,
         about: String? = nil, color: String? = nil, apps: [String] = [], site: String? = nil, featured: Int? = nil,
-        transcript: Transcript? = nil, limitScreen: LimitScreen? = nil, profiles: Bool = false,
-        providers: [Provider] = []
+        transcript: Transcript? = nil, limitScreen: LimitScreen? = nil, stopKeys: [String] = ["\u{1B}"],
+        givesBack: GivesBack? = nil, profiles: Bool = false, providers: [Provider] = []
     ) {
         self.id = id
         self.name = name
@@ -168,6 +179,8 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
         self.featured = featured
         self.transcript = transcript
         self.limitScreen = limitScreen
+        self.stopKeys = stopKeys
+        self.givesBack = givesBack
         self.profiles = profiles
         self.providers = providers
     }
@@ -221,6 +234,10 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
         limitScreen =
             try container.decodeIfPresent(String.self, forKey: .limitScreen).map { LimitScreen(rawValue: $0) }
             ?? preset?.limitScreen
+        stopKeys = try container.decodeIfPresent([String].self, forKey: .stopKeys) ?? (preset ?? defaults).stopKeys
+        givesBack =
+            try container.decodeIfPresent(String.self, forKey: .givesBack).map { GivesBack(rawValue: $0) }
+            ?? preset?.givesBack
         profiles = try container.decodeIfPresent(Bool.self, forKey: .profiles) ?? preset?.profiles ?? false
         providers = try container.decodeIfPresent([Provider].self, forKey: .providers) ?? preset?.providers ?? []
     }
@@ -229,7 +246,7 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
         case id, name, command, args, env, waitingPatterns, quietSeconds, tracksStatus, modelFlag, models, effortArgs,
             autoAnswers, resumeArgs
         case sessionIdFlag, resumeIdFlag, pluginDirFlag, contextFlag, extensionFlag, install, update, npm, newestAt
-        case about, color, apps, site, featured, transcript, limitScreen, profiles, providers
+        case about, color, apps, site, featured, transcript, limitScreen, stopKeys, givesBack, profiles, providers
         // The keys that `hooks` is stored under in agent files.
         case hooksSettingsFlag, hooksConfigDirEnv, hooksSettingsEnv, hooksHerdr, hooksCodexConfig
     }
@@ -273,6 +290,8 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
         try fact(featured, preset?.featured, .featured)
         try fact(transcript, preset?.transcript, .transcript)
         try fact(limitScreen, preset?.limitScreen, .limitScreen)
+        try fact(stopKeys, (preset ?? Self(id: "", name: "", command: "")).stopKeys, .stopKeys)
+        try fact(givesBack, preset?.givesBack, .givesBack)
         try fact(profiles, preset?.profiles ?? false, .profiles)
         try fact(providers, preset?.providers ?? [], .providers)
     }
@@ -298,70 +317,6 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
         #"(?i)\ballow\b(?:(?!\. )[^\n?]){1,100}\?"#,   // "Allow write to main.rs?", not Grok's "…allow SpaceXAI to retain … purposes."
         #"(?im)\bapprove\b.*\?\s*$"#, #"(?im)^\W*(\d+[.)]\s*)?approve\b"#, #"❯ ?1\."#   // approve: a question or an option, not prose
     ]
-
-    public var commandLine: [String] { [command] + args }
-
-    /// Full argv for a launch with the chosen options.
-    public func argv(model: String? = nil, effort: String? = nil, resume: Bool = false) -> [String] {
-        var launch = commandLine
-        if let model, !model.isEmpty, let flag = modelFlag {
-            // A bare invocation opens a chat too, but these CLIs take --model on its subcommand, not at the root.
-            // Settings may already have selected a subcommand explicitly.
-            if args.isEmpty {
-                if id == "goose" { launch.append("session") }
-                if id == "kiro" { launch.append("chat") }
-            }
-            launch += [flag, model]
-        }
-        if let effort, let extra = effortArgs[effort] { launch += extra }
-        if resume { launch += resumeArgs }
-        return launch
-    }
-
-    /// True when `argv` already names the conversation to continue.
-    public func resumes(_ argv: [String]) -> Bool {
-        resumeIdFlag.map(argv.contains) == true || (!resumeArgs.isEmpty && argv.contains(where: resumeArgs.contains))
-            || AgentTuning(agent: id)?.conversation(in: argv) != nil
-    }
-
-    /// Returns `argv` changed to continue its conversation: by the pinned id when there is one, or else by the agent's
-    /// "latest here" arguments.
-    public func resuming(_ argv: [String]) -> [String] {
-        if let pin = sessionIdFlag, let resume = resumeIdFlag, let index = argv.firstIndex(of: pin),
-            index + 1 < argv.count
-        {
-            var resumed = argv
-            resumed[index] = resume
-            return resumed
-        }
-        return resumes(argv) ? argv : argv + resumeArgs
-    }
-
-    /// Returns `argv` pinned to `conversation`, the one the agent is writing now (Claude Code's /resume or /clear
-    /// switched to it), so that a wake or restart brings back that conversation. `argv` stays unchanged when it already
-    /// names that conversation, or names none.
-    public func following(_ argv: [String], conversation: String) -> [String] {
-        guard let pin = sessionIdFlag, let resume = resumeIdFlag,
-            let index = argv.lastIndex(where: { $0 == pin || $0 == resume }),
-            index + 1 < argv.count,
-            argv[index + 1].lowercased() != conversation.lowercased()
-        else { return argv }
-        var pinned = argv
-        pinned[index] = pin
-        pinned[index + 1] = conversation   // a wake resumes this id once it's on disk, or else starts it
-        pinned.removeAll { $0 == "--fork-session" }   // the fork `forking` asked for exists now
-        return pinned
-    }
-
-    /// Returns `argv` changed to continue a copy of its conversation (a session copied to another home, `HomeSeed`),
-    /// leaving the conversation it names as it is. `following` drops the flag once the copy is made. Returns nil when
-    /// no id is pinned, or when the agent can't fork.
-    public func forking(_ argv: [String]) -> [String]? {
-        guard transcript == .claude, let pin = sessionIdFlag, let resume = resumeIdFlag,
-            argv.contains(pin) || argv.contains(resume)
-        else { return nil }
-        return resuming(argv) + ["--fork-session"]
-    }
 
     public static let trust = AutoAnswer(
         pattern:

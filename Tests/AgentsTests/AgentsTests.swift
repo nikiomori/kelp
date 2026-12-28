@@ -756,10 +756,12 @@ func anOverrideOfPisFamilyTakesTheExtension(command: String, flag: String?) thro
     #expect(String(decoding: saved, as: UTF8.self).contains("about") == false)
     let read = try JSONDecoder().decode(AgentManifest.self, from: saved)
     #expect(read.command == "/opt/claude" && read.transcript == .claude && read.profiles && !read.providers.isEmpty)
+    #expect(read.givesBack == .taken)
     // A format this Kelp doesn't know is none, not a file that doesn't load.
-    let other = try JSONDecoder().decode(
-        AgentManifest.self, from: Data(#"{"id":"mine","name":"Mine","command":"m","transcript":"aider"}"#.utf8))
-    #expect(other.transcript == nil && !other.forks)
+    let mine = #"{"id":"mine","name":"Mine","command":"m","transcript":"aider","givesBack":"x","stopKeys":["\u0003"]}"#
+    let other = try JSONDecoder().decode(AgentManifest.self, from: Data(mine.utf8))
+    #expect(other.transcript == nil && !other.forks && other.givesBack == nil && other.stopKeys == ["\u{3}"])
+    #expect(try JSONDecoder().decode(AgentManifest.self, from: JSONEncoder().encode(other)).stopKeys == ["\u{3}"])
 }
 
 /// Where an agent keeps its files: its own variable's folder, else the one under the home folder.
