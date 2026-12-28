@@ -172,6 +172,13 @@ private func onHost() -> LiveSession.State {
     #expect(s.record.summary.isEmpty && s.record.progress == nil)
 }
 
+/// The row of a chat whose turn failed has the provider's words, without the JSON pi reports them in.
+@Test func aReportedErrorIsInWords() {
+    var s = hooked()
+    s.apply(.init(state: "error", msg: #"429: {"message":"Too many requests","type":"rate_limit_error"}"#, app: "pi"))
+    #expect(s.record.summary == "429: Too many requests")
+}
+
 /// A tool of the main thread after its turn ended: it went on with no prompt (a Stop hook that blocked, as /goal's first step
 /// does). A subagent's says nothing of the main thread, and a row held as working stays held.
 @Test func aToolAfterTheTurnEndedMeansItWentOn() {

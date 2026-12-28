@@ -101,7 +101,7 @@ public enum ConversationTurns {
         /// The calls nothing came of yet, and the run without its edits among them.
         var waiting: Set<String> = []
         private var settled = Run(), plans = PlanFiles()
-        private var at: String?   // the entry's being read
+        private(set) var at: String?   // the entry's being read
         private var before: String?   // the entry's before it
         private var thought: SessionConversation.Thought?   // not followed by a step or words yet
         /// The most of a run's thinking kept.
@@ -241,6 +241,9 @@ public enum ConversationTurns {
                     add(text, role: .user, at: at, pictures: WorkLog.pictures(items))
                 }
             case "assistant":
+                // Asked for again, it came after those requests failed; an error comes after what was said before it.
+                let failed = message["stopReason"] as? String == "error"
+                if commands, !failed { noteFailures(of: message) }
                 for item in content as? [[String: Any]] ?? [] {
                     switch item["type"] as? String {
                     case "thinking": think(item["thinking"] as? String)
@@ -261,6 +264,7 @@ public enum ConversationTurns {
                     }
                 }
                 if Self.ends.contains(message["stopReason"] as? String) { end() }
+                if commands, failed { noteFailures(of: message) }
             case "toolResult": plans.returned(message)
             default: break
             }

@@ -23,9 +23,21 @@ struct ChatNoteLine: View {
                 .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
             }
             if open, let more = note.more {
-                Text(verbatim: more).font(.ui(TextSize.row)).foregroundStyle(.secondary).textSelection(.enabled)
+                Group { if isWritten { ChatSaid(more, model) } else { Text(verbatim: more) } }
+                    .font(.ui(TextSize.row)).foregroundStyle(.secondary).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true).padding(.leading, Metrics.inset)
             }
+        }
+        .onChange(of: note.text, initial: true) {
+            if isWritten, let text = note.text { model.sees([.text(AttributedString(text), heading: nil)]) }
+        }
+    }
+
+    /// Its words are written to be read, so the chat's switch translates them. A command or a file's name isn't.
+    private var isWritten: Bool {
+        switch note.kind {
+        case .goalChecked, .message, .compacted, .said, .warned, .recap: true
+        default: false
         }
     }
 
@@ -55,7 +67,10 @@ struct ChatNoteLine: View {
                 ? String(localized: "Denied (command)", defaultValue: "Denied")
                 : String(localized: "Allowed (command)", defaultValue: "Allowed")
             return Text("\(Text(verbatim: said)) \(command)")
-        default: return Text(verbatim: Self.words(note))
+        default:
+            var shown = note
+            if isWritten { shown.text = note.text.map { String(model.said(AttributedString($0)).characters) } }
+            return Text(verbatim: Self.words(shown))
         }
     }
 
@@ -63,7 +78,7 @@ struct ChatNoteLine: View {
         switch note.kind {
         case .goalMet: .textGreen
         case .failed: .textRed
-        case .model: .textOrange
+        case .model, .warned, .requestFailed: .textOrange
         default: .secondary
         }
     }
@@ -82,6 +97,13 @@ struct ChatNoteLine: View {
         case .failed: return String(localized: "Failed in the background: \(text)")
         case .heard: return String(localized: "From the background: \(text)")
         case .message: return "\(note.from ?? String(localized: "Another agent")): \(text)"
+        case .said, .warned: return text
+        case .recap: return String(localized: "Recap: \(text)")
+        case .requestFailed:
+            let times = note.times ?? 1
+            return times == 1
+                ? String(localized: "Request failed: \(text)")
+                : String(localized: "Request failed \(times) times: \(text)")
         case .compacted:
             guard let before = note.before, let after = note.after else {
                 return String(localized: "Conversation compacted")
