@@ -39,7 +39,8 @@ struct BrowserImport: Sendable, Equatable {
     // MARK: finding and reading
 
     private static let log = Logger.kelp("browser")
-    private static let browsers = [
+    /// Where each keeps its profiles, in Application Support.
+    static let browsers = [
         ("Arc", "Arc/User Data"), ("Brave", "BraveSoftware/Brave-Browser"), ("Chrome", "Google/Chrome"),
         ("Chromium", "Chromium"), ("Dia", "Dia/User Data"), ("Edge", "Microsoft Edge"),
         ("Opera", "com.operasoftware.Opera"), ("Vivaldi", "Vivaldi")
@@ -79,16 +80,20 @@ struct BrowserImport: Sendable, Equatable {
             FileManager.default.fileExists(atPath: marks.path) ? try chromium(Data(contentsOf: marks)) : []
         }.value
         guard FileManager.default.fileExists(atPath: pages.path) else { return found }
-        // Immutable: read past the lock an open browser holds on it, and nothing is written beside it.
-        let file = pages.path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? pages.path
-        let answer = await Shell.exec(
-            app, ["/usr/bin/sqlite3", "-readonly", "-json", "file:\(file)?immutable=1", visits])
+        let answer = await ask(pages, visits, app)
         let rows = log.attempt("reading \(source.name)'s history") {
             guard answer.code == 0 else { throw RPCError.internalError(answer.stderr) }
             return try Self.history(Data(answer.stdout.utf8))
         }
         (found.history, found.missed) = (rows ?? [], rows == nil)
         return found
+    }
+
+    /// Asks a browser's own database, in JSON.
+    @MainActor static func ask(_ file: URL, _ query: String, _ app: AppModel) async -> Shell.Result {
+        // Immutable: read past the lock an open browser holds on it, and nothing is written beside it.
+        let path = file.path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? file.path
+        return await Shell.exec(app, ["/usr/bin/sqlite3", "-readonly", "-json", "file:\(path)?immutable=1", query])
     }
 
     /// The pages gone to most, newest first.

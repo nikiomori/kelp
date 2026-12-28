@@ -80,6 +80,24 @@ public enum Keychain {
         return value
     }
 
+    /// The user said no to another app's item, or macOS couldn't ask them.
+    package struct Denied: Error { package init() {} }
+
+    /// Reads another app's item, and macOS asks the user whether Kelp may. Returns nil when there's no such item,
+    /// or none with text in it.
+    package static func others(service: String, account: String?) throws -> String? {
+        do { return try find(matching: query(service: service, account: account)) } catch let error as NSError {
+            let denied = [errSecAuthFailed, errSecUserCanceled, errSecInteractionNotAllowed]
+            if denied.contains(OSStatus(error.code)) { throw Denied() }
+            return nil
+        }
+    }
+
+    /// Whether another app has such an item. It isn't read, so macOS asks nothing.
+    package static func hasOthers(service: String) -> Bool {
+        SecItemCopyMatching(query(service: service) as CFDictionary, nil) == errSecSuccess
+    }
+
     public static func delete(_ account: String) {
         SecItemDelete(query(service: service, account: account) as CFDictionary)
     }

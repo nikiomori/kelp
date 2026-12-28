@@ -35,20 +35,21 @@ extension BrowserTab {
     /// Lists the site's accounts, or signs in with one. A password the user hid isn't there for an agent: it hears the
     /// same words as when there is none. For one the user wants to be asked about, the answer is what to ask
     /// (`BrowserRelay.askForPassword`), and kelpd sends the command again once they allowed it (`allowed`).
-    /// Where Kelp keeps none, or for the account "bitwarden", it looks in the user's Bitwarden (`askBitwarden`).
+    /// Where Kelp keeps none, or for an account named as one of them, it looks in the user's password managers
+    /// (`askManager`).
     func login(_ args: JSONValue) async throws -> JSONValue {
-        let place = try signInPlace(args), bitwarden = Bitwarden.of(app)
-        let known = try await place.passwords.entries() + (bitwarden.account == nil ? [] : place.passwords.lent())
+        let place = try signInPlace(args)
+        let known = try await place.passwords.entries() + LoginSources.lent(place.passwords, app)
         let here = known.filter { $0.login.origin == place.origin }, accounts = here.filter { $0.ruling != .hidden }
         // The page may have gone to another site while the user was asked.
         let answer = args["allowed"].flatMap { $0["origin"]?.string == place.origin ? $0 : nil }
-        if let answer, let signedIn = try await signIn(allowedIn: bitwarden, answer, at: place, known: here) {
+        if let answer, let signedIn = try await signIn(allowedBy: answer, at: place, known: here) {
             return signedIn
         }
         let allowed = answer?["user"]?.string, wanted = allowed ?? args["account"]?.string
         let named = wanted.map { name in accounts.contains { $0.login.username == name } } ?? false
-        if wanted == nil ? accounts.isEmpty : !named && wanted?.lowercased() == Bitwarden.name.lowercased(),
-            let ask = try await askBitwarden(bitwarden, at: place, known: here)
+        if !named, wanted != nil || accounts.isEmpty,
+            let ask = try await askManager(wanted, at: place, known: here)
         {
             return ask
         }
@@ -60,8 +61,8 @@ extension BrowserTab {
                     })
             }
             var listed: [String: JSONValue] = ["site": .string(place.site), "accounts": .array(rows)]
-            if !rows.isEmpty, bitwarden.account != nil, bitwarden.mayHelp(at: place.origin) {
-                listed["manager"] = .string(Bitwarden.name)
+            if !rows.isEmpty, !LoginSources.connected(app).isEmpty {
+                listed["manager"] = LoginSources.names(at: place.origin, app).map(JSONValue.string)
             }
             return .object(listed)
         }
@@ -69,7 +70,7 @@ extension BrowserTab {
         guard let entry = accounts.first(where: { $0.login.username == wanted }) ?? numbered else {
             throw RPCError.invalidParams("No account \(wanted) for \(place.site): kelp browser login lists them.")
         }
-        if entry.manager != nil { return try await signIn(with: entry, in: bitwarden, at: place) }
+        if entry.manager != nil { return try await signIn(with: entry, at: place) }
         if entry.ruling == .ask {
             guard allowed == entry.login.username else {
                 guard try await run(Self.signsInJS) as? Bool == true else {
@@ -180,7 +181,7 @@ extension BrowserTab {
                 let passwords = BrowserPasswords(store: PasswordBook.store(of: args["workspace"]?.string, app))
                 let usable = try await passwords.entries().filter { $0.login.origin == origin && $0.ruling != .hidden }
                 form["accounts"] = .int(usable.count)
-                if usable.isEmpty, Bitwarden.of(app).mayHelp(at: origin) { form["manager"] = .string(Bitwarden.name) }
+                if usable.isEmpty { form["manager"] = LoginSources.names(at: origin, app).map(JSONValue.string) }
             }
             fields["form"] = .object(form)
             return .object(fields)

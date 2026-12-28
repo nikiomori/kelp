@@ -196,7 +196,7 @@ final class Databases: Sendable {
             return databaseConnection
         }
         var near = databaseConnection
-        do { near.password = try ImportReaders.borrowed(item) } catch is KeychainDenied {
+        do { near.password = try ImportReaders.borrowed(item) } catch is Keychain.Denied {
             throw DatabaseFailure.failed(
                 "macOS didn't let Kelp read \(databaseConnection.database.name)'s password where it was imported from: type it in Edit…."
             )

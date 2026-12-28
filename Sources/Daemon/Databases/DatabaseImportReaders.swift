@@ -18,9 +18,6 @@ struct ImportSecret: Sendable {
     var user: String?, password: String?
 }
 
-/// The user said no when macOS asked about another app's keychain item, so Kelp asks no more during this import.
-struct KeychainDenied: Error {}
-
 /// Readers for other apps' saved connections, each read from where that app keeps them (the formats come from each
 /// app's own source, and from TablePro's importers). `home` is the user's home folder, and tests pass one of their own.
 enum ImportReaders {
@@ -98,7 +95,8 @@ enum ImportReaders {
         let secret: (@Sendable () throws -> ImportSecret)? =
             (entry["DatabasePasswordMode"] as? Int ?? 0) == 0
             ? { @Sendable in
-                ImportSecret(password: try otherKeychain(service: "com.tableplus.TablePlus", account: id + "_database"))
+                ImportSecret(
+                    password: try Keychain.others(service: "com.tableplus.TablePlus", account: id + "_database"))
             }
             : nil
         return ImportEntry(
@@ -196,7 +194,7 @@ enum ImportReaders {
     static func dbeaverCredentials(_ url: URL) throws -> [String: Any] {
         guard let data = FileManager.default.contents(atPath: url.path), data.count > 16 else { return [:] }
         let key = Data(hex: "babb4a9f774ab853c96c2d653dfe544a")
-        guard let plain = aes128CBC(data.dropFirst(16), key: key, iv: data.prefix(16)) else { return [:] }
+        guard let plain = data.dropFirst(16).aes128CBC(key: key, iv: data.prefix(16)) else { return [:] }
         return (try JSONSerialization.jsonObject(with: plain)) as? [String: Any] ?? [:]
     }
 
@@ -265,7 +263,8 @@ enum ImportReaders {
             return ImportEntry(
                 imported: ImportedDatabase(id: uuid, database: db, note: note),
                 secret: {
-                    ImportSecret(password: try otherKeychain(service: "IntelliJ Platform DB — \(uuid)", account: nil))
+                    ImportSecret(
+                        password: try Keychain.others(service: "IntelliJ Platform DB — \(uuid)", account: nil))
                 }, keychain: keychainItem("IntelliJ Platform DB — \(uuid)", nil))
         }
     }
@@ -304,7 +303,7 @@ enum ImportReaders {
                     imported: ImportedDatabase(id: id, database: db, note: note),
                     secret: {
                         ImportSecret(
-                            password: try otherKeychain(service: "Sequel Ace : \(name) (\(id))", account: account))
+                            password: try Keychain.others(service: "Sequel Ace : \(name) (\(id))", account: account))
                     }, keychain: keychainItem("Sequel Ace : \(name) (\(id))", account)))
         }
         walk(root, group: nil)
