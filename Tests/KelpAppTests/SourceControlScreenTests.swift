@@ -338,6 +338,32 @@ extension AppOfItsOwn {
         #expect(abs(glow.frame.midX - b.bounds.midX) < 4 && abs(glow.frame.midY - b.bounds.midY) < 4, "\(glow.frame)")
     }
 
+    /// Words too long for the button (another language, a larger text size) end in "…" inside it: they ran over its left
+    /// edge and under the arrow.
+    @Test(arguments: [[], [(symbol: "arrow.down", count: 3), (symbol: "arrow.up", count: 37)]])
+    func theCommitButtonsWordsStayInside(counts: [(symbol: String, count: Int)]) throws {
+        let b = SplitPushButton(title: "Hacer commit de 128 archivos en la rama", arrowTip: "")
+        b.counts = counts
+        b.frame = NSRect(x: 0, y: 0, width: 180, height: 28)
+        let cell = try #require(b.cell as? NSButtonCell)
+        let pixels = try #require(
+            NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: 240, pixelsHigh: 28, bitsPerSample: 8, samplesPerPixel: 4,
+                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: pixels)
+        let size = b.attributedTitle.size()
+        _ = cell.drawTitle(
+            b.attributedTitle,
+            withFrame: NSRect(x: 90 - size.width / 2, y: 6, width: size.width, height: size.height), in: b)
+        let inked = (0..<240).filter { x in (0..<28).contains { pixels.colorAt(x: x, y: $0)?.alphaComponent ?? 0 > 0.1 }
+        }
+        #expect(
+            try #require(inked.first) >= 5 && #require(inked.last) <= 180 - 32, "\(inked.first ?? 0)…\(inked.last ?? 0)"
+        )
+    }
+
     /// With nothing staged a commit takes everything, but not on the word of a status list cut at its limit.
     @Test func aCommitDoesntTakeEverythingFromACutList() {
         let one = FileChange(path: "a", index: ".", worktree: "M")
