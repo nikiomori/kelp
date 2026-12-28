@@ -1,4 +1,5 @@
 import AppKit
+import Core
 import Foundation
 import TestSupport
 import Testing
@@ -51,7 +52,43 @@ extension OneAtATime {
 
         panel.search.stringValue = ""
         panel.narrowTree()
+        #expect(panel.outline.numberOfRows == 3)   // the whole tree is worked out off the main thread too
+        await panel.narrowing?.value
         #expect(panel.outline.numberOfRows == 2)
         #expect(!panel.isNarrowed)
+    }
+
+    /// Each letter makes the outline fill the rows it has, as making them anew took longer than a frame; a file that
+    /// comes meanwhile is found off the main thread, as a letter's are.
+    @Test func aLetterFillsTheRowsOnScreen() async throws {
+        _ = NSApplication.shared
+        let names = (0..<30).map { $0 < 4 ? "ab\($0).txt" : "b\($0).txt" }
+        let rig = try await AppRig(files: Dictionary(uniqueKeysWithValues: names.map { ($0, "x") }))
+        defer { rig.done() }
+        let panel = FilesPanel(app: rig.app)
+        rig.show(panel, 300, 500)
+        panel.viewWillAppear()
+        defer { panel.viewDidDisappear() }
+        #expect(try await waitFor { panel.outline.numberOfRows == 30 })
+        panel.byName = true   // without keeping the choice for other tests
+        func narrowed(to text: String) async -> [FileRowCell] {
+            panel.search.stringValue = text
+            panel.narrowTree()
+            await panel.narrowing?.value
+            panel.outline.layoutSubtreeIfNeeded()
+            return (0..<panel.outline.numberOfRows).compactMap {
+                panel.outline.view(atColumn: 0, row: $0, makeIfNecessary: false) as? FileRowCell
+            }
+        }
+        let before = await narrowed(to: "b"), after = await narrowed(to: "ab")
+        #expect(after.map { $0.textField?.stringValue } == Array(names.prefix(4)))
+        #expect(after.allSatisfy { cell in before.contains { $0 === cell } })
+
+        var event = try #require(rig.app.latest(FilesEvent.self, rig.workspace.id))
+        event.paths?.append("ab9.txt")
+        let listing = panel.listed(event)
+        #expect(panel.outline.numberOfRows == 4)
+        await listing?.value
+        #expect(panel.outline.numberOfRows == 5)
     }
 }

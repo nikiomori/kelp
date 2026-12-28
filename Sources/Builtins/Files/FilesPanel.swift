@@ -284,9 +284,8 @@ final class FilesPanel: NSViewController, NSOutlineViewDataSource, NSOutlineView
         if !madeFolders.isEmpty { forgetGoneFolders(event) }
         guard !isNarrowed else {
             guard !same else { return nil }
-            showTree(treeShown(paths, ignored: ignored), base: nil)   // a few thousand rows at most
-            sayNoMatches(nodes.isEmpty)
-            return nil
+            narrowTree(listed: true)
+            return narrowing
         }
         let ticket = listing, was = treeBase, opened = opened
         return Task {
