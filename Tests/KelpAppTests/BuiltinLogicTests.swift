@@ -108,7 +108,8 @@ func issuesAssignedToYouComeFirst(issues: [GitHub.Issue], viewer: String?, title
     func shown() -> [String] {
         panel.lines.map { line in
             switch line {
-            case .heading(let text): text
+            case .heading(let text, _): text
+            case .ready, .part: "?"
             case .row(let row): TasksViewController.number(row).map { "#\($0)" } ?? "?"
             case .closed(let count, let open): "closed \(count) \(open ? "open" : "folded")"
             }

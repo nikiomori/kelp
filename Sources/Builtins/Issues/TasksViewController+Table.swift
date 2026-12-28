@@ -6,9 +6,13 @@ import KelpKit
 /// Draws the list's rows: a PR or an issue from `ForgeRows`, and a tracker's task as a title over a line.
 extension TasksViewController {
     func numberOfRows(in tableView: NSTableView) -> Int { lines.count }
+    private func line(at index: Int) -> Line? { lines.indices.contains(index) ? lines[index] : nil }
     func tableView(_ tableView: NSTableView, heightOfRow index: Int) -> CGFloat {
-        guard let row = row(at: index) else { return TextSize.of(Metrics.rowSection) }   // a heading
         let width = max(80, table.bounds.width - ForgeRows.titleMargin)
+        if case .part(let part, let left)? = line(at: index) {
+            return ForgeRows.partHeight(note: left ? note(part) : nil, width: width)
+        }
+        guard let row = row(at: index) else { return TextSize.of(Metrics.rowSection) }   // a heading
         switch row {
         case .pr(let pr):
             return ForgeRows.height(title: pr.title, width: width, bold: isNews(row), chat: !chats(on: pr).isEmpty)
@@ -32,14 +36,21 @@ extension TasksViewController {
         Forge.open(url)
     }
     func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row index: Int) -> NSView? {
+        if case .part(let part, let left)? = line(at: index) {
+            return ForgeRows.part(part, note: left ? note(part) : nil)
+        }
         guard let row = row(at: index) else {
             switch lines[index] {
-            case .heading(let text): return ForgeRows.heading(text)
+            case .heading(let text, let count): return SectionHeading(text, count: count)
+            case .ready(let count):
+                let all = ForgeRows.button(String(localized: "Merge All…")) { [weak self] _ in self?.mergeAll() }
+                return SectionHeading(
+                    String(localized: "Ready (pull requests)", defaultValue: "Ready"), count: count, trailing: [all])
             case .closed(let count, let open):
                 let heading = SectionHeading(String(localized: "Recently Closed"), count: count, open: open)
                 heading.onPress = { [weak self] in self?.foldClosed() }
                 return heading
-            case .row: return nil
+            case .row, .part: return nil
             }
         }
         let view = cell(row)
@@ -93,7 +104,8 @@ extension TasksViewController {
                 pr, worktree: work?.worktree != nil, unseen: unseen.contains(pr.number), new: isNew(row),
                 task: task(branch: pr.headRefName)?.task.title,
                 chat: PRChats.view(chats(on: pr), app, size: TextSize.caption),
-                maker: PRMaker.words(pr.agent, app), merge: merge)
+                maker: PRMaker.words(pr.agent, app), joint: joint.flatMap { $0.number == pr.number ? $0 : nil },
+                merge: merge)
         case .issue(let issue):
             let working = app.worktrees.contains {
                 $0.repoId == repoId && $0.issue == "#\(issue.number)" && !$0.archived

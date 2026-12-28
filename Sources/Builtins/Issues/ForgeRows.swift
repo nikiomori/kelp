@@ -33,25 +33,29 @@ enum ForgeRows {
         return [(String(localized: "Assigned to You"), mine), (String(localized: "Others"), others)]
     }
 
-    static func heading(_ text: String) -> NSView { SectionHeading(text) }
-
     /// `task` is the title of the task whose chat worked on the PR's branch, said at the line's end while no `chat`
     /// (`PRChats.view`) shows on a line of its own under it. `merge` opens the ways to merge under the button it's
-    /// given; a PR GitHub would merge now shows that button under the pointer.
+    /// given; a PR GitHub would merge now shows that button under the pointer. A `joint` pull request says how far it
+    /// is instead, and goes in by itself: Merge… is for one with commits the user hasn't said OK to.
     static func pr(
         _ pr: GitHub.PullRequest, worktree: Bool, unseen: Bool, new: Bool = false, task: String? = nil,
-        chat: NSView? = nil, maker: NSAttributedString? = nil,
+        chat: NSView? = nil, maker: NSAttributedString? = nil, joint: JointMerge? = nil,
         merge: ((NSView) -> Void)? = nil
     ) -> ForgeRowCell {
+        let checks = joint?.checks(of: pr) ?? pr.checks
         // What stands out comes right after the number, then the agent that made it, so a narrow panel cuts who and
         // when before them.
         var said = [word("#\(pr.number)")]
-        if let state = state(pr) { said.append(state) }
-        if let maker { said.append(maker) }
-        said.append(word(pr.author))
-        if let updated = pr.updatedAt.map(CIRunLook.ago), !updated.isEmpty { said.append(word(updated)) }
+        if let joint {
+            said.append(going(pr, joint))
+        } else {
+            if let state = state(pr) { said.append(state) }
+            if let maker { said.append(maker) }
+            said.append(word(pr.author))
+            if let updated = pr.updatedAt.map(CIRunLook.ago), !updated.isEmpty { said.append(word(updated)) }
+        }
         // The checks in one mark (`CheckMark`): passed and running are quiet grey; only a failure has a colour.
-        let check = CheckMark.State(pr.checks).map { ($0, $0 == .failed ? pr.checks.failed : nil) }
+        let check = CheckMark.State(checks).map { ($0, $0 == .failed ? checks.failed : nil) }
         var tail: NSAttributedString?
         if let task, chat == nil {
             let mark = NSMutableAttributedString(
@@ -64,7 +68,7 @@ enum ForgeRows {
         return ForgeRowCell(
             symbol: pr.symbol, tint: .secondaryLabelColor, title: pr.title, meta: joined(said), check: check,
             tail: tail, chat: chat, branch: worktree, news: new ? Self.new : unseen ? Self.changed : nil,
-            merge: pr.isReady ? merge : nil)
+            merge: pr.isReady && joint.map { $0.head != pr.headRefOid } ?? true ? merge : nil)
     }
 
     /// Why a row is bold, in words.
@@ -80,6 +84,45 @@ enum ForgeRows {
         }
         if pr.isReady { return word(String(localized: "ready (to merge)", defaultValue: "ready"), .labelColor) }
         return pr.reviewDecision == "APPROVED" ? word(String(localized: "approved")) : nil
+    }
+
+    /// How far the joint pull request is, or what it waits for.
+    private static func going(_ pr: GitHub.PullRequest, _ joint: JointMerge) -> NSAttributedString {
+        let checks = joint.checks(of: pr), done = checks.passed + checks.failed
+        if checks.pending > 0 {
+            return word(String(localized: "tests running, \(done) of \(done + checks.pending)"))
+        }
+        if checks.failed > 0 { return word(String(localized: "tests failed")) }
+        if let state = state(pr), !pr.isReady || pr.headRefOid != joint.head { return state }
+        return word(
+            pr.reviewDecision == "REVIEW_REQUIRED"
+                ? String(localized: "waits for a review") : String(localized: "going in"))
+    }
+
+    /// A pull request under the joint one: its number and title, in orange over `note` when it was left out.
+    static func part(_ part: JointMerge.Part, note: String?) -> NSView {
+        let name = NSTextField.label(
+            "#\(part.number) \(part.title)", font: .ui(TextSize.caption),
+            color: note == nil ? .labelColor : .textOrange)
+        name.toolTip = part.title
+        let why = note.map { NSTextField(wrappingLabelWithString: $0) }
+        why?.font = .ui(TextSize.caption)
+        why?.textColor = .secondaryLabelColor
+        why?.isSelectable = false
+        why?.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let stack = NSStackView.column([name] + (why.map { [$0] } ?? []), spacing: 0)
+        stack.edgeInsets = NSEdgeInsets(
+            top: Metrics.lineGap, left: Metrics.inset + Metrics.iconLarge + Metrics.gapWide, bottom: Metrics.lineGap,
+            right: Metrics.inset)
+        return stack
+    }
+    static func partHeight(note: String?, width: CGFloat) -> CGFloat {
+        let line = NSLayoutManager().defaultLineHeight(for: .ui(TextSize.caption))
+        sizer.font = .ui(TextSize.caption)
+        sizer.stringValue = note ?? ""
+        let room = NSRect(x: 0, y: 0, width: width, height: 1000)
+        let why = note == nil ? 0 : sizer.cell?.cellSize(forBounds: room).height ?? line
+        return (line + why + 2 * Metrics.lineGap).rounded(.up)
     }
 
     /// `task` is the issue's task line, when it is one: its row says so, or what an agent does with it.
@@ -130,8 +173,30 @@ enum ForgeRows {
         return TextSize.of(Metrics.rowTwoLine) + (lines - 1) * line + chatLine
     }
     private static let sizer = NSTextField(wrappingLabelWithString: "")
+
+    /// The list's small button (Merge…, Merge All…), which `press` is given, for a menu to open under it.
+    static func button(_ title: String, _ press: @escaping (NSView) -> Void) -> NSButton {
+        weak var button: NSButton?
+        let made = ClosureButton(title: title) { if let button { press(button) } }
+        made.bezelStyle = .push
+        made.controlSize = .mini
+        made.font = .ui(TextSize.caption)
+        button = made
+        return made
+    }
     /// The room the title gives up beside it in a row: the glyph's column and the insets.
     static let titleMargin: CGFloat = 2 * Metrics.inset + Metrics.iconLarge + Metrics.gapWide + 12
+}
+
+extension JointMerge {
+    /// The joint pull request's checks. GitHub names them one by one, so those it hasn't named yet count as running,
+    /// or its row would say "going in" before the first has begun.
+    func checks(of pr: GitHub.PullRequest) -> GitHub.PullRequest.Checks {
+        var said = pr.checks
+        let named = said.passed + said.failed + said.pending
+        if said.failed == 0, pr.headRefOid == head { said.pending += max(0, checks.count - named) }
+        return said
+    }
 }
 
 /// One pull request or issue in the list.
@@ -221,13 +286,8 @@ final class ForgeRowCell: NSView, Hoverable {
     /// Merge… at the end of the line under the title, over the row rather than in the line: it is taller than the
     /// line, which grew and lifted the title under the pointer. The line's words give way to it while it shows.
     private func addMerge(_ merge: @escaping (NSView) -> Void, beside line: NSView) {
-        weak var button: NSButton?   // the menu opens under it
-        let made = ClosureButton(title: String(localized: "Merge…")) { if let button { merge(button) } }
-        made.bezelStyle = .push
-        made.controlSize = .mini
-        made.font = .ui(TextSize.caption)
+        let made = ForgeRows.button(String(localized: "Merge…"), merge)
         made.isHidden = true
-        button = made
         mergeButton = made
         made.translatesAutoresizingMaskIntoConstraints = false
         addSubview(made)

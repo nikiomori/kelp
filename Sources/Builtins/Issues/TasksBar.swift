@@ -118,7 +118,9 @@ extension TasksViewController {
     func lineKey(_ index: Int) -> String? {
         guard lines.indices.contains(index) else { return nil }
         switch lines[index] {
-        case .heading(let text): return "heading \(text)"
+        case .heading(let text, _): return "heading \(text)"
+        case .ready: return "ready"
+        case .part(let part, _): return "#\(part.number)"
         case .closed: return "closed"
         case .row(let row): return Self.number(row).map { "#\($0)" }
         }
