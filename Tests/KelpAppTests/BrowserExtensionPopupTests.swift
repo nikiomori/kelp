@@ -47,6 +47,7 @@ extension OneAtATime {
             "pop.js": """
             globalThis.pick = () => { chrome.runtime.sendMessage({ pick: 'robin' }); };
             globalThis.look = () => chrome.runtime.sendMessage({ look: true });
+            if (location.search) document.write(`<img src="${location.search.slice(1)}">`);
             """
         ]
 
@@ -111,6 +112,26 @@ extension OneAtATime {
                 let seen = try await web.callAsyncJavaScript("return await look()", contentWorld: .page) as? String
                 #expect(seen == web.url?.absoluteString)
                 #expect(popup.isVisible)
+            }
+        }
+
+        /// Until its page has come it has the window's own colour, and then the page's paper: white, as this one says
+        /// nothing of a dark look. White from the start would flash in a dark window.
+        @Test(.timeLimit(minutes: 1), arguments: [("/slow", 0.0), ("/", 1.0)])
+        func aWindowDoesntFlash(picture: String, paper: CGFloat) async throws {
+            guard #available(macOS 15.4, *) else { return }
+            let (server, address) = try await serving(slow: "/slow") { _ in "" }
+            defer { server.cancel() }
+            try await asked(by: "https://a.example/?open=pop.html%3F\(address)\(picture)") { rig, all, _ in
+                #expect(try await waitFor(20) { all.popups.first?.page.web.title == "Passkeys" })
+                let popup = try #require(all.popups.first)
+                #expect(popup.effectiveAppearance.name == rig.window.effectiveAppearance.name)
+                let isRight = try await waitFor {
+                    let shot = try await popup.page.web.takeSnapshot(configuration: nil)
+                    let corner = shot.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))?.colorAt(x: 5, y: 5)
+                    return corner?.alphaComponent == paper
+                }
+                #expect(isRight)
             }
         }
 

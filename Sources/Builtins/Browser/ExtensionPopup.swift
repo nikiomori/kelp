@@ -31,6 +31,8 @@ final class ExtensionPopup: NSPanel {
             standardWindowButton(button)?.isHidden = true
         }
         (page.web.navigationDelegate, page.web.uiDelegate) = (self, self)
+        appearance = over?.effectiveAppearance   // before the page asks which look it is
+        page.web.setValue(false, forKey: "drawsBackground")   // until the page has come: its white would flash
         contentView = page.web
         setFrame(place(asked), display: false)
         page.web.load(URLRequest(url: url))
@@ -57,7 +59,6 @@ final class ExtensionPopup: NSPanel {
     }
 
     func show(withKeys: Bool) {
-        appearance = over?.effectiveAppearance
         over?.addChildWindow(self, ordered: .above)
         if withKeys { makeKeyAndOrderFront(nil) } else { orderFront(nil) }
     }
@@ -97,6 +98,11 @@ extension ExtensionPopup: WKWebExtensionWindow {
 
 @available(macOS 15.4, *)
 extension ExtensionPopup: WKNavigationDelegate, WKUIDelegate {
+    /// From here on it stands on paper, as in Chrome: white, or dark if the page says it can be.
+    func webView(_ webView: WKWebView, didFinish _: WKNavigation!) {
+        webView.setValue(true, forKey: "drawsBackground")
+    }
+
     /// The window has no address to tell a site by, so only the extension's own pages show in it.
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard action.targetFrame?.isMainFrame == true, let url = action.request.url,
