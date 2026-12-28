@@ -202,14 +202,14 @@ final class LoginSite: @unchecked Sendable {   // its state is only touched on `
 
 /// An agent's page at a site, whose passwords are gone once `body` is done.
 @MainActor func withSite(
-    _ path: String, secure: Bool = true, _ body: (AgentPage) async throws -> Void
+    _ path: String, secure: Bool = true, app: AppModel = AppModel(), _ body: (AgentPage) async throws -> Void
 ) async throws {
     _ = TestIsolation.root
     _ = NSApplication.shared
     let site = try await LoginSite(secure: secure)
     defer { site.stop() }
     _ = trustsLocalhost
-    let page = AgentPage(site)
+    let page = AgentPage(site, app)
     (HiddenSignIn.patience, HiddenSignIn.look) = (2, .milliseconds(50))
     defer { (HiddenSignIn.patience, HiddenSignIn.look) = (10, .milliseconds(150)) }
     let forget: () async throws -> Void = {
@@ -227,14 +227,16 @@ final class LoginSite: @unchecked Sendable {   // its state is only touched on `
 }
 
 @MainActor final class AgentPage {
-    let app = AppModel(), tab: BrowserTab, site: LoginSite, passwords = BrowserPasswords(store: nil)
+    let app: AppModel, tab: BrowserTab, site: LoginSite, passwords = BrowserPasswords(store: nil)
 
-    init(_ site: LoginSite) {
-        self.site = site
+    init(_ site: LoginSite, _ app: AppModel = AppModel()) {
+        (self.site, self.app) = (site, app)
         var chat = Session(id: "c1", worktreeId: "w", cwd: "/tmp", command: "claude", agent: "claude")
         chat.title = "Search ranking"
         app.sessions = [chat]
-        Bitwarden.of(app).isInstalled = { false }   // whatever is on the Mac that runs the tests
+        // Whatever is on the Mac that runs the tests.
+        Bitwarden.of(app).isInstalled = { false }
+        app.part { ChromiumLogins.All(app) }.browsers = []
         tab = BrowserTab(uri: TabURI.agentPage("about:blank", session: "c1"), app: app)
     }
 

@@ -8,12 +8,10 @@ import os
 /// kept.
 /// Limit: one account for all of Kelp's profiles.
 @MainActor @Observable
-final class Bitwarden {
-    nonisolated static let name = "Bitwarden"
+final class Bitwarden: LoginSource {
+    let name = "Bitwarden"
     private static let accountKey = "browser.bitwarden", offerKey = "browser.bitwardenUnwanted"
 
-    /// A login as Bitwarden has it. It lives as long as one sign-in.
-    struct Found: Equatable, Sendable { let login: BrowserPasswords.Login, password: String }
     struct Locked: Error {}
 
     @ObservationIgnored private let app: AppModel
@@ -40,14 +38,14 @@ final class Bitwarden {
     private var changes = 0
     var isOpen: Bool { line != nil }
 
-    /// Whether to offer it to an agent's user: it is on this Mac, and they didn't say no for good.
+    var isConnected: Bool { account != nil }
     var offers: Bool { account == nil && isInstalled() && app.uiState[Self.offerKey]?.bool != true }
     @ObservationIgnored var isInstalled = {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.bitwarden.desktop") != nil
     }
-    /// Whether a sign-in at `origin` may use it, or offer it: its logins are typed on https pages only.
-    func mayHelp(at origin: String) -> Bool { origin.hasPrefix("https://") && (account != nil || offers) }
     func stopOffering() { app.uiState[Self.offerKey] = true }
+
+    func connect() async -> Bool { await BitwardenSheet.run(app) }
 
     /// Signs the tool in to the account and opens it. `code` asks the user for a two-step code.
     func connect(
@@ -110,7 +108,7 @@ final class Bitwarden {
     }
 
     /// The logins Bitwarden has for the page at `origin`, as its own rules match them.
-    func logins(at origin: String) async throws -> [Found] {
+    func logins(at origin: String) async throws -> [FoundLogin] {
         guard let line else { throw Locked() }
         used()
         do {
@@ -127,27 +125,15 @@ final class Bitwarden {
         }
     }
 
-    /// The logins of `items` that Kelp may type at `origin`: an https page of the site one was saved for. Left out are
-    /// those Bitwarden wants the master password for each time, and those it hides the password of.
-    /// One saved for this very address comes first, and one of several with the same username.
-    nonisolated static func usable(_ items: [JSONValue], at origin: String) -> [Found] {
-        guard origin.hasPrefix("https://"), let site = PageOrigin.of(URL(string: origin)) else { return [] }
-        var exact: [Found] = [], near: [Found] = []
-        for item in items where item["reprompt"]?.int ?? 0 == 0 && item["deletedDate"]?.string == nil {
-            let saved = (item["login"]?["uris"]?.array ?? []).compactMap { $0["uri"]?.string }
-                .map { URL(string: $0.contains("://") ? $0 : "https://" + $0) }
-            guard saved.contains(where: { PageOrigin.of($0) == site }),
-                let name = item["login"]?["username"]?.string, let password = item["login"]?["password"]?.string,
-                !password.isEmpty, let login = BrowserPasswords.Login(site: origin, username: name)
-            else { continue }
-            let found = Found(login: login, password: password)
-            if saved.contains(where: { BrowserPasswords.origin($0) == origin }) {
-                exact.append(found)
-            } else {
-                near.append(found)
-            }
-        }
-        var names: Set<BrowserPasswords.Login> = []
-        return (exact + near).filter { names.insert($0.login).inserted }
+    /// The logins of `items` that Kelp may type at `origin`. Left out are those Bitwarden wants the master password for
+    /// each time, and those it hides the password of.
+    nonisolated static func usable(_ items: [JSONValue], at origin: String) -> [FoundLogin] {
+        let open = items.filter { $0["reprompt"]?.int ?? 0 == 0 && $0["deletedDate"]?.string == nil }
+        return FoundLogin.usable(
+            open.map { item in
+                FoundLogin.Saved(
+                    addresses: (item["login"]?["uris"]?.array ?? []).compactMap { $0["uri"]?.string },
+                    username: item["login"]?["username"]?.string, password: item["login"]?["password"]?.string)
+            }, at: origin)
     }
 }

@@ -1,7 +1,5 @@
-import CommonCrypto
 import Core
 import Foundation
-import Security
 
 // Helpers every app's reader uses: engines and SSH in Kelp's terms, the keychain, decryption, reading plists and JSON.
 
@@ -60,46 +58,7 @@ extension ImportReaders {
     /// there.
     static func borrowed(_ item: String) throws -> String? {
         let parts = item.split(separator: "\u{1F}", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
-        return try otherKeychain(service: parts[0], account: parts.count > 1 && !parts[1].isEmpty ? parts[1] : nil)
-    }
-
-    /// Reads another app's keychain item, and macOS asks the user whether Kelp may read it. Returns nil when there's
-    /// no such item.
-    static func otherKeychain(service: String, account: String?) throws -> String? {
-        var query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-            kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne
-        ]
-        if let account { query[kSecAttrAccount as String] = account }
-        var out: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &out)
-        if status == errSecItemNotFound { return nil }
-        if [errSecAuthFailed, errSecUserCanceled, errSecInteractionNotAllowed].contains(status) {
-            throw KeychainDenied()
-        }
-        guard status == errSecSuccess, let data = out as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
-    }
-
-    static func aes128CBC(_ data: Data, key: Data, iv: Data) -> Data? {
-        var out = Data(count: data.count + kCCBlockSizeAES128)
-        var moved = 0
-        let capacity = out.count
-        let status = out.withUnsafeMutableBytes { output in
-            data.withUnsafeBytes { input in
-                key.withUnsafeBytes { keyBytes in
-                    iv.withUnsafeBytes { ivBytes in
-                        CCCrypt(
-                            CCOperation(kCCDecrypt), CCAlgorithm(kCCAlgorithmAES), CCOptions(kCCOptionPKCS7Padding),
-                            keyBytes.baseAddress, key.count, ivBytes.baseAddress, input.baseAddress, data.count,
-                            output.baseAddress, capacity,
-                            &moved)
-                    }
-                }
-            }
-        }
-        guard status == kCCSuccess else { return nil }
-        return out.prefix(moved)
+        return try Keychain.others(service: parts[0], account: parts.count > 1 && !parts[1].isEmpty ? parts[1] : nil)
     }
 
     static func plist(_ url: URL) -> Any? {
@@ -137,17 +96,5 @@ extension ImportReaders {
     /// version Kelp doesn't know, and then there is nothing to bring in.
     static func optional<T>(_ body: () throws -> T?) -> T? {
         do { return try body() } catch { return nil }
-    }
-}
-
-extension Data {
-    init(hex: String) {
-        var bytes: [UInt8] = []
-        var index = hex.startIndex
-        while index < hex.endIndex, let next = hex.index(index, offsetBy: 2, limitedBy: hex.endIndex) {
-            bytes.append(UInt8(hex[index..<next], radix: 16) ?? 0)
-            index = next
-        }
-        self.init(bytes)
     }
 }

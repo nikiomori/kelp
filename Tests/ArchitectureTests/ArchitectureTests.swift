@@ -702,6 +702,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             2, "a download's folder (~/Downloads, or Kelp's temporary one) and a name not taken there"
         ),
         "Builtins/Browser/AskAgent.swift": (2, "a long page's text for a chat to read, in the temporary folder"),
+        "Builtins/Browser/Managers/ChromiumLogins.swift": (3, "whether another browser keeps passwords here"),
         "Builtins/Browser/BrowserImport.swift": (
             8, "another browser's own files, or the bookmarks file the user picked, read to bring them here"
         ),

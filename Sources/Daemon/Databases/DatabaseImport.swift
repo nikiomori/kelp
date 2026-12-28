@@ -50,7 +50,7 @@ extension Databases {
                     let got = try secret()
                     password = got.password
                     db.user = db.user ?? got.user
-                } catch is KeychainDenied {
+                } catch is Keychain.Denied {
                     denied = true
                 } catch {
                     Log.store.info("db import: \(db.name)'s password: \(error)")

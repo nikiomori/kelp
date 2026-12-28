@@ -118,8 +118,8 @@ enum ImportFiles {
                 imported: ImportedDatabase(id: "\(index)", database: db, note: note),
                 secret: hex.map { hex in
                     { @Sendable in
-                        let plain = ImportReaders.aes128CBC(
-                            Data(hex: hex), key: Data("libcckeylibcckey".utf8), iv: Data("libcciv libcciv ".utf8))
+                        let plain = Data(hex: hex).aes128CBC(
+                            key: Data("libcckeylibcckey".utf8), iv: Data("libcciv libcciv ".utf8))
                         return ImportSecret(password: plain.flatMap { String(data: $0, encoding: .utf8) })
                     }
                 })

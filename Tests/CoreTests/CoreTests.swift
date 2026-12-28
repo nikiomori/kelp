@@ -196,6 +196,24 @@ private extension Data {
     #expect(try Keychain.find(account) == "key")
 }
 
+/// Another app's item is found by its name alone, and one that is missing or holds no text reads as none.
+@Test func anotherAppsKeychainItemIsReadByItsName() throws {
+    _ = TestIsolation.root
+    let name = "Kelp Test \(UUID().uuidString) Safe Storage", query = Keychain.query(service: name, account: "Theirs")
+    defer { SecItemDelete(query as CFDictionary) }
+    #expect(try !Keychain.hasOthers(service: name) && Keychain.others(service: name, account: nil) == nil)
+    func hold(_ data: Data) -> OSStatus {
+        SecItemDelete(query as CFDictionary)
+        return SecItemAdd(query.merging([kSecValueData as String: data]) { $1 } as CFDictionary, nil)
+    }
+    #expect(hold(Data("a key".utf8)) == errSecSuccess)
+    #expect(try Keychain.hasOthers(service: name) && Keychain.others(service: name, account: nil) == "a key")
+    #expect(try Keychain.others(service: name, account: "Theirs") == "a key")
+    #expect(try Keychain.others(service: name, account: "Nobody") == nil)
+    #expect(hold(Data([0xFF, 0xFE])) == errSecSuccess)
+    #expect(try Keychain.others(service: name, account: nil) == nil)
+}
+
 /// The app installs its handlers after connecting (with awaits in between): a daemon that drops first must still be noticed.
 @Test func aCloseHandlerInstalledAfterTheDropStillRuns() async throws {
     let path = tmp().path + "/kelp-late-\(getpid()).sock"

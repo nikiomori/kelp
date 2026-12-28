@@ -269,7 +269,7 @@ struct PasswordsPage: View {
     private func read() async {
         let passwords = BrowserPasswords(store: store)
         do {
-            let lent = Bitwarden.of(app).account == nil ? [] : try await passwords.lent()
+            let lent = try await LoginSources.lent(passwords, app)
             let entries = try await (passwords.entries() + lent).sorted {
                 ($0.login.origin, $0.login.username) < ($1.login.origin, $1.login.username)
             }
