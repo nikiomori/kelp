@@ -61,7 +61,7 @@ final class OverviewController: NSViewController {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    private var asList: Bool { Self.defaults.bool(forKey: Self.listKey) }
+    private lazy var asList = Self.defaults.bool(forKey: Self.listKey)
 
     override func loadView() {
         facts.lineBreakMode = .byTruncatingTail
@@ -186,8 +186,12 @@ final class OverviewController: NSViewController {
     private func showPages(_ pages: [OverviewPage]) {
         let shown = OverviewPages.shown(
             pages, in: model.source, pinned: model.pinned, busy: model.busy, find: model.find, words: model.words)
-        grid.show(OverviewPages.sections(shown, pinned: model.pinned, source: model.source, now: Date()))
-        list.show(shown)
+        // The other view is filled when it's switched to.
+        if asList {
+            list.show(shown)
+        } else {
+            grid.show(OverviewPages.sections(shown, pinned: model.pinned, source: model.source, now: Date()))
+        }
         failureBar.show(model.failures.isEmpty ? nil : model.failures.joined(separator: "; "))
         changeBar.show(model.agentChange)
         // Until the tab shows, the lists aren't asked for: no list says it's empty yet.
@@ -236,8 +240,13 @@ final class OverviewController: NSViewController {
     }
 
     @objc private func viewChosen() {
-        Self.defaults.set(views.selectedSegment == 1, forKey: Self.listKey)
-        let chosen = asList ? grid.selected : list.selected
+        show(asList: views.selectedSegment == 1)
+        Self.defaults.set(asList, forKey: Self.listKey)
+    }
+    func show(asList: Bool) {
+        let chosen = self.chosen
+        self.asList = asList
+        showPages(model.pages)
         showView()
         if let chosen {   // the chosen page stays chosen in the other view
             if asList, let row = list.pages.firstIndex(where: { $0.id == chosen.id }) {
