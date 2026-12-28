@@ -36,9 +36,9 @@ extension Builtins {
             - `kelp browser login` — on a site's sign-in page: the accounts Kelp keeps for it, numbered. `login 1`, or
               its username, signs your page in: Kelp types the password itself, you never see it, and prints where you
               are. The first time with one of the user's, Kelp asks them on your row and waits for the answer (up to 10
-              minutes: give the command that long). Where Kelp keeps none it looks in the user's Bitwarden or
-              Chrome and asks them the same way. A two-step code that Bitwarden has is typed too; for any other,
-              `kelp browser ask` them. `no accounts for …`: sign up, or ask them.
+              minutes: give the command that long). Where Kelp keeps none it looks in the user's Bitwarden,
+              1Password or Chrome and asks them the same way. A two-step code that Bitwarden or 1Password has is typed
+              too; for any other, `kelp browser ask` them. `no accounts for …`: sign up, or ask them.
             - `kelp browser signup --user test-buyer-1 --for "buyer with an empty cart"` — on a site's sign-up page: an
               account of your own. Fill in what else the form asks for first (a name, a checkbox), not the password:
               Kelp makes that, keeps it and sends the form. Later chats see the account, with your words, in `login`:

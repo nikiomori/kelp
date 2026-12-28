@@ -160,7 +160,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +2: how every web view is set up, so all share one of WebKit's process pools (`WKWebViewConfiguration.pooled`).
     // +13: what is asked about a login of the user's password manager (`LoginAsks`), which the browser knows and the
     // card over the agent's terminal shows.
-    #expect(declared == 734, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +1: whether Kelp itself started kelpd, whose programs 1Password would then let in with it (`isDaemonsParent`).
+    // +1: whether the manager asks the user itself, so the card has no field (`LoginAsks.Ask.asksItself`).
+    #expect(declared == 736, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -262,8 +264,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
 /// The daemon starts every program (an extension's command, a formatter, a notebook run, an agent's --version:
 /// `process.run`), with its time limits, its process-tree kill and its trust checks; the app starts none. Three
 /// exceptions: the app launching kelpd itself, FreezeWatch's `sample` of a stuck main thread, which can't ask kelpd,
-/// and Bitwarden's tool, which is told the master password and tells passwords: any program of the user's may talk to
-/// kelpd. Core's helpers that start one count too: LoginPath runs the login shell (the app asks the daemon:
+/// and the password managers' tools, which are told the master password and tell passwords: any program of the user's
+/// may talk to kelpd. Core's helpers that start one count too: LoginPath runs the login shell (the app asks the daemon:
 /// `process.which`), the library's index and download run curl and tar.
 /// The daemon runs a program through `offload` (its slots cap how many at once), or VM making's `blocking`: never the
 /// async `Subprocess.run`, which starts a thread of its own past every cap.
@@ -280,7 +282,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // DaemonLink and ServiceHost start kelpd, which starts everything else.
     let allowed = [
         "Sources/KelpKit/Model/DaemonLink.swift", "Sources/KelpKit/App/ServiceHost.swift",
-        "Sources/KelpKit/App/FreezeWatch.swift", "Sources/Builtins/Browser/Bitwarden/BitwardenTool.swift"
+        "Sources/KelpKit/App/FreezeWatch.swift", "Sources/Builtins/Browser/Bitwarden/BitwardenTool.swift",
+        "Sources/Builtins/Browser/OnePassword/OnePasswordTool.swift"
     ]
     let starter =
         #"\bProcess\(\)|\bProcess\.run\(|\blaunchedProcess\(|posix_spawn|\bNSTask\b|(?<![.\w])(?:popen|system)\("#
@@ -471,6 +474,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         ),
         "Builtins/Browser/PasswordBook.swift": (1, "a copied password leaves the clipboard after a minute"),
         "Builtins/Browser/Bitwarden/Bitwarden.swift": (1, "Bitwarden closes after eight hours without use"),
+        "Builtins/Browser/OnePassword/OnePassword.swift": (1, "1Password lets Kelp in until ten minutes without use"),
         "Builtins/Browser/PageLogins.swift": (
             1, "a frame a password was sent in is gone: nothing of its site came in its place for a moment"
         ),
@@ -711,7 +715,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Browser/ExtensionRemoval.swift": (
             2, "an extension with nothing in it, in the temporary folder, to clear what a removed one kept"
         ),
-        "Builtins/Browser/Bitwarden/BitwardenTool.swift": (2, "Bitwarden's own tool, fetched into Kelp's home"),
+        "Builtins/Browser/Managers/ManagerTool.swift": (1, "a password manager's own tool, fetched into Kelp's home"),
+        "Builtins/Browser/Bitwarden/BitwardenTool.swift": (1, "the socket Bitwarden's tool answers Kelp over"),
         "Builtins/Browser/ExtensionUpdates.swift": (2, "what a store sent of an extension, gone once it's read"),
         "Builtins/Browser/OtherMacs.swift": (
             10, "the Macs' lists of tabs, in a folder the user picked: the daemon has no part in it"

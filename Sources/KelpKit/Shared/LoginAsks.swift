@@ -10,6 +10,8 @@ package final class LoginAsks {
         package let kind: PasswordAsk.Kind, site: String, manager: String
         /// The accounts to pick from (`PasswordAsk.Kind.pick`), else the one that is asked about.
         package let users: [String]
+        /// Whether the manager asks the user itself as it is opened, so the card has no field for a master password.
+        package let asksItself: Bool
         /// Opens the manager with the master password. Returns what went wrong, for the card to say.
         package let unlock: @MainActor (String) async -> String?
         /// Connects the manager in a sheet. Returns whether it did.
@@ -19,11 +21,12 @@ package final class LoginAsks {
         package var picked: String?
 
         package init(
-            _ kind: PasswordAsk.Kind, site: String, manager: String, users: [String],
+            _ kind: PasswordAsk.Kind, site: String, manager: String, users: [String], asksItself: Bool = false,
             unlock: @escaping @MainActor (String) async -> String?, connect: @escaping @MainActor () async -> Bool,
             stopOffering: @escaping @MainActor () -> Void
         ) {
             (self.kind, self.site, self.manager, self.users) = (kind, site, manager, users)
+            self.asksItself = asksItself
             (self.unlock, self.connect, self.stopOffering) = (unlock, connect, stopOffering)
         }
 

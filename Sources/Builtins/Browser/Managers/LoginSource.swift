@@ -12,6 +12,8 @@ import os
     var isConnected: Bool { get }
     /// Whether it answers now: a closed one asks the user for its master password first.
     var isOpen: Bool { get }
+    /// Whether `unlock` has it ask the user in a window of its own, so that Kelp asks for no master password.
+    var asksItself: Bool { get }
     /// Whether to offer it to an agent's user: it is on this Mac, and they didn't say no for good.
     var offers: Bool { get }
     func stopOffering()
@@ -27,6 +29,7 @@ import os
 
 extension LoginSource {
     var account: String? { nil }
+    var asksItself: Bool { false }
     /// Whether a sign-in at `origin` may use it, or offer it: its logins are typed on https pages only.
     func mayHelp(at origin: String) -> Bool { origin.hasPrefix("https://") && (isConnected || offers) }
     func answers(to name: String) -> Bool { name.lowercased() == self.name.lowercased() }
@@ -69,7 +72,9 @@ struct FoundLogin: Equatable, Sendable {
 
 /// The user's password managers that Kelp can ask.
 @MainActor enum LoginSources {
-    static func all(_ app: AppModel) -> [any LoginSource] { [Bitwarden.of(app)] + ChromiumLogins.all(app) }
+    static func all(_ app: AppModel) -> [any LoginSource] {
+        [Bitwarden.of(app), OnePassword.of(app)] + ChromiumLogins.all(app)
+    }
     static func connected(_ app: AppModel) -> [any LoginSource] { all(app).filter(\.isConnected) }
 
     /// The managers a sign-in at `origin` would ask, for the agent to read; nil when there is none.
@@ -79,15 +84,15 @@ struct FoundLogin: Equatable, Sendable {
         return asked.isEmpty ? nil : asked.map(\.name).joined(separator: " or ")
     }
 
-    /// Those whose accounts belong under the fields of the user's own pages. Bitwarden's extension shows its own there.
+    /// Those whose accounts belong under the fields of the user's own pages. A manager's own extension shows its own.
     static func inTabs(_ app: AppModel) -> [any LoginSource] {
-        connected(app).filter { !($0 is Bitwarden && hasBitwardensExtension(app)) }
+        connected(app).filter { $0 is ChromiumLogins || !hasExtension(of: $0.name, app) }
     }
-    private static func hasBitwardensExtension(_ app: AppModel) -> Bool {
+    private static func hasExtension(of manager: String, _ app: AppModel) -> Bool {
         guard #available(macOS 15.4, *) else { return false }
         let extensions = WebExtensions.of(app)
         extensions.recall()
-        return extensions.added.contains { $0.on && $0.name.localizedCaseInsensitiveContains("Bitwarden") }
+        return extensions.added.contains { $0.on && $0.name.localizedCaseInsensitiveContains(manager) }
     }
 
     /// The accounts of `managers` for the user's own page at `origin`. One that can't be read now has none to show.
@@ -114,7 +119,9 @@ struct FoundLogin: Equatable, Sendable {
     }
 
     /// What stands for a manager beside its name.
-    static func symbol(_ manager: String) -> String { manager == "Bitwarden" ? "shield.lefthalf.filled" : "globe" }
+    static func symbol(_ manager: String) -> String {
+        ["Bitwarden": "shield.lefthalf.filled", "1Password": "1.circle"][manager] ?? "globe"
+    }
 
     /// The logins agents were let use from managers that are still connected.
     static func lent(_ passwords: BrowserPasswords, _ app: AppModel) async throws -> [BrowserPasswords.Entry] {

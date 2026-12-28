@@ -282,6 +282,7 @@ final class LoginSite: @unchecked Sendable {   // its state is only touched on `
         app.sessions = [chat]
         // Whatever is on the Mac that runs the tests.
         Bitwarden.of(app).isInstalled = { false }
+        OnePassword.of(app).isInstalled = { false }
         app.part { ChromiumLogins.All(app) }.browsers = []
         tab = BrowserTab(uri: TabURI.agentPage("about:blank", session: "c1"), app: app)
     }

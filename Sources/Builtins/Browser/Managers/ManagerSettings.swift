@@ -10,6 +10,7 @@ struct ManagerSettings: View {
     /// The browsers that keep passwords on this Mac.
     @State private var here: Set<String> = []
     private var bitwarden: Bitwarden { .of(app) }
+    private var onePassword: OnePassword { .of(app) }
 
     var body: some View {
         TitledSection("Password Managers") {
@@ -23,6 +24,13 @@ struct ManagerSettings: View {
                 } else {
                     if bitwarden.isOpen { Button("Lock Now") { bitwarden.lock() } }
                     Button("Disconnect") { disconnect() }
+                }
+            }
+            row(Text(verbatim: onePassword.name), onePasswordsState, onePassword.name) {
+                if onePassword.isConnected {
+                    Button("Disconnect") { onePassword.disconnect() }
+                } else if onePassword.isInstalled() {
+                    Button("Connect…") { Task { _ = await onePassword.connect() } }
                 }
             }
             // Google's is always there to be found, the others where there is something to connect.
@@ -74,6 +82,13 @@ struct ManagerSettings: View {
         return bitwarden.isOpen
             ? Text("Open · closes after 8 hours without use")
             : Text("Locked · \(account). Kelp asks for your master password when an agent needs it.")
+    }
+
+    private var onePasswordsState: Text {
+        guard let account = onePassword.account else {
+            return onePassword.isInstalled() ? Text("Installed on this Mac") : Text("Not installed")
+        }
+        return Text("\(account). 1Password asks you itself when Kelp needs a login.", comment: "An account's email")
     }
 
     private func disconnect() {

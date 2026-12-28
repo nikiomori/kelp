@@ -57,7 +57,7 @@ extension Builtins {
                 "Default Browser", "Downloads", "History", "Extensions", "Add-ons", "Translate", "Memory", "Sleep",
                 "Saved Passwords", "Password Tags", "Password", "Login", "Cookies", "Sign Out", "Cache",
                 "Clear Browsing Data",
-                "Your login for agents", "--shared", "Password Managers", "Bitwarden",
+                "Your login for agents", "--shared", "Password Managers", "Bitwarden", "1Password",
                 "Google", "Chrome", "Arc", "Brave", "Dia", "Edge"
             ],
             order: 74)
