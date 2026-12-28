@@ -118,12 +118,13 @@ extension Daemon {
         case .ci:
             // gh / glab ask the forge often while a run goes on (or just after a push asked, `fast`), and otherwise
             // every 2 minutes, to catch a run started elsewhere (a merge on the forge, a push from another machine). A
-            // run going on isn't slowed, because its clock is short for a reason.
+            // run going on isn't slowed, because its clock is short for a reason. Nor is one that waits for someone's
+            // approval, for days maybe: it's asked for once a minute, as whoever approves it looks here next.
             return Watches.Topic(backsOffFrom: 120) { [self] fast in
                 do {
-                    let result = try await ask(CIRunsList(worktreeId: key))
-                    let running = CIRuns.latest(result.runs).contains { $0.status != "completed" }
-                    return (line(CIEvent(worktree: key, result: result)), running ? 10 : fast ? 5 : 120)
+                    let result = try await ask(CIRunsList(worktreeId: key)), runs = CIRuns.latest(result.runs)
+                    let running = runs.contains { !$0.finished && !$0.waits }, waits = runs.contains(where: \.waits)
+                    return (line(CIEvent(worktree: key, result: result)), running ? 10 : fast ? 5 : waits ? 60 : 120)
                 } catch {   // no network after a wake, or a slow gh: tried again, else the mark shows this error
                     return (line(CIEvent(worktree: key, error: error.rpcMessage)), 120)
                 }
