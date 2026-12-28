@@ -108,6 +108,7 @@ import Testing
     #expect(shown(NSSecureTextField.self).isEmpty)
     #expect(titles() == ["robin", "robin+test", "Deny", "Always Allow"])
     #expect(words().contains("Let agents sign in to shop.example?") && words().contains("From your Bitwarden."))
+    #expect(shown(PrivateView.self).count == 1)   // the names, in a picture of the window an agent takes
     click(shown(NSButton.self)[1])
     click(shown(NSButton.self)[3])
     #expect(asks.asks["s1"]?.picked == "robin+test")

@@ -93,12 +93,14 @@ final class LoginAskCard: NSView {
         say(words(password: password))
         accounts.isHidden = kind != .pick
         accounts.setViews([], in: .top)
+        accounts.subviews.forEach { $0.removeFromSuperview() }
         guard let ask, kind == .pick else { return }
         for user in ask.users {
             let account = NSButton(radioButtonWithTitle: user, target: self, action: #selector(picked))
             account.state = user == ask.users.first ? .on : .off
             accounts.addArrangedSubview(account)
         }
+        accounts.keepFromAgents()   // until the user allows one, the agent hears of no account
     }
 
     private func words(password: Bool) -> String {
