@@ -69,6 +69,35 @@ import Testing
     #expect(shown.allSatisfy { $0.fill == nil })
 }
 
+/// A line has its "+" from the first time the pointer is on it, over its number, and there it starts a comment. One made
+/// for every line that came was a third of what a scroll cost.
+@MainActor @Test func aLineGetsItsPlusUnderThePointer() throws {
+    let (vc, window) = diffInAWindow()
+    defer { withExtendedLifetime(window) {} }
+    vc.worktreeId = "w"
+    vc.diffs = [FileDiff(path: "f.txt", header: "", hunks: [], binary: false)]
+    vc.allRows = (1...40).map { (n: Int) in
+        row(vc, DiffLine(kind: .context, text: "same \(n)", oldLine: n, newLine: n), both: true)
+    }
+    vc.rows = vc.allRows
+    vc.table.reloadData()
+    window.display()
+    func pluses() -> [IconButton] { vc.table.allSubviews(of: IconButton.self) }
+    #expect(pluses().isEmpty)
+
+    let hand = Hand(window: window), line = try #require(vc.table.rowView(atRow: 3, makeIfNecessary: false))
+    let middle = line.spot()
+    hand.point(middle)
+    let plus = try #require(pluses().first)
+    #expect(pluses().count == 1 && plus.superview === line && !plus.isHidden)
+    hand.point(NSPoint(x: -1, y: -1), from: middle)
+    #expect(plus.isHidden)
+    hand.point(middle)
+    #expect(pluses() == [plus] && !plus.isHidden)
+    #expect(hand.click(plus.spot()) === plus)
+    #expect(vc.notes.draft?.start == 4)
+}
+
 /// Side by side, an added and a removed line carry their sign as they do inline, so neither is told by its tint
 /// alone; an unchanged line has a blank as wide, so the code of both columns lines up.
 @MainActor @Test func aSideBySideLineCarriesItsSign() throws {

@@ -171,3 +171,38 @@ import Testing
         row.cell.setHover(false)
     }
 }
+
+/// A row's buttons are made the first time the pointer is on it, as most rows only scroll by. The row is another file's
+/// next, and they do that file's work; a section's first one shows its wait, also when no pointer ever came.
+@MainActor @Test func aRowsButtonsAreMadeUnderThePointer() throws {
+    var ran: [String] = []
+    let cell = FileCell(), section = SectionCell()
+    func show(_ path: String, _ symbols: [String]) {
+        cell.show(
+            FileChange(path: path, index: ".", worktree: "M"), icon: NSImage(), letter: ("M", .textOrange), indent: 0,
+            actions: symbols.map { symbol in RowAction(symbol, symbol) { ran.append("\(symbol) \(path)") } })
+    }
+    func buttons(_ row: NSView) -> [IconButton] { all(row).compactMap { $0 as? IconButton } }
+    show("a.txt", ["plus", "minus"])
+    #expect(buttons(cell).isEmpty)
+    cell.setHover(true)
+    let made = buttons(cell)
+    #expect(made.count == 2)
+
+    show("b.txt", ["plus", "minus"])
+    cell.setHover(true)
+    #expect(buttons(cell) == made)
+    click(try #require(made.first))
+    show("c.txt", ["trash"])
+    cell.setHover(true)
+    #expect(buttons(cell).count == 1)
+    click(try #require(buttons(cell).first))
+    #expect(ran == ["plus b.txt", "trash c.txt"])
+
+    section.show(title: "Graph", count: nil, expanded: true, actions: [RowAction("arrow.clockwise", "Refresh") {}])
+    #expect(buttons(section).isEmpty)
+    section.busy = true
+    #expect(buttons(section).map(\.busy) == [true])
+    section.busy = false
+    #expect(buttons(section).map(\.busy) == [false])
+}

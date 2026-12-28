@@ -198,7 +198,7 @@ extension DiffViewController {
 /// A line of the diff, a picture or a package. It shows a "+" at its start under the pointer, which starts a comment
 /// on it.
 final class DiffLineRowView: NSTableRowView {
-    var onPlus: (() -> Void)? { didSet { plus.isHidden = true } }
+    var onPlus: (() -> Void)?
     /// A picture's row is tall, so its "+" is at the top, and what's selected gets a ring rather than a fill behind it.
     var isPicture = false
     var isPackage = false   // of a lock file
@@ -206,28 +206,31 @@ final class DiffLineRowView: NSTableRowView {
     var letter: NSView? {
         subviews.lazy.compactMap { ($0 as? NSStackView)?.arrangedSubviews.first as? GitLetter }.first
     }
-    private lazy var plus: IconButton = {
+    /// Made when the pointer first comes: a row is made for every line that scrolls by, and few are pointed at.
+    private var plus: IconButton?
+    private func makePlus() -> IconButton {
         let tip =
             isPicture
             ? String(localized: "Comment on This Picture")
             : isPackage ? String(localized: "Comment on This Package") : String(localized: "Comment on This Line")
         let button = IconButton(.symbol("plus"), tip: tip) { [weak self] in self?.onPlus?() }
-        button.isHidden = true
         addSubview(button)
+        plus = button
+        placePlus()
         return button
-    }()
+    }
     override init(frame: NSRect) {
         super.init(frame: frame)
         trackPointer(.activeInActiveApp)
     }
     required init?(coder: NSCoder) { fatalError() }
     override func mouseEntered(with event: NSEvent) {
-        plus.isHidden = onPlus == nil
+        if onPlus != nil { (plus ?? makePlus()).isHidden = false }
         showButtons(true)
-        letter?.alphaValue = plus.isHidden ? 1 : 0   // hidden, it would give up its place in the row
+        letter?.alphaValue = onPlus == nil ? 1 : 0   // hidden, it would give up its place in the row
     }
     override func mouseExited(with event: NSEvent) {
-        plus.isHidden = true
+        plus?.isHidden = true
         letter?.alphaValue = 1
         showButtons(false)
     }
@@ -241,8 +244,11 @@ final class DiffLineRowView: NSTableRowView {
     }
     override func layout() {
         super.layout()
+        placePlus()
+    }
+    private func placePlus() {
         let size = Metrics.iconButton
-        plus.frame = NSRect(
+        plus?.frame = NSRect(
             x: letter == nil ? 0 : Metrics.gapWide + Metrics.gapTight,
             y: isPicture ? PicturePlan.top : (bounds.height - size) / 2, width: size, height: size)
     }
