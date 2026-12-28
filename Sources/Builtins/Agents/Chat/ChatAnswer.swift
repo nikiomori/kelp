@@ -82,7 +82,7 @@ struct ChatActs: View {
         HStack(spacing: Metrics.gapWide) {
             HStack(spacing: Metrics.inset) { ForEach(answer.words, id: \.self) { Text(verbatim: $0) } }
                 .font(.ui(TextSize.caption).monospacedDigit()).foregroundStyle(.secondary)
-            HStack(spacing: Metrics.iconGap) { icons }
+            HStack(spacing: Metrics.iconGap) { icons }.control(of: model)
         }
     }
 

@@ -5,6 +5,10 @@ import DesignKit
 /// while it is the chosen tab.
 @MainActor
 package protocol SwitchingTab: TabContent {
+    /// The tab is a chat, and another pane is the one you're in: its controls stand in fainter ink, here and in its
+    /// strip.
+    var isOther: Bool { get set }
+    var isChat: Bool { get }
     /// nil shows none.
     var control: TabControl? { get }
 }

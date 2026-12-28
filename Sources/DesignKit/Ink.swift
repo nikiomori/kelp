@@ -9,7 +9,8 @@ public enum InkShade: Double, Sendable, CaseIterable {
     case dim = 0.7   // a quiet name, an icon
     case shimmer = 0.62   // working words standing still, under Reduce Motion
     case faint = 0.6   // a branch, a time, the marks of a window behind
-    case other = 0.45   // the dotted line under what another pane shows
+    case beside = 0.55   // the buttons in the strip of a chat you aren't in
+    case other = 0.45   // the dotted line under what another pane shows, and the controls of its chat
     case guide = 0.14   // the hairline down a parent's children
     case band = 0.035   // behind a project on another machine
 }
