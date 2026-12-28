@@ -94,8 +94,10 @@ final class TaskTable: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSM
         let statuses: [TaskStatus] = [.toDo, .proposed, .working, .asks, .failed, .review, .inPR, .done, .cancelled]
         for column in Column.allCases {
             let made = NSTableColumn(identifier: .init(column.rawValue))
-            made.title = column.title
-            made.headerCell.font = font
+            let title = IndentedHeaderCell(textCell: column.title)
+            title.indent = column == .name ? Metrics.inset : Metrics.gapWide   // as its rows' cells
+            title.font = font
+            made.headerCell = title
             switch column {
             case .name: made.resizingMask = .autoresizingMask
             case .status: made.width = width([column.title] + statuses.map(\.word))

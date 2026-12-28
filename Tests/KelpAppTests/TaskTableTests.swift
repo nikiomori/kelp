@@ -79,6 +79,26 @@ import Testing
             == ["Proposed"])
 }
 
+/// Each column's title starts where the words of its rows start: at the column's edge, "Name" touched the list beside
+/// it, and every title stood left of its column's words.
+@MainActor @Test func aColumnsTitleStartsWhereItsRowsDo() throws {
+    let table = shownTable().list
+    let row = try #require(table.rows.indices.first { table.task(at: $0)?.task.id == "b" })
+    for (column, inset) in [(0, Metrics.inset), (1, Metrics.gapWide), (4, Metrics.gapWide)] {
+        let made = table.table.tableColumns[column]
+        let cell = try #require(table.tableView(table.table, viewFor: made, row: row))
+        cell.frame = NSRect(x: 0, y: 0, width: 200, height: 24)
+        cell.layoutSubtreeIfNeeded()
+        let first = try #require(controls(cell).first)   // the name's box, a fact's words
+        #expect(
+            first.alignmentRect(forFrame: first.convert(first.bounds, to: cell)).minX == inset, "\(made.title)’s rows")
+        #expect((made.headerCell as? IndentedHeaderCell)?.indent == inset, "\(made.title)")
+    }
+}
+@MainActor private func controls(_ view: NSView) -> [NSControl] {
+    ((view as? NSControl).map { [$0] } ?? []) + view.subviews.flatMap(controls)
+}
+
 /// A heading's chevron folds its group shut and opens it again; the other groups keep their rows.
 @MainActor @Test func aGroupFoldsShut() async throws {
     let controller = shownTable(), table = controller.list
