@@ -5,6 +5,21 @@ import Foundation
 // Stopping an agent with its own keys, and what some do with a message they were stopped over before its first word
 // (`AgentManifest.GivesBack`): it stands in their own field again, where the next message would be glued to it.
 
+extension SessionStop: AsyncHandled {
+    static let agents = AgentAccess.none   // the user's Stop; an agent asks the user, or ends the session it started
+    var fence: Fence { Fence(actsOn: id, answersQuestion: true) }
+    func handle(_ permissions: PermissionWaits) async throws -> String? {
+        guard let session = permissions.live[id] else { return nil }
+        // Over a permission Kilo's key only opens a field for what to do instead. Its plugin turns the permission down.
+        if session.snapshot.agent == "kilo",
+            session.answeredThroughHook(nil, take: { _ in permissions.answerPermission(id, "deny") })
+        {
+            return nil
+        }
+        return try await session.stop(takes: takes)
+    }
+}
+
 extension LiveSession {
     /// Presses the keys that stop the turn, or the first of them for what the agent asks: it closes that. Returns
     /// whether its field is to be looked at then (`takeBack`): nothing else is typed until it was.

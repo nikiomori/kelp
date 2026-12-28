@@ -372,11 +372,6 @@ extension SessionSettleLimit: Handled {
     }
 }
 
-extension SessionStop: AsyncHandled {
-    static let agents = AgentAccess.none   // the user's Stop; an agent asks the user, or ends the session it started
-    func handle(_ live: SessionTable) async throws -> String? { try await live[id]?.stop(takes: takes) }
-}
-
 extension SessionLastReply: Handled {
     static let agents = AgentAccess.reads
     func handle(_ turns: Turns) throws -> String? {

@@ -103,11 +103,15 @@ func aTurnStopsByTheAgentsOwnKeys(_ keys: [String]) async throws {
 @Test func aStopClosesAQuestionButNotTheOneAtTheStart() async throws {
     let chat = try await Chat(nil, keys: ["\u{1B}", "\u{1B}"])
     defer { chat.w.d.stop() }
-    for (line, keys) in [("first", []), ("next", [#"$'\E'"#])] {
-        chat.live.overrideStatus(.waiting)
+    chat.live.overrideStatus(.waiting)
+    for (line, keys) in [("which file?", []), ("the first", [#"$'\E'"#])] {   // it asks after a question, too
         #expect(try await chat.stop() == nil)
         chat.live.userInput(Data((line + "\r").utf8))   // by when the keys before it came
-        #expect(try await waitFor { chat.agent.lines.last == line })
+        #expect(
+            try await waitFor {
+                chat.agent.lines.last == line
+                    && chat.live.state.withLock { $0.detector.reported && $0.waits == line.hasSuffix("?") }
+            })
         #expect(chat.agent.keys == keys, "\(line)")
     }
 }
