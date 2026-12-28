@@ -672,13 +672,15 @@ func statusEntriesKeepTheirPaths(output: String, paths: [String]) {
     #expect(try Git.commitFiles(repo, commit: "HEAD", remotes: .none).map(\.path) == ["b.txt"])
 }
 
-/// A remote project (`home`'s `remote/box/app`) standing for `repo`, reached by an ssh that runs the command here.
-private func standIn(for repo: String) throws -> (folder: String, remotes: Remotes) {
+/// A remote project (`home`'s `remote/box/app`) standing for `repo`, reached by an ssh that runs the command here and
+/// adds a line to the log beside it (`ssh.log`).
+func standIn(for repo: String) throws -> (folder: String, remotes: Remotes) {
     let home = tmp(), folder = home.appendingPathComponent("remote/box/app"), ssh = home.appendingPathComponent("ssh")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     try JSONEncoder().encode(RemoteHost(host: "box", path: repo)).write(
         to: folder.appendingPathComponent(RemoteHost.marker))
-    try "#!/bin/sh\neval \"c=\\${$#}\"\nexec /bin/sh -c \"$c\"\n".write(to: ssh, atomically: true, encoding: .utf8)
+    try "#!/bin/sh\necho run >> \"$0.log\"\neval \"c=\\${$#}\"\nexec /bin/sh -c \"$c\"\n".write(
+        to: ssh, atomically: true, encoding: .utf8)
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: ssh.path)
     return (folder.path, Remotes(home: home, ssh: ssh.path))
 }

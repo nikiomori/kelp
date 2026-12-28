@@ -303,8 +303,10 @@ final class FirstRead: Sendable {
     }
 }
 
-/// A git watch's last `branchWork`, and the branches it was read for.
+/// What a git watch read last and an agent writing files doesn't change: the branches, and the last `branchWork` with
+/// the branches it was read for.
 final class BranchMemo: Sendable {
+    let branches = LastBranches()
     struct Seen: Equatable, Sendable {
         var branches: BranchInfo, base: String?, branch: String
     }

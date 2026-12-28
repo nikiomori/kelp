@@ -1,5 +1,6 @@
 import Core
 import Foundation
+import os
 
 extension Git {
     /// The linked worktree `dir` is in (its top folder, which holds a `.git` file), when that worktree belongs to the
@@ -114,6 +115,40 @@ extension Git {
             .standardizedFileURL
     }
 
+    /// A number that stays the same while `branches` would read the same in the checkout whose top folder is `top`,
+    /// made of the stats of the files git keeps that in, no git run: HEAD, every ref with the folders they are in, the
+    /// config (upstreams, remotes), where a shallow history ends, and the packs, by which git picks how long a short
+    /// hash is. Kelp's own refs, a new one with each turn, are no branches and aren't in it. nil when `top` holds no
+    /// repository here (a remote project's folder).
+    /// Limit: the user's own git config, a file the repository's config includes and a new object whose hash begins as
+    /// HEAD's does aren't in it; what they change here shows once a ref or the repository's config changes too. Nor are
+    /// refs kept in a folder elsewhere (`extensions.refStorage` naming one, new in git 2.54).
+    static func refsStamp(_ top: String) -> Int? {
+        guard let own = gitDir(top)?.path, let shared = commonDir(top)?.path else { return nil }
+        var stamp = Hasher()
+        @discardableResult func add(_ path: String) -> Bool {
+            var info = stat()
+            let found = stat(path, &info) == 0
+            // Any write moves the change time, and git writes a file by renaming a new one, another inode, over it.
+            stamp.combine(info.st_ino)
+            stamp.combine(info.st_size)
+            stamp.combine(info.st_ctimespec.tv_sec)
+            stamp.combine(info.st_ctimespec.tv_nsec)
+            return found
+        }
+        let refs = URL(fileURLWithPath: shared + "/refs").resolvingSymlinksInPath()   // `git-new-workdir` links it
+        guard add(own + "/HEAD"), add(refs.path) else { return nil }
+        for file in ["config.worktree", "reftable/tables.list"] { add(own + "/" + file) }
+        for file in ["packed-refs", "config", "shallow", "objects/pack", "reftable/tables.list"] {
+            add(shared + "/" + file)
+        }
+        let all = FileManager.default.enumerator(at: refs, includingPropertiesForKeys: nil)
+        while let ref = all?.nextObject() as? URL {
+            if all?.level == 1, ref.lastPathComponent == "kelp" { all?.skipDescendants() } else { add(ref.path) }
+        }
+        return stamp.finalize()
+    }
+
     /// The host of the repository's `origin` (github.com) for the repository `cwd` is in: where `git push` and `gh`
     /// go. Read off its config file, no git runs.
     public static func originHost(_ cwd: String) -> String? {
@@ -136,5 +171,31 @@ extension Git {
         if let parsed = URL(string: url), let host = parsed.host, !host.isEmpty { return host }
         guard let colon = url.firstIndex(of: ":"), !url.hasPrefix("/") else { return nil }
         return url[..<colon].split(separator: "@").last.map(String.init)
+    }
+}
+
+/// The branches a git watch last read in a folder. An agent writing files changes none of the refs, so they are read
+/// again only once the refs moved (`Git.refsStamp`), and always for a remote project.
+public final class LastBranches: Sendable {
+    private let last = OSAllocatedUnfairLock<(stamp: Int, branches: BranchInfo)?>(initialState: nil)
+    public init() {}
+
+    /// Returns what `Git.branches` would. The stamp comes before the read, so a ref that moves during it is read again
+    /// next time.
+    public func read(_ path: String, remotes: Remotes) throws -> BranchInfo {
+        let stamp = Git.refsStamp(path)
+        if let stamp, var known = last.withLock({ $0?.stamp == stamp ? $0?.branches : nil }) {
+            // Looked at each time: a merge begun and aborted since leaves every stat as it was.
+            known.merging = Git.isMerging(path, remotes: remotes)
+            return known
+        }
+        let branches = try Git.branches(path, remotes: remotes)
+        // Git failing to name a detached HEAD or to count what is to push leaves a nil, which isn't kept.
+        let unread =
+            branches.current == nil
+            ? branches.head == nil
+            : branches.head != nil && branches.ahead == nil && !branches.remote.isEmpty
+        last.withLock { $0 = unread ? nil : stamp.map { ($0, branches) } }
+        return branches
     }
 }

@@ -74,14 +74,14 @@ extension Daemon {
         return (work.files, work.only, dirty)
     }
 
-    /// Counts lines added and removed. New files are those the status listed, unless it listed only `FileChange.limit`.
-    private func lineStats(_ key: String, local worktree: Worktree?, _ changes: [FileChange]) async -> LineStats? {
-        guard !changes.isEmpty else { return LineStats() }
+    /// Counts the lines of `changes`, and each section's when some are staged and others aren't (`Git.lineStats`).
+    private func lineStats(
+        _ folder: String?, _ changes: [FileChange], sections: Bool
+    ) async -> (all: LineStats, staged: LineStats?, unstaged: LineStats?)? {
+        guard let folder else { return nil }
         let remotes = remotes
-        let untracked = changes.count < FileChange.limit ? changes.filter(\.untracked).map(\.path) : nil
         do {
-            guard let path = worktree?.path else { return try await ask(GitLineStats(id: key)) }
-            return try await offload { try Git.lineStats(path, untracked: untracked, remotes: remotes) }
+            return try await offload { try Git.lineStats(folder, of: changes, sections: sections, remotes: remotes) }
         } catch { return nil }   // the counts are a decoration: none rather than a failed read
     }
 
@@ -247,18 +247,19 @@ extension Daemon {
     /// One folder's status and branches, read at once, then from them the line counts and what the branch holds.
     private func gitEvent(_ key: String, _ given: Worktree?, remote: Bool, memo: BranchMemo) async -> GitEvent {
         let worktree = given ?? store.look("workspace \(key)") { try $0.gitPlace(key) }
+        let scm = sourceControl
         var event: GitEvent
         do {
-            async let branchesRead = direct(GitBranches(id: key))
+            async let branchesRead = offload { try memo.branches.read(scm.folder(key), remotes: scm.remotes) }
             let changes = try await direct(GitStatus(id: key))
-            async let stats = lineStats(key, local: remote ? nil : worktree, changes)
+            async let linesRead = lineStats(worktree?.path, changes, sections: given != nil)
             let branches = try await branchesRead
             event = GitEvent(worktree: key, changes: changes, branches: branches)
             if !remote, let worktree {
                 (event.branchFiles, event.only, event.dirty) = try await branchWork(worktree, branches, changes, memo)
             }
-            event.stats = await stats
-            if let path = given?.path { await event.countSections(in: path, remote: remote, remotes, offloads) }
+            let lines = await linesRead
+            (event.stats, event.staged, event.unstaged) = (lines?.all, lines?.staged, lines?.unstaged)
             // A remote project's branch has no file events to follow, so its workspace takes the branch git just read.
             if remote, let worktree, let current = event.branches?.current, current != worktree.branch {
                 let store = store
@@ -266,7 +267,7 @@ extension Daemon {
                     _ = try store.update(Worktree.self, worktree.id) { $0.branch = current }
                 }
             }
-        } catch { event = GitEvent(worktree: key, error: error.rpcMessage) }
+        } catch { event = GitEvent(worktree: key, error: Self.rpc(error).rpcMessage) }
         return event
     }
 
