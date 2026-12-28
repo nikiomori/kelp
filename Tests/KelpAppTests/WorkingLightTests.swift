@@ -1,7 +1,10 @@
 import AppKit
 import Core
+import SwiftUI
+import TestSupport
 import Testing
 
+@testable import BuiltinAgents
 @testable import DesignKit
 @testable import KelpKit
 
@@ -269,6 +272,70 @@ extension OneAtATime {
         }
     }
 
+    /// The light on words SwiftUI draws crosses them without SwiftUI, which lays out the whole page of a chat for each
+    /// frame it moves something in. It goes on once the words were out of the window, on a tab behind another.
+    @Test func theLightCrossesAPagesWordsWithoutLayingItOut() async throws {
+        Motion.pinned = false
+        defer { Motion.pinned = nil }
+        let page = CountedPage(rootView: AnyView(Text("Working").workingLight())), window = shown(page)
+        defer { window.orderOut(nil) }
+        #expect(try await waitFor { page.layers.contains { $0 is CAGradientLayer } })
+        let light = try #require(page.layers.lazy.compactMap { $0 as? CAGradientLayer }.first)
+        /// Whether the light gets some way over the words.
+        func crosses() async throws -> Bool {
+            let from = try #require(light.presentation()).startPoint.x
+            return try await waitFor { abs((light.presentation()?.startPoint.x ?? from) - from) > 0.3 }
+        }
+        #expect(light.frame.size == page.fittingSize && light.frame.width > 20)
+        #expect(light.endPoint.x < 0 && light.endPoint.y == light.startPoint.y)   // a picture shows the words at rest
+        #expect(page.hitTest(NSPoint(x: page.bounds.midX, y: page.bounds.midY)) === page)   // it takes no clicks
+        let laid = page.laid
+        #expect(try await crosses())
+        #expect(page.laid <= laid + 1)
+
+        window.contentView = NSView()
+        CATransaction.flush()
+        window.contentView = page
+        #expect(try await crosses())
+    }
+
+    /// So does what an agent says fade in, a block at a time, and it shows whole at the end.
+    @Test func aBlockFadesInWithoutLayingThePageOut() async throws {
+        Motion.pinned = false
+        defer { Motion.pinned = nil }
+        let page = CountedPage(rootView: AnyView(Text("It is done.").modifier(FadesIn(on: true)))), window = shown(page)
+        defer { window.orderOut(nil) }
+        #expect(try await waitFor { page.layers.contains { $0.animation(forKey: "opacity") != nil } })
+        let fade = try #require(page.layers.first { $0.animation(forKey: "opacity") != nil }), laid = page.laid
+        #expect(fade.bounds.size == page.fittingSize)
+        #expect(page.hitTest(NSPoint(x: page.bounds.midX, y: page.bounds.midY)) === page)
+        #expect(try #require(fade.presentation()).opacity < 1)
+        #expect(try await waitFor { fade.presentation()?.opacity == 1 })
+        #expect(page.laid <= laid + 1)
+    }
+
+    /// So a chat isn't laid out while nothing new comes, though its agent works.
+    @Test func aChatRestsWhileItsAgentWorks() async throws {
+        Motion.pinned = false
+        defer { Motion.pinned = nil }
+        let app = BareApp().app, model = ChatModel(id: "a", app: app)
+        app.sessions = [Session(id: "a", worktreeId: "w", cwd: "/p", command: "omp", agent: "omp", status: .working)]
+        model.show(.init(turns: [.init(id: "q", role: .user, text: "Look at it")], more: false, known: true))
+        let chat = ChatView(model: model, watched: Watched(.conversation, in: app), field: ChatField.Handle())
+        let page = CountedPage(rootView: AnyView(chat)), window = shown(page)
+        defer { window.orderOut(nil) }
+        page.sizingOptions = []
+        window.setContentSize(NSSize(width: 500, height: 400))
+        #expect(try await waitFor { page.layers.contains { $0 is CAGradientLayer } })
+        var laid = 0, still = 0
+        #expect(
+            try await waitFor(5) {
+                still = page.laid == laid ? still + 1 : 0
+                laid = page.laid
+                return still == 10
+            })
+    }
+
     /// A working tab's light and the line under its title are laid when the tab first shows, before the title has a
     /// width. Once the strip lays the title out, both fit the words: they used to stay a point wide (in a window
     /// behind, where nothing laid them again), and the name was gone.
@@ -292,4 +359,29 @@ extension OneAtATime {
         let under = try #require(tab.line.path?.boundingBoxOfPath)
         #expect(tab.line.look == .dotted && abs(under.width - (span.upperBound - span.lowerBound)) < 0.01)
     }
+}
+
+/// A page of SwiftUI's that counts how often it is laid out.
+private final class CountedPage: NSHostingView<AnyView> {
+    var laid = 0
+    override func layout() {
+        laid += 1
+        super.layout()
+    }
+    /// All its layers, masks too.
+    var layers: [CALayer] {
+        func inside(_ layer: CALayer) -> [CALayer] {
+            [layer] + ((layer.sublayers ?? []) + [layer.mask].compactMap(\.self)).flatMap(inside)
+        }
+        return layer.map(inside) ?? []
+    }
+}
+
+@MainActor private func shown(_ page: CountedPage) -> NSWindow {
+    let window = NSWindow(
+        contentRect: .init(x: 0, y: 0, width: 200, height: 40), styleMask: [], backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false
+    window.contentView = page
+    window.orderFrontRegardless()
+    return window
 }
