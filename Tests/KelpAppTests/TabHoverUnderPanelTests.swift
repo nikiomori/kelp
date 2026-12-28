@@ -17,8 +17,8 @@ import Testing
     func buttons(_ view: NSView) -> [NSButton] {
         view.subviews.flatMap { [$0 as? NSButton].compactMap { $0 } + buttons($0) }
     }
-    // Shown only while the tab is hovered.
-    let close = try #require(buttons(tab).first { $0.toolTip?.hasPrefix("Close Tab") == true })
+    // Shown only while the tab is hovered, and not in the tab before that.
+    func closes() -> Bool { buttons(tab).contains { $0.toolTip?.hasPrefix("Close Tab") == true && !$0.isHidden } }
     func event(_ type: NSEvent.EventType, _ x: CGFloat) throws -> NSEvent {
         try #require(
             NSEvent.enterExitEvent(
@@ -28,9 +28,9 @@ import Testing
     }
     func enter(_ x: CGFloat) throws { tab.mouseEntered(with: try event(.mouseEntered, x)) }
     tab.mouseExited(with: try event(.mouseExited, 150))   // as it starts: not hovered
-    #expect(close.isHidden)
+    #expect(!closes())
     try enter(50)
-    #expect(close.isHidden)
+    #expect(!closes())
     try enter(150)
-    #expect(!close.isHidden)
+    #expect(closes())
 }

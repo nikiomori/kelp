@@ -40,6 +40,38 @@ extension OneAtATime {
     }
 }
 
+/// A tab holds the parts it shows and no hidden ones, which went in and out of the window with it at every switch of
+/// workspace. A part that comes later stands where it always did.
+@MainActor @Test func aTabsPartsComeAsTheyShow() throws {
+    let tab = TabButton(), row = try #require(tab.content as? NSStackView)
+    var item = TabStrip.Item(id: "a", title: "One", toolTip: nil)
+    func show() -> [NSView] {
+        tab.set(item, selected: false, groupFocused: false)
+        return row.arrangedSubviews
+    }
+    let plain = show(), slot = try #require(plain.first)
+    #expect(plain == [slot, tab.title] && slot.subviews.count == 1)
+    item.badge = TabBadge(status: .working, meter: .init(used: 190_000, window: 200_000))
+    let pie = show()
+    #expect(pie.count == 4 && pie.dropFirst(2).allSatisfy { !$0.isHidden })   // the pie and its percentage
+    item.sound = .playing
+    item.mark = RowMark(.tab, symbol: "globe", tip: "Has a page")
+    #expect(show() == [slot, tab.title, tab.workMark, tab.speaker] + pie.dropFirst(2))
+    item.sound = nil
+    _ = show()
+    #expect(tab.speaker.isHidden)
+}
+
+/// A pane without pages has nothing in the row for them, which has its name and its tabs from the first one on.
+@MainActor @Test func aRowOfPagesIsMadeForTheFirst() {
+    let row = PagesRow()
+    #expect(row.subviews.isEmpty && row.isHidden)
+    row.show([TabStrip.Item(id: "p", title: "Docs", toolTip: nil)], chosen: "p")
+    #expect(!row.isHidden && row.subviews.count == 2 && row.fittingSize.height == TabStrip.height(compact: true))
+    row.show([], chosen: nil)
+    #expect(row.isHidden && row.fittingSize.height == 0)
+}
+
 /// The dotted line under another pane's front tab is dark on a light theme and light on a dark one, whatever the Mac's
 /// own appearance is.
 @MainActor

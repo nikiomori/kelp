@@ -25,10 +25,21 @@ struct TerminalCorner: View {
 }
 
 extension PaneView {
-    func buildCorner() {
+    /// The corner comes with the first thing it shows: SwiftUI worked out each terminal's empty one again at every
+    /// switch of workspace.
+    func followCorner() {
+        let id = sessionId, room = cornerRoom
+        track(owner: self) { [app] in
+            app.extensions.all.chatCorner?(id, room.size) != nil
+        } changed: { [weak self] shows in
+            if shows, self?.corner == nil { self?.buildCorner() }
+        }
+    }
+    private func buildCorner() {
         let view = NSHostingView(rootView: TerminalCorner(app: app, session: sessionId, room: cornerRoom))
         view.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(view)
+        view.isHidden = chat != nil   // the chat has its own
+        addSubview(view, positioned: .above, relativeTo: lines)   // under the cards, whichever came first
         NSLayoutConstraint.activate([
             view.topAnchor.constraint(equalTo: lines.bottomAnchor),
             view.trailingAnchor.constraint(equalTo: trailingAnchor)
