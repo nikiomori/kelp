@@ -120,6 +120,25 @@ extension BrowserTab {
         }
     }
 
+    /// Under the button of a window the page tried to open by itself: that one now, or all of the site's from now on.
+    func blockedMenu() -> NSMenu? {
+        guard let window = asked.window?.absoluteString, let host = SiteIcons.site(window) else { return nil }
+        let menu = NSMenu(), site = listed
+        let open: @MainActor @Sendable () -> Void = { [weak self] in
+            guard let self else { return }
+            placeBar.blocked.isHidden = true
+            home?.open(window, from: self)
+        }
+        menu.add(String(localized: "Open \(host)"), open)
+        guard !isPrivate, let site else { return menu }
+        menu.add(String(localized: "Always Allow from \(Self.shown(site))")) { [weak self] in
+            guard let self, listed == site else { return }   // the page may have gone to another site meanwhile
+            set(.popups, .allow)
+            open()
+        }
+        return menu
+    }
+
     func showSiteCard() {
         guard let way, let site = listed, let icon = plate?.door else { return }
         weak var shown: NSPopover?
