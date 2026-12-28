@@ -51,6 +51,35 @@ import WorkbenchKit
     #expect(await ChatModel.write(Data("no picture".utf8), step, chat: chat) == nil)
 }
 
+/// A message shows its pictures and its words: not the marks its agent put for pictures it has on record, nor a path of
+/// one. What it has no record of are the files the message begins with.
+@Test(arguments: [
+    ("[Image #1] [Image #2] Look", 2, [], "Look"), ("[Image 1]  Look", 1, [], "Look"),
+    ("[image: a b.png] Look", 1, [], "Look"), ("  Look", 1, [], "Look"), ("[Image #1]", 1, [], ""),
+    ("Look at [Image #1]", 1, [], "Look at [Image #1]"), ("[Image #1] Look", 0, [], "[Image #1] Look"),
+    ("[Image #1]  /tmp/kelp-1/a.png Look", 1, [], "Look"),
+    ("/tmp/kelp-1/a.png Look", 0, ["/tmp/kelp-1/a.png"], "Look"),
+    ("/logo.png is missing", 0, [], "/logo.png is missing")
+])
+func aMessageShowsItsPicturesAndWords(sent: String, recorded: Int, files: [String], words: String) {
+    let known = (0..<recorded).map { ChatPicture(step: "s", index: $0) }, split = ChatPicture.split(sent, known)
+    #expect(split.pictures.filter { $0.file == nil } == known && split.pictures.compactMap(\.file) == files)
+    #expect(split.words == words)
+}
+
+/// A picture sent stays drawn once its agent has it on record. Another message isn't shown with it.
+@MainActor @Test(arguments: [("[Image #1] Look", true), ("[Image #1] And this?", false)])
+func aPictureSentStaysDrawn(recorded: String, isIt: Bool) throws {
+    let model = ChatModel(id: "a", app: BareApp().app), sent = "/tmp/kelp-1/a.png Look", image = NSImage()
+    model.show(.init(turns: [], more: false, known: true))
+    model.sending = [sent]
+    model.thumbnails[try #require(ChatPicture.split(sent).pictures.first)] = (image, true)
+    var turn = SessionConversation.Turn(id: "u", role: .user, text: recorded)
+    turn.steps = [.init(tool: "", detail: "", id: "u", pictures: 1)]
+    model.show(.init(turns: [turn], more: false, known: true))
+    #expect((model.thumbnails[ChatPicture(step: "u", index: 0)]?.image === image) == isIt && model.sending.isEmpty)
+}
+
 /// A picture is drawn whole: 160 points high among others, up to 320 alone, never larger than it is.
 @Test(arguments: [
     (1257, 480, false, 419, 160), (222, 480, false, 74, 160), (1200, 600, true, 640, 320), (32, 20, false, 32, 20),

@@ -14,7 +14,7 @@ enum QwenChat {
             let parts = (entry["message"] as? [String: Any])?["parts"] as? [[String: Any]] ?? []
             switch entry["type"] as? String {
             case "user" where entry["subtype"] == nil:
-                out.append(ChatLines.message(["role": "user", "content": parts.compactMap(block)], at: at))
+                out.append(ChatLines.message(["role": "user", "content": asked(parts)], at: at))
             case "assistant":
                 model = entry["model"] as? String ?? model
                 window = entry["contextWindowSize"] as? Int ?? window
@@ -37,6 +37,17 @@ enum QwenChat {
         }
         return ChatLines.data(out + ChatLines.setup(model: model, effort: nil, used: used, window: window))
     }
+
+    /// The user's words and pictures. After them come the files they name, whole, and a picture pasted at the prompt is
+    /// named by the copy Qwen Code made of it.
+    private static func asked(_ parts: [[String: Any]]) -> [[String: Any]] {
+        let own = parts.prefix { ($0["text"] as? String) != "\n--- Content from referenced files ---" }
+        return own.compactMap { part in
+            let words = (part["text"] as? String)?.replacing(pasted.regex, with: "")
+            return words.map(ChatLines.text) ?? block(part)
+        } + parts.dropFirst(own.count).compactMap(picture)
+    }
+    private static let pasted = HeldRegex(/@(?:\\ |\S)*\/\.qwen\/tmp\/clipboard\/clipboard-[\w-]+\.\w+\s*/)
 
     private static func block(_ part: [String: Any]) -> [String: Any]? {
         if let words = part["text"] as? String {

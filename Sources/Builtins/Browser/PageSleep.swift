@@ -168,6 +168,7 @@ extension BrowserTab: SleepingTab {
             if !onScreen {
                 logins.closeList()
                 keepState()
+                wentSmall()
             }
             if !agent { PageSleep.of(app).moved(self, shown: onScreen) }
             if onScreen { weighAgain() }

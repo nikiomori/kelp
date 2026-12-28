@@ -202,7 +202,7 @@ extension Sessions {
     /// Runs git: call it off the cooperative pool (it's called on GCD).
     func autoTitle(session id: String, prompt: String) {
         guard let ls = existing(id), ls.snapshot.title.isEmpty, ls.topic == nil else { return }
-        let title = Naming.title(prompt)
+        let prompt = SentPictures(prompt).words, title = Naming.title(prompt)
         let session = ls.update { if $0.title.isEmpty { $0.title = title } }
         publish(ls)
         guard let wid = session.worktreeId else { return }
@@ -332,7 +332,10 @@ extension Sessions {
             ls.noteTurn(snapshot.status, remotes: remotes)
             // Answered in the terminal, a question's hook goes without. Read as it is now: a new one may wait already.
             if ls.snapshot.status != .waiting { permissions.answerPermission(sid, nil) }
-            if snapshot.status == .exited { _ = live.remove(ls) }
+            if snapshot.status == .exited {
+                ls.keepOwed(in: store)   // it ended before it took them: Restart sends them
+                _ = live.remove(ls)
+            }
         }
         callbacks.limits = { [weak self] r in
             guard let self, let ls = existing(sid) else { return }

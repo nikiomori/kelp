@@ -81,51 +81,55 @@ func bitwardensServerIsAnHTTPSOne(typed: String, address: String?) {
     #expect(heard(tool).isEmpty)
 }
 
-/// Signs in with the password and the code it asks for, opens, and closes by itself. Neither is on a command line, and
-/// what goes wrong is said in Bitwarden's words.
-@MainActor @Test(.timeLimit(minutes: 1)) func bitwardenConnectsOpensAndCloses() async throws {
-    _ = testHome
-    let app = AppModel(), bitwarden = Bitwarden(app), tool = try standIn(["wants-code": ""])
-    defer { drop(tool) }
-    bitwarden.tool = tool
-    func connect(_ password: String, _ code: String?) async -> String? {
-        do {
-            try await bitwarden.connect(server: "https://v.example", email: "robin@example.com", password: password) {
-                $0 == .code ? code : "asked \($0)"
-            }
-            return nil
-        } catch is CancellationError { return "cancelled" } catch { return error.localizedDescription }
+extension OneAtATime {
+    /// Signs in with the password and the code it asks for, opens, and closes by itself. Neither is on a command line, and
+    /// what goes wrong is said in Bitwarden's words.
+    @Test(.timeLimit(minutes: 1)) func bitwardenConnectsOpensAndCloses() async throws {
+        _ = testHome
+        let app = AppModel(), bitwarden = Bitwarden(app), tool = try standIn(["wants-code": ""])
+        defer { drop(tool) }
+        bitwarden.tool = tool
+        func connect(_ password: String, _ code: String?) async -> String? {
+            do {
+                try await bitwarden.connect(server: "https://v.example", email: "robin@example.com", password: password)
+                {
+                    $0 == .code ? code : "asked \($0)"
+                }
+                return nil
+            } catch is CancellationError { return "cancelled" } catch { return error.localizedDescription }
+        }
+        #expect(await connect("wrong", nil) == "Username or password is incorrect. Try again.")
+        #expect(await connect(phrase, "1") == "Two-step token is invalid. Try again.")
+        #expect(await connect(phrase, nil) == "cancelled")
+        // Cancelled while the tool waits for something else, it is stopped too.
+        let slow = Task { try await tool.run(["hang"]) }
+        #expect(try await waitFor { heard(tool).contains { $0.hasPrefix("hang ") } })
+        let pid = try #require(heard(tool).last.flatMap { $0.split(separator: " ").last }.flatMap { pid_t($0) })
+        slow.cancel()
+        await #expect(throws: CancellationError.self) { try await slow.value }
+        #expect(try await waitFor { kill(pid, 0) != 0 })
+        #expect(bitwarden.account == nil && !bitwarden.isOpen)
+        #expect(await connect(phrase, "123456") == nil)
+        #expect(bitwarden.account == "robin@example.com" && bitwarden.isOpen)
+        #expect(
+            heard(tool).contains("config server https://v.example")
+                && heard(tool).contains("login robin@example.com --raw")
+        )
+        #expect(!heard(tool).joined().contains(phrase) && !heard(tool).joined().contains("123456"))
+
+        bitwarden.lock()
+        #expect(!bitwarden.isOpen)
+        #expect(try await waitFor { heard(tool).last == "ended" })   // nothing is left running
+        await #expect(throws: Bitwarden.Locked.self) { try await bitwarden.logins(at: "https://shop.example") }
+        await #expect(throws: BitwardenLine.Said.self) { try await bitwarden.unlock("wrong") }
+        #expect(!bitwarden.isOpen)
+
+        bitwarden.idle = .milliseconds(50)
+        try await bitwarden.unlock(phrase)
+        #expect(try await waitFor { !bitwarden.isOpen })
+        try await bitwarden.disconnect()
+        #expect(bitwarden.account == nil && heard(tool).last == "logout")
     }
-    #expect(await connect("wrong", nil) == "Username or password is incorrect. Try again.")
-    #expect(await connect(phrase, "1") == "Two-step token is invalid. Try again.")
-    #expect(await connect(phrase, nil) == "cancelled")
-    // Cancelled while the tool waits for something else, it is stopped too.
-    let slow = Task { try await tool.run(["hang"]) }
-    #expect(try await waitFor { heard(tool).contains { $0.hasPrefix("hang ") } })
-    let pid = try #require(heard(tool).last.flatMap { $0.split(separator: " ").last }.flatMap { pid_t($0) })
-    slow.cancel()
-    await #expect(throws: CancellationError.self) { try await slow.value }
-    #expect(try await waitFor { kill(pid, 0) != 0 })
-    #expect(bitwarden.account == nil && !bitwarden.isOpen)
-    #expect(await connect(phrase, "123456") == nil)
-    #expect(bitwarden.account == "robin@example.com" && bitwarden.isOpen)
-    #expect(
-        heard(tool).contains("config server https://v.example") && heard(tool).contains("login robin@example.com --raw")
-    )
-    #expect(!heard(tool).joined().contains(phrase) && !heard(tool).joined().contains("123456"))
-
-    bitwarden.lock()
-    #expect(!bitwarden.isOpen)
-    #expect(try await waitFor { heard(tool).last == "ended" })   // nothing is left running
-    await #expect(throws: Bitwarden.Locked.self) { try await bitwarden.logins(at: "https://shop.example") }
-    await #expect(throws: BitwardenLine.Said.self) { try await bitwarden.unlock("wrong") }
-    #expect(!bitwarden.isOpen)
-
-    bitwarden.idle = .milliseconds(50)
-    try await bitwarden.unlock(phrase)
-    #expect(try await waitFor { !bitwarden.isOpen })
-    try await bitwarden.disconnect()
-    #expect(bitwarden.account == nil && heard(tool).last == "logout")
 }
 
 extension OneAtATime {
@@ -226,10 +230,64 @@ extension OneAtATime {
     }
 }
 
+extension OneAtATime {
+    /// An account an agent makes while Bitwarden is closed is kept in Kelp, so the agent goes on at once. Once Bitwarden
+    /// is open it moves to a folder of its own there, and the agent signs in with it as before. A name Bitwarden has
+    /// can't be taken, and one it got meanwhile stays as it is.
+    @Test(.timeLimit(minutes: 1)) func anAgentsAccountMovesToBitwardenOnceItIsOpen() async throws {
+        try await withSite("/join") { page in
+            let bitwarden = Bitwarden.of(page.app), site = page.site.origin
+            let kept = bitwardenItem("ben", [site], "the user's", ["id": "1"])
+            let tool = try standIn(["items.json": String(decoding: JSONEncoder().encode([kept]), as: UTF8.self)])
+            defer { drop(tool) }
+            (bitwarden.tool, bitwarden.account) = (tool, "robin@example.com")
+            @MainActor func signUp(_ name: String) async throws -> (JSONValue?, String) {
+                try await page.run(.open, ["url": .string(site + "/join")])
+                _ = try await page.js(
+                    """
+                    (({elements: f}) => { f.name.value = 'Test Buyer'; f.plan.value = 'team'; f.terms.checked = true;
+                      return 1 })(document.forms[0])
+                    """)
+                do { return (try await page.run(.signup, ["user": .string(name), "for": "an empty cart"]), "") } catch {
+                    return (nil, AppModel.message(error))
+                }
+            }
+            for name in ["buyer1", "ben"] {
+                #expect(try await signUp(name).0?["page"]?.string?.contains("Hi, \(name)") == true)
+                #expect(try await page.entry(name)?.waits == "Bitwarden" && !bitwarden.isOpen)
+            }
+            let password = try #require(page.site.password(of: "buyer1"))
+            try await bitwarden.unlock(phrase)
+            await bitwarden.moving?.value
+            #expect(try bitwardensOwn(tool) == ["ben: the user's", "buyer1: \(password)"])
+            #expect(try bitwardensOwn(tool, "Made by agents") == ["buyer1: \(password)"])
+            #expect(try await page.entry("buyer1") == nil)
+            let ben = try #require(try await page.entry("ben"))
+            #expect(ben.waits == nil)
+            let lent = try await page.passwords.lent().first { $0.login.origin == site }
+            #expect(lent?.maker?.title == "Search ranking" && lent?.purpose == "an empty cart")
+
+            try await page.run(.open, ["url": .string(site + "/login")])
+            let signedIn = try await page.run(.login, ["account": "buyer1"])
+            #expect(signedIn["page"]?.string?.contains("Hi, buyer1") == true, "\(signedIn)")
+            #expect(try await signUp("buyer1").1.contains("choose another name"))
+            // Open, the next one goes there at once, into the same folder.
+            #expect(try await signUp("buyer2").0 != nil)
+            await bitwarden.moving?.value
+            #expect(try bitwardensOwn(tool, "Made by agents").count == 2)
+            for name in ["buyer1", "buyer2"] {
+                try await page.passwords.remove(try #require(BrowserPasswords.Login(site: site, username: name)))
+            }
+        }
+    }
+}
+
 private let phrase = "made-up master"
 
 /// A folder with a program in the tool's place that asks, answers and serves as `bw` does, for the master password
-/// `phrase`. `files` go beside it: `items.json` is the account's vault, `wants-code` makes it ask for 123456.
+/// `phrase`. `files` go beside it: `items.json` is the account's vault, where it saves too, `wants-code` makes it ask
+/// for 123456, and with `offline` or `refuses` it saves nothing. `slow` is the real
+/// tool's pace.
 func standIn(_ files: [String: String] = [:]) throws -> BitwardenTool {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("bw-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -239,6 +297,18 @@ func standIn(_ files: [String: String] = [:]) throws -> BitwardenTool {
     }
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.program.path)
     return tool
+}
+/// What it has saved, as "robin: password".
+func bitwardensOwn(_ tool: BitwardenTool, _ folder: String? = nil) throws -> [String] {
+    let kept = { (name: String) in
+        let file = tool.folder.appendingPathComponent(name + ".json")
+        guard FileManager.default.fileExists(atPath: file.path) else { return [JSONValue]() }
+        return try JSONDecoder().decode([JSONValue].self, from: Data(contentsOf: file))
+    }
+    let id = try kept("folders").first { $0["name"]?.string == folder }?["id"]
+    return try kept("items").filter { folder == nil || id != nil && $0["folderId"] == id }.map { item in
+        "\(item["login"]?["username"]?.string ?? "-"): \(item["login"]?["password"]?.string ?? "-")"
+    }
 }
 func drop(_ tool: BitwardenTool) { try? FileManager.default.removeItem(at: tool.folder) }
 /// The commands it was started with, in order, and "ended" for each `serve` that is over.
@@ -250,9 +320,12 @@ private func heard(_ tool: BitwardenTool) -> [String] {
 private let script = #"""
     #!/usr/bin/perl
     use strict;
+    use JSON::PP;
     $| = 1;
     my $home = $ENV{BITWARDENCLI_APPDATA_DIR};
     sub note { open(my $f, '>>', "$home/heard"); print $f "@_\n"; close $f; }
+    sub kept { open(my $f, '<', "$home/$_[0].json") or return []; local $/; return decode_json(<$f>); }
+    sub keep { open(my $f, '>', "$home/$_[0].json"); print $f encode_json($_[1]); close $f; }
     sub fail { print STDERR "\n\e[2K$_[0]\n"; exit 1; }
     sub ask { print STDERR "? $_[0] \e[37D\e[37C"; my $said = <STDIN>; chomp $said; return $said; }
     if ($ARGV[0] eq 'hang') { note('hang', $$); print STDERR "working"; sleep 60; }
@@ -273,17 +346,30 @@ private let script = #"""
         while (my $head = <STDIN>) { last if $head eq "\r\n"; $length = $1 if $head =~ /^content-length: (\d+)/i; }
         my $body = '';
         read(STDIN, $body, $length) if $length;
-        my $answer = '{"success":true,"data":null}';
-        if ($path eq '/sync') { open(my $f, '>', "$home/synced"); close $f; }
+        select(undef, undef, undef, 0.1) if -e "$home/slow";
+        my ($data, $wrong);
         if ($path eq '/unlock') {
             $open = $body =~ /"made-up master"/;
-            $answer = '{"success":false,"message":"Invalid master password."}' if !$open;
-        } elsif ($path =~ m{^/list/object/items\?url=https%3A%2F%2F}) {
-            my $items = '[]';
-            if (open(my $f, '<', "$home/items.json")) { local $/; $items = <$f>; }
-            $answer = $open ? qq({"success":true,"data":{"object":"list","data":$items}})
-                : '{"success":false,"message":"Vault is locked."}';
+            $wrong = 'Invalid master password.' if !$open;
+        } elsif (!$open) {
+            $wrong = 'Vault is locked.';
+        } elsif (-e "$home/offline" && $path !~ m{^/list}) {
+            $wrong = 'fetch failed';
+        } elsif ($path eq '/sync') {
+            open(my $f, '>', "$home/synced"); close $f;
+        } elsif ($path =~ m{^/list/object/(items\?url=https%3A%2F%2F|folders$)}) {
+            $data = {object => 'list', data => kept($1 eq 'folders' ? 'folders' : 'items')};
+        } elsif (-e "$home/refuses") {
+            $wrong = 'Items belong to the organization here.';
+        } elsif ($path =~ m{^/object/(item|folder)(?:/(.+))?$}) {
+            my ($all, $id) = (kept("$1s"), $2);
+            $data = decode_json($body);
+            if ($verb eq 'PUT') { @$all = map { $_->{id} eq $id ? $data : $_ } @$all; }
+            else { $data->{id} = "$1-" . @$all; push @$all, $data; }
+            keep("$1s", $all);
         }
+        my $answer = encode_json($wrong ? {success => JSON::PP::false, message => $wrong}
+            : {success => JSON::PP::true, data => $data});
         print $out "HTTP/1.1 200 OK\r\nContent-Length: " . length($answer) . "\r\n\r\n$answer";
     }
     note('ended');

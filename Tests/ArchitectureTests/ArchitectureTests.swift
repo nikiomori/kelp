@@ -160,7 +160,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +2: how every web view is set up, so all share one of WebKit's process pools (`WKWebViewConfiguration.pooled`).
     // +13: what is asked about a login of the user's password manager (`LoginAsks`), which the browser knows and the
     // card over the agent's terminal shows.
-    #expect(declared == 734, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +4: an agent's page on a card over the chats (`Workbench.look`), until it ends; and whether a page stands small,
+    // or beside the chats, where it opens in place of that one.
+    #expect(declared == 738, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -471,6 +473,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         ),
         "Builtins/Browser/PasswordBook.swift": (1, "a copied password leaves the clipboard after a minute"),
         "Builtins/Browser/Bitwarden/Bitwarden.swift": (1, "Bitwarden closes after eight hours without use"),
+        "Builtins/Browser/Bitwarden/BitwardenSaving.swift": (
+            1, "a password Bitwarden's server couldn't be reached for is tried again after five minutes"
+        ),
         "Builtins/Browser/PageLogins.swift": (
             1, "a frame a password was sent in is gone: nothing of its site came in its place for a moment"
         ),
@@ -694,7 +699,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             3, "a file from this Mac dropped or pasted for a host's session, and a pasted image or long text, saved"
         ),
         "Builtins/Agents/Chat/ChatPictures.swift": (
-            5, "a picture from a chat, in the temporary folder for Quick Look, copied, or saved where the user picked"
+            6, "a picture sent, shown, or one from a chat, for Quick Look, copied, or saved where the user picked"
         ),
         "Builtins/Agents/Chat/ChatBlock.swift": (2, "a picture an answer names, shown: its date, and an SVG's bytes"),
         "Builtins/Browser/BrowserTab+Navigation.swift": (1, "a local page, shown: it reloads as its folder changes"),

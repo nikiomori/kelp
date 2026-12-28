@@ -50,8 +50,9 @@ public enum StepResult {
                     asked = (patch ?? script.flatMap(WorkLog.patch)).flatMap(AskedEdit.lines(ofPatch:))
                 }
             } else if entry["timestamp"] as? String == step, let picture {
-                let content = (entry["message"] ?? entry["payload"]) as? [String: Any]
-                if let prompt = made(content?["content"], picture: picture, blobs: blobs) { found = prompt }
+                let message = (entry["message"] ?? entry["payload"]) as? [String: Any]
+                let content = JSONL.sentAmid(entry) ?? message?["content"]
+                if let prompt = made(content, picture: picture, blobs: blobs) { found = prompt }
             } else if let message = entry["message"] as? [String: Any], message["toolCallId"] as? String == step {
                 found = made(message["content"], picture: picture, blobs: blobs)
                 let lines = WorkLog.piDiff(message)

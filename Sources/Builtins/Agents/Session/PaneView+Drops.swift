@@ -168,31 +168,25 @@ extension PaneView {
         return await insertFiles(urls.map(\.path))
     }
 
-    /// The files chosen in the picker go with the chat's message, a session on a host's once they are copied there.
+    /// The files chosen in the picker go with the chat's message.
     func attachFiles() async {
         let paths = await Self.choose(window).map(\.path)
-        guard !paths.isEmpty else { return }
-        if app.session(sessionId).map({ TerminalPaths.host($0.cwd) != nil }) ?? false {
-            await insertFiles(paths)
-        } else {
-            attach(paths.map(TerminalPaths.onHost))
-        }
+        if !paths.isEmpty { await insertFiles(paths) }
     }
 
-    /// Types files' paths as a drop of them does: here as they are (a remote project's by their paths there), and in a
-    /// session on a host once the files from this Mac are copied there (`HostDrop`). Returns what was typed, nil when a
-    /// copy failed (the call's banner says why).
+    /// Gives files to the session as a drop of them does: here as they are (a remote project's by their paths there),
+    /// and on a host once those from this Mac are copied there (`HostDrop`). Returns what a terminal is typed for them,
+    /// nil when a copy failed (the call's banner says why).
     @discardableResult func insertFiles(_ paths: [String]) async -> String? {
         let onHost = app.session(sessionId).map { TerminalPaths.host($0.cwd) != nil } ?? false
-        let text =
+        let there =
             onHost
-            ? await HostDrop.typed(paths) { [app, sessionId] in
+            ? await HostDrop.there(paths) { [app, sessionId] in
                 await app.call(HostPaste(sessionId: sessionId, paths: $0))
             }
-            : TerminalPaste.paths(paths.map(TerminalPaths.onHost))
-        guard let text else { return nil }
-        insert(text)
-        keepKeys()
-        return text
+            : paths.map(TerminalPaths.onHost)
+        guard let there else { return nil }
+        attach(there)
+        return TerminalPaste.paths(there)
     }
 }

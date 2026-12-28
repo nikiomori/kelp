@@ -37,7 +37,7 @@ final class AgentPages {
         var color: NSColor = .systemPurple
         /// The last few things the agent did on the page, oldest first.
         var steps: [Step] = []
-        /// When the last of them was done, so what the page shows since can be pictured.
+        /// When the last of them was done, or the page drew or took another size: what it shows since can be pictured.
         var seen: Date?
         /// How many errors the page has reported since it was opened, and the last one.
         var errors = 0
@@ -53,6 +53,8 @@ final class AgentPages {
     private(set) var pages: [String: Page] = [:]
     /// How often the user put a picture down or brought it back: `UIState`, which keeps it, isn't followed.
     var folds = 0
+    /// How each page looked last in its small picture.
+    var pictures: [String: BrowserTab.Picture] = [:]
     /// The pages that acted in the last `litFor` seconds.
     private(set) var lit: Set<String> = []
     static let remotePrefix = "remote:"
@@ -103,7 +105,7 @@ final class AgentPages {
     }
 
     func closed(_ id: String) {
-        pages[id] = nil
+        (pages[id], pictures[id]) = (nil, nil)
         lit.remove(id)
         handles[id] = nil
         dimming.removeValue(forKey: id)?.cancel()

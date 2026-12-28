@@ -17,14 +17,19 @@ struct ChatNext: View {
     }
 
     private func row(_ text: String, first: Bool) -> some View {
-        HStack(spacing: Metrics.gapWide) {
+        let pictures = ChatPicture.split(text).pictures
+        return HStack(spacing: Metrics.gapWide) {
             Text("Next", comment: "Before a message that waits for the agent's turn to end").foregroundStyle(.secondary)
                 .opacity(first ? 1 : 0).accessibilityHidden(!first)
+            if !pictures.isEmpty {
+                Image(systemName: pictures.count == 1 ? "photo" : "photo.on.rectangle").foregroundStyle(.secondary)
+                    .accessibilityLabel(String(localized: "Picture"))
+            }
             Text(verbatim: PromptBand.split(text).words.split(whereSeparator: \.isNewline).joined(separator: " "))
                 .lineLimit(1).help(text)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button(String(localized: "Edit")) {
-                Task { if await model.takeBack(text) { field.putBack(ChatDraft(text: text), model) } }
+                Task { if await model.takeBack(text) { field.putBack(ChatDraft(sent: text), model) } }
             }
             Button(String(localized: "Send Now")) { Task { await model.sendNow(text) } }.disabled(model.asks != nil)
             Button {

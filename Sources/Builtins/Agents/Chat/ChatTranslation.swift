@@ -252,7 +252,7 @@ extension ChatModel {
     /// What a message says, as it is laid out. The user's own is shown as typed.
     static func blocks(_ turn: Turn) -> [ChatMarkdown.Block] {
         turn.role == .user
-            ? [.text(ChatWords.typed(PromptBand.split(turn.text).words), heading: nil)] : ChatMarkdown.blocks(turn.text)
+            ? [.text(ChatWords.typed(turn.words), heading: nil)] : ChatMarkdown.blocks(turn.text)
     }
 
     /// Whether `turn`, which shows `blocks`, has a translation to show or to take away.

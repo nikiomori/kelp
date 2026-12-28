@@ -21,7 +21,7 @@ struct PageFollowing {
 @MainActor
 extension Workbench {
     /// Whether the web pages of a workspace's chats have the pages' half to show in.
-    func hasPageBeside(_ workspace: String) -> Bool { inPlace && !inOwnWindow(workspace) }
+    package func hasPageBeside(_ workspace: String) -> Bool { inPlace && !inOwnWindow(workspace) }
     /// The page of a chat's that has the pages' half beside a workspace.
     func pageBeside(_ workspace: String) -> String? {
         hasPageBeside(workspace) && chatPage?.workspace == workspace ? chatPage?.tab : nil

@@ -70,7 +70,7 @@ struct ChatMarks: View {
         .onHover { over in
             if over { pointed = prompt.id } else if pointed == prompt.id { pointed = nil }
         }
-        .accessibilityLabel(PromptBand.split(prompt.text).words)
+        .accessibilityLabel(prompt.words)
         .accessibilityAddTraits(prompt.id == now ? .isSelected : [])
     }
 }
@@ -80,7 +80,7 @@ struct ChatMarkCard: View {
     struct Said: Equatable {
         var asked: String, answered: String
         init(_ prompt: ChatModel.Turn, in turns: [ChatModel.Turn]) {
-            asked = PromptBand.split(prompt.text).words
+            asked = prompt.words
             let after = turns.drop { $0.id != prompt.id }.dropFirst().prefix { $0.role != .user }
             let answer = after.last { $0.role == .agent && $0.printed == nil }?.text ?? ""
             let files = Set(after.flatMap { $0.files ?? [] }.map(\.path)).count
