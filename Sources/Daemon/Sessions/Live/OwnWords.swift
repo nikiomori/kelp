@@ -39,13 +39,20 @@ extension LiveSession {
 }
 
 extension LiveSession.State {
-    /// The keys for a message the user wrote (`wrote`), once. nil for any other text. A message that starts as a
-    /// command or a mode of the agent's does stays in one paste, where it is text.
-    mutating func body(ofOwn text: String) -> String? {
+    /// What in `text` isn't the user's own words (`wrote`), once. nil for a text they didn't write.
+    mutating func notOwn(in text: String) -> [String]? {
         func bare(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
         guard let index = kept.ownWords.firstIndex(where: { bare($0.text) == bare(text) }) else { return nil }
-        let own = kept.ownWords.remove(at: index)
-        guard let first = bare(text).first, !"/!#&".contains(first) else { return nil }
-        return LiveSession.body(text, pasted: own.pasted)
+        return kept.ownWords.remove(at: index).pasted
+    }
+}
+
+extension LiveSession {
+    /// The keys for `text`. A message of the user's that starts as a command or a mode of the agent's does stays in one
+    /// paste, where it is text. Nothing is no keys: Claude Code takes an empty paste for a picture on the clipboard.
+    static func keys(_ text: String, notOwn: [String]?, paste: Bool) -> String {
+        guard let first = text.first else { return "" }
+        if let notOwn, !"/!#&".contains(first) { return body(text, pasted: notOwn) }
+        return paste || text.contains("\n") ? pasted(text) : text
     }
 }

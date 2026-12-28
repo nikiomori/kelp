@@ -295,6 +295,23 @@ private func counted(_ what: String, _ sent: Int) -> [String: Any] {
     #expect(StepResult.read("d", picture: nil, in: url)?.text == "No such folder")
 }
 
+/// A picture sent with a message is the message's. A file of another kind is only named in it.
+@Test func aPictureSentToCopilotIsItsMessages() throws {
+    func file(_ name: String, _ type: String) -> [String: Any] {
+        ["type": "file", "path": "/p/" + name, "displayName": name, "assetId": name, "mimeType": type]
+    }
+    let url = try copilot([
+        ("session.binary_asset", ["assetId": "s.png", "mimeType": "image/png", "data": chatPNG.base64EncodedString()]),
+        (
+            "user.message",
+            ["content": "[image: s.png] Look", "attachments": [file("s.png", "image/png"), file("a.txt", "text/plain")]]
+        )
+    ])
+    let turn = try #require(try readChat(url).turns.first), sent = try #require(turn.steps?.first)
+    #expect(turn.text == "[image: s.png] Look" && sent.pictures == 1)
+    #expect(StepResult.read(try #require(sent.id), picture: 0, in: url)?.picture == chatPNG)
+}
+
 @Test func aCopilotsFailedRequestSaysWhy() throws {
     let url = try copilot([
         ("user.message", ["content": "Fix it"]),
@@ -443,6 +460,26 @@ func aFailedDroidTurnSaysWhy(end: String, said: [String]) throws {
     #expect(StepResult.read("c", picture: nil, in: url)?.text == "let x")
 }
 
+/// Qwen Code names a picture pasted at its prompt by the copy it made, and puts the files a message names after its
+/// words. Neither is what the user wrote.
+@Test(arguments: [
+    (["@../.qwen/tmp/clipboard/clipboard-179-0.png\n\nLook"], "Look"),
+    ([#"@/a\ b/.qwen/tmp/clipboard/clipboard-179-0.png @/c/.qwen/tmp/clipboard/clipboard-179-1.jpg "#, "Look"], "Look"),
+    (["@shots/a.png Look"], "@shots/a.png Look")
+])
+func aPictureSentToQwenCodeIsItsMessages(typed: [String], words: String) throws {
+    let picture = ["inlineData": ["mimeType": "image/png", "data": chatPNG.base64EncodedString()]]
+    let file = ["\n--- Content from referenced files ---", "\nContent from ../a.png:\n"].map { ["text": $0] }
+    let parts: [[String: Any]] = typed.map { ["text": $0] } + file + [picture, ["text": "\n--- End of content ---"]]
+    let url = try chatScratch("projects/-p/chats/id.jsonl")
+    try ChatLines.data([
+        ["type": "user", "timestamp": "2026-12-24T15:42:16.711Z", "cwd": "/no such/p", "message": ["parts": parts]]
+    ]).write(to: url)
+    let turn = try #require(try readChat(url).turns.first), sent = try #require(turn.steps?.first)
+    #expect(turn.text.trimmingCharacters(in: .whitespacesAndNewlines) == words && sent.pictures == 1)
+    #expect(StepResult.read(try #require(sent.id), picture: 0, in: url)?.picture == chatPNG)
+}
+
 // MARK: Crush
 
 private func crush(_ messages: [(role: String, parts: [(type: String, data: [String: Any])])]) throws -> URL {
@@ -519,6 +556,19 @@ private func crushTurns(_ chat: URL) throws -> SessionConversation.Conversation 
     let lines = [" line 2", " line 3", " line 4", "-line 5", "+line five", " line 6", " line 7", " line 8"]
     #expect(StepResult.read("b", picture: nil, in: chat)?.lines == lines)
     #expect(ChatLines.read(chat, count: 10)?.whole == false)
+}
+
+/// A picture sent with a message to Crush stands with it, and its bytes don't count as the chat's words.
+@Test func aPictureInACrushPromptIsRead() throws {
+    let bytes = Data(repeating: 7, count: 3000)
+    let picture = ["Path": "/t/kelp-0A1B2C3D.png", "MIMEType": "image/png", "Data": bytes.base64EncodedString()]
+    let notes = ["Path": "/p/notes.txt", "MIMEType": "text/plain", "Data": "QQ=="]
+    let db = try crush([("user", [("text", ["text": "Look"]), ("binary", picture), ("binary", notes)])])
+    let chat = try #require(CrushChat.newest(since: .distantPast, in: db))
+    let sent = try #require(try crushTurns(chat).turns.first)
+    #expect(sent.text == "Look" && sent.steps?.map(\.pictures) == [1])
+    #expect(StepResult.read(try #require(sent.steps?.first?.id), picture: 0, in: chat)?.picture == bytes)
+    #expect(try #require(ChatLines.read(chat, count: 1 << 20, slim: true)).data.count < 1000)
 }
 
 @Test(arguments: [

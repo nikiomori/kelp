@@ -21,7 +21,8 @@ public enum CopilotChat {
                 // What a skill or a timer says in the person's place names its source.
                 guard ["user", nil].contains(event["source"] as? String), let words = event["content"] as? String
                 else { continue }
-                out.append(ChatLines.message(["role": "user", "content": [ChatLines.text(words)]], at: at))
+                let content = [ChatLines.text(words)] + pictures(event["attachments"], assets)
+                out.append(ChatLines.message(["role": "user", "content": content], at: at))
             case "assistant.message":
                 model = event["model"] as? String ?? model
                 out.append(ChatLines.message(["role": "assistant", "content": said(event)], at: at))
@@ -84,19 +85,23 @@ public enum CopilotChat {
         let result = event["result"] as? [String: Any]
         let words =
             result?["content"] as? String ?? (event["error"] as? [String: Any])?["message"] as? String ?? ""
-        let pictures = (result?["binaryResultsForLlm"] as? [[String: Any]] ?? []).filter {
-            ($0["mimeType"] as? String)?.hasPrefix("image/") == true
-        }.map { shown -> [String: Any] in
-            let kept = (shown["assetId"] as? String).flatMap { assets[$0] } ?? shown
-            return ["type": "image", "data": kept["data"] ?? "", "mimeType": shown["mimeType"] ?? ""]
-        }
         // A file it only looked at comes as a diff too, one that changes nothing.
         let diff = ChatLines.numbered(diff: result?["detailedContent"] as? String ?? "", from: "\ndiff --git ")
         let code = ((event["shellExecution"] as? [String: Any])?["exitCode"] as? NSNumber)?.intValue ?? 0
         return ChatLines.result(
-            id, [ChatLines.text(words.replacing(ending.regex, with: ""))] + pictures,
+            id,
+            [ChatLines.text(words.replacing(ending.regex, with: ""))]
+                + pictures(result?["binaryResultsForLlm"], assets),
             diff: diff.contains { !$0.hasPrefix(" ") } ? diff : [],
             failed: event["success"] as? Bool == false || code != 0)
+    }
+
+    /// The pictures sent with a message, or shown by a tool. Their bytes are in an event of their own, before it.
+    private static func pictures(_ shown: Any?, _ assets: [String: [String: Any]]) -> [[String: Any]] {
+        (shown as? [[String: Any]] ?? []).filter { ($0["mimeType"] as? String)?.hasPrefix("image/") == true }.map {
+            let kept = ($0["assetId"] as? String).flatMap { assets[$0] } ?? $0
+            return ["type": "image", "data": kept["data"] ?? "", "mimeType": $0["mimeType"] ?? ""]
+        }
     }
 
     /// What it adds to a command's output for the model.

@@ -4,10 +4,9 @@ import KelpKit
 import TerminalKit
 import os
 
-/// What a drop or a paste of files types into a session whose project is on a host. A file of a remote project is
-/// typed as its path there (`TerminalPaths.onHost`). A file from this Mac is copied to the host first (`host.paste`),
-/// then its path there is typed. Nothing is typed until every copy is there, and nothing at all when one fails (the
-/// call's banner says why).
+/// What a drop or a paste of files gives a session whose project is on a host. A file of a remote project goes as its
+/// path there (`TerminalPaths.onHost`). A file from this Mac is copied to the host first (`host.paste`), then its path
+/// there goes. Nothing goes until every copy is there, and nothing at all when one fails (the call's banner says why).
 enum HostDrop {
     static let log = Logger.kelp("paste")
     /// Whether `path` goes to the host before it is typed: a file on this Mac, not one in a remote project's folder.
@@ -18,11 +17,11 @@ enum HostDrop {
             && !folder.boolValue
     }
 
-    /// The text that types `paths` in their order, or nil when the copy failed. `copy` copies files from this Mac to
+    /// The paths there of `paths`, in their order, or nil when the copy failed. `copy` copies files from this Mac to
     /// the host and returns their paths there.
-    @MainActor static func typed(
+    @MainActor static func there(
         _ paths: [String], remotes: Remotes = Remotes(home: Paths.root), copy: ([String]) async -> [String]?
-    ) async -> String? {
+    ) async -> [String]? {
         var sent: [String] = []
         for path in paths where !sent.contains(path) && copies(path, remotes: remotes) { sent.append(path) }
         var there: [String: String] = [:]
@@ -30,7 +29,7 @@ enum HostDrop {
             guard let got = await copy(sent), got.count == sent.count else { return nil }
             there = Dictionary(uniqueKeysWithValues: zip(sent, got))
         }
-        return TerminalPaste.paths(paths.map { there[$0] ?? remotes.containing($0)?.remotePath ?? $0 })
+        return paths.map { there[$0] ?? remotes.containing($0)?.remotePath ?? $0 }
     }
 
     /// Text too long for a chat's field, in a file of its own that goes with the message. nil for any other paste, and

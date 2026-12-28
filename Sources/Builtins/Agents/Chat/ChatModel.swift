@@ -152,13 +152,10 @@ final class ChatModel {
 
     /// The agent asks something the arrows and digits answer.
     var waitsForAnswer: Bool { if case .choices? = asks { true } else { sheet != nil } }
-    /// What was sent, oldest first.
-    var messages: [String] { turns.filter { $0.role == .user }.map(\.text) }
+    /// The user's messages, oldest first.
+    var prompts: [Turn] { turns.filter { $0.role == .user } }
     /// The messages with a mark at the edge: none in a short chat.
-    var marked: [Turn] {
-        let asked = turns.filter { $0.role == .user }
-        return asked.count > ChatMarks.few ? asked : []
-    }
+    var marked: [Turn] { prompts.count > ChatMarks.few ? prompts : [] }
 
     /// Whether the agent said something Kelp couldn't read: it had a prompt (its title is made of the first one, and a
     /// turn has ended), yet its file holds nothing known.
@@ -231,10 +228,16 @@ final class ChatModel {
         let before = turns.last, opens = conversation == nil && !loaded
         conversation = read
         if !opens { translateNew(after: before) }
-        let asked = turns.filter { $0.role == .user }.map(\.id)
-        // Each message the file has more of is the first of those sent.
-        sending.removeFirst(min(sending.count, asked.count - (asked.lastIndex { $0 == heard }.map { $0 + 1 } ?? 0)))
-        heard = asked.last
+        let asked = prompts
+        // Each message the file has more of is the first of those sent. Its pictures are drawn already.
+        let new = asked.suffix(from: asked.lastIndex { $0.id == heard }.map { $0 + 1 } ?? 0)
+        for (turn, sent) in zip(new, sending) where turn.words == PromptBand.split(sent).words {
+            for (recorded, file) in zip(ChatPicture.all(turn.steps), ChatPicture.split(sent).pictures) {
+                thumbnails[recorded] = thumbnails[file]
+            }
+        }
+        sending.removeFirst(min(sending.count, new.count))
+        heard = asked.last?.id
     }
 
     /// The most the daemon reads at once.
@@ -323,7 +326,7 @@ final class ChatModel {
         if let index = sending.lastIndex(of: text) { sending.remove(at: index) }
         await refresh()   // the conversation is without it now
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return lastSent.flatMap { $0.text == words ? $0.draft : nil } ?? ChatDraft(text: words)
+        return lastSent.flatMap { $0.text == words ? $0.draft : nil } ?? ChatDraft(sent: words)
     }
 
     // MARK: Answering

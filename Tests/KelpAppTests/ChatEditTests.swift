@@ -1,7 +1,9 @@
+import Agents
 import AppKit
 import Core
 import Foundation
 import SwiftUI
+import TestSupport
 import Testing
 
 @testable import BuiltinAgents
@@ -9,13 +11,18 @@ import Testing
 
 private typealias Turn = SessionConversation.Turn
 
-/// "u" a message, "a" an answer that ended, "d" a run of tools, "/" a command and "p" what it printed.
+/// "u" a message, "#" one with a picture that isn't on record and "i" with one that is, "a" an answer that ended, "d" a
+/// run of tools, "/" a command and "p" what it printed.
 private func turns(_ kinds: String) -> [Turn] {
     kinds.enumerated().map { index, kind in
         let at = Date(timeIntervalSince1970: Double(index) * 10), id = "\(kind)\(index)"
         switch kind {
         case "u": return Turn(id: id, role: .user, text: "Ask \(index)", at: at)
         case "#": return Turn(id: id, role: .user, text: "[Image #1] what is it?", at: at)
+        case "i":
+            var seen = Turn(id: id, role: .user, text: "[Image #1] what is it?", at: at)
+            seen.steps = [.init(tool: "", detail: "", id: id, pictures: 1)]
+            return seen
         case "/": return Turn(id: id, role: .user, text: "/context", at: at)
         case "d": return Turn(id: id, role: .did, text: "Read a file", at: at)
         case "p":
@@ -39,6 +46,7 @@ private func turns(_ kinds: String) -> [Turn] {
     ("uudau", false, ["u0": "start", "u4": "a3"]),
     ("ua/pu", false, ["u0": "start", "u4": "a1"]),   // a command in between is nothing it was asked
     ("ua#au", false, ["u0": "start", "u4": "a3"]),   // the picture can't be sent again
+    ("uaiau", false, ["u0": "start", "i2": "a1", "u4": "a3"]),
     ("/pua", false, ["u2": "start"])
 ])
 func theMessagesThatCanBeAskedAnotherWay(kinds: String, more: Bool, places: [String: String]) {
@@ -78,12 +86,58 @@ func editTakesNoRoom(text: String) {
     await model.edit(Turn(id: "u", role: .user, text: "Fix it\n\n" + comments), at: .start)
     let edit = try #require(model.editing)
     #expect(edit.draft.text == "Fix it" && edit.rest == comments && model.draft.text == "half a thought")
+    // The words may stand in the picture's path as well.
+    await model.edit(Turn(id: "u", role: .user, text: "/tmp/kelp-1/queue.png queue"), at: .start)
+    #expect(model.editing?.draft == ChatDraft(text: "queue", files: ["/tmp/kelp-1/queue.png"]))
+    #expect(model.editing?.rest == nil)
     let row = ChatPick.Row(
         title: "#7", note: "", insert: "#7 ", section: .issues, symbol: "", extra: ChatExtra(word: "#7", kind: .issue))
     model.mentioned(row, inEdit: true)
     #expect(model.editing?.draft.extras.map(\.word) == ["#7"] && model.draft.extras.isEmpty)
     model.keepDraft()
     #expect(ChatDraft.kept("s", in: app).text == "half a thought")
+}
+
+extension OneAtATime {
+    /// A message is asked again with its pictures, those its agent has on record as files made of them.
+    @Test func aMessageIsAskedAgainWithItsPictures() async throws {
+        let rig = try await AppRig(files: [:])
+        defer { rig.done() }
+        let folder = rig.root.appendingPathComponent("agents")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try JSONEncoder().encode(AgentManifest(id: "claude", name: "Claude", command: "/bin/sleep", args: ["30"]))
+            .write(to: folder.appendingPathComponent("claude.json"))
+        let chat = try await rig.client.call(SessionCreate(cwd: rig.repo, agent: "claude"))
+        rig.app.sessions = [chat]
+        let bitmap = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 4, pixelsHigh: 4, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+            isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+        let picture = try #require(bitmap?.representation(using: .png, properties: [:]))
+        let file = rig.root.appendingPathComponent("chat.jsonl")
+        let sent: [[String: Any]] = [
+            ["type": "text", "text": "[Image #1] Look"],
+            ["type": "image", "source": ["type": "base64", "data": picture.base64EncodedString()]]
+        ]
+        try JSONSerialization.data(withJSONObject: [
+            "type": "user", "timestamp": "2026-12-28T09:00:00.000Z", "message": ["role": "user", "content": sent]
+        ]).write(to: file)
+        _ = try await rig.client.call(SessionHook(id: chat.id, event: "working", transcript: file.path))
+        let model = ChatModel(id: chat.id, app: rig.app)
+        let turn = try #require(try await rig.client.call(SessionConversation(id: chat.id))?.turns.first)
+        await model.edit(turn, at: .start)
+        let draft = try #require(model.editing?.draft)
+        #expect(draft.text == "Look" && draft.files.count == 1)
+        #expect(try Data(contentsOf: URL(fileURLWithPath: try #require(draft.files.first))) == picture)
+        // One it was only told of is the same file.
+        let own = rig.root.appendingPathComponent("a.png").path
+        try picture.write(to: URL(fileURLWithPath: own))
+        await model.edit(Turn(id: "u", role: .user, text: own + " Look", at: .now), at: .start)
+        #expect(model.editing?.draft == ChatDraft(text: "Look", files: [own]))
+        // So is one it has on record as well, with the path beside it (Codex): the work may be on that file.
+        let both = Turn(id: "u", role: .user, text: "[Image #1] \(own) Look", at: .now, steps: turn.steps)
+        await model.edit(both, at: .start)
+        #expect(model.editing?.draft == ChatDraft(text: "Look", files: [own]))
+    }
 }
 
 /// The files go back to where the message's own turn began, also when a turn the chat went back from began near it.

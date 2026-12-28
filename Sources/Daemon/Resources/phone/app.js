@@ -2104,8 +2104,10 @@ function renderSheet(a, sheet, off) {
   if (focused != null) box.querySelector(`input[value="${CSS.escape(focused)}"]`)?.focus();
 }
 
-/** A photo's path in a message, as the Mac names it, shown as a word. */
-const withoutPaths = words => words.replace(/@?\/\S*\/kelp-\w{8}\.jpg/g, `[${S.photo}]`);
+/** A picture sent with a message shown as a word: its path, as the Mac names it, or the marks its agent put for it at
+    the start ("[Image #1]"). */
+const withoutPaths = words => words.replace(/@?\/\S*\/kelp-\w{8}\.(?:jpg|png)/g, `[${S.photo}]`)
+  .replace(/^(?:\s*\[(?:Image #?\d+|image: [^\]\n]+)\])+/, marks => marks.replace(/\[[^\]]+\]/g, `[${S.photo}]`));
 /** What waits for the turn's end, over the field. */
 function renderNext(a) {
   const box = $('a-next'), held = a?.next ?? [], still = !!a && moving.has(a.id);

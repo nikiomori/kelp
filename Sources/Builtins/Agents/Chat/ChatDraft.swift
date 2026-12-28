@@ -32,11 +32,16 @@ struct ChatDraft: Equatable {
         pasted = message.pasted + pasted
     }
 
-    /// The message as the agent gets it: the files first, each as it takes one, and after a slash command.
+    /// The message as the agent gets it: the files first, each as it takes one, and after a slash command. Pictures are
+    /// the first of them, named as a terminal names a file dropped on it: kelpd gives them to the agent as pictures.
     func message(to agent: String?) -> String {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let files = files.map { Self.mention($0, to: agent) }.joined(separator: " ")
-        return (text.hasPrefix("/") ? [text, files] : [files, text]).filter { !$0.isEmpty }.joined(separator: " ")
+        let isCommand = ClaudeCommands.parse(text) != nil
+        let pictures = isCommand ? [] : files.filter(SentPictures.isOne)
+        let files =
+            pictures.map(ShellQuote.escapedPath)
+            + files.filter { !pictures.contains($0) }.map { Self.mention($0, to: agent) }
+        return (isCommand ? [text] + files : files + [text]).filter { !$0.isEmpty }.joined(separator: " ")
     }
 
     /// A file's path in a message. Claude Code reads the file, or looks at the picture, behind "@".
@@ -84,17 +89,27 @@ struct ChatDraft: Equatable {
 
 /// The messages sent before, brought back with ↑ in an empty field and ↓ to go forward, as in the agent's terminal.
 struct ChatHistory {
-    private var back = 0
+    /// How far back the message shown is. 0 for none.
+    private(set) var back = 0
     private var shown = ""
 
     /// Steps `by` through `sent` (oldest first) and returns what the field shows now. nil when the field holds words of
     /// the user's own, or there's nothing that way.
     mutating func step(_ by: Int, field: String, sent: [String]) -> String? {
-        if field.isEmpty { back = 0 } else if field != shown { return nil }
+        // A message may have been a picture alone.
+        if field != shown { if field.isEmpty { back = 0 } else { return nil } }
         let next = back + by
         guard (0...sent.count).contains(next), next != back else { return nil }
         back = next
         shown = back == 0 ? "" : sent[sent.count - back]
         return shown
+    }
+}
+
+extension ChatDraft {
+    /// The draft `message` was sent from, as far as it can be told: the pictures it begins with are files again.
+    init(sent message: String) {
+        let sent = SentPictures(message)
+        (text, files) = (sent.words, sent.files)
     }
 }

@@ -121,9 +121,12 @@ extension LiveSession {
         return Self.words((row ?? "").drop { $0.isWhitespace || "❯›>╰─│┃".contains($0) })
     }
 
-    /// Whether `row` of the field is the last of `text`, or stands for something pasted in it.
+    /// Whether `row` of the field is the last of `text`, or stands for something pasted in it. The pictures a message
+    /// begins with stand as marks before its words ("[Image #1] Look").
     static func ends(_ text: String, with row: String) -> Bool {
-        !row.isEmpty && (words(text).hasSuffix(row) || row.contains(/\[(Pasted|Paste|Image)\b[^\]]*\]$/))
+        !row.isEmpty
+            && (words(text).hasSuffix(row.replacing(/^(\[Image #?\d+\] ?)+/, with: ""))
+                || row.contains(/\[(Pasted|Paste|Image)\b[^\]]*\]$/))
     }
     private static func words(_ text: some StringProtocol) -> String {
         text.split(whereSeparator: \.isWhitespace).joined(separator: " ")

@@ -8,13 +8,13 @@ import WorkbenchKit
 
 /// The files that go with the message, as small tiles over its words: a picture as itself, another file by its name.
 struct ChatFiles: View {
-    @Bindable var model: ChatModel
+    @Binding var files: [String]
 
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: Metrics.gapWide) {
-                ForEach(model.draft.files, id: \.self) { path in
-                    ChatFileTile(path: path) { model.draft.files.removeAll { $0 == path } }
+                ForEach(files, id: \.self) { path in
+                    ChatFileTile(path: path) { files.removeAll { $0 == path } }
                 }
             }
         }

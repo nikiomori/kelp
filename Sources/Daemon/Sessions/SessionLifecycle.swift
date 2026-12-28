@@ -202,7 +202,7 @@ extension Sessions {
     /// Runs git: call it off the cooperative pool (it's called on GCD).
     func autoTitle(session id: String, prompt: String) {
         guard let ls = existing(id), ls.snapshot.title.isEmpty, ls.topic == nil else { return }
-        let title = Naming.title(prompt)
+        let prompt = SentPictures(prompt).words, title = Naming.title(prompt)
         let session = ls.update { if $0.title.isEmpty { $0.title = title } }
         publish(ls)
         guard let wid = session.worktreeId else { return }

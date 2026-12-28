@@ -99,7 +99,7 @@ extension TurnView {
     /// What Copy takes: what is shown.
     private func words(_ translation: ChatTranslation?) -> String {
         translation?.blocks.map(ChatMarkdown.source)
-            ?? (turn.role == .user ? PromptBand.split(turn.text).words : turn.text)
+            ?? (turn.role == .user ? turn.words : turn.text)
     }
 
     /// A right-click on the message.
@@ -134,7 +134,7 @@ struct PromptBand: View {
     let model: ChatModel
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let (words, extras, comments) = Self.split(text)
+        let (words, extras, comments) = Self.split(text, pictures)
         let pages = extras.map(ChatWebPage.all) ?? []
         VStack(alignment: .leading, spacing: Metrics.inset) {
             band(words, extras, comments, pages)
@@ -146,6 +146,7 @@ struct PromptBand: View {
 
     private func band(_ words: String, _ extras: String?, _ comments: String?, _ pages: [ChatWebPage]) -> some View {
         VStack(alignment: .leading, spacing: Metrics.gap) {
+            let pictures = ChatPicture.split(text, pictures).pictures
             if !pictures.isEmpty { ChatPictures(pictures: pictures, model: model) }
             if !words.isEmpty {
                 ChatPageChip.text(
@@ -172,17 +173,25 @@ struct PromptBand: View {
         .overlay(alignment: .bottomTrailing) { edit }
     }
 
-    /// The words typed, and what was sent with them, which the agent reads as pages of text: what words of the message
-    /// stand for (`ChatExtra`), and the review comments (`CommentSend`).
-    static func split(_ text: String) -> (words: String, extras: String?, comments: String?) {
+    /// The words typed, without what names a picture sent with them, and what else was sent, which the agent reads as
+    /// pages of text: what words of the message stand for (`ChatExtra`), and the review comments (`CommentSend`).
+    static func split(
+        _ text: String, _ pictures: [ChatPicture] = []
+    ) -> (words: String, extras: String?, comments: String?) {
         func cut(_ text: String, at heading: String) -> (String, String?) {
             guard let start = text.range(of: heading) else { return (text, nil) }
             let before = text[..<start.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
             return (before, String(text[start.lowerBound...]))
         }
-        let (rest, comments) = cut(text, at: CommentSend.heading), (words, extras) = cut(rest, at: ChatExtra.heading)
+        let (rest, comments) = cut(ChatPicture.split(text, pictures).words, at: CommentSend.heading)
+        let (words, extras) = cut(rest, at: ChatExtra.heading)
         return (words, extras, comments)
     }
+}
+
+extension SessionConversation.Turn {
+    /// The words of the user's message, as the chat shows them.
+    var words: String { PromptBand.split(text, ChatPicture.all(steps)).words }
 }
 
 /// What the agent did between its words: one grey line that unfolds into every step, then the files it changed, unless

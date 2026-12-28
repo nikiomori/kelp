@@ -42,7 +42,7 @@ extension AgentManifest {
             install: "curl -fsSL https://claude.ai/install.sh | bash", update: "claude update",
             npm: "@anthropic-ai/claude-code", about: "Anthropic’s coding agent", color: "#D97857", apps: ["Claude"],
             site: "claude.ai", featured: 0, transcript: .claude, limitScreen: .claude, givesBack: .taken,
-            profiles: true, providers: claudeProviders),
+            pictures: .named, profiles: true, providers: claudeProviders),
         // Codex runs its conversation in its own process, which ends with the tab. In Codex's shared background server
         // (0.157 on), the conversation would run on after the tab closed, and a Codex started with -c (not on that
         // server) couldn't open it again. The update question is off, because it shows before the prompt and the prompt
@@ -56,7 +56,7 @@ extension AgentManifest {
             autoAnswers: [trust], resumeArgs: ["resume", "--last"], resumeIdFlag: "resume",
             install: "npm install -g @openai/codex", update: "npm install -g @openai/codex@latest",
             npm: "@openai/codex", about: "OpenAI’s coding agent", color: "#262626", apps: ["ChatGPT", "Codex"],
-            site: "chatgpt.com", featured: 1, transcript: .codex, limitScreen: .codex, profiles: true,
+            site: "chatgpt.com", featured: 1, transcript: .codex, limitScreen: .codex, pictures: .bare, profiles: true,
             providers: codexProviders),
         .init(
             id: "opencode", name: "OpenCode", command: "opencode", hooks: .pluginDir(env: "OPENCODE_CONFIG_DIR"),
@@ -64,7 +64,7 @@ extension AgentManifest {
             resumeArgs: ["--continue"], resumeIdFlag: "--session",
             install: "curl -fsSL https://opencode.ai/install | bash", update: "opencode upgrade", npm: "@opencode/cli",
             about: "Open source, works with any model provider", site: "opencode.ai", featured: 3,
-            stopKeys: escTwice, givesBack: .taken),
+            stopKeys: escTwice, givesBack: .taken, pictures: .named),
         .init(
             // Its menus' cursor is a dot: "Apply this change?  ● 1. Allow once".
             id: "gemini", name: "Gemini CLI", command: "gemini", waitingPatterns: defaultWaiting + [#"● ?1\."#],
@@ -113,7 +113,8 @@ extension AgentManifest {
             id: "omp", name: "oh-my-pi", command: "omp", modelFlag: "--model", resumeArgs: ["--continue"],
             extensionFlag: "-e", resumeIdFlag: "--resume",
             install: "curl -fsSL https://omp.sh/install | sh", update: "omp update", npm: "@oh-my-pi/pi-coding-agent",
-            about: "Pi with an IDE’s tools wired in, any model", site: "omp.sh", transcript: .pi, givesBack: .taken),
+            about: "Pi with an IDE’s tools wired in, any model", site: "omp.sh", transcript: .pi, givesBack: .taken,
+            pictures: .bare),
         .init(
             id: "fx", name: "fx", command: "fx", hooks: .herdr, modelFlag: "--model", resumeArgs: ["--continue"],
             install: "curl -fsSL https://fx.sh/setup.sh | bash", update: "fx upgrade",
@@ -127,7 +128,7 @@ extension AgentManifest {
             install: "curl -fsSL https://x.ai/cli/install.sh | bash",
             update: "curl -fsSL https://x.ai/cli/install.sh | bash", newestAt: "https://x.ai/cli/stable",
             about: "xAI’s coding agent", color: "#262626",
-            apps: ["Grok"], site: "grok.com", stopKeys: ctrlC),
+            apps: ["Grok"], site: "grok.com", stopKeys: ctrlC, pictures: .bare),
         .init(
             id: "antigravity", name: "Antigravity", command: "agy", env: ["AGY_CLI_OSC7501": "on"],
             modelFlag: "--model",
@@ -135,14 +136,15 @@ extension AgentManifest {
             resumeArgs: ["--continue"], resumeIdFlag: "--conversation",
             install: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
             about: "Google’s Antigravity agent in the terminal", apps: ["Antigravity"], site: "antigravity.google",
-            featured: 2),   // no update command, as it updates itself while it runs
+            featured: 2, pictures: .unread),   // no update command, as it updates itself while it runs
         .init(
             id: "qwen", name: "Qwen Code", command: "qwen",
             hooks: .settingsFile(
                 env: "QWEN_CODE_SYSTEM_SETTINGS_PATH", replaces: "/Library/Application Support/QwenCode/settings.json"),
             modelFlag: "--model", resumeArgs: ["--continue"], resumeIdFlag: "--resume",
             install: "npm install -g @qwen-code/qwen-code", update: "qwen update",
-            npm: "@qwen-code/qwen-code", about: "Alibaba’s open source agent", site: "qwen.ai", givesBack: .copied),
+            npm: "@qwen-code/qwen-code", about: "Alibaba’s open source agent", site: "qwen.ai", givesBack: .copied,
+            pictures: .bare),
         .init(
             // Kimi reports through OSC 7501 like Pi (the same terminal code), and the variable makes it report even
             // when the terminal's DA reply comes first.
@@ -169,7 +171,7 @@ extension AgentManifest {
             modelFlag: "--model",
             resumeArgs: ["--continue"], resumeIdFlag: "--session",
             install: "npm install -g @kilocode/cli", update: "kilo upgrade", npm: "@kilocode/cli",
-            about: "Open source agent, any model provider", site: "kilo.ai", stopKeys: escTwice),
+            about: "Open source agent, any model provider", site: "kilo.ai", stopKeys: escTwice, pictures: .bare),
         .init(
             id: "crush", name: "Crush", command: "crush", resumeArgs: ["--continue"], resumeIdFlag: "--session",
             // Upgrade through Homebrew or npm, whichever installed it: `brew upgrade` alone fails on an npm install.
@@ -178,7 +180,8 @@ extension AgentManifest {
                 "if brew list crush >/dev/null 2>&1; then brew upgrade crush; "
                 + "else npm install -g @charmland/crush@latest; fi",
             npm: "@charmland/crush",
-            about: "Charm’s open source agent, any model", site: "charm.land", stopKeys: escTwice),
+            about: "Charm’s open source agent, any model", site: "charm.land", stopKeys: escTwice,
+            pictures: .bare),
         .init(
             id: "droid", name: "Droid", command: "droid", hooks: .settingsFlag("--settings"),
             resumeArgs: ["--resume", "--last"], resumeIdFlag: "--resume",
@@ -196,7 +199,7 @@ extension AgentManifest {
             resumeIdFlag: "--resume",
             install: "npm install -g @github/copilot", update: "copilot update",
             npm: "@github/copilot", about: "GitHub Copilot in the terminal", site: "github.com",
-            stopKeys: ctrlC),
+            stopKeys: ctrlC, pictures: .named),
         .init(
             // "Run shell command? (Y)es/(N)o/(D)on't ask again [Yes]: "
             id: "aider", name: "Aider", command: "aider", waitingPatterns: defaultWaiting + [#"\(Y\)es/\(N\)o"#],

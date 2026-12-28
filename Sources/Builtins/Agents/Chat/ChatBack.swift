@@ -73,7 +73,7 @@ extension ChatModel {
     private func say(_ text: String) async {
         editing = nil
         if await !send(text, now: true) {
-            draft.text = [text, draft.text].filter { !$0.isEmpty }.joined(separator: "\n")
+            draft.putBack(ChatDraft(sent: text))
         }
     }
 
@@ -139,6 +139,11 @@ struct ChatEditBox: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous)
         VStack(alignment: .leading, spacing: Metrics.inset) {
+            if !edit.draft.files.isEmpty {
+                ChatFiles(
+                    files: Binding(
+                        get: { model.editing?.draft.files ?? [] }, set: { model.editing?.draft.files = $0 }))
+            }
             ChatEditField(model: model, handle: field, picker: picker)
             HStack(spacing: Metrics.gapWide) {
                 files
