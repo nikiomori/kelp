@@ -229,9 +229,18 @@ struct SettingRow: View {
         return loc(spec?.labels?[value] ?? value.prefix(1).uppercased() + value.dropFirst(), in: bundle)
     }
 
-    static let monospaced: [String] = NSFontManager.shared.availableFontFamilies.filter { fam in
-        NSFont(name: fam, size: 12)?.isFixedPitch == true || fam.contains("Mono") || fam.contains("Code")
-    }
+    /// The fonts to choose from for code: those with letters of one width. macOS is asked which they are, because
+    /// making a font of every family to look at it held Settings › Terminal for 0.1 s.
+    static let monospaced: [String] = {
+        let trait = [NSFontDescriptor.TraitKey.symbolic: NSFontDescriptor.SymbolicTraits.monoSpace.rawValue]
+        let faces = NSFontDescriptor(fontAttributes: [.traits: trait])
+            .matchingFontDescriptors(withMandatoryKeys: [.traits])
+        let fixed = Set(faces.compactMap { $0.object(forKey: .family) as? String })
+        return NSFontManager.shared.availableFontFamilies.filter { family in
+            family.contains("Mono") || family.contains("Code")
+                || fixed.contains(family) && NSFont(name: family, size: 12)?.isFixedPitch == true
+        }
+    }()
 }
 
 /// A relaunch button for Language, which takes effect at launch. It shows once the setting differs from what this

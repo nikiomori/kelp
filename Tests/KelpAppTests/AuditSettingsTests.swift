@@ -85,3 +85,11 @@ extension OneAtATime {
     settings.heard(SettingsProblemEvent(broken: false))
     #expect(settings.mistakes.isEmpty)
 }
+
+/// The fonts to choose from for code are found without making one of every family: the same ones as by asking each.
+@MainActor @Test func theFontsForCodeAreThoseOfOneWidth() {
+    let asked = NSFontManager.shared.availableFontFamilies.filter { family in
+        NSFont(name: family, size: 12)?.isFixedPitch == true || family.contains("Mono") || family.contains("Code")
+    }
+    #expect(SettingRow.monospaced == asked && asked.contains("Menlo"))
+}
