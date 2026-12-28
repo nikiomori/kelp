@@ -103,6 +103,40 @@
         }
       }
     },
+    "%@ took too long to answer": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ слишком долго не отвечает"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hat zu lange nicht geantwortet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ha tardado demasiado en responder"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@の応答に時間がかかりすぎました"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 响应时间过长"
+          }
+        }
+      }
+    },
     "%@ update available": {
       "localizations": {
         "ru": {
@@ -315,6 +349,40 @@
         }
       }
     },
+    "Address or search": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Адрес или поиск"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresse oder Suche"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dirección o búsqueda"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アドレスまたは検索"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地址或搜索内容"
+          }
+        }
+      }
+    },
     "Ask in “%@”": {
       "localizations": {
         "ru": {
@@ -345,6 +413,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "在“%@”中提问"
+          }
+        }
+      }
+    },
+    "Can’t open this page": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удаётся открыть страницу"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Seite kann nicht geöffnet werden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede abrir esta página"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このページを開けません"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法打开此页面"
+          }
+        }
+      }
+    },
+    "Check the address for a typing mistake.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте, нет ли в адресе опечатки."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfen Sie die Adresse auf Tippfehler."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprueba si la dirección tiene alguna errata."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アドレスに入力ミスがないか確認してください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请检查地址是否有输入错误。"
           }
         }
       }
@@ -481,6 +617,142 @@
           "stringUnit": {
             "state": "translated",
             "value": "检查 %1$lld 次后目标达成，用时 %2$@"
+          }
+        }
+      }
+    },
+    "It may be busy, or the connection slow.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Возможно, сайт перегружен или соединение медленное."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vielleicht ist die Website überlastet oder die Verbindung langsam."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puede que esté saturado o que la conexión sea lenta."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "混み合っているか、接続が遅い可能性があります。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它可能繁忙，或连接速度较慢。"
+          }
+        }
+      }
+    },
+    "It quit three times within a minute.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Она закрылась три раза за минуту."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie wurde innerhalb einer Minute dreimal beendet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se cerró tres veces en un minuto."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1分以内に3回終了しました。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它在一分钟内退出了三次。"
+          }
+        }
+      }
+    },
+    "Kelp keeps no history here. Downloaded files stay.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp не хранит здесь историю. Загруженные файлы останутся."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp speichert hier keinen Verlauf. Geladene Dateien bleiben."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp no guarda aquí el historial. Los archivos descargados se quedan."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelpはここでは履歴を残しません。ダウンロードしたファイルは残ります。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp 不会在此保留历史记录。已下载的文件会保留。"
+          }
+        }
+      }
+    },
+    "Nothing answers at %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По адресу %@ никто не отвечает"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unter %@ antwortet nichts"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nada responde en %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@から応答がありません"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 没有响应"
           }
         }
       }
@@ -849,6 +1121,40 @@
         }
       }
     },
+    "Set its network to Full Speed to open %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтобы открыть %@, выберите для сети «Полная скорость»."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stellen Sie das Netzwerk auf „Volle Geschwindigkeit“, um %@ zu öffnen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pon la red en «Velocidad máxima» para abrir %@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@を開くには、ネットワークを「フルスピード」にしてください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将网络设为“全速”即可打开 %@。"
+          }
+        }
+      }
+    },
     "Start a chat in %@": {
       "localizations": {
         "ru": {
@@ -913,6 +1219,278 @@
           "stringUnit": {
             "state": "translated",
             "value": "建议"
+          }
+        }
+      }
+    },
+    "The page opens by itself once your server starts.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Страница откроется сама, как только ваш сервер запустится."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Seite öffnet sich von selbst, sobald Ihr Server startet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La página se abre sola en cuanto se inicie tu servidor."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サーバが起動すると、ページは自動的に開きます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的服务器启动后，页面会自动打开。"
+          }
+        }
+      }
+    },
+    "The site may be down, or this network may block it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сайт может не работать, или его блокирует эта сеть."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Website ist vielleicht ausgefallen, oder dieses Netzwerk blockiert sie."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puede que el sitio esté caído o que esta red lo bloquee."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サイトが停止しているか、このネットワークでブロックされている可能性があります。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网站可能已停止运行，或被此网络屏蔽。"
+          }
+        }
+      }
+    },
+    "There’s no site at %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По адресу %@ нет сайта"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unter %@ gibt es keine Website"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay ningún sitio en %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@にサイトはありません"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 上没有网站"
+          }
+        }
+      }
+    },
+    "This Mac has no connection, so %@ can’t be reached.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этот Mac не подключён к сети, поэтому %@ недоступен."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Mac hat keine Verbindung, daher ist %@ nicht erreichbar."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este Mac no tiene conexión, así que no se puede acceder a %@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このMacはネットワークに接続されていないため、%@にアクセスできません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台 Mac 没有网络连接，因此无法访问 %@。"
+          }
+        }
+      }
+    },
+    "This page keeps crashing": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Страница всё время падает"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Seite stürzt immer wieder ab"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta página falla una y otra vez"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このページは繰り返しクラッシュします"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此页面不断崩溃"
+          }
+        }
+      }
+    },
+    "This site’s certificate can’t be checked": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сертификат этого сайта нельзя проверить"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Zertifikat dieser Website lässt sich nicht prüfen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede comprobar el certificado de este sitio"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このサイトの証明書を確認できません"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法验证此网站的证书"
+          }
+        }
+      }
+    },
+    "This site’s certificate has expired": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Срок действия сертификата сайта истёк"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Zertifikat dieser Website ist abgelaufen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El certificado de este sitio ha caducado"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このサイトの証明書は期限切れです"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此网站的证书已过期"
+          }
+        }
+      }
+    },
+    "This tab is set to Offline": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эта вкладка переведена в режим без сети"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Tab ist auf Offline gestellt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta pestaña está en Sin conexión"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このタブはオフラインに設定されています"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此标签页已设为离线"
           }
         }
       }
@@ -1681,6 +2259,40 @@
         }
       }
     },
+    "Try Now": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Попробовать сейчас"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetzt versuchen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intentar ahora"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今すぐ試す"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立即重试"
+          }
+        }
+      }
+    },
     "Visited": {
       "localizations": {
         "ru": {
@@ -1711,6 +2323,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "访问过"
+          }
+        }
+      }
+    },
+    "You’re offline": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет подключения к сети"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie sind offline"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estás sin conexión"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オフラインです"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你已离线"
           }
         }
       }
@@ -86248,40 +86894,6 @@
         }
       }
     },
-    "Can’t Open This Page": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Не удаётся открыть страницу"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diese Seite kann nicht geöffnet werden"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se puede abrir esta página"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このページを開けません"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法打开此页面"
-          }
-        }
-      }
-    },
     "Choose": {
       "localizations": {
         "ru": {
@@ -134641,74 +135253,6 @@
         }
       }
     },
-    "Is the dev server running? The page opens once it starts here; ⌘R tries now.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dev-сервер запущен? Страница откроется, как только он запустится здесь; ⌘R — попробовать сейчас."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Läuft der Dev-Server? Die Seite öffnet sich, sobald er hier startet; ⌘R versucht es jetzt."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Está en marcha el servidor de desarrollo? La página se abre en cuanto se inicie aquí; ⌘R lo intenta ahora."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "開発サーバは起動していますか？ここで起動するとページが開きます。⌘Rで今すぐ試せます。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "开发服务器在运行吗？它在这里启动后页面就会打开；按 ⌘R 立即重试。"
-          }
-        }
-      }
-    },
-    "Reload (⌘R) tries again.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Перезагрузка (⌘R) попробует снова."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neu laden (⌘R) versucht es erneut."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Volver a cargar (⌘R) lo intenta de nuevo."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "再読み込み（⌘R）でもう一度試します。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "重新载入（⌘R）会再试一次。"
-          }
-        }
-      }
-    },
     "Stop Loading": {
       "localizations": {
         "ru": {
@@ -172305,40 +172849,6 @@
         }
       }
     },
-    "This tab is set to Offline.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Эта вкладка переведена в режим без сети."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dieser Tab ist auf Offline gestellt."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Esta pestaña está en Sin conexión."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このタブはオフラインに設定されています。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "此标签页已设为离线。"
-          }
-        }
-      }
-    },
     "sets the page’s test conditions": {
       "localizations": {
         "ru": {
@@ -183307,40 +183817,6 @@
         }
       }
     },
-    "Type an address or what to search for": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Введите адрес или запрос"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adresse oder Suchbegriff eingeben"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Escribe una dirección o una búsqueda"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "アドレスまたは検索語を入力"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "输入地址或搜索内容"
-          }
-        }
-      }
-    },
     "Close Tab (⌘W)": {
       "localizations": {
         "ru": {
@@ -186783,40 +187259,6 @@
         }
       }
     },
-    "Kelp keeps no history here. Close the space and its logins are gone. Downloaded files stay.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kelp не хранит здесь историю. Закройте пространство, и его входы исчезнут. Загруженные файлы останутся."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kelp speichert hier keinen Verlauf. Schließen Sie den Bereich, sind seine Anmeldungen weg. Geladene Dateien bleiben."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kelp no guarda aquí el historial. Al cerrar el espacio desaparecen sus sesiones. Los archivos descargados se quedan."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kelpはここでは履歴を残しません。スペースを閉じるとログインは消えます。ダウンロードしたファイルは残ります。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kelp 不会在此保留历史记录。关闭此空间后，其登录信息即消失。已下载的文件会保留。"
-          }
-        }
-      }
-    },
     "Picture in Picture": {
       "localizations": {
         "ru": {
@@ -187259,40 +187701,6 @@
         }
       }
     },
-    "This Site’s Certificate Has Expired": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Срок действия сертификата сайта истёк"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Das Zertifikat dieser Website ist abgelaufen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El certificado de este sitio ha caducado"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このサイトの証明書は期限切れです"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "此网站的证书已过期"
-          }
-        }
-      }
-    },
     "Its owner may have forgotten to renew it. Until they do, nothing proves that this is %@.": {
       "localizations": {
         "ru": {
@@ -187323,40 +187731,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "其所有者可能忘了续期。在续期之前，无法证明这就是 %@。"
-          }
-        }
-      }
-    },
-    "This Site’s Certificate Can’t Be Checked": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Сертификат этого сайта нельзя проверить"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Das Zertifikat dieser Website lässt sich nicht prüfen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se puede comprobar el certificado de este sitio"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このサイトの証明書を確認できません"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法验证此网站的证书"
           }
         }
       }
@@ -189575,74 +189949,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "你输入的内容会在输入时发送给搜索引擎。私密标签页中绝不会发送。"
-          }
-        }
-      }
-    },
-    "This Page Keeps Crashing": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Страница всё время падает"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diese Seite stürzt immer wieder ab"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Esta página falla una y otra vez"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このページは繰り返しクラッシュします"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "此页面不断崩溃"
-          }
-        }
-      }
-    },
-    "It quit three times within a minute. Reload (⌘R) tries again.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Она закрылась три раза за минуту. «Обновить» (⌘R) попробует ещё раз."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sie wurde innerhalb einer Minute dreimal beendet. Neu laden (⌘R) versucht es noch einmal."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se cerró tres veces en un minuto. Recargar (⌘R) lo intenta de nuevo."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1分以内に3回終了しました。再読み込み（⌘R）でもう一度試せます。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "它在一分钟内退出了三次。重新载入（⌘R）可再试一次。"
           }
         }
       }

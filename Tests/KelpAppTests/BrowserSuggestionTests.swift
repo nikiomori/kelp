@@ -227,7 +227,11 @@ extension OneAtATime {
         let menu = try #require(tab.back.menu)
         tab.menuNeedsUpdate(menu)
         #expect(menu.items.map(\.title) == ["Here"])
-        rig.place.run("view.previousPane")
+        // From a site that can't be trusted the safe way is there too.
+        let refused = NSError(domain: NSURLErrorDomain, code: NSURLErrorServerCertificateUntrusted)
+        let ways = tab.ways(out: .of(refused, at: tab.failed))
+        #expect(ways.map(\.title) == ["Go Back", "Open Anyway"])
+        ways[0].go()
         #expect(try await waitFor(20) { tab.page.title == "Here" && tab.failed == nil && !tab.back.isEnabled })
     }
 
@@ -247,6 +251,6 @@ extension OneAtATime {
             try await waitFor(20) { opened.web.url?.absoluteString == BrowserTab.errorAddress && !opened.web.isLoading }
         )
         let shown = try await opened.web.evaluateJavaScript("document.body.innerText") as? String
-        #expect(shown?.contains("Can’t Open This Page") == true, "\(shown ?? "nothing")")
+        #expect(shown?.contains("Nothing answers at localhost:47") == true, "\(shown ?? "nothing")")
     }
 }

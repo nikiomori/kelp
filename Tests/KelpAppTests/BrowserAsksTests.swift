@@ -389,7 +389,7 @@ extension OneAtATime {
             #expect(
                 try await waitFor {
                     if rig.tab.web.isLoading { return false }
-                    if try await rig.read("document.body.innerText").contains("Can’t Be Checked") { return true }
+                    if try await rig.read("document.body.innerText").contains("can’t be checked") { return true }
                     rig.tab.load("https://localhost:\(port)/")   // until the server listens
                     return false
                 })
@@ -419,8 +419,10 @@ extension OneAtATime {
             #expect(opened.failed == nil && opened.page.url?.host != "localhost")
 
             rig.tab.load("https://localhost:\(port)/")
-            #expect(try await waitFor { try await rig.read("document.body.innerText").contains("Can’t Be Checked") })
-            _ = try await rig.tab.web.evaluateJavaScript("document.querySelector('a').click(); 0")
+            #expect(try await waitFor { try await rig.read("document.body.innerText").contains("can’t be checked") })
+            let trouble = PageTrouble.of(
+                NSError(domain: NSURLErrorDomain, code: NSURLErrorServerCertificateUntrusted), at: rig.tab.failed)
+            try #require(rig.tab.ways(out: trouble).last).go()
             #expect(try await waitFor { try await rig.read("document.body.innerText").contains("s_server") })
             #expect(rig.tab.failed == nil && rig.tab.page.url?.port == port)
         }
@@ -473,14 +475,4 @@ extension OneAtATime {
     #expect(try await tab.web.evaluateJavaScript("modes()") as? String == "inline inline picture-in-picture")
     tab.floatVideo()
     #expect(try await tab.web.evaluateJavaScript("modes()") as? String == "inline inline inline")
-}
-
-@Test(arguments: [
-    (NSURLErrorServerCertificateHasBadDate, "This Site’s Certificate Has Expired"),
-    (NSURLErrorServerCertificateUntrusted, "This Site’s Certificate Can’t Be Checked"),
-    (NSURLErrorCannotFindHost, nil)
-])
-@MainActor func onlyACertificateHasAWayAround(code: Int, title: String?) {
-    let error = NSError(domain: NSURLErrorDomain, code: code)
-    #expect(BrowserTab.untrusted(error, host: "a.example")?.title == title)
 }

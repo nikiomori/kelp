@@ -33,7 +33,7 @@ final class PlaceSidebar: NSView {
         scroll.drawsBackground = false
         scroll.autohidesScrollers = true
         scroll.automaticallyAdjustsContentInsets = false
-        newTab.onClick = { [weak self] in self?.place.newTab() }
+        newTab.onClick = { [weak self] in self?.place.comeToNewTab() }
         newTab.showNew()
         newTab.items = { [weak self] in self?.newTabMenu() }
         spaces.onPick = { [weak self] in self?.place.all.current = $0 }

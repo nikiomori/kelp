@@ -135,7 +135,7 @@ extension OneAtATime {
         @Test func commandsAreForTheWindowWithTheKeys() throws {
             let (rig, tabs) = try rig()
             defer { end(rig) }
-            let place = rig.place, window = KeySmallWindow("about:blank#news", in: place)
+            let place = rig.place, window = KeySmallWindow("http://localhost:1/news", in: place)
             place.small.append(window)
             #expect(rig.app.workbench.focusedContent === window.page && !rig.app.workbench.inPlace)
             place.run("editor.goToLine")

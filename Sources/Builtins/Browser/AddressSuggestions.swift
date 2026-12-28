@@ -14,6 +14,13 @@ final class AddressSuggestions {
         case chat(ListedChat), tell(ListedChat, String), start(repo: String, name: String, String)
         var isTab: Bool { if case .tab = self { true } else { false } }
         var isVisited: Bool { if case .visited = self { true } else { false } }
+        /// Whether it leads to a chat, not to a page.
+        var isChat: Bool {
+            switch self {
+            case .chat, .tell, .start: true
+            case .tab, .visited, .search, .suggested, .site: false
+            }
+        }
         /// Something to do with the words typed, not something found by them.
         var isDeed: Bool {
             switch self {
@@ -23,6 +30,8 @@ final class AddressSuggestions {
         }
     }
     private(set) var rows: [Row] = []
+    /// Counts the times the line was asked to take the keys.
+    var calls = 0
     /// What the one line lists first.
     var first = PlaceCommand.First.pages
     /// The row the arrows are on. nil: Return takes what is typed.
@@ -313,8 +322,6 @@ struct SuggestionsView: View {
 }
 
 extension BrowserPlace {
-    func startPage(isPrivate: Bool) -> NSView { PlaceStart.view(self, isPrivate: isPrivate) }
-
     /// Goes to an address from the user's tab in front, which comes in sight: out of sight it may have no page to go
     /// from.
     func go(_ address: String) {
@@ -344,9 +351,9 @@ extension BrowserPlace {
         suggestions?.close()
         suggestions = nil
     }
-    func pick(_ row: AddressSuggestions.Row) {
-        // The page whose address is typed, which can be one over the tab in front, or in a small window.
-        let under = suggestions?.under ?? frontPage
+    /// From the page whose address is typed, which can be one over the tab in front, or in a small window.
+    func pick(_ row: AddressSuggestions.Row) { pick(row, in: suggestions?.under ?? frontPage) }
+    func pick(_ row: AddressSuggestions.Row, in under: BrowserTab?) {
         func go(_ address: String) { under.map { self.go(address, in: $0) } }
         switch row {
         case .tab(let page):

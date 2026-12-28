@@ -24,7 +24,7 @@ final class PlaceCommand: NSPanel {
         (isOpaque, backgroundColor, hasShadow) = (false, .clear, false)   // the card in it casts its own
         animationBehavior = .none
         contentView = NSHostingView(
-            rootView: CommandView(
+            rootView: PlaceLine(
                 list: list,
                 rows: { [weak place, unowned list] typed, suggested, site in
                     guard let place else { return [] }
@@ -35,7 +35,9 @@ final class PlaceCommand: NSPanel {
                 onPick: { [weak place] row in
                     onClose()
                     place?.openNew(row)
-                }, onClose: onClose))
+                }, onClose: onClose
+            ) {})
+        list.calls = 1
         NotificationCenter.default.addObserver(
             self, selector: #selector(keysMoved), name: NSWindow.didBecomeKeyNotification, object: nil)
     }
@@ -73,99 +75,17 @@ final class PlaceCommand: NSPanel {
     }
 }
 
-private struct CommandView: View {
-    let list: AddressSuggestions
-    let rows: (_ typed: String, _ suggested: [String], _ site: SiteSearch?) -> [AddressSuggestions.Row]
-    let onPick: (AddressSuggestions.Row) -> Void, onClose: () -> Void
-    private var history: Bool { list.first == .history }
-    @State private var words = ""
-    /// The site that is searched, and the one Tab would search.
-    @State private var site: SiteSearch?
-    private var offered: SiteSearch? {
-        history || site != nil ? nil : SiteSearch.find(typed, in: BrowserHistory.urls)
-    }
-    private var asks: String {
-        if let site { return String(localized: "Search \(site.name)") }
-        return history
-            ? String(localized: "Search history") : String(localized: "Address, search, or a task for an agent")
-    }
-    @FocusState private var typing: Bool
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: Metrics.gapWide) {
-                if let site {
-                    Text(verbatim: site.name).font(.ui(TextSize.heading)).foregroundStyle(.secondary)
-                        .padding(.horizontal, Metrics.gapWide).padding(.vertical, Metrics.gapTight)
-                        .background(Color(nsColor: .fillSelected), in: .rect(cornerRadius: Metrics.radiusSM))
-                }
-                TextField(asks, text: $words)
-                    .textFieldStyle(.plain).font(.ui(TextSize.title)).focused($typing)
-                    .onSubmit { list.chosen.map { onPick(list.rows[$0]) } }
-                    .onKeyPress(.downArrow) { move(1) }
-                    .onKeyPress(.upArrow) { move(-1) }
-                    .onKeyPress(.tab) { offered.map { search($0) } ?? .ignored }
-                    .onKeyPress(keys: [.delete, "\u{7F}"]) { _ in   // the second is what the key itself sends
-                        site != nil && words.isEmpty ? search(nil) : .ignored
-                    }
-                if let offered {
-                    Button {
-                        _ = search(offered)
-                    } label: {
-                        Text("Tab to search \(offered.name)").font(.ui(TextSize.row)).foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain).fixedSize()
-                }
-            }
-            .padding([.horizontal, .top], Metrics.pageTop)
-            .padding(.bottom, list.rows.isEmpty ? Metrics.pageTop : Metrics.inset)
-            if !list.rows.isEmpty {
-                SuggestionsView(
-                    list: list, typed: typed, times: history ? BrowserHistory.times : nil,
-                    onForget: history ? { forget($0) } : nil, onPick: onPick)
-            }
-        }
-        .floatingCard(radius: Metrics.radiusXL)
-        .padding(Metrics.blockGap)   // its shadow's room; a long list ends inside the window
-        .frame(maxHeight: .infinity, alignment: .top)
-        .onExitCommand(perform: onClose)
-        .onAppear {
-            fill()
-            typing = true
-        }
-        .onChange(of: words) { fill() }
-        .onChange(of: list.first) {
-            site = nil
-            fill()
-        }
-        .onChange(of: list.suggested) { if site == nil { list.fill(rows(typed, list.suggested, nil), again: true) } }
-    }
-
-    private var typed: String { words.trimmingCharacters(in: .whitespaces) }
-    private func fill() {
-        if !history { list.ask(site == nil ? typed : "") }   // what a site is asked isn't for the search engine
-        list.fill(rows(typed, list.suggested, site))
-    }
-    /// Searches a site, or with none everything again.
-    private func search(_ other: SiteSearch?) -> KeyPress.Result {
-        (site, words) = (other, "")
-        fill()
-        return .handled
-    }
-    private func forget(_ address: String) {
-        BrowserHistory.forget(address)
-        list.fill(rows(typed, [], nil), again: true)
-    }
-    private func move(_ by: Int) -> KeyPress.Result {
-        list.move(by)
-        return .handled
-    }
-}
-
 extension BrowserPlace {
     /// ⌘T, or ⇧⌘B at the agents: the line over the window, whichever of them has it. The tab opens once it's said what
-    /// goes in it.
-    func newTab() { showCommand() }
+    /// goes in it. An empty tab in sight has the line in its page.
+    func newTab() {
+        guard command == nil, smallWithKeys == nil, guest == nil, app.workbench.inPlace, let front = tabs.front,
+            live[front]?.emptyLine != nil
+        else { return showCommand() }
+        come(front)
+    }
+    /// New Tab in the list: the empty tab, or one more.
+    func comeToNewTab() { tabs.pages.first(where: tabs.isNew).map { choose($0.id) } ?? newTab() }
     /// ⌘N beside a page: the same line, with a new chat first.
     func newChat() {
         if smallWithKeys != nil { comeForward() }

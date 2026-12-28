@@ -179,9 +179,7 @@ func aSiteIsCalledAsItCallsItself(site: String, titles: [String], name: String) 
     // What hangs on a button only an agent's page has.
     for id in ["browser.readings", "browser.give"] { #expect(app.extensions.command(id)?.enabled?() == false, "\(id)") }
     place.run("terminal.new")
-    #expect(place.command?.parent === main.window && place.tabs.pages.count == 1)   // it asks what to open first
-    place.run("terminal.new")
-    #expect(place.command == nil)
+    #expect(place.command == nil && place.tabs.pages.count == 1)   // the empty tab asks what to open
     place.open(PlaceTabs.blank)
     #expect(place.tabs.pages.count == 2)
     #expect(bench.layouts["a"].allTabs.isEmpty)   // the projects' tabs are not the browser's
