@@ -661,6 +661,38 @@
         ],
         "type" : "object"
       },
+      "ArchiveEntry" : {
+        "description" : "A file, a folder or a link in an archive.",
+        "properties" : {
+          "bytes" : {
+            "description" : "Its size once unpacked. 0 for a folder and for a link.",
+            "type" : "integer"
+          },
+          "path" : {
+            "description" : "Its path in the archive. A folder's ends with \"/\".",
+            "type" : "string"
+          },
+          "source" : {
+            "description" : "The file in the archive that holds what it shows: itself, or for a link the one it leads to. nil for a folder, and for a link that leads to no file in the archive.",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "bytes",
+          "path"
+        ],
+        "type" : "object"
+      },
+      "ArchiveProblem" : {
+        "description" : "Why an archive's list is short or missing.",
+        "enum" : [
+          "damaged",
+          "tooLong",
+          "unreadable",
+          "needsZstd"
+        ],
+        "type" : "string"
+      },
       "ArtifactAgentChange" : {
         "description" : "A change an agent made to a page's tags or archive (`ArtifactChange` with its session): who, when, and what the page had before, which Undo puts back.",
         "properties" : {
@@ -3302,6 +3334,23 @@
         "required" : [
           "from",
           "to"
+        ],
+        "type" : "object"
+      },
+      "FilesArchive.Result" : {
+        "properties" : {
+          "entries" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ArchiveEntry"
+            },
+            "type" : "array"
+          },
+          "problem" : {
+            "$ref" : "#/components/schemas/ArchiveProblem"
+          }
+        },
+        "required" : [
+          "entries"
         ],
         "type" : "object"
       },
@@ -12729,6 +12778,132 @@
             "$ref" : "#/components/schemas/ExtensionLibrary.Entry"
           },
           "type" : "array"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Lists what is inside the archive at `path` (`ArchiveName`), without unpacking it.",
+      "name" : "files.archive",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/FilesArchive.Result"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Stops the opening or unpacking `id`, which then fails and leaves nothing behind.",
+      "name" : "files.archive.cancel",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Takes one file out of the archive at `path` to show it, and returns where the copy is (`ArchiveCopies`). `member` is an entry's `source`. Like `files.fetch`, it refuses what is too big to open. Returns null when the archive is locked and `password` is missing or wrong. `id` names the work for `files.archive.cancel`.",
+      "name" : "files.archive.open",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "member",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "password",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "string"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Unpacks the archive at `path` into a new folder beside it, and returns the folder. It is named after the archive, or is the one folder the archive holds, as in Finder, and nothing there is written over. `bytes` is the size of all the entries: without room for them, nothing is unpacked. Returns null when the archive is locked and `password` is missing or wrong. `id` names the work for `files.archive.cancel`.",
+      "name" : "files.archive.unpack",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "bytes",
+          "required" : true,
+          "schema" : {
+            "type" : "integer"
+          }
+        },
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "password",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "string"
         }
       },
       "x-internal" : true
