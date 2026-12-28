@@ -57,14 +57,30 @@ final class UpdateOffer {
         rows[index].state = state
     }
 
+    /// The command that updates an agent, nil when it updates itself. Claude Code has one and still does.
+    /// Limit: a Claude Code from Homebrew doesn't, and only Settings says it has an update.
+    private static func command(_ agent: AgentManifest) -> String? {
+        agent.id == Session.claudeAgent ? nil : agent.update
+    }
+
+    /// Whether both versions of every agent that could be offered were read. One that was slow to answer, or whose page
+    /// didn't load, may have an update nobody hears of.
+    static func complete(_ versions: [AgentsVersions.Item], agents: [AgentManifest]) -> Bool {
+        agents.allSatisfy { agent in
+            guard command(agent) != nil, agent.npm != nil || agent.newestAt != nil,
+                let item = versions.first(where: { $0.id == agent.id })
+            else { return true }
+            return item.version != nil && item.latest != nil
+        }
+    }
+
     /// The agents to offer: those with a newer version than the one here that the user hasn't closed a card on (`seen`,
-    /// agent to version), in the catalog's order. An agent without an update command updates itself, and so does
-    /// Claude Code. Limit: a Claude Code from Homebrew doesn't, and only Settings says it has an update.
+    /// agent to version), in the catalog's order.
     static func rows(
         _ versions: [AgentsVersions.Item], agents: [AgentManifest], seen: [String: String]
     ) -> [Row] {
         agents.compactMap { agent in
-            guard agent.id != Session.claudeAgent, let command = agent.update,
+            guard let command = command(agent),
                 let item = versions.first(where: { $0.id == agent.id }), let from = item.version, let to = item.latest,
                 AgentsSettings.offer((from, to)) == .update, seen[agent.id] != to
             else { return nil }
