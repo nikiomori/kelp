@@ -1,6 +1,7 @@
 import AppKit
 import Core
 import DesignKit
+import TestSupport
 import Testing
 import WorkbenchKit
 
@@ -19,15 +20,18 @@ private let chat = Session(
     _ check: @MainActor (SidebarController, NSOutlineView, [String]) throws -> Void
 ) throws {
     try withSidebar(repos: [atlas], worktrees: [home], sessions: [chat]) { vc, o in
-        vc.app.extensions.reload()   // the browser says which tabs are pages
-        vc.filesOpen = []
-        vc.app.workbench.layouts["w1"].add(TabURI.file(atlas.path + "/a.swift"))
-        let tabs = ["http://localhost:5173/", "http://localhost:5173/", "https://radio.example/"].map {
-            vc.app.workbench.layouts["w1"].add($0).id
-        }
-        vc.refresh(moving: false)
-        try check(vc, o, tabs)
+        try check(vc, o, openPages(in: vc))
     }
+}
+@MainActor private func openPages(in vc: SidebarController) -> [String] {
+    vc.app.extensions.reload()   // the browser says which tabs are pages
+    vc.filesOpen = []
+    vc.app.workbench.layouts["w1"].add(TabURI.file(atlas.path + "/a.swift"))
+    let tabs = ["http://localhost:5173/", "http://localhost:5173/", "https://radio.example/"].map {
+        vc.app.workbench.layouts["w1"].add($0).id
+    }
+    vc.refresh(moving: false)
+    return tabs
 }
 
 /// A tab that says its title and its sound, as a page's does.
@@ -122,6 +126,31 @@ extension OneAtATime {
             #expect(rows.map(\.trailing.stringValue) == ["210 MB", String(localized: "asleep"), ""])
             #expect(rows.map { $0.alphaValue < 1 } == [false, true, false] && rows.allSatisfy(\.speaker.isHidden))
         }
+    }
+
+    /// A page's news (it weighs something else every few seconds) goes to its own row and the row that folds it, not to
+    /// every row of the list.
+    @Test func aPagesNewsUpdatesOnlyItsRows() async throws {
+        let (vc, o, window) = try makeSidebar(repos: [atlas], worktrees: [home], sessions: [chat])
+        window.orderFrontRegardless()   // only a list on screen has rows (never seen: unseen.c)
+        defer { window.orderOut(nil) }
+        window.setContentSize(NSSize(width: 280, height: 600))   // on screen it took the list's smallest size
+        let tabs = openPages(in: vc)
+        o.expandItem(try #require(vc.node("b:w1")) as SidebarController.Node)
+        vc.view.layoutSubtreeIfNeeded()
+        func row(_ index: Int) -> SidebarCell? {
+            o.view(atColumn: 0, row: index, makeIfNecessary: false) as? SidebarCell
+        }
+        #expect(try await waitFor { row(5)?.title.stringValue == "localhost" })
+        for _ in 0..<3 { await mainActorTurns() }   // the list hears that the pages came, and tells every row
+        let others = try (0..<4).map { try #require(row($0)) }
+        others.forEach { $0.title.stringValue = "as it was" }
+        var docs = look("Docs")
+        docs.weight = "210 MB"
+        vc.app.workbench.pageLooks = [tabs[0]: docs]
+        #expect(try await waitFor { row(5)?.trailing.stringValue == "210 MB" })
+        #expect(row(5)?.title.stringValue == "Docs")
+        #expect(others.map(\.title.stringValue) == Array(repeating: "as it was", count: 4))
     }
 
     /// A group with pages says what else is open there, and not the pages again.
