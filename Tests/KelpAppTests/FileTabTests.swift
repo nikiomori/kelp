@@ -280,6 +280,21 @@ extension AppOfItsOwn {
         #expect(try String(contentsOfFile: p, encoding: .utf8) == "theirs\n")
     }
 
+    /// The table of a CSV shows the rows an agent wrote. It kept the old ones, and a value changed in it wrote them over
+    /// the agent's.
+    @Test func aCSVsTableFollowsTheDisk() async throws {
+        let rig = try await AppRig(files: ["a.csv": "name,sold\nB,1\n"])
+        defer { rig.done() }
+        let tab = await opened(rig.workspace.path + "/a.csv", in: rig)
+        let grid = try #require(tab.csv?.grid)
+        #expect(grid.table.numberOfRows == 1)
+        tab.apply(.present("name,sold\nB,1\nC,2\n"))
+        #expect(grid.table.numberOfRows == 2)
+        grid.set("3", row: 1, column: 1)   // as a value typed over is
+        grid.onEdit()
+        #expect(tab.text == "name,sold\nB,3\nC,2\n")
+    }
+
     /// Closing checks the version first and writes after a wait of its own (the save before it, the sheet): an agent's
     /// version read in between isn't the one it writes over.
     @Test func closingWritesOnlyOverTheVersionItChecked() async throws {
