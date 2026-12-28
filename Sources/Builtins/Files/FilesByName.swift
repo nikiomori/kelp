@@ -46,13 +46,6 @@ extension FilesPanel {
     }
     var isNarrowed: Bool { nameFilter != nil }
 
-    /// The tree to show: only the paths the name filter keeps, inside their folders.
-    func treeShown(_ paths: [String], ignored: [String]) -> [FileNode] {
-        guard let filter = nameFilter else { return FileNode.tree(paths, ignored: ignored) }
-        if lowered.of != paths { lowered = (paths, paths.map(NameFilter.folded)) }   // fold the paths once per listing
-        return FileNode.tree(Self.kept(paths, lowered.paths, by: filter, changed: Set(status.keys)))
-    }
-
     /// Returns the first `mostShown` of `paths` that `filter` keeps. `low` holds the same paths after
     /// `NameFilter.folded`.
     nonisolated static func kept(_ paths: [String], _ low: [String], by filter: NameFilter, changed: Set<String>)
@@ -64,26 +57,30 @@ extension FilesPanel {
         return Array(kept.prefix(mostShown).map { paths[$0] })
     }
 
-    /// Narrows the tree as the name filter is typed. Matches are found off the main thread, because each key checks
-    /// every path, and the newest search wins.
-    func narrowTree() {
+    /// Narrows the tree as the name filter is typed, or as new files are `listed`, and shows all of it once the filter
+    /// is empty. The tree is worked out off the main thread, because each key checks every path, and the newest search
+    /// wins.
+    func narrowTree(listed: Bool = false) {
         guard let (paths, ignored) = shownPaths else { return }
         listing += 1   // a listing still being worked out was for the old tree
         narrowing?.cancel()
-        guard let filter = nameFilter else {
-            sayNoMatches(false)
-            return show(FileNode.tree(paths, ignored: ignored ?? []), base: (paths, ignored ?? []))
-        }
-        let known = lowered.of == paths ? lowered.paths : nil, changed = Set(status.keys), ticket = listing
+        let filter = nameFilter, known = lowered.of == paths ? lowered.paths : nil   // fold the paths once per listing
+        let changed = Set(status.keys), ticket = listing
         narrowing = Task {
-            let (low, kept) = await Task.detached {
+            let (low, tree) = await Task.detached {
+                guard let filter else { return (known, FileNode.tree(paths, ignored: ignored ?? [])) }
                 let low = known ?? paths.map(NameFilter.folded)
-                return (low, Self.kept(paths, low, by: filter, changed: changed))
+                return (low, FileNode.tree(Self.kept(paths, low, by: filter, changed: changed)))
             }.value
-            guard !Task.isCancelled, ticket == listing else { return }   // a newer key or listing came in
-            lowered = (paths, low)
-            show(FileNode.tree(kept), base: nil)
-            sayNoMatches(kept.isEmpty)
+            // A newer key or listing came in, or a rename began, which reads the files after.
+            guard !Task.isCancelled, ticket == listing, !listed || renaming == nil else { return }
+            if let low { lowered = (paths, low) }
+            if listed {
+                showTree(tree, base: nil)
+            } else {
+                swap(tree, base: filter == nil ? (paths, ignored ?? []) : nil)
+            }
+            sayNoMatches(filter != nil && tree.isEmpty)
         }
     }
 
@@ -97,11 +94,17 @@ extension FilesPanel {
             buttons: [clearButton()])
     }
 
-    private func show(_ tree: [FileNode], base: (paths: [String], ignored: [String])?) {
+    /// Puts `tree` in the shown one's place by taking its rows out and putting the new ones in: the outline then fills
+    /// the rows it has, where a reload makes each anew, for every letter typed.
+    private func swap(_ tree: [FileNode], base: (paths: [String], ignored: [String])?) {
+        outline.beginUpdates()
+        outline.removeItems(at: IndexSet(nodes.indices), inParent: nil, withAnimation: [])
         nodes = tree
         treeBase = base
-        outline.reloadData()
+        outline.insertItems(at: IndexSet(tree.indices), inParent: nil, withAnimation: [])
+        outline.endUpdates()
         if isNarrowed { outline.expandItem(nil, expandChildren: true) }
+        revealPending()
     }
 
     /// An empty folder says so where the tree would be, with the way to start one.
