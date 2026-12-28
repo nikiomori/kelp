@@ -4,7 +4,7 @@ import DesignKit
 import Observation
 
 /// The videos made from a motion page, newest first, under Export Video's options: each one's file, how far it got
-/// (with Cancel), Show in Finder once made, or why it failed.
+/// (with Cancel), Reveal in Finder once made, or why it failed.
 @MainActor
 enum MotionExports {
     private static let dot: CGFloat = 8   // an export's dot

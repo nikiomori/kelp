@@ -326,7 +326,7 @@ private struct FileTile: View {
         .onTapGesture(count: 2) { app.workbench.open(TabURI.file(path)) }
         .contextMenu {
             Button(String(localized: "Open")) { app.workbench.open(TabURI.file(path)) }
-            Button(String(localized: "Show in Finder")) {
+            Button(String(localized: "Reveal in Finder")) {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
             }
             Divider()

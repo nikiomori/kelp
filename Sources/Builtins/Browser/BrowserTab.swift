@@ -209,7 +209,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         designButton.isOn = false
         designButton.toolTip = String(
             localized:
-                "Design Mode: click an element to send its source, HTML, CSS and a screenshot to the agent, or drag it onto a chat (⌥-click copies them, ⇧-click copies its picture for an artifact's mark)"
+                "Design Mode: click an element to send its source, HTML, CSS and a screenshot to the agent, or drag it onto a chat (⌥-click copies them, ⇧-click copies its picture for an artifact’s mark)"
         )
         designButton.setAccessibilityLabel(String(localized: "Design Mode"))   // the tip is its help, not its name
         recordButton.contentTintColor = .systemRed

@@ -88,7 +88,7 @@ final class OverviewCard: NSCollectionViewItem {
         // Without the network a page on claude.ai with no copy here can't open: it fades, and says why.
         let away = item.url != nil && item.copy == nil && Reach.offline   // asked only of a page it would fade
         view.alphaValue = away ? Metrics.unavailable : 1
-        if away { view.toolTip = String(localized: "No copy on this Mac: it opens once you're online") }
+        if away { view.toolTip = String(localized: "No copy on this Mac: it opens once you’re online") }
         view.setAccessibilityElement(true)
         view.setAccessibilityRole(.button)
         view.setAccessibilityLabel("\(item.title), \(line.stringValue)")
