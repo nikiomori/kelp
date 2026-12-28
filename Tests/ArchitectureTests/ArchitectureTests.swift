@@ -167,7 +167,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +2: two fingers that rest on a swipe back: a page hears them before AppKit does, and fills the agent's sign.
     // +2: a host's file copied here (`HostCopy`), for Files as well as for a terminal.
     // +4: which files are shown rather than read as text (`FilePreviews`), which tabs, chats and panels all ask.
-    #expect(declared == 747, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    #expect(declared == 750, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's

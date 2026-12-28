@@ -4,9 +4,19 @@ import DesignKit
 import EditorKit
 import KelpKit
 
-/// The views a file tab shows besides its text: the question whether to trust the project's code, the merge conflicts
-/// bar, and the way out when the file is gone.
+/// The views a file tab shows besides its text: the frame round a file that isn't text, the question whether to trust
+/// the project's code, the merge conflicts bar, and the way out when the file is gone.
 extension FileTab {
+    /// Returns `preview` in the frame code has: the file's folders over it, and under it the bar that says what the
+    /// file is (`FollowedPreview.bar`).
+    static func frame(
+        _ preview: FollowedPreview, of path: String, in root: String, inPage: Bool, app: AppModel
+    ) -> NSView {
+        guard !inPage else { return stacked(preview.view, preview.bar) }
+        let inside = FileHome.project(of: path, in: app.worktrees).map { $0.worktree.path + "/" + $0.file } ?? path
+        return stacked(Breadcrumbs(app: app, path: inside, root: root), preview.view, preview.bar)
+    }
+
     /// Returns the breadcrumbs with the trust question (`TrustBar`) under them. The question stays hidden while the
     /// project doesn't need to be asked.
     func withTrustBar(_ crumbs: NSView) -> NSView {
@@ -79,5 +89,20 @@ extension FileTab {
         empty.place(in: container)
         empty.showError(text, text: nil, buttons: buttons)
         return container
+    }
+
+    /// Says that a tab opened read only, and why. (A file shown in a page has that page and its status bar to say it.)
+    func sayReadOnly(_ host: String?) {
+        Banner.show(
+            host.map { String(localized: "\(title) opens read only: it’s a copy of the file on \($0).") }
+                ?? String(localized: "\(title) opens read only: it’s too large, or its lines too long, to edit here."))
+    }
+
+    /// The status bar's clicks run the editor's commands, and its wrap button names that command's key as it stands.
+    func wire(_ bar: EditorStatusBar, to codeEditor: CodeEditor) {
+        bar.contextMenu = { [app, weak codeEditor] in EditorStatusBar.menu(app, language: codeEditor?.languageId) }
+        bar.onWrap = { [app] in app.extensions.run("editor.toggleWordWrap") }
+        bar.wrapTip = app.extensions.hint(String(localized: "Long lines wrap"), "editor.toggleWordWrap")
+        bar.onProblems = { [app] in app.extensions.run("files.showProblems") }
     }
 }

@@ -73,6 +73,8 @@ enum Preview {
 @MainActor
 final class FollowedPreview {
     let view = NSView()
+    /// Says what the file is and what there is to know of it, under the preview, and holds what can be done with it.
+    let bar: EditorStatusBar
     private(set) var shown: NSView
     /// The file version on screen. It is nil until the daemon pushes the first version, which is the one already shown.
     private var stamp: FileStamp?
@@ -81,6 +83,8 @@ final class FollowedPreview {
     private var focusWhenShown = false
 
     init(url: URL, app: AppModel) {
+        bar = EditorStatusBar(url: url)
+        bar.editing = false   // no caret, no indentation
         shown = NSView()   // until the file is read
         view.pin(shown)
         // A big PDF or video on a slow disk says it is coming, once that has taken a second.

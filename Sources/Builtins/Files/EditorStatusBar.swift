@@ -4,8 +4,9 @@ import DesignKit
 import KelpKit
 import UniformTypeIdentifiers
 
-/// The bar under a code file, like Xcode's and BBEdit's: what kind of file it is, where the cursor is, and the
-/// indentation the file uses. It shows no encoding: Kelp opens UTF-8 only, so naming it would say nothing.
+/// The bar under a file, like Xcode's and BBEdit's: what kind of file it is, and for code where the cursor is and the
+/// indentation the file uses. A file that isn't code has its `facts` there (a picture's size, a PDF's page) and its
+/// `actions` (the zoom, Unpack). It shows no encoding: Kelp opens UTF-8 only, so naming it would say nothing.
 @MainActor
 final class EditorStatusBar: NSView {
     private let place = NSTextField(labelWithString: "")
@@ -27,6 +28,10 @@ final class EditorStatusBar: NSView {
     /// Reads "Read Only" while the text can't be changed.
     private let readOnly = NSTextField.label(
         String(localized: "Read Only"), font: .ui(TextSize.caption), color: .secondaryLabelColor)
+    /// What there is to say of a file that isn't code, after its kind: labels, or buttons where a click changes them.
+    let facts = NSStackView()
+    /// What can be done with a file that isn't code, at the bar's end, before the switch of its views (`show(modes:)`).
+    let actions = NSStackView()
     private let bar = Bar.status([])
     private var row: NSStackView { bar.stack }
     var onTrust: (() -> Void)?
@@ -62,7 +67,7 @@ final class EditorStatusBar: NSView {
     private func showWrap() { wrap.isHidden = !(editing && wrapping) || wrapsItself }
 
     /// `language` is the editor's id for the language it reads the file as (`CodeEditor.languageId`).
-    init(url: URL, language: String) {
+    init(url: URL, language: String = "plaintext") {
         super.init(frame: .zero)
         for button in [indentButton, wrap, restricted, servers, suggestions, problems] {
             button.font = .ui(TextSize.caption)
@@ -99,24 +104,62 @@ final class EditorStatusBar: NSView {
         finding.isHidden = true
         readOnly.isHidden = true
         bar.set(
-            [kind, place, readOnly, problems, problem, finding], [restricted, servers, suggestions, wrap, indentButton])
+            [kind, facts, place, readOnly, problems, problem, finding],
+            [restricted, servers, suggestions, wrap, indentButton, actions])
         // The buttons' words have `padding` round them for the hover fill, so the gaps and the right edge take it off:
         // a button's word stands 8 pt from a label, as labels from each other, and the last word 12 pt from the edge.
         row.spacing = Metrics.gapWide - Metrics.gap
         for label in [kind, place] { row.setCustomSpacing(Metrics.gapWide, after: label) }
+        for group in [facts, actions] {
+            group.spacing = Metrics.gapWide
+            group.isHidden = true
+        }
+        row.setCustomSpacing(Metrics.gapWide, after: facts)
         row.setCustomSpacing(Metrics.gap, after: problem)   // with the row's spacing round an empty problem: 8 pt
         row.edgeInsets.right = Metrics.inset - Metrics.gap
         pin(bar)
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    /// The kinds the system names by their standard ("Office Open XML spreadsheet"), or not at all.
+    private static let named = [
+        "docx": String(localized: "Word document"), "xlsx": String(localized: "Excel workbook"),
+        "pptx": String(localized: "PowerPoint presentation"), "zst": String(localized: "Zstandard archive")
+    ]
+
+    /// Puts `views` after the file's kind; none hides them.
+    func show(facts views: [NSView]) { fill(facts, views) }
+    /// Puts `buttons` at the bar's end; none hides them.
+    func show(actions buttons: [NSView]) { fill(actions, buttons) }
+    private func fill(_ group: NSStackView, _ views: [NSView]) {
+        group.setViews(views, in: .leading)
+        group.isHidden = views.isEmpty
+    }
+
+    /// A fact as the bar's other words are, in digits that keep their room as they change.
+    static func fact(_ text: String) -> NSTextField {
+        NSTextField.label(text, font: .uiDigits(TextSize.caption), color: .secondaryLabelColor)
+    }
+    /// A button as the bar's others are. Its word has padding round it for the hover fill, which the bar's gaps allow
+    /// for.
+    static func button(_ title: String, tip: String? = nil, _ run: @escaping () -> Void) -> PointerButton {
+        let button = PointerButton()
+        button.title = title
+        button.font = .uiDigits(TextSize.caption)
+        button.padding = Metrics.gap
+        button.toolTip = tip
+        button.onClick = run
+        return button
+    }
+
     /// The file's kind: the system's name for its type, unless the system doesn't take the file for text (it takes a
     /// .ts file for an MPEG-2 Transport Stream, and go.mod for a MOD audio file). Then it's the name of the language
     /// the editor reads it as.
-    static func kind(of url: URL, language: String) -> String {
+    static func kind(of url: URL, language: String = "plaintext") -> String {
         let type = UTType(filenameExtension: url.pathExtension)
         if type?.conforms(to: .text) != true, language != "plaintext" { return LanguageName.of(language) }
-        return type?.localizedDescription ?? url.pathExtension.uppercased()
+        let name = named[url.pathExtension.lowercased()] ?? type?.localizedDescription
+        return name.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? url.pathExtension.uppercased()
     }
 
     func show(wrapping: Bool) {
