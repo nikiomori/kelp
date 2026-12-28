@@ -10,6 +10,10 @@ struct PageReader {
     var paragraph: ParagraphLines?
     /// The marker of the list item being read, until its first row takes it.
     private var marker: PageMap.Marker?
+    /// An address among words, and a line that defines a link or a footnote. Made once a page, and only for a page that
+    /// asks: a regex literal is parsed again each time it's evaluated.
+    lazy var address = /(?:https?:\/\/|www\.)[^\s<>"`]*[^\s<>"`.,;:!?'()\]*_~]/
+    private lazy var definition = /[ >]*\[(?:\^[^\]]+\]:|[^\]]+\]:[ \t]*\S+(?:[ \t]+["'(].*)?\s*$)/
 
     /// Whether the page draws what isn't words (`PageMap.Object.page`).
     let draws: Bool
@@ -109,11 +113,11 @@ struct PageReader {
         let words = source.string(whole)
         // Footnotes, and links' definitions among them, are lines of their own: the Markdown reader takes them for
         // words.
-        if words.first == "[", words.split(separator: "\n").allSatisfy(Self.isDefinition) {
+        if words.first == "[", words.split(separator: "\n").allSatisfy({ $0.prefixMatch(of: definition) != nil }) {
             for line in lines { add(.source, line...line, from: source.start(line, past: place.quote), place) }
             return
         }
-        let comment = comment(closing: paragraph, lines.upperBound)
+        let comment = words.utf8.contains(UInt8(ascii: "<")) ? comment(closing: paragraph, lines.upperBound) : nil
         let own = comment.map { source.string(NSRange(location: start, length: max(0, $0 - start))) }
         guard !drawn(paragraph.children.dropLast(comment == nil ? 0 : 1), own ?? words) else {
             return add(object: .page, lines, place)
@@ -155,17 +159,14 @@ struct PageReader {
         return source.begin(line) + at - (hasSpace ? 1 : 0)
     }
 
-    private static func isDefinition(_ line: Substring) -> Bool {
-        line.prefixMatch(of: /[ >]*\[(?:\^[^\]]+\]:|[^\]]+\]:[ \t]*\S+(?:[ \t]+["'(].*)?\s*$)/) != nil
-    }
-
     /// Whether the reading page draws the paragraph: it has a picture, a formula or HTML in it.
-    private func drawn(_ parts: some Sequence<Markup>, _ words: String) -> Bool {
-        guard draws else { return false }
+    private func drawn(_ parts: @autoclosure () -> some Sequence<Markup>, _ words: String) -> Bool {
+        // Without one of their marks the tree needn't be looked through.
+        guard draws, words.utf8.contains(where: { "!<$".utf8.contains($0) }) else { return false }
         func has(_ markup: Markup) -> Bool {
             markup is Image || markup is InlineHTML || markup.children.contains(where: has)
         }
-        if parts.contains(where: has) { return true }
+        if parts().contains(where: has) { return true }
         var math = MarkdownMath()
         return words.contains("$") && math.takeOut(words) != words
     }

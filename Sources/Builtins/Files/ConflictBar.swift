@@ -76,7 +76,7 @@ final class ConflictBar {
     /// could have made a marker line, because otherwise each keystroke would read all of a 5 MB file.
     func edited(_ edit: [CodeEditor.EditPiece]?) {
         guard conflicts.isEmpty, let edit, let editor else { return refresh() }
-        let text = editor.text as NSString
+        let text = editor.string
         var shift = 0   // what the pieces above added, as they run from the bottom
         for piece in edit.reversed() {
             if Self.couldMark(piece, in: text, at: piece.location + shift) { return refresh() }
@@ -156,7 +156,7 @@ final class ConflictBar {
     private func show(_ index: Int) {
         guard let editor else { return }
         let start = conflicts[index].whole.location
-        let line = (editor.text as NSString).substring(to: start).reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
+        let line = editor.string.substring(to: start).reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
         editor.goTo(line: line)
         caretMoved()
         editor.focus()

@@ -112,11 +112,17 @@ extension OneAtATime {
         #expect(field(0)?.stringValue == "A")
         #expect(editor.text == "name,sold\nB,11\nA,9\n", "sorting shows; the file stays")
         editor.apply(text: "name,sold\nC,1\n", selection: NSRange(location: 0, length: 0))
-        csv.changed(editor.text)
+        csv.changed()
         #expect(table.numberOfRows == 1)
         csv.modes.selectedSegment = 1
         csv.modeChosen()
         #expect(csv.view.subviews.first === editor.view, "Text shows the file's text")
+        editor.apply(text: "name,sold\nC,1\nD,2\n", selection: NSRange(location: 0, length: 0))
+        csv.changed()
+        #expect(table.numberOfRows == 1, "a letter typed in the text doesn't read the table nobody sees")
+        csv.modes.selectedSegment = 0
+        csv.modeChosen()
+        #expect(table.numberOfRows == 2)
     }
 
     /// A value sits in the middle of its row, and what is typed in it is found by its row.
