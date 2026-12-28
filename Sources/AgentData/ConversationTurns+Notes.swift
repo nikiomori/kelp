@@ -28,12 +28,7 @@ extension ConversationTurns {
             let event = entry["payload"] as? [String: Any]
             guard event?["type"] as? String == "task_complete" else { return [] }
             return failed(event?["error"]).map { [($0, nil)] } ?? []
-        case ("user", _):
-            let result = entry["toolUseResult"] as? [String: Any]
-            if let answers = result?["answers"] as? [String: String] {
-                return answered(result?["questions"] as? [[String: Any]] ?? [], answers)
-            }
-            return sent((entry["message"] as? [String: Any])?["content"], entry["origin"])
+        case ("user", _): return sent((entry["message"] as? [String: Any])?["content"], entry["origin"])
         case ("system", "compact_boundary"?):
             let sizes = entry["compactMetadata"] as? [String: Any]
             return [(compacted(sizes?["preTokens"], sizes?["postTokens"]), nil)]
@@ -66,22 +61,6 @@ extension ConversationTurns {
         // The reason often stands below a status, so all of it goes in the line.
         let all = words.map { ProviderError.words($0).split(whereSeparator: \.isNewline).joined(separator: " ") }
         return WorkLog.firstLine(all).map { ChatNotice(.requestFailed, $0, more: rest(all, after: $0)) }
-    }
-
-    private static func answered(
-        _ questions: [[String: Any]], _ answers: [String: String]
-    ) -> [(note: ChatNotice, call: String?)] {
-        questions.compactMap { asked in
-            guard let question = asked["question"] as? String, let answer = answers[question] else { return nil }
-            let offered = (asked["options"] as? [[String: Any]] ?? []).compactMap { option in
-                (option["label"] as? String).map { label in
-                    [label, option["description"] as? String].compactMap { $0 }.joined(separator: ": ")
-                }
-            }
-            var note = ChatNotice(.answered, question, more: rest(offered.joined(separator: "\n")))
-            note.answer = answer
-            return (note, nil)
-        }
     }
 
     private static func goal(_ status: [String: Any]) -> ChatNotice? {
@@ -186,7 +165,7 @@ extension ConversationTurns.Reader {
         for (note, call) in ConversationTurns.notes(entry) { add(note, call: call) }
     }
 
-    private mutating func add(_ note: ChatNotice, call: String? = nil) {
+    mutating func add(_ note: ChatNotice, call: String? = nil) {
         endRun()
         turns.append(.init(role: .did, text: note.words))
         sources.append(Source(at: at, calls: call.map { [$0] } ?? [], note: note))

@@ -66,6 +66,28 @@ private func aQuestionIsAboutTheCallThatWaits(question: String, steps: [Step], i
     #expect(change.added == 2 && change.removed == 1)
 }
 
+/// The words before a question the agent goes on from end nothing: the chat doesn't say when its turn was over. A
+/// question at the end of an answer comes after it.
+@Test(
+    arguments: [
+        (.waiting, "Which limit?", ["Three", "Five"], nil, false), (.waiting, "Which limit?", nil, "Limit", false),
+        (.waiting, "Allow make?", nil, nil, false), (.waiting, "Which limit do you want?", nil, nil, true),
+        (.working, "", nil, nil, false), (.done, "Which limit?", nil, nil, true)
+    ] as [(AgentStatus, String, [String]?, String?, Bool)])
+@MainActor private func aTurnIsntOverWhileItsQuestionWaits(
+    status: AgentStatus, summary: String, choices: [String]?, form: String?, over: Bool
+) {
+    let app = BareApp().app, model = ChatModel(id: "a", app: app)
+    var session = Session(id: "a", worktreeId: "w", cwd: "/p", command: "codex", agent: "codex", status: status)
+    (session.summary, session.choices) = (summary, choices)
+    session.questions = form.map { [SessionQuestion(question: $0, options: [])] }
+    app.sessions = [session]
+    var said = ChatModel.Turn(id: "1", role: .agent, text: "Two questions first.")
+    said.ended = Date()
+    model.show(.init(turns: [said], more: false, known: true))
+    #expect((model.answers["1"] != nil) == over)
+}
+
 @MainActor private func asking(_ lines: Int) -> ChatModel {
     let app = BareApp().app, model = ChatModel(id: "a", app: app)
     var s = Session(id: "a", worktreeId: "w", cwd: "/p", command: "claude", agent: "claude", status: .waiting)

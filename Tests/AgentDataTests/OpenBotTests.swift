@@ -155,23 +155,24 @@ private func readBot(_ bot: String, in openbot: Bots) throws -> SessionConversat
     #expect(StepResult.read("s1", picture: nil, in: look.chat)?.text == "$ npm test\nnpm run lint\n\n1 failed")
 }
 
-@Test func whatABotAskedIsAStepWithItsAnswer() throws {
+/// What a bot asks is asked by its card, and stays in its chat once it is answered.
+@Test func whatABotAskedStaysWithItsAnswer() throws {
     let openbot = try Bots()
     try openbot.allowScripts(true)
     try openbot.add("a", "Ada")
     try openbot.turn("t1", of: "a", from: 1)
     let question: [String: Any] = ["id": "q", "header": "Port", "question": "Which port?", "options": NSNull()]
-    func ask(_ resolution: Any) throws -> SessionConversation.Step? {
+    func ask(_ resolution: Any) throws -> [ChatNotice?] {
         try openbot.message(
             "p1", in: "a", turn: "t1", "assistant", "question_prompt", "Which port?", at: Bots.at(1),
             ["questionPrompt": ["requestId": "r", "questions": [question], "resolution": resolution]])
-        return try readBot("a", in: openbot).turns.first?.steps?.first
+        return try readBot("a", in: openbot).turns.map(\.note)
     }
-    #expect(try ask(NSNull())?.waits == true)
+    #expect(try ask(NSNull()).isEmpty)
     let answered: [String: Any] = [
         "status": "answered", "responses": ["q": ["status": "answered", "answers": ["8080"]]]
     ]
-    #expect(try ask(answered)?.waits == nil)
+    #expect(try ask(answered) == [asked("Which port?", "8080")])
     let chat = try #require(OpenBot.looks(in: openbot.folder)?.first?.chat)
     #expect(StepResult.read("p1", picture: nil, in: chat)?.text == "Which port? 8080")
 }

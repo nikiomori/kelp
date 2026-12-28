@@ -161,6 +161,7 @@ public enum CursorChat {
             guard name != "GetDynamicTools" else { return [] }   // it only reads how another tool is called
             let result = came[id], outcome = result?["output"] as? [String: Any]
             let good = outcome?["success"] as? [String: Any], bad = outcome?["failure"] as? [String: Any]
+            let answers = name == "AskQuestion" ? Self.answers(good?["answers"], &args) : []
             if let todos = good?["todos"] as? [[String: Any]] {
                 // It sends only the lines that changed, and is told the whole list.
                 args["todos"] = todos.map { todo in
@@ -183,9 +184,28 @@ public enum CursorChat {
                 ChatLines.message(
                     ChatLines.result(
                         id, [ChatLines.text(words ?? result["words"] as? String ?? "")] + pictures, diff: diff,
-                        failed: failed),
+                        failed: failed, answers: answers),
                     at: done)
             ]
+        }
+
+        /// What was answered to `args`' questions, which become ones as the other agents write them.
+        private static func answers(_ given: Any?, _ args: inout [String: Any]) -> [ChatLines.Answer] {
+            let given = given as? [[String: Any]] ?? []
+            let asked = (args["questions"] as? [[String: Any]] ?? []).map { one in
+                one.merging(["question": one["prompt"] ?? ""]) { $1 }
+            }
+            args["questions"] = asked
+            return ChatLines.answers(asked) { one in
+                guard let answer = given.first(where: { $0["questionId"] as? String == one["id"] as? String }) else {
+                    return nil
+                }
+                let picked = answer["selectedOptionIds"] as? [String] ?? [], own = answer["freeformText"] as? String
+                let labels = (one["options"] as? [[String: Any]] ?? []).filter {
+                    picked.contains($0["id"] as? String ?? "")
+                }.compactMap { $0["label"] as? String }
+                return (labels + [own ?? ""].filter { !$0.isEmpty }).joined(separator: ", ")
+            }
         }
     }
 }

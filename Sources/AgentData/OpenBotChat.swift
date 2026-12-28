@@ -187,12 +187,12 @@ public enum OpenBotChat {
     /// A call, and what is known of what came of it: nothing while it waits.
     private static func call(
         _ id: String, _ name: String, _ sent: [String: Any], _ time: (began: String, at: String, ended: String?),
-        result: String, failed: Bool = false
+        result: String, failed: Bool = false, answers: [ChatLines.Answer] = []
     ) -> [Line] {
         let call = Line(
             began: time.began, at: time.at, message: ["role": "assistant", "content": [ChatLines.call(id, name, sent)]])
         guard let ended = time.ended else { return [call] }
-        let came = ChatLines.result(id, [ChatLines.text(result)], diff: [], failed: failed)
+        let came = ChatLines.result(id, [ChatLines.text(result)], diff: [], failed: failed, answers: answers)
         return [call, Line(began: time.began, at: ended, message: came)]
     }
 
@@ -202,14 +202,13 @@ public enum OpenBotChat {
             return []
         }
         let questions = prompt["questions"] as? [[String: Any]] ?? [], outcome = prompt["resolution"] as? [String: Any]
-        let answers = outcome?["responses"] as? [String: [String: Any]] ?? [:]
-        let result = questions.compactMap { question -> String? in
-            let given = (question["id"] as? String).flatMap { answers[$0]?["answers"] as? [String] } ?? []
-            return given.isEmpty ? nil : "\(question["question"] ?? "") \(given.joined(separator: ", "))"
+        let given = outcome?["responses"] as? [String: [String: Any]] ?? [:]
+        let answers = ChatLines.answers(questions) { question in
+            (question["id"] as? String).flatMap { given[$0]?["answers"] as? [String] }?.joined(separator: ", ")
         }
         return call(
             id, "AskUserQuestion", ["questions": questions], (began, at, outcome.map { _ in at }),
-            result: result.joined(separator: "\n"))
+            result: answers.map { "\($0.question) \($0.answer)" }.joined(separator: "\n"), answers: answers)
     }
 
     /// The tools of a turn, which its last message holds. Each has a sentence about it, a command or not.
