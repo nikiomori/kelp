@@ -105,6 +105,7 @@ extension OneAtATime {
         #expect(table.numberOfRows == 2 && table.tableColumns.map(\.title) == ["name", "sold"])
         let sold = field(1)
         #expect(sold?.stringValue == "10" && sold?.alignment == .right, "a column of numbers lines up at the right")
+        #expect(sold?.cell?.wraps == false, "a value longer than its cell stays on one line")
         grid.set("11", row: 1, column: 1)
         grid.onEdit()
         #expect(editor.text == "name,sold\nB,11\nA,9\n")
@@ -138,6 +139,48 @@ extension OneAtATime {
             #expect(at.height < table.rowHeight, "a field as tall as the row draws its text at the row's top")
             #expect(table.row(for: field) == row)
         }
+    }
+
+    /// Rows scrolled into view, and sorted ones, come in the cells of those that went, each with its own value, side
+    /// and font. What is typed in a cell stays in its row, wherever the cell goes meanwhile.
+    @Test(arguments: [false, true]) func aCSVsCellsAreUsedAgain(sorted: Bool) throws {
+        _ = NSApplication.shared
+        let grid = RowsGrid(autosave: nil), table = grid.table
+        grid.show([["name", "sold"]] + (1...200).map { ["Shop \($0)", String(1000 - $0)] })
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 600, height: 300), styleMask: [.titled], backing: .buffered,
+            defer: false)
+        window.contentView = grid.area
+        window.display()
+        func cells() -> [NSTableCellView] { table.allSubviews(of: NSTableCellView.self) }
+        func right(_ row: Int) -> Bool {
+            let field = { (column: Int) in
+                (table.view(atColumn: column, row: row, makeIfNecessary: false) as? NSTableCellView)?.textField
+            }
+            let values = grid.rows[grid.order[row]]
+            return field(0)?.stringValue == values[0] && field(0)?.alignment == .left && field(0)?.tag == 0
+                && field(1)?.stringValue == values[1] && field(1)?.alignment == .right && field(1)?.tag == 1
+                && field(1)?.font == .uiDigits(TextSize.row)
+        }
+        let before = Set(cells())
+        table.editColumn(0, row: 2, with: nil, select: true)
+        let editor = try #require(window.firstResponder as? NSTextView)
+        editor.insertText("Typed", replacementRange: editor.selectedRange())
+        if sorted {
+            table.sortDescriptors = [NSSortDescriptor(key: "1", ascending: true)]
+        } else {
+            for row in stride(from: 20, to: 200, by: 5) {
+                table.scrollRowToVisible(row)
+                window.display()
+            }
+        }
+        window.display()
+        let seen = table.rows(in: table.visibleRect)
+        #expect(seen.length > 5 && (seen.lowerBound..<seen.upperBound).allSatisfy(right))
+        #expect(cells().count { !before.contains($0) } < before.count, "made anew: \(cells().count) of \(before.count)")
+        grid.commit()
+        #expect(grid.rows[3] == ["Typed", "997"])
+        #expect(grid.rows.count { $0[0] == "Typed" } == 1 && grid.rows[200] == ["Shop 200", "800"])
     }
 }
 

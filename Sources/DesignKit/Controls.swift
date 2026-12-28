@@ -15,6 +15,17 @@ extension NSButton {
         }
         return button
     }
+
+    /// A checkbox without a title, for a list's row. `NSButton(checkboxWithTitle:)` makes the same one and measures it
+    /// on the way, which takes half a millisecond.
+    public static func checkbox() -> NSButton {
+        let box = NSButton()
+        box.setButtonType(.switch)
+        box.title = ""
+        box.bezelStyle = .regularSquare
+        box.imageScaling = .scaleProportionallyDown
+        return box
+    }
 }
 
 @MainActor
