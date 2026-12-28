@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import TestSupport
 import Testing
 
 @testable import KelpKit
@@ -30,6 +31,95 @@ extension OneAtATime {
         #expect(SidebarController.place(a) == place)   // news: no rows move
         a.status = .exited
         #expect(SidebarController.place(a) != place)   // ended: its row goes
+    }
+
+    /// Only what changed since the rows last showed it is shown again.
+    @Test func anAgentsNewsLeavesTheOtherRowsAlone() throws {
+        var a = Session(id: "a", worktreeId: "w1", cwd: "/", command: "claude", agent: "claude", status: .working)
+        a.title = "Fix login"
+        var b = Session(id: "b", worktreeId: "w1", cwd: "/", command: "claude", agent: "claude", status: .working)
+        b.title = "Write tests"
+        let own = Worktree(id: "w1", repoId: "r1", branch: "main", path: atlas.path)
+        let (vc, o, window) = try makeSidebar(repos: [atlas], worktrees: [own], sessions: [a, b])
+        window.orderFrontRegardless()   // only a list on screen has rows (never seen: unseen.c)
+        defer { window.orderOut(nil) }
+        window.setContentSize(NSSize(width: 280, height: 600))   // on screen it took the list's smallest size
+        vc.view.layoutSubtreeIfNeeded()
+        func title(_ key: String) throws -> NSTextField {
+            let row = o.row(forItem: try #require(vc.node(key)) as SidebarController.Node)
+            return try #require(o.view(atColumn: 0, row: row, makeIfNecessary: false) as? SidebarCell).title
+        }
+        vc.sessionsChanged([a, b])
+        let (first, second) = (try title("a:a"), try title("a:b"))
+        second.stringValue = "as it was"
+        a.title = "Fix sign-in"
+        vc.app.upsert(a)
+        vc.sessionsChanged([a, b])
+        #expect(first.stringValue == "Fix sign-in" && second.stringValue == "as it was")
+        first.stringValue = "as it was"
+        vc.sessionsChanged([a, b])
+        #expect(first.stringValue == "as it was")   // nothing new
+    }
+
+    /// The built-ins are asked for the marks of the chats that have a row, not of every chat that ever ended, at each
+    /// agent's news.
+    @Test func onlyChatsWithARowAreAskedForMarks() throws {
+        _ = testHome
+        final class Asked { var ids: Set<String> = [] }
+        let asked = Asked()
+        let counting = Builtin("test.marks", "Marks", "", icon: "doc") { _ in
+            Contributions(rowMarks: [
+                { row in
+                    if case .agent(let id) = row { asked.ids.insert(id) }
+                    return []
+                }
+            ])
+        }
+        let app = AppModel(builtins: [counting])
+        app.extensions.reload()
+        app.sessions = [("on", AgentStatus.working), ("off", .exited), ("asleep", .paused)].map {
+            Session(id: $0, cwd: "/", command: "claude", agent: "claude", status: $1)
+        }
+        let vc = SidebarController(app: app)
+        try withExtendedLifetime(vc) {
+            _ = vc.view
+            #expect(asked.ids == ["on", "asleep"])
+        }
+    }
+
+    /// Several of the things every row shows change at once when a chat comes. The rows are updated once for all of them.
+    @Test func whatChangesTogetherUpdatesTheRowsOnce() async throws {
+        _ = testHome
+        final class Asked { var times = 0 }
+        let asked = Asked()
+        let counting = Builtin("test.marks", "Marks", "", icon: "doc") { _ in
+            Contributions(rowMarks: [
+                { _ in
+                    asked.times += 1
+                    return []
+                }
+            ])
+        }
+        let app = AppModel(builtins: [counting])
+        app.extensions.reload()
+        app.repos = [atlas]
+        app.worktrees = [Worktree(id: "w1", repoId: "r1", branch: "main", path: atlas.path)]
+        app.sessions = [Session(id: "a", worktreeId: "w1", cwd: "/", command: "claude", agent: "claude", status: .idle)]
+        let vc = SidebarController(app: app), window = NSWindow(contentViewController: vc)
+        window.orderFrontRegardless()   // only a list on screen has rows (never seen: unseen.c)
+        defer { window.orderOut(nil) }
+        window.setContentSize(NSSize(width: 280, height: 600))   // on screen it took the list's smallest size
+        vc.view.layoutSubtreeIfNeeded()
+        for _ in 0..<5 { await mainActorTurns() }
+        asked.times = 0
+        vc.updateVisibleCells()
+        let once = asked.times
+        #expect(once > 0)
+        app.arrangement.mutes = ["another": .distantFuture]
+        app.workbench.timeUp = ["another"]
+        #expect(try await waitFor { asked.times > once })
+        for _ in 0..<5 { await mainActorTurns() }
+        #expect(asked.times == once * 2)
     }
 
     /// A muted row's bell is a button: a click unmutes it, as the hover card's Unmute does.

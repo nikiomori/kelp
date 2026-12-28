@@ -50,23 +50,21 @@ extension OneAtATime {
             id: "q", worktreeId: "w1", cwd: "/", command: "claude", agent: "claude", status: .waiting,
             title: "Allow rm?", summary: "Needs permission")
         ask.statusAt = Date() - 60
-        var held: (SidebarController, SidebarCell)?
-        try withSidebar(repos: [project], worktrees: [workspace("w1", "one")], sessions: [ask]) { vc, o in
-            let index = o.row(forItem: try #require(vc.node("a:q")) as SidebarController.Node)
-            let cell = try #require(o.view(atColumn: 0, row: index, makeIfNecessary: true) as? SidebarCell)
-            #expect(!cell.ask.isHidden && cell.ask.alphaValue == 1)
-            var answered = ask
-            answered.status = .working
-            answered.summary = ""
-            vc.app.sessions = [answered]
-            vc.sessionsChanged([answered])
-            #expect(!cell.ask.isHidden)   // still there, fading as the row closes
-            #expect(cell.accessibilityLabel()?.contains("Needs permission") == false)
-            held = (vc, cell)
-        }
-        let cell = try #require(held?.1)
+        let (vc, o, window) = try makeSidebar(
+            repos: [project], worktrees: [workspace("w1", "one")], sessions: [ask])
+        let index = o.row(forItem: try #require(vc.node("a:q")) as SidebarController.Node)
+        let cell = try #require(o.view(atColumn: 0, row: index, makeIfNecessary: true) as? SidebarCell)
+        #expect(!cell.ask.isHidden && cell.ask.alphaValue == 1)
+        var answered = ask
+        answered.status = .working
+        answered.summary = ""
+        vc.app.sessions = [answered]
+        vc.sessionsChanged([answered])
+        #expect(!cell.ask.isHidden)   // still there, fading as the row closes
+        #expect(cell.accessibilityLabel()?.contains("Needs permission") == false)
         try await waitFor { cell.ask.isHidden }   // gone once faded
         #expect(cell.ask.alphaValue == 1)   // and ready to come back
+        withExtendedLifetime(window) {}
     }
 
     /// When the Needs You capsule comes, the counts beside it slide over from where they stood instead of jumping by

@@ -221,7 +221,7 @@ extension SidebarController {
             track(owner: self, now: false) { [app] in
                 app.arrangement.shownProfile
             } changed: { [weak self] _ in
-                self?.updateVisibleCells()
+                self?.updateRowsSoon()
             }
             return
         }

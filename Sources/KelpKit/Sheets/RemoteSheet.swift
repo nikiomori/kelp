@@ -8,8 +8,10 @@ extension RemoteHost {
     /// Returns the host a folder stands for. Every sidebar row asks, so a folder outside remote/ is answered without
     /// looking.
     package static func of(_ dir: String) -> RemoteHost? {
-        dir.contains("/remote/") ? Remotes(home: Paths.root).of(dir) : nil
+        dir.contains("/remote/") ? here.of(dir) : nil
     }
+    /// This home's remote projects, held because making it again cost as much as the look itself.
+    private static let here = Remotes(home: Paths.root)
 }
 
 /// Opens a project over SSH in two steps. First it connects to the host (showing ssh's own reason if Kelp can't), then
