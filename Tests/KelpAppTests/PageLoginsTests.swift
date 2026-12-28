@@ -297,10 +297,13 @@ extension OneAtATime {
             await bitwarden.moving?.value
             #expect(try await page.saved("ada") == "one" && bitwarden.isOpen)
             #expect(try bitwardensOwn(tool).isEmpty)
+            let slow = tool.folder.appendingPathComponent("slow")
+            try Data().write(to: slow)
             try FileManager.default.removeItem(at: offline)
             for _ in 0..<2 { bitwarden.moveIn() }   // at once, as an unlock and a save can be: it is saved once
             #expect(try await waitFor { try await page.saved("ada") == nil })
             await bitwarden.moving?.value
+            try FileManager.default.removeItem(at: slow)
             #expect(try bitwardensOwn(tool) == ["ada: one"])
 
             let refuses = tool.folder.appendingPathComponent("refuses")

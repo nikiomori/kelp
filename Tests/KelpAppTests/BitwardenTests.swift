@@ -286,7 +286,8 @@ private let phrase = "made-up master"
 
 /// A folder with a program in the tool's place that asks, answers and serves as `bw` does, for the master password
 /// `phrase`. `files` go beside it: `items.json` is the account's vault, where it saves too, `wants-code` makes it ask
-/// for 123456, and with `offline` or `refuses` it saves nothing.
+/// for 123456, and with `offline` or `refuses` it saves nothing. `slow` is the real
+/// tool's pace.
 func standIn(_ files: [String: String] = [:]) throws -> BitwardenTool {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("bw-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -345,6 +346,7 @@ private let script = #"""
         while (my $head = <STDIN>) { last if $head eq "\r\n"; $length = $1 if $head =~ /^content-length: (\d+)/i; }
         my $body = '';
         read(STDIN, $body, $length) if $length;
+        select(undef, undef, undef, 0.1) if -e "$home/slow";
         my ($data, $wrong);
         if ($path eq '/unlock') {
             $open = $body =~ /"made-up master"/;
