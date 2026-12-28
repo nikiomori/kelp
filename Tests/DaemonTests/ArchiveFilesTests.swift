@@ -59,7 +59,8 @@ func aFileOpensOutOfAnArchive(name: String) throws {
     let listed = listing.entries.filter { $0.source != nil }
     #expect(Set(listed.map(\.path)) == Set(files.keys))
     for entry in listed {
-        let copy = try #require(try shelf.open(archive, try #require(entry.source)), "\(entry.path)")
+        let source = try #require(entry.source)
+        let copy = try #require(try shelf.open(archive, source), "\(entry.path)")
         #expect(try String(contentsOfFile: copy, encoding: .utf8) == files[entry.path], "\(entry.path)")
         #expect(entry.bytes == files[entry.path]?.utf8.count, "\(entry.path)")
         #expect(ArchiveCopies.origin(copy)?.archive == name && copy.hasSuffix("/\(name)/\(entry.path)"))

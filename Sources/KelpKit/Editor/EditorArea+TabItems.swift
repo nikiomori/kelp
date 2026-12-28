@@ -134,13 +134,16 @@ extension EditorArea {
 
     /// Tells apart the tabs of two files with one name (README.md twice): each such tab adds its folder, from its last
     /// part up until they differ, "index.ts — src/auth" and "index.ts — test/auth", as Xcode does. A copy of a host's
-    /// file names the host instead, "error.log — devbox", so nobody takes it for the host's file.
+    /// file names the host instead, "error.log — devbox", so nobody takes it for the host's file, and one out of an
+    /// archive the archive.
     static func disambiguated(_ items: [TabStrip.Item], _ tabs: [TabRef]) -> [TabStrip.Item] {
         let paths = tabs.map { TabURI.scheme($0.uri) == "file" ? TabURI.filePath($0.uri).path as NSString : nil }
         return zip(items, paths).map { item, path in
-            if let host = path.flatMap({ RemoteHost.copied($0 as String) }) {
+            if let from = path.flatMap({
+                RemoteHost.copied($0 as String) ?? ArchiveCopies.origin($0 as String)?.archive
+            }) {
                 var item = item
-                item.folder = host
+                item.folder = from
                 return item
             }
             // A tab named otherwise (an agent's page by its title) is told apart by that name already.

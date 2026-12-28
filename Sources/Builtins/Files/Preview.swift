@@ -11,15 +11,16 @@ import UniformTypeIdentifiers
 /// `PicturePreview`, and everything else that Quick Look can show.
 @MainActor
 enum Preview {
-    /// Whether the file at `url` is shown without reading it as text. A zip shows its name and size. An SVG is read, as
-    /// its picture and its text take turns (`SVGPicture`).
+    /// Whether the file at `url` is shown without reading it as text. An archive shows what is inside it. An SVG is
+    /// read, as its picture and its text take turns (`SVGPicture`).
     static func canPreview(_ url: URL) -> Bool {
-        url.pathExtension.lowercased() == "zip" || FilePreviews.kind(url.path) == .always && !SVGPicture.shows(url.path)
+        ArchiveName.stem(url.path) != nil || FilePreviews.kind(url.path) == .always && !SVGPicture.shows(url.path)
     }
 
     /// Returns the preview view for `url`. A PDF's or image's bytes are read off the main thread, so a file on a slow
     /// volume can't stall the window.
     static func view(for url: URL, app: AppModel) async -> NSView {
+        if ArchiveName.stem(url.path) != nil { return await ArchiveView.of(url, app: app) }
         let type = UTType(filenameExtension: url.pathExtension)
         if type?.conforms(to: .pdf) == true,
             let bytes = await Task.detached(operation: { FileManager.default.contents(atPath: url.path) }).value,
@@ -133,6 +134,10 @@ final class FollowedPreview {
             if let next = next as? LinkedPDFView, let document = next.document {
                 pdf.showAgain(document, bytes: next.bytes)
             }
+            return
+        }
+        if let archive = shown as? ArchiveView {
+            if let next = next as? ArchiveView { archive.showAgain(next) }
             return
         }
         let focused = focusWhenShown || (shown.window?.firstResponder as? NSView)?.isDescendant(of: shown) == true
