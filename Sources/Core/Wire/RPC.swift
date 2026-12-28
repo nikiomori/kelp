@@ -14,9 +14,15 @@ public struct RPCRequest: Codable, Sendable {
 }
 
 extension Error {
-    /// The message of an RPC error, or else the error as Swift prints it. It is for logs and terminals, unlike
-    /// `localizedDescription`.
-    public var rpcMessage: String { (self as? RPCError)?.message ?? "\(self)" }
+    /// The error in words, for a panel or a terminal: an RPC error's message, Foundation's own sentence for its errors
+    /// (printed, they are a dump of domain, code and user info), or else the error as it describes itself.
+    public var rpcMessage: String {
+        if let error = self as? RPCError { return error.message }
+        return isFoundations ? localizedDescription : "\(self)"
+    }
+    private var isFoundations: Bool {
+        type(of: self) is NSError.Type || self is CocoaError || self is POSIXError || self is URLError
+    }
 }
 
 public struct RPCError: Codable, Error, Sendable, Equatable {

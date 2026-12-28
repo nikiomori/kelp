@@ -7,54 +7,62 @@ import Testing
 @testable import AgentData
 @testable import Daemon
 
-// Changing a chat's model, effort and mode on Claude Code's own screens (`LiveSession.tune`).
+// Changing a chat's model, effort and mode with Claude Code's own keys (`LiveSession.tune`).
 
-/// Claude Code's prompt, its /model and /effort screens and its line of modes, as 2.1.355 draws them: a key redraws
-/// only what it changed. `KEEPS` stands for a version whose screens only save a choice for every new chat.
+/// Claude Code's prompt with its line of modes, and the model screen ⌥P opens over it, as 2.1.358 draws and answers
+/// them. `ASKS` opens a permission in their place after that many keys, `AGAIN` the question a switch may bring, and
+/// `SMALL` has no room for the effort's line.
 private let standIn = #"""
     stty raw -echo
-    models=(Default Opus Fable Sonnet Haiku); efforts=(low medium high xhigh max)
-    modes=('⏸ manual mode' '⏵⏵ accept edits' '⏸ plan mode' '⏵⏵ auto mode')
-    e=$'\e'; at=1; ef=2; mo=1; screen=prompt; line=''; size=$(stty size)
-    keys='s to use this session only · enter to save · esc to cancel'; [[ -n $KEEPS ]] && keys='enter to save'
-    foot() { print -n "\r\n${e}[38;5;1m${modes[mo]} on${e}[m (shift+tab to cycle)" }
-    print -n "▐▛███▛█   Claude Code${e}[2Cv2.1.355\r\n▝▜██████▀${e}[2COpus 5.6 with medium effort · Claude Max\r\n"; foot
-    repaint() {   # a new size: the whole screen again
-      [[ $screen == model && $(stty size) != $size ]] || return
-      size=$(stty size)
-      print -n "\r\n  Select model\r\n"
-      for i in 1 2 3 4 5; do [[ $i == $at ]] && print -n "  ❯" || print -n "   "; print -n " $i. ${models[i]}   words\r\n"; done
+    names=(Default Opus Fable Sonnet Haiku 'Sonnet 4.6'); said=(Default opus fable sonnet haiku claude-sonnet-4-6)
+    ids=(claude-opus-5-6 claude-opus-5-6 claude-fable-5-2 claude-sonnet-5-6 claude-haiku-5-5)
+    efforts=(Low Medium High xHigh Max); modes=('⏸ manual mode' '⏵⏵ accept edits' '⏸ plan mode' '⏵⏵ auto mode')
+    e=$'\e'; at=${ON:-1}; now=$at; ef=2; mo=1; keys=0; screen=prompt; line=''; notes=''; rule=────────────────────
+    draw() {
+      out="${e}[H${e}[J▐▛███▛█   Claude Code v2.1.358\r\n▝▜██████▀  Opus 5.6 with medium effort · Claude Max\r\n$notes$rule\r\n"
+      case $screen in
+        prompt) out+="❯ $line\r\n$rule\r\n  ${modes[mo]} on (shift+tab to cycle)" ;;
+        models) out+="  Select model\r\n  Your pick is the default for new sessions.\r\n"
+          for i in {1..6}; do
+            [[ $i == $at ]] && out+='  ❯ ' || out+='    '
+            out+="$i. ${names[i]}"; [[ $i == $now ]] && out+=' ✔'; out+="    words\r\n"
+          done
+          [[ -z $SMALL ]] && out+="  ◐ ${efforts[ef]} effort ←/→ to adjust\r\n"
+          out+='  ↑/↓ to navigate · s to use this session only · enter to save · esc to cancel' ;;
+        again) out+="  Switch model?\r\n  ❯ 1. Yes, switch to ${names[at]}\r\n    2. No, go back" ;;
+        asks) out+=' Do you want to create it?\r\n ❯ 1. Yes\r\n   2. Yes, and allow all edits (shift+tab)\r\n   3. No' ;;
+      esac
+      print -n -- $out
     }
-    while :; do
-      read -t 0.05 -k1 k || { repaint; continue }
-      if [[ $k == $e ]]; then
-        read -t 0.05 -k2 rest && k+=$rest || { screen=prompt; continue }   # Esc on its own closes a screen
-        case $screen$k in
-          prompt$e'[Z') mo=$((mo % 4 + 1)); foot ;;
-          model$e'[B') print -n "${e}[31H   \r${e}[B  "; at=$((at % 5 + 1)); print -n "❯${e}[3G" ;;   # the names stay as they are
-          effort$e'[D') ((ef > 1)) && ef=$((ef - 1)) ;;
-          effort$e'[C') ((ef < 5)) && ef=$((ef + 1)) ;;
-        esac
-      elif [[ $k == s && $screen == model ]]; then
-        screen=prompt; print -n "\r\n  ⎿  Set model to ${models[at]} for this session only with high effort"
-      elif [[ $k == s && $screen == effort ]]; then
-        screen=prompt; print -n "\r\n  ⎿  Set effort level to ${efforts[ef]} (this session only): words"
-      elif [[ $k == $'\r' && $screen != prompt ]]; then print -n "\r\nSAVED FOR ALL"; screen=prompt
-      elif [[ $k == $'\r' ]]; then
-        case $line in
-          '') print -n "\r\nNOTHING TYPED" ;;
-          /model) screen=model; at=1; print -n "\r\n  Select model\r\n  ❯ 1. Default (recommended) ✔  Use the default\r\n"
-            for i in 2 3 4 5; do print -n "    $i. ${models[i]#$HOLE}   words\r\n"; done
-            print -n "  ◐ Medium effort (default) ←/→ to adjust\r\n  ↑/↓ to navigate · $keys${e}[31;3H" ;;
-          /effort) screen=effort
-            print -n "\r\n  Effort\r\n  Faster     Smarter\r\n  ───▲────  Ultracode  off\r\n  low  medium  high  xhigh  max  tab to toggle\r\n  $keys" ;;
-        esac
-        line=''
-      else line+=$k; print -n -- $k; fi
+    note() { notes+="$1\r\n"; screen=prompt }
+    choose() {
+      now=$at; id=${ids[at]:+ (${ids[at]})}
+      note "∷ Model set to ${said[at]}$id for this session only, ${efforts[ef]}"
+    }
+    move() { [[ $((++keys)) == $ASKS ]] && screen=asks }
+    draw
+    while read -k1 k; do
+      if [[ $k == $e ]] && read -t 0.05 -k1 next; then k+=$next; [[ $next == '[' ]] && read -k1 next && k+=$next; fi
+      case $screen,$k in
+        asks,*) note "ANSWERED ${(q)k}" ;;
+        prompt,${e}p) [[ -z $NO_KEY ]] && { screen=models; at=$now } ;;
+        prompt,$e'[Z') mo=$((mo % 4 + 1)); move ;;
+        prompt,$e) note STOPPED ;;
+        prompt,$'\r') note "SENT($line)"; line='' ;;
+        prompt,*) line+=$k ;;
+        models,$e'[B') at=$((at % 6 + 1)); move ;;
+        models,$e'[D') ((ef > 1)) && ef=$((ef - 1)); [[ $at$ef == 64 ]] && ef=3 ;;
+        models,$e'[C') ((ef < 5)) && ef=$((ef + 1)); [[ $at$ef == 64 ]] && ef=5 ;;
+        models,s) [[ -n $AGAIN ]] && screen=again || choose ;;
+        models,$'\r') note 'SAVED FOR ALL' ;;
+        again,$'\r') choose ;;
+        *,$e) screen=prompt ;;
+      esac
+      draw
     done
     """#
 
-private func claude(_ env: [String: String] = [:]) async throws -> LiveSession {
+private func claude(_ env: [String: String] = [:], startedUp: Bool = true) async throws -> LiveSession {
     let file = tmp().appendingPathComponent("claude.zsh")
     try standIn.write(to: file, atomically: true, encoding: .utf8)
     let manifest = AgentManifest(id: Session.claudeAgent, name: "Claude Code", command: "/bin/zsh")
@@ -65,77 +73,160 @@ private func claude(_ env: [String: String] = [:]) async throws -> LiveSession {
         rows: 40, callbacks: .init())
     ls.start()
     #expect(try await waitFor(15) { ls.setupOnScreen(start: true).mode != nil })
-    ls.state.withLock { $0.startedUp = true }
+    ls.state.withLock { $0.startedUp = startedUp }
     return ls
 }
 
-private func shown(_ ls: LiveSession) -> String { ls.state.withLock { $0.screen(64 << 10) } }
+private func shown(_ ls: LiveSession) throws -> String {
+    try Screen.text(of: ls.state.withLock { $0.drawn }, cols: 110, rows: 40)
+}
 
 @Suite struct SessionTuneTests {
-    /// Each change reaches the wanted row, value or mode, for this chat only: Return would save it for every new one.
+    /// Each change reaches the wanted row, effort or mode, for this chat only: Return would save it for every new one.
+    /// It works as the agent does, and leaves what is typed there.
     @Test(
         .timeLimit(minutes: 1),
         arguments: [
-            (SessionTune(id: "", model: "sonnet"), "Set model to Sonnet for this session only"),
-            (SessionTune(id: "", effort: "xhigh"), "Set effort level to xhigh (this session only)"),
-            (SessionTune(id: "", mode: .auto), "auto mode on")
+            (SessionTune(id: "", model: "sonnet"), [:], "sonnet (claude-sonnet-5-6)", "Medium"),
+            (SessionTune(id: "", model: "sonnet"), ["AGAIN": "1"], "sonnet (claude-sonnet-5-6)", "Medium"),
+            (SessionTune(id: "", effort: "max"), [:], "Default (claude-opus-5-6)", "Max"),
+            (SessionTune(id: "", effort: "low"), ["ON": "6"], "claude-sonnet-4-6", "Low"),
+            (SessionTune(id: "", model: "opus", effort: "xhigh"), ["ON": "5"], "opus (claude-opus-5-6)", "xHigh")
         ])
-    func aChangeIsMadeForThisChatOnly(change: SessionTune, says: String) async throws {
-        let ls = try await claude()
+    func aChoiceIsMadeForThisChatOnly(change: SessionTune, env: [String: String], says: String, effort: String)
+        async throws
+    {
+        let ls = try await claude(env)
         defer { _ = ls.discard() }
+        ls.write(Data("half a line".utf8))
+        ls.state.withLock { $0.kept.typing = "half a line" }
+        ls.hook(.working)
         #expect(try await ls.tune(change))
-        #expect(shown(ls).contains(says), "\(shown(ls))")
-        #expect(!shown(ls).contains("SAVED"))
-        if let mode = change.mode { #expect(ls.setupOnScreen(start: false).mode == mode) }
+        let screen = try shown(ls)
+        #expect(screen.contains("Model set to \(says) for this session only, \(effort)\n"), "\(screen)")
+        #expect(screen.contains("❯ half a line\n") && !screen.contains("SAVED"))
+        let chosen = ls.snapshot.chosen, model = says.split { "( )".contains($0) }.last.map(String.init)
+        #expect(chosen?.model == model && chosen?.effort == effort.lowercased())
         #expect(ls.state.withLock { !$0.tuning })
     }
 
-    /// A name printed with a hole, because a letter of it was on screen already, is read off the repainted screen.
-    @Test(.timeLimit(minutes: 1)) func aRowPrintedInPartIsStillFound() async throws {
-        let ls = try await claude(["HOLE": "S"])
+    @Test(.timeLimit(minutes: 1)) func aModeIsReachedRoundTheOthers() async throws {
+        let ls = try await claude()
         defer { _ = ls.discard() }
-        #expect(try await ls.tune(SessionTune(id: "", model: "sonnet")))
-        #expect(shown(ls).contains("Set model to Sonnet for this session only"), "\(shown(ls))")
+        ls.hook(.working)
+        for mode in [ChatSetup.Mode.auto, .acceptEdits, .acceptEdits] {
+            #expect(try await ls.tune(SessionTune(id: "", mode: mode)))
+            #expect(ls.setupOnScreen(start: false).mode == mode)
+        }
     }
 
-    @Test(arguments: [
-        ("❯ 1. Default ✔ Use\r 2. Opus Opus 5.6 · For\r 3. Haiku", "haiku", 2),
-        ("1. Default\r 2. Opus Opus 5.6\r ❯ 3. Haiku", "opus", 2),   // round
-        ("❯ 1. Default\r 2. pus\r 3. Haiku", "haiku", 2),   // a hole above doesn't move it
-        ("❯ 1. Default\r 2. pus\r 3. Haiku", "opus", nil), ("❯ 1. Default\r 2. Opus (1M context)", "opus", nil),
-        ("1. Default\r 2. Opus", "opus", nil)   // no cursor to count from
-    ])
-    func theWayToAModelIsCounted(rows: String, model: String, steps: Int?) {
-        #expect(ClaudeScreens.steps(to: model, "Select model\r " + rows) == steps)
-    }
-
-    /// A model or mode the chat doesn't have, and a version that can't keep a choice to one chat, change nothing.
+    /// What isn't there to choose, a window with no room to read it, and an agent that doesn't know the key change
+    /// nothing, and leave no screen open: a Return there would save a choice for every new chat.
     @Test(
         .timeLimit(minutes: 1),
         arguments: [
             (SessionTune(id: "", model: "gpt"), [:]), (SessionTune(id: "", mode: .bypassPermissions), [:]),
-            (SessionTune(id: "", model: "opus"), ["KEEPS": "1"])
+            (SessionTune(id: "", effort: "xhigh"), ["ON": "6"]), (SessionTune(id: "", effort: "max"), ["SMALL": "1"]),
+            (SessionTune(id: "", model: "opus"), ["NO_KEY": "1"])
         ])
     func whatCantBeChangedIsSaid(change: SessionTune, env: [String: String]) async throws {
         let ls = try await claude(env)
         defer { _ = ls.discard() }
         #expect(try await !ls.tune(change))
-        #expect(!shown(ls).contains("Set ") && !shown(ls).contains("SAVED"), "\(shown(ls))")
-        // The screen it opened is closed: a Return there now would save a choice for every new chat.
         ls.write(Data("\r".utf8))
-        #expect(try await waitFor(5) { shown(ls).contains("NOTHING TYPED") })
-        #expect(!shown(ls).contains("SAVED"))
+        #expect(try await waitFor(5) { try shown(ls).contains("SENT()") })
+        let screen = try shown(ls)
+        #expect(!screen.contains("SAVED") && !screen.contains("Model set"), "\(screen)")
+        #expect(ls.snapshot.chosen == nil)
     }
 
-    /// What a chat runs with is read off its first lines, and a busy one is left alone.
-    @Test(.timeLimit(minutes: 1)) func aChatsSetupIsReadAndABusyOneIsLeftAlone() async throws {
+    /// A permission that comes up under the keys is left for the user: the next one would answer it.
+    @Test(
+        .timeLimit(minutes: 1),
+        arguments: [SessionTune(id: "", model: "haiku"), SessionTune(id: "", mode: .auto)])
+    func whatTheAgentAsksIsntAnswered(change: SessionTune) async throws {
+        let ls = try await claude(["ASKS": "2"])
+        defer { _ = ls.discard() }
+        #expect(try await !ls.tune(change))
+        let screen = try shown(ls)
+        #expect(screen.contains("Do you want to create it?") && !screen.contains("ANSWERED"), "\(screen)")
+    }
+
+    /// A change asked for while the agent starts goes in once it's up, and Stop then stops the turn: its key would
+    /// only close the model screen.
+    @Test(.timeLimit(minutes: 1)) func aChangeWaitsForThePromptAndStopForTheChange() async throws {
+        let ls = try await claude(startedUp: false)
+        defer { _ = ls.discard() }
+        async let changed = ls.tune(SessionTune(id: "", model: "haiku"))
+        ls.write(Data("typed first".utf8))
+        try await waitFor(5) { try shown(ls).contains("❯ typed first\n") }
+        ls.state.withLock { $0.startedUp = true }
+        ls.hook(.working)
+        try await waitFor(5) { try shown(ls).contains("Select model") }
+        #expect(ls.asksSomething && !ls.asksTheUser)   // its screen is a menu, and not one for the user
+        _ = try await ls.stop()
+        #expect(try await changed)
+        try await waitFor(5) { try shown(ls).contains("STOPPED") }
+        #expect(ls.snapshot.chosen?.model == "claude-haiku-5-5")
+    }
+
+    /// What a chat runs with is read off its first lines.
+    @Test(.timeLimit(minutes: 1)) func aNewChatsSetupIsRead() async throws {
         let ls = try await claude()
         defer { _ = ls.discard() }
         #expect(ls.setupOnScreen(start: true) == ChatSetup(model: "Opus 5.6", effort: "medium", mode: .manual))
-        ls.state.withLock { $0.record.status = .working }
-        let before = shown(ls)
-        await #expect(throws: RPCError.self) { try await ls.tune(SessionTune(id: "", model: "opus")) }
-        #expect(shown(ls) == before)
+    }
+
+    /// A choice shows until an answer asked for after it says what it ran with, and the chat comes back with it. A new
+    /// chat says what it runs with before it has a file.
+    @Test(.timeLimit(minutes: 1)) func aChoiceShowsTillAnAnswerRanWithIt() async throws {
+        let folder = tmp().resolvingSymlinksInPath(), script = folder.appendingPathComponent("claude.zsh")
+        try standIn.write(to: script, atomically: true, encoding: .utf8)
+        let (d, c, _) = try daemon(agents: [
+            AgentManifest(id: "claude", name: "Claude", command: "/bin/zsh", args: ["-f", script.path])
+        ])
+        defer { d.stop() }
+        let id = try await c.call(SessionCreate(cwd: folder.path, agent: "claude")).id
+        func runs() async throws -> [String?] {
+            let setup = try await c.call(SessionConversation(id: id))?.setup
+            return [setup?.model, setup?.effort]
+        }
+        #expect(try await waitFor(20) { d.sessions.existing(id)?.startedUp == true })
+        #expect(try await runs() == ["Opus 5.6", "medium"])
+
+        let name = UUID().uuidString.lowercased()
+        let root = d.sessions.setup.claudeProjects(try #require(try d.store.session(id)))
+        let file = ClaudeHistory.folder(cwd: folder.path, root: root).appendingPathComponent(name + ".jsonl")
+        try Paths.ensure(file.deletingLastPathComponent())
+        var lines = ""
+        func answer(_ model: String, _ effort: String, asked: Date) throws {
+            let at = asked.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+            lines += """
+                {"type":"user","timestamp":"\(at)","cwd":"\(folder.path)","message":{"content":"Go on"}}
+                {"type":"assistant","effort":"\(effort)","message":{"model":"\(model)","content":"Done"}}
+
+                """
+            try Data(lines.utf8).write(to: file)
+        }
+        try answer("claude-opus-5-6", "medium", asked: Date(timeIntervalSinceNow: -60))
+        _ = try await c.call(SessionHook(id: id, event: "done", transcript: file.path))
+        #expect(try await runs() == ["claude-opus-5-6", "medium"])
+        #expect(try await c.call(SessionTune(id: id, model: "sonnet", effort: "high")))
+        #expect(try await runs() == ["claude-sonnet-5-6", "high"])
+        try answer("claude-opus-5-6", "medium", asked: Date(timeIntervalSinceNow: -30))   // it was on its way
+        #expect(try await runs() == ["claude-sonnet-5-6", "high"])
+
+        let claude = try #require(AgentManifest.presets.first { $0.id == "claude" })
+        #expect(try await waitFor(5) { try d.store.session(id)?.chosen != nil })
+        var saved = try #require(try d.store.session(id))
+        saved.argv = ["claude", "--session-id", name]
+        #expect(
+            d.sessions.setup.resumeArgv(saved, claude)
+                == ["claude", "--resume", name, "--model", "claude-sonnet-5-6", "--effort", "high"])
+        try answer("claude-haiku-5-5", "low", asked: Date(timeIntervalSinceNow: 1))
+        #expect(try await runs() == ["claude-haiku-5-5", "low"])
+        #expect(
+            d.sessions.setup.resumeArgv(saved, claude) == ["claude", "--resume", name, "--effort", "low"])
     }
 
     /// Claude Code is asked in the chat's own folder, and only about a chat of its own.

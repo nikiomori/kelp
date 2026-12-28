@@ -159,6 +159,28 @@ func anOptionIsNamedInTheUsersLanguage(locale: String) throws {
     }
 }
 
+/// One of a thing is said in the singular, with its verb: "1 checks failing" and "1 commits made" were on screen. Each
+/// phrase as the app fills it in, for one and for three.
+@MainActor
+@Test(arguments: [
+    ("en", "%lld checks failing", "1 check failing", "3 checks failing"),
+    ("en", "%lld rows changed", "1 row changed", "3 rows changed"),
+    ("en", "%lld changes you made aren’t saved.", "1 change you made isn’t saved.", "3 changes you made aren’t saved."),
+    ("en", "%lld pages · %lld projects", "1 page · 1 project", "3 pages · 3 projects"),
+    ("de", "%lld commits made", "1 Commit erstellt", "3 Commits erstellt"),
+    ("de", "%lld pages · %lld projects", "1 Seite · 1 Projekt", "3 Seiten · 3 Projekte"),
+    ("es", "%lld tasks proposed", "1 tarea propuesta", "3 tareas propuestas"),
+    ("ru", "%lld open · %lld projects", "Открыто: 1 · проектов: 1", "Открыто: 3 · проектов: 3")
+])
+func oneIsSaidInTheSingular(locale: String, key: String, one: String, three: String) throws {
+    let compiled = try #require(catalog).compiled
+    let bundle = try #require(Bundle(path: compiled.appendingPathComponent("\(locale).lproj").path))
+    let format = bundle.localizedString(forKey: key, value: nil, table: nil)
+    for (count, words) in [(1, one), (3, three)] {
+        #expect(String(format: format, locale: Locale(identifier: locale), arguments: [count, count]) == words)
+    }
+}
+
 /// Settings › Integrations: a service's row says what its status says, and one whose status couldn't be read (no
 /// daemon, a read that failed) says so: "Not connected" was wrong, and the read a banner.
 @MainActor @Test func anIntegrationsRowSaysWhatItsStatusSays() {

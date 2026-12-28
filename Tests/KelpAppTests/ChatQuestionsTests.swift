@@ -100,6 +100,17 @@ extension OneAtATime {
         app.sessions[0].status = .exited   // it was told No
         #expect(!model.asksFirst)
     }
+
+    /// What is sent to an agent with no account is held over the field, and shows there alone.
+    @Test func whatWaitsForASignInShowsOnce() {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app)
+        app.sessions = [Session(id: "a", cwd: "/p", command: "droid", agent: "droid", status: .waiting)]
+        model.show(.init(turns: [], more: false, known: false, asksFirst: true, signIn: true))
+        model.sending = ["Fix it"]
+        #expect(model.asksFirst && model.sent == ["Fix it"])
+        (app.sessions[0].next, app.sessions[0].nextHeld) = (["Fix it"], 1)
+        #expect(model.sent.isEmpty)
+    }
 }
 
 extension AppOfItsOwn {

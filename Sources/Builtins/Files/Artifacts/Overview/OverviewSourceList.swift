@@ -63,7 +63,7 @@ final class OverviewSourceList: SourceList<OverviewSource>, NSMenuDelegate {
         case .now: String(localized: "Now")
         case .waiting: String(localized: "Waiting for You")
         case .pinned: String(localized: "Pinned")
-        case .archive: String(localized: "Archive")
+        case .archive: String(localized: "Archived")
         case .project(let repo): model.projectName(repo)
         case .kind(let kind): Artifacts.Kind(rawValue: kind).map(ArtifactStart.title) ?? String(localized: "Pages")
         case .tag(let tag): tag

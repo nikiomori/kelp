@@ -61,8 +61,7 @@ extension OneAtATime {
             #expect(cells.count == outline.numberOfRows && cells.count > 30)
             for cell in cells {
                 cell.update()
-                let row = try #require(cell.changes.superview as? NSStackView)
-                for view in row.views where !view.isHidden {
+                for view in cell.rowStack.views where !view.isHidden {
                     // The fitting size itself rounds to half a point either way from one call to the next.
                     #expect(abs(cell.width(of: view) - view.fittingSize.width) <= 0.5, "\(cell.node.kind): \(view)")
                 }

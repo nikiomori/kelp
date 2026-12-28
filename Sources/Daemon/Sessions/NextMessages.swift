@@ -38,6 +38,34 @@ extension LiveSession.State {
         (record.next?.count ?? 0) > (record.nextHeld ?? 0) && turnEnded && pendingPrompts.isEmpty && lineSentUp == nil
             && (kept.boxEmpty || !typedYet) && readyForText(submits: true)
     }
+
+    /// Holds what waits to be typed over the chat's field while the agent has no account. A sign-in has more screens
+    /// than its first, and text typed as that one went would land in the next. It is the user's to send afterwards,
+    /// unless the agent reports that it is signed in. Returns whether there was any.
+    mutating func holdForSignIn() -> Bool {
+        guard record.status == .waiting, signsIn, !pendingPrompts.isEmpty else { return false }
+        record.next = pendingPrompts.map(\.text) + (record.next ?? [])
+        record.nextHeld = pendingPrompts.count + (record.nextHeld ?? 0)
+        dialog.held += pendingPrompts
+        pendingPrompts = []
+        return true
+    }
+
+    /// The agent reports that the sign-in it asked for is over: what was held for it is typed, but for what the user
+    /// sent, changed or took back meanwhile.
+    mutating func signedIn() {
+        dialog.isSignIn = false
+        for one in dialog.held {
+            guard let held = record.nextHeld, let index = record.next?.prefix(held).firstIndex(of: one.text) else {
+                continue
+            }
+            record.next?.remove(at: index)
+            record.nextHeld = held > 1 ? held - 1 : nil
+            pendingPrompts.append(one)
+        }
+        dialog.held = []
+        if record.next?.isEmpty == true { record.next = nil }
+    }
 }
 
 extension LiveSession {

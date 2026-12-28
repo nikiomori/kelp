@@ -72,6 +72,15 @@ extension OneAtATime {
             func end() { ask.window.orderOut(nil) }
         }
 
+        /// Without an open space there is nothing to shut, and Kelp doesn't ask the Mac to say when it sleeps.
+        @Test func theMacIsFollowedFromTheFirstOpenSpace() throws {
+            let rig = try AskRig()
+            defer { rig.window.orderOut(nil) }
+            #expect(!rig.place.followsMac)
+            rig.place.unlocked.insert(rig.place.all.current)
+            #expect(rig.place.followsMac)
+        }
+
         @Test(.timeLimit(minutes: 1)) func aShutSpaceShowsNothing() async throws {
             let rig = try Rig(), place = rig.place
             defer { rig.end() }

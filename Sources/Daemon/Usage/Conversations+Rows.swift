@@ -6,10 +6,21 @@ import Foundation
 extension Conversations {
     /// The chat `session` has with the bot. A job's is the part of it that is the job's, once something was sent.
     private func botChat(_ bot: String, of session: Session) -> URL? {
-        let chat = OpenBot.found(in: openBot.withLock { $0 })?.looks.first { $0.bot.id == bot }?.chat
+        let chat = botChats()[bot]
         guard session.parent != nil else { return chat }
         let sent = botJobs.withLock { $0.first { $0.session == session.id }?.sent } ?? []
         return sent.isEmpty ? nil : chat.flatMap { OpenBotChat.job($0, sent: sent) }
+    }
+
+    /// Every bot's chat, read anew only when OpenBot's files changed: the read copies its whole database, and a chat on
+    /// screen asks every few seconds.
+    private func botChats() -> [String: URL] {
+        let root = openBot.withLock { $0 }, version = root.path + " " + OpenBot.version(of: root)
+        if let known = botChatsRead.withLock({ $0.version == version ? $0.chats : nil }) { return known }
+        guard let found = OpenBot.found(in: root) else { return [:] }
+        let chats = Dictionary(found.looks.map { ($0.bot.id, $0.chat) }) { first, _ in first }
+        botChatsRead.withLock { $0 = (version, chats) }
+        return chats
     }
 
     /// The file the chat view and the phone read `session`'s conversation from: `conversationFile`, and the ones only

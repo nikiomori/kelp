@@ -1,5 +1,6 @@
 import Agents
 import Core
+import Foundation
 import KelpKit
 
 /// What the agents offered, by agent, folder and login.
@@ -8,6 +9,9 @@ final class ChatOffers { var byPlace: [[String]: SessionOffers.Offers] = [:] }
 
 /// What the chat runs with, and changing it.
 extension ChatModel {
+    /// A change on its way. `name` is the choice as its menu says it.
+    struct Changing { var to: SessionTune, name: String, id = UUID() }
+
     /// Whether the agent's model, effort and mode can be changed from here: on this Mac, on Claude Code's own screens,
     /// or by opening the chat again.
     var canTune: Bool {
@@ -19,9 +23,13 @@ extension ChatModel {
     /// How the agent is opened again with a change. nil for one that isn't.
     var tuned: AgentTuning? { AgentTuning(agent: session?.agent) }
 
-    /// What the chat runs with. A change it is opened again with shows at once.
+    /// Whether a change has to wait: for an answer to what the agent asks, and, for one that is opened again with it,
+    /// for the turn's end.
+    var busy: Bool { session?.status == .waiting || working && !isClaude }
+
+    /// What the chat runs with. A change on its way shows at once.
     var setup: ChatSetup? {
-        guard var setup = conversation?.setup, let to = changing?.to, tuned != nil else { return conversation?.setup }
+        guard var setup = conversation?.setup, let to = changing?.to else { return conversation?.setup }
         setup.model = to.model ?? setup.model
         setup.effort = to.effort ?? setup.effort
         setup.mode = to.mode ?? setup.mode
@@ -53,9 +61,10 @@ extension ChatModel {
     /// Changes one of them for this chat. The line shows what the chat's file and screen then say.
     /// `name` is what its menu calls it.
     func tune(_ change: SessionTune, _ name: String) {
-        guard !tuning else { return }
-        changing = .init(to: change, name: name)
-        Task {
+        let before = lastChange, now = Changing(to: change, name: name)
+        changing = now
+        lastChange = Task {
+            await before?.value
             let done = await app.call(change), agent = app.catalog.name(session?.agent)
             if done == false {
                 Banner.show(
@@ -68,7 +77,7 @@ extension ChatModel {
             }
             if done != nil, tuned != nil { reopened() }
             await load()
-            changing = nil
+            if changing?.id == now.id { changing = nil }
         }
     }
 }

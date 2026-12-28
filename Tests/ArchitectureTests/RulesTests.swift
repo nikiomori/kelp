@@ -57,6 +57,8 @@ import Testing
         "Sources/Builtins/Databases/EnginePresets.swift: text": "made once and only read by the image's drawing block",
         "Sources/Builtins/Browser/PageTranslation.swift: session":
             "macOS makes it for the one closure that uses it, and nothing else keeps it",
+        "Sources/KelpKit/Shared/TitleWords.swift: kept":
+            "NSCache is thread-safe; the forms it hands out aren't changed",
         "Sources/KelpKit/App/Updates.swift: install":
             "Sparkle's block, called on the main thread where it was handed over"
     ]

@@ -19,7 +19,7 @@ final class ForgeItemTab: KelpKit.TabContent {   // not SwiftUI's
     @ObservationIgnored let repoId: String
     @ObservationIgnored let number: Int
     @ObservationIgnored let app: AppModel
-    @ObservationIgnored private let web = WKWebView()
+    @ObservationIgnored private let web = WKWebView(frame: .zero, configuration: .pooled())
     @ObservationIgnored private let links: PreviewLinks
     @ObservationIgnored private let barSlot = NSView()
     @ObservationIgnored private let empty = EmptyStateView()

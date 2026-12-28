@@ -86,11 +86,17 @@ struct ChatView: View {
                 if !model.isBot { Button(String(localized: "Show Terminal")) { model.showTerminal() } }
             }
         } else if model.asksFirst {
+            let name = model.app.catalog.name(model.session?.agent), signIn = model.conversation?.signIn == true
             EmptyState(
-                String(localized: "\(model.app.catalog.name(model.session?.agent)) asks something before it starts."),
-                symbol: "questionmark.bubble"
+                signIn
+                    ? String(localized: "\(name) isn’t signed in.")
+                    : String(localized: "\(name) asks something before it starts."),
+                symbol: signIn ? "person.crop.circle.badge.exclamationmark" : "questionmark.bubble"
             ) {
-                Text("Answer it in the terminal.")
+                Text(
+                    signIn
+                        ? String(localized: "Sign in, or choose a provider, in its terminal.")
+                        : String(localized: "Answer it in the terminal."))
             } actions: {
                 Button(String(localized: "Show Terminal")) { model.showTerminal() }
             }

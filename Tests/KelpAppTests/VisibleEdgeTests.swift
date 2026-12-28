@@ -49,7 +49,7 @@ extension OneAtATime {
             cell.fitBadges()
             if last == .plus { cell.showHoverControls(true) }
             cell.layoutSubtreeIfNeeded()
-            let row = try #require(cell.changes.superview as? NSStackView)
+            let row = cell.rowStack
             let shown = row.arrangedSubviews.filter { !$0.isHidden && $0.superview != nil && $0.frame.width > 0 }
             let end = try #require(shown.last)
             let expected: NSView =
@@ -86,7 +86,7 @@ extension OneAtATime {
             cell.hovering = true   // the marks show under the pointer, the + a moment later
             cell.fitBadges()
             cell.layoutSubtreeIfNeeded()
-            let row = try #require(cell.changes.superview as? NSStackView)
+            let row = cell.rowStack
             let marks = row.arrangedSubviews.filter { !$0.isHidden && $0 !== add && $0.frame.width > 0 }
             #expect(marks.contains { $0 === cell.trailing } && marks.contains { $0 === cell.changes })   // +1, the dot
             cell.showHoverControls(true)

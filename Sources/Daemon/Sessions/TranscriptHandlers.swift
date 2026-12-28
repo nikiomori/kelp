@@ -88,6 +88,9 @@ extension SessionConversation: Handled {
         let live = reader.live[id]
         guard let session = try reader.session(id) else { return nil }
         var chat = reader.usage.conversations.chat(of: session, live: live, limit: limit)
+        if let last = chat?.turns.last, last.role == .user, live?.tookBack(last.at) == true {
+            chat?.turns.removeLast()
+        }
         if let answered = live?.state.withLock({ $0.kept.permissions }) { chat?.add(answered) }
         if session.agent == Session.claudeAgent {
             // A chat with nothing said has no file yet, and its screen says what it runs with.
@@ -96,6 +99,7 @@ extension SessionConversation: Handled {
             setup.model = setup.model ?? shown?.model
             setup.effort = setup.effort ?? shown?.effort
             setup.mode = shown?.mode ?? setup.mode   // ⇧⇥ changes it with no line in the file
+            setup.follow(session.chosen)
             setup.context = live.flatMap(reader.usage.context(of:))
             if chat != nil || live != nil {
                 chat = chat ?? .init(turns: [], more: false, known: false)
@@ -108,13 +112,15 @@ extension SessionConversation: Handled {
             let setup = tuning.setup(chat?.setup, argv: session.argv, startedSince: starting)
             chat?.setup = setup
         }
-        guard starting, live?.asksSomething == true else { return chat }
+        guard starting, live?.asksTheUser == true else { return chat }
         // With its answers known it is asked in the chat, under what was said before.
         if live?.snapshot.choices != nil, var chat {
             chat.asksFirst = true
             return chat
         }
-        return .init(turns: [], more: false, known: chat?.known ?? false, asksFirst: true, setup: chat?.setup)
+        return .init(
+            turns: [], more: false, known: chat?.known ?? false, asksFirst: true,
+            signIn: live?.signsIn == true ? true : nil, setup: chat?.setup)
     }
 }
 

@@ -20,6 +20,8 @@ public struct AgentMenu: Equatable, Sendable {
     public var isAway = false
     /// The key of its row for words of one's own (Grok), and whether that row takes them now.
     public var ownWords: String?, isTyping = false
+    /// It is a sign-in (`StartupQuestion.signIn`), which only the terminal does: no `options`.
+    public var isSignIn = false
 
     /// What a card shows of the answers, which tells one dialog from the next.
     public var labels: [String] { options.map(\.label) }

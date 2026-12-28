@@ -27,6 +27,8 @@ final class Conversations: Sendable {
 
     /// OpenBot's folder, with the bots' chats and what they do now (`Bots`).
     let openBot = OSAllocatedUnfairLock(initialState: OpenBot.root)
+    /// The bots' chats, and OpenBot's folder and files as they were when these were read (`botChats`).
+    let botChatsRead = OSAllocatedUnfairLock(initialState: (version: "", chats: [String: URL]()))
     /// The jobs agents gave the bots, by which a job's chat shows only its own part.
     let botJobs = OSAllocatedUnfairLock<[OpenBot.Job]>(initialState: [])
 
@@ -96,6 +98,16 @@ final class Conversations: Sendable {
     /// A phone detail request reads both fields from one remote tail. Only live sessions supply a last reply. `steps`
     /// reads the calls of each run of tools as well.
     func phoneConversation(of session: Session, live: LiveSession?, steps: Bool = false)
+        -> (turns: [ConversationTurns.Turn], reply: String?)
+    {
+        var read = lastTurns(of: session, live: live, steps: steps)
+        if let last = read.turns.last, last.role == .user, live?.tookBack(last.at.flatMap(CIRuns.date)) == true {
+            read.turns.removeLast()
+        }
+        return read
+    }
+
+    private func lastTurns(of session: Session, live: LiveSession?, steps: Bool)
         -> (turns: [ConversationTurns.Turn], reply: String?)
     {
         guard Session.readsTurns(of: session.agent) else { return ([], live.flatMap(lastReply(of:))) }

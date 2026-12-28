@@ -71,6 +71,27 @@ func aSqueezedChatsTabShowsWords(chat: Bool, room: Double) {
     }
 }
 
+/// Fitting measures the title's shorter forms one after another, and a tab gives its title the font it has at every
+/// update: only another font fits the words again.
+@MainActor @Test func aTitleIsFittedAgainOnlyInAnotherFont() {
+    final class Measured: WordsLabel {
+        var times = 0
+        override func width(of text: String, in font: NSFont? = nil) -> CGFloat {
+            times += 1
+            return super.width(of: text, in: font)
+        }
+    }
+    let title = Measured(labelWithString: "")
+    title.font = .ui(TextSize.row)
+    title.setFrameSize(NSSize(width: 110, height: 20))
+    title.showWords(wholeTitle)
+    let fitted = title.times
+    title.font = .ui(TextSize.row)
+    #expect(fitted > 1 && title.times == fitted)
+    title.font = .ui(TextSize.row, weight: .semibold)
+    #expect(title.times > fitted)
+}
+
 /// Squeezed in a window on screen, the words that go fade and the rest slide, on pictures laid over the title, which
 /// shows again once they're done. Widened, the words come back the same way.
 @MainActor @Test func wordsThatGoFadeWhileTheRestSlide() async throws {

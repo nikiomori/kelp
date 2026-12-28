@@ -113,6 +113,7 @@ extension LiveSession {
                 st.record.status = st.detector.status
                 emit(st.record)
             }
+            st.dialog.saysSignIn = st.record.summary == StartupQuestion.notSignedIn   // looked for on its screen again
             st.startedUp = true
             st.typedYet = true
             st.dialogSettled = true

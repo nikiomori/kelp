@@ -26,6 +26,11 @@ extension LiveSession.State {
         var read = -1, next = Date.distantPast
         /// When the question came that isn't told yet (`defers`).
         var since: Date?
+        /// The agent wrote, as it started, that it has no account, and its screen hasn't lost those words since.
+        /// Nothing is typed into it meanwhile. This and `held` are kept from one question to the next.
+        var saysSignIn = false
+        /// What waited to be typed, and is held over the chat's field since (`holdForSignIn`).
+        var held: [(text: String, draft: Bool, paste: Bool)] = []
     }
 
     private var readsDialogs: Bool { record.isAgent && record.bot == nil && record.tmux == nil }
@@ -36,6 +41,19 @@ extension LiveSession.State {
     }
     /// Whether the agent asks something, told to the row yet or not.
     var waits: Bool { record.status == .waiting || detector.status == .waiting }
+    /// Whether that is a sign-in: it reported one, or its screen shows it.
+    var signsIn: Bool { waits && (dialog.isSignIn || dialog.menu?.isSignIn == true) }
+    /// One on the screen is over at a key typed there, not before: an agent that draws on and on (Codex's logo in a
+    /// wide window) pushes its words out of the output that is kept.
+    private var signInStands: Bool { dialog.menu?.isSignIn == true && !typedYet }
+
+    /// Looks for a sign-in in the last `count` bytes an agent printed, until something is typed into it, and all of its
+    /// first half a minute: on a busy Mac a message may go in before it drew the sign-in.
+    mutating func noteSignIn(in count: Int) {
+        guard !typedYet || Date().timeIntervalSince(started) < 30, readsDialogs, !dialog.saysSignIn else { return }
+        // With what came before, as the words may be cut in two.
+        dialog.saysSignIn = StartupQuestion.saysSignIn(ring.suffix(count + 200), agent: agent.id)
+    }
 
     /// Whether a question the agent reported, or its screen shows, isn't told yet. It is told once, with its answers,
     /// which a look or two at the screen finds; after a moment it goes without them. One over by then (a sign-in the
@@ -58,17 +76,18 @@ extension LiveSession.State {
     }
     /// Whether a tick has a question to read or an answer to give (`atRest`).
     var dialogAwaited: Bool {
-        dialog.goal != nil || dialog.answered != nil || logSize != dialog.read && asksAtStart
+        dialog.goal != nil || dialog.answered != nil || dialog.isMissing
+            || logSize != dialog.read && (dialog.saysSignIn && !signInStands || asksAtStart)
     }
     var drawn: Data { historyModes.restore + ring.suffix(LiveSession.ringLimit) }
 
     /// Returns what the screen is drawn from when it is time to look for a question. nil at any other time, and while
     /// the agent's hooks have told the question.
     mutating func dialogDue(now: Date = Date()) -> Data? {
-        guard looksForDialog, !dialog.isSignIn, now >= dialog.next else { return nil }
+        guard looksForDialog, !dialog.isSignIn, !signInStands, now >= dialog.next else { return nil }
         if dialog.goal == nil {
             guard !dialog.isClosing, logSize != dialog.read || dialog.answered != nil || dialog.isMissing,
-                dialog.menu != nil || dialog.answered != nil || waits || asksAtStart
+                dialog.menu != nil || dialog.answered != nil || dialog.saysSignIn || waits || asksAtStart
             else { return nil }
         }
         dialog.read = logSize
@@ -83,12 +102,14 @@ extension LiveSession.State {
             guard menu?.isSame(as: answered.menu) == true || waits else { return false }
         }
         guard let menu else {
-            guard dialog.menu != nil else { return false }
+            guard dialog.menu != nil || dialog.saysSignIn else { return false }
             guard dialog.isMissing else {
                 (dialog.isMissing, dialog.next) = (true, Date().addingTimeInterval(0.3))
                 return false
             }
-            if let before = dialog.before {
+            (dialog.isMissing, dialog.saysSignIn) = (false, false)
+            // Before its first prompt an agent has no turn to go back to.
+            if let before = dialog.menu?.isSignIn == true ? .idle : dialog.before {
                 record.summary = ""
                 detector.override(before, because: "the question on its screen is over")
             }
@@ -106,8 +127,8 @@ extension LiveSession.State {
             record.summary = menu.question ?? menu.words.first ?? ProgramStatus.ask("question") ?? ""
         }
         if dialog.menu != nil { menuID = UUID() }   // its report, or its status, gave the first one its own
-        dialog.menu = menu
-        (record.choices, record.asksWhole) = (menu.labels, command)
+        (dialog.menu, dialog.saysSignIn) = (menu, menu.isSignIn)
+        (record.choices, record.asksWhole) = (menu.isSignIn ? nil : menu.labels, command)
         record.choiceNotes = menu.options.allSatisfy(\.note.isEmpty) ? nil : menu.options.map(\.note)
         let note = menu.words.filter { $0 != record.summary && $0 != command }.joined(separator: "\n")
         record.asksNote = note.isEmpty ? nil : note
@@ -125,7 +146,7 @@ extension LiveSession.State {
     mutating func dialogOver() {
         let left = readsDialogs && record.questions == nil && record.choices != nil   // by the agent's last run
         guard dialog.menu != nil || dialog.goal != nil || dialog.answered != nil || left else { return }
-        dialog = Dialog()
+        dialog = Dialog(saysSignIn: dialog.saysSignIn, held: dialog.held)
         (record.choices, record.choiceNotes, record.asksWhole, record.asksNote) = (nil, nil, nil, nil)
     }
 }
@@ -139,10 +160,14 @@ extension LiveSession {
         }
     }
 
+    /// Whether the agent waits for a sign-in.
+    var signsIn: Bool { state.withLock(\.signsIn) }
+
     /// Looks at the screen for a question, on every tick, or moves on to the answer picked for it.
     func readDialog() {
+        state.withLock { if $0.holdForSignIn() { emit($0.record) } }
         guard let size = pty.size, let drawn = state.withLock({ $0.dialogDue() }) else { return }
-        let read = Self.menu(drawn, size)
+        let read = menu(drawn, size)
         // A question whose answer didn't get through is asked again.
         if state.withLock({ $0.dialog.goal != nil }), !walk(read) { return }
         // The agent's file has all of a command its dialog cuts. One that can't be shown whole is the terminal's.
@@ -153,9 +178,11 @@ extension LiveSession {
         }
     }
 
-    private static func menu(_ drawn: Data, _ size: (cols: UInt16, rows: UInt16)) -> AgentMenu? {
-        Log.session.attempt("reading a question off the screen") {
-            try AgentMenu.read(Screen.text(of: drawn, cols: size.cols, rows: size.rows))
+    private func menu(_ drawn: Data, _ size: (cols: UInt16, rows: UInt16)) -> AgentMenu? {
+        let start = state.withLock { $0.dialog.saysSignIn ? ($0.agent.id, $0.typedYet) : nil }
+        return Log.session.attempt("reading a question off the screen") {
+            let screen = try Screen.text(of: drawn, cols: size.cols, rows: size.rows)
+            return start.flatMap { StartupQuestion.signIn(on: screen, agent: $0, typed: $1) } ?? AgentMenu.read(screen)
         } ?? nil
     }
 
@@ -192,7 +219,7 @@ extension LiveSession {
 
     /// Answers the question read off the screen, if it is still the one there. nil when it isn't.
     func pick(_ answer: String, own: Bool = false, to question: String?, menuID: UUID?) -> Session? {
-        guard let size = pty.size, let now = Self.menu(state.withLock { $0.drawn }, size),
+        guard let size = pty.size, let now = menu(state.withLock { $0.drawn }, size),
             let answer = own ? answer : now.option(for: answer)?.label
         else { return nil }
         let session = state.withLock { st -> Session? in

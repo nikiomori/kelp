@@ -15,7 +15,7 @@ public enum ClaudeHistory {
     /// Does the same with the last bytes of a transcript that were read elsewhere (for a remote project, on its host).
     public static func lastReply(tail data: Data) -> String? {
         for line in JSONL.lines(data).reversed() {
-            guard let entry = JSONL.object(line), entry["type"] as? String == "assistant",
+            guard let entry = JSONL.object(line), entry["type"] as? String == "assistant", !JSONL.isFiller(entry),
                 let content = (entry["message"] as? [String: Any])?["content"] as? [[String: Any]]
             else { continue }
             let text = content.compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }.joined(

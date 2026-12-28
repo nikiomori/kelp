@@ -5,9 +5,17 @@ import Foundation
 import os
 
 extension SessionSetup {
-    /// The argv that brings back this session's own conversation. A remote session's conversation is on its host, and
-    /// is resumed by its id once it is there.
+    /// The argv that brings this session's own conversation back, as it ran.
     func resumeArgv(_ rec: Session, _ manifest: AgentManifest) -> [String] {
+        let argv = goingOn(rec, manifest)
+        guard rec.agent == Session.claudeAgent, remotes.of(rec.cwd) == nil else { return argv }
+        let read = agentUsage.conversations.chat(of: rec, live: nil, limit: 1 << 10)?.setup
+        return manifest.keeping(read, chosen: rec.chosen, argv)
+    }
+
+    /// The argv that names the conversation to go on with. A remote session's conversation is on its host, and is
+    /// resumed by its id once it is there.
+    private func goingOn(_ rec: Session, _ manifest: AgentManifest) -> [String] {
         // pi and Grok with a pinned id are resumed by that id once they wrote their conversation. Before the first
         // message there is none (resuming would stop at "No session found"), so the agent starts under the same id. On
         // a host, pi's `--session-id` resumes a conversation that's there and starts one that isn't.
@@ -23,17 +31,16 @@ extension SessionSetup {
                     == true
             return written ? manifest.resuming(rec.argv) : rec.argv
         }
-        // On a host, a pinned session with nothing typed yet has no conversation there to resume ("No conversation
-        // found"), so it starts under the same id.
-        if rec.agent == Session.claudeAgent, let remote = remotes.of(rec.cwd), let pin = manifest.sessionIdFlag,
-            let index = rec.argv.firstIndex(of: pin), index + 1 < rec.argv.count,
-            agentUsage.conversations.hostLacks(rec.argv[index + 1], on: remote)
-        {
+        guard rec.agent == Session.claudeAgent, let flag = manifest.resumeIdFlag, let pin = manifest.sessionIdFlag
+        else { return ownConversation(rec, manifest) }
+        if let remote = remotes.of(rec.cwd) {
+            // On a host, a pinned session with nothing typed yet has no conversation there to resume ("No conversation
+            // found"), so it starts under the same id.
+            guard let index = rec.argv.firstIndex(of: pin), index + 1 < rec.argv.count,
+                agentUsage.conversations.hostLacks(rec.argv[index + 1], on: remote)
+            else { return manifest.resuming(rec.argv) }
             return rec.argv
         }
-        guard rec.agent == Session.claudeAgent, remotes.of(rec.cwd) == nil, let flag = manifest.resumeIdFlag,
-            let pin = manifest.sessionIdFlag
-        else { return ownConversation(rec, manifest) }
         if let index = rec.argv.firstIndex(of: flag) {
             // When nothing was typed in the session this forks (`HomeSeed`), there's no conversation to copy, so it
             // starts a new one of its own.

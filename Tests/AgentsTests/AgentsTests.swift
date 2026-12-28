@@ -342,7 +342,17 @@ func anOverrideOfPisFamilyTakesTheExtension(command: String, flag: String?) thro
             "\u{1B}[1mGrok\u{1B}[0m "
         ),
         ("a\u{1B}]52;c;aGk=\u{07}b\u{1B}]52;c;aGk=\u{1B}\\c", "abc"),   // Claude Code's copies over ssh
-        ("a\u{1B}_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\u{1B}\\b", "ab")   // its image question at start
+        // Each kind among what looks like it: colors and modes stay, and so does a question cut off at the end.
+        (
+            "\u{1B}[4m\u{1B}[?25h\u{1B}[14t\u{1B}[2t\u{1B}[?2026$p\u{1B}[u\u{1B}Z",
+            "\u{1B}[4m\u{1B}[?25h\u{1B}[2t\u{1B}[u"
+        ),
+        (
+            "é\u{1B}P+q544e\u{1B}\\é\u{1B}[c\u{1B}]0;title\u{07}\u{1B}\u{1B}[6n\u{1B}[6",
+            "éé\u{1B}]0;title\u{07}\u{1B}\u{1B}[6"
+        ),
+        ("a\u{1B}_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\u{1B}\\b", "ab"),   // its image question at start
+        ("a\u{1B}_25a1;s\u{1B}\\b", "ab")   // oh-my-pi's, whether its own glyphs are drawn
     ]
     for (history, kept) in replayed {
         #expect(String(bytes: TerminalReplies.withoutQueries(Data(history.utf8)), encoding: .utf8) == kept)
@@ -352,6 +362,7 @@ func anOverrideOfPisFamilyTakesTheExtension(command: String, flag: String?) thro
         ("\u{1B}]11;rgb:1e1e/1e1e/2222\u{07}", true),
         ("\u{1B}_Gi=31;OK\u{1B}\\", true), ("\u{1B}_Gi=31;EINVAL:unsupported\u{1B}\\\u{1B}[?62;22c", true),
         ("\u{1B}[>4;2m\u{1B}[?1004;2$y", true),   // as Crush hears it
+        ("\u{1B}_25a1;s;fmt=glyf\u{1B}\\", true),   // as oh-my-pi does
         ("\u{1B}[A", false),   // arrow key
         ("\u{1B}[97;5u", false),   // kitty key press
         ("fix it\r", false)
@@ -756,10 +767,12 @@ func anOverrideOfPisFamilyTakesTheExtension(command: String, flag: String?) thro
     #expect(String(decoding: saved, as: UTF8.self).contains("about") == false)
     let read = try JSONDecoder().decode(AgentManifest.self, from: saved)
     #expect(read.command == "/opt/claude" && read.transcript == .claude && read.profiles && !read.providers.isEmpty)
+    #expect(read.givesBack == .taken)
     // A format this Kelp doesn't know is none, not a file that doesn't load.
-    let other = try JSONDecoder().decode(
-        AgentManifest.self, from: Data(#"{"id":"mine","name":"Mine","command":"m","transcript":"aider"}"#.utf8))
-    #expect(other.transcript == nil && !other.forks)
+    let mine = #"{"id":"mine","name":"Mine","command":"m","transcript":"aider","givesBack":"x","stopKeys":["\u0003"]}"#
+    let other = try JSONDecoder().decode(AgentManifest.self, from: Data(mine.utf8))
+    #expect(other.transcript == nil && !other.forks && other.givesBack == nil && other.stopKeys == ["\u{3}"])
+    #expect(try JSONDecoder().decode(AgentManifest.self, from: JSONEncoder().encode(other)).stopKeys == ["\u{3}"])
 }
 
 /// Where an agent keeps its files: its own variable's folder, else the one under the home folder.

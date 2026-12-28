@@ -1,3 +1,4 @@
+import Agents
 import AppKit
 import Core
 import SwiftUI
@@ -111,6 +112,34 @@ extension OneAtATime {
         #expect(await ChatModel(id: "b", app: app).offers() == .init())
     }
 
+    /// Stopped before its first word, the agent takes the message back: it is in the field again with its file, before
+    /// what was typed since, and no longer shown as sent.
+    @Test func aMessageStoppedOverIsInTheFieldAgain() async throws {
+        let rig = try await AppRig(files: [:]), agent = FieldAgent(), handle = ChatField.Handle()
+        defer { rig.done() }
+        let folder = rig.root.appendingPathComponent("agents")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try JSONEncoder().encode(
+            AgentManifest(
+                id: "asker", name: "Asker", command: "/bin/bash", args: agent.args, env: agent.env, givesBack: .taken)
+        ).write(to: folder.appendingPathComponent("asker.json"))
+        let chat = try await rig.client.call(SessionCreate(cwd: rig.repo, agent: "asker"))
+        rig.app.sessions = [chat]
+        let model = ChatModel(id: chat.id, app: rig.app), window = field(model, handle)
+        shownWindows.append(window)
+        let text = try #require(window.firstResponder as? NSTextView)
+        func type(_ words: String) { text.insertText(words, replacementRange: NSRange(location: 0, length: 0)) }
+        type("Fix the queue")
+        model.draft.files = ["/tmp/queue.txt"]
+        handle.send()
+        #expect(try await waitFor(20) { agent.lines == ["/tmp/queue.txt Fix the queue"] && model.working })
+        #expect(model.sent == agent.lines && text.string.isEmpty && model.draft.isEmpty)
+        type("and its name")
+        text.doCommand(by: #selector(NSResponder.cancelOperation(_:)))   // ⎋
+        #expect(try await waitFor { text.string == "Fix the queue\nand its name" })
+        #expect(model.draft == ChatDraft(text: text.string, files: ["/tmp/queue.txt"]) && model.sent.isEmpty)
+    }
+
     /// What isn't sent stays with its chat, and goes with it.
     @Test func unsentWordsStayWithTheirChat() {
         let app = BareApp().app
@@ -212,8 +241,8 @@ extension OneAtATime {
         #expect(model.menu == .model)
         #expect(try await waitFor(5) { model.menu == nil })   // the line under the field took it, and opens it
         #expect(await model.commands().map(\.note).prefix(4) == ["About", "About", "About", "Opens in Terminal"])
-        app.sessions[0].status = .working   // its menu is off, so its own screen is all there is
-        #expect(await model.commands().first { $0.title == "/model" }?.note == "Opens in Terminal")
+        app.sessions[0].status = .working   // its menu is there while it works too
+        #expect(await model.commands().first { $0.title == "/model" }?.note == "About")
     }
 
     /// A command that doesn't exist stays in the field with the one it was near, till it's changed or ↩ comes again.
@@ -239,8 +268,11 @@ extension OneAtATime {
         model.menu = nil
         #expect(model.answersHere("/model Opus 5.6") && model.menu == nil && model.tuning)
         #expect(!model.answersHere("/context"))
+        // While it works too: sent on, it would change every new chat.
         app.sessions[0].status = .working
-        #expect(!model.answersHere("/model"))
+        #expect(model.answersHere("/model") && model.menu == .model)
+        app.sessions[0].agent = "codex"   // opened again with a change, so not before its turn is over
+        #expect(!model.answersHere("/model") && !model.canChoose)
     }
 
     /// A command with a screen of its own shows the terminal at once, and one nothing comes of does after a while. One

@@ -131,9 +131,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             }
         }
     }
-    var roots: [Node] = [] {
-        didSet { (index, outline.kept) = (NodeIndex(roots), [:]) }
-    }
+    var roots: [Node] = [] { didSet { index = NodeIndex(roots) } }
     /// The rows by key and by the workspace they stand for, made again with the tree, so finding a session's rows
     /// doesn't walk the whole tree for each session that changed.
     private(set) var index = NodeIndex([])
@@ -154,11 +152,13 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     var renaming: (id: String, project: Bool)?
     lazy var card = HoverCard(app: app)
     var rowHeights: [CGFloat] = []
+    /// True until the rows that are to be updated are (`updateRowsSoon`).
+    var updatesRows = false
     /// The row height for one pass over the rows (`updateCard`), so settings and UserDefaults are read once, not per
     /// row.
     var passRowBase: CGFloat?
     /// The sessions the rows last showed (`sessionsChanged`).
-    var shownBefore: [String: Session] = [:]
+    var shownBefore: [Session] = []
     /// Where the rows of those sessions were (`place`). When that changes, the tree is built again.
     var shownPlaces: [String]?
     /// True while a server's header is folding or opening. Its projects then animate, however many there are
@@ -341,31 +341,31 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
                 app.settings[SettingKeys.gitBadges],
                 [SettingKeys.rowHeight, SettingKeys.agentDetail].map { app.settings[$0] })
         } changed: { [weak self] _ in
-            self?.updateVisibleCells()
+            self?.updateRowsSoon()
         }
         track(owner: self) { [app] in
             app.extensions.all.ci.map { ci in app.gitFolders.sorted().map { ci.pr($0)?.tip } } ?? []
         } changed: { [weak self] _ in
-            self?.updateVisibleCells()
+            self?.updateRowsSoon()
         }
         // The rows show which machine an agent runs in, but not the machine's CPU and memory (new every 5 s while
         // one runs), so only the marks are followed. These are the marks built-ins put on agents' rows (the machine
-        // an agent runs in, the page it drives), followed as they change.
+        // an agent runs in, the page it drives), followed as they change. An ended chat has no row, and most are.
         track(owner: self) { [app] in
-            app.sessions.map { app.extensions.rowMarks(.agent($0.id)) }
+            app.sessions.filter { $0.status != .exited }.map { app.extensions.rowMarks(.agent($0.id)) }
         } changed: { [weak self] _ in
-            self?.updateVisibleCells()
+            self?.updateRowsSoon()
         }
         ChatSharing.of(app).follow()
         track(owner: self) { [app] in
             app.latest(SharedChatsEvent.self)?.chats ?? []
         } changed: { [weak self] _ in
-            self?.updateVisibleCells()
+            self?.updateRowsSoon()
         }
         track(owner: self) { [app] in
             app.extensions.all.ci?.rows() ?? [:]
         } changed: { [weak self] _ in
-            self?.updateVisibleCells()
+            self?.updateRowsSoon()
         }
         followRowLooks()
         followGroupLines()
@@ -380,16 +380,8 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         track(owner: self) { [app] in
             app.workbench.timeUp
         } changed: { [weak self] _ in
-            self?.updateVisibleCells()
+            self?.updateRowsSoon()
         }
-    }
-
-    func updateVisibleCells() {
-        updateCard()
-        for row in 0..<outline.numberOfRows {
-            (outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? SidebarCell)?.update()
-        }
-        updateHeaders()
     }
 
     /// The window under the pointer. Moves come to the key window even under a popover; the row under it stays dark.

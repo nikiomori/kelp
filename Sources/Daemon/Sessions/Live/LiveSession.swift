@@ -214,6 +214,7 @@ final class LiveSession: Sendable {
             st.ring = Data(st.ring.suffix(Self.ringLimit))
         }
         st.logSize += chunk.count
+        st.noteSignIn(in: chunk.count)
         let said = (st.record.summary, st.record.progress, st.record.limitHit, st.record.codexThread, st.menuID)
         var heard = Heard(probe: st.readReports(text, chunk), topic: st.readTopic(text, chunk))
         let marked = readShell(text, chunk, &st), told = st.readNotifications(text, chunk)

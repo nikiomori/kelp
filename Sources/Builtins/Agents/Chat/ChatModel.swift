@@ -21,8 +21,10 @@ final class ChatModel {
     var sent: [String] { sending.filter { !cameBack($0) } }
     var sending: [String] = []
     @ObservationIgnored private var heard: String?
-    /// What was sent to a bot is held again: OpenBot didn't take it, and the chat says why (`stopped`).
-    private func cameBack(_ text: String) -> Bool { isBot && session?.next?.contains(text) == true }
+    /// The draft the last message was written from.
+    @ObservationIgnored var lastSent: (text: String, draft: ChatDraft)?
+    /// What was sent is held again: OpenBot didn't take it (`stopped` says why), or the agent has no account yet.
+    private func cameBack(_ text: String) -> Bool { session?.next?.contains(text) == true }
     /// The question whose answers take clicks: a new one's do only after a moment, so a click or ↩ meant for something
     /// else can't answer it.
     private(set) var armed: String?
@@ -52,8 +54,8 @@ final class ChatModel {
     /// The agent's model, effort or mode is being changed, on its screen or by opening the chat again.
     var tuning: Bool { changing != nil }
     var changing: Changing?
-    /// `name` is the choice as its menu says it.
-    struct Changing { var to: SessionTune, name: String }
+    /// The change last asked for: the next one goes in after it.
+    @ObservationIgnored var lastChange: Task<Void, Never>?
     /// The chat was opened again: what the pane attached to is gone.
     @ObservationIgnored var reopened: () -> Void = {}
     /// The message sent before that is being changed.
@@ -325,11 +327,15 @@ final class ChatModel {
         return true
     }
 
-    /// Esc, as typed in the terminal: it stops the turn, or closes the question on screen.
-    /// Only OpenBot stops a bot.
-    func stop() async {
-        guard !isBot else { return }
-        _ = await app.call(SessionWrite(id: id, base64: Data([0x1B]).base64EncodedString()))
+    /// Stops the turn, or closes what the agent asks, and returns the message the agent took back for it, as it was
+    /// written. Only OpenBot stops a bot.
+    @discardableResult
+    func stop() async -> ChatDraft? {
+        guard !isBot, let text = await app.call(SessionStop(id: id, takes: true)) ?? nil else { return nil }
+        if let index = sending.lastIndex(of: text) { sending.remove(at: index) }
+        await refresh()   // the conversation is without it now
+        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return lastSent.flatMap { $0.text == words ? $0.draft : nil } ?? ChatDraft(text: words)
     }
 
     // MARK: Answering

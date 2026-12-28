@@ -73,7 +73,7 @@ extension PaneView {
     }
 
     /// On a link under the pointer, Open Link and Copy Link head the right-click menu; on a path, Open, Quick Look,
-    /// Show in Finder and Copy Path; on a folder, Show in Files (one in the project on screen), Show in Finder and
+    /// Reveal in Finder and Copy Path; on a folder, Show in Files (one in the project on screen), Reveal in Finder and
     /// Copy Path. Open does what ⌘-click does, Quick Look what ⌘Y does. On a path a remote
     /// project's terminal printed, Open, Quick Look and Copy Path, its path on the host: the file is copied here to
     /// open, as ⌘-click and ⌘Y do there, so it isn't in the Finder. Elsewhere the menu stays as it is. `words`: the
@@ -97,7 +97,7 @@ extension PaneView {
                 app.workbench.open(TabURI.file(found.path, line: found.line), rightOf: sid)
             }
             addQuickLook()
-            menu.add(String(localized: "Show in Finder")) {
+            menu.add(String(localized: "Reveal in Finder")) {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: found.path)])
             }
             menu.add(String(localized: "Copy Path")) { copyText(found.path) }
@@ -107,7 +107,7 @@ extension PaneView {
             if TerminalPaths.inside(dir, app.worktree(app.workbench.workspaceId)?.path) {
                 menu.add(String(localized: "Show in Files")) { app.workbench.reveal(dir, inPanel: "files") }
             }
-            menu.add(String(localized: "Show in Finder")) {
+            menu.add(String(localized: "Reveal in Finder")) {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: dir)])
             }
             menu.add(String(localized: "Copy Path")) { copyText(dir) }

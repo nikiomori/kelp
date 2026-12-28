@@ -1,0 +1,41 @@
+import Foundation
+
+/// An agent with a field, as bash runs it: it works on a line sent until its last stop key, which can put the line back
+/// into the field, and notes the lines and the keys it got at once.
+public struct FieldAgent: Sendable {
+    private let notes = tmp().path
+    /// How many keys stop it, and whether the line is in the field again then.
+    private let stops: Int, givesBack: Bool
+    public init(stops: Int = 1, givesBack: Bool = true) { (self.stops, self.givesBack) = (stops, givesBack) }
+
+    public var args: [String] {
+        let script = #"""
+            stty raw -echo intr undef; shown=ready; field=; last=; left=$STOPS
+            draw() { printf '\033[2J\033[H%s\r\n> %s' "$shown" "$field"; }
+            says() { shown=$1; draw; printf '\033]7501;state=%s\007' "$1"; }
+            draw
+            while IFS= read -rn1 -d '' k; do
+              case "$k" in
+              $'\r'|$'\n') printf '%s\n' "$field" >> "$NOTES-lines"; last=$field; field=; left=$STOPS; says working ;;
+              $'\177') field=${field%?}; draw ;;
+              $'\033'|$'\003')
+                printf '%q ' "$k" >> "$NOTES-keys"
+                [ "$shown" = working ] || continue
+                left=$((left - 1)); [ $left -gt 0 ] && continue
+                [ -n "$GIVES" ] && field=$last; says idle ;;
+              *) field=$field$k; draw ;;
+              esac
+            done
+            """#
+        return ["-c", script]
+    }
+    public var env: [String: String] { ["NOTES": notes, "STOPS": String(stops), "GIVES": givesBack ? "yes" : ""] }
+
+    /// The lines sent to it.
+    public var lines: [String] { noted("lines").split(separator: "\n").map(String.init) }
+    /// Its stop keys, as bash quotes them: `$'\E'` and `$'\003'`.
+    public var keys: [String] { noted("keys").split(separator: " ").map(String.init) }
+    private func noted(_ what: String) -> String {
+        FileManager.default.contents(atPath: notes + "-" + what).map { String(decoding: $0, as: UTF8.self) } ?? ""
+    }
+}
