@@ -172,15 +172,31 @@ public final class CapsuleSegments: NSControl {
     override public var intrinsicContentSize: NSSize {
         NSSize(width: wants.reduce(0, +) + 2 * Metrics.lineGap, height: height)
     }
-    /// Each segment's place: its word's width, with what room there is beyond (or short of) them shared in proportion.
+    /// Each segment's place: its word's width, with what room there is beyond them shared in proportion. Short of room,
+    /// the segments give up the space beside their words first, and then the longest words are cut, so a short one
+    /// ("All") stays whole.
     func segmentRects() -> [NSRect] {
-        let wants = self.wants, total = wants.reduce(0, +)
+        let wants = self.wants, total = wants.reduce(0, +), room = bounds.width - 2 * Metrics.lineGap
         guard total > 0 else { return [] }
-        let share = (bounds.width - 2 * Metrics.lineGap) / total
+        var widths = wants.map { $0 * room / total }
+        if room < total {
+            let bare = wants.map { $0 - Metrics.gap }   // the word just fits, with the label's own margins
+            var left = room, cap = CGFloat.infinity
+            for (index, width) in bare.sorted().enumerated() {
+                let share = left / CGFloat(bare.count - index)
+                if width > share {
+                    cap = share
+                    break
+                }
+                left -= width
+            }
+            let spare = cap == .infinity ? left / CGFloat(bare.count) : 0
+            widths = bare.map { min($0, cap) + spare }
+        }
         var left = Metrics.lineGap
-        return wants.map { want in
-            defer { left += want * share }
-            return NSRect(x: left, y: Metrics.lineGap, width: want * share, height: bounds.height - 2 * Metrics.lineGap)
+        return widths.map { width in
+            defer { left += width }
+            return NSRect(x: left, y: Metrics.lineGap, width: width, height: bounds.height - 2 * Metrics.lineGap)
         }
     }
     override public func layout() {
@@ -193,7 +209,7 @@ public final class CapsuleSegments: NSControl {
             let badge = counts[index] == nil ? NSSize.zero : countSize(index)
             // A count stands right after its word, the two centred as one: at the segment's edge it read as the next
             // segment's.
-            let most = rects[index].width - Metrics.gapWide - badge.width
+            let most = rects[index].width - Metrics.gapTight - badge.width
             let width = badge.width > 0 ? min(size.width, most) : most
             field.frame = NSRect(
                 x: rects[index].midX - (width + badge.width) / 2, y: rects[index].midY - size.height / 2,

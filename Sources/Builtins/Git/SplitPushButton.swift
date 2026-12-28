@@ -131,7 +131,8 @@ final class SplitPushButton: NSButton {
 }
 
 /// Centres the title in the part left of the arrow, not across the whole capsule (where it leaned into the arrow), and
-/// counts the arrow's room in the button's width.
+/// counts the arrow's room in the button's width. Words longer than that part end in "…" instead of running over the
+/// capsule's edge and the arrow; the counts after them stay.
 private final class SplitCell: NSButtonCell {
     static let reserve: CGFloat = 32   // the arrow (26), its gap and the hairline
     /// The button's counts, each a space after what stands before it.
@@ -150,7 +151,16 @@ private final class SplitCell: NSButtonCell {
         let tail = counts(color ?? .labelColor)
         whole.append(tail)
         // The frame is the words' own width: the counts get theirs, half on each side, so the whole stays centred.
-        let room = frame.insetBy(dx: -tail.size().width / 2, dy: 0).offsetBy(dx: -Self.reserve / 2, dy: 0)
+        var room = frame.insetBy(dx: -tail.size().width / 2, dy: 0).offsetBy(dx: -Self.reserve / 2, dy: 0)
+        let most = view.bounds.width - Self.reserve - 2 * Metrics.gap
+        if whole.size().width > most {
+            room = NSRect(x: Metrics.gap, y: frame.minY, width: most, height: frame.height)
+            let style = NSMutableParagraphStyle()
+            style.alignment = .center
+            style.lineBreakMode = tail.length > 0 ? .byTruncatingMiddle : .byTruncatingTail
+            style.allowsDefaultTighteningForTruncation = true
+            whole.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: whole.length))
+        }
         return super.drawTitle(whole, withFrame: room, in: view)
     }
     override var cellSize: NSSize {
