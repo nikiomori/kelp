@@ -107,21 +107,33 @@ final class ChromiumLogins: LoginSource {
             .filter { FileManager.default.fileExists(atPath: $0.path) }
     }
 
-    func logins(at origin: String) async throws -> [FoundLogin] {
+    /// The rows for the site of `origin` in all of its files, the last changed first.
+    private func rows(at origin: String) async throws -> [JSONValue] {
         guard let site = PageOrigin.of(URL(string: origin)).flatMap({ URL(string: $0)?.host }) else { return [] }
         var rows: [JSONValue] = []
         for file in files() { rows += try await saved(for: site, in: file) }
+        return rows.sorted { $0["changed"]?.int ?? 0 > $1["changed"]?.int ?? 0 }
+    }
+    private static func login(_ row: JSONValue, _ password: String?) -> FoundLogin.Saved {
+        .init(
+            addresses: [row["origin_url"]?.string ?? ""], username: row["username_value"]?.string, password: password)
+    }
+
+    /// Only passwords are locked, so the names need no key, which macOS may ask the user about.
+    func accounts(at origin: String) async throws -> [BrowserPasswords.Login] {
+        let locked = try await rows(at: origin).map { Self.login($0, $0["locked"]?.string) }
+        return FoundLogin.usable(locked, at: origin).map(\.login)
+    }
+
+    func logins(at origin: String) async throws -> [FoundLogin] {
+        let rows = try await rows(at: origin)
         guard !rows.isEmpty else { return [] }
         let text: String?
         do { text = try await secret(item) } catch is Keychain.Denied {
             throw RPCError.refused("The user didn't let Kelp read \(name)'s key in their Keychain: go on without it.")
         }
-        let key = Self.key(text ?? ""), newest = rows.sorted { $0["changed"]?.int ?? 0 > $1["changed"]?.int ?? 0 }
-        let opened = newest.map { row in
-            FoundLogin.Saved(
-                addresses: [row["origin_url"]?.string ?? ""], username: row["username_value"]?.string,
-                password: Self.open(row["locked"]?.string ?? "", key))
-        }
+        let key = Self.key(text ?? "")
+        let opened = rows.map { Self.login($0, Self.open($0["locked"]?.string ?? "", key)) }
         guard opened.contains(where: { $0.password != nil }) else {
             throw RPCError.internalError("Kelp can't open the passwords \(name) keeps on this Mac: go on without them.")
         }

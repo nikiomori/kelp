@@ -67,14 +67,24 @@ extension BrowserTab {
         }
     }
 
-    /// Puts `login` in the page's sign-in form, which the user chose in Kelp's own menu or list.
-    func fill(_ login: BrowserPasswords.Login, at target: PasswordFillTarget) async {
+    /// Puts `login` in the page's sign-in form, which the user chose in Kelp's own menu or list. Its password is in
+    /// their password `manager`, when there is one.
+    func fill(
+        _ login: BrowserPasswords.Login, from manager: String? = nil, at target: PasswordFillTarget
+    ) async {
         guard holds(target), login.origin == target.origin else { return }
         do {
-            let password = try await BrowserPasswords(store: target.store).password(for: login)
+            let passwords = BrowserPasswords(store: target.store)
+            let password =
+                if let manager { try await LoginSources.password(for: login, in: manager, app) } else {
+                    try await passwords.password(for: login)
+                }
+            guard let password else { return Banner.show(String(localized: "Couldn’t fill the saved password")) }
             guard view.window != nil else { return }
             let filled = try await fillPassword(password, for: login, at: target)
-            if filled {
+            if filled, manager != nil {
+                logins.filled = (login.origin, password)
+            } else if filled {
                 await app.part { PasswordBook() }.change(target.store) { try await $0.used(login) }
             } else if holds(target) {
                 Banner.show(String(localized: "No usable sign-in form on this page"))

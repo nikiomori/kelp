@@ -20,10 +20,11 @@ import Testing
     ("https://shop.example", [], false)
 ])
 func bitwardensLoginsAreForTheirOwnSite(page: String, saved: [String], usable: Bool) {
-    #expect(Bitwarden.usable([item("robin", saved)], at: page).map(\.login.username) == (usable ? ["robin"] : []))
+    #expect(
+        Bitwarden.usable([bitwardenItem("robin", saved)], at: page).map(\.login.username) == (usable ? ["robin"] : []))
 }
 
-private func item(
+func bitwardenItem(
     _ user: String?, _ uris: [String], _ password: String? = "secret", _ more: [String: JSONValue] = [:],
     code: String? = nil
 ) -> JSONValue {
@@ -40,10 +41,12 @@ private func item(
 @Test func someOfBitwardensLoginsAreLeftOut() {
     let here = ["https://shop.example"]
     let items = [
-        item("guarded", here, "x", ["reprompt": 1]), item("gone", here, "x", ["deletedDate": "2026-01-01"]),
-        item("masked", here, nil), item("empty", here, ""), item(nil, here), .object(["secureNote": .object([:])]),
-        item("robin", ["https://shop.example"], "for the site"),
-        item("robin", ["https://admin.shop.example"], "for this very address"), item("sam", here)
+        bitwardenItem("guarded", here, "x", ["reprompt": 1]),
+        bitwardenItem("gone", here, "x", ["deletedDate": "2026-01-01"]),
+        bitwardenItem("masked", here, nil), bitwardenItem("empty", here, ""), bitwardenItem(nil, here),
+        .object(["secureNote": .object([:])]),
+        bitwardenItem("robin", ["https://shop.example"], "for the site"),
+        bitwardenItem("robin", ["https://admin.shop.example"], "for this very address"), bitwardenItem("sam", here)
     ]
     let found = Bitwarden.usable(items, at: "https://admin.shop.example")
     #expect(found.map(\.login.username) == ["robin", "sam"])
@@ -134,7 +137,8 @@ extension OneAtATime {
             let tool = try standIn([
                 "items.json": String(
                     decoding: JSONEncoder().encode([
-                        item("ada", [site], "pa+ss wörd&1"), item("other", [site]), item("far", ["https://x.example"])
+                        bitwardenItem("ada", [site], "pa+ss wörd&1"), bitwardenItem("other", [site]),
+                        bitwardenItem("far", ["https://x.example"])
                     ]), as: UTF8.self)
             ])
             defer { drop(tool) }
@@ -202,7 +206,7 @@ extension OneAtATime {
         try await withSite("/login") { page in
             let bitwarden = Bitwarden.of(page.app), site = page.site.origin
             let secret = account == "wrong" ? "MFRGGZDFMZTWQ2LK" : LoginSite.secret
-            let kept = item(account, [site], account == "ada" ? "pa+ss wörd&1" : "x", code: secret)
+            let kept = bitwardenItem(account, [site], account == "ada" ? "pa+ss wörd&1" : "x", code: secret)
             let tool = try standIn(["items.json": String(decoding: JSONEncoder().encode([kept]), as: UTF8.self)])
             defer { drop(tool) }
             (bitwarden.tool, bitwarden.account) = (tool, "robin@example.com")
@@ -226,7 +230,7 @@ private let phrase = "made-up master"
 
 /// A folder with a program in the tool's place that asks, answers and serves as `bw` does, for the master password
 /// `phrase`. `files` go beside it: `items.json` is the account's vault, `wants-code` makes it ask for 123456.
-private func standIn(_ files: [String: String] = [:]) throws -> BitwardenTool {
+func standIn(_ files: [String: String] = [:]) throws -> BitwardenTool {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("bw-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let tool = BitwardenTool(folder: folder, trusts: { _ in true })
@@ -236,7 +240,7 @@ private func standIn(_ files: [String: String] = [:]) throws -> BitwardenTool {
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.program.path)
     return tool
 }
-private func drop(_ tool: BitwardenTool) { try? FileManager.default.removeItem(at: tool.folder) }
+func drop(_ tool: BitwardenTool) { try? FileManager.default.removeItem(at: tool.folder) }
 /// The commands it was started with, in order, and "ended" for each `serve` that is over.
 private func heard(_ tool: BitwardenTool) -> [String] {
     ((try? String(contentsOf: tool.folder.appendingPathComponent("heard"), encoding: .utf8)) ?? "")
@@ -270,6 +274,7 @@ private let script = #"""
         my $body = '';
         read(STDIN, $body, $length) if $length;
         my $answer = '{"success":true,"data":null}';
+        if ($path eq '/sync') { open(my $f, '>', "$home/synced"); close $f; }
         if ($path eq '/unlock') {
             $open = $body =~ /"made-up master"/;
             $answer = '{"success":false,"message":"Invalid master password."}' if !$open;

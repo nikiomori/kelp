@@ -57,6 +57,9 @@ extension OneAtATime {
         try save([Row("https://shop.example/", "robin", chromes, changed: 5)], in: account)
         #expect(browser.isHere && !browser.offers)   // only Chrome is offered in a chat
 
+        // The names for the user's own list need no key: macOS could ask about it at each click in a field.
+        #expect(try await browser.accounts(at: "https://shop.example").map(\.username) == ["robin", "sam"])
+        #expect(keys.asked == 0)
         let found = try await browser.logins(at: "https://shop.example")
         #expect(found.map(\.login.username) == ["robin", "sam"])
         #expect(found.map(\.password) == ["made-up-chrome-secret", "sam's"])
