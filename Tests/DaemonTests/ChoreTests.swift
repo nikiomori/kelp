@@ -77,7 +77,7 @@ private func reached(_ outcome: Routine.Run.Outcome, _ w: World) async throws ->
     _ = try SessionAnnotate(id: sid, summary: "", status: "idle").handle(w.d.sessions)
     #expect(try await reached(.failed, w))
     let agent = try #require(w.d.sessions.existing(sid)?.snapshot)
-    #expect(agent.status == .error && agent.unread && agent.summary == "The agent didn't start on it")
+    #expect(agent.status == .error && agent.unread && agent.summary == "The agent didn’t start on it")
 }
 
 /// A chore belongs to no project: asked for in No Project, it's kept in a project on this Mac; a client that doesn't

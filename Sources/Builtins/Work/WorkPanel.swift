@@ -201,7 +201,7 @@ final class WorkPanel: NSViewController {
         fillTurns(work)
         if model.session == nil {
             return showEmpty(
-                String(localized: "No Agent"), text: String(localized: "Open an agent's chat to see where it worked."))
+                String(localized: "No Agent"), text: String(localized: "Open an agent’s chat to see where it worked."))
         }
         if let error = model.error, work == nil {
             empty.showError(String(localized: "Couldn’t read where the agent worked"), text: error)

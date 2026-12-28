@@ -107,7 +107,7 @@ extension QuickOpen {
                     detail: (path as NSString).abbreviatingWithTildeInPath,
                     action: { app.workbench.addProject(path: path) }),
                 Item(
-                    kind: "Folder", icon: "folder", title: String(localized: "Show in Finder"), detail: "",
+                    kind: "Folder", icon: "folder", title: String(localized: "Reveal in Finder"), detail: "",
                     action: { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }))
         case .ssh(let typed):
             return [sshItem(typed)]
