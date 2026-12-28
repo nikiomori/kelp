@@ -28,7 +28,7 @@ public struct PartsBar: View {
         GeometryReader { geometry in
             // One point goes between parts.
             let room = geometry.size.width - CGFloat(parts.count + (end == nil ? 0 : 1))
-            let width = { (part: Part) in max(1, room * min(1, part.value / max(1, total))) }
+            let width = { (part: Part) in max(1, room * (total > 0 ? min(1, part.value / total) : 0)) }
             HStack(spacing: 1) {
                 ForEach(parts) { p in Rectangle().fill(p.color).frame(width: width(p)) }
                 if quiet { Rectangle().fill(Color(nsColor: .fillRest)) } else { Hatch() }
