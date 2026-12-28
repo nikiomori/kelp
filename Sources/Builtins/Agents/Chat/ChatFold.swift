@@ -185,6 +185,22 @@ struct ChatFold: Equatable {
     }
 }
 
+extension ChatModel {
+    /// Why the turn stopped, when an error ended it. A plan limit is said by the pane's strip.
+    var stopped: String? {
+        guard let session, session.status == .error, session.limitHit == nil, sent.isEmpty else { return nil }
+        let failed = turns.last { $0.role == .user || $0.note?.kind == .requestFailed }?.note?.text
+        return failed ?? (session.summary.isEmpty ? String(localized: "An error ended the turn.") : session.summary)
+    }
+    /// The turns without the agent's own words for the error, which would say it twice.
+    func turns(without error: String) -> [Turn] {
+        if turns.last?.note?.kind == .requestFailed { return turns.dropLast() }
+        guard var last = turns.last, last.role == .agent, last.text.hasSuffix(error) else { return turns }
+        last.text = last.text.dropLast(error.count).trimmingCharacters(in: .whitespacesAndNewlines)
+        return turns.dropLast() + (last.text.isEmpty ? [] : [last])
+    }
+}
+
 /// Why the turn stopped, when an error ended it, with the button that helps. A plan limit has the pane's own strip.
 struct ChatStopped: View {
     let model: ChatModel, reason: String, session: Session

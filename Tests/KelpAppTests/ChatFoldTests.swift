@@ -126,6 +126,13 @@ extension OneAtATime {
         turns[1].text = "API Error: Overloaded"
         model.show(.init(turns: turns, more: false, known: true))
         #expect(model.turns(without: "API Error: Overloaded").map(\.text) == ["q"])
+        // What the chat's file says of it goes before what the agent reports, which may be nothing.
+        model.app.sessions[0].summary = ""
+        var failed = did("f", [])
+        failed.note = ChatNotice(.requestFailed, "429 Too Many Requests")
+        model.show(.init(turns: turns + [failed], more: false, known: true))
+        #expect(model.stopped == "429 Too Many Requests")
+        #expect(model.turns(without: "429 Too Many Requests").map(\.text) == turns.map(\.text))
         model.app.sessions[0].limitHit = .init(kind: "5-hour", resets: nil)
         #expect(model.stopped == nil)
         model.app.sessions[0].limitHit = nil
