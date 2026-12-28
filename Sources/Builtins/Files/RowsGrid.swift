@@ -4,7 +4,7 @@ import DesignKit
 /// Rows of text (a CSV's, a chart's numbers) on the databases' grid (`GridTable`): a cell is typed over, the names
 /// head the columns, a column of numbers is right-aligned in digits that line up, rows grow with Text size, and the
 /// columns' widths are kept by `autosave`. A head's click sorts the rows shown, not `rows`. Cells past the names have
-/// columns too, without one. With no columns it says so.
+/// columns too, without one. With no columns it says so. What ⌘F looks for (`RowsFind`) is marked in the cells.
 @MainActor
 final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
     let table = GridTable(), scroll = NSScrollView(), area = NSView()
@@ -19,6 +19,12 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
     var onEdit: (_ value: String, _ row: Int, _ column: Int, _ was: [String]) -> Void = { _, _, _, _ in }
     /// Called when a cell typed in was left, with another value (after `onEdit`) or without.
     var onLeave: () -> Void = {}
+    /// Called when a cell, the rows or the order they are shown in are others.
+    var onRows: () -> Void = {}
+    /// The words marked in every cell that has them, and the match among them marked more strongly.
+    private var marked = "", strong: RowsMatch?
+    /// Whether anything was ever marked, so a cell used again may still hold a mark.
+    private var hasMarked = false
     private let editable: Bool
 
     /// `fits`: the columns share the grid's width (a sheet), rather than keeping their own and scrolling (a tab).
@@ -76,6 +82,7 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
         empty.show(
             names.isEmpty ? String(localized: "No Columns") : nil, symbol: "tablecells",
             text: String(localized: "Its first line names the columns, separated by commas."))
+        onRows()
     }
 
     /// The columns' names, and an empty one for each column past them that has something in it.
@@ -100,6 +107,7 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
         guard rows.indices.contains(row) else { return }
         while rows[row].count <= column { rows[row].append("") }
         rows[row][column] = value
+        onRows()
     }
 
     /// Adds an empty row at the end.
@@ -107,6 +115,7 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
         rows.append(Array(repeating: "", count: rows.first?.count ?? 1))
         order.append(rows.count - 1)
         table.reloadData()
+        onRows()
     }
 
     /// Deletes the rows shown at `shown`.
@@ -116,6 +125,7 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
         order = Array(rows.indices.dropFirst())
         sort()
         table.reloadData()
+        onRows()
     }
 
     /// Keeps what is being typed in a cell, when the grid is read before the cell is left.
@@ -149,14 +159,61 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
         guard let columnIndex = column.flatMap({ Int($0.identifier.rawValue) }), order.indices.contains(row) else {
             return nil
         }
-        let cells = rows[order[row]]
         let cell = table.makeView(withIdentifier: Self.cellId, owner: nil) as? NSTableCellView ?? newCell()
-        cell.textField?.stringValue = columnIndex < cells.count ? cells[columnIndex] : ""
-        cell.textField?.font = numeric.contains(columnIndex) ? .uiDigits(TextSize.row) : .ui(TextSize.row)
-        cell.textField?.alignment = numeric.contains(columnIndex) ? .right : .left
-        cell.textField?.tag = columnIndex
+        if let field = cell.textField { fill(field, shown: row, column: columnIndex) }
         return cell
     }
+
+    private func fill(_ field: NSTextField, shown: Int, column: Int) {
+        let cells = rows[order[shown]]
+        if hasMarked { field.attributedStringValue = NSAttributedString() }
+        field.stringValue = column < cells.count ? cells[column] : ""
+        field.font = numeric.contains(column) ? .uiDigits(TextSize.row) : .ui(TextSize.row)
+        field.alignment = numeric.contains(column) ? .right : .left
+        field.tag = column
+        if !marked.isEmpty { mark(field, shown: shown, column: column) }
+    }
+
+    // MARK: marks
+
+    /// Marks every match of `words` in the cells, and `match` more strongly; no words, no marks.
+    func mark(_ words: String, at match: RowsMatch?) {
+        (marked, strong) = (words, match)
+        hasMarked = hasMarked || !words.isEmpty
+        fillCells()
+    }
+
+    /// Fills the cells on screen again where they are, all but one typed in, which a reload would take the typing from.
+    private func fillCells() {
+        table.enumerateAvailableRowViews { [self] _, shown in
+            guard order.indices.contains(shown) else { return }
+            for column in table.tableColumns.indices {
+                let cell = table.view(atColumn: column, row: shown, makeIfNecessary: false) as? NSTableCellView
+                guard let field = cell?.textField, field.currentEditor() == nil else { continue }
+                fill(field, shown: shown, column: column)
+            }
+        }
+    }
+
+    private func mark(_ field: NSTextField, shown: Int, column: Int) {
+        let ranges = RowsMatch.ranges(of: marked, in: field.stringValue)
+        guard !ranges.isEmpty else { return }
+        let style = NSMutableParagraphStyle()   // styled text ignores the field's own
+        style.alignment = field.alignment
+        style.lineBreakMode = .byTruncatingTail
+        let text = NSMutableAttributedString(
+            string: field.stringValue, attributes: [.font: field.font ?? .ui(TextSize.row), .paragraphStyle: style])
+        for range in ranges {
+            let isStrong = strong?.row == order[shown] && strong?.column == column && strong?.range == range
+            text.addAttribute(
+                .backgroundColor, value: isStrong ? NSColor.findHighlightColor : .foundMatch, range: range)
+            // Dark text on the find colour, as a diff's matches have.
+            if isStrong { text.addAttribute(.foregroundColor, value: NSColor.black, range: range) }
+        }
+        field.attributedStringValue = text
+    }
+
+    // MARK: cells
 
     private static let cellId = NSUserInterfaceItemIdentifier("rows.cell")
     /// A cell to type over, which the table gives back for another value once it's scrolled out of view.
@@ -184,7 +241,11 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
 
     func controlTextDidEndEditing(_ note: Notification) {
         guard let field = note.object as? NSTextField else { return }
-        defer { onLeave() }
+        defer {
+            onLeave()
+            // The typing took the cell's marks off; they are back once the cell is left.
+            if !marked.isEmpty { Task { [weak self] in self?.fillCells() } }
+        }
         let shown = table.row(for: field), value = field.stringValue, column = field.tag
         guard order.indices.contains(shown) else { return }
         let row = order[shown], was = rows[row]
@@ -197,5 +258,6 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
         commit()   // the cell typed in shows another row next
         sort()
         table.refillRows()
+        onRows()
     }
 }
