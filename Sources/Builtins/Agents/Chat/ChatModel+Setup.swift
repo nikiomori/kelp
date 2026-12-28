@@ -1,5 +1,6 @@
 import Agents
 import Core
+import Foundation
 import KelpKit
 
 /// What the agents offered, by agent, folder and login.
@@ -8,6 +9,9 @@ final class ChatOffers { var byPlace: [[String]: SessionOffers.Offers] = [:] }
 
 /// What the chat runs with, and changing it.
 extension ChatModel {
+    /// A change on its way. `name` is the choice as its menu says it.
+    struct Changing { var to: SessionTune, name: String, id = UUID() }
+
     /// Whether the agent's model, effort and mode can be changed from here: on this Mac, on Claude Code's own screens,
     /// or by opening the chat again.
     var canTune: Bool {

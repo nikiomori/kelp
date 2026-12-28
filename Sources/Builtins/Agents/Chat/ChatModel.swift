@@ -54,8 +54,6 @@ final class ChatModel {
     /// The agent's model, effort or mode is being changed, on its screen or by opening the chat again.
     var tuning: Bool { changing != nil }
     var changing: Changing?
-    /// `name` is the choice as its menu says it.
-    struct Changing { var to: SessionTune, name: String, id = UUID() }
     /// The change last asked for: the next one goes in after it.
     @ObservationIgnored var lastChange: Task<Void, Never>?
     /// The chat was opened again: what the pane attached to is gone.
