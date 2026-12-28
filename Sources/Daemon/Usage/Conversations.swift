@@ -27,6 +27,8 @@ final class Conversations: Sendable {
 
     /// OpenBot's folder, with the bots' chats and what they do now (`Bots`).
     let openBot = OSAllocatedUnfairLock(initialState: OpenBot.root)
+    /// The bots' chats, and OpenBot's folder and files as they were when these were read (`botChats`).
+    let botChatsRead = OSAllocatedUnfairLock(initialState: (version: "", chats: [String: URL]()))
     /// The jobs agents gave the bots, by which a job's chat shows only its own part.
     let botJobs = OSAllocatedUnfairLock<[OpenBot.Job]>(initialState: [])
 
