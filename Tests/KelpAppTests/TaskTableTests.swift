@@ -79,6 +79,122 @@ import Testing
             == ["Proposed"])
 }
 
+/// News of tasks fills the rows on screen again: made anew, they stopped the window for a third of a second each time.
+/// After each the table reads as one made for it (words, places, colours, what is hidden), its chosen tasks are chosen
+/// and it hasn't scrolled, in the cells it had.
+@MainActor @Test func aTableFilledAgainReadsAsANewOne() throws {
+    let app = tasksAndAGroup(), model = TasksModel(app: app)
+    model.start()
+    defer { model.stop() }
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 900, height: 170), styleMask: [.titled], backing: .buffered,
+        defer: false)
+    func shown(_ list: TaskTable, _ source: TaskSource) {
+        list.show(TaskViews.sections(model.rows, source, projectName: model.projectName, day: { "Day \($0)" }))
+        if window.contentView !== list.scroll { window.contentView = list.scroll }
+        window.display()
+    }
+    func read(_ view: NSView) -> String {
+        guard !view.isHidden else { return "hidden" }
+        let text = (view as? NSTextField).map {
+            "\($0.stringValue) \($0.textColor ?? .clear) \($0.font?.pointSize ?? 0)"
+        }
+        let button = (view as? NSButton).map { "\($0.state.rawValue)" } ?? ""
+        let own = "\(view.className) \(view.frame) \(view.alphaValue) \(view.toolTip ?? "") \(button)"
+        return (["\(own) \(text ?? "")"] + view.subviews.map(read)).joined(separator: "\n")
+    }
+    func read(_ list: TaskTable) -> [Substring] {
+        IndexSet(integersIn: Range(list.table.rows(in: list.table.visibleRect)) ?? 0..<0).flatMap { row in
+            let view = list.table.rowView(atRow: row, makeIfNecessary: true)
+            return "\(row) \(view?.isGroupRowStyle ?? false) \(view.map(read) ?? "")".split(separator: "\n")
+        }
+    }
+    func cells(_ list: TaskTable) -> Set<NSView> { Set(list.table.allSubviews(of: TaskNameCell.self)) }
+    let list = TaskTable(model: model)
+    shown(list, .project("r"))
+    let choose = { (ids: [String]) in
+        list.table.selectRowIndexes(
+            IndexSet(list.rows.indices.filter { ids.contains(list.task(at: $0)?.task.id ?? "") }),
+            byExtendingSelection: false)
+    }
+    func pages(_ change: (inout [TaskPage]) -> Void) {
+        var next = app.latest(TasksEvent.self, "r")?.pages ?? []
+        change(&next)
+        app.latest(TasksEvent.self).byKey["r"] = TasksEvent(repo: "r", pages: next)
+    }
+    var chat = Session(cwd: "/tmp", command: "claude")
+    (chat.agent, chat.status) = ("claude", .waiting)
+    app.sessions = [chat]
+    let news: [(what: String, source: TaskSource, change: () -> Void)] = [
+        ("an agent asks", .project("r"), { pages { $0[0].tasks[0].chats = [chat.id] } }),
+        ("the chat goes", .project("r"), { app.sessions = [] }),
+        ("a proposal is taken", .project("r"), { pages { $0[2].tasks[0].proposed = nil } }),
+        ("the group's heading loses its second line", .project("r"), { pages { $0[2].tasks[1].proposed = nil } }),
+        ("a task comes first", .project("r"), { pages { $0[0].tasks.insert(TaskLine(id: "n", text: "New"), at: 0) } }),
+        ("a group folds", .project("r"), { model.folded = ["Inbox"] }),
+        ("another list", .journal, { pages { $0[0].tasks[1].state = .cancelled } }),
+        ("nothing in it", .tag("none"), {}),
+        ("all of them", .all, { model.folded = [] })
+    ]
+    for (what, source, change) in news {
+        choose(["a", "g1"])
+        let chosen = Set(list.selected.map(\.id))
+        change()
+        shown(list, source)
+        #expect(Set(list.selected.map(\.id)) == chosen.intersection(list.rows.compactMap { $0.id }), "\(what)")
+        list.table.deselectAll(nil)
+        let filled = read(list), other = TaskTable(model: model)
+        shown(other, source)
+        let fresh = read(other), odd = zip(filled, fresh).first { $0 != $1 }
+        #expect(filled.count == fresh.count && odd == nil, "\(what): \(odd?.0 ?? "") — \(odd?.1 ?? "")")
+        shown(list, source)
+    }
+    list.scroll.contentView.scroll(to: NSPoint(x: 0, y: 60))
+    window.display()
+    let before = cells(list)
+    pages { $0[0].tasks[1].text = "Renamed" }
+    shown(list, .all)
+    #expect(list.scroll.contentView.bounds.minY == 60)
+    #expect(before.count > 2 && cells(list).count { !before.contains($0) } <= 1, "made anew: \(cells(list).count)")
+}
+
+/// A window in front with the pointer where a test puts it.
+private final class PointedWindow: NSWindow {
+    var pointer = NSPoint(x: -1, y: -1)
+    override var mouseLocationOutsideOfEventStream: NSPoint { pointer }
+    override var isKeyWindow: Bool { true }
+}
+
+/// ▶ and ⋯ under the pointer stay there when news fills the row again, and no other row shows them.
+@MainActor @Test func theActionsStayUnderAStillPointer() throws {
+    let controller = shownTable(), list = controller.list
+    let window = PointedWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 1000, height: 600), styleMask: [.titled], backing: .buffered,
+        defer: false)
+    window.contentView = controller.view
+    window.display()
+    let pointed = list.table.rect(ofRow: 2)
+    window.pointer = list.table.convert(NSPoint(x: pointed.midX, y: pointed.midY), to: nil)
+    /// The rows whose time gave way to the actions.
+    func open() -> [Int] {
+        list.rows.indices.filter { row in
+            let cell = list.table.view(atColumn: 4, row: row, makeIfNecessary: false) as? TaskEditedCell
+            return cell?.subviews.first { $0 is NSTextField }?.isHidden == true
+        }
+    }
+    let event = try #require(
+        NSEvent.enterExitEvent(
+            with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+            eventNumber: 0, trackingNumber: 0, userData: nil))
+    #expect(open().isEmpty)
+    try #require(list.table.rowView(atRow: 2, makeIfNecessary: true)).mouseEntered(with: event)
+    #expect(open() == [2])
+    let sections = TaskViews.sections(controller.model.rows, .all, day: { _ in "" })
+    list.show(sections)
+    window.display()
+    #expect(open() == [2])
+}
+
 /// Each column's title starts where the words of its rows start: at the column's edge, "Name" touched the list beside
 /// it, and every title stood left of its column's words.
 @MainActor @Test func aColumnsTitleStartsWhereItsRowsDo() throws {

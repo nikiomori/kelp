@@ -80,8 +80,9 @@ public final class ListRowView: NSTableRowView {
     private func setHovering(_ on: Bool) {
         guard on != hovering else { return }
         hovering = on
-        (subviews.first { $0 is Hoverable } as? Hoverable)?.setHover(on)
+        tellCell()
     }
+    private func tellCell() { (subviews.first { $0 is Hoverable } as? Hoverable)?.setHover(hovering) }
 
     /// When a list scrolled under a still pointer, rows coming under it got an "entered" but the rows leaving often no
     /// "exited", so several stayed lit at once. So each scroll asks again where the pointer is, and a reused row starts
@@ -98,6 +99,13 @@ public final class ListRowView: NSTableRowView {
         alphaValue = 1   // the row may have faded on its way out before it was set aside and came back
         flashing = false
         setHovering(false)
+    }
+    /// The row got other cells (`refillRows`): a heading under the pointer isn't lit as the item before it was, and a
+    /// cell shows there what the one before it showed.
+    fileprivate func refilled() {
+        guard hovering else { return }
+        showHover()
+        tellCell()
     }
     private func recheckPointer() {
         guard let window else { return }
@@ -153,6 +161,31 @@ extension NSTableView {
         let row = ListRowView()
         row.identifier = Self.listRowId
         return row
+    }
+
+    /// Fills the rows on screen with what the list holds now, for one that changes with each letter typed. `reloadData`
+    /// takes every one of them down and makes new ones, which took longer than two frames.
+    public func refillRows() {
+        NSAnimationContext.runAnimationGroup {
+            $0.duration = 0   // else a row slides to its new height
+            noteNumberOfRowsChanged()
+            let all = IndexSet(integersIn: 0..<numberOfRows)
+            noteHeightOfRows(withIndexesChanged: all)
+            reloadData(forRowIndexes: all, columnIndexes: IndexSet(integersIn: 0..<numberOfColumns))
+        }
+        enumerateAvailableRowViews { row, _ in (row as? ListRowView)?.refilled() }
+    }
+
+    /// `refillRows` for a list with headings, whose rows differ in kind: `was` and `now` name the rows, and those
+    /// between the ones that stayed at its start and at its end are put in anew, their views used again.
+    public func refillRows(was: [String], now: [String]) {
+        let start = zip(was, now).prefix { $0 == $1 }.count
+        let end = zip(was.dropFirst(start).reversed(), now.dropFirst(start).reversed()).prefix { $0 == $1 }.count
+        beginUpdates()
+        removeRows(at: IndexSet(integersIn: start..<was.count - end), withAnimation: [])
+        insertRows(at: IndexSet(integersIn: start..<now.count - end), withAnimation: [])
+        endUpdates()
+        refillRows()
     }
 }
 
