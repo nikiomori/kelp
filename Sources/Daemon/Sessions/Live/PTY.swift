@@ -31,7 +31,7 @@ final class PTY: @unchecked Sendable {   // unchecked: phases are under `phase`,
         var open: Bool { terminal == .waiting || terminal == .reading }
     }
     /// Every change of phase, and what must happen with one (closing the fd, a signal to the pid), is under this lock.
-    private let phase = OSAllocatedUnfairLock(initialState: Phase())
+    let phase = OSAllocatedUnfairLock(initialState: Phase())
     var phases: Phase { phase.withLock { $0 } }
     /// Whether the output is still read here. It is false once the terminal is closed, or once the program let go of it
     /// (EOF) and runs on.
@@ -45,6 +45,7 @@ final class PTY: @unchecked Sendable {   // unchecked: phases are under `phase`,
     /// Bytes given to `write` and not yet written (or given up on), at most `queueLimit` (64 MiB).
     let queued = OSAllocatedUnfairLock(initialState: 0)
     static let queueLimit = 64 << 20
+    let times = OSAllocatedUnfairLock(initialState: Times())
     /// Closes the terminal's fd from the read source's cancel handler, once GCD is done with it: closing right after
     /// `cancel()` could pull the fd from under a read still running (which would then read whatever reuses the number).
     private let closer: FDCloser
@@ -163,6 +164,7 @@ final class PTY: @unchecked Sendable {   // unchecked: phases are under `phase`,
         var buf = [UInt8](repeating: 0, count: 65536)
         let count = read(primaryFD, &buf, buf.count)
         if count > 0 {
+            times.withLock { $0.printed = Self.uptime }
             onOutput?(Data(buf[0..<count]))
         } else if count == 0 || (count < 0 && errno != EAGAIN && errno != EINTR) {
             phase.withLock { _ in
@@ -210,9 +212,10 @@ final class PTY: @unchecked Sendable {   // unchecked: phases are under `phase`,
     /// controlling process waits in exit until its output is read, and nobody reads it any more.
     deinit { hangUp() }
 
-    /// Typing into the program; dropped once it has exited (the fd may be another terminal's by then).
+    /// Typing into the program, or what it asked its terminal (`answers`, see `toNotice`); dropped once it has exited
+    /// (the fd may be another terminal's by then).
     func write(
-        _ data: Data, guardedBy check: (@Sendable (() -> Int) -> Int?)? = nil,
+        _ data: Data, answers: Bool = false, guardedBy check: (@Sendable (() -> Int) -> Int?)? = nil,
         completion: (@Sendable (Bool) -> Void)? = nil
     ) {
         guard phase.withLock({ $0.open }) else {
@@ -231,6 +234,7 @@ final class PTY: @unchecked Sendable {   // unchecked: phases are under `phase`,
             return
         }
         writes.async { [self] in
+            waitForResizeToBeNoticed(answering: answers)
             var rest = data[...]
             defer {
                 queued.withLock { $0 -= data.count }
@@ -242,6 +246,7 @@ final class PTY: @unchecked Sendable {   // unchecked: phases are under `phase`,
                 let send = { [rest] in rest.withUnsafeBytes { Darwin.write(self.writeFD, $0.baseAddress, $0.count) } }
                 guard let sent = checked(send) else { return }
                 if sent > 0 {
+                    times.withLock { $0.written = Self.uptime }
                     rest = rest.dropFirst(sent)
                     continue
                 }
@@ -280,15 +285,6 @@ final class PTY: @unchecked Sendable {   // unchecked: phases are under `phase`,
         return pg > 0 && pg != pid ? pg : nil
     }
 
-    func resize(cols: UInt16, rows: UInt16) {
-        let ws = winsize(ws_row: rows, ws_col: cols, ws_xpixel: 0, ws_ypixel: 0)
-        phase.withLock {
-            if $0.open {
-                var ws = ws
-                _ = ioctl(primaryFD, TIOCSWINSZ, &ws)
-            }
-        }
-    }
     /// Whether the terminal reads a password now (`readsPassword`). Ghostty reads two of those flags for its lock.
     var hidesTyping: Bool {
         phase.withLock {
@@ -310,14 +306,6 @@ final class PTY: @unchecked Sendable {   // unchecked: phases are under `phase`,
         return local & tcflag_t(ICANON) != 0
             || local & tcflag_t(ISIG | IEXTEN) == tcflag_t(ISIG)
                 && input & tcflag_t(ICRNL | INLCR) == tcflag_t(ICRNL) && output & tcflag_t(OPOST) != 0
-    }
-    /// Its size now; nil once closed.
-    var size: (cols: UInt16, rows: UInt16)? {
-        phase.withLock {
-            var ws = winsize()
-            guard $0.open, ioctl(primaryFD, TIOCGWINSZ, &ws) == 0 else { return nil }
-            return (ws.ws_col, ws.ws_row)
-        }
     }
     func kill() {
         signal {

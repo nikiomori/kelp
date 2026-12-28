@@ -31,6 +31,7 @@ extension LiveSession {
             guard let file = SentPictures.needsCopy(file) ? PictureCopy.make(of: file) : file else { continue }
             let from = state.withLock { $0.logSize }
             pty.write(Data(Self.pasted(ShellQuote.escapedPath(file)).utf8))
+            pty.waitForWrites()
             waitForPicture(printedSince: from)
             isHeld = state.withLock { !$0.takesEnter(after: "") }
         }
