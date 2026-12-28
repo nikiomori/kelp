@@ -13,6 +13,12 @@ final class TaskTable: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSM
     enum Row {
         case heading(Section)
         case task(TaskRow)
+        var id: String {
+            switch self {
+            case .heading(let section): "# " + section.title
+            case .task(let row): row.id
+            }
+        }
     }
     /// A group's heading: its title, its open tasks, and the group's own page when it is one (`TaskGroup`).
     struct Section {
@@ -124,14 +130,14 @@ final class TaskTable: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSM
     }
 
     func show(_ sections: [(title: String, rows: [TaskRow])]) {
-        let chosen = Set(selected.map(\.id))
+        let chosen = Set(selected.map(\.id)), was = rows.map(\.id)
         rows = sections.flatMap { s -> [Row] in
             let group = s.rows.first.map(\.page).flatMap { $0.group == true ? $0 : nil }
             let section = Section(
                 title: s.title, open: s.rows.count { $0.task.state == .open }, page: group, rows: s.rows)
             return [.heading(section)] + (model.folded.contains(s.title) ? [] : s.rows.map(Row.task))
         }
-        table.reloadData()
+        table.refillRows(was: was, now: rows.map(\.id))
         let again = IndexSet(rows.indices.filter { task(at: $0).map { chosen.contains($0.id) } ?? false })
         table.selectRowIndexes(again, byExtendingSelection: false)
     }
@@ -214,8 +220,7 @@ final class TaskTable: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSM
     func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
     func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool { section(at: row) != nil }
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        if section(at: row) != nil { return ListRowView(lights: { _ in false }) }
-        return ListRowView()
+        section(at: row) == nil ? table.listRowView() : ListRowView(lights: { _ in false })
     }
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { task(at: row) != nil }
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
@@ -228,7 +233,7 @@ final class TaskTable: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSM
             return TaskHeading(model.app, section, open: !model.folded.contains(section.title))
         case .task(let task):
             let kind = column.flatMap { Column(rawValue: $0.identifier.rawValue) } ?? .name
-            return TaskTableCells.cell(kind, task, model: model)
+            return TaskTableCells.cell(kind, task, model: model, in: table)
         }
     }
 }

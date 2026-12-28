@@ -8,7 +8,7 @@ extension FilesPanel: RevealsPath {
     /// Shows `path`, a folder under the panel's root: the search or filter is cleared so the tree shows, the folders
     /// on the way and the folder itself open, and its row is chosen, scrolled to and lit (`ListRowView.light`). The
     /// focus stays where it is. A folder inside an ignored one that isn't read yet lights the nearest folder shown.
-    /// Before the first listing, it waits for the tree (`showTree` calls `revealPending`).
+    /// Until the whole tree is on show (before the first listing, or while the filter goes), it waits for it.
     func reveal(_ path: String) {
         let path = (path as NSString).standardizingPath, root = (root as NSString).standardizingPath
         guard let rel = Paths.relative(path, to: root) else { return }
@@ -23,7 +23,7 @@ extension FilesPanel: RevealsPath {
 
     /// Lights the folder `reveal` asked for, once the whole tree is on show.
     func revealPending() {
-        guard let rel = pendingReveal, !nodes.isEmpty, !isNarrowed else { return }
+        guard let rel = pendingReveal, !nodes.isEmpty, !isNarrowed, treeBase != nil else { return }
         pendingReveal = nil
         var list = nodes, found: FileNode?, acc = ""
         for part in rel.split(separator: "/") {

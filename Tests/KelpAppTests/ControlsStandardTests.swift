@@ -99,6 +99,25 @@ extension OneAtATime {
     }
 }
 
+/// A row's checkbox is the one AppKit makes for `checkboxWithTitle`, which it makes slowly.
+@MainActor @Test func aRowsCheckboxIsAppKitsOwn() throws {
+    func picture(_ box: NSButton, _ state: NSControl.StateValue) throws -> Data {
+        box.allowsMixedState = true
+        box.state = state
+        box.frame.size = box.intrinsicContentSize
+        let picture = try #require(box.bitmapImageRepForCachingDisplay(in: box.bounds))
+        box.cacheDisplay(in: box.bounds, to: picture)
+        return try #require(picture.tiffRepresentation)
+    }
+    var pictures: Set<Data> = []
+    for state in [NSControl.StateValue.off, .on, .mixed] {
+        let own = try picture(NSButton(checkboxWithTitle: "", target: nil, action: nil), state)
+        #expect(try picture(.checkbox(), state) == own, "\(state)")
+        pictures.insert(own)
+    }
+    #expect(pictures.count == 3)
+}
+
 /// An agent's version row offers what there is to do: Update only when a newer version is known, "Up to date" when
 /// both are known and none is newer, and nothing while the versions are still read.
 @MainActor @Test func anAgentsVersionRowOffersUpdateOnlyWhenThereIsOne() {

@@ -174,6 +174,8 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
         panel.onNumber = { [weak self] n in self?.pickRecent(n) ?? false }
         panel.onAlternate = { [weak self] in self?.chooseAlternate() ?? false }
         panel.title = String(localized: "Open Quickly")   // hidden, but the Window menu and VoiceOver read it
+        // Tab has only the field to go to. Without this AppKit sorts the views of every row for it with each letter.
+        panel.autorecalculatesKeyViewLoop = true
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
         panel.isMovableByWindowBackground = true
@@ -341,7 +343,7 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
         } else {
             rows = (heading.map { [Row.heading($0)] } ?? []) + items.map(Row.item)
         }
-        table.reloadData()
+        table.refillRows()
         fitHeight()
         if let first = rows.firstIndex(where: { if case .item = $0 { true } else { false } }) {
             // A setting's choices open on the one in effect.

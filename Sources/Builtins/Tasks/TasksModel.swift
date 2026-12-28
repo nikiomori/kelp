@@ -78,10 +78,9 @@ final class TasksModel {
 
     /// Whether a chat of the task has its branch's pull request open, as the project's pull requests were last read.
     func inPR(_ row: TaskRow) -> Bool {
-        let heads = Set((app.latest(PRsEvent.self, row.repo)?.prs ?? []).map(\.headRefName))
-        return (row.task.chats ?? []).contains { chat in
-            app.worktree(app.session(chat)?.worktreeId).map { heads.contains($0.branch) } ?? false
-        }
+        let branches = (row.task.chats ?? []).compactMap { app.worktree(app.session($0)?.worktreeId)?.branch }
+        guard !branches.isEmpty, let open = app.latest(PRsEvent.self, row.repo)?.prs else { return false }
+        return open.contains { branches.contains($0.headRefName) }
     }
 
     /// The project new lines go to: the one on screen, or the first one.

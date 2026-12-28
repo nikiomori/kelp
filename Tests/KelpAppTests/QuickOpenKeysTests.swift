@@ -4,6 +4,7 @@ import SwiftUI
 import TestSupport
 import Testing
 
+@testable import DesignKit
 @testable import KelpApp
 @testable import KelpKit
 
@@ -104,4 +105,42 @@ private final class Target: NSObject {
     window.contentView = page
     page.layoutSubtreeIfNeeded()
     #expect(try await waitFor { app.settings.askedShortcut == nil })
+}
+
+/// Each letter fills the rows on screen again: made anew, they took longer than two frames. They look as they would in a
+/// panel that never held others: its height, and a heading where an item was, not lit under the pointer as that was.
+@MainActor @Test func aLetterKeepsTheRowsOnScreen() throws {
+    /// So many files under their heading, then so many tabs.
+    func show(_ q: QuickOpen, files: Int, tabs: Int) {
+        let items = (0..<files + tabs).map {
+            QuickOpen.Item(kind: $0 < files ? "File" : "Tab", icon: "", title: "\($0)", detail: "", action: {})
+        }
+        q.setRows(items, grouped: true)
+        q.panel.layoutIfNeeded()
+    }
+    func looks(_ q: QuickOpen) -> [String] {
+        ["\(q.panel.frame.height)"]
+            + (0..<q.table.numberOfRows).map { row in
+                let view = q.table.view(atColumn: 0, row: row, makeIfNecessary: true)
+                return "\((view as? QuickOpenCell)?.title.stringValue ?? "heading") \(q.table.rect(ofRow: row))"
+            }
+    }
+    let typed = palette()
+    show(typed, files: 5, tabs: 2)
+    let cells = Set(typed.table.allSubviews(of: QuickOpenCell.self))
+    #expect(cells.count == 7)
+    show(typed, files: 5, tabs: 2)
+    #expect(Set(typed.table.allSubviews(of: QuickOpenCell.self)) == cells)
+
+    let hand = Hand(window: typed.panel), third = try #require(typed.table.rowView(atRow: 2, makeIfNecessary: false))
+    hand.point(third.spot())
+    func isLit() -> Bool { third.layer?.sublayers?.contains { $0.backgroundColor != nil } == true }
+    #expect(isLit())
+    for (files, tabs) in [(1, 6), (2, 0), (9, 30)] {
+        show(typed, files: files, tabs: tabs)
+        let fresh = palette()
+        show(fresh, files: files, tabs: tabs)
+        #expect(looks(typed) == looks(fresh))
+        if files == 1 { #expect(!isLit() && typed.table.rowView(atRow: 2, makeIfNecessary: false) === third) }
+    }
 }

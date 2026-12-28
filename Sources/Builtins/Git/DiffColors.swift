@@ -20,8 +20,8 @@ enum DiffColors {
         diffLine.kind == .del ? diffLine.oldLine.map { "\(file):o:\($0)" } : diffLine.newLine.map { "\(file):n:\($0)" }
     }
 
-    /// The grammar of each file that has one. It runs on the main thread, because the queries are made there.
-    @MainActor static func grammars(_ diffs: [FileDiff]) -> [Int: CodeGrammar] {
+    /// The grammar of each file that has one, on any thread.
+    static func grammars(_ diffs: [FileDiff]) -> [Int: CodeGrammar] {
         var byExt: [String: CodeGrammar?] = [:], out: [Int: CodeGrammar] = [:]
         for (index, diff) in diffs.enumerated() where !diff.binary && !diff.hunks.isEmpty {
             let name = (diff.path as NSString).lastPathComponent, ext = (name as NSString).pathExtension

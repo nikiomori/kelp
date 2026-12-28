@@ -44,6 +44,8 @@ final class WebExtensions: NSObject {
     private(set) var changes = 0
     @ObservationIgnored weak var place: BrowserPlace?
     @ObservationIgnored private(set) lazy var window = ExtensionWindow(self)
+    /// The small windows they opened.
+    @ObservationIgnored var popups: [ExtensionPopup] = []
     /// The tabs they were told of, and the one in front.
     @ObservationIgnored private var told: (tabs: [ObjectIdentifier: BrowserTab], front: BrowserTab?) = ([:], nil)
 
@@ -116,6 +118,7 @@ final class WebExtensions: NSObject {
     func stop(_ id: String) {
         problems[id] = nil
         guard let context = running[id] else { return }
+        for popup in popups where popup.context === context { popup.close() }
         Logger.kelp("browser").attempt("stopping an extension") { try controller.unload(context) }
         running[id] = nil
     }
@@ -278,10 +281,15 @@ final class WebExtensions: NSObject {
 extension WebExtensions: WKWebExtensionControllerDelegate {
     func webExtensionController(_: WKWebExtensionController, openWindowsFor _: WKWebExtensionContext)
         -> [any WKWebExtensionWindow]
-    { [window] }
+    { [window] + popups }
     func webExtensionController(_: WKWebExtensionController, focusedWindowFor _: WKWebExtensionContext)
         -> (any WKWebExtensionWindow)?
-    { window }
+    { popups.first(where: \.isKeyWindow) ?? window }
+
+    func webExtensionController(
+        _: WKWebExtensionController, openNewWindowUsing asked: WKWebExtension.WindowConfiguration,
+        for context: WKWebExtensionContext
+    ) async throws -> (any WKWebExtensionWindow)? { try open(asked, for: context) }
 
     func webExtensionController(
         _: WKWebExtensionController, openNewTabUsing configuration: WKWebExtension.TabConfiguration,
@@ -291,14 +299,6 @@ extension WebExtensions: WKWebExtensionControllerDelegate {
         return place?.open(
             configuration.url?.absoluteString ?? PlaceTabs.blank, inFront: configuration.shouldBeActive,
             inPrivate: false)
-    }
-    /// An extension sends a tab to the web, to an empty page or to a page of its own, never to a file of this Mac.
-    static func check(_ url: URL, for context: WKWebExtensionContext) throws {
-        let own = context.baseURL
-        let may =
-            ["http", "https"].contains(url.scheme?.lowercased()) || url.absoluteString == "about:blank"
-            || (url.scheme == own.scheme && url.host == own.host)
-        if !may { throw URLError(.unsupportedURL) }
     }
     func webExtensionController(_: WKWebExtensionController, openOptionsPageFor context: WKWebExtensionContext)
         async throws

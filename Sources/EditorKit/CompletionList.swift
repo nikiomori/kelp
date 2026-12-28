@@ -13,7 +13,7 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
     private var mostRows: Int { look == .code ? 9 : 12 }
     private let panel = NSPanel(
         contentRect: .zero, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: true)
-    private let table = NSTableView()
+    let table = NSTableView()
     private let doc = NSTextField(wrappingLabelWithString: "")
     private lazy var docCard: FloatingCard = {
         let padded = NSView()
@@ -69,7 +69,7 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
         // A row fits the editor's line (its font and size, which Settings change), and grows with Text size too.
         let line = ceil(NSLayoutManager().defaultLineHeight(for: CodeEditor.font)) + CodeEditor.lineExtra
         table.rowHeight = look == .code ? max(TextSize.of(Metrics.row), line) : TextSize.of(Metrics.row)
-        table.reloadData()
+        table.refillRows()
         guard !items.isEmpty else { return close() }
         self.caret = caret
         self.parent = parent
@@ -131,24 +131,14 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
     func tableViewSelectionDidChange(_ notification: Notification) { showDoc() }
 
     func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
-        let item = items[row]
-        let icon = NSImageView(image: look == .code ? .symbol(Self.symbol(item.kind), item.kind) : Self.block(item))
-        icon.contentTintColor = .secondaryLabelColor
-        icon.symbolConfiguration = .chrome()
-        let label = NSTextField(labelWithString: item.label)
-        label.font = look == .code ? CodeEditor.font : .ui(TextSize.row)   // code in its own font and size
-        label.lineBreakMode = .byTruncatingTail
-        label.setContentCompressionResistancePriority(.init(300), for: .horizontal)
-        let detail = NSTextField(labelWithString: item.detail ?? "")
-        detail.font = look == .code ? .ui(TextSize.caption) : .uiMono(TextSize.caption)
-        detail.textColor = .secondaryLabelColor
-        detail.lineBreakMode = .byTruncatingTail
-        detail.setContentCompressionResistancePriority(.init(200), for: .horizontal)
-        let row = NSStackView(views: [icon, label, NSView(), detail])
-        row.spacing = Metrics.gap
-        if look == .blocks { icon.widthAnchor.constraint(equalToConstant: Metrics.iconSlot).isActive = true }
-        row.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.inset, bottom: 0, right: Metrics.inset)
-        return row
+        let item = items[row], id = CompletionLine.id
+        let line = tableView.makeView(withIdentifier: id, owner: nil) as? CompletionLine ?? CompletionLine(look)
+        line.icon.image = look == .code ? .symbol(Self.symbol(item.kind), item.kind) : Self.block(item)
+        line.label.stringValue = item.label
+        line.label.font = look == .code ? CodeEditor.font : .ui(TextSize.row)   // code in its own font and size
+        line.detail.stringValue = item.detail ?? ""
+        line.detail.font = look == .code ? .ui(TextSize.caption) : .uiMono(TextSize.caption)
+        return line
     }
 
     /// A block's icon: its `kind` names a symbol, or is the letters it shows (T, H1).
@@ -179,4 +169,27 @@ final class CompletionList: NSObject, NSTableViewDataSource, NSTableViewDelegate
         default: "abc"   // plain words: circle.dotted is an agent's ring elsewhere
         }
     }
+}
+
+/// A suggestion's row: its icon, its name and, at the end, its type. The table keeps it for the next suggestion there.
+private final class CompletionLine: NSStackView {
+    static let id = NSUserInterfaceItemIdentifier("completion")
+    let icon = NSImageView(), label = NSTextField(labelWithString: ""), detail = NSTextField(labelWithString: "")
+
+    init(_ look: CompletionList.Look) {
+        super.init(frame: .zero)
+        identifier = Self.id
+        icon.contentTintColor = .secondaryLabelColor
+        icon.symbolConfiguration = .chrome()
+        if look == .blocks { icon.widthAnchor.constraint(equalToConstant: Metrics.iconSlot).isActive = true }
+        label.lineBreakMode = .byTruncatingTail
+        label.setContentCompressionResistancePriority(.init(300), for: .horizontal)
+        detail.textColor = .secondaryLabelColor
+        detail.lineBreakMode = .byTruncatingTail
+        detail.setContentCompressionResistancePriority(.init(200), for: .horizontal)
+        for view in [icon, label, NSView(), detail] { addArrangedSubview(view) }
+        spacing = Metrics.gap
+        edgeInsets = NSEdgeInsets(top: 0, left: Metrics.inset, bottom: 0, right: Metrics.inset)
+    }
+    required init?(coder: NSCoder) { fatalError("not from a nib") }
 }

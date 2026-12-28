@@ -112,7 +112,7 @@ final class TaskWords {
 
     /// Makes the task a page for its first words, and returns the page.
     private func grow(_ target: TaskPeek.Target) async -> String? {
-        guard case .task(let id) = target, var row = TaskPeek.row(model, id) else {
+        guard case .task(let id) = target, let row = TaskPeek.row(model, id) else {
             Banner.show(String(localized: "This task is no longer on its page."), style: .error)
             return nil
         }
@@ -120,8 +120,8 @@ final class TaskWords {
             path: row.page.path, task: TaskRef(row.task), grow: "", goalLabel: String(localized: "Done when"))
         let app = model.app
         guard let line = await app.call(change) ?? nil else { return nil }
-        row.task = line   // the target gets its id with the list (`follow`): until then nothing goes by it
-        return row.grownPage
+        // The target gets its id with the list (`follow`): until then nothing goes by it.
+        return TaskRow(task: line, page: row.page, repo: row.repo, work: row.work).grownPage
     }
 }
 

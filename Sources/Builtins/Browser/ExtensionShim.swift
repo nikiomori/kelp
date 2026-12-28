@@ -170,6 +170,24 @@ enum ExtensionShim {
             });
             add(api.action, 'getUserSettings', answer({ isOnToolbar: true }));
         }
+        // A background worker that reads anything of a page getViews gives it takes the process down, its pages with it
+        // (Bitwarden's reads them every ten seconds). In Chrome it has no getViews, and asks what is open. WebKit gives
+        // its own whatever is put in its place, so the worker gets a `chrome` without it.
+        // Limit: `browser` still has it, for WebKit finds who listens through that one.
+        if (typeof document === 'undefined' && globalThis.chrome?.extension) {
+            const { runtime, tabs, extension } = chrome;
+            const contexts = async which => [
+                ...(extension.getViews?.({ type: 'popup' }) ?? []).map(() => ({ contextType: 'POPUP', tabId: -1 })),
+                ...(await tabs.query({})).filter(tab => tab.url?.startsWith(runtime.getURL(''))).map(tab => ({
+                    contextType: 'TAB', tabId: tab.id, windowId: tab.windowId, documentUrl: tab.url
+                }))
+            ].filter(one => which?.contextTypes?.includes(one.contextType) ?? true);
+            runtime.getContexts ??= (which, tell) =>
+                typeof tell === 'function' ? void contexts(which).then(tell) : contexts(which);
+            const without = new Proxy(extension, { get: (on, key) => key === 'getViews' ? undefined : on[key] });
+            const value = new Proxy(chrome, { get: (on, key) => key === 'extension' ? without : on[key] });
+            Object.defineProperty(globalThis, 'chrome', { value, configurable: true, writable: true });
+        }
         // WebKit runs a background worker on the main thread, and there a socket waits for the main thread to open it:
         // for ever, with the extension's windows (Bitwarden's, once signed in). It gets one that finds no server.
         // Limit: a background worker hears nothing live from its server, only what it asks for.

@@ -10,15 +10,15 @@ public struct CodeGrammar: Sendable {
     /// The language, as `LanguageName` takes it.
     public let id: String
 
-    /// The grammar for a file by its name, or nil for a language without one. It runs on the main thread, because the
-    /// queries are made there.
-    @MainActor public init?(fileName: String) {
+    /// The grammar for a file by its name, or nil for a language without one. The first one of a language in a launch
+    /// compiles its queries (`GrammarQueries`), so it is best made off the main thread.
+    public init?(fileName: String) {
         self.init(CodeLanguage.detectLanguageFrom(url: URL(fileURLWithPath: fileName)))
     }
 
     /// The grammar for the word a block of code in Markdown starts with: a language or its files' ending ("python",
     /// "py").
-    @MainActor public init?(named word: String) {
+    public init?(named word: String) {
         let word = word.lowercased(), name = Self.others[word] ?? word, all = CodeLanguage.allLanguages
         let found =
             all.first { $0.id.rawValue.lowercased() == name || $0.tsName == name }
@@ -31,8 +31,8 @@ public struct CodeGrammar: Sendable {
         "jsonc": "json", "docker": "dockerfile"
     ]
 
-    @MainActor private init?(_ lang: CodeLanguage) {
-        guard let treeLanguage = lang.language, let highlightQuery = TreeSitterModel.shared.query(for: lang.id) else {
+    private init?(_ lang: CodeLanguage) {
+        guard let treeLanguage = lang.language, let highlightQuery = GrammarQueries.of(lang).highlights else {
             return nil
         }
         language = treeLanguage
