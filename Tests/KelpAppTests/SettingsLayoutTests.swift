@@ -155,6 +155,22 @@ func theEditorSampleFitsItsCard(scrollers: NSScroller.Style) throws {
     #expect(abs(ink - edge.minX) <= 2, "title at \(ink), presets at \(edge.minX)")
 }
 
+/// Launch's Command and Arguments stay beside their names in a longer language, in the card's width in a window as
+/// Settings opens: "Argumentos" and "Аргументы" left no room for a field as wide as other pages' and stood over theirs.
+@MainActor @Test func launchsFieldsLeaveRoomForLongerNames() throws {
+    let m = settingsModel()
+    let claude = try #require(m.catalog.all.first { $0.id == Session.claudeAgent && !$0.providers.isEmpty })
+    let page = laidOut(Form { AgentsSettings(app: m).launch(claude) }.formStyle(.grouped).environment(m), width: 390)
+    let presets = try #require(views(NSPopUpButton.self, in: page).first { $0.itemTitles.first == "Provider Presets" })
+    let left = presets.convert(presets.bounds, to: page).minX
+    let fields = views(NSTextField.self, in: page).filter(\.isEditable).map { $0.convert($0.bounds, to: page) }
+        .sorted { $0.minY < $1.minY }
+    #expect(fields.count == 3)
+    let name = ("Argumentos" as NSString).size(withAttributes: [.font: NSFont.ui(TextSize.body)]).width
+    #expect(fields[0].minX == fields[1].minX && fields[0].width == fields[1].width, "\(fields)")
+    #expect(fields[0].minX - left > name + Metrics.pageInset, "\(fields[0]) from \(left)")
+}
+
 /// A picture setting's two or three tiles beside its title sit in the last columns of the five-column grids above and
 /// below it (Text size and Tab width under Color theme). At a fixed width of their own they landed about 20 pt off.
 @MainActor @Test(arguments: [600, 900] as [CGFloat])
