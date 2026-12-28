@@ -61,10 +61,10 @@ struct BrowsingSettings: View {
                 note(String(localized: "Pinned tabs and folders stay."))
             }
             LabeledContent {
-                Button("Clear History…") { Task { await BrowserHistory.askToClear(app) } }
+                Button("Clear…") { Task { await ClearSheet.ask(app) } }
             } label: {
-                Text("History")
-                note(String(localized: "The last pages you went to, for the address bar and ⌘Y."))
+                Text("Browsing data")
+                note(String(localized: "History, cookies and saved copies of pages."))
             }
         }
     }
