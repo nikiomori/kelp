@@ -155,6 +155,22 @@ func theEditorSampleFitsItsCard(scrollers: NSScroller.Style) throws {
     #expect(abs(ink - edge.minX) <= 2, "title at \(ink), presets at \(edge.minX)")
 }
 
+/// Launch's Command and Arguments stay beside their names in a longer language, in the card's width in a window as
+/// Settings opens: "Argumentos" and "Аргументы" left no room for a field as wide as other pages' and stood over theirs.
+@MainActor @Test func launchsFieldsLeaveRoomForLongerNames() throws {
+    let m = settingsModel()
+    let claude = try #require(m.catalog.all.first { $0.id == Session.claudeAgent && !$0.providers.isEmpty })
+    let page = laidOut(Form { AgentsSettings(app: m).launch(claude) }.formStyle(.grouped).environment(m), width: 390)
+    let presets = try #require(views(NSPopUpButton.self, in: page).first { $0.itemTitles.first == "Provider Presets" })
+    let left = presets.convert(presets.bounds, to: page).minX
+    let fields = views(NSTextField.self, in: page).filter(\.isEditable).map { $0.convert($0.bounds, to: page) }
+        .sorted { $0.minY < $1.minY }
+    #expect(fields.count == 3)
+    let name = ("Argumentos" as NSString).size(withAttributes: [.font: NSFont.ui(TextSize.body)]).width
+    #expect(fields[0].minX == fields[1].minX && fields[0].width == fields[1].width, "\(fields)")
+    #expect(fields[0].minX - left > name + Metrics.pageInset, "\(fields[0]) from \(left)")
+}
+
 /// A picture setting's two or three tiles beside its title sit in the last columns of the five-column grids above and
 /// below it (Text size and Tab width under Color theme). At a fixed width of their own they landed about 20 pt off.
 @MainActor @Test(arguments: [600, 900] as [CGFloat])
@@ -373,4 +389,30 @@ func aLapsedPairingCodeStays(link: String?, shown: String?, lapses: Double, kept
         return host.fittingSize.height
     }
     #expect(height("Reset to Default") == height(nil))
+}
+
+/// A text field's border is as wide on every Settings page (`Metrics.settingField`) and ends on its row's edge, where a
+/// switch ends: on Settings › Profiles it stood out past the edge, and the others were narrower.
+@MainActor @Test func aTextFieldEndsOnItsRowsEdge() throws {
+    let m = settingsModel()
+    let prefix = SettingSpec(key: "test.prefix", title: "Branch prefix", type: .string, help: "Before a branch’s name.")
+    let form = laidOut(
+        Form {
+            SettingRow(spec: prefix)
+            SettingField("Name", text: .constant("Personal"))
+            Color.red.frame(height: 10).background(Edge())
+        }.formStyle(.grouped).environment(m))
+    let edge = try #require(views(EdgeView.self, in: form).first)
+    let row = edge.convert(edge.bounds, to: form)
+    let fields = views(NSTextField.self, in: form).filter(\.isEditable).map { $0.convert($0.bounds, to: form) }
+    #expect(fields.count == 2)
+    for field in fields {
+        #expect(abs(field.maxX - row.maxX) < 1 && abs(field.width - Metrics.settingField) < 1, "\(field) in \(row)")
+    }
+}
+/// As wide as its row: where the row's edges are.
+private final class EdgeView: NSView {}
+private struct Edge: NSViewRepresentable {
+    func makeNSView(context: Context) -> EdgeView { EdgeView() }
+    func updateNSView(_ view: EdgeView, context: Context) {}
 }

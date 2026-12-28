@@ -43,6 +43,10 @@ final class SidebarCell: NSTableCellView {
     /// The logo of the chat's agent, with a mark in its corner when the chat asks, failed or is done and unseen. It
     /// sits in the slot, so the name starts where the project's name does.
     let face = AgentFace()
+    /// The row's parts from left to right, and the stack with those it has shown (`NSStackView.place`): most rows never
+    /// show most of theirs, some thirty views of a chat's.
+    private(set) var rowParts: [NSView] = []
+    let rowStack = NSStackView()
     /// The first thing in every row, all in one column. At rest it says what the row is: an agent's mark (the column
     /// people scan to see who needs them), a project's icon, or a group's. Under the pointer it becomes the row's own
     /// action (`action`), like the slot on a tab. It is kept even when empty, so the names line up.
@@ -226,7 +230,6 @@ final class SidebarCell: NSTableCellView {
             layout(row: [
                 slot, title, detail, muted, chip, family, markButton, changes, pr, ci, trailing, profileMark, sharedMark
             ])
-            addAsk()
         case .files: layoutFiles()
         case .older: layoutOlder()
         case .file: layoutFile()
@@ -271,13 +274,12 @@ final class SidebarCell: NSTableCellView {
     }
 
     func layout(row: [NSView]) {
-        let rowStack = NSStackView(views: row)
+        rowParts = row
+        for part in row where part !== slot && part !== title && part !== chevron { part.isHidden = true }
         rowStack.spacing = Metrics.gap
         rowStack.alignment = .centerY
         rowStack.detachesHiddenViews = true
-        for view in row where view === changes || view === pr || view === ci {
-            rowStack.setVisibilityPriority(.notVisible, for: view)
-        }
+        rowStack.place(rowParts)
         rowStack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(rowStack)
         // The row is as tall as the + that appears on hover. When the row grew to fit the +, its content rose and
@@ -315,6 +317,7 @@ final class SidebarCell: NSTableCellView {
     func update() {
         defer {
             trailing.isHidden = trailing.stringValue.isEmpty   // an empty label would still take its spacing
+            rowStack.place(rowParts)
             if hovering { fitBadges() }   // the name or a mark under the pointer changed, and with it the room
         }
         outOfLight = outsideLight
@@ -516,10 +519,11 @@ extension SidebarCell {
     /// fades as the row closes up. What it showed is kept while it shows (`askShown`), so a line fading out counts as
     /// gone.
     private func setAsk(_ line: (prefix: (String, NSColor)?, text: String)?) {
+        if line != nil, ask.superview == nil { addAsk() }   // most chats never ask
         let had = !askShown.isEmpty, coming = !had && line != nil, flips = had != (line != nil)
         if line == nil {
             askShown = []
-            if window == nil {
+            if window == nil || ask.superview == nil {
                 ask.isHidden = true
             } else if flips {
                 ask.fadeOut { [weak self] in self?.askShown.isEmpty == false }

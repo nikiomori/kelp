@@ -108,14 +108,6 @@ final class TabButton: NSControl, NSDraggingSource {
             face.widthAnchor.constraint(equalToConstant: AgentFace.side),
             face.heightAnchor.constraint(equalToConstant: AgentFace.side)
         ])
-        for part in [face, close, editedDot] as [NSView] {
-            part.translatesAutoresizingMaskIntoConstraints = false
-            slot.addSubview(part)
-            NSLayoutConstraint.activate([
-                part.centerXAnchor.constraint(equalTo: slot.centerXAnchor),
-                part.centerYAnchor.constraint(equalTo: slot.centerYAnchor)
-            ])
-        }
         NSLayoutConstraint.activate([
             close.widthAnchor.constraint(equalToConstant: Metrics.iconSlot),
             close.heightAnchor.constraint(equalToConstant: Metrics.iconSlot)
@@ -125,9 +117,8 @@ final class TabButton: NSControl, NSDraggingSource {
         trailing.setAccessibilityElement(false)
         prepareSpeaker()
         prepareMark()
-        for part in [slot, title, workMark, trailing, speaker, chip, meter, full] as [NSView] {
-            row.addArrangedSubview(part)
-        }
+        for part in marks + [close, editedDot] { part.isHidden = true }
+        placeParts()
         applyWidth()
         pin(row)
         content = row
@@ -255,6 +246,7 @@ final class TabButton: NSControl, NSDraggingSource {
         close.isHidden = !hover
         editedDot.isHidden = hover || !edited
         face.isHidden = hover || edited
+        placeParts()
         let call = callText, status = item?.badge?.status
         // In a window that isn't in front the greys go a step quieter, as the system's toolbar does; the state's
         // colours (the call, the mark, a working title, whose light's rest is part of its ink already) stay.
@@ -287,6 +279,22 @@ final class TabButton: NSControl, NSDraggingSource {
         if let content {
             line.show(selected ? (groupFocused ? .solid : .dotted) : item?.line ?? .none, under: title, in: content)
         }
+    }
+
+    /// What follows the title, in its order.
+    private lazy var marks: [NSView] = [workMark, trailing, speaker, chip, meter, full]
+    /// Puts a part in its place the first time it shows. Most tabs never show most of theirs, and each that waited
+    /// there hidden, up to six views, was taken out of the window and put in it again at every switch of workspace.
+    private func placeParts() {
+        for part in [face, close, editedDot] as [NSView] where !part.isHidden && part.superview == nil {
+            part.translatesAutoresizingMaskIntoConstraints = false
+            slot.addSubview(part)
+            NSLayoutConstraint.activate([
+                part.centerXAnchor.constraint(equalTo: slot.centerXAnchor),
+                part.centerYAnchor.constraint(equalTo: slot.centerYAnchor)
+            ])
+        }
+        row.place([slot, title] + marks)
     }
 
     private var doneUnread: Bool {
@@ -340,7 +348,7 @@ final class TabButton: NSControl, NSDraggingSource {
     }
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        followWindow()
+        if window != nil { followWindow() }
     }
     private var activeWatch: ActiveWatch?
     /// The whole tab takes the click, label and icon included: in the title bar they would move the window instead.

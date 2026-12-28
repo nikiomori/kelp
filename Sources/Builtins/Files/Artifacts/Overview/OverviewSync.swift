@@ -30,7 +30,7 @@ enum OverviewSync {
             short == 0
             ? String(localized: "Every page opens without the network.")
             : String(
-                localized: "Kelp can't sign in to claude.ai: a Claude chat saves the rest to disk and checks them.")
+                localized: "Kelp can’t sign in to claude.ai: a Claude chat saves the rest to disk and checks them.")
         alert.informativeText = counts + " " + next
         let nightly = NSButton(
             checkboxWithTitle: String(localized: "Then keep them in sync every night"), target: nil,

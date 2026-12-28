@@ -30,8 +30,9 @@ final class BrowserPlace: WindowPlace {
     }
     private(set) var restored = false
     /// The spaces that lock and were opened (SpaceLock.swift), and whether the Mac asks for its owner now.
-    var unlocked: Set<String> = []
+    var unlocked: Set<String> = [] { didSet { if !unlocked.isEmpty { followMac() } } }
     @ObservationIgnored var unlocking = false
+    @ObservationIgnored var followsMac = false
     /// While what changes is another Mac's change (SpaceSync.swift).
     @ObservationIgnored var takes = false
     /// The pages that are loaded, by tab id, and what opens those that sleep.
@@ -81,7 +82,6 @@ final class BrowserPlace: WindowPlace {
         } changed: { [weak self] in
             if $0 { self?.restore() }
         }
-        followMac()
         track(owner: self) { [weak self] in
             self?.pagesHaveKeys ?? false
         } changed: { [weak self] in

@@ -322,20 +322,23 @@ func inlineMathClosesWhereGitHubDoes(source: String, html: String) {
     #expect(r(source) == html)
 }
 
-/// A page of prices renders about as fast as one without the signs (1.2 times as long): a regex tried at each `$`
-/// made it 1.4 times, slow runners 2, and the patterns parsed again for each `$` 2.7 times. The best of five each, in
-/// turns: a busy runner stops one try for longer than it takes, and five in a row of one kind fell in a slow spell
-/// (1.65).
+/// A page of prices renders about as fast as one without the signs (1.15 times as long); with the patterns parsed again
+/// for each `$` it took over 7 times. In the thread's own time, which stands still while a busy runner has it wait, and
+/// the best of thirty short ones each, in turns: of five long ones by the clock, all of one kind fell in a slow spell.
 @Test func manyDollarSignsRenderWithoutParsingThePatternsEach() {
-    let money = String(repeating: "It costs $5 and $10.\n\n", count: 400)
+    let money = String(repeating: "It costs $5 and $10.\n\n", count: 100)
     let plain = money.replacingOccurrences(of: "$", with: "USD ")
-    let clock = ContinuousClock()
-    var priced = Duration.seconds(60), worded = priced
-    for _ in 0..<5 {
-        priced = min(priced, clock.measure { _ = r(money) })
-        worded = min(worded, clock.measure { _ = r(plain) })
+    func took(_ page: String) -> UInt64 {
+        let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        _ = r(page)
+        return clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start
     }
-    #expect(priced < worded * 2, "\(priced) against \(worded)")
+    var priced = UInt64.max, worded = priced
+    for _ in 0..<30 {
+        priced = min(priced, took(money))
+        worded = min(worded, took(plain))
+    }
+    #expect(priced < worded * 2, "\(priced) ns against \(worded)")
 }
 
 @Test func mathOnlyWhenThereIsAFormula() {

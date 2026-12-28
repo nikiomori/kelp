@@ -115,11 +115,10 @@ struct AddonMenu {
         if chat != nil {
             menu.add(String(localized: "Fix with Agent")) {
                 FileActions(app).sendToAgent(
-                    text: String(
-                        localized: """
-                            The MCP server "\(addon.name)" doesn't start: \(error). Find out why and tell me how to \
-                            fix it; don't change my settings without asking.
-                            """))
+                    text: """
+                        The MCP server "\(addon.name)" doesn't start: \(error). Find out why and tell me how to fix \
+                        it; don't change my settings without asking.
+                        """)
             }
         }
         if let key = addon.key, !addon.off {

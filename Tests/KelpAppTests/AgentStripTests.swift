@@ -443,3 +443,44 @@ extension StripPlaceTests {
         #expect(try await waitFor { strip.measures == measured + 1 })
     }
 }
+
+/// The strip names only the workspaces with news. Naming one goes through them all, and it named each of them at every
+/// change of a chat and every time Kelp came forward, though it isn't shown then.
+@MainActor @Test func theStripsWorkDoesntGrowWithQuietWorkspaces() {
+    let app = AppModel()
+    app.repos = [Repo(id: "r", name: "kelp", path: "/tmp/kelp")]
+    app.worktrees = (0..<300).map { Worktree(id: "w\($0)", repoId: "r", branch: "b\($0)", path: "/tmp/kelp/\($0)") }
+    app.sessions = [session("w299", .waiting, summary: "Allow npm test?"), session("w7", .idle)]
+    #expect(AgentStrip.state(app, putOff: []).items.map(\.workspace) == ["w299"])
+    let clock = ContinuousClock()
+    func quickest(_ work: () -> Void) -> Duration { (0..<5).map { _ in clock.measure(work) }.min() ?? .zero }
+    let all = quickest { for worktree in app.openWorkspaces { _ = app.groupName(worktree) } }
+    #expect(quickest { _ = AgentStrip.state(app, putOff: []) } * 5 < all)
+}
+
+/// With Kelp in front, or the strip off or hidden for a while, no agent's news can bring it up. It went through every
+/// chat all the same, for each change of a chat and each step of a display's brightness.
+@MainActor @Test func aStripThatCantShowIsNotWorkedOut() {
+    let app = AppModel()
+    app.repos = [Repo(id: "r", name: "kelp", path: "/tmp/kelp")]
+    app.worktrees = [Worktree(id: "w", repoId: "r", branch: "main", path: "/tmp/kelp")]
+    app.sessions = [session("w", .waiting, summary: "Allow npm test?")]
+    let strip = AgentStrip(app: app)
+    strip.animates = false
+    strip.front = { true }
+    strip.refresh()
+    #expect(strip.state.items.isEmpty)
+}
+
+@MainActor @Test func onlyAScreensPlaceOrSizeMovesTheStrip() {
+    let strip = AgentStrip(app: AppModel())
+    strip.front = { false }
+    strip.screensChanged()
+    let asItWas = AgentStrip.State(items: [], mode: "as it was", comesFor: nil, fullScreen: true)
+    strip.state = asItWas
+    strip.screensChanged()   // a display's brightness moved
+    #expect(strip.state == asItWas)
+    strip.screens = []
+    strip.screensChanged()   // a display came
+    #expect(strip.state != asItWas)
+}

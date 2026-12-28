@@ -48,7 +48,7 @@ public struct SettingField: View {
 
     public var body: some View {
         LabeledContent {
-            CommitField(title, text: $text, prompt: prompt).labelsHidden().settingFieldWidth()
+            CommitField(title, text: $text, prompt: prompt).settingFieldWidth()
                 .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] }
         } label: {
             Text(title).alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] }
@@ -57,9 +57,9 @@ public struct SettingField: View {
 }
 
 extension View {
-    /// A Settings text field's width (`Metrics.settingField`), its border ending where the row's switches end: a
-    /// bordered field draws its border `gapTight` inside its frame, where its switches draw to theirs.
+    /// A Settings text field's width (`Metrics.settingField`), its border ending where the row's switches end. A field
+    /// whose label shows, an empty one too, keeps room for it beside its border.
     public func settingFieldWidth() -> some View {
-        frame(width: Metrics.settingField).padding(.trailing, -Metrics.gapTight)
+        labelsHidden().frame(width: Metrics.settingField)
     }
 }

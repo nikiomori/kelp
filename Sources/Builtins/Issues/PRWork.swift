@@ -54,7 +54,7 @@ struct PRWork {
             guard let wt = await folder() else { return }
             let range = "origin/\(base)...HEAD"
             let vars = [
-                "scope": String(localized: "pull request #\(pr.number)'s changes since \(base)"),
+                "scope": String(localized: "pull request #\(pr.number)’s changes since \(base)"),
                 "command": "git diff " + ShellQuote.word(range)
             ]
             guard let prompt = await app.call(RecipeRender(id: wt.id, name: "reviewWith", vars: vars)) else { return }

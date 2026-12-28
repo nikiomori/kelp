@@ -342,6 +342,15 @@ func anOverrideOfPisFamilyTakesTheExtension(command: String, flag: String?) thro
             "\u{1B}[1mGrok\u{1B}[0m "
         ),
         ("a\u{1B}]52;c;aGk=\u{07}b\u{1B}]52;c;aGk=\u{1B}\\c", "abc"),   // Claude Code's copies over ssh
+        // Each kind among what looks like it: colors and modes stay, and so does a question cut off at the end.
+        (
+            "\u{1B}[4m\u{1B}[?25h\u{1B}[14t\u{1B}[2t\u{1B}[?2026$p\u{1B}[u\u{1B}Z",
+            "\u{1B}[4m\u{1B}[?25h\u{1B}[2t\u{1B}[u"
+        ),
+        (
+            "é\u{1B}P+q544e\u{1B}\\é\u{1B}[c\u{1B}]0;title\u{07}\u{1B}\u{1B}[6n\u{1B}[6",
+            "éé\u{1B}]0;title\u{07}\u{1B}\u{1B}[6"
+        ),
         ("a\u{1B}_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\u{1B}\\b", "ab")   // its image question at start
     ]
     for (history, kept) in replayed {

@@ -46,7 +46,7 @@ extension SidebarController {
         guard let node = node(key) else { return }
         refreshCell(node)
     }
-    private func refreshCell(_ node: Node) {
+    func refreshCell(_ node: Node) {
         let row = outline.row(forItem: node)
         if row >= 0 { (outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? SidebarCell)?.update() }
     }
@@ -66,8 +66,11 @@ extension SidebarController {
     /// row in the list: an agent's own row, its parent's row, and the rows above it, since the workspace and project
     /// sum up their agents.
     func sessionsChanged(_ now: [Session]) {
-        let changed = now.filter { shownBefore[$0.id] != $0 }
-        shownBefore = Dictionary(now.map { ($0.id, $0) }) { _, last in last }
+        // Not through a table of them all by id: made for each news, it took longer than the rows.
+        let changed = now.difference(from: shownBefore).insertions.compactMap { change in
+            if case .insert(_, let session, _) = change { session } else { nil }
+        }
+        shownBefore = now
         guard !changed.isEmpty else { return }
         // A row's second line (what the agent asks) opens and closes the row, and the rows and cards below follow at
         // the same pace.

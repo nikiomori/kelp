@@ -41,7 +41,7 @@ enum HostFileActions {
             Banner.show(
                 String(localized: "\(url.lastPathComponent) is downloaded."), style: .done,
                 action: (
-                    String(localized: "Show in Finder"), { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                    String(localized: "Reveal in Finder"), { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                 ))
         }
     }

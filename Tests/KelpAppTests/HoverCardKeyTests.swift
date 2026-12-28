@@ -166,15 +166,19 @@ extension OneAtATime {
         try await cardBeside(shown, y: 300) {
             let window = try #require(shown.view.window)
             let top = window.frame.maxY
-            resize(300)
-            var heights: Set<CGFloat> = [], held = true
-            try await waitFor {
-                heights.insert(window.frame.height)
-                held = held && shown.view.frame.maxY == window.contentView?.bounds.maxY
-                return window.frame.height == 300
+            var between = false, held = true, height: CGFloat = 150
+            // There and back until a size between is seen: a busy runner may not look once in the 0.18 s a move takes.
+            for _ in 0..<20 where !between {
+                height = 450 - height
+                resize(height)
+                try await waitFor {
+                    between = between || window.frame.height > 150 && window.frame.height < 300
+                    held = held && shown.view.frame.maxY == window.contentView?.bounds.maxY
+                    return window.frame.height == height
+                }
+                #expect(window.frame.maxY == top)
             }
-            #expect(window.frame.maxY == top)
-            #expect(heights.contains { $0 > 150 && $0 < 300 }, "\(heights)")   // it went through the sizes between
+            #expect(between)   // it went through the sizes between
             #expect(held)
         }
     }

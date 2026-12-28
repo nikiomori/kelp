@@ -55,7 +55,7 @@ extension LocalModels {
                 try await Task.sleep(for: .milliseconds(500))
             }
         }
-        throw RPCError.internalError(String(localized: "Ollama isn't running."))
+        throw RPCError.internalError(String(localized: "Ollama isn’t running."))
     }
 }
 

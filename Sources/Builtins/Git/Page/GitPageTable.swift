@@ -120,17 +120,6 @@ extension GitPageController: NSTableViewDataSource, NSTableViewDelegate, NSMenuD
     }
 }
 
-/// The header over the commits' words, which start after the graph.
-private final class IndentedHeaderCell: NSTableHeaderCell {
-    var indent: CGFloat = 0
-    override func drawInterior(withFrame frame: NSRect, in view: NSView) {
-        super.drawInterior(
-            withFrame: NSRect(
-                x: frame.minX + indent, y: frame.minY, width: max(0, frame.width - indent), height: frame.height),
-            in: view)
-    }
-}
-
 /// A commit on one line: its graph, its branches and tags, and its words.
 final class CommitLineCell: NSTableCellView {
     let graph = GraphView(), words = NSTextField(labelWithString: "")

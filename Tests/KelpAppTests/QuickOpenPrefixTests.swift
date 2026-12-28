@@ -123,7 +123,7 @@ func aPastedAddressIsRecognised(text: String, pasted: QuickOpen.Pasted?) {
     #expect(await shown("https://github.com/acme/api/pull/3") == ["Open Pull Request #3 | acme/api | ↩", browser])
     #expect(await shown("https://github.com/someone/else/pull/1") == ["Open Link | github.com | ↩", browser])
     let place = (rig.repo as NSString).abbreviatingWithTildeInPath
-    #expect(await shown(rig.repo) == ["Open Project “repo” | \(place) | ↩", "Show in Finder |  | ⌘↩"])
+    #expect(await shown(rig.repo) == ["Open Project “repo” | \(place) | ↩", "Reveal in Finder |  | ⌘↩"])
     let folder = tmp().path, name = (folder as NSString).lastPathComponent
     #expect(
         await shown(folder).first == "Add Project “\(name)” | \((folder as NSString).abbreviatingWithTildeInPath) | ↩")
