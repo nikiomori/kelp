@@ -57,6 +57,29 @@ extension OneAtATime {
             #expect(try await waitFor { rig.tab.page.title == "Else" && button.isHidden })
         }
 
+        /// A site whose pop-ups are allowed opens them, and one that may never isn't even offered.
+        @Test(.timeLimit(minutes: 1), arguments: SiteAnswer.allCases)
+        func aSitesPopUpsGoByTheAnswer(_ answer: SiteAnswer) async throws {
+            let (server, address) = try await serving { request in
+                request.contains("GET /ad")
+                    ? http("<title>Ad</title>")
+                    : request.contains("GET /first")
+                        ? http("<title>First</title>")
+                        : http(
+                            "<title>Site</title><script>setTimeout(() => { window.got = !!open('/ad') }, 50)</script>")
+            }
+            defer { server.cancel() }
+            let rig = try AskRig(), button = rig.tab.placeBar.blocked
+            defer { rig.window.orderOut(nil) }
+            rig.tab.load(address + "/first")
+            #expect(try await waitFor { rig.tab.page.title == "First" && !rig.tab.web.isLoading })
+            rig.tab.set(.popups, answer)
+            #expect(rig.tab.answer(.popups) == answer && rig.tab.answer(.capture) == .ask)
+            rig.tab.load(address)
+            #expect(try await waitFor { try await rig.read("String(window.got)") == "\(answer == .allow)" })
+            #expect(rig.place.tabs.pages.count == (answer == .allow ? 2 : 1) && button.isHidden == (answer != .ask))
+        }
+
         /// A file the user clicked for comes at once. One a page sends by itself is asked about.
         @Test(.timeLimit(minutes: 1)) func onlyAFileNobodyClickedForIsAskedAbout() async throws {
             let (server, address) = try await serving { request in

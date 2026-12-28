@@ -270,6 +270,7 @@ extension BrowserTab {
         reader.moved()
         zoomAsKept()
         if address.currentEditor() == nil, previewFile == nil { showAddress(url) }
+        showIcon()
         showDriven()
     }
 
@@ -297,7 +298,11 @@ extension BrowserTab {
             self?.showIcon()
         }
     }
-    func showIcon() { plate?.show(icon: SiteIcons.of(app).shown(page.url?.absoluteString ?? "")) }
+    /// A page without encryption shows an open lock in its place. A click opens the site's card.
+    func showIcon() {
+        let icon = way == .open ? .symbol("lock.open") : SiteIcons.of(app).shown(page.url?.absoluteString ?? "")
+        plate?.show(icon: icon, warns: way == .open, opens: way == nil ? nil : { [weak self] in self?.showSiteCard() })
+    }
 
     /// Left without Return, the field shows the page's address again. Return's own action comes after this call.
     func controlTextDidEndEditing(_ notification: Notification) {
