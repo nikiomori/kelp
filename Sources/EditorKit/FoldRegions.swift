@@ -7,9 +7,11 @@ extension CodeEditor {
     /// Past this many lines, Fold All goes by the first ones only, because a file that long isn't read by folding it.
     private static let mostLinesFolded = 20_000
 
-    func foldRegion(_ line: NSRange, in string: NSString) -> NSRange? {
-        Folds.section(line, in: string, markdown: isMarkdown) ?? syntaxRegion(line, in: string)
-            ?? Folds.region(of: line, in: string)
+    /// With `past`, the text is read until the region is known to go beyond that place, for whoever asks only whether
+    /// it does, or whether there is one (0): the first line of a long file can fold all of it.
+    func foldRegion(_ line: NSRange, in string: NSString, past: Int = .max) -> NSRange? {
+        Folds.section(line, in: string, markdown: isMarkdown, past: past) ?? syntaxRegion(line, in: string)
+            ?? Folds.region(of: line, in: string, past: past)
     }
 
     /// The biggest node starting on `line` and ending on a later one, leaving aside the file's own root. A closing
@@ -24,8 +26,8 @@ extension CodeEditor {
         while let up = node.parent {
             let nodeRange = node.range
             if nodeRange.location < line.location { break }
-        // A run of statements starts here too, but when the next statement is under this line, the line didn't open
-        // it.
+            // A run of statements starts here too, but when the next statement is under this line, the line didn't open
+            // it.
             let next = node.child(at: 1)?.range.location ?? nodeRange.location
             let list =
                 next >= NSMaxRange(line)
@@ -66,8 +68,8 @@ extension CodeEditor {
 
 extension Folds {
     /// A section marked in the text: `// MARK:` to the next one, `#region` to its `#endregion`, or a Markdown heading
-    /// to the next heading that isn't under it.
-    static func section(_ line: NSRange, in string: NSString, markdown: Bool) -> NSRange? {
+    /// to the next heading that isn't under it. `past`: as for `foldRegion`.
+    static func section(_ line: NSRange, in string: NSString, markdown: Bool, past: Int = .max) -> NSRange? {
         let text = string.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
         let isMark = { (lineText: String) in lineText.hasPrefix("// MARK:") || lineText.hasPrefix("#pragma mark") }
         let trimmed = { (range: NSRange) in
@@ -96,6 +98,7 @@ extension Folds {
             }
             last = current
             at = NSMaxRange(current)
+            if current.location >= past, !trimmed(current).isEmpty { break }
         }
         // Blank lines before what comes next stay out of it.
         while let tail = last, tail.location > NSMaxRange(line),
