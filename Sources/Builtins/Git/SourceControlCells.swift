@@ -8,32 +8,38 @@ import KelpKit
 /// A row's inline actions (`HoverActions`), shown under the pointer only, where they take their room: at rest the row's
 /// words have it all, because in a narrow panel three buttons' room left a file's name four letters. A reused row
 /// shows another file's actions, so the buttons run what the row shows now, and are made again only when the buttons
-/// themselves differ.
+/// themselves differ. None is made before one shows: few of the rows that scroll by are pointed at.
 @MainActor
 private final class RowActions: HoverActions {
     private var actions: [RowAction] = []
+    /// Whether a spinner stands in the first one's place.
+    var busy = false { didSet { (arrangedSubviews.first as? IconButton)?.busy = busy } }
     /// Shows the actions while the pointer is on the row, and gives their room back when it goes. Those that stay are
     /// there without it.
     func show(hovering on: Bool) {
         let some = actions.contains { on || $0.stays }
         if some, shown, window != nil { crossfade() }   // the others come and go beside one that stays
+        if some, arrangedSubviews.isEmpty { makeButtons() }
         for (button, action) in zip(arrangedSubviews, actions) { button.isHidden = !on && !action.stays }
         shown = some
         isHidden = !some
     }
-    func show(_ new: [RowAction]) {
+    /// The row is another's now. `show(hovering:)` follows.
+    func take(_ new: [RowAction]) {
         defer { actions = new }
-        isHidden = new.isEmpty || !shown
         guard new.map(\.symbol) != actions.map(\.symbol) || new.map(\.title) != actions.map(\.title) else { return }
         arrangedSubviews.forEach { $0.removeFromSuperview() }
-        for index in new.indices {
+    }
+    private func makeButtons() {
+        for index in actions.indices {
             // The button greys in under the pointer and dips when pressed.
-            let button = IconButton(.symbol(new[index].symbol), tip: new[index].title) { [weak self] in
+            let button = IconButton(.symbol(actions[index].symbol), tip: actions[index].title) { [weak self] in
                 self?.actions[index].run()
             }
             button.size = .row
             addArrangedSubview(button)
         }
+        (arrangedSubviews.first as? IconButton)?.busy = busy
     }
 }
 
@@ -114,7 +120,7 @@ final class SectionCell: NSTableCellView, Hoverable {
         heading.show(title, count: count, open: expanded)
         detailField.attributedStringValue = detail ?? NSAttributedString()
         hasDetail = detail != nil
-        actions.show(rowActions)
+        actions.take(rowActions)
         busy = false
         hovering = false
         showActions(false)
@@ -138,7 +144,7 @@ final class SectionCell: NSTableCellView, Hoverable {
     var busy = false {
         didSet {
             guard busy != oldValue else { return }
-            (actions.arrangedSubviews.first as? IconButton)?.busy = busy
+            actions.busy = busy
             if !busy, !hovering { setHover(false) } else { showActions(true) }
         }
     }
@@ -191,7 +197,7 @@ final class FileCell: NSTableCellView, Hoverable {
     ) {
         alphaValue = 1   // a discarded file's row was faded out (`fadeRows`)
         path = fileChange.path
-        actions.show(rowActions)
+        actions.take(rowActions)
         setHover(false)
         icon.image = image
         let fileName = (fileChange.path as NSString).lastPathComponent
