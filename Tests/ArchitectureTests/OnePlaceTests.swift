@@ -50,3 +50,13 @@ func count(_ pattern: String, in dirs: [String]) throws -> Int {
     #expect(spelled <= 12, "\"claude\" / \"codex\" spelled \(spelled) times: name an agent by Session.claudeAgent")
     #expect(spelled >= 12, "fewer now (\(spelled)): lower the count")
 }
+
+/// A size is said by `bytes`, in the language's own unit: spelled out, "1 GB" stayed so in Russian, beside "217 КБ".
+@Test func sizesAreSaidInTheLanguagesUnits() {
+    let spelled = sources(appDirs + ["Sources/DesignKit"]).filter { file in
+        file.text.split(separator: "\n").contains {
+            !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") && $0.contains(#/"[0-9.]+ [KMGT]B"/#)
+        }
+    }.map(\.path)
+    #expect(spelled == [], "through bytes(_:): \(spelled)")
+}
