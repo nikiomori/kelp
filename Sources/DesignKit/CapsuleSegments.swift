@@ -173,8 +173,8 @@ public final class CapsuleSegments: NSControl {
         NSSize(width: wants.reduce(0, +) + 2 * Metrics.lineGap, height: height)
     }
     /// Each segment's place: its word's width, with what room there is beyond them shared in proportion. Short of room,
-    /// the segments give up the space beside their words first, and then the longest words are cut, so a short one ("All")
-    /// stays whole.
+    /// the segments give up the space beside their words first, and then the longest words are cut, so a short one
+    /// ("All") stays whole.
     func segmentRects() -> [NSRect] {
         let wants = self.wants, total = wants.reduce(0, +), room = bounds.width - 2 * Metrics.lineGap
         guard total > 0 else { return [] }

@@ -104,8 +104,8 @@ struct AgentsSettings: View {
         }
     }
 
-    /// The filter heads the first section, in line with the section titles, as Extensions' switch does. A language whose
-    /// words don't fit the column at the regular size has it at the small one.
+    /// The filter heads the first section, in line with the section titles, as Extensions' switch does. A language
+    /// whose words don't fit the column at the regular size has it at the small one.
     private var filter: some View {
         ViewThatFits(in: .horizontal) {
             choice
