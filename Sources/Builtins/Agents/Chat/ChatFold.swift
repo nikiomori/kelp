@@ -1,3 +1,4 @@
+import Agents
 import Core
 import DesignKit
 import KelpKit
@@ -192,6 +193,13 @@ extension ChatModel {
         let failed = turns.last { $0.role == .user || $0.note?.kind == .requestFailed }?.note?.text
         return failed ?? (session.summary.isEmpty ? String(localized: "An error ended the turn.") : session.summary)
     }
+    /// What the agent said as it ended with an error, empty when it said nothing. nil for one that didn't fail.
+    var ended: String? {
+        guard let session, session.endedWithError, !session.connectionLost, let code = session.exitCode else {
+            return nil
+        }
+        return code < 128 && session.summary != ExitReason.unsaid(code) ? session.summary : ""
+    }
     /// The turns without the agent's own words for the error, which would say it twice.
     func turns(without error: String) -> [Turn] {
         if turns.last?.note?.kind == .requestFailed { return turns.dropLast() }
@@ -201,7 +209,8 @@ extension ChatModel {
     }
 }
 
-/// Why the turn stopped, when an error ended it, with the button that helps. A plan limit has the pane's own strip.
+/// Why the turn stopped or the agent ended, when an error did it, with the button that helps. A plan limit has the
+/// pane's own strip.
 struct ChatStopped: View {
     let model: ChatModel, reason: String, session: Session
 
@@ -214,7 +223,9 @@ struct ChatStopped: View {
                 }
             }
             Spacer(minLength: 0)
-            if session.agent == Session.claudeAgent, Self.wantsLogin(reason) {
+            if session.status == .exited {   // the bar under the chat has Restart
+                Button(String(localized: "Show Terminal")) { model.showTerminal() }.fixedSize()
+            } else if session.agent == Session.claudeAgent, Self.wantsLogin(reason) {
                 Button(String(localized: "Sign In in Terminal")) { Task { await model.send("/login") } }.fixedSize()
             } else if !model.neverSent {   // the message held over the field has Send Now
                 Button(String(localized: "Try Again")) { Task { await model.send("continue") } }.fixedSize()

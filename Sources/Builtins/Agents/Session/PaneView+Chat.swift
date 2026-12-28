@@ -96,7 +96,7 @@ extension PaneView {
             let model = ChatModel(id: sessionId, app: app), field = ChatField.Handle()
             model.askedElsewhere = askCard?.isHidden == false
             model.isOther = isOther
-            if !model.isBot { model.showTerminal = { [weak self] in self?.chooseChat(false) } }
+            if !model.isBot { model.showTerminal = { [weak self] in self?.turnToTerminal() } }
             model.reopened = { [weak self] in self?.attachAnew() }
             field.paste = { [weak self] in self?.pasteInChat($0) ?? false }
             field.attach = { [weak self] in Task { await self?.attachFiles() } }
@@ -135,6 +135,13 @@ extension PaneView {
     func chooseChat(_ on: Bool) {
         ChatViews(app: app).choose(sessionId, chat: on)
         showChat(on)
+        focus()
+    }
+
+    /// Shows this chat's terminal for something only it can show. That says nothing of the next chat.
+    private func turnToTerminal() {
+        ChatViews(app: app).keep(sessionId, chat: false)
+        showChat(false)
         focus()
     }
 }
