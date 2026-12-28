@@ -117,7 +117,7 @@ final class BrowserPlace: WindowPlace {
         Self.fill(&all)
         restored = true
         self.all = all
-        _ = (OtherMacs.of(app), given)
+        _ = (OtherMacs.of(app), given, PageStates.of(app).follow(self))
     }
 
     /// The space that shows has a tab, and one of its tabs is in front.
@@ -154,6 +154,7 @@ final class BrowserPlace: WindowPlace {
         showFront()
         tidyPicks()
         Self.keep(all, app)
+        forgetStates(since: old)
         OtherMacs.of(app).changed()
     }
 
@@ -183,14 +184,6 @@ final class BrowserPlace: WindowPlace {
         closeGlance()
         shown = tab
         if view.window != nil, pagesHaveKeys { tab.focus() }
-    }
-
-    private func made(_ page: PlaceTabs.Page) -> BrowserTab {
-        let woken = asleep.removeValue(forKey: page.id)?() as? BrowserTab
-        let space = all.space(of: page.id).map { all.spaces[$0].id }
-        let tab = woken ?? BrowserTab(uri: page.address, app: app, workspace: space, home: self)
-        live[page.id] = tab
-        return tab
     }
 
     func id(of tab: BrowserTab) -> String? { live.first { $0.value === tab }?.key }

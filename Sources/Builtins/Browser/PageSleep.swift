@@ -83,6 +83,7 @@ struct PageHolds {
 struct SleepingPage {
     let page: (url: URL?, title: String?), state: Any?, store: WKWebsiteDataStore
     let muteChoice: Bool?, conditions: PageConditions, usedSavedPassword: Bool
+    var sentForm = false
 }
 
 extension BrowserTab: SleepingTab {
@@ -104,7 +105,10 @@ extension BrowserTab: SleepingTab {
         letGo()
     }
 
-    private func letGo() { if let home { home.sleep(self) } else { app.workbench.sleep(self) } }
+    private func letGo() {
+        keepState()
+        if let home { home.sleep(self) } else { app.workbench.sleep(self) }
+    }
 
     private func sleepUnlessTyped() {
         Task {
@@ -126,7 +130,7 @@ extension BrowserTab: SleepingTab {
         let kept = SleepingPage(
             page: page, state: web.interactionState, store: web.configuration.websiteDataStore,
             muteChoice: heard.muteChoice, conditions: conditions,
-            usedSavedPassword: usedSavedPassword)
+            usedSavedPassword: usedSavedPassword, sentForm: asked.sentForm)
         return { [uri, app, weak home] in BrowserTab(uri: uri, app: app, asleep: kept, home: home) }
     }
 
@@ -136,8 +140,12 @@ extension BrowserTab: SleepingTab {
         page = kept.page
         heard.muteChoice = kept.muteChoice
         usedSavedPassword = kept.usedSavedPassword
+        asked.sentForm = kept.sentForm
         hideUndrawn()
         web.interactionState = kept.state
+        if web.backForwardList.currentItem == nil, let url = kept.page.url {   // WebKit couldn't read it
+            web.load(URLRequest(url: url))
+        }
         if let previewFile { watchPreview(previewFile) }
         address.stringValue = previewFile ?? kept.page.url?.absoluteString ?? ""
     }
@@ -157,7 +165,10 @@ extension BrowserTab: SleepingTab {
             }
             backInView()
             slowDown()
-            if !onScreen { logins.closeList() }
+            if !onScreen {
+                logins.closeList()
+                keepState()
+            }
             if !agent { PageSleep.of(app).moved(self, shown: onScreen) }
             if onScreen { weighAgain() }
         }
