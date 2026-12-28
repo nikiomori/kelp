@@ -220,6 +220,8 @@ func delegatedApprovalDeliversOnlyTheDisplayedShortcut(agent: String, answer: Se
         live.state.withLock { $0.nothingAsked() }
         try await requestTool(w, id, "pwd", at: 2)
     }
+    // A question is told once its answers are read off the screen, or can't be.
+    try #require(try await waitFor { live.snapshot.status == .waiting })
     let first = try #require(try await bot.call(lookup))
     #expect(first.agent == agent && first.command == "pwd")
     if codex {
@@ -253,4 +255,45 @@ func delegatedApprovalDeliversOnlyTheDisplayedShortcut(agent: String, answer: Se
     #expect(try await bot.call(decision(latest, answer)) == false)
     let key = codex ? (answer == .allow ? "79" : "1b") : (answer == .allow ? "31" : "32")
     #expect(try await waitFor { try await w.c.call(SessionRead(id: id)).contains("KEY=" + key) })
+}
+
+/// The chat asks the same question with its answers, read off the screen. Whoever answers first is the only one: the
+/// other's answer would go to what the agent asks next.
+@Test(arguments: [true, false])
+func delegatedApprovalAndTheChatsAnswerNeverCross(clientFirst: Bool) async throws {
+    let asks = "\u{1B}[2J\u{1B}[H\u{1B}]7501;state=blocked:kind=permission:app=agy\u{07}" + agyScreen
+    let script = #"""
+        stty -icanon -echo; printf '%s' "$0"
+        while IFS= read -r -n 1 key; do n="$n${key:-R}"; sleep 0.5; printf '\033[2J\033[HKEYS=%s.' "$n"; done
+        """#
+    let w = try await world(agents: [
+        AgentManifest(id: "choice", name: "Menu", command: "/bin/bash", args: ["-c", script, asks])
+    ])
+    defer { w.d.stop() }
+    let place = try await firstWorkspace(w), bot = try await approvalClient(w)
+    defer { bot.close() }
+    let id = try await w.c.call(SessionCreate(worktreeId: place.id, agent: "choice")).id
+    let live = try #require(w.d.sessions.existing(id))
+    _ = live.update { $0.agent = "antigravity" }
+    live.state.withLock { $0.typedYet = true }   // as if it asks amid the turn of a prompt
+    func answers() -> Bool { live.snapshot.choices == ["Yes, run command", "No, cancel"] }
+    try #require(try await waitFor(15, answers))
+    // Asked for before the answers are read, the request is still the same one after.
+    _ = live.report(.init(state: "blocked", kind: "permission"))
+    let request = try #require(try await bot.call(SessionApproval(id: id, worktreeId: place.id)))
+    try #require(try await waitFor(15, answers))
+    let row = live.snapshot
+    let picked = SessionChoose(id: id, answer: "Yes, run command", question: row.summary, whole: row.asksWhole)
+    if clientFirst {
+        #expect(try await bot.call(decision(request, .allow)))
+        #expect(try await w.c.call(picked) == false)
+    } else {
+        #expect(try await w.c.call(picked))
+        #expect(try await bot.call(decision(request, .allow)) == false)
+    }
+    #expect(live.snapshot.status == .working)
+    // The next key it gets is the user's own.
+    live.userInput(Data("z".utf8))
+    #expect(try await waitFor(10) { try await w.c.call(SessionRead(id: id)).contains("z.") })
+    #expect(try await w.c.call(SessionRead(id: id)).contains(clientFirst ? "KEYS=1z." : "KEYS=Rz."))
 }

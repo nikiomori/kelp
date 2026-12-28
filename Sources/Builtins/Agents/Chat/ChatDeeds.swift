@@ -20,6 +20,7 @@ extension ChatDeed {
         case .agents: String(localized: "started \(count) agents")
         case .tools: String(localized: "used \(count) tools")
         case .wants: String(localized: "wants to edit \(names)")
+        case .wantsRun: String(localized: "wants to run \(count) commands")
         }
     }
 }

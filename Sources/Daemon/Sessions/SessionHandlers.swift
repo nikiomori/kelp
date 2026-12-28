@@ -208,7 +208,11 @@ extension SessionChoose: Handled {
         }
         // Not Allow, Deny or This Session but one of a question's answers (`Session.choices`): it goes to the hook that
         // waits for it, or is picked in its menu, by its label.
+        // A command read off the screen is allowed only from where all of it was shown.
+        let unseen = ls.snapshot.asksWhole != nil && whole != ls.snapshot.asksWhole
         guard ["allow", "deny", "session"].contains(answer) else {
+            if unseen { return false }
+            let asked = ls.snapshot
             if ls.snapshot.bot == nil, question == nil || question == ls.snapshot.summary,
                 let asked = ls.snapshot.questions, asked.count == 1,
                 try SessionAnswer(id: id, answers: [asked[0].question: [answer]]).handle(sessions.permissions)
@@ -221,6 +225,7 @@ extension SessionChoose: Handled {
                 ls.snapshot.bot == nil
                 ? ls.choose(answer, to: question) != nil
                 : ls.answeredThroughHook(question) { _ in sessions.permissions.answerPermission(id, words) }
+            if picked, asked.asksWhole != nil { ls.note(asked, denied: answer.hasPrefix("No")) }
             if picked { sessions.publish(ls) }
             return picked
         }
@@ -231,7 +236,7 @@ extension SessionChoose: Handled {
             return true
         }
         // A question cut short (a long or many-line command) is answered where it shows whole: in the agent's dialog.
-        if let question, !Hooks.shownWhole(question), whole == nil || whole != ls.snapshot.asksWhole { return false }
+        if unseen || question.map(Hooks.shownWhole) == false && whole == nil { return false }
         // oh-my-pi has no "no" to its plan but Esc, which closes its review: the agent waits for what the user says.
         if answer == "deny", ls.snapshot.agent == "omp", ls.snapshot.summary == PlanAsk.question,
             question == nil || question == PlanAsk.question

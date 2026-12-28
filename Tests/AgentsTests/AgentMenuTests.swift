@@ -1,0 +1,236 @@
+import Agents
+import Testing
+
+/// The agents' own dialogs, as their terminals drew them.
+private enum Dialogs {
+    static let grokCommand = """
+             ◆ Running write down the findings
+            ◆ Write down the findings… 4.6s                              4.7s ⇣20 [↓][stop]
+          ┃
+          ┃  ›  Write down the findings
+          ┃  │ touch notes.txt && echo "a slot stays taken" >> notes.txt &&·
+          ┃  ┆ ls -la reports
+          ┃  ←/→ widen/narrow scope
+          ┃
+          ┃  Auto-review blocked this action: Not confirmed by the user.  Ctrl+F to expand
+          ┃
+          ┃  2 (●) Yes, proceed
+          ┃  3 (○) No, reject (type to add feedback)
+          ┃  4 (○) Never allow: touch notes.txt
+          ┃    (○) Yes, and don't ask again for anything (always-approve mode)
+          ┃
+          2/4:select  │  Tab:next option  │  ←/→:scope  │  Ctrl+c:cancel  │  Esc:scrollback
+        """
+    static let grokLong = """
+          ┃  ›  Write down every finding
+          ┃  │ mkdir -p reports &&·
+          ┃  … Ctrl+F to expand
+          ┃
+          ┃  2 (○) Yes, allow edits in proj/ and memory for this session
+          ┃  3 (●) Yes
+          ┃  4 (○) No, reject (type to add feedback)
+          ┃
+          Tab:permission  │  Ctrl+c:cancel  │  Ctrl+.:shortcuts
+        """
+    static let grokQuestion = """
+          ┃
+          ┃  Which file goes first after a failure?
+          ┃
+          ┃
+          ┃  1 (○) The failed one  It keeps its place
+          ┃  2 (○) The next one    The failed one goes to the end
+          ┃  z (○) Type your answer here
+          ┃
+          ┃  ↑/↓ navigate · y copy                           Enter:submit
+          ┃
+          Tab:next answer  │  Esc:scrollback  │  Shift+x:dismiss
+        """
+    static let grokTrust = """
+           main /tmp/uploads
+
+                                                        ⠐⠁⠀⠀⠀⠀⠀⠀
+
+                                         Do you trust the contents of this directory?
+                                                  /tmp/uploads
+
+                                   Grok Build may run or modify contents in this directory,
+                                                    posing security risks.
+
+                                                Yes, proceed                 y
+                                                No, quit                     n
+
+                                                                                                 Grok Build  1.0.116
+        """
+    static let antigravity = """
+        Accessing workspace:
+
+        /tmp/uploads
+
+        Do you trust the contents of this project?
+
+        Antigravity CLI requires permission to read, edit, and execute files here.
+
+        > Yes, I trust this folder
+          No, exit
+
+          ↑/↓ Navigate · enter Confirm
+        """
+    static let copilot = """
+        ╭──────────────────────────────────────────────────────────────────╮
+        │ Confirm folder trust                                             │
+        │ ──────────────────────────────────────────────────────────────── │
+        │ ╭──────────────────────────────────────────────────────────────╮ │
+        │ │ /tmp/uploads                                                 │ │
+        │ ╰──────────────────────────────────────────────────────────────╯ │
+        │                                                                  │
+        │ Do you trust the files in this folder?                           │
+        │                                                                  │
+        │ ❯ 1. Yes                                                         │
+        │   2. Yes, and remember this folder for                           │
+        │      future sessions                                             │
+        │   3. No (Esc)                                                    │
+        │                                                                  │
+        │ ↑/↓ to navigate · enter to select · esc to cancel                │
+        ╰──────────────────────────────────────────────────────────────────╯
+        """
+    static let copilotCommand = """
+         ! Write down the findings · awaiting approval
+        ╭──────────────────────────────────────────────────────────────────╮
+        │ Write down the findings                                          │
+        │ ──────────────────────────────────────────────────────────────── │
+        │ ╭──────────────────────────────────────────────────────────────╮ │
+        │ │ touch notes.txt && ls -la                                    │ │
+        │ ╰──────────────────────────────────────────────────────────────╯ │
+        │                                                                  │
+        │ Do you want to run this command?                                 │
+        │                                                                  │
+        │ ❯ 1. Yes                                                         │
+        │   2. Yes, and don't ask again for `touch` in this repo (/tmp/u)  │
+        │   3. No, and tell Copilot what to do differently (Esc to stop)   │
+        │                                                                  │
+        │ ↑/↓ to navigate · enter to select · esc to cancel                │
+        ╰──────────────────────────────────────────────────────────────────╯
+        """
+    static let cursor = """
+          ╭──────────────────────────────────────────────────────────────╮
+          │  ⚠ Workspace Trust Required                                  │
+          │                                                              │
+          │  Do you trust the contents of this directory?                │
+          │                                                              │
+          │    /tmp/uploads                                              │
+          │                                                              │
+          │  ▶ [a] Trust this workspace                                  │
+          │    [q] Quit                                                  │
+          │                                                              │
+          │  Use arrow keys to navigate, Enter to select                 │
+          ╰──────────────────────────────────────────────────────────────╯
+        """
+    /// What is no question, though parts of it look like one.
+    static let none = [
+        """
+        ❯ Look at the queue
+          and at its tests
+
+        1. Free the slot
+        2. Put the file back
+        ────────────────────────────────
+        ❯ 1. first idea
+        ────────────────────────────────
+          Tab:mode
+        """,
+        """
+          │ › Qwen Account with Subscription New                           │
+          │   Unlock Qwen Code with Plus/Pro Plan                          │
+          │                                                                │
+          │   QwenCloud                                                    │
+          │   Official recommended setup                                   │
+        """,
+        """
+          ┃  What should the tests cover?
+          ┃
+          ┃  1 [ ] A lost connection  The network drops
+          ┃  2 [ ] A full disk        No space left
+        """,
+        """
+        Changed since the last commit:
+
+          Queue.swift          m
+          Retry.swift          a
+        """, ""
+    ]
+}
+
+@Test(
+    arguments: [
+        (
+            Dialogs.grokCommand,
+            [
+                "Yes, proceed", "No, reject", "Never allow: touch notes.txt",
+                "Yes, and don't ask again for anything (always-approve mode)"
+            ], ["2", "3", "4", nil], 0
+        ),
+        (
+            Dialogs.grokLong, ["Yes, allow edits in proj/ and memory for this session", "Yes", "No, reject"],
+            ["2", "3", "4"], 1
+        ),
+        (Dialogs.grokQuestion, ["The failed one", "The next one"], ["1", "2"], nil),
+        (Dialogs.grokTrust, ["Yes, proceed", "No, quit"], ["y", "n"], nil),
+        (Dialogs.antigravity, ["Yes, I trust this folder", "No, exit"], [nil, nil], 0),
+        (Dialogs.copilot, ["Yes", "Yes, and remember this folder for future sessions", "No"], [nil, nil, nil], 0),
+        (
+            Dialogs.copilotCommand,
+            [
+                "Yes", "Yes, and don't ask again for `touch` in this repo (/tmp/u)",
+                "No, and tell Copilot what to do differently"
+            ], [nil, nil, nil], 0
+        ),
+        (Dialogs.cursor, ["Trust this workspace", "Quit"], ["a", "q"], 0)
+    ] as [(String, [String], [String?], Int?)])
+func anOpenQuestionIsReadWithItsAnswers(_ screen: String, labels: [String], keys: [String?], marked: Int?) throws {
+    let menu = try #require(AgentMenu.read(screen))
+    #expect(menu.labels == labels)
+    #expect(menu.options.map(\.key) == keys)
+    #expect(menu.options.firstIndex(where: \.marked) == marked)
+}
+
+@Test(arguments: Dialogs.none) func whatOnlyLooksLikeAMenuIsNone(_ screen: String) {
+    #expect(AgentMenu.read(screen) == nil)
+}
+
+@Test func whatStandsAboveTheAnswersIsReadToo() throws {
+    let command = try #require(AgentMenu.read(Dialogs.grokCommand))
+    #expect(command.command == #"touch notes.txt && echo "a slot stays taken" >> notes.txt && ls -la reports"#)
+    #expect(command.words == ["Write down the findings", "Auto-review blocked this action: Not confirmed by the user."])
+    #expect(!command.isCut && !command.isAway)
+    // Without a blank row under the command, what is said of it is still a line of its own.
+    let tight = Dialogs.grokCommand.replacing(/\n[ ┃]*(?=\n[ ┃]*Auto-review)/, with: "")
+    #expect(tight != Dialogs.grokCommand && AgentMenu.read(tight)?.words == command.words)
+    let long = try #require(AgentMenu.read(Dialogs.grokLong))
+    #expect(long.isCut && long.isAway)
+    let short = Dialogs.antigravity.replacing("the contents of this project?", with: "`npm run build -- --pro…`?")
+    #expect(AgentMenu.read(short)?.isCut == true && AgentMenu.read(Dialogs.antigravity)?.isCut == false)
+    let question = try #require(AgentMenu.read(Dialogs.grokQuestion))
+    #expect(question.question == "Which file goes first after a failure?" && question.words.isEmpty)
+    #expect(question.options.map(\.note) == ["It keeps its place", "The failed one goes to the end"])
+    #expect(AgentMenu.read(Dialogs.antigravity)?.question == "Do you trust the contents of this project?")
+    let trust = try #require(AgentMenu.read(Dialogs.grokTrust))
+    #expect(trust.question == "Do you trust the contents of this directory?")
+    #expect(
+        trust.words == [
+            "/tmp/uploads", "Grok Build may run or modify contents in this directory, posing security risks."
+        ])
+}
+
+/// "Allow" is the yes to this one time, never the one that stops the agent from asking.
+@Test(
+    arguments: [
+        (Dialogs.grokCommand, "Yes, proceed", "No, reject"), (Dialogs.grokLong, "Yes", "No, reject"),
+        (Dialogs.grokTrust, "Yes, proceed", "No, quit"),
+        (Dialogs.antigravity, "Yes, I trust this folder", "No, exit"), (Dialogs.copilot, "Yes", "No"),
+        (Dialogs.copilotCommand, "Yes", "No, and tell Copilot what to do differently"),
+        (Dialogs.cursor, "Trust this workspace", "Quit"), (Dialogs.grokQuestion, nil, nil)
+    ] as [(String, String?, String?)])
+func allowIsTheYesToThisTime(_ screen: String, allow: String?, deny: String?) throws {
+    let menu = try #require(AgentMenu.read(screen))
+    #expect(menu.option(for: "allow")?.label == allow && menu.option(for: "deny")?.label == deny)
+}

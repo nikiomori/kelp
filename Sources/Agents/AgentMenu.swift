@@ -1,0 +1,200 @@
+import Foundation
+
+/// The question an agent has open, read off its screen as it is drawn: for one that says only that it asks (Grok,
+/// Antigravity, Copilot, Cursor), or asks before it says anything (its trust in the folder).
+public struct AgentMenu: Equatable, Sendable {
+    public struct Option: Equatable, Sendable {
+        /// The answer's words, and what it says beside them.
+        public var label: String, note = ""
+        /// The key that picks it at once. nil: the cursor is moved to it.
+        public var key: String?
+        /// Whether the cursor, or the mark, is on it.
+        public var marked = false
+    }
+    public var options: [Option]
+    /// The question, when a line of it ends in one, and what else the dialog says.
+    public var question: String?, words: [String] = []
+    /// The command it asks about, as far as it is shown: `isCut` when there is more of it than that.
+    public var command: String?, isCut = false
+    /// Whether the keys go elsewhere on its screen until Tab is pressed (Grok, after Esc).
+    public var isAway = false
+    /// The key of its row for words of one's own (Grok), and whether that row takes them now.
+    public var ownWords: String?, isTyping = false
+
+    /// What a card shows of the answers, which tells one dialog from the next.
+    public var labels: [String] { options.map(\.label) }
+    /// Whether `other` is the same question, wherever its cursor is: a glance later it may be about something else.
+    public func isSame(as other: AgentMenu) -> Bool {
+        (labels, question, command) == (other.labels, other.question, other.command) && words == other.words
+            && isCut == other.isCut
+    }
+    /// The answer "allow" or "deny" stands for.
+    public func option(for answer: String) -> Option? {
+        switch answer {
+        // The one for this time: "Yes, and don't ask again" is another answer.
+        case "allow":
+            options.first {
+                $0.label.contains(/^(Yes$|Yes, (proceed|I trust)|(Allow|Approve|Trust|Run)\b(?!.*(always|session)))/)
+            }
+        case "deny": options.first { $0.label.contains(/^(No|Deny|Reject|Quit|Exit|Cancel)\b/) }
+        default: options.first { $0.label == answer }
+        }
+    }
+}
+
+extension AgentMenu {
+    /// Reads the last menu of `screen`, a line a row. nil without one whose answers can all be told.
+    public static func read(_ screen: String) -> AgentMenu? {
+        let rows = screen.split(separator: "\n", omittingEmptySubsequences: false).map { Row(String($0)) }
+        guard let found = rows.indices.reversed().lazy.compactMap({ group(at: $0, rows) }).first else { return nil }
+        var menu = AgentMenu(options: found.options)
+        menu.readWords(above: found.first, rows)
+        menu.isAway = rows[(found.first + menu.options.count)...].contains {
+            $0.text.contains(/Tab:(permission|question)\b/)
+        }
+        if let own = menu.options.last, own.label.hasPrefix("Type your answer") || own.label.hasPrefix("❯") {
+            (menu.ownWords, menu.isTyping) = (own.key, own.label.hasPrefix("❯"))
+            menu.options.removeLast()
+        }
+        let labels = menu.labels
+        return labels.count > 1 && Set(labels).count == labels.count ? menu : nil
+    }
+
+    /// One row of the screen without the frame it stands in.
+    private struct Row {
+        /// The frame's mark at its start and where that is, if it has one.
+        let frame: Int?
+        let text: String
+        private static let bars: Set<Character> = ["│", "┃", "║"]
+
+        init(_ raw: String) {
+            var cells = Array(raw), frame: Int?
+            // A box in a box has a bar for each; a bar further in marks a command (`code`).
+            if let bar = cells.firstIndex(where: { $0 != " " }), Self.bars.contains(cells[bar]) {
+                (frame, cells[bar]) = (bar, " ")
+            }
+            while let last = cells.last, last == " " || (frame != nil && Self.bars.contains(last)) {
+                cells.removeLast()
+            }
+            (self.frame, text) = (frame, String(cells))
+        }
+
+        var words: String { text.trimmingCharacters(in: .whitespaces) }
+        /// Only lines and corners, a logo drawn in dots, or nothing.
+        var isRule: Bool {
+            words.unicodeScalars.allSatisfy {
+                (0x2500...0x259F).contains($0.value) || (0x2800...0x28FF).contains($0.value) || $0 == " "
+            }
+        }
+        var indent: Int { text.prefix { $0 == " " }.count }
+        /// Says what the keys do.
+        var isHint: Bool {
+            words.contains(/^(←|↑|↓|\W*[Uu]se arrow|[Ee]nter\b|[Ee]sc\b|Tab\b)|↑\/↓|(?i:enter to select)/)
+        }
+
+        /// The row as one of a menu's answers. `at` is where its number, key or words begin.
+        var answer: (option: Option, at: Int, kind: Kind)? {
+            let row = /^( *)([❯›▶>●] +)?((\d{1,2})[.)] +|\[(\w)\] +|(\w) (?=[(\[]))?([(\[][●○•✓✔x ][)\]] +)?(\S.*)$/
+            guard let found = text.wholeMatch(of: row)?.output else { return nil }
+            let mark = found.7.map(String.init), pointed = found.2 != nil
+            guard mark != nil || found.3 != nil || pointed else {
+                // "Yes, proceed        y"
+                guard let ends = text.wholeMatch(of: /\ +(\S.*?)\ {5,}([a-z0-9])/)?.output else { return nil }
+                return (Option(label: String(ends.1), key: String(ends.2)), text.count, .ends)
+            }
+            // Two spaces part an answer from what it means.
+            let parts = String(found.8).split(separator: /\ {2,}/, maxSplits: 1)
+            var label = parts.first.map(String.init) ?? ""
+            if let aside = label.range(of: #" \((Esc|(Esc|type) to [^)]*)\)$"#, options: .regularExpression) {
+                label.removeSubrange(aside)
+            }
+            let kind: Kind =
+                mark != nil ? .marks : found.4 != nil ? .numbers : found.5 != nil ? .keys : .words
+            let option = Option(
+                label: label, note: parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : "",
+                key: kind == .numbers ? nil : (found.5 ?? found.6).map(String.init),
+                marked: pointed || mark?.contains(/[●•✓✔x]/) == true)
+            let at = found.1.count + (found.2?.count ?? 0) + (kind == .marks ? found.3?.count ?? 0 : 0)
+            return (option, at, kind)
+        }
+    }
+    /// What an answer begins with: a mark, a number, its key in brackets, or its words. `ends`: its key comes last.
+    private enum Kind { case marks, numbers, keys, words, ends }
+
+    /// The menu whose last row `index` is.
+    private static func group(at index: Int, _ rows: [Row]) -> (options: [Option], first: Int)? {
+        guard let last = rows[index].answer ?? plain(rows[index]), last.option.label != "" else { return nil }
+        var options: [Option] = [], first = index, at: Int?, kind = Kind.words, rest = "", pointers = 0
+        for row in stride(from: index, through: 0, by: -1) {
+            guard !rows[row].isRule else { break }
+            if let answer = rows[row].answer, at == nil || (answer.at == at && answer.kind == kind) {
+                (at, kind, first) = (answer.at, answer.kind, row)
+                var option = answer.option
+                if !rest.isEmpty { option.label += " " + rest }
+                rest = ""
+                options.insert(option, at: 0)
+                pointers += option.marked ? 1 : 0
+            } else if let other = plain(rows[row]), at == nil || (kind == .words && other.at == at) {
+                (at, first) = (other.at, row)   // words alone: the answers the cursor isn't on
+                options.insert(other.option, at: 0)
+            } else if kind == .numbers, let at, rows[row].indent > at {
+                rest = rows[row].words + (rest.isEmpty ? "" : " " + rest)   // a long answer's next line
+            } else {
+                break
+            }
+        }
+        guard options.count > 1, rest.isEmpty else { return nil }
+        switch kind {
+        case .marks:
+            // One of several to tick is answered in the terminal; a row for words of one's own isn't an answer.
+            guard !rows[index].text.contains(/\[[✓✔x\ ]\]\ /) else { return nil }
+        case .numbers, .keys: guard pointers == 1 else { return nil }
+        // So could words with a letter after them, but for the question over them.
+        case .ends:
+            guard rows[max(0, first - 8)..<first].contains(where: { $0.words.hasSuffix("?") }) else { return nil }
+        // Words alone could be anything that was said, so the keys must be told right under them.
+        case .words:
+            guard pointers == 1, rows[(index + 1)...].prefix(3).contains(where: \.isHint) else { return nil }
+        }
+        return (options, first)
+    }
+
+    private static func plain(_ row: Row) -> (option: Option, at: Int, kind: Kind)? {
+        guard !row.isRule, !row.isHint, row.indent > 0 else { return nil }
+        return (Option(label: row.words), row.indent, .words)
+    }
+
+    /// Reads what stands above the answers: up to the top of their frame, or as far as a line across the screen.
+    private mutating func readWords(above first: Int, _ rows: [Row]) {
+        var code: [String] = [], said: [String] = [], isNew = true   // a new paragraph, counted from below
+        for row in rows[..<first].reversed().prefix(40) {
+            guard row.frame == rows[first].frame else { break }
+            if row.isRule {
+                if row.frame == nil, !row.words.isEmpty { break }
+                isNew = true
+                continue
+            }
+            let words = row.words
+            if let line = words.wholeMatch(of: /[│┆] ?(.*)/)?.1 {
+                (code, isNew) = ([String(line)] + code, true)
+            } else if words.hasPrefix("…") {
+                (isCut, isNew) = (true, true)
+            } else if !row.isHint {
+                let words = words.replacing(/\ *Ctrl\+F to expand$/, with: "").replacing(/^› +/, with: "")
+                if !isNew, !words.hasSuffix("?"), let next = said.first {
+                    said[0] = words + " " + next
+                } else {
+                    said.insert(words, at: 0)
+                }
+                isNew = false
+            }
+        }
+        // Words that stop short hide a part of what they ask about, as a command's missing rows do.
+        if code.isEmpty, said.contains(where: { $0.contains(/…\W*$/) }) { isCut = true }
+        if let asked = said.lastIndex(where: { $0.hasSuffix("?") }) { question = said.remove(at: asked) }
+        words = said
+        // A line that goes on in the next row ends in "·".
+        let lines = code.reduce(into: "") { $0 += $1.hasSuffix("·") ? $1.dropLast() + " " : $1 + "\n" }
+        command = code.isEmpty ? nil : lines.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}

@@ -1908,7 +1908,8 @@
           "artifacts",
           "agents",
           "tools",
-          "wants"
+          "wants",
+          "wantsRun"
         ],
         "type" : "string"
       },
@@ -6368,6 +6369,10 @@
             },
             "type" : "array"
           },
+          "asksNote" : {
+            "description" : "What else its dialog says, for an agent whose question is read off its screen.",
+            "type" : "string"
+          },
           "asksWhole" : {
             "description" : "The whole command a permission asks to run, when `summary` has only its first line.",
             "type" : "string"
@@ -6896,7 +6901,7 @@
             "description" : "Its goal and its plan."
           },
           "asksFirst" : {
-            "description" : "Nothing is said yet, and the agent asks something in its terminal before it starts (whether to trust the folder, a new MCP server). What is sent waits until that is answered.",
+            "description" : "The agent asks something before it starts (whether to trust the folder, a new MCP server), and what is sent waits until that is answered. Without `turns` when only its terminal can answer it.",
             "type" : "boolean"
           },
           "known" : {
@@ -7051,7 +7056,7 @@
             "type" : "boolean"
           },
           "asking" : {
-            "description" : "`text` while the agent waits to be allowed the edits nothing came of yet: \"Wants to edit App.swift\".",
+            "description" : "`text` while the agent waits to be allowed what nothing came of yet: \"Wants to edit App.swift\".",
             "type" : "string"
           },
           "askingDeeds" : {

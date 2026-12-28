@@ -24,6 +24,15 @@ import Testing
     #expect(plain["ask"]?["session"] == nil && plain["plan"] == .null)
 }
 
+/// A question read off the agent's screen goes with the command it is about, whole, and what else the agent says.
+@Test func aPhoneSeesTheCommandAQuestionIsAbout() {
+    var s = Session(cwd: "/", command: "grok", agent: "grok", status: .waiting, summary: "Write notes")
+    (s.choices, s.asksWhole, s.asksNote) = (["Yes", "No"], "touch a &&\nls", "Not reviewed")
+    let ask = PhoneAgent.from(s, name: "", project: "", workspace: "")["ask"]
+    #expect(ask?["whole"]?.string == "touch a &&\nls" && ask?["note"]?.string == "Not reviewed")
+    #expect(ask?["choices"] == .array(["Yes", "No"]))
+}
+
 /// This Session from the phone: refused while the agent offers none, and with an offer it picks the agent's answer
 /// kept for this chat, as Kelp's own card does.
 @Test func aPhoneAllowsForThisSessionOnlyWhereOffered() async throws {

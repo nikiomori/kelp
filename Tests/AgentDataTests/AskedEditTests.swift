@@ -80,6 +80,19 @@ func ohMyPisEditSaysItsLines(script: String, lines: [String]?) {
     #expect(StepResult.read("c", picture: nil, inTail: try data([run])) == nil)
 }
 
+/// A command that waits to be allowed hasn't run, and the line says so while the agent asks.
+@Test func aCommandRanOnlyOnceItDid() throws {
+    let make = use("m", "Bash", ["command": "make"]), list = use("l", "Bash", ["command": "ls"])
+    let done = said("user", [["type": "tool_result", "tool_use_id": "l", "content": "a"]])
+    func did(_ lines: [[String: Any]]) throws -> SessionConversation.Turn {
+        try #require(ConversationTurns.chat(inTail: try data(lines), cut: false).turns.first)
+    }
+    #expect(try did([make]).asking == "Wants to run 1 command")
+    #expect(try did([make]).askingDeeds == [ChatDeed(.wantsRun, 1)])
+    #expect(try did([list, done, make]).asking == "Ran 1 command, wants to run 1 command")
+    #expect(try did([list, done]).asking == nil)
+}
+
 /// On this Mac a file to be written is looked up in the agent's folder.
 @Test func aFileToBeWrittenIsReadWhereTheAgentWorks() throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

@@ -775,7 +775,7 @@ addEventListener('offline', () => { if (paired || reaching) lost(new TypeError('
 
 // ---- answers
 
-const choose = (agent, answer) => answering(agent, ({ id, ask }) => kelp.choose(id, answer, ask.text, ask.id));
+const choose = (agent, answer) => answering(agent, ({ id, ask }) => kelp.choose(id, answer, ask.text, ask.id, ask.whole));
 /** Sends an answer to what the agent asks; the buttons rest until the agent's next event. */
 async function answering(agent, send) {
   const { id, ask } = agent, question = ask?.text;
@@ -1979,6 +1979,11 @@ function renderAgent() {
   renderSheet(sheet && a, sheet, off);
   $('a-question').hidden = !question || !!sheet;
   set($('a-question'), question ? a.ask.text : '');
+  // The command it asks about, whole, and what else the agent says of it.
+  for (const [id, words] of [['a-about', a?.ask?.whole], ['a-about-note', a?.ask?.note]]) {
+    $(id).hidden = !question || !words;
+    set($(id), question && words || '');
+  }
   renderChoices(question ? a : null, off);
   text.placeholder = question ? (a.ask.choices || sheet ? S.orType : S.answer) : overview ? S.askOrStart : a?.agentName ? S.messageTo(a.agentName) : S.message;
   renderLive(working ? a : null);

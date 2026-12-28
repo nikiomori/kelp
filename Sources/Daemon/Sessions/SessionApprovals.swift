@@ -66,7 +66,8 @@ private struct ApprovalFrame: Equatable, Sendable {
             agent == "omp" || agent == Session.codexAgent || agent == "antigravity",
             !state.letGo, !state.ended, !state.final, !state.tuning, state.kelpQuestion == nil, state.steering == nil,
             session.status == .waiting, session.guessed != true, session.passwordPrompt != true,
-            session.answered != true, session.questions == nil, session.choices == nil,
+            session.answered != true, session.questions == nil,
+            session.choices == nil || state.dialog.menu != nil,   // a permission's own answers, read off its screen
             state.kept.asking.values.reduce(0, +) <= 1,
             !state.kept.questionOpen || state.kept.reportAsked?.by == ""
         else { return nil }
@@ -129,6 +130,7 @@ private struct LiveApproval: Sendable {
     func delivered(_ state: inout LiveSession.State) {
         state.approval = nil
         state.menuID = UUID()
+        state.dialogAnswered()
         state.record.unread = false
         state.detector.input()
         if state.answeredOne() { state.detector.override(.working, because: "a one-time tool decision") }
