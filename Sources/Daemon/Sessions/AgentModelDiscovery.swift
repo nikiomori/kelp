@@ -205,7 +205,10 @@ extension SessionTune: AsyncHandled {
     static let agents = AgentAccess.none   // the user's own choice; an agent's chat is its user's to set
     func handle(_ chats: ChatReopening) async throws -> Bool {
         guard let live = chats.sessions.existing(id), live.snapshot.tmux == nil else { return false }
-        guard live.snapshot.agent != Session.claudeAgent else { return try await live.tune(self) }
+        guard live.snapshot.agent != Session.claudeAgent else {
+            defer { chats.sessions.publish(live) }   // with what was chosen
+            return try await live.tune(self)
+        }
         return try await chats.sessions.offloads.run { try chats.reopen(self) }
     }
 }

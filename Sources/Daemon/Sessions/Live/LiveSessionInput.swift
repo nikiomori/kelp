@@ -11,12 +11,6 @@ extension LiveSession {
     var asksSomething: Bool {
         state.withLock { $0.waits || $0.asked || $0.trustQuestionOpen() || $0.menuOpen() }
     }
-
-    /// Whose turn runs (`TurnRights`).
-    var turnRights: TurnRights { state.withLock { $0.kept.turnRights } }
-
-    /// What the last Stop said of the routine's run this chat is.
-    var runVerdict: RunVerdict? { state.withLock { $0.kept.verdict } }
 }
 
 extension LiveSession.State {
@@ -58,8 +52,13 @@ extension LiveSession.State {
     /// answered, and no unread draft is in the input box. For text that's sent (`submits`), the user must also have
     /// nothing typed and unsent, because the Enter would send their half line.
     func readyForText(submits: Bool) -> Bool {
-        steering == nil && !dialog.isClosing && !tuning && answersDue == 0 && !kept.draftWaiting
-            && !(submits && !kept.typing.isEmpty) && !asks && !trustQuestionOpen() && !menuOpen()
+        !kept.draftWaiting && !(submits && !kept.typing.isEmpty) && atPrompt
+    }
+
+    /// Whether the agent's prompt is what takes keys, with something typed in it or not.
+    var atPrompt: Bool {
+        steering == nil && !dialog.isClosing && !tuning && answersDue == 0 && !asks && !trustQuestionOpen()
+            && !menuOpen()
     }
 
     /// Whether nothing came up on screen since a send's `text` went in. A dialog that opens in those moments would take

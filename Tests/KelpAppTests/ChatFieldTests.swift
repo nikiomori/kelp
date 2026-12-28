@@ -241,8 +241,8 @@ extension OneAtATime {
         #expect(model.menu == .model)
         #expect(try await waitFor(5) { model.menu == nil })   // the line under the field took it, and opens it
         #expect(await model.commands().map(\.note).prefix(4) == ["About", "About", "About", "Opens in Terminal"])
-        app.sessions[0].status = .working   // its menu is off, so its own screen is all there is
-        #expect(await model.commands().first { $0.title == "/model" }?.note == "Opens in Terminal")
+        app.sessions[0].status = .working   // its menu is there while it works too
+        #expect(await model.commands().first { $0.title == "/model" }?.note == "About")
     }
 
     /// A command that doesn't exist stays in the field with the one it was near, till it's changed or ↩ comes again.
@@ -268,8 +268,11 @@ extension OneAtATime {
         model.menu = nil
         #expect(model.answersHere("/model Opus 5.6") && model.menu == nil && model.tuning)
         #expect(!model.answersHere("/context"))
+        // While it works too: sent on, it would change every new chat.
         app.sessions[0].status = .working
-        #expect(!model.answersHere("/model"))
+        #expect(model.answersHere("/model") && model.menu == .model)
+        app.sessions[0].agent = "codex"   // opened again with a change, so not before its turn is over
+        #expect(!model.answersHere("/model") && !model.canChoose)
     }
 
     /// A command with a screen of its own shows the terminal at once, and one nothing comes of does after a while. One

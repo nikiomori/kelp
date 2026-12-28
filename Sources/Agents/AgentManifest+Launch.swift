@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 // The command an agent starts with: with a model, an effort, or the conversation to go on with.
@@ -55,6 +56,29 @@ extension AgentManifest {
         pinned[index + 1] = conversation   // a wake resumes this id once it's on disk, or else starts it
         pinned.removeAll { $0 == "--fork-session" }   // the fork `forking` asked for exists now
         return pinned
+    }
+
+    /// `argv` with the model and effort its chat runs with, by its file (`read`) and what was `chosen` in it. Claude
+    /// Code opens a chat again with its last model, but not with an effort set for that chat alone. The model it was
+    /// started with is still in `argv`, and would win over the one it was changed to.
+    public func keeping(_ read: ChatSetup?, chosen: ChatChoice?, _ argv: [String]) -> [String] {
+        var argv = argv, now = read ?? ChatSetup()
+        let unanswered = chosen.flatMap { now.answers($0) ? nil : $0 }
+        now.follow(chosen)
+        if let model = unanswered?.model, let flag = modelFlag {
+            argv = AgentTuning.without(AgentTuning.modelFlags, argv) + [flag, model]
+        } else if let model = now.model?.lowercased(),
+            let at = argv.indices.dropLast().last(where: { AgentTuning.modelFlags[argv[$0]] != nil }),
+            // "opusplan" and "opus[1m]" say more than the file's name of the model does.
+            models.contains(argv[at + 1]) || argv[at + 1].hasPrefix("claude-") && !argv[at + 1].contains("["),
+            !model.contains(argv[at + 1])
+        {
+            argv = AgentTuning.without(AgentTuning.modelFlags, argv)
+        }
+        if let options = now.effort.flatMap({ effortArgs[$0] }) {
+            argv = AgentTuning.without(AgentTuning.effortFlags, argv) + options
+        }
+        return argv
     }
 
     /// Returns `argv` changed to continue a copy of its conversation (a session copied to another home, `HomeSeed`),

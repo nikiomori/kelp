@@ -99,6 +99,7 @@ extension SessionConversation: Handled {
             setup.model = setup.model ?? shown?.model
             setup.effort = setup.effort ?? shown?.effort
             setup.mode = shown?.mode ?? setup.mode   // ⇧⇥ changes it with no line in the file
+            setup.follow(session.chosen)
             setup.context = live.flatMap(reader.usage.context(of:))
             if chat != nil || live != nil {
                 chat = chat ?? .init(turns: [], more: false, known: false)
@@ -111,7 +112,7 @@ extension SessionConversation: Handled {
             let setup = tuning.setup(chat?.setup, argv: session.argv, startedSince: starting)
             chat?.setup = setup
         }
-        guard starting, live?.asksSomething == true else { return chat }
+        guard starting, live?.asksTheUser == true else { return chat }
         // With its answers known it is asked in the chat, under what was said before.
         if live?.snapshot.choices != nil, var chat {
             chat.asksFirst = true

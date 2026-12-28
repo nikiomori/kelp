@@ -1876,6 +1876,25 @@
         ],
         "type" : "object"
       },
+      "ChatChoice" : {
+        "description" : "The model and effort chosen for a chat in it, for that chat only, and when.",
+        "properties" : {
+          "at" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "effort" : {
+            "type" : "string"
+          },
+          "model" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "at"
+        ],
+        "type" : "object"
+      },
       "ChatDeed" : {
         "description" : "What an agent did in a run of tools, counted, for a line such as \"Searched for 2 patterns, read 4 files\".",
         "properties" : {
@@ -6408,6 +6427,10 @@
               "type" : "string"
             },
             "type" : "array"
+          },
+          "chosen" : {
+            "$ref" : "#/components/schemas/ChatChoice",
+            "description" : "The model and effort chosen for a Claude Code chat last (`session.tune`): its file says nothing of them before the next answer, and Claude Code itself forgets the effort when the chat is opened again."
           },
           "codexThread" : {
             "description" : "The current Codex thread reported by a host hook, kept after the terminal closes or its log is trimmed.",
@@ -19313,7 +19336,7 @@
       }
     },
     {
-      "description" : "Changes one of a resting chat's model, effort or permission mode, for that chat only: Claude Code's on its own screen, another agent's by opening the same conversation again with it. It returns false when that screen didn't do as expected, or the agent didn't come up; the chat then goes on as it was.",
+      "description" : "Changes one of a chat's model, effort or permission mode, for that chat only: Claude Code's on its own screen, also while it works, and a resting chat of another agent by opening the same conversation again with it. It returns false when that screen didn't do as expected, or the agent didn't come up; the chat then goes on as it was.",
       "name" : "session.tune",
       "paramStructure" : "by-name",
       "params" : [

@@ -1,4 +1,5 @@
 import Core
+import Foundation
 import Testing
 
 @testable import Agents
@@ -48,6 +49,37 @@ func aChatIsOpenedAgainWithTheChange(
     #expect(change.mode == nil || now.mode == change.mode)
     let manifest = try #require(AgentManifest.presets.first { $0.id == agent })
     #expect(manifest.resuming(again) == again)
+}
+
+/// Claude Code is opened again with the effort its chat has, which it forgets, and with a model it hasn't answered with
+/// yet. The one it was started with goes when the chat was changed from it.
+@Test(
+    arguments: [
+        ("--resume ID", ["claude-opus-5-6", "medium"], 5, nil, "--resume ID --effort medium"),
+        (
+            "--resume ID", ["claude-opus-5-6", "medium"], 5, "high",
+            "--resume ID --model claude-sonnet-5-6 --effort high"
+        ),
+        ("--resume ID", ["claude-haiku-5-5", "low"], 15, "high", "--resume ID --effort low"),   // changed again since
+        ("--session-id ID", [nil, nil], nil, "max", "--session-id ID --model claude-sonnet-5-6 --effort max"),
+        (
+            "--model opus --effort low --resume ID", ["claude-sonnet-5-6", "high"], 15, "high",
+            "--resume ID --effort high"
+        ),
+        ("--model opus --resume ID", ["claude-opus-5-6", nil], 5, nil, "--model opus --resume ID"),
+        ("--model claude-opus-5-5 --resume ID", ["Opus 5.6", nil], 5, nil, "--resume ID"),
+        ("--model opusplan --resume ID", ["claude-sonnet-5-6", nil], 5, nil, "--model opusplan --resume ID"),
+        ("--model opus[1m] --resume ID", ["claude-opus-5-6", "auto"], 5, nil, "--model opus[1m] --resume ID")
+    ] as [(String, [String?], Double?, String?, String)])
+func claudeCodeIsOpenedAgainAsItRan(
+    argv: String, read: [String?], asked: Double?, chosen: String?, becomes: String
+) throws {
+    let claude = try #require(AgentManifest.presets.first { $0.id == "claude" })
+    var setup = ChatSetup(model: read[0], effort: read[1])
+    setup.asked = asked.map(Date.init(timeIntervalSince1970:))
+    let choice = chosen.map { ChatChoice(model: "claude-sonnet-5-6", effort: $0, at: Date(timeIntervalSince1970: 10)) }
+    let again = claude.keeping(setup, chosen: choice, argv.split(separator: " ").map(String.init))
+    #expect(again.joined(separator: " ") == becomes)
 }
 
 /// Codex asks about a newer model as it starts with an old one, which was just picked: it's told it did.

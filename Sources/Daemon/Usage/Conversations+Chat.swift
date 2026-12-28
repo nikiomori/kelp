@@ -81,8 +81,9 @@ final class ChatFile: Sendable {
         let session = live.snapshot
         if let remote = conversations.host(of: session) { return conversations.remoteVersion(of: live, on: remote) }
         // One opened again may ask before it goes on, with a file from before.
-        let asks = live.asksSomething ? session.choices == nil ? "asks" : "asks in the chat" : ""
-        return file(of: session, live).map { Self.version(of: $0) + asks } ?? asks
+        let asks = live.asksTheUser ? session.choices == nil ? "asks" : "asks in the chat" : ""
+        // With nothing said there's no file yet, and what it runs with is on its first screen.
+        return (file(of: session, live).map(Self.version) ?? (live.startedUp ? "started" : "")) + asks
     }
 
     static func version(of file: URL) -> String {

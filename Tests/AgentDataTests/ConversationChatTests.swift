@@ -121,7 +121,8 @@ private var claude: [[String: Any]] {
     #expect(other.turns.isEmpty && !other.known)
 }
 
-/// The last words on the model, effort and mode count, those after /model and /effort too, and a subagent's don't.
+/// The last words on the model, effort and mode count, those after /model and /effort too, and a subagent's don't. They
+/// count from when the answer was asked for, or the command was typed.
 @Test(
     arguments: [
         ([:], "claude-opus-5-6", "high", ChatSetup.Mode.plan),
@@ -143,7 +144,10 @@ func whatAChatRunsWithIsRead(then: [String: String], model: String, effort: Stri
             "type": "assistant", "isSidechain": then["main"] == nil, "message": ["model": side, "content": "x"]
         ])
     }
-    let setup = ConversationTurns.chat(inTail: try data(lines), cut: false).setup
+    var setup = ConversationTurns.chat(inTail: try data(lines), cut: false).setup
+    let from = then["say"]?.hasPrefix("Set ") == true ? lines[2] : lines[0]
+    #expect(setup?.asked != nil && setup?.asked == JSONL.date(from["timestamp"]))
+    setup?.asked = nil
     #expect(setup == ChatSetup(model: model, effort: effort, mode: mode))
 }
 

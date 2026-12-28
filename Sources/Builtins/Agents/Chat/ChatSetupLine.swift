@@ -8,7 +8,7 @@ import SwiftUI
 /// are menus that change them for this chat. For an agent Kelp can't change them for, they are plain words.
 struct ChatSetupLine: View {
     let model: ChatModel, setup: ChatSetup
-    /// When a message typed now is sent. It stands in the place of the mode and the model, which can't change then.
+    /// When a message typed now is sent. It stands in the place of the mode and the model.
     var when: Text?
 
     var body: some View {
@@ -63,14 +63,13 @@ struct ChatSetupLine: View {
         sections: @escaping (SessionOffers.Offers) -> [ChoiceMenu.Section]
     ) -> some View {
         if model.canTune {
-            let busy = model.working || model.session?.status == .waiting
             ChoiceMenu(
                 title: title, second: second, what: what, sections: { sections(await model.offers()) },
                 wanted: opens ? model.menu?.rawValue : nil, taken: { model.menu = nil }
             )
-            .disabled(model.tuning || busy)
-            .opacity(busy ? InkShade.faint.rawValue : 1)
-            .help(busy ? String(localized: "\(what): it can change when the agent is done") : what)
+            .disabled(model.tuning || model.busy)
+            .opacity(model.busy ? InkShade.faint.rawValue : 1)
+            .help(model.busy ? String(localized: "\(what): it can change when the agent is done") : what)
         } else {
             ChoiceMenu.words(title, second).accessibilityElement(children: .combine)
                 .accessibilityLabel("\(what): \([title, second].compactMap { $0 }.joined(separator: ", "))")
@@ -192,7 +191,7 @@ struct ChoiceMenu: View {
         }
         .buttonStyle(PointerButtonStyle(flush: true))
         .background(Place(anchor: anchor))
-        .onChange(of: wanted) { _, wanted in
+        .onChange(of: wanted, initial: true) { _, wanted in
             guard let wanted else { return }
             taken()
             ask { $0.indices.contains(wanted) ? [$0[wanted]] : [] }

@@ -6,6 +6,12 @@ import GitKit
 // An agent's turns: the tree when one starts, and what it changed by the time it stops.
 
 extension LiveSession {
+    /// Whose turn runs (`TurnRights`).
+    var turnRights: TurnRights { state.withLock { $0.kept.turnRights } }
+
+    /// What the last Stop said of the routine's run this chat is.
+    var runVerdict: RunVerdict? { state.withLock { $0.kept.verdict } }
+
     /// One turn of the agent: the tree when it started working, and what it changed by the time it stopped.
     struct Turn: Codable, Sendable {
         struct File: Codable, Sendable {

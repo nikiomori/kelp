@@ -139,7 +139,7 @@ struct ChatReader: Sendable {
         // A long answer cut to fit has more of it to read as well.
         let whole = dropped == 0 && zip(kept, reader.turns).allSatisfy { $0.text == $1.text }
         var chat = SessionConversation.Conversation(
-            turns: turns, more: cut || !whole, known: reader.known, setup: setup.setup)
+            turns: turns, more: cut || !whole, known: reader.known, setup: setup.dated)
         chat.aims = aims.aims
         return chat
     }

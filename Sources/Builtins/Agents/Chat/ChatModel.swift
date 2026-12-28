@@ -53,7 +53,9 @@ final class ChatModel {
     var tuning: Bool { changing != nil }
     var changing: Changing?
     /// `name` is the choice as its menu says it.
-    struct Changing { var to: SessionTune, name: String }
+    struct Changing { var to: SessionTune, name: String, id = UUID() }
+    /// The change last asked for: the next one goes in after it.
+    @ObservationIgnored var lastChange: Task<Void, Never>?
     /// The chat was opened again: what the pane attached to is gone.
     @ObservationIgnored var reopened: () -> Void = {}
     /// The message sent before that is being changed.
