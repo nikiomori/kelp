@@ -139053,6 +139053,40 @@
         }
       }
     },
+    "Only the first %@ rows are shown": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показаны только первые строки: %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur die ersten %@ Zeilen werden angezeigt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo se muestran las primeras %@ filas"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最初の%@行のみを表示しています"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅显示前 %@ 行"
+          }
+        }
+      }
+    },
     "The old picture isn’t on this Mac (Git LFS).": {
       "localizations": {
         "ru": {

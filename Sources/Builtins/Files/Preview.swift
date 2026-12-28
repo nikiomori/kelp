@@ -36,7 +36,7 @@ enum Preview {
         {
             return PicturePreview(ImagePreview(image: image, url: url, bytes: bytes), app: app)
         }
-        return OfficePreview.shows(url) ? OfficePreview(url, app: app) : quickLook(url)
+        return OfficePreview.shows(url) ? OfficePreview.of(url, app: app) : quickLook(url)
     }
 
     static func quickLook(_ url: URL) -> QLPreviewView {
