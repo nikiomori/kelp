@@ -208,6 +208,35 @@ extension OneAtATime {
         for words in ["gone.example", "trip.example", "work.example"] { #expect(!left.contains(words), "\(words)") }
     }
 
+    /// Clearing the last hour leaves what is older, and what has no time.
+    @Test(.timeLimit(minutes: 1)) func clearingAnHourLeavesTheRest() async throws {
+        let rig = try AskRig(), place = rig.place, defaults = UserDefaults.standard
+        let keys = [BrowserHistory.key, BrowserHistory.titlesKey, BrowserHistory.timesKey]
+        let kept = keys.map(defaults.object)
+        defer {
+            rig.window.orderOut(nil)
+            for (key, old) in zip(keys, kept) { defaults.set(old, forKey: key) }
+        }
+        let names = ["new", "old", "unknown"], pages = names.map { "https://\($0).example/" }
+        let now = Date.now, times = [pages[0]: now - 60, pages[1]: now - 7200]
+        defaults.set(pages, forKey: BrowserHistory.key)
+        defaults.set(Dictionary(uniqueKeysWithValues: zip(pages, names)), forKey: BrowserHistory.titlesKey)
+        defaults.set(times.mapValues(\.timeIntervalSinceReferenceDate), forKey: BrowserHistory.timesKey)
+        for (page, time) in times {
+            place.tabs.close(place.tabs.open(page, inFront: false))
+            place.tabs.closed[place.tabs.closed.count - 1].left = time
+            let folder = place.tabs.makeGroup(page, with: [place.tabs.open(page + "in", inFront: false)])
+            place.tabs.close(folder: folder)
+            place.tabs.closedFolders?[(place.tabs.closedFolders?.count ?? 0) - 1].left = time
+        }
+        BrowserHistory.clear(since: ClearPeriod.hour.start(now: now), in: rig.app)
+        #expect(BrowserHistory.urls == [pages[1], pages[2]] && Set(BrowserHistory.titles.keys) == [pages[1], pages[2]])
+        #expect(place.tabs.closed.map(\.address) == [pages[1]])
+        #expect(place.tabs.closedFolders?.map(\.folder.name) == [pages[1]])
+        BrowserHistory.clear(since: ClearPeriod.everything.start(), in: rig.app)
+        #expect(BrowserHistory.urls.isEmpty && place.tabs.closed.isEmpty && place.tabs.closedFolders?.isEmpty == true)
+    }
+
     /// A browser's own history file, read while that browser holds it open, joins the pages gone to here.
     @Test(.timeLimit(minutes: 1)) func anotherBrowsersHistoryComesAfterYours() async throws {
         let rig = try await AppRig(), app = rig.app

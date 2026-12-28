@@ -37,9 +37,9 @@ private struct Asking {
     }
 }
 
-private func asking() async throws -> Asking {
-    let w = try await world(agents: [AgentManifest(id: "fake", name: "Fake", command: "/bin/zsh", args: ["-c", "cat"])])
-    let f = Asking(w: w, id: try await w.c.call(SessionCreate(cwd: w.root.path, agent: "fake")).id)
+private func asking(_ agent: String = "fake") async throws -> Asking {
+    let w = try await world(agents: [AgentManifest(id: agent, name: "Fake", command: "/bin/zsh", args: ["-c", "cat"])])
+    let f = Asking(w: w, id: try await w.c.call(SessionCreate(cwd: w.root.path, agent: agent)).id)
     try await f.report("working")
     return f
 }
@@ -68,6 +68,21 @@ private let which = JSONValue.obj([
     try await f.report("blocked", "Trust this folder?")   // no hook told this one
     let next = try await f.row()
     #expect(next?.summary == "Trust this folder?" && next?.choices == nil && next?.questions == nil)
+}
+
+/// Stop closes what an agent asks with its own key. Kilo's would open a field for what to do instead, so its hook says
+/// no.
+@Test(arguments: [("kilo", "deny"), ("fake", nil)] as [(String, String?)])
+func aStopClosesAToldQuestion(agent: String, answer: String?) async throws {
+    let f = try await asking(agent)
+    defer { f.w.d.stop() }
+    try await f.tell("Bash", .obj(["command": "npm test"]))
+    let waiting = try await f.wait()
+    #expect(try await f.c.call(SessionStop(id: f.id)) == nil)
+    let closed = try await f.row()?.status == .working
+    #expect(closed == (answer != nil))
+    if !closed { f.w.d.sessions.permissions.answerPermission(f.id, nil) }
+    #expect(try await waiting.value == answer)
 }
 
 /// The terminal goes from one dialog to the next with no work between them, and each is answered by itself.

@@ -51,8 +51,9 @@ extension BrowserTab: WKUIDelegate {
             }
             return nil
         }
-        if home != nil, !byUser {
-            asked.window = navigationAction.request.url.flatMap { $0.host == nil ? nil : $0 }
+        let popups = answer(.popups)
+        if home != nil, !byUser, popups != .allow {
+            asked.window = navigationAction.request.url.flatMap { $0.host == nil || popups == .never ? nil : $0 }
             placeBar.blocked.isHidden = asked.window == nil
             return nil
         }

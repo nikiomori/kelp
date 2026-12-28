@@ -163,7 +163,6 @@ final class PlaceBar {
         spare = [page.meter.button, page.designButton]
         spare.forEach { $0.isHidden = isLeast }
         page.showPage()
-        page.showIcon()
         page.showAgentBar()
     }
     private func giveBack() {
@@ -183,18 +182,23 @@ final class PlaceBar {
         (card, row, sight, whose, nameWidth) = (nil, nil, nil, nil, nil)
     }
 
-    /// The site, which says where the user is, and then the page's own name for itself. An http page keeps its scheme:
-    /// it isn't secure. A page that is no site's shows its address.
+    /// The site, which says where the user is, and then the page's own name for itself. An http page says in its place
+    /// that it isn't secure. A page that is no site's shows its address.
     static func words(_ address: String, title: String?) -> NSAttributedString {
         guard let site = SiteIcons.site(address) else {
             return NSAttributedString(string: BrowserHistory.shown(address))
         }
-        let scheme = address.lowercased().hasPrefix("http:") ? "http://" : "https://", font = NSFont.ui(TextSize.body)
+        let isOpen = PageWay.of(URL(string: address), trusted: false, allSecure: true) == .open
+        let font = NSFont.ui(TextSize.body)
         let line = NSMutableParagraphStyle()
         line.lineBreakMode = .byTruncatingTail
         let words = NSMutableAttributedString(
-            string: BrowserHistory.shown(scheme + site), attributes: [.foregroundColor: NSColor.labelColor])
-        if let title = title.flatMap({ BrowserHistory.name($0, on: site) }) {
+            string: BrowserHistory.shown("https://" + site), attributes: [.foregroundColor: NSColor.labelColor])
+        if isOpen {
+            words.append(
+                NSAttributedString(
+                    string: "  " + String(localized: "Not Secure"), attributes: [.foregroundColor: NSColor.systemRed]))
+        } else if let title = title.flatMap({ BrowserHistory.name($0, on: site) }) {
             words.append(
                 NSAttributedString(string: "  " + title, attributes: [.foregroundColor: NSColor.secondaryLabelColor])
             )

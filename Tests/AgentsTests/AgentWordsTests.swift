@@ -168,35 +168,39 @@ func aPluginPassesOnTheWordsOfAnAnswer(openCode2: Bool) throws {
             == "saying MessageDisplay m 0 1 two three,saying MessageDisplay n 0 0 Next")
 }
 
-/// The extension with stand-ins for what it runs in: `hooks` are the `kelp hook`s it started, `log` what it did.
-private func extensionInJS() throws -> JSContext {
+/// One of Kelp's scripts (`exported`) with stand-ins for what it runs in: `hooks` are the `kelp hook`s it started,
+/// which end at once unless they are `held`, and `log` is what it did.
+func hookedJS(_ script: String) throws -> JSContext {
     let js = try #require(JSContext())
     js.evaluateScript(
         """
-        var log = [], hooks = [], process = { env: { KELP_SESSION: "s" }, cwd: () => "/p" }, waits = [];
+        var log = [], hooks = [], process = { env: { KELP_SESSION: "s" }, cwd: () => "/p" }, waits = [], held = false;
         function setTimeout(then) { waits.push(then); }
         function spawn(_, args) {
           const hook = { args: args.join(" "),
-            on: (event, then) => { hook[event] = then; if (event === "exit") then(); },
+            on: (event, then) => { hook[event] = then; if (event === "exit" && !held) then(); },
             kill: () => log.push("killed " + hooks.indexOf(hook)), stdout: { on: (_, then) => { hook.data = then; } },
             stdin: { on() {}, end: (json) => { hook.said = JSON.parse(json); } } };
           hooks.push(hook);
           return hook;
         }
         """)
+    // In a block, as in a module: its names are its own.
     js.evaluateScript(
-        Hooks.extensionJS.replacing(/import .*;/, with: "").replacing("export default", with: "var extension ="))
+        "{"
+            + script.replacing(/import .*;/, with: "").replacing(
+                /export (default|const KelpStatus =)/, with: "var exported =") + "}")
     return js
 }
 
 /// oh-my-pi's dialogs go to Kelp one at a time, in the order its terminal shows them, and what Kelp answers goes back
 /// to the one it is for. One answered in the terminal ends its hook.
 @Test func ohMyPisDialogsAreToldAndAnswered() throws {
-    let js = try extensionInJS()
+    let js = try hookedJS(Hooks.extensionJS)
     js.evaluateScript(
         """
         const heard = {}, main = { resolveToolApproval: (id, answer) => { log.push(id + " " + answer); } };
-        extension({ on: (event, then) => { heard[event] = then; },
+        exported({ on: (event, then) => { heard[event] = then; },
           sendUserMessage: (words, { deliverAs }) => log.push(deliverAs + " " + words) });
         const approve = (approvalId, toolName, full, more = {}) => heard.tool_approval_requested(
           { approvalId, toolName, answerable: true, prompt: { full, ...more } }, main);
@@ -246,9 +250,9 @@ private func extensionInJS() throws -> JSContext {
         """
         log = [];
         heard.tool_execution_start({ toolName: "ask", toolCallId: "q", args: { html: "<form>" } });
-        hooks[4].data("\\n"); hooks[4].close(0);
-        waits.at(-1)();
         """)
+    js.evaluateScript(#"hooks[4].data("\n"); hooks[4].close(0)"#)
+    js.evaluateScript("waits.at(-1)()")
     #expect(value("hooks[5].said.tool_input.html") == "<form>")
     js.evaluateScript(
         """
@@ -275,14 +279,17 @@ private func extensionInJS() throws -> JSContext {
     ("allow", false, "p keep"), ("allow", true, "p compact"), ("deny", false, "")
 ])
 func ohMyPisPlanIsAsked(answer: String, full: Bool, log: String) throws {
-    let js = try extensionInJS()
+    let js = try hookedJS(Hooks.extensionJS)
     js.evaluateScript(
         """
         const heard = {};
-        extension({ on: (event, then) => { heard[event] = then; } });
+        exported({ on: (event, then) => { heard[event] = then; } });
         heard.plan_review_requested(
           { reviewId: "p", options: [{ id: "execute" }, { id: "compact" }, { id: "keep", disabled: \(full) }] },
           { resolvePlanReview: (id, choice) => { log.push(id + " " + choice); return true; } });
+        """)
+    js.evaluateScript(
+        """
         hooks[0].data(JSON.stringify({ hookSpecificOutput: { decision: { behavior: "\(answer)" } } }));
         hooks[0].close(0);
         """)

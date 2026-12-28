@@ -125,6 +125,38 @@ private enum Dialogs {
           │  Use arrow keys to navigate, Enter to select                 │
           ╰──────────────────────────────────────────────────────────────╯
         """
+    static let codex = """
+          Folder access
+          /tmp/uploads
+
+          Trust this folder? Codex can read, edit, and run files here, subject
+          to your permission settings. Continue only if you trust these files.
+
+          Your trust decision will be saved.
+
+        › 1. Trust and continue
+          2. Back to Agent Command Center
+
+          enter continue · esc back · ⌃c quit
+        """
+    static let pi = """
+        ──────────────────────────────────────────────────────────────────────
+         Trust project folder?
+         /tmp/uploads
+
+         This allows pi to load .pi settings and resources, install missing
+         project packages, and execute project extensions.
+
+         → Trust
+           Trust parent folder (/tmp)
+           Trust (this session only)
+           Do not trust
+           Do not trust (this session only)
+
+         ↑↓ navigate  enter select  escape/ctrl+c cancel
+
+        ──────────────────────────────────────────────────────────────────────
+        """
     /// What is no question, though parts of it look like one.
     static let none = [
         """
@@ -184,7 +216,15 @@ private enum Dialogs {
                 "No, and tell Copilot what to do differently"
             ], [nil, nil, nil], 0
         ),
-        (Dialogs.cursor, ["Trust this workspace", "Quit"], ["a", "q"], 0)
+        (Dialogs.cursor, ["Trust this workspace", "Quit"], ["a", "q"], 0),
+        (Dialogs.codex, ["Trust and continue", "Back to Agent Command Center"], [nil, nil], 0),
+        (
+            Dialogs.pi,
+            [
+                "Trust", "Trust parent folder (/tmp)", "Trust (this session only)", "Do not trust",
+                "Do not trust (this session only)"
+            ], [nil, nil, nil, nil, nil], 0
+        )
     ] as [(String, [String], [String?], Int?)])
 func anOpenQuestionIsReadWithItsAnswers(_ screen: String, labels: [String], keys: [String?], marked: Int?) throws {
     let menu = try #require(AgentMenu.read(screen))
@@ -219,6 +259,11 @@ func anOpenQuestionIsReadWithItsAnswers(_ screen: String, labels: [String], keys
         trust.words == [
             "/tmp/uploads", "Grok Build may run or modify contents in this directory, posing security risks."
         ])
+    let codex = try #require(AgentMenu.read(Dialogs.codex))
+    #expect(codex.question == "Trust this folder?" && codex.words.first == "Folder access /tmp/uploads")
+    #expect(codex.words.dropFirst().first?.hasPrefix("Codex can read, edit, and run files here") == true)
+    let folder = try #require(AgentMenu.read(Dialogs.pi))
+    #expect(folder.question == "Trust project folder?" && folder.words.first == "/tmp/uploads")
 }
 
 /// "Allow" is the yes to this one time, never the one that stops the agent from asking.
@@ -228,7 +273,9 @@ func anOpenQuestionIsReadWithItsAnswers(_ screen: String, labels: [String], keys
         (Dialogs.grokTrust, "Yes, proceed", "No, quit"),
         (Dialogs.antigravity, "Yes, I trust this folder", "No, exit"), (Dialogs.copilot, "Yes", "No"),
         (Dialogs.copilotCommand, "Yes", "No, and tell Copilot what to do differently"),
-        (Dialogs.cursor, "Trust this workspace", "Quit"), (Dialogs.grokQuestion, nil, nil)
+        (Dialogs.cursor, "Trust this workspace", "Quit"), (Dialogs.pi, "Trust", "Do not trust"),
+        (Dialogs.codex, "Trust and continue", nil),
+        (Dialogs.grokQuestion, nil, nil)
     ] as [(String, String?, String?)])
 func allowIsTheYesToThisTime(_ screen: String, allow: String?, deny: String?) throws {
     let menu = try #require(AgentMenu.read(screen))

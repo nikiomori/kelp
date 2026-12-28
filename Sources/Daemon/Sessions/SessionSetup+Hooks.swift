@@ -26,14 +26,11 @@ extension SessionSetup {
                     guard env[OpenCode2.cliConfig] == nil else { return }
                     env[OpenCode2.cliConfig] = OpenCode2.cliConfig(
                         plugin: Hooks.tuiPlugin(in: dir), config: OpenCode2.configDir(env))
-                } else {
-                    if manifest.id == "kilo" {
-                        let config = ProcessInfo.processInfo.environment.merging(env) { $1 }["XDG_CONFIG_HOME"]
-                        try Self.linkKiloInstructions(
-                            into: dir,
-                            config: config.map { URL(fileURLWithPath: $0) }
-                                ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config"))
+                } else if key == "KILO_CONFIG_DIR" {
+                    if env[Self.kiloConfig] == nil {
+                        env[Self.kiloConfig] = Self.kiloConfig(plugin: Hooks.plugin(in: dir))
                     }
+                } else {
                     env[key] = dir.path
                 }
             case .settingsFile(let key, let base):
@@ -60,15 +57,10 @@ extension SessionSetup {
         return written == nil ? [] : [flag, file.path]
     }
 
-    /// Kilo looks for the global AGENTS.md only in KILO_CONFIG_DIR once that is set, so the person's own file
-    /// (kilo/AGENTS.md in `config`) is linked in, and the link is removed when the file is gone.
-    static func linkKiloInstructions(into dir: URL, config: URL) throws {
-        let fm = FileManager.default
-        let theirs = config.appendingPathComponent("kilo/AGENTS.md"), link = dir.appendingPathComponent("AGENTS.md")
-        var info = stat()
-        if lstat(link.path, &info) == 0, info.st_mode & S_IFMT == S_IFLNK { try fm.removeItem(at: link) }
-        if fm.fileExists(atPath: theirs.path) { try fm.createSymbolicLink(at: link, withDestinationURL: theirs) }
-    }
+    /// The settings that Kilo adds to the person's own, with Kelp's plugin in them. Given a config dir with a plugin in
+    /// it, Kilo first installs a package there, and its screen stays empty for as long as that takes.
+    static func kiloConfig(plugin: URL) -> String { #"{"plugin":["\#(plugin.absoluteString)"]}"# }
+    static let kiloConfig = "KILO_CONFIG_CONTENT"
 
     /// The manifest the live session reads: with the hooks this launch wired, or with none.
     func liveManifest(
@@ -93,6 +85,7 @@ extension SessionSetup {
             case .settingsFlag(let flag)?: argv.contains { $0 == flag || $0.hasPrefix(flag + "=") }
             case .pluginDir(let key)?:
                 env[key] == dir.path || env[OpenCode2.cliConfig]?.contains(Hooks.tuiPlugin(in: dir).path) == true
+                    || env[Self.kiloConfig] == Self.kiloConfig(plugin: Hooks.plugin(in: dir))
             case .settingsFile(let key, _)?: env[key] == dir.appendingPathExtension("json").path
             case .herdr?: env["HERDR_PANE_ID"] != nil
             case .codexConfig?: Set(CodexHooks.args).isSubset(of: argv)

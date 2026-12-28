@@ -457,8 +457,16 @@ func anOverrideOfPisFamilyTakesTheExtension(command: String, flag: String?) thro
     #expect(TerminalTitle.topic("◐ Claude Code", names: claude) == nil)
     // omp's spinner sits after its mark: every frame is the same topic.
     let omp = ["omp", "Oh My Pi", "Kelp"]
-    #expect(TerminalTitle.topic("π ⠧ \u{F0297} CHEAT: Enable cheats", names: omp) == "π CHEAT: Enable cheats")
-    #expect(TerminalTitle.topic("π ⠴ \u{F0297} CHEAT: Enable cheats", names: omp) == "π CHEAT: Enable cheats")
+    #expect(TerminalTitle.topic("π ⠧ \u{F0297} CHEAT: Enable cheats", names: omp) == "CHEAT: Enable cheats")
+    #expect(TerminalTitle.topic("π ⠴ \u{F0297} CHEAT: Enable cheats", names: omp) == "CHEAT: Enable cheats")
+    // The mark of the agent, which the chat's icon shows, isn't in its name.
+    #expect(TerminalTitle.topic("π > Fix login", names: omp) == "Fix login")
+    #expect(TerminalTitle.topic("OC | Fix login", names: ["opencode", "OpenCode", "Kelp"]) == "Fix login")
+    #expect(TerminalTitle.topic("Kilo CLI | Fix login", names: ["kilo", "Kilo Code", "Kelp"]) == "Fix login")
+    #expect(TerminalTitle.topic("Fix login - GitHub Copilot", names: ["copilot", "GitHub Copilot"]) == "Fix login")
+    for start in ["π >", "Kilo CLI", "GitHub Copilot"] {
+        #expect(TerminalTitle.topic(start, names: ["omp", "kilo", "GitHub Copilot"]) == nil)
+    }
     // Others name themselves or the folder: no topic.
     #expect(TerminalTitle.topic("π - Kelp", names: ["pi", "Pi", "Kelp"]) == nil)
     #expect(TerminalTitle.topic("grok", names: ["grok", "Grok", "Kelp"]) == nil)

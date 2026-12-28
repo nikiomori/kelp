@@ -130,10 +130,10 @@ extension SessionSend: SessionInput {
     }
     func apply(to session: LiveSession) throws -> Done {
         if let pasted { session.wrote(text, pasted: pasted) }
-        // When the session is still starting (woken just now, by this send or anyone else), has a question open, an
-        // unread draft in the box, or text still waiting ahead, the text is queued and typed once the program is ready
-        // for it (`LiveSession.submit`). A paused session wakes on its lane, not on the reader thread (`SessionInput`).
+        // Typed now, or once the program is ready for it: started, with no question open, no unread draft in its box
+        // and no text ahead (`LiveSession.submit`). A paused one wakes on its lane, not the reader's (`SessionInput`).
         try session.submit(text, enter: enter != false)
+        if enter != false { session.named(by: text) }
         return Done()
     }
 }
@@ -370,11 +370,6 @@ extension SessionSettleLimit: Handled {
         ls.settleLimit()
         return Done()
     }
-}
-
-extension SessionStop: AsyncHandled {
-    static let agents = AgentAccess.none   // the user's Stop; an agent asks the user, or ends the session it started
-    func handle(_ live: SessionTable) async throws -> String? { try await live[id]?.stop(takes: takes) }
 }
 
 extension SessionLastReply: Handled {

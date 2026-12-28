@@ -377,7 +377,7 @@ extension LiveSession {
             return keys.isEmpty ? nil : noteTyping(Data(keys.utf8))
         }
 
-        /// Return sends the line. Returns the first line of 8 characters or more, once.
+        /// Return sends the line. Returns it when it names the chat.
         private mutating func sendLine() -> String? {
             let line = kept.typing.trimmingCharacters(in: .whitespacesAndNewlines)
             kept.typing = ""
@@ -386,9 +386,7 @@ extension LiveSession {
                 expectHook()
                 sent(line)
             }
-            guard !sawFirstPrompt, line.count >= 8 else { return nil }
-            sawFirstPrompt = true
-            return line
+            return firstPrompt(line)
         }
 
         private mutating func dropWord() {
