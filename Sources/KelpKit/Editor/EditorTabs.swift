@@ -233,9 +233,11 @@ extension EditorArea {
         layout.attendedTabs(zoomed: zoomed).map(\.uri).filter { TabURI.scheme($0) == "session" }.map(TabURI.body)
     }
 
-    var focusedContent: TabContent? { layout.focusedGroup?.selectedTab.flatMap { contents[$0.id] } }
+    var focusedContent: TabContent? { look?.page ?? layout.focusedGroup?.selectedTab.flatMap { contents[$0.id] } }
 
-    func closeFocusedTab() { if let tab = layout.focusedGroup?.selectedTab { closeTab(tab.id) } }
+    func closeFocusedTab() {
+        if look != nil { endLook() } else if let tab = layout.focusedGroup?.selectedTab { closeTab(tab.id) }
+    }
 
     func focusGroup(_ offset: Int) {
         zoomed = nil

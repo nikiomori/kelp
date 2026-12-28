@@ -1,5 +1,5 @@
-// The page an agent works in, as a small live picture over its chat. It stands for the page until the user opens it
-// beside the chat.
+// The page an agent works in, as a small live picture over its chat. It stands for the page until the user opens it, on
+// a card over the chats or beside them.
 import AppKit
 import Core
 import DesignKit
@@ -69,32 +69,87 @@ struct SmallPages {
         room.width >= 2.5 * Metrics.smallPage.width && room.height >= 3 * Metrics.smallPage.height
     }
 
-    /// Opens the page beside its chat, the keys in it.
+    /// Opens the page: in the place of the one that stands beside the chat, or else on a card over the chats, where
+    /// nothing moves for it.
     func open(_ entry: Entry) {
         guard let workspace = app.session(session)?.worktreeId else { return }
-        app.workbench.showSmallPage(entry.tab, workspace: workspace)
+        let bench = app.workbench, tab = bench.smallPages(of: session).first { $0.id == entry.tab }
+        if !bench.hasPageBeside(workspace), let tab, let page = bench.content(tab, in: workspace) as? BrowserTab {
+            let card = PlaceGlance(page, overChats: true) { [weak page] way in
+                if let page { bench.endLook(at: page) }
+                if way == .split { bench.showSmallPage(entry.tab, workspace: workspace) }
+            }
+            bench.look(at: page, of: session, on: card)
+        } else {
+            bench.showSmallPage(entry.tab, workspace: workspace)
+        }
         entry.id.flatMap(AgentPages.of(app).handle)?.bringForward()
+    }
+
+    /// The page the picture is of: the first one, from when there is something to see of it. Until then the one before
+    /// stays, or nothing does. One that asks, is only a name, or is `late` to draw doesn't wait for its picture.
+    func shown(hasRoom: Bool, late: String?) -> Entry? {
+        let all = entries, pictures = AgentPages.of(app).pictures
+        guard let first = all.first, let id = first.id, hasRoom, !isFolded, first.question == nil, late != id,
+            pictures[id] == nil
+        else { return all.first }
+        return all.first { $0.id.map { pictures[$0] != nil } == true }
     }
 
     /// The picture for the chat's corner; nil without a page to show.
     static func corner(_ session: String, _ room: CGSize, _ app: AppModel) -> AnyView? {
         let pages = SmallPages(app: app, session: session)
         guard let first = pages.entries.first else { return nil }
-        return AnyView(SmallPageView(pages: pages, entry: first, others: pages.entries.count - 1, hasRoom: fits(room)))
+        return AnyView(SmallPageView(pages: pages, first: first, hasRoom: fits(room)))
     }
 }
 
-/// The picture is taken after each thing the agent does on the page, only while its chat is on screen. Under it is the
-/// page's name, or the agent's question; under the pointer, its last step.
+/// Brings the small page over its chat once there is something to see of it, and takes its picture after each thing the
+/// agent does there, only while the chat is on screen.
 struct SmallPageView: View {
-    let pages: SmallPages, entry: SmallPages.Entry, others: Int, hasRoom: Bool
-    @State private var picture: BrowserTab.Picture?
-    @State private var pictured: String?   // the page it is of
-    @State private var hovering = false
+    let pages: SmallPages, first: SmallPages.Entry, hasRoom: Bool
+    /// The page whose picture took too long: its name shows till it's there.
+    @State private var late: String?
+    @State private var wait = Debounce()
+    /// How long nothing shows of a page that hasn't drawn.
+    private static let patience = 2.0
 
     /// What a new picture is taken for.
-    private struct Shot: Equatable { let page: String?, at: Date? }
+    private struct Shot: Equatable { let page: String?, at: Date?, isName: Bool }
+    private var isName: Bool { pages.isFolded || !hasRoom || first.id == nil }
 
+    var body: some View {
+        ZStack {
+            if let entry = pages.shown(hasRoom: hasRoom, late: late) {
+                SmallPageCard(pages: pages, entry: entry, hasRoom: hasRoom)
+                    .transition(.offset(y: Metrics.gapWide).combined(with: .opacity))
+            }
+        }
+        .task(id: Shot(page: first.id, at: first.page?.seen, isName: isName)) { await take() }
+        .onChange(of: first.id, initial: true) { _, id in
+            wait.after(Self.patience) { Self.moving { late = id } }
+        }
+    }
+
+    private func take() async {
+        // On its card, or beside the chat, the page is another size than in its picture.
+        guard !isName, let id = first.id, let page = AgentPages.of(pages.app).handle(id), page.view.window == nil,
+            let taken = await page.picture(), !Task.isCancelled
+        else { return }
+        let all = AgentPages.of(pages.app)
+        if all.pictures[id] == nil { Self.moving { all.pictures[id] = taken } } else { all.pictures[id] = taken }
+    }
+    private static func moving(_ change: () -> Void) {
+        withAnimation(Motion.reduced ? nil : .easeOut(duration: Motion.appear), change)
+    }
+}
+
+/// The picture, and under it the page's name, or the agent's question; under the pointer, its last step.
+private struct SmallPageCard: View {
+    let pages: SmallPages, entry: SmallPages.Entry, hasRoom: Bool
+    @State private var hovering = false
+
+    private var picture: BrowserTab.Picture? { entry.id.flatMap { AgentPages.of(pages.app).pictures[$0] } }
     /// Whether the name is all there is: put down by the user, no room, or a page not loaded since Kelp started.
     private var isName: Bool { pages.isFolded || !hasRoom || entry.id == nil }
     private var isLit: Bool { entry.id.map(AgentPages.of(pages.app).lit.contains) == true }
@@ -102,19 +157,20 @@ struct SmallPageView: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous), asks = entry.question != nil
         VStack(spacing: 0) {
-            if !isName {
+            if !isName, let picture {
                 Button {
                     pages.open(entry)
                 } label: {
-                    page
+                    page(picture)
                 }
                 .buttonStyle(PointerCardStyle())
                 .accessibilityLabel(String(localized: "Show Page"))
                 .overlay(alignment: .topTrailing) { if hovering { fold } }
-                .task(id: Shot(page: entry.id, at: entry.page?.seen)) { await take() }
+                .transition(.offset(y: -Metrics.smallPage.height))   // it opens above the name of a page that was late
             }
             line
         }
+        .geometryGroup()   // a picture that comes moves with the card, which may grow upwards
         .padding(isName ? 0 : Metrics.hairline)   // the card's edge goes round the picture, not over it
         .frame(width: isName ? nil : Metrics.smallPage.width)
         .frame(maxWidth: Metrics.smallPage.width, alignment: .trailing)
@@ -129,24 +185,17 @@ struct SmallPageView: View {
         }
     }
 
-    private var page: some View {
-        let shown = pictured == entry.id ? picture : nil
+    private func page(_ shown: BrowserTab.Picture) -> some View {
         let size = CGSize(width: Metrics.smallPage.width - 2 * Metrics.hairline, height: Metrics.smallPage.height)
-        return Group {
-            if let shown {
-                Image(nsImage: shown.image).resizable().scaledToFill()
-            } else {
-                Color(nsColor: .fillRest)
+        return Image(nsImage: shown.image).resizable().scaledToFill()
+            .frame(width: size.width, height: size.height, alignment: .top)
+            .overlay(alignment: .topLeading) {
+                if isLit, let at = shown.pointer, let color = entry.page?.color {
+                    let tall = size.width * shown.image.size.height / max(shown.image.size.width, 1)
+                    AgentPointer(color: color).offset(x: at.x * size.width, y: at.y * tall)
+                }
             }
-        }
-        .frame(width: size.width, height: size.height, alignment: .top)
-        .overlay(alignment: .topLeading) {
-            if isLit, let shown, let at = shown.pointer, let color = entry.page?.color {
-                let tall = size.width * shown.image.size.height / max(shown.image.size.width, 1)
-                AgentPointer(color: color).offset(x: at.x * size.width, y: at.y * tall)
-            }
-        }
-        .clipped()
+            .clipped()
     }
 
     private var fold: some View {
@@ -166,7 +215,7 @@ struct SmallPageView: View {
     /// has no room for a picture, opens the page.
     private var line: some View {
         let asks = entry.question != nil, unfolds = pages.isFolded && hasRoom && entry.id != nil && !asks
-        let words = entry.words(pointedAt: hovering)
+        let words = entry.words(pointedAt: hovering), others = pages.entries.filter { $0.tab != entry.tab }
         return HStack(spacing: Metrics.gap) {
             Button {
                 if unfolds { pages.isFolded = false } else { pages.open(entry) }
@@ -180,11 +229,11 @@ struct SmallPageView: View {
             }
             .buttonStyle(PointerCardStyle())
             .help(unfolds ? String(localized: "Show Picture") : words)
-            if others > 0 {
+            if !others.isEmpty {
                 MenuButton { menu in
-                    for other in pages.entries.dropFirst() { menu.add(other.name) { pages.open(other) } }
+                    for other in others { menu.add(other.name) { pages.open(other) } }
                 } label: {
-                    Text(verbatim: "+\(others)").font(.ui(TextSize.row).monospacedDigit())
+                    Text(verbatim: "+\(others.count)").font(.ui(TextSize.row).monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(PointerCardStyle())
@@ -194,13 +243,6 @@ struct SmallPageView: View {
         .foregroundStyle(asks ? Color.textOrange : .primary)
         .padding(.horizontal, Metrics.gapWide)
         .frame(height: Metrics.row)
-    }
-
-    private func take() async {
-        guard let id = entry.id, let taken = await AgentPages.of(pages.app).handle(id)?.picture(),
-            !Task.isCancelled
-        else { return }
-        (picture, pictured) = (taken, id)
     }
 }
 

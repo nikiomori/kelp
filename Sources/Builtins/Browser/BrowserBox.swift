@@ -1,7 +1,8 @@
 import AppKit
 
 /// Holds a browser tab. While the focus is in the tab (the page or its address field), ⌘R reloads the page before the
-/// menu bar can give the key to Run, as in Safari. Elsewhere ⌘R stays Run. ⌘F in the tab finds on the page.
+/// menu bar can give the key to Run, as in Safari. Elsewhere ⌘R stays Run. ⌘F in the tab finds on the page. The keys of
+/// the card the tab lies on (`PlaceGlance`) are the tab's too.
 final class BrowserBox: NSView {
     var reload: () -> Void = {}
     var find: (NSFindPanelAction?) -> Void = { _ in }
@@ -28,7 +29,8 @@ final class BrowserBox: NSView {
         if event.keyCode == 48, mods.subtracting(.shift) == .control {
             return NSApp.mainMenu?.performKeyEquivalent(with: event) == true
         }
-        guard mods.contains(.command), let focus = window?.firstResponder as? NSView, focus.isDescendant(of: self)
+        guard mods.contains(.command), let focus = window?.firstResponder as? NSView,
+            focus.isDescendant(of: self) || focus is PlaceGlance && isDescendant(of: focus)
         else { return super.performKeyEquivalent(with: event) }
         if mods != .command, command(event) { return true }
         if let way = PageZoom.way(event) {

@@ -162,7 +162,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // card over the agent's terminal shows.
     // +1: whether Kelp itself started kelpd, whose programs 1Password would then let in with it (`isDaemonsParent`).
     // +1: whether the manager asks the user itself, so the card has no field (`LoginAsks.Ask.asksItself`).
-    #expect(declared == 736, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +4: an agent's page on a card over the chats (`Workbench.look`), until it ends; and whether a page stands small,
+    // or beside the chats, where it opens in place of that one.
+    #expect(declared == 740, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -475,6 +477,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Browser/PasswordBook.swift": (1, "a copied password leaves the clipboard after a minute"),
         "Builtins/Browser/Bitwarden/Bitwarden.swift": (1, "Bitwarden closes after eight hours without use"),
         "Builtins/Browser/OnePassword/OnePassword.swift": (1, "1Password lets Kelp in until ten minutes without use"),
+        "Builtins/Browser/Bitwarden/BitwardenSaving.swift": (
+            1, "a password Bitwarden's server couldn't be reached for is tried again after five minutes"
+        ),
         "Builtins/Browser/PageLogins.swift": (
             1, "a frame a password was sent in is gone: nothing of its site came in its place for a moment"
         ),

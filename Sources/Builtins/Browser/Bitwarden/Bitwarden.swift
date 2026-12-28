@@ -14,11 +14,16 @@ final class Bitwarden: LoginSource {
 
     struct Locked: Error {}
 
-    @ObservationIgnored private let app: AppModel
+    @ObservationIgnored let app: AppModel
     @ObservationIgnored var tool = BitwardenTool(folder: Paths.root.appendingPathComponent("bitwarden"))
     @ObservationIgnored var idle: Duration = .seconds(8 * 3600)
     @ObservationIgnored private var closing: Task<Void, Never>?
-    private var line: BitwardenLine?
+    private(set) var line: BitwardenLine?
+    /// The move of what Kelp keeps for it (`BitwardenSaving.swift`): the round that runs, and the next try.
+    @ObservationIgnored var moving: Task<Void, Never>?
+    @ObservationIgnored var again: Task<Void, any Error>?
+    /// How long until it is tried again without a network. Tests shorten it.
+    @ObservationIgnored var patience: Duration = .seconds(300)
 
     init(_ app: AppModel) { self.app = app }
     static func of(_ app: AppModel) -> Bitwarden { app.part { Bitwarden(app) } }
@@ -85,21 +90,25 @@ final class Bitwarden: LoginSource {
         }
         self.line = line
         used()
+        moveIn()
     }
 
     /// Ends the tool, and with it all it had open.
     func lock() {
         closing?.cancel()
+        again?.cancel()
         (line, closing) = (nil, nil)
     }
 
     func disconnect() async throws {
         lock()
         account = nil
+        await keepHere()
         try await tool.run(["logout"])
     }
 
-    private func used() {
+    func used() {
+        guard isOpen else { return }
         closing?.cancel()
         closing = Task { [weak self, idle] in
             do { try await Task.sleep(for: idle, clock: .continuous) } catch { return }   // used again, or locked
@@ -108,23 +117,28 @@ final class Bitwarden: LoginSource {
     }
 
     /// The logins Bitwarden has for the page at `origin`, as its own rules match them.
-    func logins(at origin: String) async throws -> [FoundLogin] { try await saved(at: origin, synced: true) }
+    func logins(at origin: String) async throws -> [FoundLogin] {
+        used()
+        // One added on the phone a minute ago. Without the network it answers from what it has.
+        do { _ = try await ask("POST", "/sync") } catch let error as BitwardenLine.Said {
+            Logger.kelp("browser").error("syncing Bitwarden: \(error)")
+        }
+        return try await Self.usable(items(at: origin), at: origin)
+    }
     func accounts(at origin: String) async throws -> [BrowserPasswords.Login] {
-        try await saved(at: origin, synced: false).map(\.login)
+        used()
+        return try await Self.usable(items(at: origin), at: origin).map(\.login)
     }
 
-    private func saved(at origin: String, synced: Bool) async throws -> [FoundLogin] {
+    func items(at origin: String) async throws -> [JSONValue] {
+        let url = origin.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        return try await ask("GET", "/list/object/items?url=" + url)["data"]?.array ?? []
+    }
+
+    /// Asks the open tool; one that is gone counts as locked.
+    func ask(_ method: String, _ path: String, _ body: JSONValue? = nil) async throws -> JSONValue {
         guard let line else { throw Locked() }
-        used()
-        do {
-            // One added on the phone a minute ago. Without the network it answers from what it has.
-            do { if synced { _ = try await line.request("POST", "/sync") } } catch let error as BitwardenLine.Said {
-                Logger.kelp("browser").error("syncing Bitwarden: \(error)")
-            }
-            let url = origin.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
-            let items = try await line.request("GET", "/list/object/items?url=" + url)["data"]?.array ?? []
-            return Self.usable(items, at: origin)
-        } catch is BitwardenLine.Gone {
+        do { return try await line.request(method, path, body) } catch is BitwardenLine.Gone {
             if self.line === line { lock() }
             throw Locked()
         }
@@ -133,9 +147,13 @@ final class Bitwarden: LoginSource {
     /// The logins of `items` that Kelp may type at `origin`. Left out are those Bitwarden wants the master password for
     /// each time, and those it hides the password of.
     nonisolated static func usable(_ items: [JSONValue], at origin: String) -> [FoundLogin] {
-        let open = items.filter { $0["reprompt"]?.int ?? 0 == 0 && $0["deletedDate"]?.string == nil }
-        return FoundLogin.usable(
-            open.map { item in
+        found(items.filter { $0["reprompt"]?.int ?? 0 == 0 }, at: origin)
+    }
+
+    /// The logins of `items` for `origin`, also those that Kelp doesn't type.
+    nonisolated static func found(_ items: [JSONValue], at origin: String) -> [FoundLogin] {
+        FoundLogin.usable(
+            items.filter { $0["deletedDate"]?.string == nil }.map { item in
                 FoundLogin.Saved(
                     addresses: (item["login"]?["uris"]?.array ?? []).compactMap { $0["uri"]?.string },
                     username: item["login"]?["username"]?.string, password: item["login"]?["password"]?.string,

@@ -72,6 +72,8 @@ package actor BrowserPasswords {
             var used: Date?
             var maker: Chat?, purpose: String?, user: Chat?, allowed: Date?
             var manager: String?
+            /// The password manager it moves to once that is open.
+            var waits: String?
         }
         var items: [Item] = [], tags = Tag.first
         /// What agents may do with a password without a tag.
@@ -117,7 +119,7 @@ package actor BrowserPasswords {
             return Entry(
                 login: item.login, tags: item.tags, made: item.made, used: item.used, maker: item.maker,
                 purpose: item.purpose, user: item.user, allowed: item.allowed, rule: rule, ruledBy: tag,
-                manager: item.manager)
+                manager: item.manager, waits: item.waits)
         }.sorted { ($0.login.origin, $0.login.username) < ($1.login.origin, $1.login.username) }
     }
 
@@ -152,6 +154,28 @@ package actor BrowserPasswords {
             kept = true
         }
         return kept
+    }
+
+    /// Notes that a saved password belongs in the user's `manager` and is here until that takes it; nil: it stays here.
+    package func wait(_ login: Login, for manager: String?) throws { try change(login) { $0.waits = manager } }
+
+    /// The passwords that wait for `manager`, and whether an agent made the account.
+    package func waiting(for manager: String) throws -> [(login: Login, password: String, byAgent: Bool)] {
+        try read().items.filter { $0.waits == manager }.map { ($0.login, $0.password, $0.maker != nil) }
+    }
+
+    /// Forgets a password that its manager has now, unless it was changed here since. What agents may do with the login
+    /// stays, as for any of the manager's that the user let them use.
+    package func moved(_ login: Login, with password: String) throws {
+        try change { vault in
+            guard let at = vault.items.firstIndex(where: { $0.login == login && $0.password == password }),
+                let manager = vault.items[at].waits
+            else { return }
+            var item = vault.items.remove(at: at)
+            guard item.maker != nil || item.allowed != nil || !item.tags.isEmpty else { return }
+            (item.password, item.manager, item.waits) = ("", manager, nil)
+            vault.lent = (vault.lent ?? []).filter { $0.login != login } + [item]
+        }
     }
 
     /// Which of `rows` aren't saved yet, and how many are, with another password.
@@ -194,21 +218,17 @@ package actor BrowserPasswords {
     /// Lets agents use the password without asking again, or takes that back.
     package func allow(_ login: Login, _ on: Bool) throws { try change(login) { $0.allowed = on ? .now : nil } }
 
-    /// What the user typed into a site's form and sent.
-    package struct Typed: Equatable, Sendable {
-        package let origin: String, name: String?, password: String
-        /// The password it replaces, where the form asked for that too.
-        package let current: String?
-        package init(origin: String, name: String?, password: String, current: String? = nil) {
-            (self.origin, self.name, self.password, self.current) = (origin, name, password, current)
-        }
-    }
-
     /// The login to save `typed` under, and whether that is a new one. Nil when there is nothing to ask: it is saved
-    /// as it is, its user can't be told, or the site is one never to ask about.
+    /// as it is, its user can't be told, or the site is one never to ask about. `theirs` are the site's logins in the
+    /// user's password manager; one that is saved here too is this one's.
     /// Limit: a form without a username, on a site with no saved login, is never offered.
-    package func offer(for typed: Typed) throws -> (login: Login, isNew: Bool)? {
-        let vault = try read(), here = vault.items.filter { $0.login.origin == typed.origin }
+    package func offer(
+        for typed: Typed, beside theirs: [(login: Login, password: String)] = []
+    ) throws -> (login: Login, isNew: Bool)? {
+        let vault = try read(), mine = vault.items.filter { $0.login.origin == typed.origin }
+        let here =
+            mine.map { (login: $0.login, password: $0.password) }
+            + theirs.filter { one in !mine.contains { $0.login == one.login } }
         let named = typed.name.flatMap { Login(site: typed.origin, username: $0) }
         let current = here.first { typed.current != nil && $0.password == typed.current }
         guard let login = named ?? current?.login ?? (here.count == 1 ? here.first?.login : nil) else { return nil }

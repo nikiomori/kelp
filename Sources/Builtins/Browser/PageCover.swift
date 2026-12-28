@@ -30,7 +30,11 @@ extension BrowserTab {
     func showDrawn() {
         meter.cover.clock.cancel()
         meter.cover.plate.isHidden = true
+        noteSeen()
     }
+
+    /// Whether the page shows, not the start page or the cover.
+    var hasDrawn: Bool { ports.isHidden && meter.cover.plate.isHidden }
 
     /// A tab whose first address turned out to be a download, or was stopped, has no page: it shows the start page.
     func uncoverIfNothingCame() {
