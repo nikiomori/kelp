@@ -1,4 +1,5 @@
 import AppKit
+import Core
 import DesignKit
 
 /// Rows of text (a CSV's, a chart's numbers) on the databases' grid (`GridTable`): a cell is typed over, the names
@@ -49,21 +50,10 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
         empty.place(in: area)
     }
 
-    /// Shows `rows`, the names first, keeping the columns when the names are the same.
+    /// Shows `rows`, the names first. The columns keep their widths, and the rows their order.
     func show(_ rows: [[String]]) {
         let names = Self.names(rows)
-        if names != table.tableColumns.map(\.title) {
-            for column in table.tableColumns.reversed() { table.removeTableColumn(column) }
-            for (i, name) in names.enumerated() {
-                let column = NSTableColumn(identifier: .init(String(i)))
-                column.title = name
-                column.width = Metrics.popoverWidth / 2
-                column.sortDescriptorPrototype = NSSortDescriptor(key: String(i), ascending: true)
-                table.addTableColumn(column)
-            }
-            table.autosaveTableColumns = table.autosaveName != nil   // after the columns, which it restores
-            if table.columnAutoresizingStyle != .noColumnAutoresizing { table.sizeToFit() }
-        }
+        if names != table.tableColumns.map(\.title) { placeColumns(names) }
         self.rows = rows
         // Limit: a column is of numbers by its first rows, as looking through a million takes the main thread.
         numeric = Set(
@@ -83,6 +73,39 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
             names.isEmpty ? String(localized: "No Columns") : nil, symbol: "tablecells",
             text: String(localized: "Its first line names the columns, separated by commas."))
         onRows()
+    }
+
+    /// Names the columns `names`. A column comes or goes at the table's end, as widths are kept by a column's place:
+    /// the widths of those past the one that did, and the order when it is by one of them, move to where they are now.
+    /// Limit: a column put in beside one of the same name is taken for the later of the two.
+    private func placeColumns(_ names: [String]) {
+        let was = table.tableColumns.map(\.title), widths = table.tableColumns.map(\.width)
+        let start = zip(was, names).prefix { $0 == $1 }.count
+        let past = zip(was.dropFirst(start).reversed(), names.dropFirst(start).reversed()).prefix { $0 == $1 }.count
+        /// Where a column of `from` columns is among `to`; nil when it isn't one of them.
+        func moved(_ column: Int, from: Int, to: Int) -> Int? {
+            column >= from - past ? column + to - from : column < to - past ? column : nil
+        }
+        for (index, name) in names.enumerated() {
+            if index >= was.count {
+                let made = NSTableColumn(identifier: .init(String(index)))
+                made.sortDescriptorPrototype = NSSortDescriptor(key: String(index), ascending: true)
+                table.addTableColumn(made)
+            }
+            let column = table.tableColumns[index]
+            column.title = name
+            // Once it is in the table, which keeps a width when it changes.
+            column.width = moved(index, from: names.count, to: was.count).map { widths[$0] } ?? Metrics.popoverWidth / 2
+        }
+        for column in table.tableColumns.dropFirst(names.count).reversed() { table.removeTableColumn(column) }
+        table.headerView?.needsDisplay = true
+        if table.columnAutoresizingStyle != .noColumnAutoresizing { table.sizeToFit() }
+        // After the columns, which it restores, and once: again it would put the widths kept back.
+        if !table.autosaveTableColumns { table.autosaveTableColumns = table.autosaveName != nil }
+        guard !was.isEmpty, let by = table.sortDescriptors.first, let column = by.key.flatMap(Int.init) else { return }
+        let now = moved(column, from: was.count, to: names.count)
+        guard now != column else { return }
+        table.sortDescriptors = now.map { [NSSortDescriptor(key: String($0), ascending: by.ascending)] } ?? []
     }
 
     /// The columns' names, and an empty one for each column past them that has something in it.
@@ -110,11 +133,22 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
         onRows()
     }
 
-    /// Adds an empty row at the end.
+    /// The rows chosen as text to paste into a spreadsheet or a message, in the order shown: every column, a tab
+    /// between cells, and a cell with a tab, a quote or a line break in quotes.
+    var chosenText: String {
+        let chosen = table.selectedRowIndexes.filter { order.indices.contains($0) }.map { rows[order[$0]] }
+        let columns = 0..<table.numberOfColumns
+        let whole = chosen.map { row in columns.map { $0 < row.count ? row[$0] : "" } }
+        return String(DataRows.write(whole, separator: "\t").dropLast())   // the last row's line break
+    }
+
+    /// Adds an empty row at the end, chosen and in view.
     func addRow() {
         rows.append(Array(repeating: "", count: rows.first?.count ?? 1))
         order.append(rows.count - 1)
         table.reloadData()
+        table.scrollRowToVisible(order.count - 1)
+        table.selectRowIndexes([order.count - 1], byExtendingSelection: false)
         onRows()
     }
 

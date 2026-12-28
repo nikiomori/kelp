@@ -4,11 +4,11 @@ import DesignKit
 import EditorKit
 
 /// A CSV file shown as a table (the tables dashboards, charts and For Each Row read), on the shared grid (`RowsGrid`):
-/// a cell changed, a row added or deleted, changes that much of the file's text (`CSVText`), which saves as any file
-/// does, and ⌘Z takes it back; a column's head sorts the rows shown, not the file. Table and Text in the status bar
-/// switch to the text and back, as Markdown's modes do. Text changed elsewhere (the agent, the text itself) draws it
-/// again. ⌘F looks through the table (`RowsFind`), or the text with its own find. A file that is only read shows as a
-/// table that is.
+/// a cell changed, a row or a column added or deleted, changes that much of the file's text (`CSVText`), which saves as
+/// any file does, and ⌘Z takes it back; a column's head sorts the rows shown, not the file, and its menu changes the
+/// columns. ⌘C copies the rows chosen, as a spreadsheet takes them. Table and Text in the status bar switch to the text
+/// and back, as Markdown's modes do. Text changed elsewhere (the agent, the text itself) draws it again. ⌘F looks
+/// through the table (`RowsFind`), or the text with its own find. A file that is only read shows as a table that is.
 @MainActor
 final class CSVGrid: NSObject, NSMenuDelegate {
     let view: NSView
@@ -47,8 +47,11 @@ final class CSVGrid: NSObject, NSMenuDelegate {
         grid.onLeave = { [weak self] in self?.catchUp() }
         grid.onRows = { [weak self] in self?.rowsChanged() }
         grid.table.onDelete = { [weak self] in self?.deleteRows(self?.grid.table.selectedRowIndexes ?? []) }
+        grid.table.onCopy = { [weak self] in self?.copyRows() }
         grid.table.menu = NSMenu()
         grid.table.menu?.delegate = self
+        grid.table.headerView?.menu = NSMenu()
+        grid.table.headerView?.menu?.delegate = self
         modes.selectedSegment = 0
         modes.target = self
         modes.action = #selector(modeChosen)
@@ -152,9 +155,71 @@ final class CSVGrid: NSObject, NSMenuDelegate {
         write(file.delete(gone, in: editor.text))
     }
 
+    /// Changes the columns by `change`, unless what changed the file while the user was asked for a name moved the
+    /// column clicked, which was named `name`: another one isn't touched.
+    private func changeColumns(
+        at column: Int, named name: String, _ change: (_ file: inout CSVText, _ text: String) -> [CSVText.Edit]
+    ) {
+        grid.commit()
+        let columns = grid.table.tableColumns
+        guard !behind, columns.indices.contains(column), columns[column].title == name else { return NSSound.beep() }
+        let edits = change(&file, editor.text)
+        grid.show(file.rows)
+        write(edits)
+    }
+
+    func renameColumn(_ column: Int, named name: String, to new: String) {
+        changeColumns(at: column, named: name) { file, text in
+            file.set(new, row: 0, column: column, in: text).map { [$0] } ?? []
+        }
+    }
+
+    /// Puts a column named `new` after `column`.
+    func insertColumn(_ new: String, after column: Int, named name: String) {
+        changeColumns(at: column, named: name) { $0.insertColumn(new, after: column, in: $1) }
+    }
+
+    /// The rows chosen go to the clipboard as text and as a spreadsheet's cells.
+    private func copyRows() {
+        guard !grid.table.selectedRowIndexes.isEmpty else { return NSSound.beep() }
+        let text = grid.chosenText
+        copyText(text)
+        NSPasteboard.general.setString(text, forType: .tabularText)
+    }
+
+    // MARK: menus
+
+    /// The menu of the name of `column`.
+    func columnMenu(_ menu: NSMenu, _ column: Int) {
+        let columns = grid.table.tableColumns
+        guard columns.indices.contains(column) else { return }
+        let name = columns[column].title
+        menu.add(String(localized: "Rename…")) { [weak self] in
+            Task {
+                let new = await prompt(
+                    String(localized: "Rename Column"), "", initial: name, action: String(localized: "Rename"))
+                if let new { self?.renameColumn(column, named: name, to: new) }
+            }
+        }
+        menu.add(String(localized: "Insert Column")) { [weak self] in
+            Task {
+                let new = await prompt(String(localized: "Insert Column"), "", action: String(localized: "Insert"))
+                if let new { self?.insertColumn(new, after: column, named: name) }
+            }
+        }
+        guard columns.count > 1 else { return }   // a file without columns is no table
+        menu.add(String(localized: "Delete Column")) { [weak self] in
+            self?.changeColumns(at: column, named: name) { $0.deleteColumn(column, in: $1) }
+        }
+    }
+
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         guard editor.isEditable else { return }
+        if let names = grid.table.headerView, menu === names.menu {
+            let at = names.convert(names.window?.mouseLocationOutsideOfEventStream ?? .zero, from: nil)
+            return columnMenu(menu, names.column(at: at))
+        }
         menu.add(String(localized: "Add Row")) { [weak self] in self?.addRow() }
         let clicked = grid.table.clickedRow
         guard clicked >= 0 else { return }

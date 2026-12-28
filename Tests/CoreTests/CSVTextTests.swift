@@ -39,7 +39,10 @@ func aCSVsCellsAreReadAsWritten(text: String, rows: [[String]]) {
     ("a,b,c\n1\n2,3,4\n", 1, 2, "x", "a,b,c\n1,,x\n2,3,4\n"),   // a row shorter than the names
     ("a,b\n\"one\r\ntwo\",2\r\n", 1, 0, "one\nthree", "a,b\n\"one\r\nthree\",2\r\n"),
     ("a,b\n👩‍👩‍👧,2\nя,4\n", 2, 1, "say \"hi\"", "a,b\n👩‍👩‍👧,2\nя,\"say \"\"hi\"\"\"\n"),
-    ("a\n1\n2\n", 1, 0, "", "a\n\"\"\n2\n")   // not a blank line, which is no row
+    ("a\n1\n2\n", 1, 0, "", "a\n\"\"\n2\n"),   // not a blank line, which is no row
+    // A name with another separator goes in quotes: it says what splits the cells.
+    ("a;b\n1;2\n", 0, 1, "Price, EUR", "a;\"Price, EUR\"\n1;2\n"),
+    ("\u{FEFF}a,b\r\n1,2,3\r\n", 0, 2, "x", "\u{FEFF}a,b,x\r\n1,2,3\r\n")   // a name for cells past the names
 ])
 func aCellChangedChangesOnlyItself(text: String, row: Int, column: Int, value: String, after: String) throws {
     var file = CSVText(text)
@@ -69,4 +72,48 @@ func aRowComesAndGoesWithItsLine(text: String, gone: [Int], deleted: String, add
     let edit = file.add(in: deleted)
     #expect(made([try #require(edit)], in: deleted) == added)
     #expect(CSVText(added).rows == file.rows)
+}
+
+/// `file` is what `edits` make of `text`, and knows where each of its rows is in it.
+private func check(_ file: CSVText, _ edits: [CSVText.Edit], in text: String, make after: String) throws {
+    #expect(made(edits, in: text) == after)
+    #expect(CSVText(after).rows == file.rows && CSVText(after).separator == file.separator)
+    for row in file.rows.indices {
+        var next = file
+        let edit = next.set("end", row: row, column: 0, in: after)
+        #expect(CSVText(made([try #require(edit)], in: after)).rows == next.rows)
+    }
+}
+
+/// A column put in adds a separator to each row that reaches it, and nothing else of the file changes: later cells stay
+/// under their names, and a short row stays short.
+@Test(
+    arguments: [
+        ("a,b\n1,2\n3\n", "n", 0, "a,n,b\n1,,2\n3\n"), ("a,b\n1,2\n3\n", "n", 1, "a,b,n\n1,2,\n3\n"),
+        ("\u{FEFF}\"a\";b\r\n\r\n\"1;\";\"2\"\r\n3;4", "n", 0, "\u{FEFF}\"a\";n;b\r\n\r\n\"1;\";;\"2\"\r\n3;;4"),
+        ("a,b\n1,2,3\n", "n", 1, "a,b,n\n1,2,,3\n"),   // the cell past the names stays past them
+        ("a\n1,2,3\n4\n", "n", 2, "a,,,n\n1,2,3,\n4\n"),   // after a column without a name
+        ("a\n\"\"\n\"x\"\"\ny\"\n", "n", 0, "a,n\n\"\",\n\"x\"\"\ny\",\n"),
+        ("a;b\n1;2\n", "Price, EUR", 1, "a;b;\"Price, EUR\"\n1;2;\n")
+    ] as [(String, String, Int, String)])
+func aColumnPutInChangesOnlyItsPlace(text: String, name: String, column: Int, after: String) throws {
+    var file = CSVText(text)
+    let edits = file.insertColumn(name, after: column, in: text)
+    try check(file, edits, in: text, make: after)
+}
+
+/// A column deleted goes with one separator a row. A row too short for it stays, and one left without a cell stays a
+/// row. A cell that would be split once no name shows the separator goes in quotes.
+@Test(
+    arguments: [
+        ("a,b,c\n1,2,3\n4\n", 1, "a,c\n1,3\n4\n"),
+        ("\u{FEFF}a;\"b\"\r\n\r\n1;\"2;\"\r\n3", 1, "\u{FEFF}a\r\n\r\n1\r\n3"),
+        ("a,b\n1\n,2\n\"\"\n", 0, "b\n\"\"\n2\n\"\"\n"), ("a,b\n,2\n1,\n", 1, "a\n\"\"\n1\n"),
+        ("a,b\n1,2,3\n", 2, "a,b\n1,2\n"), ("a,b\n1,2,3\n", 1, "a\n1,3\n"),
+        ("a;b\n1,5;2\n\"3,5\";4\n6,7\n", 1, "a\n\"1,5\"\n\"3,5\"\n\"6,7\"\n"), ("a\tx;b\n1;2\n", 1, "\"a\tx\"\n1\n")
+    ] as [(String, Int, String)])
+func aColumnDeletedGoesWithItsSeparator(text: String, column: Int, after: String) throws {
+    var file = CSVText(text)
+    let edits = file.deleteColumn(column, in: text)
+    try check(file, edits, in: text, make: after)
 }
