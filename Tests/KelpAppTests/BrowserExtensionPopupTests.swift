@@ -51,10 +51,11 @@ extension OneAtATime {
             """
         ]
 
-        /// Runs `body` with a page open that asks the extension at once.
+        /// Runs `body` with a page open that asks the extension at once. Kelp's window is at the top right of the screen,
+        /// `over` points past its edge.
         @available(macOS 15.4, *)
         private func asked(
-            by page: String, _ body: (AskRig, WebExtensions, AddedExtension) async throws -> Void
+            by page: String, over: CGFloat = 0, _ body: (AskRig, WebExtensions, AddedExtension) async throws -> Void
         ) async throws {
             let folder = try extensionFolder(
                 """
@@ -69,6 +70,10 @@ extension OneAtATime {
                 WebExtensionFiles.remove(id)
                 rig.window.orderOut(nil)
             }
+            let window = rig.window, screen = try #require(NSScreen.main).visibleFrame
+            window.setContentSize(NSSize(width: 800, height: 560))
+            window.setFrameOrigin(
+                NSPoint(x: screen.maxX - window.frame.width + over, y: screen.maxY - window.frame.height))
             _ = try await OneAtATime().runFromStore(folder, as: id, in: rig)
             rig.tab.web.loadHTMLString("<p>hello</p>", baseURL: URL(string: page))
             try await body(rig, all, try #require(all.added.first))
@@ -77,16 +82,18 @@ extension OneAtATime {
             try await rig.read("document.documentElement.dataset.said ?? ''")
         }
 
-        @Test(.timeLimit(minutes: 1), arguments: ["robin", "closed"])
-        func aPasskeyIsPickedInASmallWindow(end: String) async throws {
+        /// It stands where the extension wants it, but never past the edge of the screen.
+        @Test(.timeLimit(minutes: 1), arguments: [("robin", 0.0), ("closed", 100.0)])
+        func aPasskeyIsPickedInASmallWindow(end: String, over: CGFloat) async throws {
             guard #available(macOS 15.4, *) else { return }
-            try await asked(by: "https://a.example") { rig, all, _ in
+            try await asked(by: "https://a.example", over: over) { rig, all, _ in
                 let tabs = rig.place.tabs.pages.count
                 #expect(try await waitFor(20) { all.popups.first?.page.web.title == "Passkeys" })
                 let popup = try #require(all.popups.first), under = rig.window.frame
                 #expect(popup.isVisible && popup.parent === rig.window && popup.title == "Made")
                 #expect(popup.frame.size == NSSize(width: 380, height: 400))
-                #expect(popup.frame.maxX == under.maxX - 15 && popup.frame.maxY == under.maxY - 90)
+                #expect(popup.frame.maxX == under.maxX - max(15, over))
+                #expect(popup.frame.maxY == under.maxY - 90)
                 if end == "robin" {
                     _ = try await popup.page.web.evaluateJavaScript("pick()")
                 } else {
