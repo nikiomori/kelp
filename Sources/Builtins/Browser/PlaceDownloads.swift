@@ -1,5 +1,6 @@
-// The files the user's pages download: how far each is, and a list to find or stop them.
+// The files the user's pages download: how far each is, and a list to find, stop or go on with them.
 import AppKit
+import Core
 import DesignKit
 import KelpKit
 import SwiftUI
@@ -8,32 +9,46 @@ import os
 
 @MainActor @Observable
 final class Downloads {
-    static func of(_ app: AppModel) -> Downloads { app.part { Downloads() } }
+    static func of(_ app: AppModel) -> Downloads {
+        app.part { Downloads(list: Paths.root.appendingPathComponent("browser-downloads.plist")) }
+    }
     enum Glance { case none, coming, done }
 
     @MainActor @Observable
     final class Item: Identifiable {
         enum State: Equatable { case coming, done, failed(String) }
-        nonisolated let id: ObjectIdentifier
-        let file: URL
+        nonisolated let id = UUID()
+        var file: URL
         /// From a private tab: the list forgets it when the private space closes.
-        fileprivate(set) var isPrivate = false
+        var isPrivate = false
         /// The space of its tab: while that is shut, the list leaves it out.
-        fileprivate(set) var space: String?
-        fileprivate(set) var state = State.coming
-        fileprivate(set) var part = 0.0
-        fileprivate(set) var size: Int64 = 0
-        @ObservationIgnored fileprivate var halt: () -> Void
-        @ObservationIgnored fileprivate var watch: NSKeyValueObservation?
-        init(_ id: ObjectIdentifier, to file: URL, stop: @escaping () -> Void) {
-            (self.id, self.file, halt) = (id, file, stop)
-        }
+        var space: String?
+        var state = State.coming
+        /// What came of it, and how big it is whole, or 0 when its site doesn't say.
+        var size: Int64 = 0
+        var total: Int64 = 0
+        var part: Double { total > 0 ? Double(size) / Double(total) : 0 }
+        var pace = Pace()
+        /// Where it came from, or nil for what can't be asked for once more, and the page that led there.
+        @ObservationIgnored var source: URL?
+        @ObservationIgnored var page: URL?
+        /// What WebKit goes on from.
+        @ObservationIgnored var resume: Data?
+        /// WebKit's download while it comes.
+        @ObservationIgnored var download: ObjectIdentifier?
+        @ObservationIgnored var halt: () -> Void = {}
+        @ObservationIgnored var watch: NSKeyValueObservation?
+        init(_ file: URL) { self.file = file }
     }
-    /// Newest first, since Kelp started.
-    private(set) var items: [Item] = []
+    /// Newest first.
+    var items: [Item] = []
+    /// Where the list is kept (DownloadsAgain.swift).
+    @ObservationIgnored let list: URL?
     var areComing: Bool { items.contains { $0.state == .coming } }
 
-    init() {
+    init(list: URL? = nil) {
+        self.list = list
+        items = read()
         // The part of a file that came looks like a whole one.
         NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
@@ -44,9 +59,7 @@ final class Downloads {
     func quit() {
         for item in items where item.state == .coming {
             stop(item)
-            Logger.kelp("browser").attempt("removing what came of a download") {
-                try FileManager.default.removeItem(at: item.file)
-            }
+            removePart(of: item)
         }
     }
     func shown(_ shut: Set<String>) -> [Item] { items.filter { $0.space.map(shut.contains) != true } }
@@ -58,51 +71,66 @@ final class Downloads {
     /// The tab hears how it ends, so it stays until then, closed or not. One the user stops is over at once,
     /// and the part of the file that came goes, as it looks like a whole one.
     func began(_ download: WKDownload, to file: URL, in tab: BrowserTab) {
-        began(ObjectIdentifier(download), download.progress, to: file) {
-            tab.downloading[ObjectIdentifier(download)] = nil
-            download.delegate = nil
-            download.cancel { _ in   // WebKit calls back on the main thread
-                Logger.kelp("browser").attempt("removing a stopped download") {
-                    try FileManager.default.removeItem(at: file)
-                }
-            }
-        }
-        items.first?.isPrivate = tab.isPrivate
-        let space = tab.home.flatMap { home in home.space(of: tab).map { home.all.spaces[$0].id } ?? home.all.current }
-        items.first.map { place($0, in: space) }
+        let item = Item(file)
+        item.isPrivate = tab.isPrivate
+        item.space = tab.home.flatMap { home in home.space(of: tab).map { home.all.spaces[$0].id } ?? home.all.current }
+        (item.source, item.page) = (Self.source(download.originalRequest), tab.web.url)
+        items.insert(item, at: 0)
+        follow(item, download, in: tab)
     }
     func began(_ id: ObjectIdentifier, _ progress: Progress, to file: URL, stop: @escaping () -> Void) {
-        let item = Item(id, to: file, stop: stop)
-        item.watch = progress.observe(\.fractionCompleted) { [weak item] progress, _ in
-            let part = progress.fractionCompleted, size = progress.completedUnitCount
+        let item = Item(file)
+        items.insert(item, at: 0)
+        follow(item, id, progress, stop: stop)
+    }
+    func follow(_ item: Item, _ download: WKDownload, in tab: BrowserTab) {
+        follow(item, ObjectIdentifier(download), download.progress) { [weak self, weak item] in
+            tab.downloading[ObjectIdentifier(download)] = nil
+            download.delegate = nil
+            download.cancel { _ in item.map { self?.removePart(of: $0) } }   // WebKit calls back on the main thread
+        }
+    }
+    private func follow(_ item: Item, _ id: ObjectIdentifier, _ progress: Progress, stop: @escaping () -> Void) {
+        (item.download, item.halt) = (id, stop)
+        item.watch = progress.observe(\.completedUnitCount) { [weak item] progress, _ in
+            let size = progress.completedUnitCount, total = progress.totalUnitCount
             Task { @MainActor in
-                if let item { (item.part, item.size) = (part, size) }
+                guard let item, item.download == id else { return }
+                item.size = size
+                item.pace.came(size)
+                if item.resume == nil { item.total = max(total, 0) }   // or what comes may not be the rest of it
             }
         }
-        items.insert(item, at: 0)
     }
 
     func place(_ item: Item, in space: String?) { item.space = space }
 
-    func ended(_ download: WKDownload, _ error: String? = nil) {
-        ended(ObjectIdentifier(download), size: download.progress.completedUnitCount, error)
+    func ended(_ download: WKDownload) {
+        ended(ObjectIdentifier(download), size: download.progress.completedUnitCount)
     }
     func ended(_ id: ObjectIdentifier, size: Int64, _ error: String? = nil) {
-        guard let item = items.first(where: { $0.id == id && $0.state == .coming }) else { return }
-        item.size = max(item.size, size)
+        guard let item = coming(id) else { return }
+        end(item, size: max(item.size, size), error)
+    }
+    func coming(_ id: ObjectIdentifier) -> Item? { items.first { $0.download == id && $0.state == .coming } }
+    func end(_ item: Item, size: Int64, _ error: String?) {
+        item.size = size
         item.state = error.map { .failed($0) } ?? .done
-        (item.halt, item.watch) = ({}, nil)   // lets go of the download
+        if error == nil { item.resume = nil }
+        (item.halt, item.watch, item.download) = ({}, nil, nil)   // lets go of the download
+        keep()
     }
 
     func stop(_ item: Item) {
         let halt = item.halt
-        ended(item.id, size: item.size, String(localized: "Stopped"))
+        item.resume = nil
+        end(item, size: item.size, String(localized: "Stopped"))
         halt()
     }
 
-    func clear() { items.removeAll { $0.state != .coming } }
+    func clear() { forget { $0.state != .coming } }
     /// One still coming stays, so it can be stopped, and goes with the next Clear.
-    func forgetPrivate() { items.removeAll { $0.isPrivate && $0.state != .coming } }
+    func forgetPrivate() { forget { $0.isPrivate && $0.state != .coming } }
 }
 
 struct DownloadsView: View {
@@ -120,7 +148,7 @@ struct DownloadsView: View {
             .padding(Metrics.inset)
             Divider()
             ScrollView {
-                VStack(spacing: 0) { ForEach(items) { DownloadRow(downloads: downloads, item: $0) } }
+                VStack(spacing: 0) { ForEach(items) { DownloadRow(downloads: downloads, place: place, item: $0) } }
                     .padding(Metrics.rowPlateInset)
             }
             .frame(maxHeight: Metrics.popoverWidth)
@@ -131,7 +159,7 @@ struct DownloadsView: View {
 }
 
 private struct DownloadRow: View {
-    let downloads: Downloads, item: Downloads.Item
+    let downloads: Downloads, place: BrowserPlace, item: Downloads.Item
     @State private var hovered = false
 
     var body: some View {
@@ -141,8 +169,10 @@ private struct DownloadRow: View {
             VStack(alignment: .leading, spacing: Metrics.lineGap) {
                 Text(verbatim: item.file.lastPathComponent).lineLimit(1).truncationMode(.middle)
                 switch item.state {
-                case .coming: ProgressView(value: item.part).controlSize(.small)
-                case .done: Text(item.size, format: .byteCount(style: .file)).foregroundStyle(.secondary)
+                case .coming:
+                    ProgressView(value: item.part).controlSize(.small)
+                    if let line = item.line { Text(verbatim: line).foregroundStyle(.secondary).lineLimit(1) }
+                case .done: Text(verbatim: bytes(Int(item.size), file: true)).foregroundStyle(.secondary)
                 case .failed(let why): Text(verbatim: why).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
@@ -152,10 +182,12 @@ private struct DownloadRow: View {
                 Button("Stop", systemImage: "xmark") { downloads.stop(item) }
             } else if item.state == .done {
                 Button("Reveal in Finder", systemImage: "magnifyingglass", action: reveal)
+            } else if item.canGoOn {
+                Button("Try Again", systemImage: "arrow.clockwise") { downloads.again(item, in: place) }
             }
         }
         .labelStyle(.iconOnly).buttonStyle(.borderless)
-        .padding(.horizontal, Metrics.gapWide)
+        .padding(.horizontal, Metrics.gapWide).padding(.vertical, Metrics.gapTight)
         .frame(minHeight: TextSize.of(Metrics.rowTwoLine))
         .rowPlate(hovered: hovered)
         .contentShape(Rectangle())
@@ -165,7 +197,11 @@ private struct DownloadRow: View {
         .help(item.file.path)
     }
 
-    private func reveal() { NSWorkspace.shared.activateFileViewerSelecting([item.file]) }
+    /// Its folder, when the file isn't there any more.
+    private func reveal() {
+        NSWorkspace.shared.selectFile(
+            item.file.path, inFileViewerRootedAtPath: item.file.deletingLastPathComponent().path)
+    }
 }
 
 extension PlaceSidebar {
