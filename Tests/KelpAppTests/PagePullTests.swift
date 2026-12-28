@@ -87,6 +87,24 @@ extension OneAtATime {
             #expect(one.isNear(next))
         }
 
+        /// In a window on screen it comes out with the fingers, from hidden, and springs back once they let go.
+        @Test(.enabled(if: CGDisplayIsAsleep(CGMainDisplayID()) == 0), arguments: [PullSign.Side.left, .right])
+        func itComesOutOnScreen(side: PullSign.Side) async throws {
+            let sign = PullSign(side), window = NSWindow()
+            window.isReleasedWhenClosed = false
+            window.contentView?.addSubview(sign)
+            Motion.pinned = false
+            window.orderFront(nil)
+            defer {
+                window.orderOut(nil)
+                Motion.pinned = nil
+            }
+            sign.pull(by: 160)
+            #expect(try await waitFor { !sign.isHidden && sign.shown.travel == 160 })
+            sign.letGo()
+            #expect(try await waitFor { sign.isHidden })
+        }
+
         /// The logo leaves from where it stands and never goes back on the way out, with its name neither.
         @Test func theLogoGoesOneWay() async throws {
             let rig = try await Rig()
