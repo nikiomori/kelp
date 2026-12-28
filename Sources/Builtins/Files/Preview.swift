@@ -25,7 +25,7 @@ enum Preview {
             let doc = PDFDocument(data: bytes)
         {
             let pdfView = LinkedPDFView(app: app)
-            pdfView.document = doc
+            pdfView.show(doc, bytes: bytes)
             pdfView.autoScales = true
             pdfView.displayMode = .singlePageContinuous
             return pdfView
@@ -35,6 +35,10 @@ enum Preview {
         {
             return PicturePreview(ImagePreview(image: image, url: url, bytes: bytes), app: app)
         }
+        return OfficePreview.shows(url) ? OfficePreview(url, app: app) : quickLook(url)
+    }
+
+    static func quickLook(_ url: URL) -> QLPreviewView {
         let quickLookView = QLPreviewView(frame: .zero, style: .normal) ?? QLPreviewView()
         quickLookView.previewItem = url as NSURL
         quickLookView.shouldCloseWithWindow = false
@@ -123,12 +127,15 @@ final class FollowedPreview {
             return
         }
         if let pdf = shown as? LinkedPDFView {
-            if let document = (next as? LinkedPDFView)?.document { pdf.showAgain(document) }
+            if let next = next as? LinkedPDFView, let document = next.document {
+                pdf.showAgain(document, bytes: next.bytes)
+            }
             return
         }
-        let focused = focusWhenShown || shown.window?.firstResponder === shown
+        let focused = focusWhenShown || (shown.window?.firstResponder as? NSView)?.isDescendant(of: shown) == true
         focusWhenShown = false
         (shown as? QLPreviewView)?.close()   // otherwise its player keeps playing the old file
+        (shown as? OfficePreview)?.close()
         shown.removeFromSuperview()
         shown = next
         view.pin(next)

@@ -162,7 +162,8 @@ extension AppOfItsOwn {
         #expect(tab.zoomContent(by: -1) && FramedPreviews.words(bar).actions == ["75%"])
         pdf.showPage("12")
         #expect(try await says("Page 12 of 12"))
-        pdf.showAgain(try #require(PDFDocument(data: FramedPreviews.pdf([["One"], ["Two"]]))))
+        let shorter = try FramedPreviews.pdf([["One"], ["Two"]])
+        pdf.showAgain(try #require(PDFDocument(data: shorter)), bytes: shorter)
         #expect(try await says("Page 2 of 2"))
         #expect(FramedPreviews.words(bar).actions == ["75%"])
     }

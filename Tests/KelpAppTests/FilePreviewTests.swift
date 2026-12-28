@@ -125,7 +125,7 @@ private func document(pages: Int) throws -> Data {
         window.orderOut(nil)
     }
     #expect(window.makeFirstResponder(pdf.documentView))
-    pdf.showAgain(next)
+    pdf.showAgain(next, bytes: second)
     #expect(pdf.layer?.sublayers?.contains { $0.name == NSView.leaving } == true)
     #expect(window.firstResponder === pdf && pdf.document === next)
 }

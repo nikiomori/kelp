@@ -19,6 +19,9 @@ final class PDFLinks: NSObject, @MainActor PDFViewDelegate {
 final class LinkedPDFView: PDFView, PreviewInBar, ZoomingPreview {
     let links: PDFLinks
     private let app: AppModel
+    /// The document's bytes, which ⌘F reads a document of its own from (`PDFWords`).
+    private(set) var bytes = Data()
+    private(set) lazy var finder = PDFFind(self)
     /// "Page 3 of 12". A click asks for a page to go to.
     private lazy var pageButton = EditorStatusBar.button(
         "", tip: app.extensions.hint(String(localized: "Go to Page…"), "editor.goToLine")
@@ -33,18 +36,25 @@ final class LinkedPDFView: PDFView, PreviewInBar, ZoomingPreview {
         for name in [Notification.Name.PDFViewPageChanged, .PDFViewScaleChanged] {
             NotificationCenter.default.addObserver(self, selector: #selector(moved), name: name, object: self)
         }
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(otherPagesInSight), name: .PDFViewVisiblePagesChanged, object: self)
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    func show(_ document: PDFDocument, bytes: Data) {
+        self.document = document
+        self.bytes = bytes
+    }
+
     /// Shows a new version of the document at the page, place and zoom the last one is read at, as LaTeX or Typst makes
     /// one at every save. PDFKit draws the new pages a moment later: the old ones' picture stays on top until then.
-    func showAgain(_ next: PDFDocument) {
+    func showAgain(_ next: PDFDocument, bytes: Data) {
         let old = pictureForSwitch(), keys = window?.firstResponder as? NSView
         let pagesHadKeys = documentView.map { keys?.isDescendant(of: $0) == true } ?? false
         let page = currentPage.flatMap { document?.index(for: $0) } ?? 0
         let place = documentView?.visibleRect.origin ?? .zero, zoom = autoScales ? nil : scaleFactor
         document = nil   // given others while it has pages, a view shows none for 0.3 s; an empty one, for 0.05 s
-        document = next
+        show(next, bytes: bytes)
         if let zoom { scaleFactor = zoom }
         layoutDocumentView()   // the place can't be scrolled to before the pages have their sizes
         if let same = next.page(at: min(page, next.pageCount - 1)) { go(to: same) }
@@ -52,6 +62,7 @@ final class LinkedPDFView: PDFView, PreviewInBar, ZoomingPreview {
         if pagesHadKeys { window?.makeFirstResponder(self) }   // after a click in them; the pages are others now
         if let old { leave(old, after: Motion.base, shrinking: false) }
         moved()   // it may have more pages, or fewer
+        finder.again()
     }
 
     // MARK: the bar
@@ -69,6 +80,14 @@ final class LinkedPDFView: PDFView, PreviewInBar, ZoomingPreview {
         let title = String(localized: "Page \(document.index(for: page) + 1) of \(document.pageCount)")
         if pageButton.title != title { pageButton.title = title }
     }
+
+    // MARK: find
+
+    /// Answers Edit › Find, which PDFKit's view doesn't.
+    @objc func performFindPanelAction(_ sender: Any?) {
+        finder.perform(NSFindPanelAction(rawValue: UInt((sender as? NSMenuItem)?.tag ?? 1)))
+    }
+    @objc private func otherPagesInSight() { finder.mark() }
 
     // MARK: pages and zoom
 
