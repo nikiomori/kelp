@@ -12,19 +12,6 @@ extension SessionForkPoints: Handled {
     }
 }
 
-extension AgentManifest {
-    /// Returns `argv` naming no conversation, so it starts a new one with the same settings.
-    func afresh(_ argv: [String]) -> [String] {
-        if transcript == .codex { return Array(argv.prefix { $0 != "resume" && $0 != "fork" }) }
-        var fresh = argv.filter { $0 != "--fork-session" && !resumeArgs.contains($0) }
-        for flag in [sessionIdFlag, resumeIdFlag].compactMap({ $0 }) {
-            guard let index = fresh.firstIndex(of: flag) else { continue }
-            fresh.removeSubrange(index...min(index + 1, fresh.count - 1))
-        }
-        return fresh
-    }
-}
-
 /// A copy of a chat's conversation that ends with an earlier turn, made by the agent's own program, for a fork to go
 /// on from.
 /// Limit: not for a chat on a server.

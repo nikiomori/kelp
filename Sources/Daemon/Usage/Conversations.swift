@@ -254,15 +254,18 @@ final class Conversations: Sendable {
     }
 
     /// The file `session`'s agent keeps its conversation in, for the agents whose files Kelp can tell apart: Claude Code,
-    /// Codex (the rollout it has open, else the newest begun here since it started), pi and oh-my-pi (the one a hand-off
-    /// opened it with, its pinned id's or the one it has open, else the newest written here since it started).
+    /// Codex (the rollout it has open, else the one its argv names, else the newest begun here since it started), pi
+    /// and oh-my-pi (the one a hand-off opened it with, its pinned id's or the one it has open, else the newest written
+    /// here since it started).
     func conversationFile(of session: Session, live: LiveSession?) -> URL? {
         switch session.agent {
         case Session.claudeAgent: return live.flatMap(transcript(of:)) ?? transcript(of: session)
         case Session.codexAgent:
             if live != nil, let open = Self.openRollout(pid: session.pid) { return open }
-            return roots().codex.lazy.compactMap {
-                CodexHistory.rollouts(cwd: session.cwd, since: session.conversationSince, root: $0).first
+            let named = Self.named(session)
+            return roots().codex.lazy.compactMap { root in
+                named.map { CodexHistory.rollout(id: $0, root: root) }
+                    ?? CodexHistory.rollouts(cwd: session.cwd, since: session.conversationSince, root: root).first
             }
             .first
         case let agent?:

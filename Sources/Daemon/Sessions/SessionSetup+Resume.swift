@@ -33,7 +33,7 @@ extension SessionSetup {
         }
         guard rec.agent == Session.claudeAgent, remotes.of(rec.cwd) == nil, let flag = manifest.resumeIdFlag,
             let pin = manifest.sessionIdFlag
-        else { return manifest.resuming(rec.argv) }
+        else { return ownConversation(rec, manifest) }
         if let index = rec.argv.firstIndex(of: flag) {
             // When nothing was typed in the session this forks (`HomeSeed`), there's no conversation to copy, so it
             // starts a new one of its own.

@@ -178,6 +178,12 @@ public enum CodexHistory {
         return found.filter { $0.lastPathComponent >= first }.sorted { $0.lastPathComponent > $1.lastPathComponent }
     }
 
+    /// The conversation with `id`, which ends its file's name.
+    public static func rollout(id: String, root: URL) -> URL? {
+        rollouts(root).filter { $0.deletingPathExtension().lastPathComponent.hasSuffix("-" + id.lowercased()) }
+            .max { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
     static func rollouts(_ root: URL) -> [URL] {
         let all =
             FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.contentModificationDateKey])?
