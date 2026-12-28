@@ -254,6 +254,7 @@ final class LiveSession: Sendable {
 
     /// Also runs on the PTY's queue, after its last output, so the log closes after the last write.
     private func handleExit(_ code: Int32) {
+        let why = whyEnded(code)
         state.withLock { st in
             st.ended = true
             st.commandDue = nil
@@ -265,7 +266,7 @@ final class LiveSession: Sendable {
             st.detector.exited()
             let exitCode = (code & 0x7f) == 0 ? (code >> 8) & 0xff : 0   // killed by a signal (closed, stopped) isn't a failure
             if exitCode != 0, !st.record.isTerminal, st.record.lastReport != .error {   // the program's own words stay
-                st.record.summary = "Ended with an error (exit code \(exitCode))"
+                st.record.summary = why ?? ExitReason.unsaid(Int(exitCode))
             }
             st.endCommands(at: Date(), withBackground: true)
             st.record.progress = nil

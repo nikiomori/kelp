@@ -78,6 +78,15 @@ struct ChatView: View {
             !model.turns.isEmpty || !model.sent.isEmpty || model.asks != nil || model.neverSent
         {
             conversation(place)
+        } else if let ended = model.ended {
+            EmptyState(
+                String(localized: "\(model.app.catalog.name(model.session?.agent)) ended with an error."),
+                symbol: "exclamationmark.triangle"
+            ) {
+                if !ended.isEmpty { Text(verbatim: ended).textSelection(.enabled) }
+            } actions: {
+                Button(String(localized: "Show Terminal")) { model.showTerminal() }
+            }
         } else if let failed = model.failed {
             EmptyState(String(localized: "Can’t Read This Conversation"), symbol: "exclamationmark.triangle") {
                 Text(failed)
@@ -222,13 +231,16 @@ struct ChatView: View {
         }
     }
 
-    /// Under what is on record: a turn that failed, messages on their way, and what the agent does now.
+    /// Under what is on record: a turn that failed, messages on their way, why the agent ended, and what it does now.
     @ViewBuilder private func now(_ stopped: String?) -> some View {
         if let stopped, let session = model.session {
             ChatStopped(model: model, reason: stopped, session: session)
         }
         ForEach(Array(model.sent.enumerated()), id: \.offset) {
             PromptBand(text: $1, model: model).opacity(InkShade.line.rawValue)
+        }
+        if let ended = model.ended, !ended.isEmpty, let session = model.session {   // the bar says that it ended
+            ChatStopped(model: model, reason: ended, session: session)
         }
         let saying = model.saying
         ForEach(Array(saying.enumerated()), id: \.offset) {
