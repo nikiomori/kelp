@@ -91,7 +91,7 @@ public final class Daemon: Sendable {
             sessions.applyKeepAwake()
             sessions.phone.hear(.settings)
         }
-        follows = PRFollows(forges, sessions, workspaces)
+        follows = PRFollows(forges, sessions, workspaces, joints: JointMerges(forges, watches))
         SourceControl.sweepDiscards(root)   // removes what an earlier daemon kept for an Undo once its minute is up
         do { try Paths.ensure(URL(fileURLWithPath: remotes.controlDir)) } catch {   // the shared SSH connections
             Log.start.error("no folder for ssh connections: \(error)")

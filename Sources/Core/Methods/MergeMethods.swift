@@ -31,6 +31,21 @@ public struct GitHubPRRerun: RPCMethod {
     }
 }
 
+/// Puts pull requests of a project together as one, and merges that one with a merge commit once its checks pass, so
+/// GitHub marks each of them as merged. Those that conflict stay out (`JointMerge.leftOut`). It is the user's OK for
+/// the commits in `prs`, those on their screen: one with a newer commit is refused.
+public struct GitHubMergeAll: InternalMethod {
+    public static let name = "github.mergeAll"
+    public typealias Result = JointMerge
+    public static var timeout: TimeInterval? { 330 }
+    public struct Pick: Codable, Sendable, Equatable {
+        public var number: Int, head: String
+        public init(number: Int, head: String) { (self.number, self.head) = (number, head) }
+    }
+    public var repoId: String, prs: [Pick]
+    public init(repoId: String, prs: [Pick]) { (self.repoId, self.prs) = (repoId, prs) }
+}
+
 /// What Agents Overview's row asks before it merges a pull request for the user (`GitHubPRMerge`). It starts with
 /// "Allow", so Kelp offers its two answers wherever it shows (`Session.asksPermission`); the cards and the phone word
 /// it as a merge.

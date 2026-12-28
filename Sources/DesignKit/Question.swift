@@ -65,6 +65,31 @@ public func accessory<Field: NSView>(_ field: Field, width: CGFloat = Metrics.al
     return field
 }
 
+/// A question's box to tick, with `words` in small grey under its title.
+@MainActor
+public func noted(_ box: NSButton, _ words: String) -> NSStackView {
+    box.setAccessibilityHelp(words)
+    let note = NSTextField(labelWithString: words)
+    (note.font, note.textColor) = (.ui(TextSize.caption), .secondaryLabelColor)
+    let row = NSStackView.column([box, note], spacing: Metrics.lineGap)
+    let start = box.cell?.titleRect(forBounds: NSRect(origin: .zero, size: box.fittingSize)).minX ?? 0
+    note.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: start).isActive = true
+    return row
+}
+
+extension NSView {
+    /// This view, longer than a sheet may be, in a scroll view `height` tall that starts at its top.
+    public func scrolling(_ height: CGFloat) -> NSScrollView {
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: frame.width, height: height))
+        let page = FlippedView(frame: frame)
+        page.addSubview(self)
+        scroll.documentView = page
+        scroll.hasVerticalScroller = true
+        scroll.drawsBackground = false
+        return scroll
+    }
+}
+
 extension NSScrollView {
     /// Read-only monospaced text for a question's accessory (the commands a file runs, a whole error), scrollable
     /// when long. `lines` sizes it, up to 220 pt.

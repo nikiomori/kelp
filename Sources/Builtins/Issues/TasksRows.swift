@@ -53,9 +53,11 @@ extension TasksViewController {
         }
     }
     /// What the table shows: the rows, with headings over the parts of a list, and the folding heading of the recently
-    /// closed pull requests after them.
+    /// closed pull requests after them. `ready` is the heading with Merge All…, and a `part` is a pull request under
+    /// the joint one that takes it in, or left it out.
     enum Line {
-        case heading(String), row(Row), closed(count: Int, open: Bool)
+        case heading(String, count: Int? = nil), ready(Int), row(Row), part(JointMerge.Part, left: Bool)
+        case closed(count: Int, open: Bool)
         /// Whether a click folds it.
         var folds: Bool { if case .closed = self { true } else { false } }
     }
@@ -68,7 +70,7 @@ extension TasksViewController {
         }
     }
 
-    /// PRs in their parts (`ForgeRows.sections`) with the recently closed ones folded after them, issues in theirs
+    /// PRs in their parts (`lines`) with the recently closed ones folded after them, issues in theirs
     /// (`ForgeRows.issueSections`), and a tracker's rows as they came.
     func lined(_ rows: [Row]) -> [Line] {
         let prs = rows.compactMap { if case .pr(let pr) = $0 { pr } else { nil } }
@@ -80,9 +82,8 @@ extension TasksViewController {
         }
         guard shown == .pulls, prs.count == rows.count else { return rows.map(Line.row) }
         let branch = app.worktree(app.workbench.workspaceId)?.branch
-        let open = ForgeRows.sections(prs, viewer: viewer, branch: branch).flatMap { title, part in
-            (title.map { [Line.heading($0)] } ?? []) + part.map { Line.row(.pr($0)) }
-        }
+        let open = Self.lines(
+            prs, joint: joint, base: app.repo(repoId)?.baseBranch, viewer: viewer, branch: branch)
         guard !closed.isEmpty else { return open }
         return open + [.closed(count: closed.count, open: closedOpen)]
             + (closedOpen ? closed.map { Line.row(.pr($0)) } : [])

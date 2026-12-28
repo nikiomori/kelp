@@ -646,7 +646,7 @@
       "AgentsVersions.Item" : {
         "properties" : {
           "id" : {
-            "description" : "`version` is nil when the agent wasn't found or printed no version. `latest` is nil when nothing says which is newest: npm (when it is installed), or the page the agent's manifest names.",
+            "description" : "`version` is nil when the agent wasn't found or printed no version. `latest` is nil when nothing says which is newest: npm's registry, or the page the agent's manifest names.",
             "type" : "string"
           },
           "latest" : {
@@ -3766,6 +3766,10 @@
           "author" : {
             "type" : "string"
           },
+          "baseRefName" : {
+            "description" : "The branch it goes to.",
+            "type" : "string"
+          },
           "checks" : {
             "$ref" : "#/components/schemas/GitHub.PullRequest.Checks"
           },
@@ -3871,6 +3875,21 @@
         "required" : [
           "author",
           "body"
+        ],
+        "type" : "object"
+      },
+      "GitHubMergeAll.Pick" : {
+        "properties" : {
+          "head" : {
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "head",
+          "number"
         ],
         "type" : "object"
       },
@@ -4855,6 +4874,72 @@
         ],
         "type" : "object"
       },
+      "JointMerge" : {
+        "description" : "Pull requests of a project that go in together as one (`GitHubMergeAll`). kelpd made the joint pull request, and merges it once its checks pass.",
+        "properties" : {
+          "checks" : {
+            "description" : "The checks that passed on the pull requests taken. The joint one goes in once it passed them all too, because GitHub names a run's checks one by one and calls a pull request clean before the first of them.",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "head" : {
+            "description" : "The commit the user's OK is for. A commit pushed onto it later is theirs to merge.",
+            "type" : "string"
+          },
+          "leftOut" : {
+            "items" : {
+              "$ref" : "#/components/schemas/JointMerge.Part"
+            },
+            "type" : "array"
+          },
+          "number" : {
+            "type" : "integer"
+          },
+          "repoId" : {
+            "type" : "string"
+          },
+          "taken" : {
+            "items" : {
+              "$ref" : "#/components/schemas/JointMerge.Part"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "checks",
+          "head",
+          "leftOut",
+          "number",
+          "repoId",
+          "taken"
+        ],
+        "type" : "object"
+      },
+      "JointMerge.Part" : {
+        "properties" : {
+          "branch" : {
+            "type" : "string"
+          },
+          "clash" : {
+            "description" : "For one left out: the one taken whose lines it changes too, or nil when no single one is to blame.",
+            "type" : "integer"
+          },
+          "number" : {
+            "type" : "integer"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "branch",
+          "number",
+          "title"
+        ],
+        "type" : "object"
+      },
       "LSPServerEvent" : {
         "description" : "Sent when a project's language server ends on its own or doesn't start (`failed`), and again once it runs, so the editor's status bar shows a stopped server without asking. `root` and `command` are as `LSPOpen` gave them.",
         "properties" : {
@@ -5274,6 +5359,10 @@
         "properties" : {
           "error" : {
             "type" : "string"
+          },
+          "joint" : {
+            "$ref" : "#/components/schemas/JointMerge",
+            "description" : "Those that go in together now (`GitHubMergeAll`), while their joint pull request is open."
           },
           "prs" : {
             "items" : {
@@ -14287,6 +14376,37 @@
           "type" : "array"
         }
       }
+    },
+    {
+      "description" : "Puts pull requests of a project together as one, and merges that one with a merge commit once its checks pass, so GitHub marks each of them as merged. Those that conflict stay out (`JointMerge.leftOut`). It is the user's OK for the commits in `prs`, those on their screen: one with a newer commit is refused.",
+      "name" : "github.mergeAll",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "prs",
+          "required" : true,
+          "schema" : {
+            "items" : {
+              "$ref" : "#/components/schemas/GitHubMergeAll.Pick"
+            },
+            "type" : "array"
+          }
+        },
+        {
+          "name" : "repoId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/JointMerge"
+        }
+      },
+      "x-internal" : true
     },
     {
       "description" : "Returns who can own a new GitHub repository made from workspace `worktreeId`'s project: the account gh is signed in to, then its organisations. Fails as gh does when it isn't installed or signed in.",
