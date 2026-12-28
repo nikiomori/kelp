@@ -16,7 +16,9 @@ public struct FieldAgent: Sendable {
             draw
             while IFS= read -rn1 -d '' k; do
               case "$k" in
-              $'\r'|$'\n') printf '%s\n' "$field" >> "$NOTES-lines"; last=$field; field=; left=$STOPS; says working ;;
+              $'\r'|$'\n')
+                printf '%s\n' "$field" >> "$NOTES-lines"; last=$field; field=; left=$STOPS
+                case "$last" in *\?) says blocked ;; *) says working ;; esac ;;
               $'\177') field=${field%?}; draw ;;
               $'\033'|$'\003')
                 printf '%q ' "$k" >> "$NOTES-keys"

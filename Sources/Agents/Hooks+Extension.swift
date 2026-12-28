@@ -63,9 +63,9 @@ extension Hooks {
         """
 
     /// `ask(id, what, answer)` tells Kelp what the agent asks, and `over(id)` that it asks no more. The terminal shows
-    /// one dialog at a time, and Kelp hears of that one, before it opens: `kelp hook` prints a line then and waits for
-    /// the answer given in Kelp.
-    private static let asking = """
+    /// one dialog at a time, and Kelp hears of that one, before it opens where the agent waits for `ask`: `kelp hook`
+    /// prints a line then and waits for the answer given in Kelp.
+    static let asking = """
         const asked = new Map();
         const ask = (id, what, answer) => {
           if (!process.env.KELP_SESSION || asked.has(id)) return;
@@ -80,19 +80,23 @@ extension Hooks {
           run("command", { hook_event_name: "PostToolBatch" });   // one that never opened has no other end
         };
         const tell = (id) => new Promise((told) => {
+          setTimeout(told, 1000);   // the terminal doesn't wait for a Kelp that is busy
+          queue.then(() => open(id, told));   // what was said before would end the question if it came after
+        });
+        const open = (id, told) => {
           const one = asked.get(id);
           if (!one || one.hook) return told();
           let out = "";
           const c = one.hook = spawn("kelp", ["hook", "waiting", "--told"], { stdio: ["pipe", "pipe", "ignore"] });
-          setTimeout(told, 1000);   // the terminal doesn't wait for a Kelp that is busy
           c.stdout.on("data", (piece) => { out += piece; told(); });
           c.on("error", told);
           c.on("close", async (code) => {
             told();
             if (out.trim()) {
               const { decision } = JSON.parse(out).hookSpecificOutput, all = [...asked.keys()];
+              const next = all[all.indexOf(id) + 1];
               // The next dialog opens the moment this one is answered. "This Session" may answer it too.
-              if (!decision.updatedPermissions) await tell(all[all.indexOf(id) + 1]);
+              if (next && !decision.updatedPermissions) await tell(next);
               if (asked.has(id)) one.answer(decision);
             } else if (out || code) {   // no answer for ten minutes, or Kelp started again
               setTimeout(() => { delete one.hook; tell(id); }, 5000);
@@ -100,6 +104,52 @@ extension Hooks {
           });
           c.stdin.on("error", () => {});
           c.stdin.end(JSON.stringify({ hook_event_name: "PermissionRequest", cwd: process.cwd(), ...one.what }));
+        };
+        """
+
+    /// What OpenCode's and Kilo Code's plugins ask with, in the words of Claude Code's hooks, which Kelp's cards read:
+    /// `permit` for a permission and `question` for the agent's own questions. Each takes what gives the answer back.
+    /// When that fails, only the terminal can answer. `ended` is for a turn that ends with its question open.
+    /// Limit: Allow and Deny only. Their "always" is no "this session": OpenCode 2 keeps it for the project, and Kilo
+    /// writes it into the user's own settings.
+    static let questions = """
+        const kinds = {
+          bash: "Bash", shell: "Bash", edit: "Edit", write: "Write", read: "Read", webfetch: "WebFetch",
+          websearch: "WebSearch", external_directory: "access outside the project",
+          doom_loop: "going on after repeated failures", task: "a subagent", subagent: "a subagent",
+        };
+        const permit = (id, session_id, kind, input, about, reply) => {
+          const tool_name = kinds[kind] ?? kind, all = about.filter((one) => one !== "*").join(", ");
+          if (tool_name === "Bash" && !input.command) return report("waiting");   // it can't be shown whole
+          return through(id, { session_id, tool_name, tool_input: {
+            command: input.command, file_path: input.filepath ?? input.filePath ?? input.path ?? all,
+            url: input.url ?? all, query: input.query ?? all, details: all,
+          } }, ({ behavior }) => reply(behavior === "allow" ? "once" : "reject"));
+        };
+        const question = (id, session_id, questions, reply, reject) => through(id,
+          { session_id, tool_name: "AskUserQuestion", tool_input: { questions } },
+          ({ behavior, updatedInput }) => behavior !== "allow" ? reject()
+            : reply(questions.map(({ question, options, multiSelect }) => {
+              const said = updatedInput.answers[question] ?? "";
+              return answers(said, multiSelect ? options.map((one) => one.label) : [said]);
+            })));
+        // Several answers come joined with commas, which a label may have too: the longest that fits is taken.
+        const answers = (said, labels) => {
+          const fit = labels.filter((one) => `${said}, `.startsWith(`${one}, `)).sort((a, b) => b.length - a.length);
+          return !said ? [] : !fit.length ? [said] : [fit[0], ...answers(said.slice(fit[0].length + 2), labels)];
+        };
+        const through = (id, what, reply) => ask(id, what, async (decision) => {
+          try {
+            const got = await reply(decision);
+            if (got?.error) throw got.error;
+          } catch {
+            if (!asked.has(id)) return;   // answered in the terminal meanwhile
+            over(id);
+            report("waiting");
+          }
         });
+        const ended = (session) => {
+          for (const [id, { what }] of [...asked]) if (what.session_id === session) over(id);
+        };
         """
 }
