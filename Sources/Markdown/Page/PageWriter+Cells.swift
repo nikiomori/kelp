@@ -35,7 +35,7 @@ extension PageWriter {
     }
 
     func typeInCell(_ words: String, at caret: Int, typing: [PageMap.Style]?) -> Edit?? {
-        let line = words.replacing(/\s*\r?\n\s*/, with: " ").replacing("|", with: "\\|")
+        let line = words.replacing(/\s*(?:\r\n|\n)\s*/, with: " ").replacing("|", with: "\\|")
         guard let made = inCell(caret, { $0.type(line, at: $1, typing: typing) }) else { return nil }
         guard made == nil, line != words else { return .some(made) }
         return Edit(NSRange(location: caret, length: 0), line, caret: caret + line.utf16.count)

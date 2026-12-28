@@ -125,7 +125,9 @@ struct PageReader {
         let words = source.string(whole)
         // Footnotes, and links' definitions among them, are lines of their own: the Markdown reader takes them for
         // words.
-        if words.first == "[", words.split(separator: "\n").allSatisfy({ $0.prefixMatch(of: definition) != nil }) {
+        if words.first == "[",
+            words.split(whereSeparator: \.endsLine).allSatisfy({ $0.prefixMatch(of: definition) != nil })
+        {
             for line in lines { add(.source, line...line, from: source.start(line, past: place.quote), place) }
             return
         }
@@ -179,8 +181,10 @@ struct PageReader {
             markup is Image || markup is InlineHTML || markup.children.contains(where: has)
         }
         if parts().contains(where: has) { return true }
+        guard words.contains("$") else { return false }
         var math = MarkdownMath()
-        return words.contains("$") && math.takeOut(words) != words
+        _ = math.takeOut(words.replacing("\r\n", with: "\n"))   // it goes line by line, as in `MarkdownHTML.render`
+        return !math.formulas.isEmpty
     }
 
     /// Where a line's hard break starts (`\` or two spaces at its end); nil for a line without one.

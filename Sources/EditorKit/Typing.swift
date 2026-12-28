@@ -124,6 +124,12 @@ import AppKit
         return NSRange(location: line.location, length: count)
     }
 
+    /// What the first line of `text` ends with, as the lines that keys add then do.
+    static func lineBreak(of text: NSString) -> String {
+        let end = text.range(of: "\n", options: .literal).location
+        return end != NSNotFound && end > 0 && text.character(at: end - 1) == 13 ? "\r\n" : "\n"
+    }
+
     /// How long the line's ending is (0 for a last line without one, 2 for \r\n).
     static func lineBreak(_ string: NSString, _ line: NSRange) -> Int {
         var end = 0, contentsEnd = 0

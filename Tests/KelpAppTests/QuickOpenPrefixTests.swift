@@ -20,8 +20,9 @@ import os
     #expect(QuickOpen.Prefix("#12") == nil)
 }
 
-@Test func headingsAreMarkdownsSymbols() {
-    let text = "# Title\ntext\n## Part two\n```\n# not one\n```\n#tag\n"
+/// Their lines are the editor's, which goes on after what other programs break a line with.
+@Test(arguments: ["\n", "\r\n"]) func headingsAreMarkdownsSymbols(lineBreak: String) {
+    let text = "# Title\nte\u{2028}xt\n## Part two\n```\n# not one\n```\n#tag\n".replacing("\n", with: lineBreak)
     #expect(
         QuickOpen.headings(text) == [
             CodeSymbol(name: "Title", kind: "h1", line: 1), CodeSymbol(name: "Part two", kind: "h2", line: 3)

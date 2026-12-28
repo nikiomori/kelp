@@ -39,6 +39,22 @@ extension OneAtATime {
         #expect(tab.editor.showsPage)
     }
 
+    /// What a key adds to a file with Windows line ends has them too, and the caret stands where it does in any other.
+    /// Once an agent has written the file with the other ends, keys add those.
+    @Test func thePageKeepsTheFilesLineEnds() {
+        let tab = open("One\r\n\r\nTwo\r\n", URL(fileURLWithPath: "/tmp/plan.md")), text = tab.editor.textView
+        text.setSelectedRange(NSRange(location: 3, length: 0))
+        text.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        #expect(text.selectedRange().location == 7)
+        text.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
+        #expect(tab.editor.text == "One\r\n\r\nx\r\n\r\nTwo\r\n")
+        tab.editor.setText("One\n\nTwo\n")
+        text.setSelectedRange(NSRange(location: 3, length: 0))
+        text.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        text.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
+        #expect(tab.editor.text == "One\n\nx\n\nTwo\n")
+    }
+
     /// Turned to code, the text starts at the line numbers and ends at the pane's edge, wrapped or not, with none of the
     /// page's margins; and the status bar says where the caret is. In a window on screen, as only there a new margin
     /// tiles the scroll view at once.
