@@ -9,7 +9,7 @@ import KelpKit
 /// agent works on offers ▶ (do it with the last agent) and ⋯ (its menu), which keep their room (`HoverActions`).
 @MainActor
 final class TaskCell: NSView, Hoverable {
-    private let box = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private let box = NSButton.checkbox()
     private let name = NSTextField.label("", font: .ui(TextSize.row))
     private let line = NSTextField.label("", font: .ui(TextSize.caption), color: .secondaryLabelColor)
     private let face = NSImageView()
@@ -129,4 +129,9 @@ final class TaskCell: NSView, Hoverable {
     }
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
+    /// Hidden, it hears no exit.
+    override func viewDidHide() {
+        super.viewDidHide()
+        hovering = false
+    }
 }

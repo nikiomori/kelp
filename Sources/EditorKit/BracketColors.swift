@@ -9,26 +9,6 @@ extension SyntaxHighlighter {
     /// Past this many siblings a list's own brackets aren't counted, because reaching a child walks the ones before it.
     private static let mostSiblings: UInt32 = 2_000
 
-    /// The bracket queries made so far, by language. Making one compiles seven queries against the grammar, which each
-    /// file opened did again (most of the time a file took to open).
-    private static var bracketQueries: [TreeSitterLanguage: Query?] = [:]
-
-    /// The language's bracket query, made the first time it is asked for.
-    static func bracketQuery(_ id: TreeSitterLanguage, _ language: Language) -> Query? {
-        if let made = bracketQueries[id] { return made }
-        let made = bracketQuery(language)
-        bracketQueries[id] = made
-        return made
-    }
-
-    /// A grammar without one of the tokens refuses the query, so each is tried alone.
-    private static func bracketQuery(_ language: Language) -> Query? {
-        let tokens = ["(", ")", "[", "]", "{", "}"].map { "\"\($0)\" @bracket" }.filter { pattern in
-            (try? Query(language: language, data: Data(pattern.utf8))) != nil
-        }
-        return try? Query(language: language, data: Data(tokens.joined(separator: "\n").utf8))
-    }
-
     func colorBrackets(_ range: NSRange, in string: NSString, _ lm: NSLayoutManager) {
         guard !bracketColors.isEmpty, let tree, let root = tree.rootNode, let bracketQuery else { return }
         let cursor = bracketQuery.execute(node: root, in: tree)

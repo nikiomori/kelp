@@ -141,9 +141,10 @@ extension DiffViewController {
         // is megabytes.
         let shown = diffs, same = await Task.detached { newDiffs == shown }.value
         if !same { opened = [:] }   // lines opened between changes may have moved
-        let grammars = same ? [:] : DiffColors.grammars(newDiffs)   // the same diff keeps its colours
         if !same { loads.colourings += 1 }
-        async let parsed = Task.detached { same ? nil : DiffColors.spans(newDiffs, grammars: grammars) }.value
+        async let parsed = Task.detached {   // the same diff keeps its colours
+            same ? nil : DiffColors.spans(newDiffs, grammars: DiffColors.grammars(newDiffs))
+        }.value
         let printed = await Task.detached {
             Dictionary(newDiffs.map { ($0.path, ViewedFiles.print($0)) }) { a, _ in a }
         }.value

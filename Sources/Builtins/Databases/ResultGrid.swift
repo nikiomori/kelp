@@ -19,7 +19,7 @@ final class ResultGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NS
     /// The table's columns by name, when the rows come from a table. Their types and keys are for the header.
     private(set) var info: [String: DatabaseSchema.Column] = [:]
     /// The columns of numbers, by index. They and their headers are right-aligned.
-    private var numeric: Set<Int> = []
+    private(set) var numeric: Set<Int> = []
     var edits = DatabaseEdits() {
         didSet { editsChanged(from: oldValue) }   // ⌘Z puts them back
     }
@@ -85,10 +85,10 @@ final class ResultGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NS
     /// How many rows are shown: those read, then those added.
     var count: Int { rows.count + edits.added.count }
 
-    /// Shows these rows. `keeping` keeps the columns' widths and which are hidden, when the columns are the same: the
-    /// same table read again (another page, order or filter, or after Save).
+    /// Shows these rows. When the columns are those on show, `keeping` keeps them, with their widths and which are
+    /// hidden: the same table read again (another page, order or filter, or after Save).
     func show(columns: [String], rows: [[String?]], info: [DatabaseSchema.Column] = [], keeping: Bool = false) {
-        let kept = keeping && columns == self.columns ? look : nil
+        let same = keeping && columns == self.columns
         self.columns = columns
         self.rows = rows
         self.info = Dictionary(info.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
@@ -103,65 +103,49 @@ final class ResultGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NS
                 let values = rows.prefix(200).compactMap { $0.indices.contains(columnIndex) ? $0[columnIndex] : nil }
                 return !values.isEmpty && values.allSatisfy { Double($0) != nil }
             })
+        if same {
+            zip(table.tableColumns.dropFirst(), columns.indices).forEach(head)
+            table.tableColumns.first?.width = numbersWidth
+            table.headerView?.needsDisplay = true
+        } else {
+            replaceColumns()
+        }
+        indicate()
+        if same { refill() } else { table.reloadData() }
+        scroll.isHidden = columns.isEmpty   // no header over an empty state
+    }
+
+    /// As wide as the last row's number, in the numbers' own face.
+    private var numbersWidth: CGFloat {
+        let digit = ("0" as NSString).size(withAttributes: [.font: NSFont.uiDigits(TextSize.caption)]).width
+        return CGFloat(max(2, String(rows.count).count) + 2) * digit + 18   // and a mark: • − +
+    }
+
+    /// Puts the result's columns in place of those shown, each as wide as its longest value, after the rows' numbers.
+    private func replaceColumns() {
         for column in table.tableColumns.reversed() { table.removeTableColumn(column) }
         let index = NSTableColumn(identifier: .init("#"))
-        // As wide as the last row's number, in the numbers' own face.
-        let digit = ("0" as NSString).size(withAttributes: [.font: NSFont.uiDigits(TextSize.caption)]).width
-        index.width = CGFloat(max(2, String(rows.count).count) + 2) * digit + 18   // and a mark: • − +
+        index.width = numbersWidth
         index.title = ""
         table.addTableColumn(index)
         for (i, name) in columns.enumerated() {
             let column = NSTableColumn(identifier: .init(String(i)))
-            column.headerCell.attributedStringValue = header(name, right: numeric.contains(i))
-            column.headerToolTip = describe(name)
+            head(column, i)
             let longest = rows.prefix(60).map { ($0.indices.contains(i) ? $0[i] : nil)?.count ?? 4 }.max() ?? 0
-            let fk = self.info[name]?.references == nil ? 0 : 3
-            let named = name.count + 2 + (self.info[name]?.target.map { $0.table.count + 3 } ?? 0)
+            let fk = info[name]?.references == nil ? 0 : 3
+            let named = name.count + 2 + (info[name]?.target.map { $0.table.count + 3 } ?? 0)
             column.width = min(320, max(48, CGFloat(max(longest + fk, named)) * charWidth + 18))
             column.minWidth = 40
             table.addTableColumn(column)
         }
-        kept.map(apply)
-        indicate()
-        table.reloadData()
-        scroll.isHidden = columns.isEmpty   // no header over an empty state
     }
 
-    /// The column's header: its name, and a key's mark for a primary key. The type, NOT NULL and what the column
-    /// refers to are in its tooltip and in Structure.
-    private func header(_ name: String, right: Bool) -> NSAttributedString {
-        let text = NSMutableAttributedString(
-            string: name,
-            attributes: [
-                .font: NSFont.ui(TextSize.caption, weight: .semibold), .foregroundColor: NSColor.labelColor,
-                .paragraphStyle: Self.aligned(right ? .right : .left)
-            ])
-        if let target = info[name]?.target {   // where the key leads, quieter than the name
-            text.append(
-                NSAttributedString(
-                    string: " → " + target.table,
-                    attributes: [
-                        .font: NSFont.ui(TextSize.caption), .foregroundColor: NSColor.secondaryLabelColor,
-                        .paragraphStyle: Self.aligned(right ? .right : .left)
-                    ]))
-        }
-        if info[name]?.primary == true {
-            let mark = NSTextAttachment()
-            mark.image = NSImage.symbol("key.fill", String(localized: "primary key")).withSymbolConfiguration(
-                .chrome(TextSize.of(Metrics.iconTiny)).applying(.init(hierarchicalColor: .secondaryLabelColor)))
-            text.append(NSAttributedString(string: " "))
-            text.append(NSAttributedString(attachment: mark))
-        }
-        return text
-    }
-
-    private func describe(_ name: String) -> String {
-        guard let column = info[name] else { return name }
-        return [
-            "\(name): \(column.type)", column.nullable ? nil : "NOT NULL",
-            column.primary ? String(localized: "primary key") : nil,
-            column.references.map { String(localized: "refers to \($0)") }
-        ].compactMap { $0 }.joined(separator: " · ")
+    /// Shows the rows as they are now, none of them chosen, in the cells on screen: made anew, those of a page took a
+    /// tenth of a second.
+    private func refill() {
+        table.deselectAll(nil)
+        table.refillRows()
+        table.enumerateAvailableRowViews { [self] in paint($0, $1) }
     }
 
     func indicate() {
@@ -210,8 +194,10 @@ final class ResultGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NS
         return view
     }
 
+    func tableView(_ tableView: NSTableView, didAdd rowView: NSTableRowView, forRow row: Int) { paint(rowView, row) }
+
     /// Draws stripes only where there are rows, none past the last one.
-    func tableView(_ tableView: NSTableView, didAdd rowView: NSTableRowView, forRow row: Int) {
+    private func paint(_ rowView: NSTableRowView, _ row: Int) {
         (rowView as? GridRowView)?.marked = marked.contains(row)
         rowView.backgroundColor =
             row >= rows.count || change?.kind == .insert
@@ -352,7 +338,8 @@ final class ResultGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NS
         if let rows {
             table.reloadData(forRowIndexes: rows, columnIndexes: IndexSet(integersIn: 0..<table.numberOfColumns))
         } else {
-            table.reloadData()
+            commitTyping()   // text half typed in a cell is an edit too
+            refill()
         }
         onChange()
     }

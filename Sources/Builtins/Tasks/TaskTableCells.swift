@@ -3,54 +3,95 @@ import Core
 import DesignKit
 import KelpKit
 
-/// The cells of a task's row in the table (`TaskTable`), one a column.
+/// The cells of a task's row in the table (`TaskTable`), one a column. The table gives a cell back for another row once
+/// its own is out of sight or filled again, so each shows any task (`show`).
 @MainActor
 enum TaskTableCells {
-    static func cell(_ column: TaskTable.Column, _ row: TaskRow, model: TasksModel) -> NSView {
-        let app = model.app, pages = app.latest(TasksEvent.self, row.repo)?.pages ?? []
-        let grown = row.grown(in: pages)
+    static func cell(_ column: TaskTable.Column, _ row: TaskRow, model: TasksModel, in table: NSTableView) -> NSView {
+        let app = model.app
+        func reused<Cell: NSView>(_ make: () -> Cell) -> Cell {
+            let id = NSUserInterfaceItemIdentifier(column.rawValue)
+            if let cell = table.makeView(withIdentifier: id, owner: nil) as? Cell { return cell }
+            let cell = make()
+            cell.identifier = id
+            return cell
+        }
+        func grown() -> TaskPage? { row.grown(in: app.latest(TasksEvent.self, row.repo)?.pages ?? []) }
         switch column {
-        case .name: return TaskNameCell(app, row)
+        case .name:
+            let cell = reused(TaskNameCell.init)
+            cell.show(app, row)
+            return cell
         case .status:
-            let status = row.status(inPR: model.inPR(row))
-            let color: NSColor =
+            let status = row.status(inPR: model.inPR(row)), cell = reused(TaskFactCell.init)
+            cell.label.stringValue = status.word
+            cell.label.font = .ui(TextSize.caption)
+            cell.label.textColor =
                 status.needsYou ? .textOrange : status == .failed ? .textRed : .secondaryLabelColor
-            return padded(NSTextField.label(status.word, font: .ui(TextSize.caption), color: color))
+            return cell
         case .agent:
-            let chats = (row.task.chats ?? []).compactMap(app.session)
-            // The chat that matters most: one that asks, then fails, then works; the newest otherwise.
-            guard let chat = chats.max(by: { TaskWork.of([$0]) < TaskWork.of([$1]) }) ?? chats.last else {
-                return NSView()
-            }
-            let face = NSImageView(image: app.catalog.icon(chat.agent, size: Metrics.iconSmall) ?? NSImage())
-            let mark = StatusMark(.row)
-            mark.status = chat.status
-            mark.follow(chat)
-            let stack = NSStackView(views: [face, mark])
-            stack.spacing = Metrics.gapTight
-            stack.setAccessibilityLabel(app.catalog.name(chat.agent))
-            return padded(stack)
+            let cell = reused(TaskAgentCell.init)
+            cell.show(app, row)
+            return cell
         case .files:
-            let count = grown?.files?.count ?? 0
-            return padded(
-                NSTextField.label(
-                    count == 0 ? "" : count.formatted(), font: .uiDigits(TextSize.caption),
-                    color: .secondaryLabelColor))
-        case .edited: return TaskEditedCell(app, row, edited: row.edited(grown: grown))
+            let count = grown()?.files?.count ?? 0, cell = reused(TaskFactCell.init)
+            cell.label.stringValue = count == 0 ? "" : count.formatted()
+            cell.label.font = .uiDigits(TextSize.caption)
+            return cell
+        case .edited:
+            let cell = reused(TaskEditedCell.init)
+            cell.show(app, row, edited: row.edited(grown: grown()))
+            return cell
         }
     }
+}
 
-    /// `view` in its column, centred on the row's height, in from the column's side.
-    static func padded(_ view: NSView) -> NSView {
-        let cell = NSView()
+extension NSView {
+    /// Puts `view` in this cell of the table, centred on the row's height, in from the column's side.
+    fileprivate func hold(_ view: NSView) {
         view.translatesAutoresizingMaskIntoConstraints = false
-        cell.addSubview(view)
+        addSubview(view)
         NSLayoutConstraint.activate([
-            view.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: Metrics.gapWide),
-            view.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor),
-            view.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
+            view.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Metrics.gapWide),
+            view.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
+            view.centerYAnchor.constraint(equalTo: centerYAnchor)
         ])
-        return cell
+    }
+}
+
+/// A word in its column.
+@MainActor
+private final class TaskFactCell: NSView {
+    let label = NSTextField.label("", font: .ui(TextSize.caption), color: .secondaryLabelColor)
+    init() {
+        super.init(frame: .zero)
+        hold(label)
+    }
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+}
+
+/// The agent at work on the task and its chat's mark, nothing while none is.
+@MainActor
+private final class TaskAgentCell: NSView {
+    private let face = NSImageView(), mark = StatusMark(.row), stack = NSStackView()
+    init() {
+        super.init(frame: .zero)
+        stack.setViews([face, mark], in: .leading)
+        stack.spacing = Metrics.gapTight
+        hold(stack)
+    }
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    func show(_ app: AppModel, _ row: TaskRow) {
+        let chats = (row.task.chats ?? []).compactMap(app.session)
+        // The chat that matters most: one that asks, then fails, then works; the newest otherwise.
+        let chat = chats.max { TaskWork.of([$0]) < TaskWork.of([$1]) } ?? chats.last
+        stack.isHidden = chat == nil
+        mark.status = chat?.status
+        guard let chat else { return }
+        face.image = app.catalog.icon(chat.agent, size: Metrics.iconSmall)
+        mark.follow(chat)
+        stack.setAccessibilityLabel(app.catalog.name(chat.agent))
     }
 }
 
@@ -58,17 +99,35 @@ enum TaskTableCells {
 /// takes it), and closed words are grey, cancelled ones struck through.
 @MainActor
 final class TaskNameCell: NSView {
-    private let box = NSButton(checkboxWithTitle: "", target: nil, action: nil)
-    private let app: AppModel, row: TaskRow
+    private let box = NSButton.checkbox()
+    private let name = NSTextField.label("", font: .ui(TextSize.row))
+    private var onBox: () -> Void = {}
 
-    init(_ app: AppModel, _ row: TaskRow) {
-        self.app = app
-        self.row = row
+    init() {
         super.init(frame: .zero)
-        let task = row.task
         box.target = self
         box.action = #selector(boxed)
         box.allowsMixedState = true
+        name.cell?.wraps = false
+        name.maximumNumberOfLines = 1
+        name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let line = NSStackView(views: [box, name])
+        line.spacing = Metrics.gap
+        line.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.inset, bottom: 0, right: Metrics.gap)
+        pin(line)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.row)
+    }
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    func show(_ app: AppModel, _ row: TaskRow) {
+        let task = row.task
+        onBox = {
+            if NSApp.currentEvent?.modifierFlags.contains(.option) == true {
+                return TaskActions.set(app, row, .cancelled)
+            }
+            TaskActions.toggle(app, row)
+        }
         box.state = task.state == .done ? .on : task.state == .cancelled ? .mixed : .off
         box.alphaValue = task.proposed == true ? Metrics.unavailable : 1
         box.toolTip =
@@ -79,53 +138,25 @@ final class TaskNameCell: NSView {
             .font: NSFont.ui(TextSize.row), .paragraphStyle: NSParagraphStyle.truncatingTail
         ]
         if task.state == .cancelled { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
-        let name = NSTextField.label("", font: .ui(TextSize.row))
         name.attributedStringValue = NSAttributedString(string: task.title, attributes: attributes)
-        name.cell?.wraps = false
-        name.maximumNumberOfLines = 1
-        name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let line = NSStackView(views: [box, name])
-        line.spacing = Metrics.gap
-        line.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.inset, bottom: 0, right: Metrics.gap)
-        pin(line)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.row)
         setAccessibilityLabel(task.title)
     }
-    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-    @objc private func boxed() {
-        if NSApp.currentEvent?.modifierFlags.contains(.option) == true { return TaskActions.set(app, row, .cancelled) }
-        TaskActions.toggle(app, row)
-    }
+    @objc private func boxed() { onBox() }
 }
 
 /// When the task last changed, which gives way under the pointer to ▶ (do it with the last agent) and ⋯ (its menu),
 /// as a row's actions do (`HoverActions`). ▶ shows only while no agent works on the task.
 @MainActor
 final class TaskEditedCell: NSView, Hoverable {
-    private let time: NSTextField
-    private let actions: HoverActions
+    private let time = NSTextField.label("", font: .uiDigits(TextSize.caption), color: .secondaryLabelColor)
+    private let run = IconButton(.symbol("play.fill"), tip: "") {}
+    private let more = IconButton(.symbol("ellipsis.circle"), tip: String(localized: "More Actions")) {}
+    private lazy var actions = HoverActions([run, more])
 
-    init(_ app: AppModel, _ row: TaskRow, edited: Double?) {
-        time = NSTextField.label(
-            shortAgo(edited.map(Date.init(timeIntervalSince1970:))), font: .uiDigits(TextSize.caption),
-            color: .secondaryLabelColor)
-        let last = app.catalog.name(TaskActions.lastAgent(app))
-        let run = IconButton(.symbol("play.fill"), tip: String(localized: "Do with \(last)")) {
-            TaskActions.run(app, row)
-        }
-        let more = IconButton(.symbol("ellipsis.circle"), tip: String(localized: "More Actions")) {}
-        more.onClick = { [weak more] in
-            let menu = NSMenu()
-            TaskActions.fill(menu, app, row)
-            more?.popUpMenuBelow(menu)
-        }
-        let idle = row.work == .none || row.work == .review
-        run.isHidden = !(row.task.state == .open && row.task.proposed != true && idle)
-        actions = HoverActions([run, more])
-        actions.spacing = Metrics.iconGap
+    init() {
         super.init(frame: .zero)
+        actions.spacing = Metrics.iconGap
         for view in [time, actions] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
@@ -138,6 +169,21 @@ final class TaskEditedCell: NSView, Hoverable {
         ])
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    func show(_ app: AppModel, _ row: TaskRow, edited: Double?) {
+        setHover(false)   // it may have been under the pointer in the row it comes from
+        time.stringValue = shortAgo(edited.map(Date.init(timeIntervalSince1970:)))
+        time.font = .uiDigits(TextSize.caption)
+        run.toolTip = String(localized: "Do with \(app.catalog.name(TaskActions.lastAgent(app)))")
+        run.onClick = { TaskActions.run(app, row) }
+        let idle = row.work == .none || row.work == .review
+        run.isHidden = !(row.task.state == .open && row.task.proposed != true && idle)
+        more.onClick = { [weak more] in
+            let menu = NSMenu()
+            TaskActions.fill(menu, app, row)
+            more?.popUpMenuBelow(menu)
+        }
+    }
 
     func setHover(_ on: Bool) {
         actions.shown = on

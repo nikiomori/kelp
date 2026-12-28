@@ -233,7 +233,7 @@ extension CodeEditor {
             let same =
                 isMarkdown
                 ? text.prefix { $0 == "#" }.count == hashes && text.dropFirst(hashes).hasPrefix(" ")
-                : Folds.indent(current, in: string) == level && foldRegion(current, in: string) != nil
+                : Folds.indent(current, in: string) == level && foldRegion(current, in: string, past: 0) != nil
             if same, current.location >= within.location {
                 found.append(lineIndex.line(at: current.location, in: string))
             }
@@ -272,7 +272,7 @@ extension CodeEditor {
             guard let indent = Folds.indent(line, in: string),
                 indent < least || (isMarkdown && string.character(at: start) == 35)
             else { continue }
-            guard let region = foldRegion(line, in: string), NSLocationInRange(at, region) else { continue }
+            guard let region = foldRegion(line, in: string, past: at), NSLocationInRange(at, region) else { continue }
             least = min(least, indent)
             found.append(candidate)
         }

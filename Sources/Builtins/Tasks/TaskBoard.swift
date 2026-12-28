@@ -8,73 +8,57 @@ import KelpKit
 /// shows the line on its page, a right click its menu.
 @MainActor
 final class TaskBoard {
-    let scroll = NSScrollView()
+    let scroll: NSScrollView
     private let model: TasksModel
     private let board = FlippedView()
+    private var columns: [BoardColumn] = []
     /// The narrowest a column gets before the board scrolls sideways.
     private static let narrowest: CGFloat = 160
-    /// The columns, laid out once, and the cards by task: a change moves, adds or drops only the cards it touches, so
-    /// a card under the pointer or held down stays the one it was.
-    private var columns: [BoardColumn] = []
-    private var cards: [String: TaskCard] = [:]
 
     init(model: TasksModel) {
         self.model = model
-        board.translatesAutoresizingMaskIntoConstraints = false
+        let scroll = BoardScroll()
+        self.scroll = scroll
         scroll.documentView = board
         scroll.hasHorizontalScroller = true
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
-        // The board is the tab's width (wider only when the columns need it: then it scrolls sideways), and as tall as
-        // its longest column or the tab. Its wish for the tab's width is weaker than every pane's and the window's
-        // keeping its size: the board takes the room it's given, and never widens the tab or the window.
-        let wide = CGFloat(TaskColumn.allCases.count) * (Self.narrowest + Metrics.gapWide) + 2 * Metrics.pageInset
-        let fitsTab = board.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor)
-        fitsTab.priority = .fittingSizeCompression
-        NSLayoutConstraint.activate([
-            fitsTab, board.widthAnchor.constraint(greaterThanOrEqualToConstant: wide),
-            board.heightAnchor.constraint(greaterThanOrEqualTo: scroll.contentView.heightAnchor)
-        ])
         scroll.setAccessibilityLabel(String(localized: "Board"))
+        scroll.onMove = { [weak self] in
+            if let self, !self.scroll.isHidden { lay() }
+        }
     }
 
     /// Shows the columns side by side, of one width, each hanging from the top.
     func show(_ shown: [(column: TaskColumn, rows: [TaskRow])]) {
-        if columns.count != shown.count { lay(shown.count) }
-        var old = cards
-        cards = [:]
-        for (column, (kind, rows)) in zip(columns, shown) {
-            let cards = rows.map { row in
-                let card = old.removeValue(forKey: row.id) ?? TaskCard()
-                self.show(row, on: card)
-                self.cards[row.id] = card
-                return card
-            }
-            column.show(kind.title, cards)
+        if columns.count != shown.count {
+            columns = shown.map { _ in BoardColumn { [weak self] in self?.show($0, on: $1) } }
+            board.subviews = columns
         }
+        for (column, (kind, rows)) in zip(columns, shown) { column.show(kind.title, rows) }
+        lay(again: true)
     }
 
-    /// Lays `count` empty columns side by side.
-    private func lay(_ count: Int) {
-        board.subviews.forEach { $0.removeFromSuperview() }
-        cards = [:]
-        columns = (0..<count).map { _ in BoardColumn() }
-        var previous: NSView?
-        for view in columns.map(\.stack) {
-            board.addSubview(view)
-            NSLayoutConstraint.activate([
-                view.topAnchor.constraint(equalTo: board.topAnchor, constant: Metrics.pageTop),
-                previous.map { view.leadingAnchor.constraint(equalTo: $0.trailingAnchor, constant: Metrics.gapWide) }
-                    ?? view.leadingAnchor.constraint(equalTo: board.leadingAnchor, constant: Metrics.pageInset),
-                board.bottomAnchor.constraint(greaterThanOrEqualTo: view.bottomAnchor, constant: Metrics.pageTop)
-            ])
-            if let previous { view.widthAnchor.constraint(equalTo: previous.widthAnchor).isActive = true }
-            previous = view
+    /// Lays the columns in the tab's width (in more when they need it: then the board scrolls sideways) and has each
+    /// show its cards in sight, those it shows already too when `again`. By hand: held by constraints, and with every
+    /// card made at once, a board of five hundred tasks stopped the window for seconds.
+    private func lay(again: Bool = false) {
+        let room = scroll.contentView.bounds.size, count = CGFloat(columns.count)
+        let wide = max(room.width, count * (Self.narrowest + Metrics.gapWide) + 2 * Metrics.pageInset)
+        let width = (wide - 2 * Metrics.pageInset - (count - 1) * Metrics.gapWide) / count
+        for (at, column) in columns.enumerated() {
+            let x = Metrics.pageInset + CGFloat(at) * (width + Metrics.gapWide)
+            column.frame = board.backingAlignedRect(
+                NSRect(x: x, y: Metrics.pageTop, width: width, height: column.tall), options: .alignAllEdgesNearest)
         }
-        previous?.trailingAnchor.constraint(equalTo: board.trailingAnchor, constant: -Metrics.pageInset).isActive = true
+        let tallest = (columns.map(\.frame.maxY).max() ?? 0) + Metrics.pageTop
+        board.setFrameSize(NSSize(width: wide, height: max(room.height, tallest)))
+        let sight = scroll.documentVisibleRect
+        for column in columns { column.fill(column.convert(sight, from: board), again: again) }
     }
 
     private func show(_ row: TaskRow, on card: TaskCard) {
+        card.id = row.id
         let app = model.app
         let files = row.grown(in: app.latest(TasksEvent.self, row.repo)?.pages ?? [])?.files?.count ?? 0
         let place = [model.projectName(row.repo), row.place].joined(separator: " › ")
@@ -89,42 +73,81 @@ final class TaskBoard {
     }
 }
 
+/// A scroll view that says when it scrolled or changed its size.
+private final class BoardScroll: NSScrollView {
+    var onMove: () -> Void = {}
+    override func tile() {
+        super.tile()
+        onMove()
+    }
+    override func reflectScrolledClipView(_ clipView: NSClipView) {
+        super.reflectScrolledClipView(clipView)
+        onMove()
+    }
+}
+
 /// A column of the board: its heading with the count, then its cards, or a dash while it has none (an empty column
 /// stays, so the others don't move).
 @MainActor
-private final class BoardColumn {
-    let stack = NSStackView()
+private final class BoardColumn: NSView {
+    private let show: (TaskRow, TaskCard) -> Void
     private let none = NSTextField.label("—", font: .ui(TextSize.caption), color: .tertiaryLabelColor)
-    private var heading: SectionHeading?
-    private var said: (String, Int)?
-    /// As tall as its cards, so they hang from the top (a taller stack would keep them at its foot).
-    private lazy var height = stack.heightAnchor.constraint(equalToConstant: 0)
+    private var heading = SectionHeading(""), said: (String, Int)?
+    private var rows: [TaskRow] = [], cards: [TaskCard] = []
+    /// Where the cards start, and from one card's top to the next one's.
+    private var top: CGFloat = 0
+    private let card = TextSize.of(Metrics.rowTwoLine)
+    private var step: CGFloat { card + Metrics.gap }
+    override var isFlipped: Bool { true }
 
-    init() {
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = Metrics.gap
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        height.isActive = true
+    init(show: @escaping (TaskRow, TaskCard) -> Void) {
+        self.show = show
+        super.init(frame: .zero)
+        none.sizeToFit()
+    }
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    func show(_ title: String, _ rows: [TaskRow]) {
+        self.rows = rows
+        guard said.map({ $0 != (title, rows.count) }) ?? true else { return }
+        said = (title, rows.count)
+        heading = SectionHeading(title, count: rows.count)
+        top = heading.fittingSize.height + Metrics.gap
     }
 
-    func show(_ title: String, _ cards: [NSView]) {
-        if said.map({ $0 != (title, cards.count) }) ?? true {
-            heading = SectionHeading(title, count: cards.count)
-            said = (title, cards.count)
+    /// As tall as its cards, or its dash.
+    var tall: CGFloat { top + (rows.isEmpty ? none.frame.height : CGFloat(rows.count) * step - Metrics.gap) }
+
+    /// Shows a card for each task in `sight` (in the column) and for one past each end of it. A task that stays keeps
+    /// its card, and one that comes takes the card of one that went.
+    func fill(_ sight: NSRect, again: Bool) {
+        heading.frame = NSRect(x: 0, y: 0, width: bounds.width, height: top - Metrics.gap)
+        none.setFrameOrigin(NSPoint(x: 0, y: top))
+        let shown = shownRows(sight)
+        var free = cards
+        let kept = shown.map { at in free.firstIndex { $0.id == rows[at].id }.map { free.remove(at: $0) } }
+        free.forEach { $0.isHidden = true }   // forgets the pointer
+        cards = zip(shown, kept).map { at, kept in
+            let card = kept ?? free.popLast() ?? TaskCard()
+            card.isHidden = false
+            card.frame = NSRect(x: 0, y: top + CGFloat(at) * step, width: bounds.width, height: self.card)
+            if again || kept == nil { show(rows[at], card) }
+            return card
         }
-        let views = [heading].compactMap { $0 } + (cards.isEmpty ? [none] : cards)
-        guard stack.arrangedSubviews != views else { return }
-        for view in stack.arrangedSubviews where !views.contains(view) { view.removeFromSuperview() }
-        for (index, view) in views.enumerated() where stack.arrangedSubviews.firstIndex(of: view) != index {
-            let new = view.superview !== stack
-            if !new { stack.removeArrangedSubview(view) }   // it moves within the column, still in its window
-            stack.insertArrangedSubview(view, at: index)
-            if new { view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
-        }
-        height.isActive = false   // measured without the height it had
-        height.constant = stack.fittingSize.height
-        height.isActive = true
+        let views = [heading, rows.isEmpty ? none : nil].compactMap { $0 } + cards
+        if subviews != views { subviews = views }
+    }
+
+    /// The rows in `sight`, and those whose card is held down or has the keyboard. All of them under VoiceOver, which
+    /// reads only the cards there are.
+    private func shownRows(_ sight: NSRect) -> [Int] {
+        if NSWorkspace.shared.isVoiceOverEnabled { return Array(rows.indices) }
+        let near = sight.insetBy(dx: 0, dy: -step)
+        let from = Int(((near.minY - top) / step).rounded(.down)), to = Int(((near.maxY - top) / step).rounded(.up))
+        let seen = rows.indices.clamped(to: from..<max(from, to))
+        let focus = window?.firstResponder as? NSView
+        let held = cards.filter { $0.pressed || focus?.isDescendant(of: $0) == true }.map(\.id)
+        return held.isEmpty ? Array(seen) : rows.indices.filter { seen.contains($0) || held.contains(rows[$0].id) }
     }
 }
 
@@ -134,6 +157,8 @@ private final class BoardColumn {
 @MainActor
 private final class TaskCard: ChoiceCard {
     let task = TaskCell()
+    /// The task it shows (`TaskRow.id`).
+    var id = ""
     var onOpen: () -> Void = {}
     var menuFor: () -> NSMenu? = { nil }
     var asks = false {
@@ -148,10 +173,8 @@ private final class TaskCard: ChoiceCard {
 
     init() {
         super.init(frame: .zero)
-        translatesAutoresizingMaskIntoConstraints = false
         setAccessibilityElement(false)   // VoiceOver reaches the cell's checkbox and words, as on a list's row
         pin(task)
-        heightAnchor.constraint(equalToConstant: TextSize.of(Metrics.rowTwoLine)).isActive = true
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 

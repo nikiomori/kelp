@@ -20,6 +20,8 @@ final class ExtensionWindow: NSObject, WKWebExtensionWindow {
     func windowType(for _: WKWebExtensionContext) -> WKWebExtension.WindowType { .normal }
     func isPrivate(for _: WKWebExtensionContext) -> Bool { false }
     func frame(for _: WKWebExtensionContext) -> CGRect { all.place?.view.window?.frame ?? .zero }
+    /// Without it WebKit takes the window's height for its place from the top, and an extension puts its own by that.
+    func screenFrame(for _: WKWebExtensionContext) -> CGRect { all.place?.view.window?.screen?.frame ?? .zero }
 }
 
 @available(macOS 15.4, *)
@@ -68,5 +70,20 @@ extension BrowserTab {
     /// Whether the tab was made for an extension's own page before that extension ran.
     var waitsForItsExtension: Bool {
         URL(string: uri).map { Self.isExtensions($0) && needsNewPage(for: $0) } ?? false
+    }
+}
+
+@available(macOS 15.4, *)
+extension WebExtensions {
+    /// An extension sends a tab to the web, to an empty page or to a page of its own, never to a file of this Mac.
+    static func check(_ url: URL, for context: WKWebExtensionContext) throws {
+        if !may(open: url, context) { throw URLError(.unsupportedURL) }
+    }
+    static func may(open url: URL, _ context: WKWebExtensionContext) -> Bool {
+        ["http", "https"].contains(url.scheme?.lowercased()) || url.absoluteString == "about:blank"
+            || isOwn(url, of: context)
+    }
+    static func isOwn(_ url: URL, of context: WKWebExtensionContext) -> Bool {
+        url.scheme == context.baseURL.scheme && url.host == context.baseURL.host
     }
 }

@@ -43,6 +43,7 @@ import Testing
     defer { withExtendedLifetime(window) {} }
     grid.addRow()
     grid.edits.set(row: 2, column: 0, to: nil, was: "x")
+    grid.changed(rows: [2])
     let before = grid.edits
     for row in 0..<grid.count {
         grid.table.editColumn(1, row: row, with: nil, select: true)
@@ -168,17 +169,60 @@ import Testing
     #expect(tab.grid.rows.count == 2 && tab.grid.edits.count == 1)
 }
 
-/// The same table read again keeps the columns' widths and the ones hidden; another table's columns start afresh.
+/// The same table read again keeps the columns' widths, the ones hidden and the place it is scrolled to sideways;
+/// another table's columns start afresh.
 @MainActor @Test func aTableReadAgainKeepsItsColumnsLook() {
     let (grid, window) = editableGrid([["a"]])
     defer { withExtendedLifetime(window) {} }
     grid.show(columns: ["id", "note"], rows: [["1", "a"]])
-    grid.table.tableColumns[1].width = 211
+    grid.table.tableColumns[1].width = 611
     grid.table.tableColumns[2].isHidden = true
+    window.layoutIfNeeded()
+    grid.table.scroll(NSPoint(x: 100, y: 0))
     grid.show(columns: ["id", "note"], rows: [["2", "b"]], keeping: true)
-    #expect(grid.table.tableColumns[1].width == 211 && grid.table.tableColumns[2].isHidden)
+    window.layoutIfNeeded()
+    #expect(grid.table.tableColumns[1].width == 611 && grid.table.tableColumns[2].isHidden)
+    #expect(grid.scroll.contentView.bounds.minX == 100)
     grid.show(columns: ["id", "note"], rows: [["2", "b"]])
-    #expect(grid.table.tableColumns[1].width != 211 && !grid.table.tableColumns[2].isHidden)
+    #expect(grid.table.tableColumns[1].width != 611 && !grid.table.tableColumns[2].isHidden)
+}
+
+/// The same table read again (sorted, or its next page) fills the cells on screen: made anew, they took a tenth of a
+/// second. Nothing stays of what the rows were: a value, the tint of one to be deleted, an agent's mark, the choice.
+@MainActor @Test func aTableReadAgainFillsItsCells() {
+    let (grid, window) = editableGrid([["a"], ["b"], ["c"]])
+    defer { withExtendedLifetime(window) {} }
+    func fields(_ grid: ResultGrid) -> [NSTextField] { grid.table.allSubviews(of: NSTextField.self) }
+    func tint(_ grid: ResultGrid, _ row: Int) -> String {
+        let view = grid.table.rowView(atRow: row, makeIfNecessary: true) as? GridRowView
+        return "\(view?.marked == true) \(view?.isSelected == true) \(view?.backgroundColor ?? .clear)"
+    }
+    let cells = Set(fields(grid)), plain = (0..<3).map { tint(grid, $0) }
+    grid.edits.toggleDeleted(1)
+    grid.marked = [2]
+    grid.changed()
+    grid.table.selectRowIndexes([0], byExtendingSelection: false)
+    window.display()
+    #expect((0..<3).allSatisfy { tint(grid, $0) != plain[$0] })
+    let next = [["d"], ["e"], ["f"], ["g"]]
+    grid.show(columns: ["note"], rows: next, keeping: true)
+    window.display()
+    #expect(cells.count == 6 && cells.isSubset(of: fields(grid)))
+    let (fresh, other) = editableGrid(next)
+    defer { withExtendedLifetime(other) {} }
+    #expect((0..<4).allSatisfy { tint(grid, $0) == tint(fresh, $0) })
+    #expect(fields(grid).map(\.stringValue).sorted() == fields(fresh).map(\.stringValue).sorted())
+}
+
+/// A row added while another's cell is typed in: what was typed stays, as an edit. It went with the cell.
+@MainActor @Test func halfTypedTextOutlivesANewRow() throws {
+    let (grid, window) = editableGrid([["a"], ["b"]])
+    defer { withExtendedLifetime(window) {} }
+    grid.table.editColumn(1, row: 1, with: nil, select: true)
+    let editor = try #require(window.firstResponder as? NSTextView)
+    editor.insertText("typed", replacementRange: editor.selectedRange())
+    grid.addRow()
+    #expect(grid.edits.value(row: 1, column: 0) == .some("typed") && grid.table.selectedRowIndexes == [2])
 }
 
 extension OneAtATime {

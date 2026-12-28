@@ -64,6 +64,7 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
         }
         order = Array(rows.indices.dropFirst())
         sort()
+        table.reloadData()
         empty.show(
             names.isEmpty ? String(localized: "No Columns") : nil, symbol: "tablecells",
             text: String(localized: "Its first line names the columns, separated by commas."))
@@ -89,6 +90,7 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
         rows = rows.enumerated().filter { !gone.contains($0.offset) }.map(\.element)
         order = Array(rows.indices.dropFirst())
         sort()
+        table.reloadData()
     }
 
     /// Keeps what is being typed in a cell, when the grid is read before the cell is left.
@@ -96,16 +98,14 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
 
     private func sort() {
         if let by = table.sortDescriptors.first, let column = by.key.flatMap(Int.init) {
-            let cell = { (r: Int) in column < self.rows[r].count ? self.rows[r][column] : "" }
+            let cells = rows.map { column < $0.count ? $0[column] : "" }, numbers = cells.map { Double($0) }
             order.sort { a, b in
-                let (x, y) = (cell(a), cell(b))
                 let less =
-                    Double(x).flatMap { u in Double(y).map { u < $0 } }
-                    ?? (x.localizedStandardCompare(y) == .orderedAscending)
-                return by.ascending ? less : !less && x != y
+                    numbers[a].flatMap { u in numbers[b].map { u < $0 } }
+                    ?? (cells[a].localizedStandardCompare(cells[b]) == .orderedAscending)
+                return by.ascending ? less : !less && cells[a] != cells[b]
             }
         }
-        table.reloadData()
     }
 
     func numberOfRows(in _: NSTableView) -> Int { order.count }
@@ -122,17 +122,27 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
             return nil
         }
         let cells = rows[order[row]]
-        let field = NSTextField(string: columnIndex < cells.count ? cells[columnIndex] : "")
+        let cell = table.makeView(withIdentifier: Self.cellId, owner: nil) as? NSTableCellView ?? newCell()
+        cell.textField?.stringValue = columnIndex < cells.count ? cells[columnIndex] : ""
+        cell.textField?.font = numeric.contains(columnIndex) ? .uiDigits(TextSize.row) : .ui(TextSize.row)
+        cell.textField?.alignment = numeric.contains(columnIndex) ? .right : .left
+        cell.textField?.tag = columnIndex
+        return cell
+    }
+
+    private static let cellId = NSUserInterfaceItemIdentifier("rows.cell")
+    /// A cell to type over, which the table gives back for another value once it's scrolled out of view.
+    private func newCell() -> NSTableCellView {
+        // Not `NSTextField(string:)`, which measures the field with its border: most of what a cell took.
+        let field = NSTextField()
         field.isBordered = false
         field.drawsBackground = false
         field.isEditable = true
         field.lineBreakMode = .byTruncatingTail
-        field.font = numeric.contains(columnIndex) ? .uiDigits(TextSize.row) : .ui(TextSize.row)
-        field.alignment = numeric.contains(columnIndex) ? .right : .left
         field.delegate = self
-        field.tag = columnIndex
         // The cell holds the field in its middle: a field that fills the row draws its text at the row's top.
         let cell = NSTableCellView()
+        cell.identifier = Self.cellId
         cell.textField = field
         field.translatesAutoresizingMaskIntoConstraints = false
         cell.addSubview(field)
@@ -152,5 +162,9 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
         onEdit()
     }
 
-    func tableView(_: NSTableView, sortDescriptorsDidChange _: [NSSortDescriptor]) { sort() }
+    func tableView(_: NSTableView, sortDescriptorsDidChange _: [NSSortDescriptor]) {
+        commit()   // the cell typed in shows another row next
+        sort()
+        table.refillRows()
+    }
 }
