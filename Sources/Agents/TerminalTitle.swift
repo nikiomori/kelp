@@ -1,10 +1,14 @@
+import Core
 import Foundation
 
 /// OSC 0 / OSC 2, the window title a program sets. Claude Code puts a short topic of the conversation there
-/// ("✳ Ревью и оценка приложения"); other agents their own name or folder ("grok", "π - Kelp", "Qwen - shop"),
-/// which say nothing about the task.
+/// ("✳ Ревью и оценка приложения"), and some others do beside a mark of theirs ("OC | Fix login"). The rest put
+/// their own name or folder there ("grok", "π - Kelp", "Qwen - shop"), which say nothing about the task.
 public enum TerminalTitle {
     static let starts = ["\u{1B}]0;", "\u{1B}]2;"]
+
+    /// The marks of the agents that name the chat, which its icon shows already.
+    private static let mark = HeldRegex(/^(?:OC \||Kilo CLI \||π(?: >)?)(?: |$)| - GitHub Copilot$/)
 
     /// Titles set in a chunk of output, in order. `carry` keeps a sequence cut off at the end of one read for the next.
     public static func scan(_ chunk: String, carry: inout String) -> [String] {
@@ -24,7 +28,7 @@ public enum TerminalTitle {
                 title.plainLine.unicodeScalars.filter {
                     !(0x2800...0x28FF).contains($0.value) && $0.properties.generalCategory != .privateUse
                 })
-        ).split(separator: " ").joined(separator: " ")
+        ).split(separator: " ").joined(separator: " ").replacing(mark.regex, with: "")
         let trimmed = String(bare.drop { !($0.isLetter || $0.isNumber) }).trimmingCharacters(in: .whitespaces)
         let low = trimmed.lowercased()
         let path = namesChats ? #"(^|[^\p{L}\p{N}])/|~"# : "[/~]"
