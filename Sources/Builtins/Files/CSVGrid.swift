@@ -91,6 +91,13 @@ final class CSVGrid: NSObject, NSMenuDelegate {
         if !behind { read() }
     }
 
+    /// The file can be changed here from now on, or can't any more (`CodeEditor.isEditable`).
+    func editableChanged() {
+        grid.editable = editor.isEditable
+        wait.show(nil)   // a read still on its way is dropped for one that doesn't wait
+        changed()
+    }
+
     /// Reads the text into the table. A file that can't be changed here may be 50 MB long (3 s), so it's read off the
     /// main thread; one that can is read at once, as a cell's change must find its row where the table has it.
     private func read() {

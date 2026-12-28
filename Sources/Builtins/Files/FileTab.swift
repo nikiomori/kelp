@@ -16,6 +16,8 @@ final class FileTab: SavableTab {
     let app: AppModel
     let view: NSView
     var editor: CodeEditor?
+    /// The file as it was last read, when it isn't UTF-8: it is only read here until it is converted (`convert`).
+    var other: FilesDecode.Result?
     /// Set in a field on another built-in's page (`FileField`): the parts of the file around the words the editor has.
     var part: TaskText?
     /// The bar shown over the text while the file holds merge conflicts.
@@ -40,7 +42,7 @@ final class FileTab: SavableTab {
     /// The number of edits so far, so a save can tell whether the buffer still holds the text it wrote.
     var edits = 0
     var comparing: Task<Void, Never>?
-    var autosave: Bool { isField || app.settings[SettingKeys.autoSave] || isNote }
+    var autosave: Bool { other == nil && (isField || app.settings[SettingKeys.autoSave] || isNote) }
     @ObservationIgnored private lazy var isNote = Paths.isNote(path)
     let autosaving = Debounce()
     var lspTask: Task<Void, Never>?
@@ -142,9 +144,9 @@ final class FileTab: SavableTab {
             return
         }
         // The daemon reads the file off the main thread. It reads only a regular file (a pipe or /dev/zero would block
-        // or never end), only up to `openLimit` (a 300 MB log would hang the window), and as UTF-8. A remote project's
-        // file is read on its host. A remote image or PDF is copied here instead, because Quick Look and PDFKit need a
-        // local file.
+        // or never end), only up to `openLimit` (a 300 MB log would hang the window), and as UTF-8 or else in the
+        // encoding it has (`text(of:app:)`). A remote project's file is read on its host. A remote image or PDF is
+        // copied here instead, because Quick Look and PDFKit need a local file.
         let box = EditorBox()
         view = box
         loading = read(into: box)
@@ -196,7 +198,7 @@ final class FileTab: SavableTab {
     }
 
     /// What a file opens as: its text, or a preview of the file at a path on this Mac.
-    private enum Opened { case text(FilesRead.Result), shown(String) }
+    private enum Opened { case text(FilesDecode.Result), shown(String) }
 
     /// Reads the file at `path`, as text unless it is always shown as it is. What turns out not to be text is shown too
     /// when this Mac can show it. A host's file is copied here for that.
@@ -204,7 +206,7 @@ final class FileTab: SavableTab {
         let url = URL(fileURLWithPath: path)
         if !Preview.canPreview(url) {
             do {
-                let file = try await app.get(FilesRead(path: path))
+                let file = try await text(of: path, app: app)
                 await CodeEditor.prepare(file.text, url: url)
                 return .text(file)
             } catch {
@@ -218,15 +220,16 @@ final class FileTab: SavableTab {
 
     /// Called once the file's text arrives. Shows the editor (Markdown with its preview, or code with a status bar),
     /// starts the language server, and follows the file's version from then on.
-    private func loaded(_ file: FilesRead.Result, in box: NSView) {
+    private func loaded(_ file: FilesDecode.Result, in box: NSView) {
         let app = self.app
         let found = FileHome.project(of: path, in: app.worktrees)
         root = found?.worktree.path ?? root   // the workspaces may have loaded since init
         let inside = found.map { $0.worktree.path + "/" + $0.file } ?? path   // as its project names it, not through a symlink
         let text = file.text
-        // A copy of a host's file is read only: an edit would reach the copy, never the host.
-        let host = RemoteHost.copied(path), editable = !inPage && host == nil && CodeEditor.canEdit(text)
-        if !editable, !inPage, !SVGPicture.shows(path) { sayReadOnly(host) }   // a picture is to look at
+        other = file.isUTF8 ? nil : file
+        let editable = canChange(text)
+        // The status bar says it of another encoding.
+        if !editable, !inPage, other == nil || RemoteHost.copied(path) != nil { sayReadOnly() }
         let codeEditor = CodeEditor(text: text, url: url, editable: editable)
         codeEditor.view.clipsToBounds = true
         editor = codeEditor
@@ -236,6 +239,7 @@ final class FileTab: SavableTab {
         wire(bar, to: codeEditor)
         bar.show(readOnly: !editable)
         statusBar = bar
+        if other != nil { showEncoding() }
         let crumbs = inPage ? NSView() : Breadcrumbs(app: app, path: inside, root: root, editor: codeEditor)
         if inPage { crumbs.heightAnchor.constraint(equalToConstant: 0).isActive = true }
         let conflictBar = withConflictBar(codeEditor)
@@ -290,14 +294,7 @@ final class FileTab: SavableTab {
         }
         bar.show(cursor: codeEditor.cursor)   // now, as opening on its page moved the caret past a heading's mark
         codeEditor.onChange = { [weak self] t in self?.edited(t) }
-        if let kept = backup.text {   // the unsaved text a crash left behind
-            if kept == text {
-                backup.drop()
-            } else {
-                codeEditor.setText(kept)
-                edited(kept)
-            }
-        }
+        takeBackUnsaved()
         codeEditor.contextMenu = { [weak self] m in self?.contextMenu(m) }
         track(owner: self) {   // the editor follows the theme itself; the Markdown preview is redrawn here
             app.themes.editorRevision

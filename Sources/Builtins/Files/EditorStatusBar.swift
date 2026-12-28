@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 
 /// The bar under a file, like Xcode's and BBEdit's: what kind of file it is, and for code where the cursor is and the
 /// indentation the file uses. A file that isn't code has its `facts` there (a picture's size, a PDF's page) and its
-/// `actions` (the zoom, Unpack). It shows no encoding: Kelp opens UTF-8 only, so naming it would say nothing.
+/// `actions` (the zoom, Unpack). It names an encoding only when that isn't UTF-8, which every file edited here is in.
 @MainActor
 final class EditorStatusBar: NSView {
     private let place = NSTextField(labelWithString: "")
@@ -28,6 +28,8 @@ final class EditorStatusBar: NSView {
     /// Reads "Read Only" while the text can't be changed.
     private let readOnly = NSTextField.label(
         String(localized: "Read Only"), font: .ui(TextSize.caption), color: .secondaryLabelColor)
+    /// Names the encoding of a file that isn't UTF-8, after Read Only, which such a file is.
+    private let encoding = NSTextField.label("", font: .ui(TextSize.caption), color: .secondaryLabelColor)
     /// What there is to say of a file that isn't code, after its kind: labels, or buttons where a click changes them.
     let facts = NSStackView()
     /// What can be done with a file that isn't code, at the bar's end, before the switch of its views (`show(modes:)`).
@@ -103,8 +105,9 @@ final class EditorStatusBar: NSView {
         finding.lineBreakMode = .byTruncatingTail
         finding.isHidden = true
         readOnly.isHidden = true
+        encoding.isHidden = true
         bar.set(
-            [kind, facts, place, readOnly, problems, problem, finding],
+            [kind, facts, place, readOnly, encoding, problems, problem, finding],
             [restricted, servers, suggestions, wrap, indentButton, actions])
         // The buttons' words have `padding` round them for the hover fill, so the gaps and the right edge take it off:
         // a button's word stands 8 pt from a label, as labels from each other, and the last word 12 pt from the edge.
@@ -171,6 +174,12 @@ final class EditorStatusBar: NSView {
     func show(readOnly on: Bool) {
         readOnly.isHidden = !on
         indentButton.isHidden = !editing || on
+    }
+    func show(encoding name: String?) {
+        encoding.stringValue = name ?? ""
+        encoding.isHidden = name == nil
+        // Two labels stand further apart than a label and a button, which has padding of its own.
+        row.setCustomSpacing(name == nil ? NSStackView.useDefaultSpacing : Metrics.gapWide, after: readOnly)
     }
     func show(restricted on: Bool) { restricted.isHidden = !on }
     func show(servers summary: ServerSummary?) {
