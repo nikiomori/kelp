@@ -42983,36 +42983,36 @@
         }
       }
     },
-    "Binary file %@ not shown": {
+    "%@, was %@": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Двоичный файл %@ не показан"
+            "value": "%1$@, было %2$@"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Binärdatei %@ wird nicht angezeigt"
+            "value": "%1$@, war %2$@"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Archivo binario %@ no mostrado"
+            "value": "%1$@, antes %2$@"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "バイナリファイル%@は表示されません"
+            "value": "%1$@（以前は%2$@）"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未显示二进制文件 %@"
+            "value": "%1$@，原为 %2$@"
           }
         }
       }
@@ -66431,6 +66431,108 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开更改"
+          }
+        }
+      }
+    },
+    "Open Old": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть старый"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alte öffnen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir el anterior"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "古い方を開く"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开旧版"
+          }
+        }
+      }
+    },
+    "Open New": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть новый"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue öffnen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir el nuevo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しい方を開く"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开新版"
+          }
+        }
+      }
+    },
+    "Git doesn’t have this version here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У git здесь нет этой версии."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git hat diese Version hier nicht."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git no tiene esta versión aquí."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ここのGitにはこのバージョンがありません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这里的 Git 没有这个版本。"
           }
         }
       }
@@ -180025,6 +180127,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ 以只读方式打开：它是 %2$@ 上文件的副本。"
+          }
+        }
+      }
+    },
+    "%@ opens read only: it’s a version from git, not the file.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ открыт только для чтения: это версия из git, а не сам файл."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ wird schreibgeschützt geöffnet: Es ist eine Version aus Git, nicht die Datei."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ se abre solo para leer: es una versión de git, no el archivo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ は読み取り専用で開きます：ファイルではなくGitのバージョンです。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 以只读方式打开：它是 git 中的版本，不是文件本身。"
           }
         }
       }

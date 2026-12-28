@@ -100,6 +100,9 @@ extension FileTab {
     func sayReadOnly() {
         // An SVG is to look at, and whoever opens an archive's file knows what it is.
         guard !SVGPicture.shows(path), ArchiveCopies.origin(path) == nil else { return }
+        if GitPicture.version(at: path) != nil {
+            return Banner.show(String(localized: "\(title) opens read only: it’s a version from git, not the file."))
+        }
         Banner.show(
             RemoteHost.copied(path).map {
                 String(localized: "\(title) opens read only: it’s a copy of the file on \($0).")

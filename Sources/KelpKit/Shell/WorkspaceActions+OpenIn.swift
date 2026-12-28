@@ -69,7 +69,7 @@ extension WorkspaceActions {
             [URL(fileURLWithPath: target)], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
     }
 
-    /// The app this Mac opens the file at `path` with, as a double-click in Finder does: Pages for a .docx. Nil when Kelp
+    /// The app this Mac opens the file at `path` with, as a double-click in Finder: Pages for a .docx. Nil when Kelp
     /// is that app, for a folder, for a file on a host, and for one that would run rather than open (`runs`), unless a
     /// code editor is its app, which shows a script and doesn't start it. `opens` finds the app (a test has its own).
     package static func ownApp(

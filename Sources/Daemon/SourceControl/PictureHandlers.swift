@@ -21,37 +21,42 @@ extension GitPicture: Handled {
         let path: String
         if let blob {
             guard let data = try Git.blob(blob, cwd: repo, remotes: files.remotes) else { return .init(missing: .gone) }
-            if let oid = LFSPointer.oid(data) { return try Self.lfs(oid, repo, files) }
-            path = try Self.keep(data, blob, name)
+            if let oid = LFSPointer.oid(data) { return try Self.lfs(oid, name, repo, files) }
+            path = try Self.keep(blob, name) { try data.write(to: $0) }
         } else {
             path = try files.fetch(repo + "/" + name)
-            if let oid = LFSPointer.oid(atPath: path) { return try Self.lfs(oid, repo, files) }
+            if let oid = LFSPointer.oid(atPath: path) { return try Self.lfs(oid, name, repo, files) }
         }
         return .init(path: path)
     }
 
     /// The picture that Git LFS downloaded for `oid`, in the repository's own store.
     /// Limit: the store's usual place; a repository that moved it with `lfs.storage` reads as not downloaded.
-    private static func lfs(_ oid: String, _ repo: String, _ files: FileService) throws -> Result {
+    private static func lfs(_ oid: String, _ name: String, _ repo: String, _ files: FileService) throws -> Result {
         let git = try Git.line(
             ["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd: repo, remotes: files.remotes)
         let object = "\(git)/lfs/objects/\(oid.prefix(2))/\(oid.dropFirst(2).prefix(2))/\(oid)"
         do {
             let path = try files.fetch(repo, other: object)
-            return FileManager.default.fileExists(atPath: path) ? .init(path: path) : .init(missing: .lfs)
+            guard FileManager.default.fileExists(atPath: path) else { return .init(missing: .lfs) }
+            // The store names a file by its hash alone, which says nothing of how to open it.
+            return .init(path: try keep(oid, name) { try FileManager.default.copyItem(atPath: path, toPath: $0.path) })
         } catch let error as RPCError where error.code == RPCError.invalidParams("").code {
             return .init(missing: .lfs)   // it isn't on the host
         }
     }
 
-    /// Writes a blob to the temporary folder, which the system empties, and returns where. A blob never changes, so
-    /// one written before is used again.
-    private static func keep(_ data: Data, _ blob: String, _ name: String) throws -> String {
-        let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("kelp-pictures/\(blob)")
+    /// Has `write` put the version `id` in Kelp's folder of them (`versions`), and returns where. A version never
+    /// changes, so one kept before is used again, and no app it is opened in may write to it.
+    private static func keep(_ id: String, _ name: String, _ write: (URL) throws -> Void) throws -> String {
+        let folder = versions.appendingPathComponent(id)
         let copy = folder.appendingPathComponent((name as NSString).lastPathComponent)
         if FileManager.default.fileExists(atPath: copy.path) { return copy.path }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try data.write(to: copy, options: .atomic)
+        let part = folder.appendingPathComponent(UUID().uuidString)   // it takes its name once it is whole
+        try write(part)
+        try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: part.path)
+        guard rename(part.path, copy.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
         return copy.path
     }
 }
