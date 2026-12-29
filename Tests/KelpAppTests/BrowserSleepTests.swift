@@ -215,6 +215,7 @@ extension OneAtATime {
         _ = try await tab.web.evaluateJavaScript("onbeforeunload = e => e.preventDefault(); 0")
         #expect(await !tab.losesNothing())
         #expect(pages.awake(after: 60)[0])
+        for _ in 1...3 { _ = try await run("return 0", tab) }   // it has said by then that its text is gone
         #expect(try await waitFor { !tab.asked.leaving.decides })
         #expect(pages.areAwake[0] && pages.main.window?.attachedSheet == nil)
 
