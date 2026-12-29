@@ -147,6 +147,7 @@ extension SessionRestart: Handled {
             flag: manifest.sessionIdFlag)
         let session = try sessions.spawn(cwd: old.cwd, manifest: manifest, worktreeId: old.worktreeId, launch)
         try sessions.passChildren(of: old.id, to: session.id, owed: owed)
+        if resume != false { try sessions.store.keep(sessions.store.stoppedWords(of: old.id), for: session.id) }
         sessions.discard(old, keepTmux: old.tmux == nil || resume != false)   // its exit, still to come, doesn't save it again
         return session
     }

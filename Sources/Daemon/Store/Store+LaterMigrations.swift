@@ -81,5 +81,8 @@ extension Store {
                 t.column("checks", .text).notNull()
             }
         }
+        migrator.registerMigration("session.stopped") { db in   // `StoppedWords`
+            try db.alter(table: "session") { t in t.add(column: "stopped", .text) }
+        }
     }
 }

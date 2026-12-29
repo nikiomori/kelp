@@ -91,6 +91,7 @@ extension SessionConversation: Handled {
         if let last = chat?.turns.last, last.role == .user, live?.tookBack(last.at) == true {
             chat?.turns.removeLast()
         }
+        chat?.add(try reader.store.stoppedWords(of: id))
         if let answered = live?.state.withLock({ $0.kept.permissions }) { chat?.add(answered) }
         if session.agent == Session.claudeAgent {
             // A chat with nothing said has no file yet, and its screen says what it runs with.
