@@ -133,6 +133,7 @@ struct ChatReopening {
                 ls, argv,
                 change: {
                     ($0.earlier, $0.plan) = (($0.earlier ?? []) + [left], nil)   // the plan was the turn's that left
+                    $0.nextHeld = $0.next?.count   // what waited for that turn's end is the user's to send now
                 })
         } catch is Busy { throw RPCError.invalidParams("The agent is busy. Try again after.") }
     }

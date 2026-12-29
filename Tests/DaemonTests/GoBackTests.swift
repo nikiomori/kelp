@@ -122,6 +122,30 @@ private struct Fixture {
     _ = try await f.c.call(SessionKill(id: f.chat.id))
 }
 
+/// What waited for the end of a turn that left the chat is the user's to send from then on. What waits for the next
+/// one's end goes in then.
+@Test func whatWaitedStaysTheUsersToSend() async throws {
+    let f = try await Fixture()
+    defer { f.d.stop() }
+    func turn(waits text: String) async throws {
+        _ = try await f.c.call(SessionHook(id: f.chat.id, event: "working", hookName: "UserPromptSubmit"))
+        _ = try await f.c.call(SessionNext(id: f.chat.id, add: text))
+        _ = try await f.c.call(SessionHook(id: f.chat.id, event: "done", hookName: "Stop"))
+    }
+    // It goes in when the agent was silent for a moment, which is not to come before the chat goes back.
+    f.d.sessions.existing(f.chat.id)?.state.withLock { $0.lastOutputAt = .distantFuture }
+    try await turn(waits: "So, shall we?")
+    #expect(try await f.c.call(SessionGoBack(id: f.chat.id, after: "a0", answers: 1, files: 0)))
+    #expect(try await f.row()?.next == ["So, shall we?"])
+    _ = try await f.c.call(SessionSend(id: f.chat.id, text: "Keep the timer", enter: true))
+    try await turn(waits: "And test it")
+    func typed() -> String { (try? String(contentsOf: f.dir.appendingPathComponent("typed"), encoding: .utf8)) ?? "" }
+    #expect(try await waitFor(20) { typed().contains("And test it") })
+    let row = try #require(try await f.row())
+    #expect(row.next == ["So, shall we?"] && row.nextHeld == 1 && !typed().contains("shall we"))
+    _ = try await f.c.call(SessionKill(id: f.chat.id))
+}
+
 /// Before its first message was answered there is nothing to copy: it starts anew, with the same settings.
 @Test func aChatGoesBackToItsStart() async throws {
     let f = try await Fixture()
@@ -148,12 +172,13 @@ private struct Fixture {
     _ = try await f.c.call(SessionKill(id: f.chat.id))
 }
 
-/// Work goes on: an agent mid-turn isn't stopped by it.
-@Test func aBusyChatDoesntGoBack() async throws {
+/// Work goes on: an agent mid-turn isn't stopped by it. Nor is a draft lost that waits in the field of one at rest.
+@Test(arguments: [AgentStatus.working, .idle]) func aBusyChatDoesntGoBack(status: AgentStatus) async throws {
     let f = try await Fixture()
     defer { f.d.stop() }
     let ls = try #require(f.d.sessions.existing(f.chat.id))
-    _ = ls.update { $0.status = .working }
+    _ = ls.update { $0.status = status }
+    ls.state.withLock { $0.kept.draftWaiting = status == .idle }
     await #expect(throws: RPCError.self) {
         try await f.c.call(SessionGoBack(id: f.chat.id, after: "a0", answers: 1, files: 0))
     }
