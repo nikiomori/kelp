@@ -246,6 +246,34 @@ func aFileOutOfWordsStaysInItsFolder(name: String, saved: String) throws {
 }
 
 extension OneAtATime {
+    /// ⌫ before the first letter takes the last file off, and a held one only words. ⌘Z brings the file back.
+    @Test func backspaceTakesTheLastFileOff() throws {
+        let model = ChatModel(id: "a", app: BareApp().app), all = ["/a.png", "/b.txt"]
+        model.draft = ChatDraft(text: "Look", files: all)
+        let window = field(model, ChatField.Handle()), was = Builtins.currentEvent
+        shownWindows.append(window)
+        defer { Builtins.currentEvent = was }
+        let text = try #require(window.firstResponder as? NSTextView), undo = try #require(text.undoManager)
+        func back(held: Bool = false) throws {
+            let key = try #require(
+                NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                    characters: "\u{7F}", charactersIgnoringModifiers: "\u{7F}", isARepeat: held, keyCode: 51))
+            Builtins.currentEvent = { key }
+            text.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
+        }
+        try back()
+        #expect(text.string == "Loo" && model.draft.files == all)
+        text.setSelectedRange(NSRange(location: 0, length: 0))
+        try back(held: true)
+        #expect(model.draft.files == all)
+        undo.removeAllActions()
+        try back()
+        #expect(text.string == "Loo" && model.draft.files == ["/a.png"])
+        undo.undo()
+        #expect(model.draft.files == all)
+    }
+
     /// ⌘Z brings back a file taken off with its ×, in its place, and ⇧⌘Z takes it off again.
     @Test func aFileTakenOffIsBroughtBack() throws {
         let model = ChatModel(id: "a", app: BareApp().app)

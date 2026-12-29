@@ -337,6 +337,7 @@ struct ChatField: NSViewRepresentable {
         prompt.onCommand = { [weak prompt, model, picker, handle] command in
             guard let prompt else { return false }
             if picker.isOpen, Self.steer(picker, command, handle) { return true }
+            if handle.takesOff(command, Bindable(model).draft.files) { return true }
             switch command {
             case #selector(NSResponder.cancelOperation(_:)) where model.editing != nil:
                 model.editing = nil

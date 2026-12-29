@@ -209,6 +209,7 @@ struct ChatEditField: NSViewRepresentable {
         prompt.onReturn = { [model] _ in Task { await model.sendEdited() } }
         prompt.onCommand = { [model, picker, handle] command in
             if picker.isOpen, ChatField.steer(picker, command, handle) { return true }
+            if handle.takesOff(command, model.editedFiles) { return true }
             guard command == #selector(NSResponder.cancelOperation(_:)) else { return false }
             model.editing = nil
             return true

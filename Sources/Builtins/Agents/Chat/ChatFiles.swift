@@ -122,6 +122,15 @@ extension ChatField.Handle {
         if let place { files.wrappedValue.insert(file, at: min(place, files.wrappedValue.count)) }
         prompt?.onUndo { [weak self] in self?.move(file, to: was, in: files) }
     }
+
+    /// ⌫ before the first letter takes the last file off. Held down, it only takes words.
+    func takesOff(_ command: Selector, _ files: Binding<[String]>) -> Bool {
+        guard command == #selector(NSResponder.deleteBackward(_:)), prompt?.caret == 0, !Builtins.held(),
+            let last = files.wrappedValue.last
+        else { return false }
+        move(last, in: files)
+        return true
+    }
 }
 
 // MARK: Files that are gone
