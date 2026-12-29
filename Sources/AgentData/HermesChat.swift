@@ -55,15 +55,19 @@ public enum HermesChat {
         } ?? nil
     }
 
-    /// The chats of the agents that the one in `url` started and that haven't ended, by id.
-    public static func helpers(_ url: URL) -> [String: URL] {
+    /// The agents that the one in `url` sent since `since` and that haven't ended, by their chats' ids, each with what
+    /// it is there for. One at work as Hermes itself ends is never said to have ended.
+    public static func atWork(_ url: URL, since: Date) -> [String: String] {
         guard let id = url.fragment, Self.url(id, in: url) != nil else { return [:] }
-        var found: [String: URL] = [:]
+        var found: [String: String] = [:]
         _ = AgentDatabases.copied(url) { db in
-            let sql = "SELECT id FROM sessions WHERE parent_session_id = '\(id)' AND source = 'subagent'"
-            AgentDatabases.query(db, sql + " AND ended_at IS NULL") { st in
-                let helper = AgentDatabases.text(st, 0)
-                found[helper] = Self.url(helper, in: url)
+            let sql = """
+                SELECT id, title FROM sessions WHERE parent_session_id = '\(id)' AND source = 'subagent'
+                 AND ended_at IS NULL AND started_at >= ?
+                """
+            AgentDatabases.query(db, sql, Int64(since.timeIntervalSince1970)) { st in
+                found[AgentDatabases.text(st, 0)] = AgentDatabases.text(st, 1)
+                    .replacingOccurrences(of: "Subagent: ", with: "", options: .anchored)
             }
         }
         return found

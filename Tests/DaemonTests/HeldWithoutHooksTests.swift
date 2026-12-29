@@ -1,0 +1,145 @@
+import Agents
+import Core
+import Foundation
+import SQLite3
+import TestSupport
+import Testing
+import os
+
+@testable import Daemon
+
+// A turn whose subagents go on isn't over, for the agents with no hooks that say it is (`SubagentWatch.settle`).
+
+private let crushID = "bf5182b0-49dd-4771-8390-bda060cd8126"
+
+/// An agent that reports the lines it gets, and has sent two others.
+private struct Untold {
+    let agent: String, w: (d: Daemon, c: RPCClient, root: URL), id: String, live: LiveSession, home = tmp()
+    /// Its row as the app got it, from the end of its turn on.
+    private let told = OSAllocatedUnfairLock(initialState: [Session]())
+    var row: Session? { told.withLock(\.last) }
+    var tasks: [String] { (row?.runningSubagents ?? []).map { $0.task ?? $0.id }.sorted() }
+    var states: [AgentStatus] {
+        told.withLock { $0.reduce(into: []) { if $0.last != $1.status { $0.append($1.status) } } }
+    }
+
+    init(_ agent: String) async throws {
+        self.agent = agent
+        try Paths.ensure(home.appendingPathComponent("logs"))
+        try Paths.ensure(home.appendingPathComponent(".crush"))
+        let script = """
+            stty -echo; exec 3>>'\(home.path)/logs/agent.log'
+            while IFS= read -r line; do printf '\\033]7501;%s\\007' "$line"; done
+            """
+        let chat = agent == "crush" ? ["--session", crushID] : ["--resume", "mine"]
+        w = try daemon(agents: [
+            AgentManifest(id: agent, name: "Untold", command: "/bin/bash", args: ["-c", script] + chat)
+        ])
+        w.c.onEvent = { [told] event in
+            guard let row = event as? Session, row.agent == agent else { return }
+            told.withLock { if !$0.isEmpty || row.answered == true { $0.append(row) } }
+        }
+        id = try await w.c.call(SessionCreate(cwd: home.path, agent: agent)).id
+        live = try #require(w.d.sessions.existing(id))
+        switch agent {
+        case "crush":
+            func called(_ name: String) -> String {
+                #"{"type":"tool_call","data":{"id":"\#(name)","input":"{\"label\":\"\#(name)\"}"}}"#
+            }
+            func began(_ name: String) -> String {
+                #"{"type":"tool_result","data":{"tool_call_id":"\#(name)","name":"agent_dispatch","#
+                    + #""metadata":"{\"label\":\"amy-\#(name)\"}"}}"#
+            }
+            try write(
+                """
+                CREATE TABLE messages (session_id TEXT, role TEXT, parts TEXT, created_at INTEGER);
+                INSERT INTO messages VALUES
+                    ('\(crushID)', 'assistant', '[\(called("One")),\(called("Two"))]', 9000000000),
+                    ('\(crushID)', 'tool', '[\(began("One")),\(began("Two"))]', 9000000000);
+                """)
+        case "hermes":
+            try write(
+                """
+                CREATE TABLE sessions (id TEXT, source TEXT, parent_session_id TEXT, title TEXT, started_at REAL,
+                    ended_at REAL);
+                INSERT INTO sessions VALUES ('mine', 'local', NULL, NULL, 1, NULL),
+                    ('one', 'subagent', 'mine', 'Subagent: One', 9e9, NULL),
+                    ('two', 'subagent', 'mine', 'Subagent: Two', 9e9, NULL);
+                """)
+        default: break
+        }
+        says("state=working")
+        try #require(try await waitFor(20) { live.snapshot.status == .working })
+        if agent == "muse" {   // which tells of them
+            for name in ["One", "Two"] {
+                says("state=working:id=agent-\(name):title=\(Data(name.utf8).base64EncodedString())")
+            }
+        }
+        says("state=done")
+        try #require(try await waitFor(20) { row != nil })
+    }
+
+    func says(_ report: String) { live.write(Data((report + "\n").utf8)) }
+
+    /// One of the two is done.
+    func ended(_ name: String) throws {
+        switch agent {
+        case "crush":
+            let report = #"[{"type":"sub_agent_report","data":{"label":"amy-\#(name)","output":"Fine."}}]"#
+            try write("INSERT INTO messages VALUES ('\(crushID)', 'user', '\(report)', 9000000001)")
+        case "hermes": try write("UPDATE sessions SET ended_at = 9e9 WHERE title = 'Subagent: \(name)'")
+        default: says("state=clear:id=agent-\(name)")
+        }
+    }
+
+    private func write(_ sql: String) throws {
+        var handle: OpaquePointer?
+        defer { sqlite3_close(handle) }
+        let file = home.appendingPathComponent(agent == "crush" ? ".crush/crush.db" : "state.db")
+        try #require(sqlite3_open(file.path, &handle) == SQLITE_OK)
+        try #require(sqlite3_exec(handle, sql, nil, nil, nil) == SQLITE_OK)
+    }
+}
+
+/// It ends with the last of them, unless that wakes the agent: then with that turn. The row has those still at work,
+/// also while the agent goes on by itself.
+@Test(arguments: ["crush", "hermes", "muse"], [false, true])
+func aTurnWithoutHooksGoesOnWhileItsSubagentsWork(agent: String, woken: Bool) async throws {
+    let chat = try await Untold(agent)
+    defer { chat.w.d.stop() }
+    #expect(chat.row?.answeredAtWork == true && chat.row?.unread == true && chat.tasks == ["One", "Two"])
+    _ = chat.live.change { $0.unread = false }
+    chat.says("state=idle")   // as Crush does at its terminal's focus
+    try chat.ended("One")
+    #expect(try await waitFor(20) { chat.tasks == ["Two"] })
+    #expect(chat.row?.answeredAtWork == true && chat.row?.unread == false)
+    if woken {
+        chat.says("state=working")
+        if agent == "muse" { chat.says("state=working:id=followup") }
+        #expect(try await waitFor(20) { chat.row?.answered == nil })
+    }
+    try chat.ended("Two")
+    if woken {
+        #expect(try await waitFor(20) { chat.tasks.isEmpty })
+        chat.says("state=done")
+    }
+    #expect(try await waitFor(20) { chat.row?.status == .done })
+    #expect(chat.states == [.working, .done])
+}
+
+/// What one of them asks is over with its answer, and the turn goes on as before. No key stops them. A failure ends it.
+@Test func aTurnWithoutHooksIsHeldOverAQuestion() async throws {
+    let chat = try await Untold("crush")
+    defer { chat.w.d.stop() }
+    chat.says("state=blocked:kind=permission")
+    #expect(try await waitFor(20) { chat.row?.status == .waiting })
+    chat.says("state=done")
+    #expect(try await waitFor(20) { chat.row?.answeredAtWork == true })
+    #expect(chat.tasks == ["One", "Two"])
+    await #expect(throws: RPCError.refused("Only Untold can stop the agents it started: ask it to.")) {
+        try await chat.w.c.call(SessionStop(id: chat.id))
+    }
+    chat.says("state=error")
+    #expect(try await waitFor(20) { chat.states == [.working, .waiting, .working, .error] })
+    #expect(chat.tasks.isEmpty)
+}

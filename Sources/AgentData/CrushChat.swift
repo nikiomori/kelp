@@ -64,10 +64,7 @@ public enum CrushChat {
                 guard size < count else { return whole = false }
                 let raw = AgentDatabases.blob(st, 1), data = slim ? ChatTail.withoutPictures(raw) : raw
                 size += data.count
-                let blocks = (JSONL.object(data)?["parts"] as? [[String: Any]] ?? []).compactMap { block in
-                    (block["data"] as? [String: Any]).map { (block["type"] as? String ?? "", $0) }
-                }
-                let named = AgentDatabases.text(st, 3)
+                let blocks = parts(data), named = AgentDatabases.text(st, 3)
                 if model == nil, !named.isEmpty { model = named }
                 messages.append(
                     lines(
@@ -77,6 +74,50 @@ public enum CrushChat {
             let setup = ChatLines.setup(model: model, effort: nil)
             return (ChatLines.data(messages.reversed().flatMap { $0 } + setup), whole)
         }
+    }
+
+    private static func parts(_ row: Data) -> [(type: String, data: [String: Any])] {
+        (JSONL.object(row)?["parts"] as? [[String: Any]] ?? []).compactMap { block in
+            (block["data"] as? [String: Any]).map { (block["type"] as? String ?? "", $0) }
+        }
+    }
+
+    /// The agents that the chat in `url` sent since `since` and that haven't reported yet, by their calls' ids, each
+    /// with what it is there for: as Crush counts them itself. A call that takes over a minute goes on as one too, and
+    /// one that reported may be given more to do.
+    public static func atWork(_ url: URL, since: Date) -> [String: String] {
+        guard let id = url.fragment, UUID(uuidString: id) != nil else { return [:] }
+        var sent: [String: (call: String, task: String)] = [:], working: Set<String> = []   // by their names
+        _ = AgentDatabases.copied(url) { db in
+            let sql = #"""
+                SELECT json_object('parts', json(parts)) FROM messages
+                WHERE session_id = '\#(id)' AND created_at >= ?
+                 AND (instr(parts, 'sub_agent_report') OR instr(parts, '\"label\":')) ORDER BY created_at, rowid
+                """#
+            var labels: [String: String] = [:]
+            AgentDatabases.query(db, sql, Int64(since.timeIntervalSince1970)) { st in
+                for (type, data) in parts(AgentDatabases.blob(st, 0)) {
+                    let words = data[type == "tool_call" ? "input" : "metadata"] as? String ?? ""
+                    let told = JSONL.object(Data(words.utf8)) ?? data
+                    guard let name = told["label"] as? String else { continue }
+                    switch type {
+                    case "tool_call": labels[data["id"] as? String ?? ""] = name
+                    case "sub_agent_report": working.remove(name)
+                    case "tool_result":
+                        let isNew = data["name"] as? String == "agent_dispatch" || told["backgrounded"] as? Bool == true
+                        guard isNew || told["reopened"] as? Bool == true, let call = data["tool_call_id"] as? String
+                        else { continue }
+                        // A first name goes before what it was given as its label.
+                        if isNew || sent[name] == nil {
+                            sent[name] = (call, labels[call] ?? told["task"] as? String ?? name)
+                        }
+                        working.insert(name)
+                    default: break
+                    }
+                }
+            }
+        }
+        return Dictionary(working.compactMap { sent[$0] }) { $1 }
     }
 
     private static func lines(

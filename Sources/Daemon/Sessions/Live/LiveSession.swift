@@ -213,7 +213,7 @@ final class LiveSession: Sendable {
         }
         (st.logSize, st.turnDrawn) = (st.logSize + chunk.count, st.turnDrawn + chunk.count)
         st.noteDrawn(chunk.count)
-        let said = (st.record.summary, st.record.progress, st.record.limitHit, st.record.codexThread, st.menuID)
+        let said = st.rowSays
         var heard = Heard(probe: st.readReports(text, chunk), topic: st.readTopic(text, chunk))
         let marked = readShell(text, chunk, &st), told = st.readNotifications(text, chunk)
         if let keys = st.releaseHeld() { write(keys) }   // under the lock: keys typed next go after them
@@ -234,8 +234,7 @@ final class LiveSession: Sendable {
         heard.id = st.record.id
         heard.trimLog = st.logSize > Self.logLimit
         let changed = st.sync()
-        let now = (st.record.summary, st.record.progress, st.record.limitHit, st.record.codexThread, st.menuID)
-        emit(changed ?? (said != now || marked || told ? st.record : nil))
+        emit(changed ?? (said != st.rowSays || marked || told ? st.record : nil))
         return heard
     }
 

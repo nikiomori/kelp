@@ -33,6 +33,11 @@ extension LiveSession.State {
         return probe
     }
 
+    /// What a chunk may change on the row beside its status.
+    var rowSays: (String, Int?, LimitHit?, UUID?, UUID, [String: String]?) {
+        (record.summary, record.progress, record.limitHit, record.codexThread, menuID, record.subagents)
+    }
+
     /// The answers to what a chunk asks its terminal (`TerminalReplies.answers`). Nothing while one is attached, which
     /// answers by itself.
     func answers(to chunk: Data) -> Data {
@@ -181,6 +186,7 @@ extension LiveSession.State {
     /// OpenCode for the conversation itself. fx's socket (`herdr`) doesn't tell, so its records do.
     /// A clear takes the records under its id along ("a1/b2" under "a1"), and one with no id takes them all.
     private mutating func subagentReported(_ report: ProgramStatus.Report) {
+        if agent.id == "muse", report.id == "followup" { return }   // its own turn after a subagent's end
         var running = record.subagents ?? [:], tasks = record.subagentTasks ?? [:]
         if let id = report.id, report.state == "working" || report.state == "blocked" {
             if running[id] == nil, !hooked || agent.hooks == .herdr { running[id] = "" }

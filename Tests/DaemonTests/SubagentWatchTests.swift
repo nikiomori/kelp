@@ -11,6 +11,7 @@ import Testing
 private struct Chat {
     let w: (d: Daemon, c: RPCClient, root: URL), id: String, live: LiveSession
     var row: Session { live.snapshot }
+    var isHeld: Bool { live.state.withLock(\.kept.holding) }
 
     init(_ agent: String = "fake") async throws {
         w = try daemon(agents: [
@@ -47,7 +48,7 @@ private struct Chat {
     try await chat.hook("subagent", "SubagentStop", by: "b")
     #expect(chat.row.status == .working && chat.live.subagentsDone != nil)
     if woken { try await chat.hook("working", "UserPromptSubmit") }
-    #expect(chat.live.holds != woken && chat.row.answered == (woken ? nil : true))
+    #expect(chat.isHeld != woken && chat.row.answered == (woken ? nil : true))
     if !woken { #expect(try await chat.ends()) }
 }
 
@@ -67,7 +68,7 @@ func aSubagentsQuestionOutlivesTheTurn(_ when: String, at: TimeInterval) async t
     if when != "before" { try await asks() }
     #expect(chat.row.status == .waiting && chat.row.subagentRuns?.map(\.asks) == [true])
     try await chat.hook("command", "PostToolBatch", by: "a", at: 4)
-    #expect(chat.row.status == .working && chat.row.answered == true && chat.live.holds)
+    #expect(chat.row.status == .working && chat.row.answered == true && chat.isHeld)
     try await chat.hook("subagent", "SubagentStop", by: "a")
     #expect(try await chat.ends())
 }

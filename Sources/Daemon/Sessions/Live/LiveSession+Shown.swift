@@ -30,7 +30,12 @@ final class StateOnScreen: Sendable {
 }
 
 /// The state an agent's screen showed last (`LiveSession.readState`), and what was printed by then.
-struct ShownState { var state: ProgramStatus.Report?, read = -1 }
+struct ShownState {
+    var state: ProgramStatus.Report?, read = -1
+    /// What an agent without hooks told of its turn, until its subagents are looked at (`SubagentWatch.settle`), and
+    /// whether they are looked after since.
+    var unsettled: ProgramStatus.Report?, isWatched = false
+}
 
 extension LiveSession.State {
     var showsState: Bool { ProgramStatus.showing.contains(agent.id) }
@@ -38,7 +43,8 @@ extension LiveSession.State {
     /// Whether Hermes was told something in the last 10 s and isn't seen at work yet. Told more, it ends that turn as
     /// it begins, and drops the first message unread.
     var beginsTurn: Bool {
-        showsState && record.status != .working && !kept.unheard.isEmpty && Date().timeIntervalSince(lastSentAt) < 10
+        showsState && (record.status != .working || kept.holding) && !kept.unheard.isEmpty
+            && Date().timeIntervalSince(lastSentAt) < 10
     }
 
     /// Whether anything was printed since the last look at the state its screen shows.

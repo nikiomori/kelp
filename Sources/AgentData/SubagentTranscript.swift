@@ -33,7 +33,11 @@ public enum SubagentTranscript {
 
     /// Their subagents of `parent` whose files changed since `date`, by id.
     public static func helperFiles(parent: URL, since date: Date) -> [String: URL] {
-        if parent.lastPathComponent == HermesChat.file { return HermesChat.helpers(parent) }
+        if parent.lastPathComponent == HermesChat.file {
+            return HermesChat.atWork(parent, since: date).reduce(into: [:]) { files, one in
+                files[one.key] = HermesChat.url(one.key, in: parent)
+            }
+        }
         let own = parent.deletingLastPathComponent(), isFx = parent.lastPathComponent == FxChat.file
         let folder =
             switch parent.lastPathComponent {

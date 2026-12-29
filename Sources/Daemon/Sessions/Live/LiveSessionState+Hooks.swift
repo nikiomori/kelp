@@ -6,11 +6,13 @@ import Foundation
 
 extension LiveSession.State {
     /// What the program says about itself (OSC 7501 or `kelp report`): its state, a message for its row, how far it got.
-    mutating func apply(_ report: ProgramStatus.Report) {
+    /// `looked` once its subagents were looked at for it.
+    mutating func apply(_ report: ProgramStatus.Report, looked: Bool = false) {
         spoke()
         // Its extension told the whole question (`Hooks.extensionJS`), and tells its end too: anything in the session
         // can say "working", and the agent says it between two dialogs.
         if ["blocked", "working"].contains(report.state), self.asked { return }
+        if isUnsettled(by: report, looked: looked) { return }
         if restsBehindDialog(report.state) { return }
         if dialog.isSignIn, ["idle", "working", "done"].contains(report.state) { signedIn() }
         dialogOver()
@@ -267,9 +269,6 @@ extension LiveSession.State {
         record.step = step
         return true
     }
-
-    /// Whether `id` is a subagent on the row.
-    func isAtWork(_ id: String?) -> Bool { id.map { record.subagents?[$0] != nil } ?? false }
 
     static let noHooks = "No hooks from this agent: its status is read off the screen"
 
