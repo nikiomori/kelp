@@ -14,6 +14,9 @@ enum ChatItem: Equatable, Identifiable {
         }
     }
 
+    /// Its id in its part, which has one piece of work: that stays the same once it is over, and with it its pages.
+    var inPart: String { if case .fold = self { "work" } else { id } }
+
     func holds(_ turn: String) -> Bool {
         if case .fold(let fold) = self { fold.hides(turn) } else { id == turn }
     }

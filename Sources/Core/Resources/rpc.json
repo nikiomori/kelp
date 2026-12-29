@@ -7122,7 +7122,7 @@
         "type" : "object"
       },
       "SessionConversation.Page" : {
-        "description" : "An artifact page the agent used, as the Artifacts panel lists it, and what was done on it last.",
+        "description" : "An artifact page the agent used, as the Artifacts panel lists it, and what was done on it: that it was changed, else what came last.",
         "properties" : {
           "doing" : {
             "$ref" : "#/components/schemas/SessionPage.Doing"

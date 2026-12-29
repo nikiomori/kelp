@@ -13,7 +13,7 @@ import Testing
         """
     let image = try #require(
         await ArtifactShots().picture(
-            html: html, base: tmp(), key: "t", dark: false, board: false))
+            PageFace(html: html), base: tmp(), key: "t", dark: false, board: false))
     #expect(image.size.width == ArtifactCard.size.width)
     #expect(abs(image.size.height / image.size.width - ArtifactCard.size.height / ArtifactCard.size.width) < 0.01)
     let rep = NSBitmapImageRep(cgImage: try #require(image.cgImage(forProposedRect: nil, context: nil, hints: nil)))

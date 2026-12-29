@@ -51,7 +51,8 @@ public struct SessionConversation: InternalMethod {
             self.started = started
         }
     }
-    /// An artifact page the agent used, as the Artifacts panel lists it, and what was done on it last.
+    /// An artifact page the agent used, as the Artifacts panel lists it, and what was done on it: that it was changed,
+    /// else what came last.
     public struct Page: Codable, Sendable, Equatable {
         public var item: ArtifactItem, doing: SessionPage.Doing
         public init(item: ArtifactItem, doing: SessionPage.Doing) {

@@ -158,6 +158,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // browser's tabs have as the chats do.
     // +1: what came of asking the pages whether Kelp may quit (`QuitAnswer`).
     // +2: how every web view is set up, so all share one of WebKit's process pools (`WKWebViewConfiguration.pooled`).
+    // +2: a page an agent made, in its chat (`ListedPages.view`), and how it stands there.
     // +13: what is asked about a login of the user's password manager (`LoginAsks`), which the browser knows and the
     // card over the agent's terminal shows.
     // +1: whether Kelp itself started kelpd, whose programs 1Password would then let in with it (`isDaemonsParent`).
@@ -167,7 +168,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +2: two fingers that rest on a swipe back: a page hears them before AppKit does, and fills the agent's sign.
     // +2: a host's file copied here (`HostCopy`), for Files as well as for a terminal.
     // +4: which files are shown rather than read as text (`FilePreviews`), which tabs, chats and panels all ask.
-    #expect(declared == 747, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    #expect(declared == 749, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -398,6 +399,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         ),
         "KelpKit/Sidebar/Parking.swift": (1, "a park for an hour ends when its hour is up, which nothing announces"),
         "Builtins/Files/MarkdownTab+Sound.swift": (1, "a scrubbed sound plays for an eighth of a second"),
+        "Builtins/Files/Artifacts/PageInChat.swift": (
+            1, "a page in a chat is drawn again once its pane's width is at rest"
+        ),
         "Builtins/Files/MarkdownTab+Sources.swift": (
             1, "a dashboard set to update every 15 minutes or hour, while open"
         ),

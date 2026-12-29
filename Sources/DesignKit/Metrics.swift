@@ -64,6 +64,7 @@ public enum Metrics {
     public static let readingGap: CGFloat = 5   // between lines of `TextSize.reading`, 22 pt a line
     public static let chatPicture: CGFloat = 320   // the tallest a picture alone in the chat is drawn
     public static let chatPictureRow: CGFloat = 160   // the height of several in a row
+    public static let chatPage: CGFloat = 400   // the tallest an agent's page in the chat is drawn; a click scrolls it
     public static let commentCard: CGFloat = 500   // the widest a comment's card under a line of a diff grows
     public static let diffNumber: CGFloat = 52   // a diff's column of line numbers
     public static let menuDrop: CGFloat = 4   // how far under its button a menu opens (`popUpMenuBelow`)

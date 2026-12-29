@@ -231,7 +231,7 @@ func whetherACodexPlansIsRead(lines: [String], mode: ChatSetup.Mode) throws {
 }
 
 /// A run names each artifact page once, with what was last done there. A failed call, and a page Kelp doesn't know,
-/// name none.
+/// name none. One it changed and then read, to check it, was changed.
 @Test func aRunNamesTheArtifactsItUsed() throws {
     func artifact(_ id: String, _ name: String, _ slug: String, _ second: Int) -> [String: Any] {
         tool(id, "mcp__claude-artifacts__" + name, ["slug": slug], second)
@@ -244,6 +244,7 @@ func whetherACodexPlansIsRead(lines: [String], mode: ChatSetup.Mode) throws {
         inTail: try data([
             artifact("a", "list_files", "notes", 1), result("a", 2),
             artifact("b", "publish_files", "notes", 3), result("b", 4),
+            artifact("r", "read_artifact", "notes", 4), result("r", 5),
             tool("c", "Read", ["file_path": doc], 5), result("c", 6),
             artifact("d", "publish_files", "broken", 7), result("d", 8, failed: true),
             artifact("e", "read_artifact", "unknown", 9), result("e", 10)
