@@ -37,10 +37,13 @@ private func came(_ results: (id: String, words: String)...) throws -> String {
     try event(
         "tool_result_batch_committed", ["results": results.map { ["tool_call_id": $0.id, "text": $0.words] }])
 }
-/// How a request fares, which Muse writes down as a task of the run.
+/// An event of a task of the run, which has names of the run's own.
+private func task(_ event: String) -> String {
+    event.replacing(#""payload":{"kind":"run""#, with: #""payload":{"kind":"task""#)
+}
+/// How a request fares.
 private func tried(_ phase: String, _ facts: [String: Any], _ words: String = "") throws -> String {
-    try event("status", ["message": words, "details": ["phase": phase, "facets": [facts]]])
-        .replacing(#""payload":{"kind":"run""#, with: #""payload":{"kind":"task""#)
+    try task(event("status", ["message": words, "details": ["phase": phase, "facets": [facts]]]))
 }
 private func given(_ source: [String: Any], _ rest: [String: Any]) throws -> String {
     try event("inbox_item_drained", ["delivery_snapshot": rest.merging(["source": source]) { $1 }])
@@ -150,7 +153,8 @@ private func muse(_ records: [String], at path: String = "id/session.jsonl") thr
                 asked("One"), tried("opening_stream", ["attempt": 1]),
                 tried("retry_scheduled", ["next_attempt": 2, "error_kind": "server", "http_status": 500]),
                 tried("retry_scheduled", ["next_attempt": 3, "error_kind": "rate_limited", "http_status": 429]),
-                tried("stream_succeeded", ["attempt": 3]), said("1."), ended("completed")
+                tried("stream_succeeded", ["attempt": 3]), task(ended("failed", "Not the turn's")), said("1."),
+                ended("completed")
             ], ["user One", "did Request failed: rate limited (HTTP 429) 2×", "agent 1."]
         ),
         (

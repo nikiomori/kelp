@@ -209,6 +209,9 @@ private struct HermesLog {
         if !files.isEmpty, words.contains(/^(?:\[User attached image: .*\]|What do you see in this image\?)$/) {
             words = ""
         }
+        if let file = words.prefixMatch(of: /\[User attached file: ([^\n]+)\](?:\n|$)/) {   // it began with a path
+            words = "\(file.1) \(words[file.range.upperBound...])".trimmingCharacters(in: .whitespaces)
+        }
         words = Self.skill(words) ?? words
         if isHelper, out.all.isEmpty { out.begin(task: words) } else { out.ask(words, files.map(picture)) }
     }
