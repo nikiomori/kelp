@@ -126,7 +126,22 @@ public enum CrushChat {
         if let old = detail["old_content"] as? String, let new = detail["new_content"] as? String {
             diff = ChatLines.numbered(from: old, to: new)
         }
-        return ChatLines.result(id, content, diff: diff, failed: failed || data["is_error"] as? Bool == true)
+        return ChatLines.result(
+            id, content, diff: diff, failed: failed || data["is_error"] as? Bool == true, answers: answers(detail))
+    }
+
+    /// What was answered in its form, as the form's last page has it: the answers picked, one's own words, Yes or No.
+    private static func answers(_ detail: [String: Any]) -> [ChatLines.Answer] {
+        let given = detail["answers"] as? [[String: Any]] ?? []
+        return ChatLines.answers(detail["questions"]) { asked in
+            let one = given.first { $0["question_id"] as? String == asked["id"] as? String }
+            let ids = one?["selected_ids"] as? [String] ?? []
+            var said = (asked["choices"] as? [[String: Any]] ?? [])
+                .filter { ($0["id"] as? String).map(ids.contains) == true }.compactMap { $0["label"] as? String }
+            if let own = one?["fill_in_text"] as? String, !own.isEmpty { said.append(own) }
+            if let yes = one?["yes"] as? Bool { said.append(yes ? "Yes" : "No") }
+            return said.isEmpty ? nil : said.joined(separator: ", ")
+        }
     }
 
     private static let exit = HeldRegex(/\n*(?:exit status \d+\n+)?Exit code \d+\s*$/)
