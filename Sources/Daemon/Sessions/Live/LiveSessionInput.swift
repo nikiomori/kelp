@@ -266,7 +266,8 @@ extension LiveSession {
         // Text not to be sent (a draft, such as an issue's text) goes to a program that takes no pastes as one line,
         // because each newline would submit a line of it, and nothing should go before the user presses Return.
         if !enter, !takesPastes { text = text.replacingOccurrences(of: "\n", with: " ") }
-        let isShown = enter && !answers && takesPastes && [Session.claudeAgent, "codex"].contains(locked.record.agent)
+        let isShown =
+            enter && !answers && takesPastes && [Session.claudeAgent, Session.codexAgent].contains(locked.record.agent)
         let isQuick = locked.showsTextAtOnce(text), typed = text
         // One after another, Enter included: two quick sends must arrive as text, Enter, text, Enter, not text, text,
         // Enter, Enter.
@@ -299,16 +300,16 @@ extension LiveSession {
 
     /// The time between a send's text and its Enter: 0.3 s for the program to read the text and for a dialog opening
     /// just then to show. On a busy Mac it reads later, and Claude Code and Codex make an Enter that they read together
-    /// with the text one more line of it. What they draw meanwhile (a logo that blinks) says nothing, so with `row`, all
-    /// that stood before the cursor in their field, Enter waits until the text stands there, 3 s at the most. One that
-    /// takes a text as soon as it shows it gets Enter then (`isQuick`).
+    /// with the text one more line of it. What they draw meanwhile (a logo that blinks) says nothing, so with `row`,
+    /// all that stood before the cursor in their field, Enter waits until the text stands there, 3 s at the most. One
+    /// that takes a text as soon as it shows it gets Enter then (`isQuick`).
     private func waitForText(_ text: String, in row: String?, isQuick: Bool) {
         var last: String?
         look { isTime in
             guard let row, isTime || isQuick else { return isTime }
             let now = beforeCursor()
             defer { last = now }
-            // A text may be drawn another way than it was typed: then something else than before stands there, and stays.
+            // A text may be drawn another way than typed: then something else than before stands there, and stays.
             return Self.ends(text, with: Self.field(now)) || isTime && now != row && now == last
         }
     }
