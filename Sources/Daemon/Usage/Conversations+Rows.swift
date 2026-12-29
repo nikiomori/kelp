@@ -31,7 +31,9 @@ extension Conversations {
         guard Self.named(session) == nil else { return file(nil) }
         let goesOn = AgentManifest.presets.first { $0.id == session.agent }?.goesOn(session.argv) == true
         if goesOn, live != nil { return file(.latest()) }   // it opened that one, whichever chat's it is
-        let said = !session.title.isEmpty || live?.state.withLock { !$0.lastSent.isEmpty } == true
+        let said =
+            !session.title.isEmpty || live?.state.withLock { !$0.lastSent.isEmpty } == true
+            || live == nil && wasTold(session)
         guard said else { return file(nil) }   // what began in its folder since it started is another chat's
         let others = others(session), named = Set(others.compactMap(Self.named))
         // One that an older Kelp restarted (`was`) went on with one from before it.
@@ -50,6 +52,11 @@ extension Conversations {
                 .flatMap { Self.id(of: $0, chat.agent) }
         }
         return file(.latest(but: named.union(theirs)))
+    }
+
+    /// Whether something was typed into the agent of a chat that sleeps, in words too short to name the chat.
+    private func wasTold(_ session: Session) -> Bool {
+        store.look("what \(session.id) is owed") { try $0.owed(session.id) }?.contains(where: \.typed) == true
     }
 
     /// Which of its agent's conversations in its folder a chat takes when nothing names its own: none of `but`.

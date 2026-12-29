@@ -242,6 +242,7 @@ final class ChatModel {
             }
         }
         sending.removeFirst(min(sending.count, new.count))
+        if sending.isEmpty { sending = read.waiting ?? [] }   // sent before, and its agent stopped before it began
         heard = asked.last?.id
     }
 

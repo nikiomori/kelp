@@ -97,10 +97,9 @@ extension SessionRestart: Handled {
         // meanwhile can't wake a second copy. If the new session can't start, the old one still ends as Ended. The
         // record is read under the lock, as it is then (a rename just before is kept, in it and in the new session's
         // title).
-        var owed: [OwedInput] = []
         let old: Session = try sessions.wakeLocks.withLock(id) {
             if let ls = sessions.existing(id) {
-                owed = ls.takeOwed()   // from here on it may be gone from `live` at any moment
+                ls.keepOwed(in: sessions.store)   // from here on it may be gone from `live` at any moment
                 Sessions.waitGone(ls.pty.terminate())
                 ls.waitInOrder()   // its last changes are saved: a rename or a chat it was given just before
             } else {
@@ -110,7 +109,7 @@ extension SessionRestart: Handled {
             return session
         }
         do {
-            let session = try start(after: old, sessions, owed: owed)
+            let session = try start(after: old, sessions)
             if let again, let ls = sessions.existing(session.id) { ls.runAgain(again.lines, again.again) }
             return session
         } catch {
@@ -119,7 +118,7 @@ extension SessionRestart: Handled {
         }
     }
 
-    private func start(after old: Session, _ sessions: Sessions, owed: [OwedInput]) throws -> Session {
+    private func start(after old: Session, _ sessions: Sessions) throws -> Session {
         let manifest = try sessions.setup.manifest(old.agent, command: nil, fallbackArgv: old.argv)
         var launch = Sessions.Launch(self)
         // A conversation that goes on keeps its name; one started afresh gets a new one.
@@ -145,8 +144,9 @@ extension SessionRestart: Handled {
         launch.argv = Self.withoutSessionId(
             resume != false ? sessions.setup.resumeArgv(old, manifest) : manifest.afresh(old.argv),
             flag: manifest.sessionIdFlag)
+        try sessions.agentUsage.conversations.forgetHeard(old)
         let session = try sessions.spawn(cwd: old.cwd, manifest: manifest, worktreeId: old.worktreeId, launch)
-        try sessions.passChildren(of: old.id, to: session.id, owed: owed)
+        try sessions.passChildren(of: old.id, to: session.id)
         sessions.discard(old, keepTmux: old.tmux == nil || resume != false)   // its exit, still to come, doesn't save it again
         return session
     }

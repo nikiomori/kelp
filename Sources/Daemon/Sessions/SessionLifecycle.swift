@@ -82,7 +82,8 @@ extension Sessions {
         guard isPaused(rec) || rec.connectionLost else { throw RPCError.notRunning(id) }
         (rec.exitCode, rec.lastReport, rec.typed) = (nil, nil, nil)   // one typed into a terminal comes back by itself
         let manifest = try setup.manifest(rec.agent, command: nil, fallbackArgv: rec.argv)
-        let argv = argv ?? setup.resumeArgv(rec, manifest)
+        let argv = argv ?? setup.resumeArgv(rec, manifest)   // it asks whether something was typed (`wasTold`)
+        try agentUsage.conversations.forgetHeard(rec)   // by its old argv
         rec.argv = argv   // the conversation it found is this session's from now on
         var env = setup.launchEnv(manifest, rec)
         rec.status = .idle

@@ -134,6 +134,17 @@ extension OneAtATime {
         #expect(model.unreadable == unreadable)
     }
 
+    /// What was said and the agent began no conversation with shows as a message on its way, once, until it is in one.
+    @Test func whatWaitsShowsAsSent() {
+        let model = ChatModel(id: "a", app: BareApp().app), said = "Look at the queue"
+        var read = SessionConversation.Conversation(turns: [], more: false, known: false)
+        read.waiting = [said]
+        for _ in 0..<2 { model.show(read) }
+        #expect(model.sent == [said])
+        model.show(.init(turns: [.init(id: "1", role: .user, text: said)], more: false, known: true))
+        #expect(model.sent.isEmpty)
+    }
+
     /// A click on nothing in a chat puts the keys in its field, as a click on a terminal does: beside the field's one
     /// line of text, in a new chat, and in the scroll view of one that asks.
     @Test(arguments: [("", 14.0), ("", 300), ("Which colour?", 200)])

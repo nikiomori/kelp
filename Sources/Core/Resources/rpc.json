@@ -7045,6 +7045,13 @@
               "$ref" : "#/components/schemas/SessionConversation.Turn"
             },
             "type" : "array"
+          },
+          "waiting" : {
+            "description" : "What was said and its agent has begun no conversation with yet, oldest first. Only without `turns`.",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
           }
         },
         "required" : [

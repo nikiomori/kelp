@@ -106,6 +106,10 @@ extension SessionConversation: Handled {
                 chat?.setup = setup
             }
         }
+        if chat?.turns.isEmpty != false, case let waiting = try reader.waiting(in: session), !waiting.isEmpty {
+            chat = chat ?? .init(turns: [], more: false, known: false)
+            chat?.waiting = waiting
+        }
         var starting = chat?.turns.isEmpty != false   // nothing was said since it started
         if let tuning = AgentTuning(agent: session.agent), let live, let last = chat?.turns.last?.at {
             starting = live.state.withLock(\.started) > last
