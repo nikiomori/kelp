@@ -151,6 +151,37 @@ extension OneAtATime {
         #expect(model.editing?.draft == ChatDraft(text: "Look", files: [own]))
     }
 
+    /// ⎋ in the message's own field, or in the one under the chat, leaves it as it was. Once it is on its way neither
+    /// does, nor does Edit of another message: it would go on with nothing on the page to show it.
+    @Test func aMessageOnItsWayKeepsItsPlace() async throws {
+        let app = BareApp().app, model = ChatModel(id: "s", app: app)
+        app.sessions = [Session(id: "s", cwd: "/tmp", command: "claude", agent: "claude")]
+        let edit = ChatEdit(turn: "u2", place: .start, draft: ChatDraft(text: "Ask twice"), sends: "Ask twice")
+        model.editing = edit
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 300), styleMask: .titled, backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        let view = NSHostingView(
+            rootView: VStack {
+                ChatEditBox(model: model, edit: edit)
+                ChatFoot(model: model, field: ChatField.Handle())
+            })
+        window.contentView = view
+        view.layoutSubtreeIfNeeded()
+        let fields = view.allSubviews(of: NSTextView.self)
+        #expect(fields.count == 2)
+        for field in fields {
+            model.editing = edit
+            field.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+            await model.edit(Turn(id: "u0", role: .user, text: "Ask"), at: .start)
+            #expect(model.editing == edit)
+            model.editing?.sends = nil   // its agent didn't start
+            field.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+            #expect(model.editing == nil)
+        }
+    }
+
     /// A message that can't be changed any more, as no copy can end before it: the agent isn't stopped for nothing.
     @Test func anAgentWorksOnWhenAMessageCantBeChanged() async throws {
         let rig = try await AppRig(files: [:]), agent = FieldAgent()

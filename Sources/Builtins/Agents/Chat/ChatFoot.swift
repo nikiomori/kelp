@@ -317,7 +317,7 @@ struct ChatField: NSViewRepresentable {
             if picker.isOpen, Self.steer(picker, command, handle) { return true }
             switch command {
             case #selector(NSResponder.cancelOperation(_:)) where model.editing != nil:
-                model.editing = nil
+                model.leaveEdit()
                 return true
             case #selector(NSResponder.cancelOperation(_:)) where model.working || model.asks != nil:
                 Task { if let back = await model.stop() { handle.putBack(back, model) } }

@@ -142,7 +142,7 @@ struct ChatEditBox: View {
             HStack(spacing: Metrics.gapWide) {
                 files
                 Spacer(minLength: 0)
-                Button(String(localized: "Cancel")) { model.editing = nil }
+                Button(String(localized: "Cancel")) { model.leaveEdit() }
                 Button(String(localized: "New Chat")) { Task { await model.sendEdited(apart: true) } }
                     .help(String(localized: "Sends it to a new chat. This one stays as it is."))
                 Button(String(localized: "Send Here")) { Task { await model.sendEdited() } }
@@ -202,7 +202,7 @@ struct ChatEditField: NSViewRepresentable {
         prompt.onCommand = { [model, picker, handle] command in
             if picker.isOpen, ChatField.steer(picker, command, handle) { return true }
             guard command == #selector(NSResponder.cancelOperation(_:)) else { return false }
-            model.editing = nil
+            model.leaveEdit()
             return true
         }
         return prompt

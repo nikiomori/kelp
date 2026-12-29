@@ -64,9 +64,15 @@ extension ChatModel {
         let (words, extras, comments) = PromptBand.split(text, ChatPicture.all(turn.steps))
         let rest = [extras, comments].compactMap(\.self).joined(separator: "\n\n")
         let draft = ChatDraft(text: words, files: await files(of: turn))
+        guard editing?.sends == nil else { return }   // another one is on its way, and what follows it leaves the chat
         editing = ChatEdit(turn: turn.id, place: place, draft: draft, rest: rest.isEmpty ? nil : rest)
         let files = await filesToPutBack(since: turn)
         if editing?.turn == turn.id { editing?.files = files }
+    }
+
+    /// Leaves the message as it was. Once the changed one is on its way it goes on, and stays on the page.
+    func leaveEdit() {
+        if editing?.sends == nil { editing = nil }
     }
 
     /// A message's pictures as files to send again: the user's own, which the message names, or copies of what the
