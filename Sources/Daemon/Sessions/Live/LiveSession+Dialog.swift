@@ -105,15 +105,11 @@ extension LiveSession.State {
         return Date().timeIntervalSince(since) < 1.2
     }
 
-    /// Whether Crush says that it rests. What it asks then (`AgentMenu.crushs(atRest:)`) it doesn't tell, nor when.
-    var crushRests: Bool {
-        record.agent == "crush" && (dialog.before != nil || [.idle, .done].contains(record.status))
-    }
     /// An agent may ask without a word to its terminal before its first prompt, and as its turn ends (Codex, whether to
     /// build the plan it made). A menu that came of what was typed or sent since is the user's own (/model).
     private var asksUnsaid: Bool {
         guard readsDialogs, !answersItself else { return false }
-        if crushRests, isAway { return true }
+        if crushMayAsk { return true }
         guard typedYet else { return record.status == .idle && (trustQuestionOpen() || menuOpen()) }
         guard record.status == .done, let ended = record.statusAt, Date().timeIntervalSince(ended) < 10 else {
             return false
@@ -188,9 +184,7 @@ extension LiveSession.State {
         }
         if dialog.menu != nil { menuID = UUID() }   // its report, or its status, gave the first one its own
         (dialog.menu, dialog.saysSignIn) = (menu, menu.isSignIn)
-        // One with no answers but a row for words has an empty list: it is answered with those.
-        let isTerminals = menu.isSignIn || menu.options.isEmpty && menu.ownWords == nil
-        (record.choices, record.asksWhole) = (isTerminals ? nil : menu.labels, command)
+        (record.choices, record.asksWhole) = (menu.isTerminals ? nil : menu.labels, command)
         record.choiceNotes = menu.options.allSatisfy(\.note.isEmpty) ? nil : menu.options.map(\.note)
         record.choiceKeys = menu.digits
         record.choiceAt = menu.isForm ? menu.options.firstIndex(where: \.marked) : nil
@@ -274,14 +268,14 @@ extension LiveSession {
     }
 
     private func menu(_ drawn: Data, _ size: (cols: UInt16, rows: UInt16), _ told: [ToldAsk]?) -> AgentMenu? {
-        let (start, isClaudes, isUnsaid) = state.withLock {
-            ($0.dialog.saysSignIn ? ($0.agent.id, $0.typedYet) : nil, $0.asksOfClaudesOwn, $0.crushRests)
+        let (start, isClaudes, isUntold) = state.withLock {
+            ($0.dialog.saysSignIn ? ($0.agent.id, $0.typedYet) : nil, $0.asksOfClaudesOwn, $0.isCrushsUntold)
         }
         return Log.session.attempt("reading a question off the screen") {
             let screen = try Screen.text(of: drawn, cols: size.cols, rows: size.rows)
             if let told { return AgentMenu.read(screen, told: told) }
             let signIn = start.flatMap { StartupQuestion.signIn(on: screen, agent: $0, typed: $1) }
-            if isUnsaid { return signIn ?? AgentMenu.crushs(atRest: screen) }
+            if isUntold { return signIn ?? AgentMenu.crushs(untold: screen) }
             return signIn
                 ?? AgentMenu.crushsForm(on: screen) { callbacks.chatFile(self).map(OpenCall.questions) ?? [] }
                 ?? AgentMenu.read(screen) ?? (isClaudes ? AgentMenu.claudes(screen) : nil)
@@ -289,8 +283,10 @@ extension LiveSession {
     }
 
     /// The command `menu` asks about: of those with nothing come of them yet, the one it shows, or the only one. The
-    /// words as they are shown when all of them are and the file has none. nil when some are missing.
+    /// words as they are shown when all of them are and the file has none. nil when some are missing, and for one that
+    /// only its terminal answers: that is about no command.
     static func whole(_ menu: AgentMenu, _ open: [String]) -> String? {
+        guard !menu.isTerminals else { return nil }
         func flat(_ text: String) -> String { text.filter { !$0.isWhitespace } }
         guard let shown = menu.command.map(flat) else {
             let said = flat(menu.words.joined())

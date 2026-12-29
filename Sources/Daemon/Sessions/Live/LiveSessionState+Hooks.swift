@@ -11,8 +11,7 @@ extension LiveSession.State {
         // Its extension told the whole question (`Hooks.extensionJS`), and tells its end too: anything in the session
         // can say "working", and the agent says it between two dialogs.
         if ["blocked", "working"].contains(report.state), self.asked { return }
-        // Crush says "idle" as its terminal gets the focus, also over what it asks at rest, which its screen ends.
-        if crushRests, dialog.menu != nil, ["idle", "done"].contains(report.state) { return }
+        if restsBehindDialog(report.state) { return }
         if dialog.isSignIn, ["idle", "working", "done"].contains(report.state) { signedIn() }
         dialogOver()
         dialog.isSignIn = report.state == "blocked" && report.kind == "auth"

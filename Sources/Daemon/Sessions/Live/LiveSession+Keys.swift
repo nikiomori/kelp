@@ -108,8 +108,9 @@ extension LiveSession {
                 st.kept.typing = ""
                 return nil
             }
-            // A letter that answers (Crush's "a") or moves in the chat isn't in the field, whose line stays as it is.
-            return st.isAway ? nil : st.noteTyping(keys)
+            // What answers (Crush's "a"), moves in the chat or goes into a dialog isn't in the field: its line stays as
+            // it is.
+            return st.isAway || st.dialog.before != nil ? nil : st.noteTyping(keys)
         }
         if let line = firstPrompt {
             let cb = callbacks.firstPrompt

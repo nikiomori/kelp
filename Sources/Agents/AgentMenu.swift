@@ -29,6 +29,12 @@ public struct AgentMenu: Equatable, Sendable {
     /// It is a sign-in (`StartupQuestion.signIn`), which only the terminal does: no `options`.
     public var isSignIn = false
 
+    /// What clears the agent's field of it (Crush): the Esc that closes a dialog. nil for a question, which stays.
+    public var wayOut: String?
+
+    /// Whether only its terminal answers it. One with a row for words has an empty list of answers.
+    public var isTerminals: Bool { isSignIn || options.isEmpty && ownWords == nil }
+
     /// What a card shows of the answers, which tells one dialog from the next.
     public var labels: [String] { options.map(\.label) }
     /// The digit beside each answer, "" for one without. nil where they count from 1, as Kelp does, or there are none:

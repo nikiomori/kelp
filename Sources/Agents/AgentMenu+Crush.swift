@@ -200,8 +200,8 @@ extension AgentMenu {
     }
 }
 
-// What it asks in place of its field at rest, without a word to its terminal: whether to build the plan it made, and
-// whether to keep the summary it shows.
+// What it asks without a word to its terminal: whether to build the plan it made and whether to keep the summary it
+// shows, in place of its field at rest, and more for a command, in a dialog over the field.
 
 extension AgentMenu {
     /// Its last button opens a field for words, with a question of its own, which takes so many characters.
@@ -210,7 +210,7 @@ extension AgentMenu {
         /// What a row says of it.
         var told: String?
     }
-    private static let atRest = [
+    private static let asksAtRest = [
         AtRest(
             question: "Ready to start coding?", buttons: ["Start coding", "Code with YOLO", "Revise plan"],
             forWords: "What should change?", limit: 1000, told: PlanAsk.question),
@@ -219,17 +219,33 @@ extension AgentMenu {
             forWords: "What should the next one do differently?", limit: 2000)
     ]
 
-    /// What Crush asks on `screen` while it reports that it rests. One not known here is its terminal's.
-    public static func crushs(atRest screen: String) -> AgentMenu? {
+    /// What Crush asks on `screen` that it doesn't report. One not known here is its terminal's.
+    public static func crushs(untold screen: String) -> AgentMenu? {
         let rows = screen.split(separator: "\n", omittingEmptySubsequences: false)
-        if let folder = newFolder(rows) { return folder }
+        return newFolder(rows) ?? dialog(rows) ?? atRest(rows)
+    }
+
+    /// A dialog of its own over the field, which only its terminal answers, by its title: "/compact" opens two, one
+    /// after the other. The menu of modes has its title in the frame, and what ⌃C asks has none. A permission is
+    /// reported.
+    private static func dialog(_ rows: [Substring]) -> AgentMenu? {
+        let titles = zip(rows, rows.dropFirst()).compactMap { frame, row in
+            row.firstMatch(of: /│\ +(Are\ you\ sure\ you\ want\ to\ quit\?)\ +│/)?.1
+                ?? frame.firstMatch(of: /╭─\ (Mode|Set\ default)\ ─/)?.1
+                ?? (frame.contains("╭─") ? row.firstMatch(of: /│\ (\S[^│╱]*?)\ ╱/)?.1 : nil)
+        }
+        guard let title = titles.last, title != "Permission Required" else { return nil }
+        return AgentMenu(options: [], question: String(title), wayOut: "\u{1B}")
+    }
+
+    private static func atRest(_ rows: [Substring]) -> AgentMenu? {
         // The field, whose rows but the first begin with ":::", is still there under a "?" of the chat's.
         guard let top = rows.lastIndex(where: { $0.contains(/^\ *\?\ \ \S/) }),
             !rows[top...].contains(where: { $0.contains(/^\ *:::/) })
         else { return nil }
         let asks = joined(
             ([rows[top].drop { $0 != "?" }.dropFirst()] + rows[(top + 1)...]).map(own).prefix { !$0.isEmpty })
-        guard let one = atRest.first(where: { [$0.question, $0.forWords].contains(asks) }) else {
+        guard let one = asksAtRest.first(where: { [$0.question, $0.forWords].contains(asks) }) else {
             return AgentMenu(options: [], question: asks)
         }
         var menu = AgentMenu(options: [], question: one.told ?? one.question)

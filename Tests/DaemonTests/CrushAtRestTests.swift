@@ -42,8 +42,8 @@ private func crush(_ asks: String) async throws -> (Asked, LiveSession) {
 }
 private func click(_ column: Int) -> String { "E[<0;\(column);3ME[<0;\(column);3m" }
 
-/// It is told with its answers. Neither its terminal's focus nor a key typed there ends it, a message sent meanwhile
-/// waits, and an answer is a click on its button.
+/// It is told with its answers. Neither its terminal's focus nor a key typed there ends it, nor a Stop, whose Esc would
+/// only take the keys to the chat. A message sent meanwhile waits, and an answer is a click on its button.
 @Test(arguments: [
     (plan, PlanAsk.question, ["Start coding", "Code with YOLO"], 7),
     (checkpoint, "Keep this checkpoint?", ["Keep", "Discard"], 18)
@@ -59,6 +59,7 @@ func whatCrushAsksAtRestIsTold(asks: String, question: String, answers: [String]
     #expect(try await waitFor(10) { try await isFocused() })
     live.userInput(Data("n".utf8))
     for _ in 0..<3 { _ = live.tick() }
+    #expect(try await a.w.c.call(SessionStop(id: a.id, takes: true)) == nil)
     #expect(try await a.row()?.statusAt == told.statusAt)
 
     _ = try await a.w.c.call(SessionSend(id: a.id, text: "And this", enter: true))

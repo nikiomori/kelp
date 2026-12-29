@@ -747,6 +747,8 @@ func whatCantBeShownWholeIsLeftToTheTerminal(_ report: String, screen: String) a
         (nil, false, ["mkdir a"], "mkdir a"), (nil, false, ["sleep 9", "ls"], nil), (nil, false, [], nil)
     ] as [(String?, Bool, [String], String?)])
 func aCommandIsShownWhole(_ shown: String?, isCut: Bool, open: [String], whole: String?) {
-    let menu = AgentMenu(options: [], command: shown, isCut: isCut)
+    let menu = AgentMenu(options: [.init(label: "Yes")], command: shown, isCut: isCut)
     #expect(LiveSession.whole(menu, open) == whole)
+    // What only the terminal answers isn't about the command that runs meanwhile.
+    #expect(LiveSession.whole(AgentMenu(options: [], question: "Commands"), open) == nil)
 }

@@ -153,11 +153,12 @@ func crushsPermissionIsRead(
     // The box may show less of a command than there is, with nothing to say so.
     #expect(menu.command == command && menu.isCut == (command != nil))
     #expect(menu.option(for: "allow")?.key == "a" && menu.option(for: "deny")?.key == "d")
+    #expect(AgentMenu.crushs(untold: screen) == nil)
 }
 
 @Test func whatCrushAsksInANewFolderIsRead() throws {
     let menu = try #require(AgentMenu.read(Crush.folder))
-    #expect(AgentMenu.crushs(atRest: Crush.folder) == menu)
+    #expect(AgentMenu.crushs(untold: Crush.folder) == menu)
     #expect(menu.question == "Would you like to initialize this project?")
     #expect(menu.labels == ["Yep!", "Nope"] && menu.options.map(\.key) == ["y", "n"])
     #expect(

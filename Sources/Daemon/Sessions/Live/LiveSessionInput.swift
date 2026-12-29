@@ -183,6 +183,14 @@ extension LiveSession {
             if !enter, callbacks.say != nil { throw RPCError.invalidParams("A bot has no prompt to put a draft in.") }
             // Woken with a message still to go in, it goes on with that one.
             if text == Session.goOnText, state.pendingPrompts.contains(where: { !$0.draft }) { return }
+            // A dialog of the user's over an agent at work is no question of its turn: words wait for that to end, as
+            // they do without the dialog.
+            if enter, state.dialog.before == .working, state.dialog.menu?.wayOut != nil,
+                ClaudeCommands.parse(text) == nil
+            {
+                state.record.next = (state.record.next ?? []) + [text]
+                return emit(state.record)
+            }
             if enter, state.sentLine() { emit(state.record) }   // `kelp wait --for prompt` waits from here
             if callbacks.say != nil
                 || state.startedUp && state.pendingPrompts.isEmpty && state.readyForText(submits: enter)
@@ -273,8 +281,10 @@ extension LiveSession {
         let sent = TypedText(said: said, from: from, notOwn: notOwn)
         // One after another, Enter included: two quick sends must arrive as text, Enter, text, Enter, not text, text,
         // Enter, Enter.
+        locked.inputsInFlight += 1
         sends.async { [weak self] in
             guard let self else { return }
+            defer { state.withLock { $0.inputsInFlight -= 1 } }
             if isSaid, !takeOutLeftover(), enter {
                 return state.withLock { $0.hold(typed, of: sent, isNext: false) }
             }
@@ -302,6 +312,7 @@ extension LiveSession {
             }
             if isShown, said.isMessage { enterAgain(after: left, inputs) }
             pty.write(Data("\r".utf8))
+            waitForDialog(after: typed)
         }
     }
 

@@ -25,6 +25,7 @@ extension LiveSession {
     /// own question takes two, as the first only leaves its form. Returns whether the agent's field is to be looked at
     /// then (`takeBack`): nothing else is typed until it was.
     private func pressStop() -> Bool {
+        let over = overCrushsField()   // now: once that is gone, its Esc would reach the turn
         let (keys, looks) = state.withLock { st -> ([String], Bool) in
             // Before its first prompt an agent asks whether to start at all, and the key would quit it.
             guard st.waits ? st.typedYet : st.record.status == .working,
@@ -35,7 +36,9 @@ extension LiveSession {
             let looks =
                 !st.tuning && st.record.status == .working && st.agent.givesBack != nil && st.kept.typing.isEmpty
             if looks { st.tuning = true }
-            guard st.waits else { return (st.agent.stopKeys, looks) }
+            let wayOut = [over?.wayOut].compactMap(\.self)
+            guard st.waits else { return (wayOut + st.agent.stopKeys, looks) }
+            if st.isCrushsUntold { return (wayOut, looks) }   // the turn that a dialog is over goes on
             let times = st.agent.id == "omp" && !st.record.asksPermission ? 2 : 1
             return (st.agent.stopKeys.prefix(1).flatMap { Array(repeating: $0, count: times) }, looks)
         }

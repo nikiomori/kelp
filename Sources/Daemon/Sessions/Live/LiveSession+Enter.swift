@@ -195,7 +195,7 @@ extension LiveSession {
 
     /// Looks every 0.05 s whether `isThere`, which is told when 0.3 s are over, for 3 s at the most.
     @discardableResult
-    private func look(atMost seconds: Double = 3, _ isThere: (_ isTime: Bool) -> Bool) -> Bool {
+    func look(atMost seconds: Double = 3, _ isThere: (_ isTime: Bool) -> Bool) -> Bool {
         let start = ContinuousClock.now
         repeat {
             Thread.sleep(forTimeInterval: 0.05)
