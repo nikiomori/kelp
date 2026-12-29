@@ -148,6 +148,13 @@ extension OneAtATime {
         // One move right after another, though not each time on a busy Mac.
         for turn in 1...20 where rows.asked.isEmpty { move(to: 1500 - CGFloat(turn) * 40) }
         #expect(rows.asked.first.map { $0 > 0 } == true && page.bounds.minY > 2 * page.bounds.height)
+        // The way of a jump isn't the swipe's that comes right after it, and End jumps by hand.
+        rows.asked = []
+        page.scroll(to: NSPoint(x: 0, y: 4500))
+        move(to: 4495)
+        #expect(rows.asked.isEmpty)
+        move(to: 500)
+        #expect(rows.asked.allSatisfy { $0 < 2 })
 
         var asked: Int?
         rows.asked = []

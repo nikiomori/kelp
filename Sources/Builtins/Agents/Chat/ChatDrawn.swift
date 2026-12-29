@@ -211,10 +211,14 @@ struct ChatScroll: NSViewRepresentable {
     final class Inside: NSView {
         fileprivate var handle: Handle?, away = false, more: (_ down: Bool, _ part: CGFloat) -> Void = { _, _ in }
         private let resting = Debounce()
-        /// How far the page was from the chat's end when the user last moved it, and when that was.
-        private var last = (toEnd: CGFloat(0), at: TimeInterval(0))
+        /// Where the page is, and how far its last move was, the user's or not.
+        private var place: CGFloat = 0, way: CGFloat = 0
+        /// When the user last moved it.
+        private var at: TimeInterval = 0
         /// A swipe glides about as far as it would go in this time at its speed.
         private static let glides: TimeInterval = 0.33
+        /// Points a second no hand comes to. End, pressed while the page glides, is a move too.
+        private static let fastest: CGFloat = 20_000
 
         /// Clicks are for what is over it.
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -230,6 +234,7 @@ struct ChatScroll: NSViewRepresentable {
             let center = NotificationCenter.default
             center.removeObserver(self)
             guard window != nil, let scroll = enclosingScrollView else { return }
+            (place, way) = (scroll.contentView.bounds.minY, 0)
             center.addObserver(
                 self, selector: #selector(scrolled), name: NSScrollView.didLiveScrollNotification, object: scroll)
             center.addObserver(
@@ -240,15 +245,18 @@ struct ChatScroll: NSViewRepresentable {
         /// its start: it would stop at the edge of what is.
         @objc private func scrolled() {
             handle?.arrive = nil
-            guard let scroll = enclosingScrollView, let drawn = scroll.documentView else { return }
-            let now = (toEnd: drawn.frame.height - scroll.contentView.bounds.minY, at: CACurrentMediaTime())
-            // Nothing moves more often than that.
-            let speed = abs(now.toEnd - last.toEnd) / max(now.at - last.at, 0.008)
-            last = now
-            ask(max(1, speed * Self.glides / scroll.contentView.bounds.height), all: true)
+            guard let page = enclosingScrollView?.contentView else { return }
+            // Of a move by hand AppKit says so right after it. Nothing moves more often than that.
+            let now = CACurrentMediaTime(), speed = min(abs(way) / max(now - at, 0.008), Self.fastest)
+            (way, at) = (0, now)
+            ask(max(1, speed * Self.glides / page.bounds.height), all: true)
         }
 
-        @objc fileprivate func moved() { resting.after(0.3) { [weak self] in self?.rested() } }
+        @objc fileprivate func moved() {
+            let now = enclosingScrollView?.contentView.bounds.minY ?? 0
+            (place, way) = (now, now - place)
+            resting.after(0.3) { [weak self] in self?.rested() }
+        }
 
         private func rested() {
             if let arrive = handle?.arrive {
