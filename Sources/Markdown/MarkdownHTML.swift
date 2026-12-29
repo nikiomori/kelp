@@ -5,11 +5,13 @@ import SwiftMarkdown
 /// Raw HTML is escaped, except for the tags and attributes on a list (MarkdownGFM), because safety wins over fidelity.
 public enum MarkdownHTML {
     /// With `marking`, each top-level block follows an invisible mark of its source line, which `scrollSync` goes by.
-    public static func render(_ md: String, marking: Bool = false) -> String {
+    /// `onGitHub`: it is from there, where one `~` strikes out too.
+    public static func render(_ md: String, marking: Bool = false, onGitHub: Bool = false) -> String {
         var writer = HTMLWriter(), math = MarkdownMath()
-        let source = writer.takeNotes(math.takeOut(md.replacingOccurrences(of: "\r\n", with: "\n")))
-        return math.putBack(
-            writer.blocks(Document(parsing: source, options: .disableSmartOpts), marking: marking) + writer.footnotes())
+        let text = math.takeOut(md.replacingOccurrences(of: "\r\n", with: "\n"))
+        let source = writer.takeNotes(onGitHub ? text : AsWritten.hidingTildes(text))
+        let html = writer.blocks(Document(parsing: source, options: .disableSmartOpts), marking: marking)
+        return math.putBack(AsWritten.shown(html + writer.footnotes()))
     }
 
     /// JavaScript that keeps a preview in step with its source. `kelpToLine(n)` scrolls to source line `n`, between the

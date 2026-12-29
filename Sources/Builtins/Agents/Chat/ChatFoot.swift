@@ -93,7 +93,7 @@ struct ChatFoot: View {
 
     /// The + and Send, with the chat's settings between them, on two lines in a pane too narrow for one.
     @ViewBuilder private var settings: some View {
-        let when = waits ? when : nil
+        let when = waits && !model.showsMode ? when : nil
         if let setup = model.setup, setup != ChatSetup() {
             let settings = ChatSetupLine(model: model, setup: setup, when: when)
             ViewThatFits(in: .horizontal) {
@@ -170,8 +170,9 @@ private struct SendButtonStyle: ButtonStyle {
 }
 
 /// The message field. With nothing typed, ↑ ↓ and a digit go to the answers of what the agent asks, and ↩ picks the
-/// one marked; with no question, ↑ brings back what was sent before. ⎋ stops the agent, as in its terminal. While a
-/// list is open over it, the arrows, ↩, ⇥ and ⎋ are the list's.
+/// one marked; with no question, ↑ brings back what was sent before. ⎋ stops the agent and ⇧⇥ goes to its next mode, as
+/// in its terminal; Page Up and Page Down go through the conversation. While a list is open over it, the arrows, ↩, ⇥
+/// and ⎋ are the list's.
 struct ChatField: NSViewRepresentable {
     let model: ChatModel, handle: Handle, picker: ChatPicker, placeholder: String
 
@@ -184,6 +185,8 @@ struct ChatField: NSViewRepresentable {
         var paste: ((NSPasteboard) -> Bool)?
         /// Asks for files to go with the message.
         var attach: (() -> Void)?
+        /// The view behind the conversation (`ChatBehind`).
+        weak var behind: ChatBehind.Inside?
         func focus() {
             if let prompt, prompt.window != nil { prompt.focus() } else { wantsFocus = true }
         }
@@ -277,6 +280,7 @@ struct ChatField: NSViewRepresentable {
         }
         prompt.onChange = { [weak prompt, model, picker] text in
             model.draft.text = text
+            model.showsMode = false
             if text.trimmingCharacters(in: .whitespacesAndNewlines) != model.misspelt?.text { model.misspelt = nil }
             guard let prompt else { return }
             prompt.tail = model.hint(after: text)
@@ -325,7 +329,10 @@ struct ChatField: NSViewRepresentable {
             case #selector(NSResponder.moveUp(_:)), #selector(NSResponder.moveDown(_:)):
                 let by = command == #selector(NSResponder.moveUp(_:)) ? -1 : 1
                 return prompt.value.isEmpty && model.move(by) || coordinator.step(-by, in: prompt, model)
-            default: return false
+            case #selector(NSResponder.insertBacktab(_:)) where model.turnsModes:
+                Task { if await !model.nextMode() { NSSound.beep() } }
+                return true
+            default: return handle.behind?.scroll(command, model) == true
             }
         }
         prompt.onFirst = { [model] typed in
@@ -350,6 +357,7 @@ struct ChatField: NSViewRepresentable {
         case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertTab(_:)):
             guard picker.rows.indices.contains(picker.chosen) else { return false }
             handle.take(picker.rows[picker.chosen], run: command == #selector(NSResponder.insertNewline(_:)))
+        case #selector(NSResponder.insertBacktab(_:)): break
         default: return false
         }
         return true

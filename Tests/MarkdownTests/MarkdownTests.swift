@@ -33,6 +33,23 @@ private func r(_ md: String) -> String { MarkdownHTML.render(md) }
     #expect(r(#"\*not\*"#) == #"<p>*not*</p>"#)
 }
 
+/// One `~` means "about" and strikes nothing out, but on GitHub's own pages, which it does there too.
+@Test(arguments: [
+    ("5~10 min, **or 20~30** min", "<p>5~10 min, <strong>or 20~30</strong> min</p>"),
+    ("~a~ ~~b~c~~ `~d ~~e~~`", "<p>~a~ <del>b~c</del> <code>~d ~~e~~</code></p>"),
+    (
+        "[~a](~/b~c.md) <https://d.e/~f/>",
+        ##"<p><a href="~/b~c.md">~a</a> <a href="https://d.e/~f/">https://d.e/~f/</a></p>"##
+    ),
+    (#"\~a\~ $b~c$"#, "<p>~a~ <span class='kelp-math'>b~c</span></p>"),
+    ("~~~\n~a ~~b~~\n~~~", "<pre><code>~a ~~b~~\n</code></pre>")
+])
+func oneTildeStrikesNothingOut(md: String, html: String) { #expect(r(md) == html) }
+
+@Test func oneTildeStrikesOutOnGitHub() {
+    #expect(MarkdownHTML.render("~a~", onGitHub: true) == "<p><del>a</del></p>")
+}
+
 @Test func inlineCode() {
     #expect(
         r("use `a <b> & *c*` and `` x`y ``") == #"<p>use <code>a &lt;b&gt; &amp; *c*</code> and <code>x`y</code></p>"#)
