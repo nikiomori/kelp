@@ -178,11 +178,11 @@ final class BrowserPlace: WindowPlace {
         askRoom()   // after all is in its place, so it's laid out once
         followSight()
         guard tab !== shown else { return }
+        shown = tab   // now: a quick look that stays as a tab comes back here
         for page in pages.pages { page.showButtons() }
         tab.pull.arrive()
         closeSuggestions()
         closeGlance()
-        shown = tab
         if view.window != nil, pagesHaveKeys { tab.focus() }
     }
 

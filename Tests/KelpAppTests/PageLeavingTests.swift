@@ -71,6 +71,34 @@ extension OneAtATime {
             #expect(rig.window.attachedSheet == nil)   // what Kelp loads in its place asks nothing again
         }
 
+        /// Going to another tab closes a quick look. With a text in it, it stays as a tab behind that one, unasked.
+        @Test(.timeLimit(minutes: 1)) func aTextInAQuickLookStaysInATab() async throws {
+            let (rig, server, address) = try await drafted(), place = rig.place
+            defer {
+                server.cancel()
+                rig.window.orderOut(nil)
+            }
+            let first = try #require(place.tabs.front), other = place.tabs.open(PlaceTabs.blank, inFront: false)
+            func look() async throws -> BrowserTab {
+                place.look(at: address)
+                let page = try #require(place.glance?.page)
+                #expect(try await waitFor { page.page.title == "Draft" && !page.web.isLoading })
+                return page
+            }
+            let empty = try await look()
+            place.tabs.front = other
+            #expect(place.glance == nil && place.id(of: empty) == nil && place.tabs.pages.count == 2)
+
+            place.tabs.front = first
+            let page = try await look()
+            try await type(on: page)
+            place.tabs.front = other
+            let id = try #require(place.id(of: page))
+            #expect(place.glance == nil && place.tabs.front == other && place.tabs[id]?.opener == first)
+            #expect(rig.window.attachedSheet == nil && !page.asked.leaving.agreed)   // it asks as it's closed
+            #expect(try await page.web.evaluateJavaScript("t.value") as? String == "Tide")
+        }
+
         /// One where nothing is left to save closes as ever, and so does one that hangs.
         @Test(.timeLimit(minutes: 1), arguments: [false, true]) func aTabWithNothingToSaveJustCloses(hangs: Bool)
             async throws
