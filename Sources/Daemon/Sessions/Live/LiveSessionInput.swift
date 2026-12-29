@@ -266,7 +266,8 @@ extension LiveSession {
         // Text not to be sent (a draft, such as an issue's text) goes to a program that takes no pastes as one line,
         // because each newline would submit a line of it, and nothing should go before the user presses Return.
         if !enter, !takesPastes { text = text.replacingOccurrences(of: "\n", with: " ") }
-        let isShown = enter && !answers && takesPastes && [Session.claudeAgent, "codex"].contains(locked.record.agent)
+        let isShown =
+            enter && !answers && takesPastes && [Session.claudeAgent, Session.codexAgent].contains(locked.record.agent)
         let isQuick = locked.showsTextAtOnce(text), typed = text, inputs = locked.inputs
         // One after another, Enter included: two quick sends must arrive as text, Enter, text, Enter, not text, text,
         // Enter, Enter.
@@ -331,8 +332,9 @@ extension LiveSession {
             if now != last { (last, since) = (now, .now) }
             let isText = Self.ends(text, with: Self.field(now))
             if isQuick, isText { return true }
-            // Something else than before is a part of the text, with more to come, or the text drawn in the agent's way.
-            return isTime && now != row && since.duration(to: .now) >= .seconds(isText ? 0.15 : 0.3)
+            // Something else than before is a part of the text, with more to come, or the text in the agent's own way.
+            // After a picture sent alone there is no text.
+            return isTime && (now != row || text.isEmpty) && since.duration(to: .now) >= .seconds(isText ? 0.15 : 0.3)
         }
     }
 

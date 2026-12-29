@@ -1,4 +1,5 @@
 import Agents
+import Core
 import Testing
 
 /// The agents' own dialogs, as their terminals drew them.

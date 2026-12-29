@@ -120,11 +120,13 @@ func enterWaitsForABusyAgentToShowTheText(agent: String, tooSoon: String) async 
 
 /// How many hundredths of a second after a send's text its Enter comes. Claude Code gets it as soon as it shows the text.
 /// A command's or a file's list opens a moment later, a text may be drawn in a way of the agent's own, and Codex would
-/// take so quick an Enter for a part of a paste: they get theirs 0.3 s on. One that shows nothing hasn't read the text.
+/// take so quick an Enter for a part of a paste: they get theirs 0.3 s on, and so does a picture sent alone, with nothing
+/// typed after it. One that shows nothing hasn't read the text.
 @Test(arguments: [
     ("claude", "fix it", "$keys", 0..<25), ("claude", "/context", "$keys", 28..<150),
     ("claude", "read @a.swift", "$keys", 28..<150), ("claude", "fix it", "it fix", 28..<150),
-    ("claude", "fix it", "", 290..<500), ("codex", "fix it", "$keys", 28..<150), ("codex", "fix it", "..", 28..<150)
+    ("claude", "fix it", "", 290..<500), ("codex", "fix it", "$keys", 28..<150), ("codex", "fix it", "..", 28..<150),
+    ("claude", "/tmp/kelp-shot/a.png", "$keys", 28..<150), ("codex", "/tmp/kelp-shot/a.png", "$keys", 28..<150)
 ])
 func enterComesOnceTheAgentShowsTheText(agent: String, text: String, shown: String, within: Range<Int>) async throws {
     let script = tmp().appendingPathComponent("gap.pl")
@@ -138,7 +140,7 @@ func enterComesOnceTheAgentShowsTheText(agent: String, text: String, shown: Stri
     }
     """#.write(to: script, atomically: true, encoding: .utf8)
     let w = try daemon(agents: [
-        AgentManifest(id: agent, name: agent, command: "/usr/bin/perl", args: [script.path])
+        AgentManifest(id: agent, name: agent, command: "/usr/bin/perl", args: [script.path], pictures: .bare)
     ])
     defer { w.d.stop() }
     let s = try await w.c.call(SessionCreate(cwd: w.root.path, agent: agent))
