@@ -190,3 +190,22 @@ private func stopped(_ c: RPCClient, _ s: Session) async throws {
     #expect(try await ended("authentication_failed") == nil)
     _ = try await p.c.call("session.kill", .obj(["id": .string(s.id)]))
 }
+
+/// Without a network a chat that is to go on by itself waits for one, minute by minute: its "continue" would only fail.
+@Test func aChatWaitsForTheNetworkToGoOn() async throws {
+    let p = try daemon()
+    defer { p.d.stop() }
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: "cat"))
+    let live = try #require(p.d.sessions.live[s.id])
+    func printed() async throws -> String {
+        try await p.c.call("session.read", .obj(["id": .string(s.id)])).string ?? ""
+    }
+    p.d.network(isThere: false)
+    live.state.withLock { $0.record.continueAt = Date() }
+    #expect(try await waitFor(10) { live.snapshot.continueAt.map { $0.timeIntervalSinceNow > 30 } == true })
+    #expect(try await !printed().contains("continue"))
+    p.d.network(isThere: true)
+    live.state.withLock { $0.record.continueAt = Date() }
+    #expect(try await waitFor(10) { try await printed().contains("continue") })
+    #expect(live.snapshot.continueAt == nil)
+}

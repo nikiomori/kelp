@@ -12,8 +12,13 @@ public enum FailingRequest {
             #"^[·✢✳✶✻✽*] (?!API error ·)(?<why>\S(?:.|\n(?!\n))*?)\s·\sretrying"#
                 + #"(?:…|\sin\s(?<wait>[\dhms ]+?))\s·\sattempt\s(?<times>\d+)/"#
         ],
+        "codex": [
+            #"^• Reconnecting\.\.\. (?:(?<times>\d+)/\d+|waiting for network) \([^)\n]*\)"#
+                + #"\n  └ (?<why>[^\n]+(?:\n    [^\n]+)*)"#
+        ],
         "grok": [#"^ *[⠀-⣿] (?<why>[^|\n]+?) \| Retrying \(attempt (?<times>\d+)\)"#],
-        "kilo": [kilos],
+        // Without a network it asks for one every few seconds.
+        "kilo": [kilos, #"^ *[⬝■]{8} (?<why>\S.*?) \[waiting for network\]"#],
         "opencode": [
             #"^ *⚠ Retrying(?: in (?<wait>[\dhms ]+?))? · attempt (?<next>\d+)"#
                 + #" · (?<why>(?:\S| (?! {2})|\n *(?=\S))+)"#,
@@ -30,7 +35,7 @@ public enum FailingRequest {
     /// already. The next try can be a new digit in the line and no more, as OpenCode draws it.
     public static func mayStand(in printed: Data, of agent: String?) -> Bool {
         agent.flatMap { lines[$0] } != nil
-            && ["etrying", "ttempt"].contains { printed.range(of: Data($0.utf8)) != nil }
+            && ["etrying", "ttempt", "for network", "econnecting"].contains { printed.range(of: Data($0.utf8)) != nil }
     }
 
     /// What `agent`'s screen says of it. A request that failed once isn't told: the next try mostly gets through.

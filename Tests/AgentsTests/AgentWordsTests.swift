@@ -48,7 +48,8 @@ func openCodesTurnEndsAsItSays(event: String, hook: String) throws {
     #expect(js.evaluateScript("named.join()").toString() == "a,a")   // the chat it shows
 }
 
-/// Kelp's plugin in Kilo and OpenCode 1 names the chat each turn is in, and not a subagent's.
+/// Kelp's plugin in Kilo and OpenCode 1 names the chat each turn is in, and not a subagent's. Kilo without a network
+/// goes on by itself once there is one: it asks nothing meanwhile.
 @Test func kilosTurnNamesItsChat() throws {
     let js = try #require(JSContext())
     js.evaluateScript(
@@ -65,7 +66,8 @@ func openCodesTurnEndsAsItSays(event: String, hook: String) throws {
         KelpStatus().then(async (plugin) => {
           const child = { type: "session.created", properties: { info: { id: "child", parentID: "a" } } };
           for (const event of [status("a", "busy"), child, status("child", "busy"), status("child", "idle"),
-            status("a", "idle"), { type: "session.idle", properties: { sessionID: "a" } }, status("b", "busy")])
+            status("a", "offline"), status("a", "idle"), { type: "session.idle", properties: { sessionID: "a" } },
+            status("b", "busy")])
             await plugin.event({ event });
         });
         """)
