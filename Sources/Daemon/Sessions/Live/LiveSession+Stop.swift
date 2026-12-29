@@ -35,6 +35,7 @@ extension LiveSession {
                 Date().timeIntervalSince(st.stopKeyAt) >= 2
             else { return ([], nil) }
             st.stopKeyAt = Date()
+            if st.dialog.own != nil { return (["\u{1B}"], nil) }
             let isUntold = st.waits && st.isCrushsUntold
             guard !st.waits || isUntold else {
                 let times = st.agent.id == "omp" && !st.record.asksPermission ? 2 : 1

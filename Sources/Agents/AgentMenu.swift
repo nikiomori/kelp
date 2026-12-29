@@ -37,6 +37,8 @@ public struct AgentMenu: Equatable, Sendable {
 
     /// Whether only its terminal answers it. One with a row for words has an empty list of answers.
     public var isTerminals: Bool { isSignIn || options.isEmpty && ownWords == nil }
+    /// One that only its terminal answers.
+    public static func terminals(_ question: String) -> AgentMenu { .init(options: [], question: question) }
 
     /// What a card shows of the answers, which tells one dialog from the next.
     public var labels: [String] { options.map(\.label) }

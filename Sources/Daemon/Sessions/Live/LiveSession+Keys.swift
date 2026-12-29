@@ -91,13 +91,16 @@ extension LiveSession {
             if st.saysItself {
                 // An answer to a question or a permission menu means the agent works again (Claude Code sends no hook
                 // for that).
-                if st.waits || st.asked, Self.answersMenu(keys) || st.menuFollows && st.dialog.takes(keys) {
+                if st.waits && st.dialog.own == nil || st.asked,
+                    Self.answersMenu(keys) || st.menuFollows && st.dialog.takes(keys)
+                {
                     st.interruptArmed = (Date(), "")
                     if st.answeredOne() { st.detector.override(.working, because: "an answer typed in the terminal") }
                 }
             } else if st.waits, !st.asked, !ofPlan,   // one a hook told has its end told too
                 !(st.isAway && st.detector.reported),
-                st.record.agent != "crush",   // so has Crush's, whose form stays open at Esc, or its screen ends it
+                // So has Crush's, whose form stays open at Esc, or its screen ends it, as it does a dialog of its own.
+                st.record.agent != "crush", st.dialog.own == nil,
                 Self.answersMenu(keys) || Self.isStopKey(keys) || Self.saysYesOrNo(keys)
             {
                 st.detector.answered()

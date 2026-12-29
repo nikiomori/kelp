@@ -178,7 +178,12 @@ extension LiveSession {
     /// it opened just then prints what it gets, but the list that a command opens is what takes its Enter.
     func isInField(_ text: String, over row: String, since size: Int) -> Bool? {
         if !State.isCommand(text), overCrushsField() != nil { return false }
-        let isThere = { Self.ends(text, with: self.field()) }
+        let isThere = {
+            let row = self.beforeCursor()
+            guard Self.ends(text, with: Self.field(row)) else { return false }
+            if let mark = Self.mark(before: text, in: row) { self.state.withLock { $0.dialog.mark = mark } }
+            return true
+        }
         if isThere() { return true }
         guard state.withLock({ $0.isAway || $0.wasAway(since: size) }) else { return nil }
         var back: ContinuousClock.Instant?

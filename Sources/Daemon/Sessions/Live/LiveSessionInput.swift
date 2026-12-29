@@ -250,6 +250,7 @@ extension LiveSession {
         _ text: String, enter: Bool, paste: Bool, from: TypedFrom = .user, answers: Bool = false,
         _ locked: inout State
     ) {
+        let left = locked.leftOpen
         locked.detector.input()
         locked.typedYet = true
         locked.inputs += 1
@@ -291,9 +292,9 @@ extension LiveSession {
                 return state.withLock { $0.hold(typed, of: sent, isNext: false) }
             }
             // A program that never asked for pastes (a plain line reader) has no modes to trip: it gets the text as is.
-            let (left, isHeld) = takesPastes ? give(typed, isSaid: isSaid) : (typed, false)
-            if isHeld { return state.withLock { $0.hold(left, of: sent, isNext: left != typed) } }
-            let keys = takesPastes ? Self.keys(left, notOwn: notOwn, paste: paste, isSaid: isSaid) : left
+            let (rest, isHeld) = takesPastes ? give(typed, isSaid: isSaid, over: left) : (typed, false)
+            if isHeld { return state.withLock { $0.hold(rest, of: sent, isNext: rest != typed) } }
+            let keys = takesPastes ? Self.keys(rest, notOwn: notOwn, paste: paste, isSaid: isSaid) : rest
             let before = isSaid ? beforeCursor() : "", printed = state.withLock(\.logSize)
             pty.write(Data(keys.utf8))
             guard enter else { return }
@@ -301,18 +302,18 @@ extension LiveSession {
             let inRow = answers && waitForAnswer(typed)
             // Without its mark there, the cursor isn't in the agent's field.
             let row = isShown && before.contains(/^[\s│┃]*[❯›>*!]/) ? before : nil
-            if !answers { waitForText(left, in: row, isQuick: isQuick) }
-            let inField = isSaid ? isInField(left, over: before, since: printed) : nil
+            if !answers { waitForText(rest, in: row, isQuick: isQuick) }
+            let inField = isSaid ? isInField(rest, over: before, since: printed) : nil
             let goes = state.withLock { state in
                 guard inRow || state.takesEnter(after: typed, answers: answers, inField: inField) else { return false }
                 state.dialog.holds = 0
                 return true
             }
             guard goes else {
-                let isPasted = isSaid && (left.isEmpty || keys != left)
-                return keepBack(left, of: sent, isPasted: isPasted, inField: inField == true)
+                let isPasted = isSaid && (rest.isEmpty || keys != rest)
+                return keepBack(rest, of: sent, isPasted: isPasted, inField: inField == true)
             }
-            if isSaid, said.isMessage { state.withLock { $0.dialog.entered = (left, Date()) } }
+            if isSaid, said.isMessage { state.withLock { $0.dialog.entered = (rest, Date()) } }
             pty.write(Data("\r".utf8))
             waitForDialog(after: typed)
         }

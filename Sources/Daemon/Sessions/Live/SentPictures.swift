@@ -21,10 +21,11 @@ extension LiveSession {
 
     /// Gives the program the pictures `text` begins with, and returns what is left to type, with the spaces that takes
     /// (`AgentManifest.spaced`). `isHeld` when a dialog came up meanwhile, for which the words would be keys: before
-    /// all of it when it `isSaid` to the agent. Call it on `sends`.
-    func give(_ text: String, isSaid: Bool) -> (left: String, isHeld: Bool) {
+    /// all of it when it `isSaid` to the agent, over whose field a dialog may be `left` (`fieldTakes`). Call it on
+    /// `sends`.
+    func give(_ text: String, isSaid: Bool, over left: LeftOpen?) -> (rest: String, isHeld: Bool) {
         guard let agent = state.withLock({ $0.record.isAgent ? $0.agent : nil }) else { return (text, false) }
-        if isSaid, state.withLock(\.isBehind) || !crushTakes() { return (text, true) }
+        if isSaid, state.withLock(\.isBehind) || !fieldTakes(left) { return (text, true) }
         let sent = agent.pictures.map { _ in SentPictures(text) }
         var given = 0, isHeld = false
         for file in sent?.files ?? [] where !isHeld {
