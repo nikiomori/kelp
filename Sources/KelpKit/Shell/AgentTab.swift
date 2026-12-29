@@ -270,7 +270,7 @@ private final class Catcher: NSView {
     weak var tab: AgentTab?
     init() {
         super.init(frame: .zero)
-        registerForDraggedTypes([.fileURL, .URL, .png, .tiff, .string])
+        registerForDraggedTypes(NSPasteboard.PasteboardType.toAMessage)
     }
     required init?(coder: NSCoder) { fatalError() }
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }

@@ -6,6 +6,11 @@ import SwiftUI
 // Sending a changed message in the same chat: the conversation goes back to before it, and so do the files when asked.
 
 extension ChatModel {
+    /// The files that go with the message being changed.
+    var editedFiles: Binding<[String]> {
+        Binding(get: { self.editing?.draft.files ?? [] }, set: { self.editing?.draft.files = $0 })
+    }
+
     /// The files changed since `turn` was sent. nil when Kelp kept no copy of them from before it, or none changed.
     func filesToPutBack(since turn: Turn) async -> ChatEdit.Files? {
         guard let at = turn.at, let marks = await app.quiet(SessionTurns(id: id)),
@@ -120,26 +125,22 @@ extension ChatEdit {
 
 /// The message while it is changed, in its own place.
 struct ChatEditBox: View {
-    let model: ChatModel, edit: ChatEdit
+    let model: ChatModel, edit: ChatEdit, main: ChatField.Handle
     @State private var field = ChatField.Handle()
     @State private var picker: ChatPicker
 
-    init(model: ChatModel, edit: ChatEdit) {
+    init(model: ChatModel, edit: ChatEdit, main: ChatField.Handle) {
         self.model = model
         self.edit = edit
+        self.main = main
         _picker = State(initialValue: ChatPicker(model: model, edits: true))
     }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous)
         VStack(alignment: .leading, spacing: Metrics.inset) {
-            if !edit.draft.files.isEmpty {
-                ChatFiles(
-                    files: Binding(
-                        get: { model.editing?.draft.files ?? [] }, set: { model.editing?.draft.files = $0 }),
-                    model: model)
-            }
-            ChatEditField(model: model, handle: field, picker: picker)
+            if !edit.draft.files.isEmpty { ChatFiles(files: model.editedFiles, model: model, field: field) }
+            ChatEditField(model: model, handle: field, main: main, picker: picker)
             HStack(spacing: Metrics.gapWide) {
                 files
                 Spacer(minLength: 0)
@@ -159,7 +160,10 @@ struct ChatEditBox: View {
             ZStack { if picker.isOpen { ChatPickList(picker: picker) { field.take($0) } } }
                 .alignmentGuide(.top) { $0[.bottom] + Metrics.gap }
         }
-        .onAppear { field.focus() }
+        .onAppear {
+            main.changed = field
+            field.focus()
+        }
     }
 
     @ViewBuilder private var files: some View {
@@ -187,14 +191,14 @@ struct ChatEditBox: View {
 
 /// Its field: ↩ sends it here, ⎋ leaves it as it was, and / and @ list what they do under the conversation.
 struct ChatEditField: NSViewRepresentable {
-    let model: ChatModel, handle: ChatField.Handle, picker: ChatPicker
+    let model: ChatModel, handle: ChatField.Handle, main: ChatField.Handle, picker: ChatPicker
 
     func makeNSView(context: Context) -> StartPrompt {
         let prompt = StartPrompt(
             placeholder: "", accessibilityLabel: String(localized: "Message"), size: TextSize.reading)
         handle.hold(prompt, picker)
         prompt.value = model.editing?.draft.text ?? ""
-        prompt.takesPages(model, { [model] in model.editing?.draft.name($0) }, else: nil)
+        prompt.takesPages(model, { [model] in model.editing?.draft.name($0) }) { [main] in main.paste?($0) == true }
         prompt.onChange = { [weak prompt, model, picker] text in
             model.editing?.draft.text = text
             if let prompt { picker.typed(text, caret: prompt.caret) }

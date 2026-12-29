@@ -145,6 +145,11 @@ extension OneAtATime {
         let both = Turn(id: "u", role: .user, text: "[Image #1] \(own) Look", at: .now, steps: turn.steps)
         await model.edit(both, at: .start)
         #expect(model.editing?.draft == ChatDraft(text: "Look", files: [own]))
+        // Of more than its agent takes, all are there again.
+        let more = Turn(
+            id: "u", role: .user, text: "[Image #1]  \(own) \(own) \(own) Look", at: .now, steps: turn.steps)
+        await model.edit(more, at: .start)
+        #expect(model.editing?.draft == ChatDraft(text: "Look", files: [own, own, own]))
     }
 }
 

@@ -86,7 +86,7 @@ final class PaneView: NSView {
         if !embedded { followCorner() }
         commands.onClosed = { [weak self] in self?.focus() }
         followPassword()
-        registerForDraggedTypes([.fileURL, .png, .tiff, .string, .chatGift])
+        registerForDraggedTypes(NSPasteboard.PasteboardType.toAMessage + [.chatGift])
         followGift()
         followPasteMenu()
         update(session)

@@ -77,7 +77,7 @@ struct ChatFoot: View {
             @Bindable var model = model
             HStack(spacing: Metrics.gapWide) {
                 if !model.comments.isEmpty { ChatComments(model: model) }
-                if !model.draft.files.isEmpty { ChatFiles(files: $model.draft.files, model: model) }
+                if !model.draft.files.isEmpty { ChatFiles(files: $model.draft.files, model: model, field: field) }
             }
             .padding(.horizontal, Metrics.gapWide)
         }
@@ -126,6 +126,7 @@ struct ChatFoot: View {
 
     private var attach: some View {
         Button {
+            field.focus()   // this one's, not a message's being changed
             field.attach?()
         } label: {
             Image(systemName: "plus")
@@ -178,13 +179,16 @@ struct ChatField: NSViewRepresentable {
 
     /// What the pane does with the field from outside SwiftUI.
     @MainActor final class Handle {
-        fileprivate weak var prompt: StartPrompt?
+        fileprivate(set) weak var prompt: StartPrompt?
         fileprivate(set) weak var list: ChatPicker?
         fileprivate var wantsFocus = false
         /// Takes files and images pasted into the field.
         var paste: ((NSPasteboard) -> Bool)?
         /// Asks for files to go with the message.
         var attach: (() -> Void)?
+        /// The field of a message being changed, which takes what is pasted and dropped while the keys are in it.
+        weak var changed: Handle?
+        private(set) var hasKeys = false
         /// The view behind the conversation (`ChatBehind`).
         weak var behind: ChatBehind.Inside?
         func focus() {
@@ -193,17 +197,15 @@ struct ChatField: NSViewRepresentable {
         /// False while the field isn't on screen yet: it starts with the chat's draft then.
         func insert(_ text: String) -> Bool {
             guard let prompt else { return false }
-            let before = prompt.value
-            prompt.value = before.isEmpty || before.last?.isWhitespace == true ? before + text : before + " " + text
+            prompt.append(text, after: prompt.value.last?.isWhitespace == true ? "" : " ")
             prompt.focus()
             return true
         }
         /// Adds words quoted from the chat in lines of their own; what follows them is typed under them.
         func quote(_ text: String) { add(ChatAside.quoted(text)) }
         func add(_ quote: String) {
-            guard let prompt else { return }
-            prompt.value = [prompt.value, quote].filter { !$0.isEmpty }.joined(separator: "\n\n") + "\n\n"
-            prompt.focus()
+            prompt?.append(quote + "\n\n", after: "\n\n")
+            prompt?.focus()
         }
         /// Puts a message taken back before what is typed. A field that isn't on screen starts with it later.
         func putBack(_ message: ChatDraft, _ model: ChatModel) {
@@ -214,6 +216,7 @@ struct ChatField: NSViewRepresentable {
         /// The field it is for, and the list over it.
         func hold(_ prompt: StartPrompt, _ list: ChatPicker) {
             (self.prompt, self.list) = (prompt, list)
+            prompt.onFocus = { [weak self] in self?.hasKeys = $0 }
             prompt.onWindow = { [weak self, weak prompt] in
                 guard self?.wantsFocus == true else { return }
                 self?.wantsFocus = false
@@ -276,7 +279,7 @@ struct ChatField: NSViewRepresentable {
         prompt.value = model.draft.text
         prompt.takesPages(model, { [model] in model.draft.name($0) }) { [model, handle] board in
             if handle.paste?(board) == true { return true }
-            board.string(forType: .string).map { model.draft.paste($0) }
+            board.words.map { model.draft.paste($0) }
             return false
         }
         prompt.onChange = { [weak prompt, model, picker] text in

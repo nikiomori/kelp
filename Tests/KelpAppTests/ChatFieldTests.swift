@@ -112,7 +112,7 @@ func filesGoWithTheWords(text: String, files: [String], agent: String, message: 
 }
 
 /// Kept while the tests run: a view holds its window weakly.
-@MainActor private var shownWindows: [NSWindow] = []
+@MainActor var shownWindows: [NSWindow] = []
 
 extension OneAtATime {
     /// The commands one chat was told are there at once for the next one in its folder, not for one elsewhere.
@@ -169,19 +169,24 @@ extension OneAtATime {
         #expect(model.message(of: "/plan") == nil && model.message(of: "/compact it") == nil)
     }
 
-    /// ↑ brings back a message with its pictures, and ↓ takes them away again. The user's own file stays.
+    /// ↑ brings back a message with its pictures, and ↓ takes them away again. The user's own file stays. Of twelve,
+    /// all come back, though the agent took ten and only the paths of the others.
     @Test func upBringsBackAMessageWithItsPictures() async throws {
         let model = ChatModel(id: "a", app: BareApp().app), window = field(model, ChatField.Handle())
         shownWindows.append(window)
         let text = try #require(window.firstResponder as? NSTextView)
-        let sent = ["/tmp/kelp-1/a.png Look", "/tmp/kelp-1/b.png", "Go on"].enumerated().map {
+        let many = (1...12).map { "/tmp/kelp-1/\($0).png" }
+        let marked = (1...10).map { "[Image #\($0)] " }.joined() + " " + many.joined(separator: " ") + " All"
+        var sent = [marked, "/tmp/kelp-1/a.png Look", "/tmp/kelp-1/b.png", "Go on"].enumerated().map {
             SessionConversation.Turn(id: "\($0)", role: .user, text: $1)
         }
+        sent[0].steps = [.init(tool: "", detail: "", id: "0", pictures: 10)]
         model.show(.init(turns: sent, more: false, known: true))
         model.draft.files = ["/tmp/notes.txt"]
         let steps = [
             (true, "Go on", []), (true, "", ["/tmp/kelp-1/b.png"]), (true, "Look", ["/tmp/kelp-1/a.png"]),
-            (false, "", ["/tmp/kelp-1/b.png"]), (false, "Go on", []), (false, "", [])
+            (true, "All", many), (false, "Look", ["/tmp/kelp-1/a.png"]), (false, "", ["/tmp/kelp-1/b.png"]),
+            (false, "Go on", []), (false, "", [])
         ]
         for (up, words, pictures) in steps {
             text.doCommand(by: up ? #selector(NSResponder.moveUp(_:)) : #selector(NSResponder.moveDown(_:)))
@@ -740,7 +745,7 @@ extension OneAtATime {
         #expect(asked == 1 && text.string.isEmpty && text.acceptableDragTypes.isEmpty)
     }
 
-    private func field(_ model: ChatModel, _ handle: ChatField.Handle) -> NSWindow {
+    func field(_ model: ChatModel, _ handle: ChatField.Handle) -> NSWindow {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 500, height: 300), styleMask: .titled, backing: .buffered,
             defer: false)

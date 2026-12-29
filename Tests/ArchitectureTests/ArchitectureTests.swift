@@ -175,7 +175,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // sidebar counts, the goals behind it, and the chat that works on a goal's task.
     // +1: when a paste is more than words (`StartPrompt.isMuch`), one rule for the start page and a chat's field.
     // +1: the steps ⌘Z takes back in a field for words to an agent, which go with it (`StartPrompt.undoManager`).
-    #expect(declared == 774, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +2: what a chat's message takes of a drag (`toAMessage`), and pasted words without their signs for pictures.
+    // +2: a step of ⌘Z that isn't typing (`onUndo`, a file taken off a message), and words put after those typed.
+    #expect(declared == 778, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -720,8 +722,11 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             3, "whether an account's folder, Kelp's own, holds its login and is there to reveal"
         ),
         "Builtins/Agents/Session/PathPreview.swift": (3, "a path a terminal printed is a file, before it's a link"),
+        "Builtins/Agents/Session/Dropped.swift": (
+            4, "a picture or a file dropped or pasted into a chat that is no file of the user's, saved for its message"
+        ),
         "Builtins/Agents/Session/HostDrop.swift": (
-            3, "a file from this Mac dropped or pasted for a host's session, and a pasted image or long text, saved"
+            2, "whether a file for a host's session is on this Mac, and a long text pasted, saved"
         ),
         "Builtins/Agents/Chat/ChatPictures.swift": (
             6, "a picture sent, shown, or one from a chat, for Quick Look, copied, or saved where the user picked"

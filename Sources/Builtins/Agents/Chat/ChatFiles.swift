@@ -9,13 +9,13 @@ import WorkbenchKit
 /// The files that go with the message, as small tiles over its words: a picture as itself, another file by its name.
 struct ChatFiles: View {
     @Binding var files: [String]
-    let model: ChatModel
+    let model: ChatModel, field: ChatField.Handle
 
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: Metrics.gapWide) {
                 ForEach(files, id: \.self) { path in
-                    ChatFileTile(path: path, model: model) { files.removeAll { $0 == path } }
+                    ChatFileTile(path: path, model: model) { field.move(path, in: $files) }
                 }
             }
         }
@@ -109,6 +109,18 @@ struct ChatFileTile: View {
             }
         }.value
         return small.map { NSImage(cgImage: $0, size: .zero) }
+    }
+}
+
+// MARK: Taking a file off
+
+extension ChatField.Handle {
+    /// Takes a file off the message, or puts it back at `place`: ⌘Z and ⇧⌘Z go between the two.
+    func move(_ file: String, to place: Int? = nil, in files: Binding<[String]>) {
+        let was = files.wrappedValue.firstIndex(of: file)
+        if let was { files.wrappedValue.remove(at: was) }
+        if let place { files.wrappedValue.insert(file, at: min(place, files.wrappedValue.count)) }
+        prompt?.onUndo { [weak self] in self?.move(file, to: was, in: files) }
     }
 }
 

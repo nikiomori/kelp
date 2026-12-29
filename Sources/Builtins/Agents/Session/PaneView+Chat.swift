@@ -9,12 +9,15 @@ import SwiftUI
 struct ChatSurface {
     let model: ChatModel, field: ChatField.Handle, view: NSView, finder: ChatFinder
     func focus() { field.focus() }
+    /// Where the keys are: in a message being changed, or in the one under the conversation. What is given goes there.
+    private var taker: ChatField.Handle { field.changed.flatMap { $0.hasKeys ? $0 : nil } ?? field }
     func insert(_ text: String) {
-        if !field.insert(text) { model.draft.text += (model.draft.text.isEmpty ? "" : " ") + text }
+        if taker === field { model.draft.paste(text) }   // dropped words are no more the user's own than pasted ones
+        if !taker.insert(text) { model.draft.text += (model.draft.text.isEmpty ? "" : " ") + text }
     }
     func attach(_ paths: [String]) {
-        for path in paths where !model.draft.files.contains(path) { model.draft.files.append(path) }
-        field.focus()
+        if taker === field { model.draft.add(paths) } else { model.editing?.draft.add(paths) }
+        taker.focus()
     }
 }
 

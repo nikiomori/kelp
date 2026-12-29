@@ -48,13 +48,4 @@ enum HostDrop {
             return nil
         }
     }
-
-    /// The pasteboard's image as a PNG in this Mac's temporary folder, named as it will be on the host. It stays there,
-    /// as an image pasted into a terminal on this Mac does.
-    static func savedImage(_ pb: NSPasteboard) -> String? {
-        guard let png = TerminalPaste.data(pb, mime: "image/png") else { return nil }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(
-            UUID().uuidString.prefix(8).lowercased() + ".png")
-        return Self.log.attempt("saving a pasted image") { try png.write(to: url) }.map { url.path }
-    }
 }

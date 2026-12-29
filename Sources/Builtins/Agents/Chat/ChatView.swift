@@ -147,7 +147,7 @@ struct ChatView: View {
                                 page: last.map { fold?.has($0) == true } == true ? model.pageNow : nil
                             ) { turn in
                                 if turn.id == model.editing?.turn, let edit = model.editing {
-                                    ChatEditBox(model: model, edit: edit).id(turn.id).zIndex(1)
+                                    ChatEditBox(model: model, edit: edit, main: field).id(turn.id).zIndex(1)
                                     if turn.id != items.last?.id { ChatLeaves() }
                                 } else {
                                     TurnView(
