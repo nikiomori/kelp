@@ -43,11 +43,9 @@ extension OneAtATime {
     /// is found there, a private one's isn't.
     @Test(.timeLimit(minutes: 1)) func aPrivatePageLeavesNoTrace() async throws {
         let rig = GiveRig(), app = rig.app
-        let kept = (BrowserHistory.urls, BrowserHistory.titles, PageZoom.kept)
+        let kept = (BrowserHistory.pages, PageZoom.kept)
         defer {
-            UserDefaults.standard.set(kept.0, forKey: BrowserHistory.key)
-            UserDefaults.standard.set(kept.1, forKey: BrowserHistory.titlesKey)
-            PageZoom.kept = kept.2
+            (BrowserHistory.pages, PageZoom.kept) = kept
             rig.done()
             rig.main.window?.orderOut(nil)
         }
@@ -65,6 +63,7 @@ extension OneAtATime {
             #expect(tab.web.pageZoom > 1)
         }
         func saved(_ host: String) -> [Bool] {
+            BrowserHistory.finish()
             let state = "\(app.uiState.all(prefix: ""))", own = "\(UserDefaults.standard.dictionaryRepresentation())"
             return [state.contains(host), own.contains(host), asked.withLock { $0.contains(host) }]
         }
