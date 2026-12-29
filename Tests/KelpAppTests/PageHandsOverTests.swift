@@ -66,7 +66,7 @@ extension OneAtATime {
             BrowserTab.runPrint = { made, _, _ in (job, jobs) = (made, jobs + 1) }
             let id = place.tabs.open(address)
             #expect(try await waitFor { place.live[id]?.page.title == "Receipt" })
-            weak var page = place.live[id]
+            weak let page = place.live[id]
             page?.printPage()
             page?.printPage()
             #expect(jobs == 1)
