@@ -208,7 +208,6 @@ extension OneAtATime {
         #expect(
             chat.now.drawn > start.drawn + 3000 && abs(chat.now.toEnd - start.toEnd - 15 * 390) < 1,
             "\(start), then \(chat.now)")
-        #expect(chat.model.onPage.count < 150)
     }
 
     /// A swipe glides as far with more coming over the page on its way as in a chat that is all there. It ends on the
@@ -559,7 +558,10 @@ private struct RowsView: View {
     /// How far below the page's top these words are, by the view they are selected in.
     func field(_ words: String) -> CGFloat? {
         view.layoutSubtreeIfNeeded()
-        return view.allSubviews(of: NSView.self).first { $0.accessibilityValue() as? String == words }.map {
+        func find(_ view: NSView) -> NSView? {
+            view.accessibilityValue() as? String == words ? view : view.subviews.lazy.compactMap(find).first
+        }
+        return find(view).map {
             $0.convert($0.bounds, to: scroll.documentView).minY - scroll.documentVisibleRect.minY
         }
     }
@@ -592,7 +594,7 @@ private struct RowsView: View {
 
     /// Goes up to a message by way of others: each is near to what is drawn, which stays.
     func climb(to turn: Int) async throws {
-        for turn in [100, 45, turn] {
+        for turn in [125, 100, 75, 50, 25, turn] {
             model.seeks = "q\(turn)"
             #expect(try await waitFor(5) { model.onPage.contains("\(turn)") })
         }

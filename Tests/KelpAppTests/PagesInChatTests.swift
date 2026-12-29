@@ -224,11 +224,11 @@ private struct Shown: View {
         let view = NSHostingView(
             rootView: ScrollView {
                 VStack {
-                    Shown(item: far, app: app) {}
-                    Color.clear.frame(height: 2000)
                     Shown(item: near, app: app) {}
+                    Color.clear.frame(height: 2000)
+                    Shown(item: far, app: app) {}
                 }
-            }.defaultScrollAnchor(.bottom))
+            })
         let window = window(view)
         window.appearance = NSAppearance(named: .aqua)
         view.layoutSubtreeIfNeeded()
@@ -247,7 +247,7 @@ private struct Shown: View {
     #expect(try await isDrawn(near))
     #expect(!isKept(far))   // the first to be drawn, had it been asked for
     let tall = { (scroll: NSScrollView) in scroll.documentView?.frame.height ?? 0 }
-    first.scroll.contentView.scroll(to: NSPoint(x: 0, y: Metrics.chatPage + 200))
+    first.scroll.contentView.scroll(to: NSPoint(x: 0, y: 1800))
     first.scroll.reflectScrolledClipView(first.scroll.contentView)
     #expect(try await isDrawn(far))
     #expect(
