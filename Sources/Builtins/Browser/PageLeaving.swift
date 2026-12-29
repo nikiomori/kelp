@@ -20,6 +20,8 @@ final class PageLeaving {
     fileprivate var quietly: Task<Bool, Never>?
     fileprivate var said: CheckedContinuation<Bool, Never>?
     fileprivate let clock = Debounce()
+    /// When the page last heard that it stays.
+    fileprivate var stayed = Date.distantPast
 
     /// Returns whether anyone waited for it.
     @discardableResult func answer(_ goes: Bool) -> Bool {
@@ -73,10 +75,11 @@ extension BrowserTab {
     }
 
     /// WebKit closes the page. It also says so when it had no answer within 50 ms, as on a busy Mac: then the page's
-    /// question is on its way still, and comes before the page does anything else.
+    /// question is on its way still, and comes before the page does anything else. After a no the page has as long to
+    /// say that it heard it, and is closed too if that takes more.
     /// Returns whether it was asked by Kelp.
     func closes() -> Bool {
-        guard asked.leaving.said != nil else { return false }
+        guard asked.leaving.said != nil else { return Date().timeIntervalSince(asked.leaving.stayed) < 3 }
         web.evaluateJavaScript("0", in: nil, in: Self.world) { [weak self] _ in
             guard self?.asked.leaving.asks == false else { return }
             self?.asked.leaving.answer(true)
@@ -89,7 +92,9 @@ extension BrowserTab {
 
     /// Without a question the page says so at once, or in `webViewDidClose`.
     private func tryToClose() {
-        guard asked.leaving.said != nil, let method = web.method(for: PageLeaving.ask) else { return }
+        guard asked.leaving.said != nil, !asked.leaving.asks, let method = web.method(for: PageLeaving.ask) else {
+            return   // or the user is asked already, as it said nothing for so long
+        }
         typealias Ask = @convention(c) (NSObject, Selector) -> Bool
         if unsafeBitCast(method, to: Ask.self)(web, PageLeaving.ask) { asked.leaving.answer(true) }
     }
@@ -104,7 +109,8 @@ extension BrowserTab {
         let leaving = asked.leaving
         leaving.clock.cancel()
         if leaving.agreed { return answer(true) }
-        if leaving.quietly != nil || leaving.asks {   // or the user is asked already, as it said nothing for so long
+        if leaving.quietly != nil || leaving.asks {
+            leaving.stayed = Date()
             answer(false)
             if !leaving.asks { leaving.answer(false) }
             return
@@ -115,8 +121,10 @@ extension BrowserTab {
         }
         Task {
             let goes = await askUser()
+            if !goes { leaving.stayed = Date() }
             answer(goes)
-            // If it goes, `webViewDidClose` comes, once its other frames were asked too.
+            // If it goes, `webViewDidClose` comes, once its other frames were asked too, or never if it hangs now.
+            if goes { leaving.clock.after(3) { leaving.answer(true) } }
             guard !goes, !leaving.answer(false) else { return }
             // WebKit goes on giving out the address it stayed for, as loading, until the page tells its own again.
             web.evaluateJavaScript("history.replaceState(history.state, '')", in: nil, in: Self.world)

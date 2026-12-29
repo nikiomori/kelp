@@ -278,11 +278,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         if let asleep {
             wake(asleep)
         } else if let opened {
-            conditions.graphics = opened.from.graphics
-            conditions.flags = opened.from.flags
-            showConditions()
-            showStart(false)
-            showPage()
+            take(opened)
         } else if !agent || ownerSession != nil || previewFile != nil || !Self.loopback(start) {
             // An agent's page from before owners were recorded loads as it did, but for a local address: which
             // machine's localhost it was (this Mac's or an ssh host's) isn't known.

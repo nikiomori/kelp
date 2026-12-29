@@ -52,6 +52,31 @@ extension OneAtATime {
             #expect(jobs.count == 1 && tab.asked.printed == nil)
         }
 
+        /// A tab closed while its print sheet is up stays until that is answered, as the sheet doesn't hold it. One print
+        /// at a time: the end of the first is no word about another.
+        @Test(.timeLimit(minutes: 1)) func aClosedTabWaitsForItsPrintSheet() async throws {
+            let (server, address) = try await serving { _ in http("<title>Receipt</title>") }
+            let rig = try AskRig(), place = rig.place, sheet = BrowserTab.runPrint
+            defer {
+                server.cancel()
+                rig.window.orderOut(nil)
+                BrowserTab.runPrint = sheet
+            }
+            var job: NSPrintOperation?, jobs = 0
+            BrowserTab.runPrint = { made, _, _ in (job, jobs) = (made, jobs + 1) }
+            let id = place.tabs.open(address)
+            #expect(try await waitFor { place.live[id]?.page.title == "Receipt" })
+            weak var page = place.live[id]
+            page?.printPage()
+            page?.printPage()
+            #expect(jobs == 1)
+            place.finish(id)
+            #expect(try await waitFor { place.tabs[id] == nil && place.live[id] == nil })
+            #expect(page != nil)
+            page?.printed(try #require(job), went: false, context: nil)
+            #expect(page?.asked.printed == nil)
+        }
+
         /// The menu's Download items are the user's own word: nothing is asked.
         @Test(.timeLimit(minutes: 1)) func theMenuDownloadsWhatIsUnderIt() async throws {
             let (server, address) = try await serving { _ in
@@ -115,6 +140,16 @@ extension OneAtATime {
             _ = try await tab.web.evaluateJavaScript("a.click(); 0")
             #expect(try await waitFor { all.items.first?.state == .done })
             #expect(try await waitFor { rig.place.tabs.pages.count == 1 && rig.place.frontPage === tab })
+
+            // A window that the page wrote in is one, though it has no address.
+            _ = try await tab.web.evaluateJavaScript(
+                "w = open(''); w.document.body.innerHTML = '<textarea>Tide</textarea>Table'; 0")
+            #expect(try await waitFor { rig.place.tabs.pages.count == 2 })
+            let table = try #require(rig.place.live.values.first { $0 !== tab })
+            _ = try await tab.web.evaluateJavaScript("w.location = '/a.zip'; 0")
+            #expect(try await waitFor { all.items.count == 2 && all.items.allSatisfy { $0.state == .done } })
+            #expect(try await table.web.evaluateJavaScript("document.body.innerText") as? String != "")
+            #expect(rig.place.tabs.pages.count == 2 && rig.place.id(of: table) != nil)
         }
 
         /// WebKit reports a film or a song at an address of its own as a load that failed.
@@ -142,7 +177,12 @@ extension OneAtATime {
                     "<script>location = 'tide-call://1'; setTimeout(() => { location = 'tide-call://2' }, 50)</script>",
                     ["tide-call://1"]
                 ),
-                ("<iframe srcdoc=\"<script>location = 'tide-call://ad'</script>\"></iframe>", [])
+                (
+                    """
+                    <script>location = 'tide-call://1'; setTimeout(() => { location = 'mailto:ada@a.example' }, 50)
+                    </script>
+                    """, ["tide-call://1"]
+                ), ("<iframe srcdoc=\"<script>location = 'tide-call://ad'</script>\"></iframe>", [])
             ])
         func aPageGoesToAnotherAppOnce(_ script: String, _ goes: [String]) async throws {
             let (server, address) = try await serving { _ in
@@ -168,6 +208,38 @@ extension OneAtATime {
             _ = try await tab.web.evaluateJavaScript("location = 'tide-call://mine'; 0")   // counts as the user's click
             #expect(try await waitFor { opened.last == "tide-call://mine" })
             #expect(byPage.contains(false))
+        }
+
+        /// However many links a click begins, the user has one question at a time.
+        @Test(.timeLimit(minutes: 1)) func aPageAsksForOneAppAtATime() async throws {
+            let (server, address) = try await serving { _ in http("<title>Call</title>") }
+            let rig = try AskRig(), tab = rig.tab, opens = BrowserTab.openInApp
+            defer {
+                server.cancel()
+                rig.window.orderOut(nil)
+                BrowserTab.openInApp = opens
+            }
+            var asked: [String] = [], answer: CheckedContinuation<Void, Never>?
+            BrowserTab.openInApp = { url, _, _ in
+                asked.append(url.host ?? "")
+                await withCheckedContinuation { answer = $0 }
+            }
+            func go(_ place: String) async throws {
+                _ = try await tab.web.evaluateJavaScript("location = 'tide-call://\(place)'; 0")
+            }
+            tab.load(address)
+            #expect(try await waitFor { tab.page.title == "Call" && !tab.web.isLoading })
+            try await go("one")
+            #expect(try await waitFor { answer != nil })
+            try await go("two")
+            _ = try await tab.web.evaluateJavaScript("history.replaceState(null, '', '/after'); 0")
+            #expect(try await waitFor { tab.web.url?.path == "/after" })
+            #expect(asked == ["one"])
+            answer?.resume()
+            #expect(try await waitFor { !tab.asked.opensApp })
+            try await go("three")
+            #expect(try await waitFor { asked == ["one", "three"] })
+            answer?.resume()
         }
     }
 }

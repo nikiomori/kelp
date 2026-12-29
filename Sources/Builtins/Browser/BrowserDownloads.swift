@@ -48,6 +48,7 @@ extension BrowserTab: WKDownloadDelegate {
             return (.cancel, preferences)
         }
         if home?.takes(action, from: self) == true { return (.cancel, preferences) }
+        if action.targetFrame?.isMainFrame == true, action.isUsers { asked.refused.remove(Self.appByPage) }
         if action.shouldPerformDownload { downloadDecided = Date() }
         asked.usersLoad = action.isUsers
         let sends = action.request.httpMethod == "POST"
@@ -57,20 +58,27 @@ extension BrowserTab: WKDownloadDelegate {
     }
 
     /// Opens a page's link to another app: mail in Mail, the rest once the user says so. A page may also go to one by
-    /// itself, as one that starts a call does: while it is in front, once until it is loaded again.
+    /// itself, as one that starts a call does: while it is in front, once until the user goes on or loads it again.
     func hand(over url: URL, of action: WKNavigationAction) {
+        guard !asked.opensApp else { return }
         let byUser = action.isUsers || (web as? BrowserWeb)?.menuJustClosed == true
         if !byUser {
             // An advert's frame may not. WebKit gives none for a load of Kelp's own.
             let from = action.value(forKey: "sourceFrame") as? WKFrameInfo
-            let asks = "app \(url.scheme ?? "") \(listed ?? "")"
-            guard from?.isMainFrame == true, onScreen, !isShut, asked.refused.insert(asks).inserted else { return }
+            guard from?.isMainFrame == true, onScreen, !isShut, asked.refused.insert(Self.appByPage).inserted else {
+                return
+            }
         }
-        Task { [app] in await Self.openInApp(url, app, !byUser) }
+        asked.opensApp = true
+        Task { [weak self, app] in
+            await Self.openInApp(url, app, !byUser)
+            self?.asked.opensApp = false
+        }
     }
+    private static let appByPage = "app"
     /// A test's stands in for the Mac's.
     static var openInApp: (URL, AppModel, _ byPage: Bool) async -> Void = {
-        await PreviewLinks.openInApp($0, in: $1, byPage: $2)
+        await PreviewLinks.openInApp($0, in: $1, from: $2 ? .page : .click)
     }
 
     /// Whether `url` leaves the site where the agent uses the user's login (`loginSite`, subdomains included). While

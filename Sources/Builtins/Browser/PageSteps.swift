@@ -24,8 +24,12 @@ extension BrowserTab {
     }
 
     /// A page is there. One left before all of it came, or that never ends loading, was gone to as well; one that sends
-    /// the user on at once wasn't.
-    func noteSoon() { asked.steps.clock.after(1) { [weak self] in self?.remember() } }
+    /// the user on at once wasn't, nor is the address that it goes to now.
+    func noteSoon() {
+        asked.steps.clock.after(1) { [weak self] in
+            if let self, web.url == committed { remember() }
+        }
+    }
 
     /// The address changed. Once it stands for a second, the page has its own title, and one only passed isn't noted.
     func stepped() {

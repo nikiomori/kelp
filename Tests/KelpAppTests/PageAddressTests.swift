@@ -46,5 +46,29 @@ extension OneAtATime {
             tab.load(address + "/next")
             #expect(try await waitFor { tab.page.url?.path == "/next" && !tab.web.isLoading })
         }
+
+        /// A link's new tab says where it goes while its site is slow, so ⌘T doesn't take it for an empty one. What the
+        /// page before writes in it meanwhile stands under no site's address.
+        @Test(.timeLimit(minutes: 1)) func aLinksNewTabSaysWhereItGoes() async throws {
+            let (server, address) = try await serving(slow: "GET /bank") {
+                $0.contains("GET /bank") ? "" : http("<title>Shop</title>")
+            }
+            let rig = try AskRig(), tab = rig.tab, place = rig.place
+            defer {
+                server.cancel()
+                rig.window.orderOut(nil)
+            }
+            tab.load(address)
+            #expect(try await waitFor { tab.page.title == "Shop" && !tab.web.isLoading })
+            _ = try await tab.web.evaluateJavaScript("w = open('/bank'); 0")
+            #expect(try await waitFor { place.live.count == 2 })
+            let new = try #require(place.live.values.first { $0 !== tab }), id = try #require(place.id(of: new))
+            #expect(
+                try await waitFor { new.page.url?.path == "/bank" && place.tabs[id]?.url.hasSuffix("/bank") == true })
+            #expect(!new.hasDrawn)   // nothing of the page is in sight under that address
+
+            _ = try await tab.web.evaluateJavaScript("w.document.body.innerHTML = '<h1>Your bank</h1>'; 0")
+            #expect(try await waitFor { !new.hasDrawn || new.page.url?.path != "/bank" })
+        }
     }
 }

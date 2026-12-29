@@ -11,11 +11,7 @@ extension BrowserTab {
         // WebKit plays a film or a song at an address of its own, and says 204 as it takes it over from the page.
         if error.domain == "WebKitErrorDomain", error.code == 204 { return finished() }
         if error.domain == NSURLErrorDomain, error.code == NSURLErrorCancelled { return showError(error) }
-        let isThere = """
-            !!document.body && (/\\S/.test(document.body.innerText)
-                || !!document.body.querySelector('img, video, canvas, svg'))
-            """
-        web.evaluateJavaScript(isThere, in: nil, in: Self.world) { [weak self] said in
+        web.evaluateJavaScript(Self.isThere, in: nil, in: Self.world) { [weak self] said in
             guard let self, !web.isLoading else { return }   // it went elsewhere meanwhile
             guard case .success(let isThere as Bool) = said, isThere else { return showError(error) }
             finished()

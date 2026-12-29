@@ -317,6 +317,9 @@ extension OneAtATime {
         _ = try await tab.web.evaluateJavaScript("location = '\(given)/never'; 0")
         #expect(try await waitFor { tab.web.url?.path == "/never" })
         #expect(tab.strayed == away)
+        tab.failed = URL(string: given + "/never")   // and it fails: Kelp's word about that isn't there yet
+        #expect(tab.strayed == away)
+        tab.failed = nil
     }
 
     /// The agent's own scripts don't run while a password is typed on the page, in a frame of it either; its other

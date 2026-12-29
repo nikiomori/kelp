@@ -62,7 +62,7 @@ extension BrowserTab {
     /// A tab whose first address turned out to be a download, or was stopped, has no page: it shows the start page, and
     /// one that was empty is empty again.
     func uncoverIfNothingCame() {
-        if asked.gaveFile { closeIfEmpty() }   // the file came before this word
+        if asked.gaveFile, openedByPage, home != nil { return closeIfEmpty() }   // the file came before this word
         let cover = meter.cover
         guard web.url == nil, !web.isLoading, !cover.plate.isHidden || emptyLine != nil else { return }
         if !cover.plate.isHidden { showDrawn() }
@@ -76,6 +76,17 @@ extension BrowserTab {
     func closeIfEmpty() {
         asked.gaveFile = true
         guard openedByPage, web.url == nil, !web.isLoading else { return }
-        home?.close(self)
+        web.evaluateJavaScript(Self.isThere, in: nil, in: Self.world) { [weak self] said in
+            guard let self, web.url == nil, !web.isLoading else { return }
+            // The page that opened the window can have written in it.
+            if case .success(let isThere as Bool) = said, isThere { return }
+            home?.close(self)
+        }
     }
+
+    /// Whether there is anything to read or see on the page.
+    static let isThere = """
+        !!document.body && (/\\S/.test(document.body.innerText)
+            || !!document.body.querySelector('img, video, canvas, svg'))
+        """
 }

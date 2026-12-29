@@ -41,7 +41,9 @@ extension OneAtATime {
         }
         private func drafted() async throws -> (AskRig, NWListener, String) {
             let (server, address) = try await serving {
-                $0.contains("GET /next") ? http("<title>Next</title>") : http(draft)
+                $0.contains("GET /next")
+                    ? http("<title>Next</title>")
+                    : http($0.contains("GET /asksnot") ? "<title>Draft</title><textarea id=t></textarea>" : draft)
             }
             let rig = try AskRig()
             rig.tab.load(address)
@@ -61,6 +63,7 @@ extension OneAtATime {
             place.finish(id)
             #expect(try await rig.answer(false).contains("Leave “Draft”?"))
             #expect(try await waitFor { !tab.asked.leaving.decides && rig.window.attachedSheet == nil })
+            tab.webViewDidClose(tab.web)   // as WebKit says when the page needs over 50 ms to hear that it stays
             let stays = place.live[id] === tab && place.tabs[id] != nil
             #expect(stays)
             #expect(try await rig.read("t.value") == "Tide")
@@ -145,6 +148,47 @@ extension OneAtATime {
             place.finish(id)
             _ = try await rig.answer(true)
             #expect(try await waitFor { place.tabs[id] == nil && rig.window.attachedSheet == nil })
+        }
+
+        /// A page that hangs once the user said Leave can't keep its tab.
+        @Test(.timeLimit(minutes: 1)) func aPageThatHangsOnItsWayOutGoes() async throws {
+            let (rig, server, _) = try await drafted(), place = rig.place, tab = rig.tab
+            defer {
+                server.cancel()
+                rig.window.orderOut(nil)
+                if let pid = tab.webProcess { kill(pid, SIGKILL) }
+            }
+            let id = try #require(place.tabs.front)
+            place.tabs.open(PlaceTabs.blank, inFront: false)
+            try await type(on: tab)
+            _ = try await tab.web.evaluateJavaScript(
+                "addEventListener('beforeunload', () => { setTimeout(() => { for (;;); }, 0) }); 0")
+            place.finish(id)
+            _ = try await rig.answer(true)
+            #expect(try await waitFor { place.tabs[id] == nil })
+        }
+
+        /// One that was silent for long, so that the user is asked for it, waits for them also once it answers.
+        @Test(.timeLimit(minutes: 1)) func aPageThatWakesMeanwhileWaitsForTheAnswer() async throws {
+            let (rig, server, address) = try await drafted(), place = rig.place, tab = rig.tab
+            defer {
+                server.cancel()
+                rig.window.orderOut(nil)
+            }
+            tab.load(address + "/asksnot")
+            #expect(try await waitFor { tab.web.url?.path == "/asksnot" && !tab.web.isLoading })
+            let id = try #require(place.tabs.front)
+            place.tabs.open(PlaceTabs.blank, inFront: false)
+            try await type(on: tab)
+            _ = try await tab.web.evaluateJavaScript(
+                "setTimeout(() => { const end = Date.now() + 5000; while (Date.now() < end); }, 0); 0")
+            place.finish(id)
+            #expect(try await waitFor { rig.window.attachedSheet != nil })
+            #expect(try await rig.read("t.value") == "Tide")   // it answers again
+            #expect(place.tabs[id] != nil && rig.window.attachedSheet != nil)
+            _ = try await rig.answer(false)
+            #expect(try await waitFor { !tab.asked.leaving.decides })
+            #expect(place.tabs[id] != nil)
         }
 
         @Test(.timeLimit(minutes: 1)) func aPageWithATextNotSavedAsksBeforeTheNextOne() async throws {

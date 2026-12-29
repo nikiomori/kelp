@@ -372,13 +372,35 @@ func aPagesOwnLinkIsAskedAboutEachTime(link: String, yes: Bool, asks: Bool) asyn
     defer { app.settings.set(SettingKeys.appLinks, []) }
     var asked: [Bool] = [], opened: [URL] = []
     await PreviewLinks.openInApp(
-        url, in: app, byPage: true, opener: linearHere,
+        url, in: app, from: .page, opener: linearHere,
         ask: {
             asked.append($0.showsSuppressionButton)
             return yes
         }, open: { opened.append($0) })
     #expect(asked == (asks ? [false] : []))
     #expect(opened == (asks && yes ? [url] : []))
+}
+
+/// An Always given for a link in a terminal is no word about a site: one clicked on a page is asked about, with no
+/// Always there. Mail opens at once.
+@MainActor
+@Test(arguments: [("linear://acme/issue/ENG-212", true), ("mailto:ada@acme.example", false)])
+func aLinkClickedOnAPageAsksEachTime(link: String, asks: Bool) async throws {
+    let app = BareApp().app, url = try #require(URL(string: link)), hand = PreviewLinks.hand
+    app.settings.set(SettingKeys.appLinks, ["linear"])
+    var asked: [Bool] = [], opened: [URL] = []
+    PreviewLinks.hand = { opened.append($0) }
+    defer {
+        PreviewLinks.hand = hand
+        app.settings.set(SettingKeys.appLinks, [])
+    }
+    await PreviewLinks.openInApp(
+        url, in: app, from: .click, opener: linearHere,
+        ask: {
+            asked.append($0.showsSuppressionButton)
+            return false
+        })
+    #expect(asked == (asks ? [false] : []) && opened == (asks ? [] : [url]))
 }
 
 /// `kelp open` of another app's link asks as a ⌘-click on it does, and of a mail link opens Mail. Kelp's own tabs,

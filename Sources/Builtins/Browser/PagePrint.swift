@@ -5,7 +5,8 @@ import WebKit
 
 extension BrowserTab {
     func printPage() {
-        guard let window = view.window else { return NSSound.beep() }
+        guard let window = view.window, asked.printed == nil else { return NSSound.beep() }
+        asked.printed = { withExtendedLifetime(self) {} }
         Self.runPrint(web.printOperation(with: .shared), window, self)
     }
 
@@ -21,7 +22,7 @@ extension BrowserTab {
             return done()
         }
         guard let window = view.window, asked.printed == nil else { return done() }
-        asked.printed = done
+        asked.printed = { withExtendedLifetime(self, done) }
         Self.runPrint(printing(frame), window, self)
     }
     /// Only the frame that asked, as a page that prints a document keeps it in one of its own.

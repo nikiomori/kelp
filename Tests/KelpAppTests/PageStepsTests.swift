@@ -94,6 +94,25 @@ extension OneAtATime {
             #expect(tab.web.isLoading)
         }
 
+        /// One that goes on before all of it came doesn't note the address that it goes to, which may never answer.
+        @Test(.timeLimit(minutes: 1)) func anAddressThatNeverAnswersIsNotInTheHistory() async throws {
+            let (server, address) = try await serving(slow: "GET /bank") {
+                $0.contains("GET /bank")
+                    ? "" : http("<title>Shop</title><script>setTimeout(() => { location = '/bank' }, 300)</script>")
+            }
+            let rig = try AskRig(), tab = rig.tab
+            defer {
+                server.cancel()
+                rig.window.orderOut(nil)
+                for page in ["/", "/bank"] { BrowserHistory.forget(address + page) }
+            }
+            tab.load(address)
+            #expect(try await waitFor { tab.web.url?.path == "/bank" })
+            tab.noteSoon()
+            try await Task.sleep(for: .milliseconds(1300))   // it notes after a second
+            #expect(!BrowserHistory.urls.contains(address + "/bank"))
+        }
+
         /// Nor what is gone to in a private tab.
         @Test(.timeLimit(minutes: 1)) func aPrivatePageShownWithoutALoadIsNotNoted() async throws {
             let (server, address) = try await serving { _ in http("<title>First</title>") }
