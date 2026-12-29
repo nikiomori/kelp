@@ -65,9 +65,11 @@ extension LiveSession.State {
 
     /// Whether nothing came up on screen since a send's `text` went in. A dialog that opens in those moments would take
     /// the send's Enter as its answer, usually "Yes". The text's own first line next to the input box's cursor ("❯ 1.
-    /// fix the tests") isn't a menu. Words that answer (`answers`) are in a menu's own row for them, after its ">".
-    func takesEnter(after text: String, answers: Bool = false) -> Bool {
+    /// fix the tests") isn't a menu, and nothing is one while the text stands there whole (`inField`), however the agent
+    /// draws its lines. Words that answer (`answers`) are in a menu's own row for them, after its ">".
+    func takesEnter(after text: String, answers: Bool = false, inField: Bool = false) -> Bool {
         guard steering == nil, answers || !asks, !trustQuestionOpen() else { return false }
+        if inField { return true }
         guard menuOpen(), let option = AgentManifest.AutoAnswer.optionAtCursor(menuScreen()) else { return true }
         return text.hasPrefix(answers ? option.replacing(/^\d+\.\ >\ */, with: "") : option)
     }
@@ -289,8 +291,9 @@ extension LiveSession {
             let inRow = answers && waitForAnswer(typed)
             // Without its mark there, the cursor isn't in the agent's field.
             if !answers { waitForText(left, in: before.contains(/^[\s│┃]*[❯›>*!]/) ? before : nil, isQuick: isQuick) }
+            let inField = !answers && Self.ends(left, with: field())
             let safe = state.withLock { state in
-                if inRow || state.takesEnter(after: typed, answers: answers) { return true }
+                if inRow || state.takesEnter(after: typed, answers: answers, inField: inField) { return true }
                 state.enterHeld()
                 return false
             }
@@ -307,14 +310,14 @@ extension LiveSession {
         let at = Date()
         sends.asyncAfter(deadline: .now() + 1) { [weak self] in
             guard let self,
-                state.withLock({ st in
-                    st.inputs == inputs && max(st.lastInputAt ?? .distantPast, st.lastHookAt) < at
-                        && st.takesEnter(after: text)
-                })
+                state.withLock({ $0.inputs == inputs && max($0.lastInputAt ?? .distantPast, $0.lastHookAt) < at })
             else { return }
             var rows = toCursor()
             if rows.last?.allSatisfy(\.isWhitespace) == true { rows.removeLast() }   // an empty field has its mark
-            if Self.ends(text, with: Self.field(rows.last ?? "")) { pty.write(Data("\r".utf8)) }
+            guard Self.ends(text, with: Self.field(rows.last ?? "")),
+                state.withLock({ $0.takesEnter(after: text, inField: true) })
+            else { return }
+            pty.write(Data("\r".utf8))
         }
     }
 
