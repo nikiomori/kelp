@@ -81,7 +81,7 @@ struct AskCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Metrics.gapWide)
             }
             .scrollBounceBehavior(.basedOnSize)
-            .frame(maxHeight: model.height / part).fixedSize(horizontal: false, vertical: true)
+            .frame(maxHeight: model.most(part)).fixedSize(horizontal: false, vertical: true)
         }
         if let change = model.asking { AskedLines(model: model, change: change, part: part) }
         if let note = session.asksNote {

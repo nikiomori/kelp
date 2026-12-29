@@ -93,6 +93,10 @@ extension ChatModel {
         return AskedChange.step(asked: session.summary, in: steps, path: fullPath)
     }
 
+    /// One part in so many of the chat's height, in whole points: `ViewThatFits` takes a card a fraction of a point
+    /// higher than it is drawn for one that doesn't fit.
+    func most(_ part: CGFloat) -> CGFloat { (height / part).rounded(.down) }
+
     /// The change on the card.
     var asking: AskedChange? { change.flatMap { $0.step == wanted?.id ? $0 : nil } }
 
@@ -132,7 +136,7 @@ struct AskedLines: View {
                         lines: change.whole ? change.lines : Array(change.lines.prefix(few)), inset: Metrics.gapWide)
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .frame(maxHeight: model.height / part).fixedSize(horizontal: false, vertical: true)
+                .frame(maxHeight: model.most(part)).fixedSize(horizontal: false, vertical: true)
                 if !change.whole, change.lines.count > few {
                     Button(String(localized: "Show All (\(change.lines.count) lines)")) { model.change?.whole = true }
                         .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.row))

@@ -233,8 +233,9 @@ private struct ChatTeamRow: View {
             .foregroundStyle(state.works ? .primary : .secondary)
         let does = Text(verbatim: does(state)).lineLimit(1)
             .foregroundStyle(state.asks ? Color.textOrange : .secondary)
-        HStack(alignment: .firstTextBaseline, spacing: Metrics.gap) {
-            ChatHelperMark(state: state).frame(width: Metrics.mark).accessibilityHidden(true)   // the words say it
+        HStack(alignment: .top, spacing: Metrics.gap) {
+            ChatHelperMark(state: state).frame(width: Metrics.mark, height: TextSize.of(Metrics.iconSlot))
+                .accessibilityHidden(true)   // the words say it
             // By the task's length alone: what it does changes all the time, and the row would jump with it.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: Metrics.gap) {
@@ -249,6 +250,7 @@ private struct ChatTeamRow: View {
             }
             ChatHelperTime(helper: helper, state: state)
         }
+        .padding(.vertical, Metrics.gapTight)   // two lines stand closer to each other than to the next agent's
         .contentShape(Rectangle())
     }
 
