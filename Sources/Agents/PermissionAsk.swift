@@ -146,6 +146,13 @@ extension Session {
         return questions.count == 1 ? questions[0].question : nil
     }
 
+    /// The digit beside each of `answers`, which picks it: its own menu's, so a key known by heart from the terminal
+    /// means the same here. nil for one without.
+    public func keys(of answers: [String]) -> [String?] {
+        guard let own = choiceKeys, own.count == answers.count else { return answers.indices.map { "\($0 + 1)" } }
+        return own.map { $0.isEmpty ? nil : $0 }
+    }
+
     /// Whether the session waits on a permission, such as "Claude needs your permission to use Bash" or a blocked OSC
     /// report of kind permission. Only a permission whose question shows all of it gets Allow / Deny where it's shown
     /// (`Hooks.shownWhole`). A question of the agent's own is none, whatever it speaks of.

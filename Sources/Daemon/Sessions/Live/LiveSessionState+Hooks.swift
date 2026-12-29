@@ -22,11 +22,11 @@ extension LiveSession.State {
             record.questions = nil
         }
         if report.state == "working", ![.working, .waiting].contains(detector.status) { kept.turnRights.began() }
+        let worked = detector.status == .working && record.tmux == nil
         detector.program(report.state, cutShort: Date().timeIntervalSince(stopKeyAt) < 10, by: report.app)
         lastHookAt = Date()
-        // Hooks on a host say nothing of a turn but its state, so a new one has to clear what the last one left.
-        let fresh =
-            report.state == "idle" || report.state == "clear" || (report.state == "working" && record.tmux != nil)
+        // A new turn has to clear what the last one left. Hooks on a host say nothing of a turn but its state.
+        let fresh = report.state == "idle" || report.state == "clear" || (report.state == "working" && !worked)
         // A host's dialog says what it asks, as a hook here would: Allow / Deny, or its answers, where it's shown. A
         // turn that failed there says why.
         let failed =
@@ -46,7 +46,7 @@ extension LiveSession.State {
         if let app = report.app { record.reportedBy = app } else if report.state == "clear" { record.reportedBy = nil }
         if report.state != "blocked" || asked != nil {
             (record.choices, record.choiceNotes) = (asked.flatMap(Hooks.choices), asked.flatMap(Hooks.choiceNotes))
-            record.asksWhole = nil
+            (record.asksWhole, record.choiceKeys) = (nil, nil)
             record.allowsForSession = nil   // a host's menu is answered by its keys, which can't say "this session"
         }
         record.progress = report.progress
@@ -168,7 +168,7 @@ extension LiveSession.State {
             } else if let message, !message.isEmpty {
                 record.summary = message
                 (record.choices, record.choiceNotes, record.allowsForSession) = (choices, notes, allows)
-                (record.questions, record.asksWhole) = (questions, whole)
+                (record.questions, record.asksWhole, record.choiceKeys) = (questions, whole, nil)
             }
             detector.hook(event)
         case .working:
@@ -299,6 +299,20 @@ extension LiveSession.State {
             kept.toldAsks.remove(at: told)
         }
         return kept.asking.isEmpty && !kept.questionOpen
+    }
+
+    /// Puts Kelp's question on the row, and takes the agent's own off it once that is over, however it was answered:
+    /// not every agent's hooks say so. What was said since stays. Returns whether the row's words changed.
+    mutating func wordQuestion() -> Bool {
+        let before = record.summary
+        if detector.status == .waiting {
+            if kelpQuestion == nil { askedWords = before }
+        } else if let asked = askedWords {
+            askedWords = nil
+            if record.status == .waiting, before == asked { record.summary = "" }
+        }
+        if let question = kelpQuestion { record.summary = question }
+        return record.summary != before
     }
 
     /// Whether a dialog that a hook reported (a permission dialog, AskUserQuestion) is still open, whatever the status

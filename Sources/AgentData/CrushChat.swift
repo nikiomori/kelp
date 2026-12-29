@@ -98,14 +98,15 @@ public enum CrushChat {
             case "tool_call":
                 guard let id = data["id"] as? String, let name = data["name"] as? String else { return nil }
                 return ChatLines.call(id, name, JSONL.object(Data((data["input"] as? String ?? "").utf8)) ?? [:])
-            // Why a turn failed. One the person stopped needs no words.
-            case "finish" where data["reason"] as? String == "error":
-                let words = [data["message"], data["details"]].compactMap { $0 as? String }.filter { !$0.isEmpty }
-                return ChatLines.text(words.joined(separator: ": "))
             default: return nil
             }
         }
-        return content.isEmpty ? [] : [ChatLines.message(["role": role, "content": content], at: at)]
+        // Why a turn failed. One the person stopped needs no words.
+        let failed = blocks.filter { $0.type == "finish" && $0.data["reason"] as? String == "error" }.map { end in
+            let words = [end.data["message"], end.data["details"]].compactMap { $0 as? String }
+            return ChatLines.failed(words.filter { !$0.isEmpty }.joined(separator: ": "), at: at)
+        }
+        return (content.isEmpty ? [] : [ChatLines.message(["role": role, "content": content], at: at)]) + failed
     }
 
     private static func result(_ data: [String: Any]) -> [String: Any]? {

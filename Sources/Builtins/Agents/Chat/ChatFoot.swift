@@ -333,9 +333,9 @@ struct ChatField: NSViewRepresentable {
                 model.sheet?.tick(index)
                 return true
             }
-            guard case .choices(let labels)? = model.asks, let index = ChatSheet.answer(typed, of: labels.count) else {
-                return false
-            }
+            guard case .choices(let labels)? = model.asks,
+                let index = model.session?.keys(of: labels).firstIndex(of: typed)
+            else { return false }
             model.pick(index)
             return true
         }

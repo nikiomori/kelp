@@ -104,6 +104,37 @@ private struct Codex {
     #expect(try codex.kept() == (seen ? ["Now the"] : []))
 }
 
+/// So has one whose hooks bring its words, seen or not. What it said before the prompt is in its file.
+@Test(arguments: [true, false]) func whatADyingAgentSaidIsKept(said: Bool) async throws {
+    let agent = try await DrawingAgent("qwen")
+    defer { agent.w.d.stop() }
+    func say(_ text: String) async throws {
+        var hook = SessionHook(id: agent.id, event: "saying", hookName: "MessageDisplay")
+        hook.words = .init(message: text, index: 0, text: text)
+        _ = try await agent.w.c.call(hook)
+    }
+    try await agent.turn("working")
+    try await say("Fixed.")
+    try await agent.turn("done")
+    try await agent.turn("working")
+    if said { try await say("Now the") }
+    kill(try #require(agent.live.snapshot.pid), SIGKILL)
+    #expect(try await waitFor(10) { agent.w.d.sessions.existing(agent.id) == nil })
+    #expect(try agent.w.d.store.stoppedWords(of: agent.id).map(\.text) == (said ? ["Now the"] : []))
+}
+
+/// So is why a turn failed: not every agent's file says it.
+@Test func whyATurnFailedIsKept() async throws {
+    let agent = try await DrawingAgent("qwen")
+    defer { agent.w.d.stop() }
+    try await agent.turn("working")
+    var hook = SessionHook(id: agent.id, event: "done", hookName: "StopFailure")
+    hook.notification = .obj(["notification_type": "stop_failure", "message": "[API Error: 401 No balance]"])
+    _ = try await agent.w.c.call(hook)
+    let store = agent.w.d.store
+    #expect(try await waitFor(10) { try store.stoppedWords(of: agent.id).map(\.failed) == ["401 No balance"] })
+}
+
 private let user = SessionConversation.Role.user, wrote = SessionConversation.Role.agent
 
 /// Where the words go, by what the agent's file has. They were written in a turn from 100 to 110.
@@ -117,6 +148,10 @@ private let user = SessionConversation.Role.user, wrote = SessionConversation.Ro
         ([(user, 100, "Fix it"), (user, 104, "And this")], ["Fix it", "And this", "Now the *queue*"]),
         // The file has them.
         ([(user, 100, "Fix it"), (wrote, 111, "Now the _queue_ and more")], ["Fix it", "Now the _queue_ and more"]),
+        (
+            [(user, 100, "Fix it"), (wrote, 109, "Now the _queue_"), (wrote, 110, "API Error: Overloaded")],
+            ["Fix it", "Now the _queue_", "API Error: Overloaded"]
+        ),
         // The chat went back to before their prompt, or that isn't read.
         ([(user, 60, "Before"), (wrote, 65, "Done."), (user, 120, "Fix that")], ["Before", "Done.", "Fix that"]),
         ([(wrote, 118, "Done."), (user, 120, "Go on")], ["Done.", "Go on"])
@@ -128,4 +163,22 @@ func stoppedWordsGoUnderTheirPrompt(_ file: [(SessionConversation.Role, Double, 
     chat.add([.init(began: at(100), at: at(110), text: "Now the *queue*")])
     #expect(chat.turns.map(\.text) == shown)
     #expect(chat.turns.allSatisfy { ($0.over == false) == ($0.text == "Now the *queue*") })
+}
+
+/// Why a turn failed stands under its prompt too, once: most agents' files have it, as a line or in their own words.
+@Test func whyATurnFailedGoesUnderItsPrompt() {
+    let at = { Date(timeIntervalSince1970: $0) }
+    func shown(_ answer: String?, note: ChatNotice? = nil, text: String = "") -> [String] {
+        var turns = [SessionConversation.Turn(id: "a", role: .user, text: "Fix it", at: at(100))]
+        if let answer { turns.append(.init(id: "b", role: note == nil ? .agent : .did, text: answer, at: at(109))) }
+        if let note { turns[1].note = note }
+        turns.append(.init(id: "c", role: .user, text: "Go on", at: at(120)))
+        var chat = SessionConversation.Conversation(turns: turns, more: false, known: true)
+        chat.add([.init(began: at(100), at: at(110), text: text, failed: "401 No balance")])
+        return chat.turns.dropFirst().dropLast().map(\.text)
+    }
+    #expect(shown(nil) == ["Request failed: 401 No balance"])
+    #expect(shown(nil, text: "Now the") == ["Now the", "Request failed: 401 No balance"])
+    #expect(shown("API Error: 401 No balance") == ["API Error: 401 No balance"])
+    #expect(shown("Request failed: No money", note: .init(.requestFailed, "No money")) == ["Request failed: No money"])
 }

@@ -180,6 +180,7 @@ extension LiveSession.State {
         (dialog.menu, dialog.saysSignIn) = (menu, menu.isSignIn)
         (record.choices, record.asksWhole) = (menu.isSignIn || menu.options.isEmpty ? nil : menu.labels, command)
         record.choiceNotes = menu.options.allSatisfy(\.note.isEmpty) ? nil : menu.options.map(\.note)
+        record.choiceKeys = menu.digits
         // Over a question that a turn ends with stands what was said in that turn.
         let words = dialog.before == .done ? [] : menu.words.filter { $0 != record.summary && $0 != command }
         record.asksNote = words.isEmpty ? nil : words.joined(separator: "\n")
@@ -220,7 +221,8 @@ extension LiveSession.State {
         if !asked { kept.toldAsks = [] }
         guard dialog.menu != nil || dialog.goal != nil || dialog.answered != nil || told || left else { return }
         dialog = Dialog(saysSignIn: dialog.saysSignIn, held: dialog.held)
-        (record.choices, record.choiceNotes, record.asksWhole, record.asksNote) = (nil, nil, nil, nil)
+        (record.choices, record.choiceNotes, record.choiceKeys) = (nil, nil, nil)
+        (record.asksWhole, record.asksNote) = (nil, nil)
     }
 }
 

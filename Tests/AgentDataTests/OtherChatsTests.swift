@@ -102,6 +102,24 @@ func readChat(_ url: URL) throws -> SessionConversation.Conversation {
     #expect(ConversationTurns.last(in: url).map(\.text).last == "Fixed.")
 }
 
+/// Why a request failed stands under its prompt. A turn the person stopped needs no words.
+@Test func aGrokTurnThatFailedSaysWhy() throws {
+    func asked(_ text: String) -> [String: Any] { ["sessionUpdate": "user_message_chunk", "content": words(text)] }
+    func over(_ message: String, _ data: Any) -> [String: Any] {
+        ["sessionUpdate": "turn_completed", "stop_reason": "error", "error": ["message": message, "data": data]]
+    }
+    let url = try grok([
+        asked("Fix it"), over("Internal error", ["message": "Unauthorized (401): a wrong key.\n\n  Model:  grok-4.7"]),
+        asked("Again"), over("Rate limited", "API error (status 429): it resets at 5 PM."),
+        asked("Go on"), ["sessionUpdate": "turn_completed", "stop_reason": "cancelled"]
+    ])
+    #expect(
+        try readChat(url).turns.map(\.text) == [
+            "Fix it", "Request failed: Unauthorized (401): a wrong key.",
+            "Again", "Request failed: API error (status 429): it resets at 5 PM.", "Go on"
+        ])
+}
+
 /// The conversation is found by its id, and without one by its folder, the newest since the chat began.
 @Test func aGrokChatIsFoundByIdOrFolder() throws {
     let root = try chatScratch("sessions/x").deletingLastPathComponent(), started = Date() - 60
@@ -599,13 +617,17 @@ private func crushTurns(_ chat: URL) throws -> SessionConversation.Conversation 
 }
 
 @Test(arguments: [
-    (["reason": "error", "message": "Provider Error", "details": "refused"], ["Provider Error: refused"]),
+    (
+        ["reason": "error", "message": "Provider Error", "details": "refused"],
+        ["Request failed: Provider Error: refused"]
+    ),
     (["reason": "canceled", "message": "User canceled request", "details": ""], [])
 ])
 func aCrushTurnThatFailedSaysWhy(finish: [String: String], said: [String]) throws {
-    let db = try crush([("user", [("text", ["text": "Hello"])]), ("assistant", [("finish", finish)])])
+    let words = ("text", ["text": "I look."])
+    let db = try crush([("user", [("text", ["text": "Hello"])]), ("assistant", [words, ("finish", finish)])])
     let chat = try #require(CrushChat.newest(since: .distantPast, in: db))
-    #expect(try crushTurns(chat).turns.filter { $0.role == .agent }.map(\.text) == said)
+    #expect(try crushTurns(chat).turns.map(\.text) == ["Hello", "I look."] + said)
 }
 
 @Test func crushSaysWhereAProjectsChatsAre() throws {

@@ -84,7 +84,7 @@ private let trust = """
     let row = try #require(try await a.row())
     #expect(row.status == .waiting && row.summary == "Write down the findings")
     #expect(row.asksWhole == "touch notes.txt && ls")
-    #expect(row.asksNote == "Auto-review blocked this action: Not confirmed.")
+    #expect(row.asksNote == "Auto-review blocked this action: Not confirmed." && row.choiceKeys == ["2", "3"])
     let shown = row.asksWhole
     for (question, whole) in [(row.summary, nil), (row.summary, "touch notes.txt"), ("An older one", shown)] {
         #expect(
@@ -98,8 +98,23 @@ private let trust = """
     #expect(
         try await waitFor(10) {
             let now = try await a.row()
-            return now?.status == .working && now?.choices == nil && now?.asksWhole == nil && now?.asksNote == nil
+            return now?.status == .working && now?.choices == nil && now?.choiceKeys == nil && now?.asksWhole == nil
+                && now?.asksNote == nil
         })
+}
+
+/// The chat says under the step what was picked for it: a no is one in the agent's words too.
+@Test func aNoPickedInTheMenuIsNotedAsOne() async throws {
+    let never = command.replacing("No, reject (type to add feedback)", with: "Never allow: touch")
+    let a = try await Asked(asker("asker", never, reports: blocked("Write down the findings"), ends: "3"))
+    defer { a.w.d.stop() }
+    try #require(try await waitFor(15) { try await a.row()?.choices == ["Yes, proceed", "Never allow: touch"] })
+    let row = try #require(try await a.row())
+    #expect(
+        try await a.w.c.call(
+            SessionChoose(id: a.id, answer: "Never allow: touch", question: row.summary, whole: row.asksWhole)))
+    let live = try #require(a.w.d.sessions.existing(a.id))
+    #expect(live.state.withLock { $0.kept.permissions.map(\.denied) } == [true])
 }
 
 /// A question is told once, with its answers: a card or a banner without them would change a moment later.
@@ -530,6 +545,36 @@ func copilotsFormIsAnswered(answer: String, from: Int, to: Int, pressed: String)
         #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: answer, question: asked)))
     }
     #expect(try await waitFor(10) { a.pressed == pressed })
+}
+/// Copilot says nothing between two pages of its form. One of which several may be ticked is asked like the others, but
+/// answered in its terminal: Return there sent the page with nothing ticked.
+@Test func aPageToTickIsAskedInItsTerminal() async throws {
+    let form = """
+         Copilot needs information.
+         %@?:
+         ❯ %@One
+           %@Two
+
+         ↑/↓ select · %@enter accept · esc cancel
+        """
+    let script = """
+        stty -icanon -echo; printf '%s\\033[2J\\033[H%s' "$2" "$0"
+        IFS= read -rsn1 k; printf '\\033[2J\\033[H%s' "$1"; sleep 30
+        """
+    let says = blocked(try #require(ProgramStatus.ask("question")), kind: "question")
+    let pages = [
+        String(format: form, "Which limit", "", "", ""),
+        String(format: form, "What else", "• ", "• ", "space toggle · ")
+    ]
+    let a = try await Asked(
+        AgentManifest(id: "asker", name: "Asker", command: "/bin/bash", args: ["-c", script] + pages + [says]))
+    defer { a.w.d.stop() }
+    try #require(try await waitFor(15) { try await a.row()?.choices == ["One", "Two"] })
+    a.prompted()
+    #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "One", question: "Which limit?")))
+    #expect(try await waitFor(10) { try await a.row()?.summary == "What else?" })
+    #expect(try await a.row()?.status == .waiting)
+    #expect(try await a.row()?.choices == nil)
 }
 /// The row for words in the menu of Copilot's plan has a number, and Copilot prints words typed there alone, 0.6 s later
 /// on a busy Mac. Their Return waits for them.

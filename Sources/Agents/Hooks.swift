@@ -182,9 +182,11 @@ public enum Hooks {
     }
 
     /// Returns what a StopFailure says ended the turn (an overloaded API, a lost login). It becomes the row's error,
-    /// unless it's a plan limit.
+    /// unless it's a plan limit. Qwen Code has it in brackets. Claude Code's stays as its conversation has it.
     public static func failure(_ payload: JSONValue) -> String? {
-        payload["notification_type"]?.string == "stop_failure" ? payload["message"]?.string ?? "" : nil
+        guard payload["notification_type"]?.string == "stop_failure" else { return nil }
+        let words = payload["message"]?.string ?? ""
+        return words.hasPrefix("[") ? ProviderError.words(words) : words
     }
 
     /// Whether a StopFailure passes by itself: the API overloaded or failing, or a dropped connection. A login, a bill
@@ -221,6 +223,14 @@ public enum Hooks {
         \(reporter(skip: "!process.env.KELP_SESSION || state === last && chat === lastChat"))
         \(asking)
         \(questions)
+        // A turn that failed is over in its error's words, and the idle after it says no more. One the person stopped is
+        // only over.
+        const failed = (error) => {
+          if (!process.env.KELP_SESSION || !error || error.name === "MessageAbortedError") return report("done");
+          [last, lastChat] = ["done", chat];
+          run("done", { transcript_path: chat, hook_event_name: "StopFailure",
+            last_assistant_message: error.data?.message ?? error.name });
+        };
         // Kilo takes the answer to some only from its own dialog: a command out of its sandbox, a skill's.
         const own = ({ permission, metadata, approval }) => permission === "sandbox_escalation" ||
           metadata?.skillShell || metadata?.sandboxEscalation || approval?.capabilities?.automatic === false;
@@ -255,7 +265,8 @@ public enum Hooks {
                 if (p.status?.type === "idle") report("done");   // newer versions send only this
                 if (p.status?.type === "offline") report("waiting");   // Kilo: no network, the person retries
                 break;
-              case "session.idle": case "session.error": report("done"); break;
+              case "session.idle": report("done"); break;
+              case "session.error": failed(p.error); break;
               // A thought's pieces come the same way, so the parts that are words are kept by their id.
               case "message.part.updated": if (p.part?.type === "text") texts.add(p.part.id); break;
               case "message.part.delta": if (texts.has(p.partID) && p.field === "text") say(p.partID, p.delta); break;

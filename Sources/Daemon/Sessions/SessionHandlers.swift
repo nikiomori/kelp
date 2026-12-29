@@ -225,7 +225,7 @@ extension SessionChoose: Handled {
                 ls.snapshot.bot == nil
                 ? ls.choose(answer, to: question) != nil
                 : ls.answeredThroughHook(question) { _ in sessions.permissions.answerPermission(id, words) }
-            if picked, asked.asksWhole != nil { ls.note(asked, denied: answer.hasPrefix("No")) }
+            if picked, asked.asksWhole != nil { ls.note(asked, denied: AgentMenu.isNo(answer)) }
             if picked { sessions.publish(ls) }
             return picked
         }

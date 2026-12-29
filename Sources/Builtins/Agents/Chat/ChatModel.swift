@@ -14,6 +14,8 @@ final class ChatModel {
     @ObservationIgnored let app: AppModel
     private(set) var conversation: SessionConversation.Conversation?
     private(set) var loaded = false
+    /// Since when the agent was in the status it had as the conversation was read last.
+    @ObservationIgnored private(set) var readAt: Date?
     /// Why the conversation can't be read now, in the daemon's words.
     private(set) var failed: String?
     /// The most text read, which grows as the user scrolls up.
@@ -224,6 +226,7 @@ final class ChatModel {
     func show(_ read: SessionConversation.Conversation) {
         let before = turns.last, opens = conversation == nil && !loaded
         conversation = read.after(conversation)
+        readAt = session?.statusAt
         if !opens { translateNew(after: before) }
         let asked = prompts
         // Each message the file has more of is the first of those sent. Its pictures are drawn already.

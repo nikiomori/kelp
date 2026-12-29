@@ -101,6 +101,10 @@ extension OneAtATime {
         app.sessions[0].choices = nil
         app.sessions[0].summary = "Trust project folder?"
         #expect(model.asksFirst)
+        app.sessions[0].status = .idle   // it was answered: nothing blinks until the conversation is read again
+        #expect(!model.asksFirst)
+        model.show(.init(turns: [], more: false, known: false, asksFirst: true))   // one the row can't tell
+        #expect(model.asksFirst)
         app.sessions[0].status = .exited   // it was told No
         #expect(!model.asksFirst)
     }
