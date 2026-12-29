@@ -41,6 +41,7 @@ extension DrawnWords {
                     code += rows[index...next]
                     index = next + 1
                 }
+                guard !row.isBlank || code.count > 1 else { continue }   // a line that is still to come
                 let blanks = code.filter { !$0.isBlank }.map(\.blanks).min() ?? 0
                 let own = min(blanks, items.last { $0.mark < blanks }?.words ?? 0)   // the item's, not the code's
                 // Grok sets no code in. What comes after it tells whether it is in the item.

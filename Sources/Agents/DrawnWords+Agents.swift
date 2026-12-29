@@ -257,14 +257,15 @@ extension DrawnWords {
         // The field's title and the row under it have the colours of what isn't said.
         let title = screen[field - 1], aside = (title.looks + foot.looks).map(\.ink)
         let grey = title.pieces.first { $0.text.contains(where: \.isLetter) }?.look.ink
-        var below: [DrawnRow] = [], rest: [DrawnRow.Piece] = []
+        var below: [DrawnRow] = [], rest: [DrawnRow.Piece] = [], under = ""
         for var row in screen[..<(field - 1)].reversed() {
             row.pieces += rest
             rest = []
+            defer { under = row.text }
             guard let mark = row.looks.first, !row.text.hasPrefix("  ") else {
-                // A note without a mark is as grey as a quote.
+                // A note without a mark is as grey as a quote. Its plan has a line under its last words.
                 let isNote = !row.isBlank && row.looks.allSatisfy { $0.ink == grey } && !row.words.text.hasPrefix("│")
-                if isNote { below = [] } else { below.append(row.dropping(2)) }
+                if isNote || row.text.contains(plan.regex) { below = [] } else { below.append(row.dropping(2)) }
                 continue
             }
             guard row.text.hasPrefix("◆") else {
@@ -273,8 +274,11 @@ extension DrawnWords {
                 if row.text.first.map("┌│└".contains) == true { below = [] } else { rest = row.pieces }
                 continue
             }
-            // A note is of one look with its mark, and a command of the user's has a "!".
-            if mark.isBold, !aside.contains(mark.ink), row.looks.count > 1, !row.text.hasPrefix("◆ ! ") {
+            // A note is of one look with its mark, a command of the user's has a "!", and what waits to be sent stands
+            // in a box.
+            if mark.isBold, !aside.contains(mark.ink), row.looks.count > 1, !row.text.hasPrefix("◆ ! "),
+                !under.hasPrefix("└")
+            {
                 ink = mark.ink
                 return Part(below + [row.dropping(2)], begins: true)
             }
@@ -322,7 +326,7 @@ extension DrawnWords {
         }
         return out
     }
-    private static let point = HeldRegex(/^(•|\d+\.) ?$/)
+    private static let point = HeldRegex(/^(•|\d+\.) ?$/), plan = HeldRegex(/^\ \ ◆ Plan \d+\/\d+ ·/)
 }
 
 extension DrawnRow {

@@ -397,6 +397,7 @@ private let growing: [(String, [([String], String)])] = [
         [
             (["Look:", "", faint("─ sh ─────")], "Look:"),
             (["Look:", "", faint("─ sh ─────"), "make", faint("──────────")], "Look:\n\n````sh\nmake\n````"),
+            (["Look:", "", faint("─ sh ─────"), "make", "", faint("──────────")], "Look:\n\n````sh\nmake\n````"),
             (
                 ["Look:", "", faint("─ sh ─────"), "make", faint("──────────"), "", faint("─────"), "", "Now it"],
                 "Look:\n\n````sh\nmake\n````\n\n---\n\nNow it"
@@ -430,6 +431,11 @@ func copilotsCodeIsToldByItsColours(ink: String, sign: String, field: [String]) 
     #expect(words.texts == ["Look:\n\n````\n// the slot\nlet slot = 1\n````"])
 }
 
+/// A message that waits in Muse until its turn is over.
+private let museQueue = [
+    style("1m\u{1B}[38;2;121;126;134", "◆ Queued input") + style("38;2;121;126;134", " · ↑ to edit · esc to send now"),
+    style(museSign, "└ ") + style("38;2;121;126;134", "Also keep a log")
+]
 private let notMessages: [(String, [String])] = [
     ("codex", ["\(faint("• "))\(bold("Added")) notes.txt (+2 -0)", "    1 +one"]),
     ("codex", ["\(faint("• "))\(bold("Questions")) 2/2 answered"]),
@@ -446,7 +452,7 @@ private let notMessages: [(String, [String])] = [
     ("muse", [style("1m\u{1B}[" + museGrey, "◆ ") + style(museInk, "Ran touch notes.txt"), "  one row of it"]),
     ("muse", [style(green, "◆ ") + style("1m\u{1B}[" + museInk, "Ran command") + style(museSign, " · 0.1s")]),
     ("muse", [style("1m\u{1B}[" + museGrey, "◆ ") + style(museGrey, "Interrupted")]),
-    ("muse", [style("1m\u{1B}[38;2;121;126;134", "◆ Queued input · ↑ to edit"), "  Also keep a log"]),
+    ("muse", museQueue),
     ("muse", [style("1m\u{1B}[" + green, "◆ ") + style(museInk, "! make test"), "  ok   1"]),
     ("fx", ["\(style(fxCode, "┃")) \(bold("Make uploads survive"))"]),
     ("fx", ["\(style(fxCode, "●")) \(style(fxGrey, "Ran 2 commands ✓"))", style(fxGrey, "├ make test")]),
@@ -470,7 +476,7 @@ private let underMessages: [(String, [String])] = [
     ("grok", ["    #1 Also keep a log"]),
     ("copilot", [" ❯ Also keep a log", "   └ [pending]"]), ("copilot", [" " + style("33", "Incomplete response")]),
     ("muse", [style(museInk, "◆") + style(museGrey, " Thinking (3s · esc to interrupt)"), "  The order comes first."]),
-    ("muse", [style("1m\u{1B}[38;2;121;126;134", "◆ Queued input · ↑ to edit"), "  Also keep a log"]),
+    ("muse", museQueue), ("muse", ["  " + style(museCode, "◆ ") + style(museInk, "Plan 2/3 · Keep the order")]),
     ("muse", ["  " + style(museGrey, "Could not change the name."), "  " + style(museGrey, "Try /name again.")]),
     ("muse", [style(museSign, "┌─────┐"), style(museSign, "│ ") + style(museInk, "low │"), style(museSign, "└─────┘")]),
     ("fx", [style(fxGrey, "┋ Also keep a log"), style(fxGrey, "┋ of it")])
