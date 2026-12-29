@@ -79,7 +79,8 @@ extension ChatModel {
         return false
     }
 
-    /// The versions the chat left, by the message that stands in their place now: the first one sent after.
+    /// The versions the chat left, by the message that stands in their place now: the first one sent after. By "" while
+    /// that is on its way.
     var versions: [String: [EarlierChat]] {
         ChatEdit.versions(session?.earlier ?? [], turns)
     }
@@ -98,9 +99,8 @@ extension ChatEdit {
     static func versions(_ earlier: [EarlierChat], _ turns: [SessionConversation.Turn]) -> [String: [EarlierChat]] {
         let sent = turns.filter { $0.role == .user && $0.amid != true }
         return earlier.reduce(into: [:]) { found, version in
-            if let turn = sent.first(where: { $0.at.map { $0 > version.at } == true }) {
-                found[turn.id, default: []].append(version)
-            }
+            let turn = sent.first { $0.at.map { $0 > version.at } == true }
+            found[turn?.id ?? "", default: []].append(version)
         }
     }
 

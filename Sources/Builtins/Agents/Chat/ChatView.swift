@@ -323,6 +323,9 @@ private struct ChatEnd: View {
         }
         ForEach(Array(model.sent.enumerated()), id: \.offset) {
             PromptBand(text: $1, model: model).opacity(InkShade.line.rawValue)
+            if $0 == 0 {   // where it stays once the message is read
+                ForEach(model.versions[""] ?? [], id: \.conversation) { ChatVersionLine(version: $0, model: model) }
+            }
         }
         if let ended = model.ended, !ended.isEmpty, let session = model.session {   // the bar says that it ended
             ChatStopped(model: model, reason: ended, session: session)
