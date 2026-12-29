@@ -242,7 +242,8 @@ extension Asked {
     }
 }
 
-/// A form is asked page by page, each with its own answers in the hook's words. Its tool's end is the form's.
+/// A form is asked page by page, each with its own answers in the hook's words. Its tool's end is the form's. What is
+/// sent meanwhile stays over the chat's field from page to page.
 @Test func aFormIsAskedPageByPage() async throws {
     let a = try await Asked(asker(pages[0], pages[1], "gone"))
     defer { a.w.d.stop() }
@@ -251,14 +252,24 @@ extension Asked {
     try #require(try await waitFor(15) { try await a.row()?.choices == ["Three", "Five"] })
     #expect(try await a.row()?.summary == "Which limit?")
     #expect(try await a.row()?.choiceNotes == ["As the server allows", "Faster"])
+    _ = try await a.w.c.call(SessionSend(id: a.id, text: "And this"))
+    try #require(try await waitFor(10) { try await a.row()?.next == ["And this"] })
     #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "Three", question: "Which limit?")))
-    try #require(try await waitFor(15) { try await a.row()?.choices == ["The cause", "The fix"] })
+    var stays = true
+    try #require(
+        try await waitFor(15) {
+            let row = try await a.row()
+            stays = stays && row?.next == ["And this"]
+            return row?.choices == ["The cause", "The fix"]
+        })
+    #expect(stays)
     #expect(try await a.row()?.summary == "What goes in the notes?" && a.pressed == "RET;")
     #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "The cause", question: "What goes in the notes?")))
     try #require(try await waitFor(10) { a.pressed == "RET;RET;" })
     try await a.hears("PostToolUse", "working", form("ask_user_question"))
     #expect(try await waitFor(10) { try await a.row()?.status == .working })
     #expect(try await a.row()?.choices == nil)
+    #expect(try await waitFor(10) { try await a.row()?.next == nil })
 }
 
 /// Words of the user's own are typed into the page's row for them and sent, though the form is still open: as soon as

@@ -63,11 +63,13 @@ extension LiveSession.State {
         return true
     }
 
-    /// Whether what was held for an answer can be typed. A sign-in has more screens than its first, and text typed as
-    /// that one went would land in the next: what was held for one is the user's to send, unless the agent reports that
-    /// it is signed in. So is what an agent that ended leaves.
+    /// Whether what was held for an answer can be typed: not while that is on its way, as a form may have another page.
+    /// A sign-in has more screens than its first, and text typed as that one went would land in the next: what was held
+    /// for one is the user's to send, unless the agent reports that it is signed in. So is what an agent that ended
+    /// leaves.
     var answerCame: Bool {
-        !dialog.held.isEmpty && !dialog.isForSignIn && [.working, .done, .idle, .error].contains(record.status)
+        !dialog.held.isEmpty && !dialog.isForSignIn && dialog.goal == nil && dialog.answered == nil
+            && [.working, .done, .idle, .error].contains(record.status)
     }
 
     /// The agent reports that the sign-in it asked for is over.

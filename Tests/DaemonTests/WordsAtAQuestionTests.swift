@@ -8,28 +8,34 @@ import Testing
 
 // What an agent is told while it asks something: a permission that opens as the words come must not be given by them.
 
-/// A chat whose agent asks `asks` as the first key of a message comes, and `RAN` stands on its screen once a "y", a "1"
-/// or Return went there. `keeps`: its field stays beside the question and takes the words. A line sent is `heard`. The
-/// question is over once the file `over` is there, with what the agent says of that. Crush says itself what it does.
+/// A chat whose agent asks `asks` as the first key of a message comes, or, with a `leftover`, once its words are in the
+/// field, and `RAN` stands on its screen once a "y", a "1" or Return went there. `keeps`: its field stays beside the
+/// question and takes the words; else it is away meanwhile, with what is in it, unless that "is dropped". A line sent is
+/// `heard`, and a Delete is `DEL`. The question is over once the file `over` is there, with what the agent says of that.
+/// Crush says itself what it does.
 private struct Asking {
     let w: (d: Daemon, c: RPCClient, root: URL), id: String, live: LiveSession, told: URL, over: URL
 
-    init(_ agent: String, asks: String, keeps: Bool = false) async throws {
+    init(_ agent: String, asks: String, keeps: Bool = false, leftover: String = "") async throws {
         let script = #"""
-            use IO::Select; $| = 1; system('stty raw -echo'); my ($start, $told, $over, $ask, $keeps) = @ARGV;
+            use IO::Select; $| = 1; system('stty raw -echo'); my ($start, $told, $over, $ask, $keeps, $left) = @ARGV;
             my ($in, $asks, $field, $got) = (IO::Select->new(\*STDIN), 0, '', '');
             sub field { print "\e[6;1H\e[K\xE2\x80\xBA $field\e[?25h\e[?2026l" }
+            sub ask {
+                $asks = 1; print $keeps ? '' : "\e[6;1H\e[K", "\e[2;1H$ask\e[?2026l";
+                select(undef, undef, undef, 0.02) until -e $told;
+            }
             print "\e[?2004hready$start"; field;
             while (1) {
+                $field = '' if $asks && $left =~ /dropped/;
                 if ($asks && -e $over) { $asks = 0; open(my $f, '<', $over); print "\e[2;1H\e[J", <$f>; field }
+                ask if $left && length $field && !$asks && !-e $over;
                 $in->can_read(0.05) or next; sysread(STDIN, my $key, 1) or last;
-                if (!$asks && !-e $over) {
-                    $asks = 1; print "\e[2;1H$ask\e[?2026l"; select(undef, undef, undef, 0.02) until -e $told;
-                }
+                ask if !$left && !$asks && !-e $over;
                 $got = '' if $got eq "\e" && $key eq "\e"; $got .= $key;
                 if ($got =~ /^\e/) { $got =~ /^\e\[200~(.*)\e\[201~$/s or next; $field .= $1 if !$asks || $keeps }
                 elsif ($asks && !($keeps && length $field)) { print "\e[10;1HRAN" if $key =~ /[y1\r]/ }
-                elsif ($key eq "\x7f") { chop $field }
+                elsif ($key eq "\x7f") { chop $field; print "\e[14;1HDEL" }
                 elsif ($key eq "\r") { print "\e[12;1Hheard $field;"; $field = '' }
                 else { $field .= $key }
                 $got = ''; field if !$asks || $keeps;
@@ -41,7 +47,7 @@ private struct Asking {
         w = try daemon(agents: [
             AgentManifest(
                 id: agent, name: agent, command: "/usr/bin/perl",
-                args: ["-e", script, start, told.path, over.path, asks, keeps ? "1" : ""],
+                args: ["-e", script, start, told.path, over.path, asks, keeps ? "1" : "", leftover],
                 hooks: saysItself ? nil : .settingsFile(env: "KELP_TEST_HOOKS", replaces: nil))
         ])
         id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: agent)).id
@@ -107,6 +113,47 @@ func aMessageWaitsForTheFieldToComeBack(isOpen: Bool) async throws {
         #expect(chat.waiting == [words] && chat.live.state.withLock(\.inputs) == inputs)
     }
     try chat.isOver()
+    #expect(try await waitFor(20) { try await chat.shows("heard \(words);") })
+}
+
+/// Words that were in the agent's field as a question opened are there again after the answer, unless the agent dropped
+/// them. They go in once all the same, and not along with the next message when the user took them back.
+@Test(arguments: [
+    ("codex", menu, "is there"), ("codex", menu, "is dropped"), ("crush", says("blocked") + buttons, "is taken back")
+])
+func whatAQuestionLeftInTheFieldGoesOnce(agent: String, asks: String, leftover: String) async throws {
+    let chat = try await Asking(agent, asks: asks, leftover: leftover), isTakenBack = leftover == "is taken back"
+    defer { chat.w.d.stop() }
+    try Data().write(to: chat.told)
+    chat.live.state.withLock { $0.typedYet = true }
+    try await chat.send(words)
+    #expect(try await waitFor(10) { chat.waiting == [words] })
+    if isTakenBack {
+        #expect(try await waitFor(10) { try await chat.w.c.call(SessionNext(id: chat.id, take: words)) })
+        try await chat.send("And this")
+    }
+    try chat.isOver(isTakenBack ? says("working") : "")
+    #expect(try await waitFor(20) { try await chat.shows("heard \(isTakenBack ? "And this" : words);") })
+    #expect(try await chat.shows("DEL") == (leftover != "is dropped"))
+    #expect(try await chat.shows("RAN") == false)
+}
+
+/// What the user types behind them there is theirs: nothing is taken out or typed until they sent or cleared it.
+@Test func whatTheUserTypesBehindALeftoverStays() async throws {
+    let chat = try await Asking("codex", asks: menu, leftover: "is there"), gate = DispatchSemaphore(value: 0)
+    defer { chat.w.d.stop() }
+    try Data().write(to: chat.told)
+    try await chat.send(words)
+    #expect(try await waitFor(10) { chat.waiting == [words] })
+    chat.live.sends.async { gate.wait() }   // their key comes before the words do
+    try chat.isOver()
+    #expect(try await waitFor(10) { try await chat.shows("\u{203A} \(words)") && chat.waiting.isEmpty })
+    chat.live.userInput(Data("x".utf8))
+    gate.signal()
+    #expect(try await waitFor(10) { try await chat.shows("\(words)x") && chat.waiting == [words] })
+    #expect(try await chat.shows("DEL") == false)
+    chat.live.userInput(Data("\r".utf8))
+    #expect(try await waitFor(10) { try await chat.shows("heard \(words)x;") })
     #expect(try await waitFor(20) { try await chat.shows("heard \(words);") })
 }
 
