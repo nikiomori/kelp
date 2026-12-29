@@ -377,26 +377,3 @@ private struct OpensLinks: ViewModifier {
             })
     }
 }
-
-/// Over the foot of a conversation scrolled up: back to its end.
-private struct LatestPill: View {
-    let isShown: Bool, action: () -> Void
-
-    var body: some View {
-        ZStack {
-            if isShown {
-                Button(action: action) {
-                    HStack(spacing: Metrics.gapTight) {
-                        Image(systemName: "arrow.down").font(.symbol(Metrics.iconSmall))
-                        Text("Latest").font(.ui(TextSize.row, weight: .medium))
-                    }
-                    .padding(.horizontal, Metrics.inset).frame(height: TextSize.of(Metrics.row))
-                    .floatingCard(radius: TextSize.of(Metrics.row) / 2)
-                }
-                .buttonStyle(PointerButtonStyle(flush: true)).transition(.opacity)
-            }
-        }
-        // Not around the page: in an animated change SwiftUI scrolls it to where it last went by itself.
-        .animation(.easeOut(duration: Motion.duration(Motion.fast)), value: isShown)
-    }
-}
