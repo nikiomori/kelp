@@ -563,7 +563,7 @@ private func crushTurns(_ chat: URL) throws -> SessionConversation.Conversation 
     let old = (1...9).map { "line \($0)\n" }.joined(), new = old.replacing("line 5", with: "line five")
     let edit = try JSONSerialization.data(withJSONObject: ["old_content": old, "new_content": new])
     let db = try crush([
-        ("user", [("text", ["text": "Fix it"]), ("finish", ["reason": "stop"])]),
+        ("user", [("text", ["text": "Fix it"]), ("finish", ["reason": "stop", "time": 0])]),
         (
             "assistant",
             [
@@ -583,7 +583,7 @@ private func crushTurns(_ chat: URL) throws -> SessionConversation.Conversation 
                 gave("c", "write", "", #"{"diff":"--- a/b.swift\n+++ b/b.swift\n@@ -0,0 +1,2 @@\n+one\n+two\n"}"#)
             ]
         ),
-        ("assistant", [("text", ["text": "Done."]), ("finish", ["reason": "end_turn"])])
+        ("assistant", [("text", ["text": "Done."]), ("finish", ["reason": "end_turn", "time": 1060])])
     ])
     let chat = try #require(CrushChat.newest(since: Date(timeIntervalSince1970: 4000), in: db))
     #expect(chat.fragment == crushID)
@@ -594,6 +594,7 @@ private func crushTurns(_ chat: URL) throws -> SessionConversation.Conversation 
     let read = try crushTurns(chat), run = read.turns[2]
     #expect(read.turns.map(\.role) == [.user, .agent, .did, .agent] && read.setup?.model == "glm-5")
     #expect(read.turns[1].thought?.text == "Look first." && run.steps?.map(\.tool) == ["Bash", "Edit", "Write"])
+    #expect([0, 3].map { read.turns[$0].at?.timeIntervalSince1970 } == [1000, 1060])   // the answer's as it ended
     #expect(run.steps?.map(\.failed) == [true, nil, nil])
     #expect(
         run.files == [.init(path: "/p/a.swift", added: 1, removed: 1), .init(path: "/p/b.swift", added: 2, removed: 0)])

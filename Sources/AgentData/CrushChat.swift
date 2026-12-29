@@ -69,10 +69,12 @@ public enum CrushChat {
                 }
                 let named = AgentDatabases.text(st, 3)
                 if model == nil, !named.isEmpty { model = named }
+                // An answer is there from its first word on. When it was done is said at its end.
+                let ended = blocks.last { $0.0 == "finish" }?.1["time"] as? Double ?? 0
                 messages.append(
                     lines(
                         AgentDatabases.text(st, 0), blocks,
-                        at: Date(timeIntervalSince1970: TimeInterval(AgentDatabases.int(st, 2)))))
+                        at: Date(timeIntervalSince1970: max(TimeInterval(AgentDatabases.int(st, 2)), ended))))
             }
             let setup = ChatLines.setup(model: model, effort: nil)
             return (ChatLines.data(messages.reversed().flatMap { $0 } + setup), whole)
