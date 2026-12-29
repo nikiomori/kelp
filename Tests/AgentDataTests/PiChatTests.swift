@@ -60,7 +60,7 @@ private func file(_ messages: [[String: Any]]) throws -> Data {
     #expect(touched.map(\.file) == [page])
     #expect(chat.setup?.model == "glm-5.2" && chat.setup?.effort == "high")
     #expect(chat.setup?.asked == JSONL.date("2026-12-22T09:59:00.000Z"))   // when it was set
-    #expect(StepResult.read("a", picture: nil, inTail: tail) == .init(text: "no rule"))
+    #expect(StepResult.read("a", picture: nil, inTail: tail) == .init(text: "no rule", command: "make"))
     let edit = StepResult.read("b", picture: nil, inTail: tail)
     #expect(edit?.lines == ["      ...", " let a = 1", "-let b = 2", "+let b = 3", "+"])
     #expect(StepResult.read("c", picture: 0, inTail: tail)?.picture == png)

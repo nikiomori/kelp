@@ -156,5 +156,54 @@ extension OneAtATime {
             #expect(try await waitFor { now.part(task)?.spokenWords?.contains("Asks for permission") == true })
             #expect(now.place(task)?.height == row)
         }
+
+        /// A step is one line until it is opened. Then its command stands whole: its first lines, and the rest once
+        /// they are asked for.
+        @Test func anOpenStepShowsItsWholeCommand() async throws {
+            let rig = try await AppRig(files: [:])
+            defer { rig.done() }
+            let long = "swift test --filter UploadQueueTests --parallel --num-workers 4 --xunit-output results.xml"
+            let command = long + (2...20).map { "\necho \($0)" }.joined()
+            let model = ChatModel(id: try await rig.chat(ran: command).id, app: rig.app)
+            let read = try await rig.client.call(SessionConversation(id: model.id))
+            let step = try #require(read?.turns.last?.steps?.first)
+
+            let row = Drawn(ChatStepRow(step: step, model: model), 292, 600), closed = try #require(row.part(long))
+            let line = height(Text(verbatim: "a").font(.ui(TextSize.row)), 292)
+            #expect(closed.spokenWords == long && closed.spokenFrame.height < line * 2)
+            closed.spokenPress()
+            #expect(try await waitFor(10) { row.part("Show All") != nil })
+            let open = try #require(row.part(long))
+            #expect(open.spokenWords?.hasSuffix("echo 12") == true && open.spokenFrame.height > line * 11)
+            try #require(row.part("Show All")).spokenPress()
+            #expect(try await waitFor { row.part(long)?.spokenWords == command })
+            #expect(try #require(row.place(long)).height > line * 18)
+        }
+    }
+}
+
+extension AppRig {
+    /// A chat with an agent that ran `command`.
+    fileprivate func chat(ran command: String) async throws -> Session {
+        let folder = root.appendingPathComponent("agents"), file = root.appendingPathComponent("chat.jsonl")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try JSONEncoder().encode(AgentManifest(id: "claude", name: "Claude Code", command: "/bin/sleep", args: ["30"]))
+            .write(to: folder.appendingPathComponent("claude.json"))
+        let chat = try await client.call(SessionCreate(cwd: repo, agent: "claude"))
+        app.sessions = [chat]
+        func said(_ role: String, _ block: [String: Any]) -> [String: Any] {
+            [
+                "type": role, "timestamp": "2026-12-29T09:00:00.000Z",
+                "message": ["id": "m", "role": role, "content": [block]]
+            ]
+        }
+        let lines = [
+            said("user", ["type": "text", "text": "Run the tests"]),
+            said("assistant", ["type": "tool_use", "id": "t", "name": "Bash", "input": ["command": command]]),
+            said("user", ["type": "tool_result", "tool_use_id": "t", "content": "All passed"])
+        ]
+        try lines.map { try JSONSerialization.data(withJSONObject: $0) + [10] }.reduce(Data(), +).write(to: file)
+        _ = try await client.call(SessionHook(id: chat.id, event: "done", transcript: file.path))
+        return chat
     }
 }

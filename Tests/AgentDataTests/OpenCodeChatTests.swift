@@ -98,7 +98,7 @@ func anOpenCodeChatHasItsSteps(parts: Bool) throws {
     #expect(run.steps?.map(\.failed) == [true, nil, nil, true, nil] && run.steps?[2].pictures == 1)
     #expect(run.files == [.init(path: "/p/a.swift", added: 1, removed: 1)])
     #expect(chat.setup?.model == "gpt-6" && chat.setup?.effort == "high")
-    #expect(StepResult.read("a", picture: nil, in: url) == .init(text: "no rule"))
+    #expect(StepResult.read("a", picture: nil, in: url) == .init(text: "no rule", command: "make"))
     #expect(StepResult.read("b", picture: nil, in: url)?.lines == [" one", "-two", "+3 apples"])
     #expect(StepResult.read("c", picture: 0, in: url)?.picture == chatPNG)
     #expect(StepResult.read("d", picture: nil, in: url)?.text == "No such file")
