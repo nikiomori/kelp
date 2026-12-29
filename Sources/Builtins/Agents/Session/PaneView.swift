@@ -23,6 +23,9 @@ final class PaneView: NSView {
     private lazy var closeButton = NSButton(
         title: String(localized: "Close"), target: self, action: #selector(closeTapped))
     let endedSlot = NSView()
+    /// The ended bar, and over it the cards that call for the user (`overlay`), one above another. They lie over the
+    /// terminal, which keeps its size, and the chat ends above them, so nothing covers its field.
+    let foot = PaneFoot()
     private(set) lazy var endedHeight = endedSlot.heightAnchor.constraint(equalToConstant: 0)
     private var endedLeaving = false
     /// What of the user's the chat was let into, over the terminal (`PaneView+Lines.swift`).
@@ -113,16 +116,6 @@ final class PaneView: NSView {
         }
     }
 
-    /// Places a card over the bottom of the terminal, inset from its edges, above the ended bar.
-    func overlay(_ card: NSView) {
-        card.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(card)
-        NSLayoutConstraint.activate([
-            card.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Metrics.gapWide * 1.5),
-            card.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Metrics.gapWide * 1.5),
-            card.bottomAnchor.constraint(equalTo: endedSlot.topAnchor, constant: -Metrics.gapWide * 1.5)
-        ])
-    }
     required init?(coder: NSCoder) { fatalError() }
 
     private lazy var preview = PathPreview(app: app)
@@ -197,13 +190,15 @@ final class PaneView: NSView {
             button.controlSize = .small
         }
         endedSlot.clipsToBounds = true
-        for v in [endedSlot, endedBar] { v.translatesAutoresizingMaskIntoConstraints = false }
-        addSubview(endedSlot)
+        for v in [foot, endedBar] { v.translatesAutoresizingMaskIntoConstraints = false }
+        addSubview(foot)
+        foot.addArrangedSubview(endedSlot)
         endedSlot.addSubview(endedBar)
         NSLayoutConstraint.activate([
-            endedHeight, endedSlot.bottomAnchor.constraint(equalTo: commands.topAnchor),
-            endedSlot.leadingAnchor.constraint(equalTo: leadingAnchor),
-            endedSlot.trailingAnchor.constraint(equalTo: trailingAnchor),
+            endedHeight, foot.bottomAnchor.constraint(equalTo: commands.topAnchor),
+            foot.leadingAnchor.constraint(equalTo: leadingAnchor),
+            foot.trailingAnchor.constraint(equalTo: trailingAnchor),
+            endedSlot.widthAnchor.constraint(equalTo: foot.widthAnchor),
             endedBar.topAnchor.constraint(equalTo: endedSlot.topAnchor),
             endedBar.leadingAnchor.constraint(equalTo: endedSlot.leadingAnchor),
             endedBar.trailingAnchor.constraint(equalTo: endedSlot.trailingAnchor)
