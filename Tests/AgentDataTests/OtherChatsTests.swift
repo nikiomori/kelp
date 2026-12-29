@@ -617,13 +617,17 @@ private func crushTurns(_ chat: URL) throws -> SessionConversation.Conversation 
 }
 
 @Test(arguments: [
-    (["reason": "error", "message": "Provider Error", "details": "refused"], ["Provider Error: refused"]),
+    (
+        ["reason": "error", "message": "Provider Error", "details": "refused"],
+        ["Request failed: Provider Error: refused"]
+    ),
     (["reason": "canceled", "message": "User canceled request", "details": ""], [])
 ])
 func aCrushTurnThatFailedSaysWhy(finish: [String: String], said: [String]) throws {
-    let db = try crush([("user", [("text", ["text": "Hello"])]), ("assistant", [("finish", finish)])])
+    let words = ("text", ["text": "I look."])
+    let db = try crush([("user", [("text", ["text": "Hello"])]), ("assistant", [words, ("finish", finish)])])
     let chat = try #require(CrushChat.newest(since: .distantPast, in: db))
-    #expect(try crushTurns(chat).turns.filter { $0.role == .agent }.map(\.text) == said)
+    #expect(try crushTurns(chat).turns.map(\.text) == ["Hello", "I look."] + said)
 }
 
 @Test func crushSaysWhereAProjectsChatsAre() throws {
