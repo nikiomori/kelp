@@ -87,7 +87,29 @@ private let inItems: [(String, [String], String)] = [
     // A quote has a row without words between its paragraphs.
     ("codex", ["> One.", ">", "> Two."].map { style(rose, $0) }, "> One.\n> \n> Two."),
     // A list right under a paragraph is one, whichever its first number is.
-    ("copilot", ["Then:", "3. Look"], "Then:\n\n3. Look")
+    ("copilot", ["Then:", "3. Look"], "Then:\n\n3. Look"),
+    // Muse sets code in by two columns more than the words it stands under.
+    (
+        "muse",
+        [
+            style(museSign, "1. ") + style(museInk, "Build it:"), "",
+            "  " + style("38;2;255;255;255", "   ") + style(ink, "swift build"), "",
+            "   " + style(museInk, "It takes a minute, and nothing else may run meanwhile,"),
+            "   " + style(museInk, "so it waits."), "", style(museSign, "   • ") + style(museInk, "An inner one:"), "",
+            style(museGrey, "     │ Nobody"), style(museGrey, "     │ knows"), "",
+            "   " + style(museInk, "Then go on."),
+            style(museSign, "2. ") + style(museInk, "Look")
+        ], build
+    ),
+    // Code after a list, and words of its item's own.
+    (
+        "muse",
+        [
+            style(museSign, "• ") + style(museInk, "One"), "", "  " + style(teal, "let") + style(rose, " slot"), "",
+            style(museSign, "• ") + style(museInk, "Two"), "",
+            "  " + style(museCode, "retry()") + style(museInk, " puts")
+        ], "- One\n\n````\nlet slot\n````\n\n- Two\n\n    `retry()` puts"
+    )
 ]
 
 /// What an item has under its words stays in it: code, a quote, more words and other items.
@@ -113,7 +135,9 @@ private let code: [(String, [String])] = [
     ),
     ("codex", [style(ink, "1. First"), style(ink, "• a dot")]),
     ("copilot", ["Sources/", "├── Upload/", "└── Tests/", "", "> vitest run"].map { style("38;5;6", $0) }),
-    ("grok", ["┌───────┐", "│ Queue │", "└───────┘"].map { style(ground, $0) })
+    ("grok", ["┌───────┐", "│ Queue │", "└───────┘"].map { style(ground, $0) }),
+    ("muse", [style(museCode, "  Sources/"), style(museCode, "  │   └── Queue.swift")]),
+    ("muse", ["  " + style(teal, "1. ") + style(ink, "cat list"), "  " + style(teal, "> ") + style(ink, "out.txt")])
 ]
 
 /// A row of code may begin as a list's item, a quote or a table does.
@@ -121,6 +145,7 @@ private let code: [(String, [String])] = [
 func whatLooksLikeMarkdownInCodeIsCode(agent: String, rows: [String]) {
     var words = DrawnWords(agent)
     words.read(screen(agent, step(agent) + message(agent, ["Look:", ""] + rows + ["", "It is over."])), columns: 60)
-    let code = rows.map { $0.replacing(/\u{1B}\[[\d;]*m/, with: "") }.joined(separator: "\n")
+    let code = rows.map { $0.replacing(/\u{1B}\[[\d;]*m/, with: "").dropFirst(agent == "muse" ? 2 : 0) }
+        .joined(separator: "\n")
     #expect(words.texts == ["Look:\n\n````\n\(code)\n````\n\nIt is over."])
 }

@@ -7,7 +7,7 @@ import Testing
 
 @testable import Daemon
 
-// Which file a Grok's, an Antigravity's, a Copilot's, a Crush's or an OpenCode's chat is read from.
+// Which file the chat of a Grok, an Antigravity, a Copilot, a Crush, an OpenCode, a Cursor or a Muse is read from.
 
 @Test func aGrokReadsItsOwnUpdatesHereAndOnAHost() throws {
     let root = tmp(), id = UUID().uuidString.lowercased()
@@ -261,4 +261,33 @@ func theFirstChatOfItsFolderIsFound(agent: String, inside: String) throws {
     #expect(read(open: ["helper", "old"]) == "old" && read(first(), open: []) == nil)   // nothing asked yet
     #expect(read(first()) == "mine" && read(first(["mine"])) == "next" && read(.latest()) == "next")
     #expect(read() == nil && read(nil, ["--resume", "old"]) == "old")
+}
+
+/// Muse's own chat among the logs it holds open: the one it is in now, not the one before a /clear, nor a helper's,
+/// though that was written to last. Once it ended, the one it was opened again in, or else the first of its folder since
+/// it started.
+@Test func aMuseReadsTheLogItIsInNow() throws {
+    let root = tmp().appendingPathComponent("sessions"), helper = "mine/subagent/helper"
+    func log(_ id: String) -> URL { root.appendingPathComponent("2026/12/29/\(id)/session.jsonl") }
+    for (id, cwd, age) in begun + [(helper, "/no such/p", 1)] {
+        let muse = #"{"payload_type":"runtime.session.metadata","payload":{"record":{"workspace_root":"\#(cwd)"}}}"#
+        try Paths.ensure(log(id).deletingLastPathComponent())
+        try Data((#"{"retained_frame":{}}"# + "\n" + muse + "\n").utf8).write(to: log(id))
+        try begin(log(id), age)
+    }
+    let p = try holding([log("old"), log("mine"), log(helper)])
+    defer {
+        p.terminate()
+        p.waitUntilExit()
+    }
+    func read(_ pick: Conversations.Pick? = nil, _ argv: [String] = [], open: [URL]? = nil) -> String? {
+        let session = Session(cwd: "/no such/p", command: "muse", agent: "muse", argv: ["muse"] + argv)
+        return Conversations.museFile(of: session, open: open, pick, root: root).flatMap {
+            Conversations.id(of: $0, "muse")
+        }
+    }
+    #expect(read(open: Conversations.openMuseChats(pid: p.processIdentifier)) == "mine")
+    #expect(read(first(), open: []) == nil)   // nothing asked yet
+    #expect(read(first()) == "mine" && read(first(["mine"])) == "next" && read(.latest()) == "next")
+    #expect(read() == nil && read(nil, ["resume", "old"]) == "old")
 }

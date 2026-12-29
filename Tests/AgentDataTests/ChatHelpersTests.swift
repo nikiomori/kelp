@@ -168,10 +168,10 @@ private var started: [String: Any] {
     let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: home) }
     let parent = home.appendingPathComponent("s.jsonl"), folder = home.appendingPathComponent("s")
-    #expect(SubagentTranscript.piFiles(parent: parent, since: .distantPast).isEmpty)
+    #expect(SubagentTranscript.helperFiles(parent: parent, since: .distantPast).isEmpty)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let call: (String, [String: Any]) -> [String: Any] = { ["type": "toolCall", "id": $0, "name": $0, "arguments": $1] }
-    let url = try #require(SubagentTranscript.piFile(parent: parent, id: "Finder"))
+    let url = try #require(SubagentTranscript.helperFile(parent: parent, id: "Finder"))
     try file([
         ["type": "session", "cwd": "/p"], ["type": "session_init", "agent": "scout", "task": "# Target\nFind it"],
         says(["role": "user", "content": [["type": "text", "text": "Find it, please"]]]),
@@ -187,7 +187,7 @@ private var started: [String: Any] {
     #expect(journal.kind == "scout" && journal.task == "Find it" && journal.told == "Find it, please")
     #expect(journal.steps.map(\.tool) == ["Read"] && journal.steps.map(\.detail) == ["A.swift"])
     #expect(journal.model == "claude-sonnet-5-6" && journal.context == 900 && journal.report == "It is in A.swift")
-    #expect(SubagentTranscript.piFiles(parent: parent, since: .distantPast).keys.sorted() == ["Finder"])
-    #expect(SubagentTranscript.piFiles(parent: parent, since: .distantFuture).isEmpty)
-    for id in ["../s", "", ".hidden", "a/b"] { #expect(SubagentTranscript.piFile(parent: parent, id: id) == nil) }
+    #expect(SubagentTranscript.helperFiles(parent: parent, since: .distantPast).keys.sorted() == ["Finder"])
+    #expect(SubagentTranscript.helperFiles(parent: parent, since: .distantFuture).isEmpty)
+    for id in ["../s", "", ".hidden", "a/b"] { #expect(SubagentTranscript.helperFile(parent: parent, id: id) == nil) }
 }

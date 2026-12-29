@@ -163,7 +163,7 @@ extension AgentManifest {
             effortArgs: Dictionary(uniqueKeysWithValues: efforts.map { ($0, ["--reasoning-effort", $0]) }),
             resumeArgs: ["resume", "--last"], resumeIdFlag: "resume",
             install: "curl -fsSL https://dev.meta.ai/install.sh | bash",
-            about: "Meta’s coding agent", site: "dev.meta.ai"),
+            about: "Meta’s coding agent", site: "dev.meta.ai", givesBack: .taken, pictures: .bare),
         .init(
             // Kilo stays off a running `kilo daemon`, because its server, and so Kelp's plugin, would run in the
             // daemon's environment.
