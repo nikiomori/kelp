@@ -125,6 +125,19 @@ extension BrowserTab {
         return .grant
     }
 
+    /// What a page hears that looks up whether it may use the camera before it asks: many show how to allow it first.
+    /// Limit: it isn't public. Without it they hear that the user would be asked, whatever was answered.
+    @objc(_webView:queryPermission:forOrigin:completionHandler:)
+    func webView(
+        _ webView: WKWebView, looksUp name: String, for origin: WKSecurityOrigin,
+        answer: @escaping @MainActor (WKPermissionDecision) -> Void
+    ) {
+        let entry = "\(name == "geolocation" ? "location" : name) \(origin.site)"
+        if agent || agentAnswers || asked.refused.contains(entry) { return answer(.deny) }
+        if isPrivate { return answer(.prompt) }
+        answer(SiteList.never.has(entry, app) ? .deny : SiteList.capture.has(entry, app) ? .grant : .prompt)
+    }
+
     /// The ⋯ menu's ways to take back what this page's site may use without asking.
     func addCapture(to menu: NSMenu) {
         addAllowed(.capture, String(localized: "Camera and Microphone Allowed Here"), to: menu)

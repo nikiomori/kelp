@@ -87,8 +87,15 @@ extension OneAtATime {
                 window.said = ''; navigator.mediaDevices.getUserMedia({ video: true })
                     .then(s => { window.stream = s; said = 'seen' }, e => { said = e.name }); 0
                 """
+            /// What the page hears before it asks.
+            func looksUp(_ name: String = "camera") async throws -> String? {
+                try await tab.web.callAsyncJavaScript(
+                    "return (await navigator.permissions.query({ name })).state", arguments: ["name": name],
+                    contentWorld: .page) as? String
+            }
             try await go("zoom")
             #expect(button.isHidden)
+            #expect(try await looksUp() == "prompt")
             _ = try await tab.web.evaluateJavaScript(asks)
             #expect(try await rig.answer(false).contains { $0.hasSuffix("wants to use the camera") })
             #expect(try await waitFor { try await rig.read("said") == "NotAllowedError" })
@@ -99,6 +106,7 @@ extension OneAtATime {
             _ = try await tab.web.evaluateJavaScript(asks)
             #expect(try await waitFor { try await rig.read("said") == "NotAllowedError" })
             #expect(rig.window.attachedSheet == nil)
+            #expect(try await looksUp() == "denied" && looksUp("microphone") == "prompt")
 
             try await go()
             let host = try #require(tab.page.url?.host)
@@ -108,6 +116,7 @@ extension OneAtATime {
             #expect(try await waitFor { !button.isHidden && button.contentTintColor == .systemRed })
             #expect(
                 SiteList.capture.has("camera \(host)", rig.app) && !SiteList.capture.has("microphone \(host)", rig.app))
+            #expect(try await looksUp() == "granted" && looksUp("geolocation") == "prompt")
             _ = try await tab.web.evaluateJavaScript(asks)   // the second time it isn't asked
             #expect(try await waitFor { try await rig.read("said") == "seen" })
 
