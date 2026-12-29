@@ -339,7 +339,7 @@ extension OneAtATime {
 extension OneAtATime {
     /// The version's line comes with the changed message, and is where it stays once the agent has that: nothing moves.
     @Test func theVersionLeftIsNamedWithTheMessageOnItsWay() async throws {
-        let app = BareApp().app, model = ChatModel(id: "s", app: app), turns = turns("uau")   // the last sent at 20
+        let app = BareApp().app, model = ChatModel(id: "s", app: app), turns = turns("uaua")   // sent at 0 and 20
         app.sessions = [Session(id: "s", cwd: "/tmp", command: "claude", agent: "claude", status: .done)]
         app.sessions[0].earlier = [
             .init(conversation: "a", at: Date(timeIntervalSince1970: 15), answers: 2, files: 0)
@@ -361,7 +361,7 @@ extension OneAtATime {
         let before = place()
         model.editing = nil
         model.show(.init(turns: turns, more: false, known: true))
-        #expect(try await waitFor(10) { model.onPage.contains("u2") })
+        #expect(try await waitFor(10) { model.onPage.contains("a3") })
         #expect(place() == before)
     }
 }
