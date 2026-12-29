@@ -117,6 +117,11 @@ extension TurnView {
                 model.toggleTranslation(of: turn)
             }
         }
+        // What shows only while the message is pointed at has to be reached without pointing too.
+        if let answer {
+            ForEach(model.ways(from: answer), id: \.title) { way in Button(way.title) { Task { await way.go() } } }
+        }
+        if let place { Button(ChatEdit.title) { Task { await model.edit(turn, at: place) } } }
     }
 
     @ViewBuilder private func note(_ translation: ChatTranslation?) -> some View {
@@ -156,12 +161,16 @@ struct PromptBand: View {
                 PictureRows { ForEach(documents, id: \.self) { ChatFileTile(path: $0, model: model) } }
             }
             if !words.isEmpty {
+                let shown = translated.map { String($0.characters) } ?? words
                 ChatPageChip.text(
                     ChatWords.marked(translated ?? ChatWords.typed(words), needle), pages, dark: scheme == .dark
                 )
                 .font(.ui(TextSize.reading)).lineSpacing(Metrics.readingGap)
                 .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                .reads(as: translated.map { String($0.characters) } ?? words)
+                .reads(as: shown)
+                // VoiceOver can go from one message of the user's to the next, as ⌥↑ and ⌥↓ do.
+                .accessibilityLabel([String(localized: "You"), shown].joined(separator: ": "))
+                .accessibilityAddTraits(.isHeader)
             }
             if let extras, case let rest = ChatExtra.words(in: extras, but: pages), !rest.isEmpty {
                 Label(rest, systemImage: "paperclip")

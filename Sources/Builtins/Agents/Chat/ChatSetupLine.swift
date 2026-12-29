@@ -183,6 +183,8 @@ private struct ContextShare: View {
     var body: some View {
         let share = min(1, Double(usage.used) / Double(usage.window))
         let line = Metrics.underline
+        let words = String(
+            localized: "Context \(Int(share * 100))% full: \(usage.used / 1000)k of \(usage.window / 1000)k tokens")
         ZStack {
             Circle().strokeBorder(.tertiary, lineWidth: line)
             Circle().inset(by: line / 2).trim(from: 0, to: share).stroke(lineWidth: line)
@@ -190,13 +192,7 @@ private struct ContextShare: View {
         }
         .frame(width: Metrics.mark, height: Metrics.mark)
         .foregroundStyle(Color(nsColor: ContextMeter.textColor(ContextMeter.level(usage))))
-        .help(
-            String(
-                localized:
-                    "Context \(Int(share * 100))% full: \(usage.used / 1000)k of \(usage.window / 1000)k tokens")
-        )
-        .accessibilityElement().accessibilityLabel(String(localized: "Context"))
-        .accessibilityValue(Text(share, format: .percent.precision(.fractionLength(0))))
+        .help(words).accessibilityElement().accessibilityLabel(words).accessibilityAddTraits(.isImage)
     }
 }
 

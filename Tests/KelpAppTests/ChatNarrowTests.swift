@@ -133,7 +133,7 @@ extension OneAtATime {
         }
 
         /// What an agent does stands under its task where the line is too short for both, and a row stays as tall when
-        /// that changes.
+        /// that changes. That one is done is said once, not for its mark too.
         @Test(arguments: [(300, true), (800, false)] as [(CGFloat, Bool)])
         func whatAnAgentDoesIsReadable(width: CGFloat, under: Bool) async throws {
             let start = Date(), task = "Look for faults in the upload code"
@@ -149,6 +149,7 @@ extension OneAtATime {
             let now = Drawn(ChatNow(model: model), width, 300)
             try #require(now.part("1 agents at work")).spokenPress()
             #expect(try await waitFor { now.place(task) != nil })
+            #expect(now.part("Check the waits")?.spokenWords?.components(separatedBy: "Done").count == 2)
             let row = try #require(now.place(task)).height
             #expect((row > 30) == under)
             run.asks = true

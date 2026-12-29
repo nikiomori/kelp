@@ -50,6 +50,7 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         get { after.stringValue }
         set {
             after.stringValue = newValue
+            after.isHidden = newValue.isEmpty   // or VoiceOver stops at a text without words
             guard !newValue.isEmpty, let font = text.font else { return }
             afterStart.constant = (text.string as NSString).size(withAttributes: [.font: font]).width
         }
@@ -99,6 +100,7 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         hint.stringValue = placeholder
+        after.isHidden = true
         for label in [hint, after] {
             label.font = font
             label.textColor = .secondaryLabelColor   // the page's grey ink, as its names

@@ -98,17 +98,11 @@ struct ChatActs: View {
             Button(action: translate.toggle) { Image(systemName: "translate") }
                 .buttonStyle(IconButtonStyle(String(localized: "Translate"), size: .row, isOn: translate.on))
         }
-        if goesBack, answer.forks, AgentActions(model.app).canFork(model.id) {
-            act("arrow.triangle.branch", String(localized: "Fork After This Answer")) {
-                Task { await model.fork(after: answer) }
-            }
-        }
-        if goesBack {
-            act("arrow.uturn.backward", String(localized: "Undo Turn…")) { Task { await model.undo(answer) } }
+        ForEach(model.ways(from: answer), id: \.title) { way in
+            act(way.symbol, way.title) { Task { await way.go() } }
         }
     }
 
-    private var goesBack: Bool { model.canGoBack && !answer.goesOn }
     private func act(_ symbol: String, _ name: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: symbol) }.buttonStyle(IconButtonStyle(name, size: .row))
     }
@@ -118,6 +112,18 @@ extension ChatModel {
     /// Whether an answer can be forked and its turn undone. Agents Overview's chat changes no files, and a copy of it
     /// would be no Overview. A bot's chat is OpenBot's.
     var canGoBack: Bool { session?.role != .overview && !isBot }
+
+    typealias Way = (symbol: String, title: String, go: @MainActor () async -> Void)
+    /// Where the chat can go from `answer`: the buttons under it, and rows of its menu.
+    func ways(from answer: ChatAnswer) -> [Way] {
+        guard canGoBack, !answer.goesOn else { return [] }
+        let back: Way = ("arrow.uturn.backward", String(localized: "Undo Turn…"), { await self.undo(answer) })
+        guard answer.forks, AgentActions(app).canFork(id) else { return [back] }
+        return [
+            ("arrow.triangle.branch", String(localized: "Fork After This Answer"), { await self.fork(after: answer) }),
+            back
+        ]
+    }
 
     /// Goes on from `answer` in a new chat beside this one; from the last, with a plain copy.
     func fork(after answer: ChatAnswer) async {
