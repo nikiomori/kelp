@@ -157,11 +157,13 @@ extension LiveSession {
     /// which takes the Enter. What they draw meanwhile (a logo that blinks) says nothing, so with `row`, all that stood
     /// before the cursor in their field, Enter waits until the text has stood there for a moment, 3 s at the most. One
     /// that takes a text as soon as it shows it gets Enter then (`isQuick`).
-    /// Limit: any other gets it after 0.3 s, read or not. Six of them, held still for a second, lost nothing by it.
+    /// Limit: any other gets it after 0.3 s, read or not, but for a first command (`State.shows`). Six of them, held
+    /// still for a second, lost nothing by it.
     func waitForText(_ text: String, in row: String?, isQuick: Bool) {
         var last = row, since = ContinuousClock.now
+        let isFirst = state.withLock { $0.shows(text) }
         look { isTime in
-            guard let row else { return isTime }
+            guard let row else { return isTime && (!isFirst || Self.ends(text, with: field())) }
             let now = beforeCursor()
             if now != last { (last, since) = (now, .now) }
             let isText = Self.ends(text, with: Self.field(now))

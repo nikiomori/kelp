@@ -12,7 +12,8 @@ import Testing
 /// sent from its field, behind `mark`, is `heard`. "/config" opens a dialog that swallows what is typed, and Return
 /// there changes a setting (`SET`). Esc closes it, the second one when it `stays` after the first. An `odd` one has
 /// another mark from then on instead, and no use for Esc; nor has one that shows a `hint` at it. A `late` one begins a
-/// turn with it, a second later. Its keys are written down: "E" for Esc, "R" for Return, "P" for a paste.
+/// turn with it, a second later. A `busy` one shows late what is typed. Its keys are written down: "E" for Esc, "R" for
+/// Return, "P" for a paste.
 private func agent(_ mark: String, _ kind: String = "", hooked: Bool = false) async throws -> (Asked, LiveSession) {
     let script = #"""
         use IO::Select; $| = 1; system('stty raw -echo');
@@ -22,7 +23,11 @@ private func agent(_ mark: String, _ kind: String = "", hooked: Bool = false) as
         sub press { open(my $f, '>>', $ENV{KEYS}); print $f $_[0]; close $f }
         sub field { $at = 'field'; print "\e[12;1H\e[J$mark$field" }
         sub dialog { $at = $_[0]; print "\e[12;1H\e[J  Settings\r\n\r\n  $at: " }
-        sub put { if ($at eq 'field') { $field .= $_[0]; field } }
+        sub put {
+            if ($at ne 'field') { return }
+            if ($kind eq 'busy' && $field eq '') { select(undef, undef, undef, 0.8) }
+            $field .= $_[0]; field;
+        }
         says('idle'); print "\e[?2004h"; field;
         while (sysread(STDIN, my $key, 1)) {
             if ($key eq "\e" && $in->can_read(0.1)) {
@@ -115,6 +120,16 @@ func aDialogOfTheAgentsOwnIsClosedForAMessage(mark: String, inTerminal: Bool) as
     #expect(try await waitFor(20) { try await a.heard().last == next })
     #expect(try await a.shows("SET") == false)
     #expect(a.pressed?.hasSuffix("PRREPR") == true, "\(a.pressed ?? "")")
+}
+
+/// The command itself is enough to know the field by, also when the agent shows it late.
+@Test func theFieldIsKnownByACommandShownLate() async throws {
+    let (a, _) = try await agent("\u{276F} ", "busy")
+    defer { a.w.d.stop() }
+    try await a.send("/config")
+    #expect(try await waitFor(10) { try await a.shows("search:") })
+    try await a.send(next)
+    #expect(try await waitFor(20) { try await a.heard() == [next] })
 }
 
 /// What is still open after that is the user's to close. The row says so with the command's name, and what was sent

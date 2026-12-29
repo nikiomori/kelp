@@ -21,6 +21,11 @@ extension LiveSession.State {
             name: Self.isCommand(lastSent) ? lastSent : ProgramStatus.ask("question") ?? "",
             since: max(lastSentAt, record.statusAt ?? .distantPast), overEmpty: kept.boxEmpty)
     }
+    /// Whether the Return after `text` waits until that stands in the field, which is known by it from then on. A
+    /// command fits in one row, and what is sent after it needs the mark. Crush's field is known without one.
+    func shows(_ text: String) -> Bool {
+        readsDialogs && record.agent != "crush" && dialog.mark == nil && Self.isCommand(text)
+    }
     fileprivate var isAtRest: Bool { !waits && [.idle, .done, .error].contains(record.status) }
 }
 
