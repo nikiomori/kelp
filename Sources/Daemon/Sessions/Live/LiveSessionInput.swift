@@ -18,8 +18,16 @@ extension LiveSession.State {
 
     /// Whether a numbered menu with its cursor is on screen ("❯ 1. Use this and all future MCP servers"). The input
     /// box's own "❯" is followed by text, not "1.", and once a menu is answered the newer cursor belongs to the input
-    /// box.
-    func menuOpen() -> Bool { StartupQuestion.menuOpen(menuScreen()) }
+    /// box. A message that begins with a number has that mark too, and on a full screen is drawn again without the box,
+    /// so the drawn screen has the last word.
+    func menuOpen() -> Bool { StartupQuestion.menuOpen(menuScreen()) && !inputBoxIsLast }
+
+    private var inputBoxIsLast: Bool {
+        guard let size, !isDrawing else { return false }
+        return Log.session.attempt("looking for the input box") {
+            StartupQuestion.inputBoxIsLast(on: try Screen.text(of: drawn, cols: size.cols, rows: size.rows))
+        } ?? false
+    }
 
     /// Whether a hook, or an agent in tmux on a host, says it's asking something, whether or not a menu can be read,
     /// because typed text's Enter would answer it. So does one that reports itself (Pi's "Trust project folder?"). A
@@ -86,6 +94,12 @@ extension LiveSession.State {
 }
 
 extension LiveSession {
+    /// Starts the PTY, so output and status start flowing.
+    func start() {
+        state.withLock { $0.size = pty.size }
+        pty.start()
+    }
+
     /// A terminal's size (`session.resize`). While a redraw has the program a row shorter, it's the size the redraw
     /// gives back, once the program read the shrink: `kelp attach` sends its size as it attaches, just as `repaint`
     /// shrinks (first the frame it was made with, then its laid-out one), and applying that there undid the shrink
@@ -103,6 +117,7 @@ extension LiveSession {
     /// Under the state's lock, so a redraw's restore and a terminal's size can't cross.
     private func apply(cols: UInt16, rows: UInt16, _ st: inout State) {
         st.redrawUntil = Date().addingTimeInterval(1)
+        st.size = (cols, rows)
         pty.resize(cols: cols, rows: rows)
     }
 

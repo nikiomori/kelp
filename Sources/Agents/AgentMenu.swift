@@ -84,6 +84,7 @@ extension AgentMenu {
         if let menu = crush(screen) ?? plan(screen) { return (menu, "") }
         let rows = screen.split(separator: "\n", omittingEmptySubsequences: false).map { Row(String($0)) }
         guard let found = rows.indices.reversed().lazy.compactMap({ group(at: $0, rows) }).first else { return nil }
+        if rows[found.first].words.contains(/^[❯›] +\d/), StartupQuestion.inputBoxIsLast(on: screen) { return nil }
         var menu = AgentMenu(options: found.options)
         menu.readWords(above: found.first, rows)
         let below = rows[(found.first + menu.options.count)...]
