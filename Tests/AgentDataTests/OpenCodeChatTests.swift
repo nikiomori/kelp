@@ -126,7 +126,7 @@ func anOpenCodeChatHasItsSteps(parts: Bool) throws {
 }
 
 /// A turn that failed says why, and one the person stopped only that.
-@Test(arguments: [("provider.quota", ["Go", "No balance"]), ("aborted", ["Go"])])
+@Test(arguments: [("provider.quota", ["Go", "Request failed: No balance"]), ("aborted", ["Go"])])
 func aFailedOpenCodeTurnSaysWhy(type: String, said: [String]) throws {
     let error = ["type": type, "message": "No balance"], blocks: [[String: Any]] = []
     let db = try openCode(
@@ -268,7 +268,7 @@ func aKiloChatSaysHowFullItIs(model: String, window: Int?) throws {
 }
 
 /// A turn an older one failed says why, and one the person stopped only that.
-@Test(arguments: [("APIError", ["Go", "No balance"]), ("MessageAbortedError", ["Go"])])
+@Test(arguments: [("APIError", ["Go", "Request failed: No balance"]), ("MessageAbortedError", ["Go"])])
 func aFailedOlderOpenCodeTurnSaysWhy(name: String, said: [String]) throws {
     let db = try chatDatabase(
         "kilo/kilo.db",

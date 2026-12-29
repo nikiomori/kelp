@@ -186,6 +186,11 @@ public enum ChatLines {
         message(["role": "assistant", "content": [[String: Any]](), "stopReason": "aborted"], at: at)
     }
 
+    /// A request that failed, as pi's messages say it.
+    static func failed(_ why: Any?, at: Date) -> [String: Any] {
+        message(["role": "assistant", "content": [], "stopReason": "error", "errorMessage": why ?? ""], at: at)
+    }
+
     /// Slashes stay as they are: a picture's base64 is full of them, and it is found by its bytes.
     static func data(_ entries: [[String: Any]]) -> Data {
         var out = Data()
@@ -271,6 +276,11 @@ enum GrokChat {
                 }
             case "turn_completed" where update["stop_reason"] as? String == "cancelled":
                 out.append(ChatLines.stopped(at: at))
+            case "turn_completed":
+                guard let error = update["error"] as? [String: Any] else { continue }
+                // Its own message is a word or two, and under the reason stands what Grok runs on.
+                let why = (error["data"] as? [String: Any])?["message"] ?? error["data"] ?? error["message"]
+                out.append(ChatLines.failed((why as? String)?.components(separatedBy: "\n\n").first, at: at))
             default: break
             }
         }

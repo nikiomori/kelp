@@ -56,25 +56,31 @@ struct PlansSection: View {
     let unplanned: [String]
     /// Each limit's readings over its window, by `UsageLimitHistory.key`.
     @State private var history: [String: [UsageLimitHistory.Point]] = [:]
+    /// The moment the pointer is on in the chart, and the key's row under it. They are only handed down here: reading
+    /// one would work every limit out again as the pointer moves.
     @State private var pointed: Date?
     @State private var lit: String?
 
     var body: some View {
         // Redraws every minute, because the forecasts and "read … ago" age even while nothing else changes.
-        TimelineView(.periodic(from: .now, by: 60)) { context in
-            let now = context.date, limits = Self.series(app, history: history, now: now)
+        TimelineView(.periodic(from: .now, by: 60)) { _ in
+            // The present, not the timeline's date, which stands still between its minutes: a new one each time draws
+            // the chart again with the section, and so in a new text size (as `UsageChart.now` does).
+            let now = Date(), rows = UsageView.rows(app)
+            let limits = Self.series(rows, forecast: LimitWatch.of(app).forecast, history: history, now: now)
             if !limits.isEmpty {
                 let colors = Self.colors(limits.map(\.id))
                 VStack(alignment: .leading, spacing: Metrics.inset) {
                     HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
                         Text("Plans").font(.ui(TextSize.body, weight: .semibold))
-                        Text(Self.note(app, charted: limits.contains { $0.start != nil }, now: now))
+                        Text(Self.note(rows, charted: limits.contains { $0.start != nil }, now: now))
                             .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
                     }
                     if limits.contains(where: { $0.start != nil }) {
-                        PlansChart(series: limits, colors: colors, now: now, pointed: $pointed, lit: lit)
+                        PlansChart(series: limits, colors: colors, now: now, pointed: $pointed, lit: $lit)
                     }
-                    PlanKey(app: app, limits: limits, colors: colors, now: now, pointed: pointed, lit: $lit)
+                    PlanKey(
+                        app: app, rows: rows, limits: limits, colors: colors, now: now, pointed: $pointed, lit: $lit)
                     ForEach(Self.footnotes(app, unplanned: unplanned), id: \.self) { line in
                         Text(line).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
                     }
@@ -96,8 +102,8 @@ struct PlansSection: View {
     }
 
     /// "read 1 min ago", from the newest reading, and on a chart what its lines are.
-    private static func note(_ app: AppModel, charted: Bool, now: Date) -> String {
-        let read = UsageView.rows(app).filter { !$0.stale }.compactMap(\.readAt).max().map { at in
+    private static func note(_ rows: [UsageView.Row], charted: Bool, now: Date) -> String {
+        let read = rows.filter { !$0.stale }.compactMap(\.readAt).max().map { at in
             at.timeIntervalSince(now) > -60
                 ? String(localized: "read just now") : String(localized: "read \(shortAgo(at, now: now)) ago")
         }
@@ -129,9 +135,10 @@ struct PlansSection: View {
 
     /// Every limit, the cards' order kept (the agent most in need first, then its fullest limit first), each as its
     /// line on the chart.
-    static func series(_ app: AppModel, history: [String: [UsageLimitHistory.Point]], now: Date) -> [LimitSeries] {
-        let forecast = LimitWatch.of(app).forecast
-        let rows = UsageView.rows(app).map { row -> (row: UsageView.Row, outlooks: [PlanOutlook]) in
+    static func series(
+        _ rows: [UsageView.Row], forecast: LimitForecast, history: [String: [UsageLimitHistory.Point]], now: Date
+    ) -> [LimitSeries] {
+        let rows = rows.map { row -> (row: UsageView.Row, outlooks: [PlanOutlook]) in
             var row = row
             row.lines.sort { $0.used > $1.used }
             return (
@@ -171,18 +178,19 @@ struct PlansSection: View {
 /// resets. The row under the pointer lights its line. An old reading's row is dimmed and says how old it is.
 private struct PlanKey: View {
     let app: AppModel
+    /// The agents the limits are of, which say how old each reading is.
+    let rows: [UsageView.Row]
     let limits: [LimitSeries]
     let colors: [String: Color]
     let now: Date
-    let pointed: Date?
+    @Binding var pointed: Date?
     @Binding var lit: String?
 
     var body: some View {
         let cells = Dictionary(limits.map { ($0.id, cells($0)) }, uniquingKeysWith: { a, _ in a })
         let stamp = limits.map { "\($0.id):\($0.line.used):\($0.outlook)" }.joined(separator: ",")
         UsageGroupTable(
-            ids: limits.map(\.id), cells: cells,
-            stamp: "\(stamp) \(pointed.map { PlansChart.moment($0) } ?? "") \(Int(now.timeIntervalSince1970 / 60))",
+            ids: limits.map(\.id), cells: cells, stamp: "\(stamp) \(Int(now.timeIntervalSince1970 / 60))",
             nameTitle: String(localized: "Limit"), autosave: "UsagePlans",
             order: .constant(.init(by: .cost, ascending: false)),
             columns: [.name, .now, .pointed, .outlook, .resets],
@@ -191,7 +199,7 @@ private struct PlanKey: View {
     }
 
     private func cells(_ limit: LimitSeries) -> [AnyView] {
-        let row = UsageView.rows(app).first { $0.id == limit.agent }
+        let row = rows.first { $0.id == limit.agent }
         let stale = row?.stale == true, dim = stale ? Metrics.unavailable : 1
         let name = HStack(spacing: Metrics.gap) {
             Circle().fill(colors[limit.id] ?? .secondary).frame(width: Metrics.legendDot, height: Metrics.legendDot)

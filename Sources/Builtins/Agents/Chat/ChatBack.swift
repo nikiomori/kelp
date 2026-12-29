@@ -136,7 +136,8 @@ struct ChatEditBox: View {
             if !edit.draft.files.isEmpty {
                 ChatFiles(
                     files: Binding(
-                        get: { model.editing?.draft.files ?? [] }, set: { model.editing?.draft.files = $0 }))
+                        get: { model.editing?.draft.files ?? [] }, set: { model.editing?.draft.files = $0 }),
+                    model: model)
             }
             ChatEditField(model: model, handle: field, picker: picker)
             HStack(spacing: Metrics.gapWide) {

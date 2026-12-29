@@ -9,6 +9,11 @@ public struct PublishedPage: Codable, Equatable, Sendable {
     public var file: String?
     /// Changes to the last version (`edit_version`), which are applied to the copy.
     public var edits: [Edit]?
+    /// The file beside the page that `edits` change (another board of a canvas, a style sheet), by where it is served.
+    /// nil means the page itself.
+    public var edited: String?
+    /// True when `file` isn't the page but another one sent without it: a copy already here keeps its page.
+    public var standIn: Bool?
     /// The other files `publish_files` sent beside the page (its CSS, scripts, pictures): where each is served, and the
     /// file on this Mac that holds it. They are kept with the copy, so it opens whole without the network.
     public var others: [String: String]?
@@ -101,6 +106,9 @@ extension Artifacts {
     /// Kelp's copy of a page that lives on a service, kept in the artifact's folder.
     public static let pageCopy = "page.html"
 
+    /// Where a Design canvas's files are served, and its first board, which is the page Kelp's copy shows.
+    private static let canvasFolder = "project/", canvasPage = "project/Main.dc.html"
+
     /// Returns the page in a publishing tool's input, and whether it is a Design canvas (with its files under
     /// `project/`).
     package static func sentPage(tool: String, input: JSONValue?) -> (page: PublishedPage?, canvas: Bool) {
@@ -110,31 +118,33 @@ extension Artifacts {
                 guard let served = f["as"]?.string, let path = f["path"]?.string else { return nil }
                 return (served, path)
             }
-            let canvas = files.contains { $0.served.hasPrefix("project/") }
-            let page =
-                files.first { $0.served == "index.html" || $0.served == "project/Main.dc.html" }
-                ?? files.first { $0.served.hasSuffix(".html") }
-            var sent = page.map { PublishedPage.file($0.path) }
+            let canvas = files.contains { $0.served.hasPrefix(canvasFolder) }
+            let page = files.first { $0.served == (canvas ? canvasPage : "index.html") }
+            var sent = PublishedPage(file: (page ?? files.first { $0.served.hasSuffix(".html") })?.path)
+            if page == nil, sent.file != nil { sent.standIn = true }
             // Kept where the page loads them from: relative to the page's own folder (a canvas's project/), as the
             // copy sits at the top of the artifact's folder. Files outside that folder aren't the page's.
-            let base = page.map { ($0.served as NSString).deletingLastPathComponent } ?? ""
-            let prefix = base.isEmpty ? "" : base + "/"
+            let prefix = canvas ? canvasFolder : ""
             let others = files.filter { $0.served != page?.served && $0.served.hasPrefix(prefix) }
             if !others.isEmpty {
-                sent?.others = Dictionary(others.map { (String($0.served.dropFirst(prefix.count)), $0.path) }) {
+                sent.others = Dictionary(others.map { (String($0.served.dropFirst(prefix.count)), $0.path) }) {
                     first, _ in first
                 }
             }
-            return (sent, canvas)
+            return (files.isEmpty ? nil : sent, canvas)
         }
         if tool.hasSuffix("__edit_version") {
-            let path = input?["path"]?.string
-            guard path == nil || path == "index.html" || path == "project/Main.dc.html" else { return (nil, false) }
+            let path = input?["path"]?.string, canvas = path?.hasPrefix(canvasFolder) == true
             let edits = (input?["edits"]?.array ?? []).compactMap { e -> PublishedPage.Edit? in
                 guard let old = e["old_text"]?.string, let new = e["new_text"]?.string else { return nil }
                 return PublishedPage.Edit(old: old, new: new)
             }
-            return (edits.isEmpty ? nil : .edits(edits), path?.hasPrefix("project/") == true)
+            guard !edits.isEmpty else { return (nil, canvas) }
+            var sent = PublishedPage.edits(edits)
+            if let path, path != "index.html", path != canvasPage {
+                sent.edited = canvas ? String(path.dropFirst(canvasFolder.count)) : path
+            }
+            return (sent, canvas)
         }
         return (nil, false)
     }

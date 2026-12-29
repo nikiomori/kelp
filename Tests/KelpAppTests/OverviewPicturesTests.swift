@@ -1,0 +1,101 @@
+import AppKit
+import Core
+import DesignKit
+import SwiftUI
+import Testing
+
+@testable import BuiltinAgents
+@testable import KelpKit
+
+/// Writes a picture of the page where KELP_SHOT says, and nothing without it.
+@MainActor func picture(_ name: String, _ page: some View, width: CGFloat = 1044, height: CGFloat = 760) throws {
+    let knobs = ProcessInfo.processInfo.environment
+    guard let dir = knobs["KELP_SHOT"] else { return }
+    let dark = knobs["KELP_SHOT_DARK"] != nil
+    // As in the window the user works in: its main button is blue.
+    let view = NSHostingView(
+        rootView: page.frame(width: width, height: height).environment(\.controlActiveState, .key))
+    view.frame = NSRect(x: 0, y: 0, width: width, height: height)
+    let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
+    window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    window.contentView = view
+    RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+    view.layoutSubtreeIfNeeded()
+    let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+    view.cacheDisplay(in: view.bounds, to: rep)
+    // The tab stands on the editor's card, which the picture's empty ground would leave black.
+    let picture = NSImage(size: view.bounds.size)
+    picture.lockFocus()
+    window.appearance?.performAsCurrentDrawingAppearance {
+        NSColor.cardGround.setFill()
+        view.bounds.fill()
+    }
+    rep.draw(in: view.bounds)
+    picture.unlockFocus()
+    let png = picture.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0) }?.representation(
+        using: .png, properties: [:])
+    try png?.write(to: URL(fileURLWithPath: "\(dir)/overview-\(name)\(dark ? "-dark" : "").png"))
+}
+
+/// With KELP_SHOT set, pictures of the page in each of its states (`picture`).
+@MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["KELP_SHOT"] != nil))
+func thePageInPictures() throws {
+    let (app, model) = madeUpGoals()
+    app.land(
+        RoutinesEvent(
+            routines: [
+                Routine(
+                    id: "l", name: "Look at last night’s test run", repoId: "tide", agent: "grok", prompt: "x",
+                    every: .daily, enabled: true, chore: .overview, allProjects: true)
+            ], runs: []))
+    let place = OverviewPlace()
+    func shoot(_ name: String, typed: String = "", width: CGFloat = 1044, height: CGFloat = 760) throws {
+        let field = OverviewField()   // one for each picture: the page before takes its own along when it goes
+        (field.text, place.words) = (typed, typed)
+        let page = OverviewView(app: app, model: model, place: place, field: field)
+        try picture(name, page, width: width, height: height)
+    }
+    func show(_ id: String) throws {
+        let needs = OverviewNeed.all(app)
+        place.show(try #require(needs.first { $0.id == id }))
+    }
+    try shoot("plan")
+    try shoot("plan-narrow", width: 700, height: 1500)
+    place.drafts["harbour"] = .init(words: "", out: ["heights"], picked: [1: app.trees[0].questions[0].choices[1]])
+    try shoot("plan-typed", typed: "What is the wind doing in tide?")
+    for id in ["ask", "merge", "night"] {
+        try show(id)
+        try shoot(id)
+    }
+    place.show(.goal("stations"))
+    try shoot("goal-long")
+    changeGoal(app, "harbour") { tree in
+        (tree.state, tree.questions[0].answer) = (.running, "Made up")
+        for i in tree.tasks.indices { tree.tasks[i].allowed = true }
+        (tree.tasks[0].state, tree.tasks[0].number) = (.merged, 141)
+        (tree.tasks[1].state, tree.tasks[1].chat) = (.working, "empty")
+        (tree.tasks[2].state, tree.tasks[2].number) = (.ready, 143)
+        (tree.tasks[3].state, tree.tasks[3].chat) = (.working, "names")
+    }
+    place.show(.goal("harbour"))
+    try shoot("goal")
+    changeGoal(app, "harbour") { tree in
+        for i in tree.tasks.indices { (tree.tasks[i].state, tree.tasks[i].number) = (.merged, 141 + i) }
+        (tree.state, tree.changed) = (.done, Date())
+        tree.told = "It opens on your own station, without a network too, and shows tomorrow."
+    }
+    try shoot("finished")
+    changeGoal(app, "harbour") { tree in
+        (tree.state, tree.tasks, tree.title, tree.asked) = (.draft, [], nil, Date())
+    }
+    try shoot("planning")
+    app.sessions.removeAll { ["ask", "merge"].contains($0.id) }
+    app.land(TreesEvent(trees: [app.trees[1]]))
+    place.show(.desk)
+    try shoot("quiet")
+    app.settings.apply([SettingKeys.overviewTalk.key: .string("off")])
+    (app.sessions, model.history) = ([], [:])
+    app.land(TreesEvent(trees: []))
+    app.land(RoutinesEvent(routines: [], runs: []))
+    try shoot("first")
+}

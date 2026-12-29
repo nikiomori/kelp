@@ -72,8 +72,7 @@ final class OverviewTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
 
     private func sort() {
         guard let by = table.sortDescriptors.first, let key = by.key, let column = Column(rawValue: key) else {
-            pages = given
-            return table.reloadRows()
+            return fill(given)
         }
         let model = self.model
         let value: (OverviewPage) -> String = {
@@ -86,12 +85,24 @@ final class OverviewTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
             }
         }
         // A stable sort: pages equal by the column keep the sources' order.
-        pages = given.enumerated().sorted { a, b in
+        let sorted = given.enumerated().sorted { a, b in
             let order = value(a.element).localizedStandardCompare(value(b.element))
             if order == .orderedSame { return a.offset < b.offset }
             return (order == .orderedAscending) == by.ascending
-        }.map(\.element)
-        table.reloadRows()
+        }
+        fill(sorted.map(\.element))
+    }
+
+    /// Puts `now` in the rows. When they hold these pages already, only what agents do on them can differ, and the rows
+    /// in sight stay, with new cells.
+    private func fill(_ now: [OverviewPage]) {
+        guard now == pages, !now.isEmpty else {
+            pages = now
+            return table.reloadRows()
+        }
+        var rows = IndexSet()
+        table.enumerateAvailableRowViews { _, row in rows.insert(row) }
+        table.reloadData(forRowIndexes: rows, columnIndexes: IndexSet(0..<table.numberOfColumns))
     }
     func tableView(_ tableView: NSTableView, sortDescriptorsDidChange oldDescriptors: [NSSortDescriptor]) { sort() }
 

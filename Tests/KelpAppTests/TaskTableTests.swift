@@ -159,7 +159,7 @@ import Testing
 }
 
 /// A window in front with the pointer where a test puts it.
-private final class PointedWindow: NSWindow {
+final class PointedWindow: NSWindow {
     var pointer = NSPoint(x: -1, y: -1)
     override var mouseLocationOutsideOfEventStream: NSPoint { pointer }
     override var isKeyWindow: Bool { true }

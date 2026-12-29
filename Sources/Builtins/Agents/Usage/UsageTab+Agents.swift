@@ -1,4 +1,4 @@
-// The usage report's history: the summary over the span, and the split's rows with their colours.
+// The usage report's history: the summary over the span, and what the split's rows are called.
 import AppKit
 import Charts
 import Core
@@ -7,54 +7,6 @@ import KelpKit
 import SwiftUI
 
 extension UsageReportView {
-    // MARK: The split
-
-    /// The split's rows over the span: the agents, models, projects or chats that used anything, the most expensive
-    /// first.
-    func rows(_ usage: UsageAgents.Result) -> [UsageSplit.Row] {
-        let groups: [(String, Double, Int)] =
-            switch split {
-            case .agent: usage.agents.map { ($0.id, $0.cost, $0.tokens) }
-            case .model: usage.models.map { ($0.name, $0.cost, $0.tokens) }
-            case .project: usage.projects.map { ($0.name, $0.cost, $0.tokens) }
-            case .chat: (usage.chats ?? []).map { ($0.id, $0.cost, $0.tokens) }
-            }
-        return groups.filter { $0.2 > 0 }.map { UsageSplit.Row(id: $0.0, cost: $0.1, tokens: $0.2) }
-    }
-
-    /// The split's rows that have a colour of their own, the biggest first.
-    var colouredIds: [String] {
-        usage.map {
-            UsageSplit.coloured(shown($0), total: spanTotal($0), byCost: byCost, slots: Self.palette.count)
-        } ?? []
-    }
-    /// All the span used, in what the chart shows: what each row's share is of (the chats listed are only some).
-    func spanTotal(_ usage: UsageAgents.Result) -> Double {
-        usage.agents.reduce(0) { $0 + (byCost ? $1.cost : Double($1.tokens)) }
-    }
-
-    /// The chart's bars: the split's parts by day (or month), a coloured row's own and the rest as one grey part.
-    func bars(_ usage: UsageAgents.Result) -> [UsageSplit.Bar] {
-        let parts: [(day: String, name: String, cost: Double, tokens: Int)] =
-            switch split {
-            case .agent: usage.days.map { ($0.day, $0.agent, $0.cost, $0.tokens) }
-            case .model: (usage.parts?.models ?? []).map { ($0.day, $0.name, $0.cost, $0.tokens) }
-            case .project: (usage.parts?.projects ?? []).map { ($0.day, $0.name, $0.cost, $0.tokens) }
-            case .chat: (usage.parts?.chats ?? []).map { ($0.day, $0.name, $0.cost, $0.tokens) }
-            }
-        let totals = usage.days.map { (day: $0.day, cost: $0.cost, tokens: $0.tokens) }
-        let all = split == .agent ? parts : UsageSplit.withRest(parts, totals: totals)
-        return UsageSplit.bars(all, coloured: Set(colouredIds), byCost: byCost, months: months, date: Self.date)
-    }
-
-    /// A row's colour: its place among the coloured rows, or grey.
-    func color(_ id: String) -> Color {
-        colouredIds.firstIndex(of: id).map { Self.palette[$0 % Self.palette.count] }
-            ?? Color(nsColor: .tertiaryLabelColor)
-    }
-    /// The coloured rows first, in their order, then the grey part.
-    func order(_ id: String) -> Int { colouredIds.firstIndex(of: id) ?? colouredIds.count }
-
     /// A row's name as the table and the chart's card show it.
     func name(_ id: String) -> String {
         if id == UsageSplit.other { return String(localized: "Other") }

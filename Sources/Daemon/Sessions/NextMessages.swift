@@ -41,22 +41,45 @@ extension LiveSession.State {
             && (kept.boxEmpty || !typedYet) && readyForText(submits: true)
     }
 
-    /// Holds what waits to be typed over the chat's field while the agent has no account. A sign-in has more screens
-    /// than its first, and text typed as that one went would land in the next. It is the user's to send afterwards,
-    /// unless the agent reports that it is signed in. Returns whether there was any.
-    mutating func holdForSignIn() -> Bool {
-        guard record.status == .waiting, signsIn, !pendingPrompts.isEmpty else { return false }
-        record.next = pendingPrompts.map(\.text) + (record.next ?? [])
-        record.nextHeld = pendingPrompts.count + (record.nextHeld ?? 0)
+    /// Holds what waits to be typed over the chat's field while the agent asks something, so it doesn't look sent
+    /// there, and gives it back once that is over (`answerCame`). An Esc has a moment to close the question first. What
+    /// an agent is started with stays in the chat, unless it has no account. Returns whether there was any.
+    mutating func holdForAnswer() -> Bool {
+        if answerCame {
+            giveHeld()
+            return true
+        }
+        guard record.status == .waiting, typedYet || signsIn, !pendingPrompts.isEmpty,
+            Date().timeIntervalSince(stopKeyAt) > 2
+        else { return false }
+        let held = record.nextHeld ?? 0
+        var next = record.next ?? []
+        next.insert(contentsOf: pendingPrompts.map(\.text), at: min(held, next.count))
+        (record.next, record.nextHeld) = (next, held + pendingPrompts.count)
+        // What was held for a sign-in before stays the user's to send.
+        if dialog.isForSignIn != signsIn { (dialog.held, dialog.isForSignIn) = ([], signsIn) }
         dialog.held += pendingPrompts
         pendingPrompts = []
         return true
     }
 
-    /// The agent reports that the sign-in it asked for is over: what was held for it is typed, but for what the user
-    /// sent, changed or took back meanwhile.
+    /// Whether what was held for an answer can be typed: not while that is on its way, as a form may have another page.
+    /// A sign-in has more screens than its first, and text typed as that one went would land in the next: what was held
+    /// for one is the user's to send, unless the agent reports that it is signed in. So is what an agent that ended
+    /// leaves.
+    var answerCame: Bool {
+        !dialog.held.isEmpty && !dialog.isForSignIn && dialog.goal == nil && dialog.answered == nil
+            && [.working, .done, .idle, .error].contains(record.status)
+    }
+
+    /// The agent reports that the sign-in it asked for is over.
     mutating func signedIn() {
-        dialog.isSignIn = false
+        (dialog.isSignIn, dialog.isForSignIn) = (false, false)
+        giveHeld()
+    }
+
+    /// Has typed what was held for an answer, but for what the user sent, changed or took back meanwhile.
+    private mutating func giveHeld() {
         for one in dialog.held {
             guard let held = record.nextHeld, let index = record.next?.prefix(held).firstIndex(of: one.text) else {
                 continue

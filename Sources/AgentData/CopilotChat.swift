@@ -33,8 +33,7 @@ public enum CopilotChat {
                 }
                 out.append(ChatLines.message(["role": "assistant", "content": said(event, forms)], at: at))
             case "session.error":
-                let failed = ["role": "assistant", "content": [], "stopReason": "error"] as [String: Any]
-                out.append(ChatLines.message(failed.merging(["errorMessage": event["message"] ?? ""]) { $1 }, at: at))
+                out.append(ChatLines.failed(event["message"], at: at))
             case "abort": out.append(ChatLines.stopped(at: at))
             case "assistant.turn_start":
                 mode = (event["agentMode"] as? String).flatMap { modes[$0] } ?? mode

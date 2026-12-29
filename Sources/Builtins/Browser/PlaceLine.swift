@@ -32,9 +32,7 @@ struct PlaceLine<Rest: View>: View {
     @State private var words = ""
     /// The site that is searched, and the one Tab would search.
     @State private var site: SiteSearch?
-    private var offered: SiteSearch? {
-        history || site != nil ? nil : SiteSearch.find(typed, in: BrowserHistory.urls)
-    }
+    @State private var offered: SiteSearch?
     private var prompt: String {
         if let site { return String(localized: "Search \(site.name)") }
         return asks
@@ -117,6 +115,7 @@ struct PlaceLine<Rest: View>: View {
 
     private var typed: String { words.trimmingCharacters(in: .whitespaces) }
     private func fill() {
+        offered = history || site != nil ? nil : SiteSearch.find(typed, in: BrowserHistory.urls)
         if !history { list.ask(site == nil ? typed : "") }   // what a site is asked isn't for the search engine
         list.fill(rows(typed, list.suggested, site))
     }

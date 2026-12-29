@@ -9,6 +9,13 @@ extension LiveSession {
         let noted = Kept.Permission(at: Date(), what: asked.asksWhole ?? asked.summary, denied: denied)
         state.withLock { $0.kept.permissions = $0.kept.permissions.suffix(99) + [noted] }
     }
+
+    /// The same for one of the agent's own answers, where `asked` asked for a permission. What was picked for a
+    /// question of the agent's own is in its file.
+    func note(_ asked: Session, picked answer: String) {
+        let isPermission = asked.summary.hasPrefix("Allow ") && asked.choices?.contains(where: AgentMenu.isNo) == true
+        if asked.asksWhole != nil || isPermission { note(asked, denied: AgentMenu.isNo(answer)) }
+    }
 }
 
 extension SessionConversation.Conversation {

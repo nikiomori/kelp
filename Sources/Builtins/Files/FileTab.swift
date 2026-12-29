@@ -185,7 +185,7 @@ final class FileTab: SavableTab {
                 box.pin(missing())
             case .failure(let error):
                 if let unopenable = Unopenable(error) {
-                    box.pin(Self.message(Self.reason(unopenable)))
+                    box.pin(refused(unopenable))
                 } else {
                     // Read again once the click is over, because reading removes the button that was clicked.
                     let again = ClosureButton(title: String(localized: "Try Again")) { [weak self, weak box] in

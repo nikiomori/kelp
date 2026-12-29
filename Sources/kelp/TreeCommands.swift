@@ -2,7 +2,7 @@ import Core
 import Foundation
 
 extension Main {
-    /// Runs `tree new|list|show|ok|pause|resume|stop|answer|put|drop|ask|tell`.
+    /// Runs `tree new|list|show|ok|pause|resume|stop|answer|say|put|drop|ask|tell|name`.
     static func trees(_ sub: String?, _ client: RPCClient) async throws {
         func next(_ what: String) -> String {
             guard let word = args.first, !word.hasPrefix("-") else { fail("tree \(sub ?? ""): \(what) required") }
@@ -55,6 +55,12 @@ extension Main {
         case "tell":
             let id = try await tree().id
             _ = try await client.call(TreeTell(id: id, words: next("what the user has now")))
+        case "name":
+            let id = try await tree().id
+            _ = try await client.call(TreeName(id: id, title: next("its name")))
+        case "say":
+            let id = try await tree().id
+            show(try await client.call(TreeSay(id: id, words: next("what to add or change"))))
         default: misuse("tree", sub)
         }
     }

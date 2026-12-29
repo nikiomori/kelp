@@ -23,17 +23,64 @@ public struct TaskTree: Codable, Sendable, Equatable, Identifiable {
 
     public var id = UUID().uuidString
     public var repoId: String, words: String
+    /// A short name for it, which its agent gives it.
+    public var title: String?
     public var state = State.draft
     public var tasks: [TreeTask] = [], questions: [TreeQuestion] = []
     /// Counts the changes to what the user reads before an OK, so an OK covers only what was on screen (`allow`).
-    public var revision = 0
+    public var revision = 0 { didSet { changed = Date() } }
     public var made = Date()
+    /// When its agent was last asked to plan it, and when that last changed or the tree ended.
+    public var asked: Date?, changed: Date?
     /// What the agent told the user last: what they have now.
     public var told: String?
 
     public init(repoId: String, words: String) { (self.repoId, self.words) = (repoId, words) }
 
     public subscript(_ id: String) -> TreeTask? { tasks.first { $0.id == id } }
+
+    /// What it goes by: the user's words until it has a name.
+    public var name: String { title ?? words }
+
+    /// Whether its agent, in Agents Overview's `chat`, is still at its tasks: it was asked and hasn't changed them yet,
+    /// or it changed them in this very turn. The user is shown a plan once it is whole.
+    public func isPlanned(in chat: Session?, now: Date = Date()) -> Bool {
+        guard !state.isOver else { return false }
+        if let chat, chat.status.isAtWork {
+            return isBehind || changed ?? .distantPast >= chat.turnAt ?? chat.statusAt ?? chat.createdAt
+        }
+        // An agent takes a while to begin, and news waits until it has rested for a moment (`takesReport`).
+        return isBehind && now < max((asked ?? made) + 30, (chat?.statusAt ?? .distantPast) + 5)
+    }
+    /// Whether its agent was asked and hasn't changed it since. One it leaves as it is gets `changed` too, once it is
+    /// through (`Trees`), or it would count as planned whenever the agent works on something else.
+    public var isBehind: Bool { changed ?? .distantPast <= asked ?? made }
+
+    /// What a tree waits for from the user.
+    public enum Ask: Equatable, Sendable {
+        /// The OK for its first plan, or a word more, when its agent made none or took every task out.
+        case plan
+        /// The OK for so many tasks, new or changed since the last one.
+        case changed(Int)
+        /// Something only the user knows.
+        case answer
+        /// So many tasks are stuck, and its agent left them so.
+        case stuck(Int)
+    }
+    public func asks(in chat: Session?, now: Date = Date()) -> Ask? {
+        guard !state.isOver, !isPlanned(in: chat, now: now) else { return nil }
+        if state == .draft || tasks.allSatisfy({ $0.state == .dropped }) { return .plan }
+        let new = tasks.count { !$0.allowed && $0.state == .planned }, stuck = tasks.count { $0.state == .stuck }
+        return new > 0 ? .changed(new) : !openQuestions.isEmpty ? .answer : stuck > 0 ? .stuck(stuck) : nil
+    }
+
+    /// The questions with no answer that a task still waits for, and those about the whole.
+    public var openQuestions: [TreeQuestion] {
+        questions.filter { question in
+            question.answer == nil
+                && (question.holds.isEmpty || question.holds.contains { self[$0]?.state.isOver == false })
+        }
+    }
 
     /// What `task` still waits for. A task taken out holds nobody back.
     public func lacks(_ task: TreeTask) -> [TreeTask] { task.needs.compactMap { self[$0] }.filter { !$0.state.isOver } }
@@ -105,6 +152,7 @@ extension TaskTree {
     /// The tree in lines, as `kelp tree show` prints it: everything another agent needs to take over.
     public var asText: String {
         var lines = ["\(id.prefix(8))  \(state.rawValue)  \(words)"]
+        if let title { lines.append("name: \(title)") }
         for task in tasks where task.state != .dropped {
             var line = "- \(task.id)  \(task.state.rawValue)  \(task.title)"
             let lacks = lacks(task).map(\.id)

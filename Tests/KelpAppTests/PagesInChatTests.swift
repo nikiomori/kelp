@@ -354,26 +354,26 @@ extension ChatModel {
 /// No picture is made of a page while its agent works on it.
 @MainActor @Test func aPageAtWorkIsNotDrawn() async throws {
     let app = BareApp().app, shots = app.part { ChatPageShots(folder: tmp(), wait: 60) }
-    let works = try page(.doc, ["doc.md": "Half"]), other = try page(.doc, ["doc.md": "Whole"])
-    func pages(rests: Bool) -> some View {
+    let works = try page(.doc, ["doc.md": "Half"]), others = try ["Whole", "Too"].map { try page(.doc, ["doc.md": $0]) }
+    func pages(_ count: Int, rests: Bool) -> some View {
         VStack {
             Shown(item: works, app: app, rests: rests) {}
-            Shown(item: other, app: app) {}
+            ForEach(others.prefix(count), id: \.target) { Shown(item: $0, app: app) {} }
         }
     }
-    let view = NSHostingView(rootView: pages(rests: false)), window = window(view)
-    func isDrawn(_ page: ArtifactItem) async throws -> Bool {
-        try await waitFor(60) {
-            view.layoutSubtreeIfNeeded()
-            return FileManager.default.fileExists(atPath: shots.file(page, width: 300, dark: false).path)
-        }
+    let view = NSHostingView(rootView: pages(1, rests: false)), window = window(view)
+    func isDrawn(_ page: ArtifactItem) -> Bool {
+        view.layoutSubtreeIfNeeded()
+        return shots.shown.object(forKey: "\(page.target) light" as NSString) != nil
     }
     window.appearance = NSAppearance(named: .aqua)
-    #expect(try await isDrawn(other))
-    // It would have been the first.
-    #expect(!FileManager.default.fileExists(atPath: shots.file(works, width: 300, dark: false).path))
-    view.rootView = pages(rests: true)
-    #expect(try await isDrawn(works))
+    #expect(try await waitFor(60) { isDrawn(others[0]) })
+    view.rootView = pages(2, rests: false)
+    #expect(try await waitFor(60) { isDrawn(others[1]) })
+    // One is drawn after the other, and it would have been asked for before the last.
+    #expect(!isDrawn(works))
+    view.rootView = pages(2, rests: true)
+    #expect(try await waitFor(60) { isDrawn(works) })
 }
 
 /// A click on a page's picture puts the page itself in its place until it is left, and is then let go of. A review
@@ -428,7 +428,8 @@ func aClickPutsThePageInItsPicturesPlace(kind: Artifacts.Kind) async throws {
     #expect(chat.turned == !scrolls)
 }
 
-/// What a chat shows for a page here, as tall as the page's version says. It can be worked in.
+/// What a chat shows for a page here, as tall as the page's version says, and cut to that as its card is. It can be
+/// worked in.
 private struct Plate: NSViewRepresentable {
     let sight: Binding<ListedPages.Sight>
     final class Inside: NSView {
@@ -466,7 +467,7 @@ private func answers(_ id: String, lines: Int = 60) -> SessionConversation.Turn 
     init(_ turns: Turn..., on target: String? = nil) throws {
         let model = chatOfPages { item, _, sight in
             AnyView(
-                Plate(sight: sight).frame(height: CGFloat(item.modified ?? 0))
+                Plate(sight: sight).frame(height: CGFloat(item.modified ?? 0)).clipped()
                     .onAppear { sight.wrappedValue = .still })
         }
         model.works(on: target)
@@ -609,7 +610,7 @@ extension OneAtATime {
         let used = try #require(chat.plates.first { $0.frame.height == 100 })
         used.click(isIn: true)
         let place = chat.place(of: used), tall = chat.tall
-        #expect(!used.visibleRect.isEmpty)
+        #expect(used.visibleRect.intersection(used.bounds).height > 0)
         chat.says(did("4", page, pageAt(30, "/p/small.md")))
         #expect(try await waitFor { abs(chat.tall - tall - 10) < 1 })   // too little to be away from the end
         if left { used.click(isIn: false) }
@@ -618,7 +619,7 @@ extension OneAtATime {
         guard !left else { return }
         #expect(chat.plates.contains(used) && abs(chat.place(of: used) - place) < 1)
         #expect(chat.window.firstResponder === used)
-        #expect(try await chat.wheel(-9000) { chat.toEnd < 2 })
+        #expect(try await chat.wheel(-9000) { chat.toEnd < 2 && !chat.model.holds })
         chat.says(asks("9"), answers("10"))
         #expect(try await waitFor { chat.tall > tall + 2000 && chat.toEnd < 2 })
     }

@@ -12,6 +12,7 @@ public struct AgentMenu: Equatable, Sendable {
         /// Whether the cursor, or the mark, is on it.
         public var marked = false
     }
+    /// None for one that only its terminal answers.
     public var options: [Option]
     /// The question, when a line of it ends in one, and what else the dialog says.
     public var question: String?, words: [String] = []
@@ -21,11 +22,21 @@ public struct AgentMenu: Equatable, Sendable {
     public var isAway = false
     /// The key of its row for words of one's own (Grok), and whether that row takes them now.
     public var ownWords: String?, isTyping = false
+    /// How many characters that row takes: of a longer text it drops the rest without a word.
+    public var ownLimit = Int.max
+    /// It is a question of the agent's own (Crush), where a "No" is an answer and refuses nothing.
+    public var isForm = false
     /// It is a sign-in (`StartupQuestion.signIn`), which only the terminal does: no `options`.
     public var isSignIn = false
 
     /// What a card shows of the answers, which tells one dialog from the next.
     public var labels: [String] { options.map(\.label) }
+    /// The digit beside each answer, "" for one without. nil where they count from 1, as Kelp does, or there are none:
+    /// Grok's leaves out the one of an answer it doesn't offer.
+    public var digits: [String]? {
+        let digits = options.map { $0.key.flatMap { Int($0) }.map(String.init) ?? "" }
+        return digits.allSatisfy(\.isEmpty) || digits == options.indices.map { "\($0 + 1)" } ? nil : digits
+    }
     /// Whether `other` is the same question, wherever its cursor is: a glance later it may be about something else.
     public func isSame(as other: AgentMenu) -> Bool {
         (labels, question, command) == (other.labels, other.question, other.command) && words == other.words
@@ -40,10 +51,22 @@ public struct AgentMenu: Equatable, Sendable {
                 $0.label.contains(/^(Yes$|(Allow|Approve|Accept\ plan|Trust|Run)\b(?!.*(always|session)))/)
             }
                 ?? options.first { $0.label.contains(Self.once) }
-        case "deny":
-            options.first { $0.label.contains(/^(No|Do not|Deny|Reject|Quit|Exit|Cancel)\b(?!.*in the future)/) }
+        case "deny": options.first { Self.isNo($0.label) && !$0.label.contains(/^Never\b|in the future/) }
         default: options.first { $0.label == answer }
         }
+    }
+    /// Whether an answer is a no, to this time or for good.
+    public static func isNo(_ label: String) -> Bool {
+        label.contains(/^(No|Never|Do not|Deny|Reject|Quit|Exit|Cancel)\b/)
+    }
+    /// Which of `labels` ↩ takes: the first, or the one the agent's own menu marks as it opens (`marked`). Never a yes
+    /// for more than this time, as Grok's "Always allow: git tag" is: then the yes to this time, and none without one.
+    public static func start(_ labels: [String], marked: Int? = nil) -> Int? {
+        let lasting = /(?i)^(always|(yes|allow|approve|trust)\b.*\b(always|again|sessions?|future))\b/
+        let first = marked.flatMap { labels.indices.contains($0) ? $0 : nil } ?? 0
+        guard labels.indices.contains(first), labels[first].contains(lasting) else { return first }
+        let once = AgentMenu(options: labels.map { .init(label: $0) }).option(for: "allow")
+        return once.flatMap { labels.firstIndex(of: $0.label) }
     }
 }
 
@@ -63,10 +86,12 @@ extension AgentMenu {
         guard let found = rows.indices.reversed().lazy.compactMap({ group(at: $0, rows) }).first else { return nil }
         var menu = AgentMenu(options: found.options)
         menu.readWords(above: found.first, rows)
-        menu.isAway = rows[(found.first + menu.options.count)...].contains {
-            $0.text.contains(/Tab:(permission|question)\b/)
-        }
-        if let own = menu.options.last, own.label.hasPrefix("Type your answer") || own.label.hasPrefix("❯") {
+        let below = rows[(found.first + menu.options.count)...]
+        menu.isAway = below.contains { $0.text.contains(/Tab:(permission|question)\b/) }
+        if below.contains(where: { $0.isHint && $0.words.contains("space toggle") }) {
+            // Copilot's, of which several may be ticked: Return there sends only what is.
+            menu.options = []
+        } else if let own = menu.options.last, own.label.hasPrefix("Type your answer") || own.label.hasPrefix("❯") {
             (menu.ownWords, menu.isTyping) = (own.key, own.label.hasPrefix("❯"))
             menu.options.removeLast()
         } else if let own = menu.options.last, own.label.contains(/^(> |Type something\.)/) {
@@ -77,11 +102,15 @@ extension AgentMenu {
             // Copilot's has no key: the cursor goes down to it, a row at a time.
             (menu.ownWords, menu.isTyping) = ("\u{1B}[B", own.marked)
             menu.options.removeLast()
+        } else if below.contains(where: { $0.words == "shift+tab to approve with this feedback" }) {
+            // Claude Code's plan takes what to change in its last row, where the words stand in place of the row's own.
+            (menu.ownWords, menu.isTyping) = ("\(menu.options.count)", menu.options.last?.marked == true)
+            menu.options.removeLast()
         } else if menu.labels.contains(where: { $0.hasPrefix("Accept plan ") }) {
             menu.readCopilotsPlan()
         }
         let labels = menu.labels
-        guard labels.count > 1, Set(labels).count == labels.count else { return nil }
+        guard labels.count != 1, Set(labels).count == labels.count else { return nil }
         return (menu, rows[..<found.first].map(\.words).joined(separator: "\n"))
     }
 

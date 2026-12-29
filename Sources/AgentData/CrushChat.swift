@@ -98,14 +98,15 @@ public enum CrushChat {
             case "tool_call":
                 guard let id = data["id"] as? String, let name = data["name"] as? String else { return nil }
                 return ChatLines.call(id, name, JSONL.object(Data((data["input"] as? String ?? "").utf8)) ?? [:])
-            // Why a turn failed. One the person stopped needs no words.
-            case "finish" where data["reason"] as? String == "error":
-                let words = [data["message"], data["details"]].compactMap { $0 as? String }.filter { !$0.isEmpty }
-                return ChatLines.text(words.joined(separator: ": "))
             default: return nil
             }
         }
-        return content.isEmpty ? [] : [ChatLines.message(["role": role, "content": content], at: at)]
+        // Why a turn failed. One the person stopped needs no words.
+        let failed = blocks.filter { $0.type == "finish" && $0.data["reason"] as? String == "error" }.map { end in
+            let words = [end.data["message"], end.data["details"]].compactMap { $0 as? String }
+            return ChatLines.failed(words.filter { !$0.isEmpty }.joined(separator: ": "), at: at)
+        }
+        return (content.isEmpty ? [] : [ChatLines.message(["role": role, "content": content], at: at)]) + failed
     }
 
     private static func result(_ data: [String: Any]) -> [String: Any]? {
@@ -125,7 +126,22 @@ public enum CrushChat {
         if let old = detail["old_content"] as? String, let new = detail["new_content"] as? String {
             diff = ChatLines.numbered(from: old, to: new)
         }
-        return ChatLines.result(id, content, diff: diff, failed: failed || data["is_error"] as? Bool == true)
+        return ChatLines.result(
+            id, content, diff: diff, failed: failed || data["is_error"] as? Bool == true, answers: answers(detail))
+    }
+
+    /// What was answered in its form, as the form's last page has it: the answers picked, one's own words, Yes or No.
+    private static func answers(_ detail: [String: Any]) -> [ChatLines.Answer] {
+        let given = detail["answers"] as? [[String: Any]] ?? []
+        return ChatLines.answers(detail["questions"]) { asked in
+            let one = given.first { $0["question_id"] as? String == asked["id"] as? String }
+            let ids = one?["selected_ids"] as? [String] ?? []
+            var said = (asked["choices"] as? [[String: Any]] ?? [])
+                .filter { ($0["id"] as? String).map(ids.contains) == true }.compactMap { $0["label"] as? String }
+            if let own = one?["fill_in_text"] as? String, !own.isEmpty { said.append(own) }
+            if let yes = one?["yes"] as? Bool { said.append(yes ? "Yes" : "No") }
+            return said.isEmpty ? nil : said.joined(separator: ", ")
+        }
     }
 
     private static let exit = HeldRegex(/\n*(?:exit status \d+\n+)?Exit code \d+\s*$/)
