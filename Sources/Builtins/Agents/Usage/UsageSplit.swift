@@ -45,15 +45,21 @@ enum UsageSplit: Int, CaseIterable {
         return parts + left.map { ($0.key, other, max(0, $0.value.cost), max(0, $0.value.tokens)) }
     }
 
+    /// The date of the bar that `time` falls in: the start of its day, or of its month.
+    static func bar(at time: Date, months: Bool, calendar: Calendar = .current) -> Date {
+        calendar.dateInterval(of: months ? .month : .day, for: time)?.start ?? time
+    }
+
     /// Sums the parts (day, name, cost, tokens) into bars by day, or by month, keyed by a coloured name or `other`.
     static func bars(
         _ parts: [(day: String, name: String, cost: Double, tokens: Int)], coloured: Set<String>, byCost: Bool,
         months: Bool, date: (String) -> Date, calendar: Calendar = .current
     ) -> [Bar] {
         var sums: [Bar: Double] = [:]
+        var dates: [String: Date] = [:]   // each day is read once: a year's thousands of parts share its days
         for part in parts {
-            let day = date(part.day)
-            let at = months ? calendar.dateInterval(of: .month, for: day)?.start ?? day : day
+            let at = dates[part.day] ?? bar(at: date(part.day), months: months, calendar: calendar)
+            dates[part.day] = at
             let key = coloured.contains(part.name) ? part.name : other
             sums[Bar(date: at, key: key, value: 0), default: 0] += byCost ? part.cost : Double(part.tokens)
         }

@@ -284,10 +284,10 @@ extension AppOfItsOwn {
         let page = try await FilesPage(["a.txt": "a\n"])
         defer { page.done() }
         let to = page.rig.root.appendingPathComponent("got.txt")
-        #expect(await HostFileActions.save(page.rig.app, page.host, page.there + "/a.txt", to: to))
+        #expect(await HostCopy.save(page.there + "/a.txt", from: page.host, to: to, in: page.rig.app))
         #expect(try String(contentsOf: to, encoding: .utf8) == "a\n")
         let none = page.rig.root.appendingPathComponent("none.txt")
-        #expect(await !HostFileActions.save(page.rig.app, page.host, page.there + "/gone", to: none))
+        #expect(await !HostCopy.save(page.there + "/gone", from: page.host, to: none, in: page.rig.app))
         #expect(!FileManager.default.fileExists(atPath: none.path))
     }
 }

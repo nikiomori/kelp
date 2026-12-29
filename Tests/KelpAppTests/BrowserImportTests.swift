@@ -174,10 +174,9 @@ private func anExportedFileIsRead(html: String, folders: [BrowserImport.Folder])
 extension OneAtATime {
     /// Cleared, the history leaves no page that was closed either, in any space. What is open stays.
     @Test func clearingTheHistoryForgetsWhatWasClosed() async throws {
-        let rig = try AskRig(), place = rig.place, kept = (BrowserHistory.urls, BrowserHistory.titles)
+        let rig = try AskRig(), place = rig.place, kept = BrowserHistory.pages
         defer {
-            UserDefaults.standard.set(kept.0, forKey: BrowserHistory.key)
-            UserDefaults.standard.set(kept.1, forKey: BrowserHistory.titlesKey)
+            BrowserHistory.pages = kept
             rig.window.orderOut(nil)
         }
         let stays = place.tabs.open("https://stays.example/", inFront: false)
@@ -210,18 +209,16 @@ extension OneAtATime {
 
     /// Clearing the last hour leaves what is older, and what has no time.
     @Test(.timeLimit(minutes: 1)) func clearingAnHourLeavesTheRest() async throws {
-        let rig = try AskRig(), place = rig.place, defaults = UserDefaults.standard
-        let keys = [BrowserHistory.key, BrowserHistory.titlesKey, BrowserHistory.timesKey]
-        let kept = keys.map(defaults.object)
+        let rig = try AskRig(), place = rig.place, kept = BrowserHistory.pages
         defer {
             rig.window.orderOut(nil)
-            for (key, old) in zip(keys, kept) { defaults.set(old, forKey: key) }
+            BrowserHistory.pages = kept
         }
         let names = ["new", "old", "unknown"], pages = names.map { "https://\($0).example/" }
         let now = Date.now, times = [pages[0]: now - 60, pages[1]: now - 7200]
-        defaults.set(pages, forKey: BrowserHistory.key)
-        defaults.set(Dictionary(uniqueKeysWithValues: zip(pages, names)), forKey: BrowserHistory.titlesKey)
-        defaults.set(times.mapValues(\.timeIntervalSinceReferenceDate), forKey: BrowserHistory.timesKey)
+        BrowserHistory.pages = .init(
+            urls: pages, titles: Dictionary(uniqueKeysWithValues: zip(pages, names)),
+            times: times.mapValues(\.timeIntervalSinceReferenceDate))
         for (page, time) in times {
             place.tabs.close(place.tabs.open(page, inFront: false))
             place.tabs.closed[place.tabs.closed.count - 1].left = time
@@ -239,11 +236,9 @@ extension OneAtATime {
 
     /// A browser's own history file, read while that browser holds it open, joins the pages gone to here.
     @Test(.timeLimit(minutes: 1)) func anotherBrowsersHistoryComesAfterYours() async throws {
-        let rig = try await AppRig(), app = rig.app
-        let kept = (BrowserHistory.urls, BrowserHistory.titles)
+        let rig = try await AppRig(), app = rig.app, kept = BrowserHistory.pages
         defer {
-            UserDefaults.standard.set(kept.0, forKey: BrowserHistory.key)
-            UserDefaults.standard.set(kept.1, forKey: BrowserHistory.titlesKey)
+            BrowserHistory.pages = kept
             rig.done()
         }
         await app.uiState.load()

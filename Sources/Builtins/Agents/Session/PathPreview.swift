@@ -6,7 +6,8 @@ import SwiftUI
 import WorkbenchKit
 
 /// Makes the paths agents print useful. ⌘-click opens a path at its line, and resting the pointer on a path shows the
-/// file: its changed lines when it has changes, the lines around the line named, or the picture.
+/// file: its changed lines when it has changes, the lines around the line named, the picture, or a document's first
+/// page.
 @MainActor
 enum TerminalPaths {
     /// Turns a path an agent printed ("Sources/App.swift:12:5", "~/x.md", or "a/src/x.ts" from a diff) into an existing
@@ -206,6 +207,8 @@ final class PathPreview {
     private var pending: PreviewModel?
     /// Counts the words asked about, so a lookup that ends after the pointer moved on is dropped.
     private var asked = 0
+    /// The last word's lookup. The next word stops it, and the drawing of a page with it.
+    private var looking: Task<Void, Never>?
     init(app: AppModel) {
         self.app = app
         popover.behavior = .semitransient
@@ -218,7 +221,8 @@ final class PathPreview {
         let projects = app.repos.map(\.path)
         asked += 1
         let ask = asked
-        Task {
+        looking?.cancel()
+        looking = Task {
             // The lookup stats files in every project: off the main thread, so a slow volume doesn't stall the window.
             let found = await Task.detached {
                 tokens.lazy.compactMap { TerminalPaths.resolve($0, cwd: cwd, elsewhere: projects) }.first
@@ -232,7 +236,8 @@ final class PathPreview {
             let model = PreviewModel(path: found.path, line: found.line, cwd: cwd, app: app)
             pending = model
             await model.load(worktree: worktree)
-            guard pending === model, view.window != nil else { return }   // the pointer moved on meanwhile
+            // The pointer moved on meanwhile.
+            guard asked == ask, pending === model, view.window != nil else { return }
             popover.contentViewController = Popover.host(PathPreviewView(model: model))
             popover.show(relativeTo: rect, of: view, preferredEdge: .maxY)
         }
@@ -268,13 +273,21 @@ final class PreviewModel {
     /// stall the window.
     func load(worktree: String?) async {
         let path = path, line = line
-        if FilePreviews.pictures.contains((path as NSString).pathExtension.lowercased()) {
+        let isPicture = FilePreviews.pictures.contains((path as NSString).pathExtension.lowercased())
+        if isPicture {
             image = await Task.detached { FileManager.default.contents(atPath: path) }.value.flatMap {
                 NSImage(data: $0)
             }
             if image != nil { return }   // a damaged one says what it is, as any file does
         }
         let excerpt = await Task.detached { Self.excerpt(path, around: line) }.value
+        // A document says nothing as text: its first page does, where macOS draws one. A line of text has its number.
+        if !isPicture, let kind = FilePreviews.kind(path),
+            kind == .always || excerpt.contains(where: { $0.number == nil }),
+            let page = await FirstPage.picture(of: path, in: PathPreviewView.imageLargest)
+        {
+            return image = page
+        }
         // When the file has uncommitted changes, show those instead: the hunk that holds the line asked about, or else
         // the first hunk.
         guard let worktree, let hunks = await app.quiet(GitDiff(id: worktree, source: .all, file: path))?.first?.hunks,
@@ -306,7 +319,7 @@ final class PreviewModel {
 
 struct PathPreviewView: View {
     private static let numberColumn: CGFloat = 34   // a line's number
-    private static let imageLargest = CGSize(width: 360, height: 240)   // the most a picture's preview takes
+    static let imageLargest = CGSize(width: 360, height: 240)   // the most a picture's preview takes
     private static let width: CGFloat = 520   // the preview's card
     let model: PreviewModel
     var body: some View {

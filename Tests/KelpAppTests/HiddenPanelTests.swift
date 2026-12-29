@@ -195,6 +195,53 @@ extension AppOfItsOwn {
         #expect(letter(0).isEmpty && letter(1) == "M")
     }
 
+    /// A chat on a pull request that a task names too: its news drew the whole list again, on screen or not.
+    @Test func pullRequestsRedrawOnlyTheRowWhoseChatMovedAndNoneWhileHidden() async throws {
+        let bare = BareApp(), app = bare.app, repo = bare.project.id
+        app.worktrees += [7, 8].map { Worktree(id: "w\($0)", repoId: repo, branch: "b\($0)", path: "/tmp/\($0)") }
+        app.sessions = [7, 8].map {
+            var chat = Session(id: "c\($0)", cwd: "/", command: "claude", agent: "claude", title: "Chat \($0)")
+            (chat.worktreeId, chat.status) = ("w\($0)", .working)
+            return chat
+        }
+        let pulls = [7, 8].map {
+            GitHub.PullRequest(
+                number: $0, title: "T", url: "hidden/\($0)", author: "bo", headRefName: "b\($0)", isDraft: false,
+                state: "OPEN", checks: .init())
+        }
+        app.land(PRsEvent(repo: repo, prs: pulls))
+        let tasks = [7, 8].map { TaskLine(id: "t\($0)", text: "T", line: $0, chats: ["c\($0)"]) }
+        app.latest(TasksEvent.self).byKey[repo] = TasksEvent(
+            repo: repo, pages: [TaskPage(path: "/tmp/doc.md", slug: "tasks", title: "Tasks", tasks: tasks)])
+        let panel = TasksViewController(app: app, watch: PRWatch(app: app)), table = panel.table
+        panel.show(worktree: bare.workspace.id)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 300, height: 400), styleMask: [.titled], backing: .buffered,
+            defer: true)
+        defer { withExtendedLifetime(window) {} }
+        window.contentView?.addSubview(panel.view)
+        panel.view.frame = window.contentView?.bounds ?? .zero
+        try #require(try await waitFor { table.numberOfRows == 2 })
+        try await steady(table)
+        func says(_ row: Int) -> [String] { cell(table, row).map(shown) ?? [] }
+        let first = cell(table, 0), second = cell(table, 1)
+        #expect(says(0).contains("Chat 7") && says(1).contains("Chat 8"))
+        (app.sessions[0].title, app.sessions[0].status) = ("Renamed", .waiting)
+        #expect(try await waitFor { says(0).contains("Renamed") })
+        #expect(cell(table, 0) !== first && cell(table, 1) === second)
+
+        try await steady(table)
+        let renamed = cell(table, 0)
+        panel.view.isHidden = true
+        for (title, status) in [("First", AgentStatus.waiting), ("Latest", .error)] {
+            (app.sessions[1].title, app.sessions[1].status) = (title, status)
+            try await settle()
+        }
+        #expect(cell(table, 1) === second)   // hidden: nothing drawn
+        panel.view.isHidden = false
+        #expect(says(1).contains("Latest") && cell(table, 0) === renamed)   // at once
+    }
+
     @Test func activityRedrawsOnlyFiguresThatShowAChange() async throws {
         let bare = BareApp()
         var session = Session(cwd: "/", command: "x", agent: "shell", status: .working)

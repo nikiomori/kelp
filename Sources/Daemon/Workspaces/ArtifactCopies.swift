@@ -12,21 +12,27 @@ extension Artifacts {
     ]
 
     /// Keeps the files sent beside a page (`PublishedPage.others`) in its folder, where the page loads them from. A
-    /// path that climbs out of the folder, starts with a dot or takes one of Kelp's names is left out, and so is a
-    /// file over 16 MB. A file that can't be written is logged and left out: the page's copy stays.
+    /// path that isn't the page's to write (`kept`) is left out, and so is a file over 16 MB. A file that can't be
+    /// written is logged and left out: the page's copy stays.
     static func keepOthers(_ others: [String: String], in folder: URL) {
         for (served, path) in others {
-            let parts = served.split(separator: "/").map(String.init)
-            guard !parts.isEmpty, !served.hasPrefix("/"), !parts.contains(where: { $0 == ".." || $0.hasPrefix(".") }),
-                !ownNames.contains(parts[0]), let data = small(path, limit: 16 << 20)
-            else { continue }
-            let to = parts.reduce(folder) { $0.appendingPathComponent($1) }
+            guard let to = kept(served, in: folder), let data = small(path, limit: 16 << 20) else { continue }
             Log.session.attempt("keeping \(served) beside a page's copy") {
                 try FileManager.default.createDirectory(
                     at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try data.write(to: to, options: .atomic)
             }
         }
+    }
+
+    /// Where the file served at `served` is kept in the page's folder. nil for a path that climbs out of the folder,
+    /// starts with a dot or takes one of Kelp's names.
+    static func kept(_ served: String, in folder: URL) -> URL? {
+        let parts = served.split(separator: "/").map(String.init)
+        guard !parts.isEmpty, !served.hasPrefix("/"), !parts.contains(where: { $0 == ".." || $0.hasPrefix(".") }),
+            !ownNames.contains(parts[0])
+        else { return nil }
+        return parts.reduce(folder) { $0.appendingPathComponent($1) }
     }
 
     /// Keeps the files an agent uploaded, by their id, in the project's `.blobs`. Returns how many it kept.

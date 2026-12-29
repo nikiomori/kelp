@@ -175,15 +175,20 @@ final class ChatSelectionView: NSView {
 
     /// nil when the press isn't on words of an answer.
     init?(on view: NSView, at point: NSPoint, in host: NSView) {
-        guard let field = ChatSelectionView.field(of: view),
-            let area = Self.areas(in: host).first(where: { $0.visibleRect.contains($0.convert(point, from: nil)) })
-        else { return nil }
+        guard let field = ChatSelectionView.field(of: view), let area = Self.area(at: point, in: host) else {
+            return nil
+        }
         area.host = host
         (self.field, self.area, start) = (field, area, point)
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDragged, .leftMouseUp]) { [weak self] event in
             MainActor.assumeIsolated { self?.follow(event) }   // local monitors run on the main thread
             return event
         }
+    }
+
+    /// The answer's under a point in the window.
+    static func area(at point: NSPoint, in host: NSView) -> ChatSelectionView? {
+        areas(in: host).first { $0.bounds.contains($0.convert(point, from: nil)) }
     }
 
     static func areas(in view: NSView) -> [ChatSelectionView] {
