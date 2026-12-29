@@ -7,6 +7,8 @@ import SwiftUI
 /// question with its answers, or a word that only the terminal can answer it.
 struct AskCard: View {
     let model: ChatModel, session: Session, kind: StripCardKind
+    /// A long command, and the lines of a change, take one part in so many of the chat's height at most.
+    var part: CGFloat = 2
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
@@ -79,9 +81,9 @@ struct AskCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Metrics.gapWide)
             }
             .scrollBounceBehavior(.basedOnSize)
-            .frame(maxHeight: model.height / 2).fixedSize(horizontal: false, vertical: true)
+            .frame(maxHeight: model.height / part).fixedSize(horizontal: false, vertical: true)
         }
-        if let change = model.asking { AskedLines(model: model, change: change) }
+        if let change = model.asking { AskedLines(model: model, change: change, part: part) }
         if let note = session.asksNote {
             Text(verbatim: note).font(.ui(TextSize.body)).foregroundStyle(.secondary).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true).padding(.horizontal, Metrics.gapWide)

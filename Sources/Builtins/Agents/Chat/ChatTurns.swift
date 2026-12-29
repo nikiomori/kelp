@@ -234,7 +234,7 @@ private struct RunOfTools: View {
             withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { open.toggle() }
         } label: {
             HStack(spacing: Metrics.gap) {
-                Text(verbatim: model.line(of: turn)).lineLimit(1).truncationMode(.tail)
+                Text(verbatim: model.line(of: turn))
                 Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny))
                     .rotationEffect(.degrees(open ? 90 : 0))
             }

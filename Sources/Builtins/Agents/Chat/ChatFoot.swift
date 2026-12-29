@@ -66,11 +66,14 @@ struct ChatFoot: View {
     }
     @ViewBuilder private var told: some View {
         if let asks = model.asks, let session = model.session {
-            let card = AskCard(model: model, session: session, kind: asks)
-            // One too long for the pane scrolls, so the field under it is always there.
+            // In a low pane a long command and the lines of a change give way first, so the buttons under them stay in
+            // sight. What is still too long scrolls, so the field is always there.
             ViewThatFits(in: .vertical) {
-                card
-                ScrollView { card }
+                ForEach([2, 3, 6], id: \.self) { part in
+                    AskCard(model: model, session: session, kind: asks, part: part)
+                        .fixedSize(horizontal: false, vertical: true)   // or a long answer is pressed to one line
+                }
+                ScrollView { AskCard(model: model, session: session, kind: asks) }
             }
         }
         if !model.comments.isEmpty || !model.draft.files.isEmpty {

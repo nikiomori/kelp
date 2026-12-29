@@ -115,6 +115,7 @@ extension ChatModel {
 /// The file an agent asks to edit, how much changes in it, and the lines.
 struct AskedLines: View {
     let model: ChatModel, change: AskedChange
+    var part: CGFloat = 2
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
@@ -131,7 +132,7 @@ struct AskedLines: View {
                         lines: change.whole ? change.lines : Array(change.lines.prefix(few)), inset: Metrics.gapWide)
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .frame(maxHeight: model.height / 2).fixedSize(horizontal: false, vertical: true)
+                .frame(maxHeight: model.height / part).fixedSize(horizontal: false, vertical: true)
                 if !change.whole, change.lines.count > few {
                     Button(String(localized: "Show All (\(change.lines.count) lines)")) { model.change?.whole = true }
                         .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.row))

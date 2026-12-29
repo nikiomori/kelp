@@ -94,6 +94,32 @@ extension OneAtATime {
             #expect(try line.isUnder("Sign In in Terminal", reason) == under)
         }
 
+        /// Every answer of a question shows all its words in the chat, as it does alone.
+        @Test(arguments: [320, 420] as [CGFloat]) func aLongAnswerIsWhole(width: CGFloat) throws {
+            let labels = [
+                "Put it last and try again later on (Recommended)", "Give up and tell the user that it wasn’t uploaded",
+                "Stop the whole queue"
+            ]
+            let notes = [
+                "The other files go first. Once the network is back it starts over from the first byte, and nobody has "
+                    + "to do a thing.",
+                "The list shows the file in red then, with a button for another try.",
+                "Nothing goes out any more until someone clicks “Continue”."
+            ]
+            let model = chat(.waiting) {
+                $0.summary = "What should happen to a file that still isn’t uploaded after three tries?"
+                ($0.choices, $0.choiceNotes) = (labels, notes)
+            }
+            let drawn = Drawn(
+                ChatView(model: model, watched: Watched(.conversation, in: model.app), field: ChatField.Handle()),
+                width, 700)
+            for (index, label) in labels.enumerated() {
+                let row = AnswerRow(key: "\(index + 1)", label: label, note: notes[index], chosen: false) {}
+                let place = try #require(drawn.place("\(index + 1)"))
+                #expect(abs(place.height - height(row, place.width)) < 1, "\(label): \(place)")
+            }
+        }
+
         /// The mark of a recommended answer takes a line of its own before it takes the words' room.
         @Test func theMarkOfAnAnswerLeavesItsWordsTheirRoom() {
             func answer(_ label: String) -> CGFloat {
@@ -104,6 +130,31 @@ extension OneAtATime {
                 + "the others are through"
             #expect(answer(long + " (Recommended)") - answer(long) < 20)
             #expect(answer("Yes (Recommended)") == answer("Yes"))
+        }
+
+        /// What an agent does stands under its task where the line is too short for both, and a row stays as tall when
+        /// that changes.
+        @Test(arguments: [(300, true), (800, false)] as [(CGFloat, Bool)])
+        func whatAnAgentDoesIsReadable(width: CGFloat, under: Bool) async throws {
+            let start = Date(), task = "Look for faults in the upload code"
+            var run = Subagent(id: "h", kind: "Explore", task: task, started: start)
+            let model = chat { $0.subagentRuns = [run] }
+            var step = SessionConversation.Step(tool: "Task", detail: "", id: "t")
+            var other = ChatHelper(id: "o", task: "Check the waits", started: start)
+            other.ended = start + 5
+            step.helpers = [ChatHelper(id: "h", task: task, started: start), other]
+            var turn = ChatModel.Turn(id: "d", role: .did, text: "", at: start)
+            turn.steps = [step]
+            model.show(.init(turns: [turn], more: false, known: true))
+            let now = Drawn(ChatNow(model: model), width, 300)
+            try #require(now.part("1 agents at work")).spokenPress()
+            #expect(try await waitFor { now.place(task) != nil })
+            let row = try #require(now.place(task)).height
+            #expect((row > 30) == under)
+            run.asks = true
+            model.app.sessions[0].subagentRuns = [run]
+            #expect(try await waitFor { now.part(task)?.spokenWords?.contains("Asks for permission") == true })
+            #expect(now.place(task)?.height == row)
         }
     }
 }

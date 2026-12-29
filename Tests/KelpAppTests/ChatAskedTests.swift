@@ -127,18 +127,37 @@ extension OneAtATime {
         #expect(try height() < 80)
     }
 
-    /// The card takes the conversation's room, and the conversation stays at its end.
-    @Test func theConversationStaysAtItsEndWhenTheAgentAsks() async throws {
-        let model = asking(8)
-        model.app.sessions[0].status = .working
+    /// The chat of `model` in a window that isn't shown.
+    private func window(_ model: ChatModel, _ width: CGFloat, _ height: CGFloat) -> NSWindow {
         let view = ChatHost(
             rootView: ChatView(
                 model: model, watched: Watched(.conversation, in: model.app), field: ChatField.Handle()))
         view.sizingOptions = []
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 500, height: 600), styleMask: .titled, backing: .buffered,
+            contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: .titled, backing: .buffered,
             defer: false)
         window.contentView = view
+        return window
+    }
+
+    /// In one of four panes too the lines give way, so the buttons stand in sight over the field.
+    @Test func aLowPaneShowsTheButtonsUnderAChange() async throws {
+        let window = window(asking(200), 420, 350), view = try #require(window.contentView)
+        #expect(
+            try await waitFor(5) {
+                view.layoutSubtreeIfNeeded()
+                guard let field = view.allSubviews(of: NSTextView.self).first(where: \.isEditable) else { return false }
+                let top = window.convertToScreen(field.convert(field.bounds, to: nil)).maxY
+                let buttons = spoken(in: view).filter { ["Deny", "Allow"].contains($0.spokenWords) }
+                return buttons.count == 2 && buttons.allSatisfy { $0.spokenFrame.minY > top }
+            })
+    }
+
+    /// The card takes the conversation's room, and the conversation stays at its end.
+    @Test func theConversationStaysAtItsEndWhenTheAgentAsks() async throws {
+        let model = asking(8)
+        model.app.sessions[0].status = .working
+        let window = window(model, 500, 600), view = try #require(window.contentView)
         func scroll() -> NSScrollView? {
             view.layoutSubtreeIfNeeded()
             return view.allSubviews(of: NSScrollView.self).max { $0.frame.height < $1.frame.height }
