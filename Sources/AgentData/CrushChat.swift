@@ -55,10 +55,9 @@ public enum CrushChat {
         guard let id = url.fragment, UUID(uuidString: id) != nil else { return nil }
         return AgentDatabases.copied(url) { db in
             var messages: [[[String: Any]]] = [], size = 0, whole = true, model: String?
-            // A summary is what the model goes on from after /compact: the person sees the chat go on.
             let sql = """
-                SELECT role, json_object('parts', json(parts)), created_at, model FROM messages
-                WHERE session_id = '\(id)' AND is_summary_message = 0 ORDER BY created_at DESC, rowid DESC
+                SELECT role, json_object('parts', json(parts)), created_at, model, is_summary_message FROM messages
+                WHERE session_id = '\(id)' ORDER BY created_at DESC, rowid DESC
                 """
             AgentDatabases.query(db, sql) { st in
                 guard size < count else { return whole = false }
@@ -71,14 +70,24 @@ public enum CrushChat {
                 if model == nil, !named.isEmpty { model = named }
                 // An answer is there from its first word on. When it was done is said at its end.
                 let ended = blocks.last { $0.0 == "finish" }?.1["time"] as? Double ?? 0
-                messages.append(
-                    lines(
-                        AgentDatabases.text(st, 0), blocks,
-                        at: Date(timeIntervalSince1970: max(TimeInterval(AgentDatabases.int(st, 2)), ended))))
+                let at = Date(timeIntervalSince1970: max(TimeInterval(AgentDatabases.int(st, 2)), ended))
+                let role = AgentDatabases.text(st, 0)
+                let isSummary = AgentDatabases.int(st, 4) != 0
+                messages.append(isSummary ? shortened(blocks, at: at) : lines(role, blocks, at: at))
             }
             let setup = ChatLines.setup(model: model, effort: nil)
             return (ChatLines.data(messages.reversed().flatMap { $0 } + setup), whole)
         }
+    }
+
+    /// The summary that the conversation goes on from, or why there is none. Crush adds to it what it stands for.
+    private static func shortened(_ blocks: [(type: String, data: [String: Any])], at: Date) -> [[String: Any]] {
+        let ends = blocks.filter { $0.type == "finish" }, words = blocks.first { $0.type == "text" }?.data["text"]
+        guard let why = ends.last?.data["reason"] as? String, !["error", "content_filter", "canceled"].contains(why)
+        else { return lines("assistant", ends, at: at) }
+        return [
+            ChatLines.compacted((words as? String)?.components(separatedBy: "\n\n<compaction_info ").first, at: at)
+        ]
     }
 
     private static func lines(

@@ -558,7 +558,7 @@ func aFailedDroidTurnSaysWhy(end: String, said: [String]) throws {
             ])
     ]).write(to: url)
     let chat = try readChat(url)
-    #expect(chat.turns.map(\.role) == [.user, .did, .did, .agent] && chat.turns[0].steps?.first?.pictures == 1)
+    #expect(chat.turns.map(\.role) == [.user, .did, .did, .agent, .did] && chat.turns[0].steps?.first?.pictures == 1)
     let run = chat.turns[1], helper = chat.turns[2].steps
     #expect(run.thought?.text == "Look first." && run.steps?.map(\.tool) == ["Bash", "Edit", "Read"])
     #expect(run.steps?.map(\.failed) == [true, nil, nil])

@@ -195,6 +195,16 @@ public enum ChatLines {
     static func stopped(at: Date) -> [String: Any] {
         message(["role": "assistant", "content": [[String: Any]](), "stopReason": "aborted"], at: at)
     }
+
+    /// The agent goes on from `summary`, which some put between tags, and no longer from all that was said before. How
+    /// much it was and is, in tokens.
+    static func compacted(_ summary: Any?, from before: Any? = nil, to after: Any? = nil, at: Date) -> [String: Any] {
+        let words = summary as? String ?? "", inside = words.wholeMatch(of: tagged.regex).map { String($0.2) }
+        return ["type": "compaction", "timestamp": stamp(at), "summary": inside ?? words]
+            .merging(["tokensBefore": before, "tokensAfter": after].compactMapValues { $0 }) { $1 }
+    }
+    private static let tagged = HeldRegex(/(?s)\s*<(\w+)>(.*)<\/\1>\s*/)
+
     static func stamp(_ at: Date) -> String { at.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)) }
 
     /// A request that failed, as pi's messages say it.
