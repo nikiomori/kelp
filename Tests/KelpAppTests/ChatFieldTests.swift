@@ -442,6 +442,18 @@ extension OneAtATime {
         #expect(try await waitFor(5) { model.lastSent?.text == "/deploy" })
     }
 
+    /// A command that ↑ brings back opens no list, which would take the next ↑.
+    @Test func goingBackPassesACommand() throws {
+        let (model, handle, text) = try fieldWithCommands("copilot")
+        let sent = ["First", "/deploy", "Last"]
+        model.show(
+            .init(turns: sent.map { .init(id: $0, role: .user, text: $0, at: .now) }, more: false, known: true))
+        for words in sent.reversed() {
+            text.doCommand(by: #selector(NSResponder.moveUp(_:)))
+            #expect(text.string == words && handle.list?.pick == nil)
+        }
+    }
+
     /// A command in a folder looks like a path, and is one the agent has: what can follow it stands after it in grey,
     /// and files go behind it, as it runs only at the start.
     @Test func aCommandInAFolderIsNoPath() async {

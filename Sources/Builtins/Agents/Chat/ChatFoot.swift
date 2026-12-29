@@ -246,7 +246,7 @@ struct ChatField: NSViewRepresentable {
         private var files: [String] = []
 
         /// Shows the message `by` further back in the field, once its pictures are read. False when there is none.
-        func step(_ by: Int, in prompt: StartPrompt, _ model: ChatModel) -> Bool {
+        func step(_ by: Int, in prompt: StartPrompt, _ model: ChatModel, _ list: ChatPicker) -> Bool {
             let asked = model.prompts, field = prompt.value
             let sent = asked.map { ChatPicture.sent($0.text, ChatPicture.all($0.steps)).words }
             guard let words = history.step(by, field: field, sent: sent) else { return false }
@@ -255,6 +255,7 @@ struct ChatField: NSViewRepresentable {
                 model.draft.files = model.draft.files.filter { !self.files.contains($0) } + files
                 self.files = files
                 prompt.value = words
+                list.close()   // a command's would take the next ↑
                 prompt.focus()
             }
             let turn = history.back > 0 ? asked[asked.count - history.back] : nil
@@ -331,7 +332,7 @@ struct ChatField: NSViewRepresentable {
                 return true
             case #selector(NSResponder.moveUp(_:)), #selector(NSResponder.moveDown(_:)):
                 let by = command == #selector(NSResponder.moveUp(_:)) ? -1 : 1
-                return prompt.value.isEmpty && model.move(by) || coordinator.step(-by, in: prompt, model)
+                return prompt.value.isEmpty && model.move(by) || coordinator.step(-by, in: prompt, model, picker)
             case #selector(NSResponder.insertBacktab(_:)) where model.turnsModes:
                 Task { if await !model.nextMode() { NSSound.beep() } }
                 return true
