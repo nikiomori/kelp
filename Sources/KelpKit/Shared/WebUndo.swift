@@ -1,7 +1,8 @@
 import WebKit
 
-/// Each page has steps of its own for ⌘Z. WebKit leaves them with the page's window, where the step of a page that is
-/// gone ends the app. This holds for every web view, as WebKit itself makes the one in an extension's window.
+/// Each page has steps of its own for ⌘Z. WebKit leaves them with the page's window: there ⌘Z in another field changed
+/// a page out of sight, and nothing keeps what a step is for once its page is gone, which can end the app. This holds
+/// for every web view, as WebKit itself makes the one in an extension's window.
 extension WKWebView {
     private static var stepsKey: UInt8 = 0
     private var steps: UndoManager {
