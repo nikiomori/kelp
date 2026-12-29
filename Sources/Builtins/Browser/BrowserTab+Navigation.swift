@@ -49,6 +49,7 @@ extension BrowserTab {
         if navigation == nil || navigation !== asked.errorPage {   // Kelp's own page about a failure keeps it
             loadError = nil
             failed = nil
+            show(nil)
             asked.typed = nil
             takeBackNews()
             asked.window = nil
@@ -128,10 +129,9 @@ extension BrowserTab {
     /// Loading it once more would go on so for as long as the tab is open, at the Mac's cost.
     private func stopCrashing() {
         failed = web.url ?? URL(string: uri)
-        loadError = String(localized: "This Page Keeps Crashing")
-        asked.unsaid = EmptyStateView.html(
-            String(localized: "This Page Keeps Crashing"),
-            text: String(localized: "It quit three times within a minute. Reload (⌘R) tries again."))
+        loadError = PageTrouble.crashes.title
+        show(.crashes)
+        asked.unsaid = Self.page(about: .crashes)
         sayAgain()
     }
     func showError(_ error: Error) {
@@ -145,25 +145,14 @@ extension BrowserTab {
             return
         }
         failed = ns.userInfo[NSURLErrorFailingURLErrorKey] as? URL ?? failed
-        if let next = meant(ns) { return load(next) }
+        if let next = meant(ns) { return load(next, byItself: true) }
         if let failed, Self.isLocal(failed) { serving.key = app.workbench.workspaceId }
         loadError =
             ns.localizedDescription
             + ((ns.userInfo[NSURLErrorFailingURLStringErrorKey] as? String).map { " (\($0))" } ?? "")
-        if !agent, let host = failed?.host, let words = Self.untrusted(ns, host: host) {
-            let link = (String(localized: "Open Anyway"), Self.anyway + ":")
-            return say(EmptyStateView.html(words.title, text: words.text, link: link))
-        }
-        let said = ns.localizedDescription, stop = said.hasSuffix(".") ? " " : ". "
-        let local = failed.map(Self.isLocal) == true
-        let text =
-            conditions.offline
-            ? String(localized: "This tab is set to Offline.")
-            : said + stop
-                + (local
-                    ? String(localized: "Is the dev server running? The page opens once it starts here; ⌘R tries now.")
-                    : String(localized: "Reload (⌘R) tries again."))
-        say(EmptyStateView.html(String(localized: "Can’t Open This Page"), text: text))
+        let trouble = PageTrouble.of(ns, at: failed, isCut: conditions.offline)
+        show(trouble)
+        say(Self.page(about: trouble))
     }
     /// Where what was typed leads once the address Kelp made of it failed: to the same site without https, which it may
     /// not have, or to a search for a name that is no site's. Never past a certificate that can't be checked.
@@ -183,6 +172,10 @@ extension BrowserTab {
         }
     }
 
+    /// The words under what stands over the page, for who reads its document.
+    private static func page(about trouble: PageTrouble) -> String {
+        EmptyStateView.html(trouble.title, text: trouble.text)
+    }
     /// Kelp's own page in place of one that failed. It has an address no site shares: a page at about:blank belongs to
     /// the one that opened its window, which could write in it and press what it offers.
     static let errorAddress = "kelp-error:page"
@@ -229,14 +222,16 @@ extension BrowserTab {
 }
 
 extension BrowserTab {
-    /// Loads an address as typed: a URL, a host, a local server, or words to search for.
-    func load(_ raw: String) {
+    /// Loads an address as typed: a URL, a host, a local server, or words to search for. One that Kelp tries by itself
+    /// leaves the bar to the user who types in it.
+    func load(_ raw: String, byItself: Bool = false) {
         guard !awaitsHostNetwork, signInCover == nil else { return }
         if let previewFile, raw == start { return loadPreview(previewFile) }
         let typed = raw.trimmingCharacters(in: .whitespaces)
         guard !typed.isEmpty, typed != "https:", !typed.hasPrefix("about:blank") else {
-            ports.isHidden = false
-            return
+            guard home != nil, web.url != nil else { return showStart(true) }
+            address.abortEditing()   // no address: the page stays, and so does its own
+            return showPage()
         }
         guard
             let url = URL(
@@ -250,7 +245,7 @@ extension BrowserTab {
         asked.typed = agent || agentAnswers || typed.contains("://") ? nil : typed
         if raw == start, web.url == nil { hideUndrawn() }   // opened by a link: the start page never was there
         web.load(URLRequest(url: url))
-        address.stringValue = url.absoluteString
+        if !byItself || address.currentEditor() == nil { address.stringValue = url.absoluteString }
     }
 
     nonisolated static func search(_ words: String, with engine: SearchEngine = .duckduckgo) -> String {
@@ -379,6 +374,12 @@ extension BrowserTab {
     /// An empty page waits for its address.
     func focus() {
         if words.takeKeys() { return }
-        if web.url == nil { view.window?.makeFirstResponder(address) } else { view.window?.makeFirstResponder(web) }
+        if emptyLine != nil {
+            ports.focusLine()
+        } else if web.url == nil {
+            view.window?.makeFirstResponder(address)
+        } else {
+            view.window?.makeFirstResponder(web)
+        }
     }
 }

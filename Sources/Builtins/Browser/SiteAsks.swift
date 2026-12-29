@@ -192,7 +192,6 @@ extension BrowserTab {
     static var trusted: [String: Data] = [:]
     /// The last certificate each site showed.
     private static var shown: [String: Data] = [:]
-    static let anyway = "kelp-anyway"
 
     func webView(_ webView: WKWebView, respondTo challenge: URLAuthenticationChallenge) async
         -> (URLSession.AuthChallengeDisposition, URLCredential?)
@@ -249,39 +248,11 @@ extension BrowserTab {
         return URLCredential(user: name.stringValue, password: password.stringValue, persistence: .forSession)
     }
 
-    /// What the page says when a site's certificate can't be checked, or nil for another failure.
-    static func untrusted(_ error: NSError, host: String) -> (title: String, text: String)? {
-        guard error.domain == NSURLErrorDomain else { return nil }
-        switch error.code {
-        case NSURLErrorServerCertificateHasBadDate:
-            return (
-                String(localized: "This Site’s Certificate Has Expired"),
-                String(
-                    localized:
-                        "Its owner may have forgotten to renew it. Until they do, nothing proves that this is \(host).")
-            )
-        case NSURLErrorServerCertificateUntrusted, NSURLErrorServerCertificateHasUnknownRoot,
-            NSURLErrorServerCertificateNotYetValid:
-            return (
-                String(localized: "This Site’s Certificate Can’t Be Checked"),
-                String(
-                    localized:
-                        "Someone may be pretending to be \(host). A server of your own often shows this too.")
-            )
-        default: return nil
-        }
-    }
-
-    /// The link on that page. Only the page Kelp itself shows can have it, and only that page can press it: one that
-    /// opened this window could click a link of its own into it.
-    func opensAnyway(_ action: WKNavigationAction) -> Bool {
-        guard action.request.url?.scheme == Self.anyway, action.navigationType == .linkActivated, loadError != nil,
-            action.sourceFrame.webView === web,
-            web.url?.absoluteString == Self.errorAddress, let failed, let host = failed.host
-        else { return false }
+    /// Opens the page that failed though its site's certificate can't be checked.
+    func openAnyway() {
+        guard let failed, let host = failed.host else { return }
         let site = "\(host):\(failed.port ?? 443)"
         Self.trusted[site] = Self.shown[site]
         reloadPage()
-        return true
     }
 }

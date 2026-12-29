@@ -26,7 +26,8 @@ extension PlaceSpaces {
             spaces.append(made)
             current = made.id
         }
-        if tabs[tabs.front]?.address != PlaceTabs.blank { tabs.open(PlaceTabs.blank) }
+        guard tabs[tabs.front]?.address != PlaceTabs.blank else { return }
+        if let empty = tabs.new { tabs.front = empty.id } else { tabs.open(PlaceTabs.blank) }
     }
 }
 

@@ -83,7 +83,7 @@ extension OneAtATime {
             let (rig, tabs) = try rig()
             defer { end(rig) }
             let place = rig.place
-            rig.app.workbench.open(fromApp: "about:blank#news")
+            rig.app.workbench.open(fromApp: "http://localhost:1/news")
             let window = try #require(place.small.first)
             #expect(!place.takes(try LinkClick("https://a.example/"), from: window.page))
             #expect(place.takes(try LinkClick("https://a.example/", .command), from: window.page))
@@ -135,7 +135,7 @@ extension OneAtATime {
         @Test func commandsAreForTheWindowWithTheKeys() throws {
             let (rig, tabs) = try rig()
             defer { end(rig) }
-            let place = rig.place, window = KeySmallWindow("about:blank#news", in: place)
+            let place = rig.place, window = KeySmallWindow("http://localhost:1/news", in: place)
             place.small.append(window)
             #expect(rig.app.workbench.focusedContent === window.page && !rig.app.workbench.inPlace)
             place.run("editor.goToLine")

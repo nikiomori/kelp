@@ -91,6 +91,16 @@ struct PlaceTabs: Codable, Equatable {
     var splits: [Split]?
     static let blank = "about:blank", mostClosed = 50
 
+    /// The empty tab under the line, whose row New Tab is. A window that a page opened without an address isn't empty,
+    /// and one more empty tab has a row of its own.
+    var new: Page? {
+        pages.first {
+            $0.address == Self.blank && $0.loose && $0.opener == nil && $0.name == nil && $0.title.isEmpty
+                && split($0.id) == nil
+        }
+    }
+    func isNew(_ page: Page) -> Bool { page.address == Self.blank && page.id == new?.id }
+
     subscript(id: String?) -> Page? { pages.first { $0.id == id } }
     func index(_ id: String?) -> Int? { pages.firstIndex { $0.id == id } }
     func group(_ id: String?) -> Group? { groups.first { $0.id == id } }
@@ -212,7 +222,7 @@ struct PlaceTabs: Codable, Equatable {
 
     /// ⌘1 to ⌘8 by place, ⌘9 the last, as other browsers have them.
     mutating func choose(_ number: Int) {
-        let row = shown
+        let row = shown.filter { !isNew($0) }
         if number == 9 { front = row.last?.id ?? front } else if number <= row.count { front = row[number - 1].id }
     }
 
