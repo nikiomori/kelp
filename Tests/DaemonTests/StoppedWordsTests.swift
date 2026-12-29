@@ -105,6 +105,7 @@ private struct Codex {
 }
 
 private let user = SessionConversation.Role.user, wrote = SessionConversation.Role.agent
+private let failed = SessionConversation.Role.did
 
 /// Where the words go, by what the agent's file has. They were written in a turn from 100 to 110.
 @Test(
@@ -113,6 +114,8 @@ private let user = SessionConversation.Role.user, wrote = SessionConversation.Ro
             [(user, 100, "Fix it"), (wrote, 105, "I look."), (user, 120, "Go on")],
             ["Fix it", "I look.", "Now the *queue*", "Go on"]
         ),
+        // The request failed amid them.
+        ([(user, 100, "Fix it"), (failed, 110, "Cut off")], ["Fix it", "Now the *queue*", "Cut off"]),
         // Said meanwhile.
         ([(user, 100, "Fix it"), (user, 104, "And this")], ["Fix it", "And this", "Now the *queue*"]),
         // The file has them.
@@ -123,8 +126,11 @@ private let user = SessionConversation.Role.user, wrote = SessionConversation.Ro
     ] as [([(SessionConversation.Role, Double, String)], [String])])
 func stoppedWordsGoUnderTheirPrompt(_ file: [(SessionConversation.Role, Double, String)], _ shown: [String]) {
     let at = { Date(timeIntervalSince1970: $0) }
-    var chat = SessionConversation.Conversation(
-        turns: file.map { .init(id: $2, role: $0, text: $2, at: at($1)) }, more: false, known: true)
+    var turns = file.map { SessionConversation.Turn(id: $2, role: $0, text: $2, at: at($1)) }
+    for index in turns.indices where turns[index].role == failed {
+        turns[index].note = ChatNotice(.requestFailed, turns[index].text)
+    }
+    var chat = SessionConversation.Conversation(turns: turns, more: false, known: true)
     chat.add([.init(began: at(100), at: at(110), text: "Now the *queue*")])
     #expect(chat.turns.map(\.text) == shown)
     #expect(chat.turns.allSatisfy { ($0.over == false) == ($0.text == "Now the *queue*") })

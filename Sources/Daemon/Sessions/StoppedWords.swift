@@ -54,7 +54,8 @@ extension SessionConversation.Conversation {
             var turn = SessionConversation.Turn(
                 id: "stopped-\(one.at.timeIntervalSince1970)", role: .agent, text: one.text, at: one.at)
             (turn.ended, turn.over) = (one.at, false)
-            turns.insert(turn, at: answer.endIndex)
+            // The request that failed amid them comes after them.
+            turns.insert(turn, at: answer.endIndex - (answer.last?.note?.kind == .requestFailed ? 1 : 0))
         }
     }
 
