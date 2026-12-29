@@ -125,6 +125,30 @@ extension StripPlaceTests {
         rig.app.sessions = []
         #expect(try await waitFor { !strip.isShowing })
     }
+
+    /// A strip that begins to fade and is wanted again before the screen drew any of it stays: behind a closed lid it
+    /// would be gone when the lid opens, with an agent's question on it.
+    @Test(arguments: [nil, .left] as [StripEdge?]) func aStripWantedAgainAtOnceStays(edge: StripEdge?) async throws {
+        StripPlace.save(edge.map { StripPlace(corner: .bottomLeft, display: nil, edge: $0, y: 200) })
+        defer { StripPlace.save(nil) }
+        let rig = BareApp(), asking = [session(rig.workspace.id, .waiting, summary: "Allow npm test?")]
+        _ = NSApplication.shared
+        let strip = AgentStrip(app: rig.app)
+        strip.front = { false }
+        strip.animates = false
+        strip.start()
+        rig.app.sessions = asking
+        #expect(try await waitFor { strip.isShowing })
+        strip.animates = true
+        for sessions in [[], asking] {
+            rig.app.sessions = sessions
+            strip.refresh()
+            #expect(strip.panelForTests?.animator().alphaValue == (sessions.isEmpty ? 0 : 1))
+        }
+        strip.animates = false
+        rig.app.sessions = []
+        strip.refresh()
+    }
 }
 
 @MainActor @Test func thePillSaysWhatACommandIsAndTheCardKeepsItWhole() {
