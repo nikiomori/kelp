@@ -106,11 +106,12 @@ enum QwenChat {
     private static func result(
         _ id: String, _ response: [String: Any], _ shown: [String: Any]?, _ parts: [[String: Any]]
     ) -> [String: Any] {
-        let sent = response["response"] as? [String: Any], display = shown?["resultDisplay"]
-        let words = display as? String ?? (sent?["output"] ?? sent?["error"]) as? String ?? ""
-        let output = words.wholeMatch(of: wrapped.regex).map { String($0.1) } ?? words
+        let sent = response["response"] as? [String: Any], drawn = shown?["resultDisplay"] as? [String: Any]
+        let words = [shown?["resultDisplay"], sent?["output"], sent?["error"]].compactMap { $0 as? String }
+        let told = words.first { !$0.isEmpty } ?? ""
+        let output = printed(drawn) ?? told.wholeMatch(of: wrapped.regex).map { String($0.1) } ?? told
         let pictures = (response["parts"] as? [[String: Any]] ?? parts).compactMap(picture)
-        let drawn = display as? [String: Any], diff = drawn?["fileDiff"] as? String ?? ""
+        let diff = drawn?["fileDiff"] as? String ?? ""
         return ChatLines.result(
             id, [ChatLines.text(output)] + pictures, diff: ChatLines.numbered(diff: diff),
             failed: ["error", "cancelled"].contains(shown?["status"] as? String),
@@ -127,7 +128,14 @@ enum QwenChat {
         return status == "background" ? .init(id: id) : .init(id: id, done: status == "completed", report: said)
     }
 
-    /// A failed command's output comes as the model is told it.
+    /// What a command printed, and why it didn't end by itself.
+    private static func printed(_ shown: [String: Any]?) -> String? {
+        guard shown?["type"] as? String == "shell_result" else { return nil }
+        let words = [shown?["error"], shown?["output"]].compactMap { $0 as? String }
+        return words.filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
+    /// Before that, a failed command's output came as the model is told it.
     private static let wrapped = HeldRegex(
         /Command: [\s\S]*?\nOutput: ([\s\S]*)\nError: [\s\S]*?\nExit Code: [\s\S]*/)
 }

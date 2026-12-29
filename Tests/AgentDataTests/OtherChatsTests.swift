@@ -568,6 +568,30 @@ func aFailedDroidTurnSaysWhy(end: String, said: [String]) throws {
     #expect(StepResult.read("c", picture: nil, in: url)?.text == "let x")
 }
 
+/// What a command printed stands in its step, not what its model is told of it, and what a file has, which Qwen Code
+/// doesn't show.
+@Test(
+    arguments: [
+        (["output": "ls: no such file"], "error", "ls: no such file"), (["output": ""], "error", ""),
+        (["output": "half", "error": "It timed out."], "error", "It timed out.\nhalf"),
+        (["output": "", "text": "Command exited with code: 1"], "success", ""), (nil, "success", "Directory: (root)")
+    ] as [([String: String]?, String, String)])
+func whatAQwenCommandPrintedIsRead(shown: [String: String]?, status: String, words: String) throws {
+    let result: [String: Any] = [
+        "status": status, "resultDisplay": shown.map { $0.merging(["type": "shell_result"]) { $1 } } ?? ""
+    ]
+    let sent: [String: Any] = ["id": "a", "response": [status == "error" ? "error" : "output": "Directory: (root)"]]
+    let call = ["functionCall": ["id": "a", "name": "run_shell_command", "args": ["command": "ls"]]]
+    let url = try chatScratch("projects/-p/chats/id.jsonl")
+    try ChatLines.data(
+        [("assistant", call, [:]), ("tool_result", ["functionResponse": sent], ["toolCallResult": result])].map {
+            ["type": $0.0, "timestamp": "2026-12-30T02:15:16.711Z", "message": ["parts": [$0.1]]].merging($0.2) { $1 }
+        }
+    ).write(to: url)
+    #expect(try readChat(url).turns.first?.steps?.map(\.failed) == [status == "error" ? true : nil])
+    #expect(StepResult.read("a", picture: nil, in: url)?.text == words)
+}
+
 /// A message Qwen Code took in amid a turn is the user's too. What it says to itself then isn't.
 @Test func aMessageSentAmidQwensTurnShows() throws {
     let entries: [(type: String, subtype: String?, text: String)] = [
