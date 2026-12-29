@@ -118,9 +118,9 @@ struct ChatScroll: NSViewRepresentable {
         fileprivate var arrive: (() -> Void)?
         /// The user goes up from the chat's end, however slowly. What is said meanwhile doesn't hold them there.
         fileprivate(set) var leaves = false
-        /// What stays where it is, until the chat's new layout is in place: its end, or the words from the page's top
-        /// on, of all there were.
-        private enum Kept { case end, words([Words], of: Set<NSView>) }
+        /// What stays where it is, until the chat's new layout is in place: its end, of a page that started there, or
+        /// the words from the page's top on, of all there were.
+        private enum Kept { case end(CGFloat), words([Words], of: Set<NSView>) }
         private var kept: Kept?
 
         /// The page slides to a message: nothing comes over it until it rests, and then `arrive` sends it there again
@@ -173,7 +173,7 @@ struct ChatScroll: NSViewRepresentable {
                 words.at = frame.minY + words.part * frame.height - page.minY
                 return words.at < -2 * Metrics.chatGap ? nil : words
             }
-            kept = atEnd ? .end : .words(near, of: Set(all.map(\.text)))
+            kept = atEnd ? .end(page.minY) : .words(near, of: Set(all.map(\.text)))
             view?.needsLayout = true
         }
 
@@ -183,9 +183,9 @@ struct ChatScroll: NSViewRepresentable {
             self.kept = nil
             var place = page.bounds
             switch kept {
-            case .end:
+            case .end(let start):
                 // The box of a message the user changes isn't pushed off the page.
-                let box = words.first { $0.text is NSTextView && $0.box.frame.minY >= place.minY }?.box.frame.minY
+                let box = words.first { $0.text is NSTextView && $0.box.frame.minY >= start }?.box.frame.minY
                 place.origin.y = min(
                     page.documentRect.maxY - place.height, box.map { $0 - Metrics.pageInset } ?? .infinity)
             case .words(let near, let known):
