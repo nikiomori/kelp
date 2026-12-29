@@ -28,7 +28,7 @@ public enum ChatLines {
             let settings = FileManager.default.contents(atPath: DroidChat.settings(url).path)
             return (DroidChat.messages(tail, settings: settings), whole)
         }
-        if UsageFormat.qwen.reads(url) { return (QwenChat.messages(tail), whole) }
+        if QwenChat.reads(url) { return (QwenChat.messages(tail, of: url), whole) }
         guard let mode = planMode(beside: url) else { return (tail, whole) }
         let summary = url.deletingLastPathComponent().appendingPathComponent("summary.json")
         let kept = [summary, mode].map { FileManager.default.contents(atPath: $0.path) }
@@ -44,7 +44,7 @@ public enum ChatLines {
     static func plain(_ url: URL) -> Bool {
         url.pathExtension == "jsonl" && url.fragment == nil
             && ![CopilotChat.file, MuseChat.file, FxChat.file].contains(url.lastPathComponent)
-            && !DroidChat.reads(url) && !UsageFormat.qwen.reads(url) && !UsageFormat.grok.reads(url)
+            && !DroidChat.reads(url) && !QwenChat.reads(url) && !UsageFormat.grok.reads(url)
     }
 
     /// The same for Grok's updates that were read elsewhere (for a remote project, on its host).
