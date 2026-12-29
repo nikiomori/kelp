@@ -41,6 +41,17 @@ extension BrowserPlace {
         return true
     }
 
+    /// Shows the tab that a page opened before, as the user clicks a link to it again (`target=help`). WebKit loads it
+    /// there without asking for its window to come in front, so nothing seemed to happen.
+    func comesToFront(_ tab: BrowserTab, for action: WKNavigationAction) {
+        // WebKit gives no frame for a load of Kelp's own.
+        guard tab.openedByPage, tab.web.url != nil,
+            let from = (action.value(forKey: "sourceFrame") as? WKFrameInfo)?.webView, from !== tab.web,
+            pages.pages.contains(where: { $0.web === from }), let id = id(of: tab), tabs[id] != nil
+        else { return }
+        tabs.front = id
+    }
+
     /// Whether `url` is on another site than `address`, whose subdomains are the same site.
     nonisolated static func leaves(_ address: String, for url: URL) -> Bool {
         guard let site = AgentSites.site(of: address), let next = AgentSites.site(of: url.absoluteString) else {

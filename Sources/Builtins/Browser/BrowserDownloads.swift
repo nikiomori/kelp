@@ -48,7 +48,10 @@ extension BrowserTab: WKDownloadDelegate {
             return (.cancel, preferences)
         }
         if home?.takes(action, from: self) == true { return (.cancel, preferences) }
-        if action.targetFrame?.isMainFrame == true, action.isUsers { asked.refused.remove(Self.appByPage) }
+        if action.targetFrame?.isMainFrame == true, action.isUsers {
+            asked.refused.remove(Self.appByPage)
+            home?.comesToFront(self, for: action)
+        }
         if action.shouldPerformDownload { downloadDecided = Date() }
         asked.usersLoad = action.isUsers
         let sends = action.request.httpMethod == "POST"

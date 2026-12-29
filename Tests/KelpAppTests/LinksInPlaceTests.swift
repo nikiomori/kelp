@@ -111,6 +111,32 @@ extension OneAtATime {
             #expect(many.words == words && !bench.isZoomed)
         }
 
+        /// A link to a window that its page opened before (`target=help`) shows that tab again.
+        @Test(.timeLimit(minutes: 1)) func aLinkToAnOpenWindowShowsIt() async throws {
+            let (server, address) = try await serving {
+                http(
+                    $0.contains("GET /help")
+                        ? "<title>Help</title>" : "<title>Shop</title><a id=a href=/help target=help>Help</a>")
+            }
+            let rig = try AskRig(), tab = rig.tab, place = rig.place
+            defer {
+                server.cancel()
+                rig.window.orderOut(nil)
+            }
+            tab.load(address)
+            #expect(try await waitFor { tab.page.title == "Shop" && !tab.web.isLoading })
+            let shop = try #require(place.tabs.front)
+            func click() async throws { _ = try await tab.web.evaluateJavaScript("a.click(); 0") }
+            try await click()
+            #expect(try await waitFor { place.tabs.front != shop && place.frontPage?.page.title == "Help" })
+            let help = place.tabs.front
+            place.tabs.front = shop
+            #expect(place.frontPage === tab)
+            try await click()
+            #expect(try await waitFor { place.tabs.front == help })
+            #expect(place.tabs.pages.count == 2)
+        }
+
         /// A link looked at over a page and then opened as a tab stands in for that page as well. One opened beside
         /// has no way back: its page is there.
         @Test func aLookedAtPageStandsInToo() throws {
