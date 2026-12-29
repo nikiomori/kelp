@@ -74,7 +74,7 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
     }
     /// What was pasted or dropped into the text, each as it was then. nil once the text was set from outside: what of
     /// that was pasted isn't known.
-    package private(set) var pasted: [String]? = []
+    private(set) var pasted: [String]? = []
     /// Whether a paste is more than words: one of a few lines is as good as typed.
     package nonisolated static func isMuch(_ text: String) -> Bool {
         text.count > 800 || text.count(where: \.isNewline) > 2
