@@ -260,8 +260,9 @@ final class PageWeb: WKWebView {
                 return leave()
             }
             self.face = face
+            let bar = NSScroller.preferredScrollerStyle == .legacy ? PageFace.noScrollBar : ""
             links.load(
-                face.html, baseURL: URL(fileURLWithPath: path).deletingLastPathComponent(), scripts: face.scripts,
+                face.html + bar, baseURL: URL(fileURLWithPath: path).deletingLastPathComponent(), scripts: face.scripts,
                 pageScripts: face.hasFrames, in: self)
             late.after(wait) { [weak self] in self?.stand() }
         }

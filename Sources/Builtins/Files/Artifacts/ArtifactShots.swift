@@ -78,7 +78,7 @@ final class ArtifactShots: NSObject, WKNavigationDelegate {
                 WKUserScript(source: source, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
         }
         await withCheckedContinuation { done in
-            loading = (web.loadHTMLString(face.html, baseURL: base), done)
+            loading = (web.loadHTMLString(face.html + PageFace.noScrollBar, baseURL: base), done)
             let navigation = loading?.navigation
             DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
                 MainActor.assumeIsolated {   // asyncAfter on the main queue

@@ -68,6 +68,8 @@ struct PageFace: Sendable {
         <style>body{padding:20px!important}body.kelp-dash,body.kelp-motion-page{padding:0!important}
         .kelp-dash .boards{flex-direction:column}</style>
         """
+    /// Takes off the bar of a Mac that always shows scroll bars: it makes a page narrower, and is in its picture.
+    static let noScrollBar = "<style>html::-webkit-scrollbar{display:none}</style>"
     /// Makes each board as tall as what is in it, and the canvas as wide as the page.
     private static let fit = """
         window.kelpFit = () => {
