@@ -21,16 +21,17 @@ extension BrowserTab: WKUIDelegate {
     /// Whether it is of a space that is locked now. What it asks is refused: a sheet would tell what is open there.
     var isShut: Bool { home?.isShut(self) == true }
 
-    /// The web views of windows that the user's pages opened, with what the opener was tested under and whether they go
-    /// to a site, by their tab's address. Each is kept until its tab takes it (`BrowserTab.init`).
+    /// The web views of windows that the user's pages opened, with what the opener was tested under and the site they go
+    /// to, by their tab's address. Each is kept until its tab takes it (`BrowserTab.init`).
     static var opened: [String: Opened] = [:]
-    typealias Opened = (web: WKWebView, from: PageConditions, goes: Bool)
+    typealias Opened = (web: WKWebView, from: PageConditions, goes: URL?)
     /// Shows such a window: covered while its site is on its way, or with what the page writes in it.
     func take(_ opened: Opened) {
         conditions.graphics = opened.from.graphics
         conditions.flags = opened.from.flags
         showConditions()
-        if opened.goes { hideUndrawn() } else { showStart(false) }
+        asked.link = opened.goes
+        if opened.goes != nil { hideUndrawn() } else { showStart(false) }
         showPage()
     }
 
@@ -72,7 +73,7 @@ extension BrowserTab: WKUIDelegate {
         if let own = configuration.preferences.copy() as? WKPreferences { configuration.preferences = own }
         let popup = BrowserWeb(frame: .zero, configuration: configuration)
         let key = "about:blank#opened-\(UUID().uuidString.prefix(6))"
-        Self.opened[key] = (popup, conditions, navigationAction.request.url?.host != nil)
+        Self.opened[key] = (popup, conditions, navigationAction.request.url.flatMap { $0.host == nil ? nil : $0 })
         if let home { home.open(key, from: self) } else { app.workbench.open(key) }
         return popup
     }

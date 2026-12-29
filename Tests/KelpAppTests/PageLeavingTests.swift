@@ -22,22 +22,8 @@ extension OneAtATime {
         private func type(on tab: BrowserTab) async throws {
             _ = try await tab.web.evaluateJavaScript("t.focus(); document.execCommand('insertText', false, 'Tide'); 0")
             if tab.holds.typed.isEmpty {
-                tab.holds.typed = [try #require(await frame(of: tab))]
+                tab.holds.typed = [try #require(await tab.frameNow())]
             }
-        }
-        private func frame(of tab: BrowserTab) async -> WKFrameInfo? {
-            final class Hears: NSObject, WKScriptMessageHandler {
-                var frame: WKFrameInfo?
-                func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
-                    frame = message.frameInfo
-                }
-            }
-            let hears = Hears(), content = tab.web.configuration.userContentController
-            content.add(hears, name: "frame")
-            defer { content.removeScriptMessageHandler(forName: "frame") }
-            _ = try? await tab.web.evaluateJavaScript("webkit.messageHandlers.frame.postMessage(1); 0")
-            _ = try? await waitFor { hears.frame != nil }
-            return hears.frame
         }
         private func drafted() async throws -> (AskRig, NWListener, String) {
             let (server, address) = try await serving {
