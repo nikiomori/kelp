@@ -85,7 +85,9 @@ extension Sessions {
         guard isPaused(rec) || rec.connectionLost else { throw RPCError.notRunning(id) }
         (rec.exitCode, rec.lastReport, rec.typed, rec.status) = (nil, nil, nil, status)   // typed: comes back by itself
         let manifest = try setup.manifest(rec.agent, command: nil, fallbackArgv: rec.argv)
-        rec.argv = argv ?? setup.resuming(&rec, manifest)   // the conversation it found is this session's from now on
+        let resumed = argv ?? setup.resuming(&rec, manifest)   // it asks whether something was typed (`wasTold`)
+        try agentUsage.conversations.forgetHeard(rec)   // by its old argv
+        rec.argv = resumed   // the conversation it found is this session's from now on
         var env = setup.launchEnv(manifest, rec)
         let run = try setup.launch(rec.argv, cwd: rec.cwd, manifest: manifest, tmux: rec.tmux, env: &env)
         let ls = try LiveSession(
@@ -104,6 +106,7 @@ extension Sessions {
         ls.giveBackOwed(from: store)
         publish(ls)
         ls.start()
+        if argv == nil { ChatReopening(sessions: self).waitAgain(ls) }
         return ls
     }
 
@@ -331,6 +334,7 @@ extension Sessions {
             // Events and turns get each change, in order: a result passed on late, its agent ended, is still one.
             if snapshot.status != ls.snapshot.status, !live.holds.hides(snapshot) { events.heard(snapshot) }
             publishHere(ls)
+            if [.idle, .error, .exited].contains(snapshot.status) { ls.keepStopped(in: store) }
             ls.noteTurn(snapshot.status, remotes: remotes)
             // Answered in the terminal, a question's hook goes without. Read as it is now: a new one may wait already.
             if ls.snapshot.status != .waiting { permissions.answerPermission(sid, nil) }
@@ -355,7 +359,9 @@ extension Sessions {
             self?.keepArtifactVersions(session: sid, worktree: rec.worktreeId, prompt: prompt, sent: sent)
             if let self, let ls = existing(sid), setup.noteConversation(of: ls, among: live.all) { publish(ls) }
         }
-        callbacks.openCommands = { [weak self] ls in self.map { ls.openCommands($0.agentUsage) } ?? [] }
+        callbacks.chatFile = { [weak self] ls in
+            self?.agentUsage.conversations.chatFile(of: ls.snapshot, live: ls)
+        }
         if let bot = rec.bot {
             callbacks.say = { [weak self] text in if let self { bots.say(text, in: sid, to: bot, self) } }
         }

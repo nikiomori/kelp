@@ -233,7 +233,10 @@ extension DiffViewController {
             let room = bandRoom(row)
             return TextSize.of(Metrics.panelHeader) + room.top + room.bottom
         }
-        if case .lock = diffRow { return max(lineHeight, Metrics.row) }
+        switch diffRow {
+        case .lock, .binary: return max(lineHeight, Metrics.row)
+        default: break
+        }
         func lines(_ line: DiffLine?, _ column: String) -> Int {
             guard let line, let tableColumn = table.tableColumn(withIdentifier: .init(column)) else { return 1 }
             let width = tableColumn.width - 4, marked = prefix(line)

@@ -69,6 +69,10 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
     private var reloads = 0, menus = 0
     private var jiraJQL = "project = ENG AND statusCategory != Done ORDER BY priority DESC"
     private(set) lazy var tasksWatch = Watched(.tasks, in: app)
+    let links = ProjectLinks()
+    /// The pull requests whose rows were last measured with a line for their chat.
+    var tall: Set<Int> = []
+    private(set) lazy var whenShown = WhenShown(view)
 
     override func loadView() {
         source.controlSize = .small
@@ -129,8 +133,7 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
             pushed(issues.map(Row.issue))
         }
         followNews()
-        followTasks()
-        followChats()
+        followProject()
         // A task started from an item makes its project a workspace, so the list reads again, quietly, to mark it.
         track(owner: self, now: false) { [weak self] in
             self.map { vc in vc.app.worktrees.filter { $0.repoId == vc.repoId }.map(\.id) } ?? []

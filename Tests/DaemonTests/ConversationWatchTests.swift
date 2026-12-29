@@ -124,6 +124,23 @@ private final class Heard: Sendable {
     #expect(try await waitFor(5) { heard.saying == nil })
 }
 
+/// A chat's first turn may be over before its file, which wasn't there, is looked for again: its end says to look.
+@Test func aShortFirstTurnShowsAsItEnds() async throws {
+    let w = try await world(agents: [
+        .init(id: "qwen", name: "Qwen Code", command: "/bin/sh", args: ["-c", "exec sleep 30"])
+    ])
+    defer { w.d.stop() }
+    let s = try await w.c.call(SessionCreate(worktreeId: try await firstWorkspace(w).id, agent: "qwen"))
+    let live = try #require(w.d.sessions.existing(s.id)), chat = ChatFile(.of(w.d))
+    _ = try await w.c.call(SessionHook(id: s.id, event: "working"))
+    #expect(chat.file(of: live.snapshot, live) == nil)
+    let file = tmp().appendingPathComponent(UUID().uuidString + ".jsonl")
+    defer { try? FileManager.default.removeItem(at: file) }
+    try Data("{}\n".utf8).write(to: file)
+    _ = try await w.c.call(SessionHook(id: s.id, event: "done", transcript: file.path))
+    #expect(chat.file(of: live.snapshot, live)?.path == file.path)
+}
+
 /// A piece whose hook was stopped never comes: what came after it waits a second for it, and no longer.
 @Test func aLostPieceDoesntHoldBackTheRest() {
     var saying = LiveSession.Saying(message: "m")

@@ -303,15 +303,42 @@ extension OneAtATime {
     @Test func aBlockFadesInWithoutLayingThePageOut() async throws {
         Motion.pinned = false
         defer { Motion.pinned = nil }
-        let page = CountedPage(rootView: AnyView(Text("It is done.").modifier(FadesIn(on: true)))), window = shown(page)
+        let page = CountedPage(rootView: AnyView(Text("It is done.").modifier(FadesIn(over: .black))))
+        let window = shown(page)
         defer { window.orderOut(nil) }
         #expect(try await waitFor { page.layers.contains { $0.animation(forKey: "opacity") != nil } })
-        let fade = try #require(page.layers.first { $0.animation(forKey: "opacity") != nil }), laid = page.laid
-        #expect(fade.bounds.size == page.fittingSize)
+        let cover = try #require(page.layers.first { $0.animation(forKey: "opacity") != nil }), laid = page.laid
+        #expect(cover.bounds.size == page.fittingSize && cover.backgroundColor == NSColor.black.cgColor)
         #expect(page.hitTest(NSPoint(x: page.bounds.midX, y: page.bounds.midY)) === page)
-        #expect(try #require(fade.presentation()).opacity < 1)
-        #expect(try await waitFor { fade.presentation()?.opacity == 1 })
+        #expect(try #require(cover.presentation()).opacity > 0)
+        #expect(try await waitFor { cover.presentation()?.opacity == 0 })
         #expect(page.laid <= laid + 1)
+    }
+
+    /// Once there, it is as bright as what never faded. The system's greys (a list's numbers, a rule) are added to what
+    /// is under them, and under a mask, which could fade it in too, there is nothing.
+    @Test(arguments: [(NSAppearance.Name.darkAqua, 0x1e1e22), (.aqua, 0xfafafc)])
+    func aBlockThatFadedInKeepsItsGreys(_ look: NSAppearance.Name, _ ground: Int) throws {
+        Motion.pinned = false
+        defer { Motion.pinned = nil }
+        let ground = NSColor(hex: ground)
+        func grey(over: NSColor?) -> some View { Rectangle().fill(.secondary).modifier(FadesIn(over: over)) }
+        let page = HStack(spacing: 0) {
+            grey(over: nil)
+            grey(over: ground)
+        }
+        let window = NSWindow(
+            contentRect: .init(x: 0, y: 0, width: 80, height: 20), styleMask: [], backing: .buffered, defer: true)
+        window.appearance = NSAppearance(named: look)
+        let root = NSVisualEffectView()   // as in Kelp's window
+        root.material = .sidebar
+        window.contentView = root
+        root.pin(NSHostingView(rootView: page.background(Color(nsColor: ground))))
+        root.layoutSubtreeIfNeeded()
+        let picture = try #require(root.bitmapImageRepForCachingDisplay(in: root.bounds))
+        root.cacheDisplay(in: root.bounds, to: picture)
+        let greys = [1, 3].map { picture.colorAt(x: picture.pixelsWide * $0 / 4, y: picture.pixelsHigh / 2) }
+        #expect(greys[0] != nil && greys[0] == greys[1])
     }
 
     /// So a chat isn't laid out while nothing new comes, though its agent works.

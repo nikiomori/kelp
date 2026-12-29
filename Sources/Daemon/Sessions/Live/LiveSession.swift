@@ -33,7 +33,7 @@ final class LiveSession: Sendable {
         var turnStarted: (@Sendable (SessionTurns.Mark, String?) -> Void)?
         /// A turn kept by `turnStarted` stopped, leaving its folder as this snapshot.
         var turnStopped: (@Sendable (_ turn: String, _ tree: String) -> Void)?
-        var openCommands: @Sendable (LiveSession) -> [String] = { _ in [] }   // `OpenCall`
+        var chatFile: @Sendable (LiveSession) -> URL? = { _ in nil }   // for `OpenCall`
         /// A turn ended: the prompt that started it, and what was sent while it ran. Its pages keep a version.
         var turnEnded: (@Sendable (String, [String]) -> Void)?
         /// Takes the text sent to a bot's chat, where it goes to OpenBot and isn't typed (`Bots`).
@@ -54,6 +54,7 @@ final class LiveSession: Sendable {
     let searched = OSAllocatedUnfairLock<(stamp: [Int], text: OutputSearch.Lines)?>(initialState: nil)
     let logURL: URL
     let trail: StatusTrail
+    let said = SaidOnScreen()
     /// Everything written into the program, in order: text Kelp types (Enter included, see `type`) and the user's keys,
     /// so keys pressed while a send waits for its Enter land after that Enter instead of being sent with it.
     let sends = DispatchQueue(label: "kelp.session.send")
@@ -326,7 +327,7 @@ final class LiveSession: Sendable {
             continueIfDue(&st)
             // Deliver the launch prompt once the TUI has drawn and gone quiet (or after a timeout).
             let quiet = Date().timeIntervalSince(st.lastOutputAt ?? st.started) > 1.5   // a program that prints nothing (cat) is quiet too
-            let settled = st.settled(quiet: quiet)
+            let settled = st.settled(quiet: quiet, size: pty.size)
             // Not once the session is let go, because a session being handed over takes what waits along with it
             // (`handedOver`).
             if let prompt = st.pendingPrompts.first, settled, !st.letGo, st.readyForText(submits: !prompt.draft) {

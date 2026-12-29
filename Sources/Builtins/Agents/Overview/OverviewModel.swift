@@ -1,3 +1,4 @@
+import AppKit
 import Core
 import DesignKit
 import Foundation
@@ -160,23 +161,43 @@ final class OverviewModel {
         Date.ISO8601FormatStyle(timeZone: .current).year().month().day().format(date)
     }
 
+    /// What the costs were made from. Their rows are drawn again only with new costs, and nothing tells them that a day
+    /// is over, that a plan's reading got old or that the text is larger now: the minute and the font do.
+    private struct Sources: Equatable {
+        var work: UsageTasks.Result, known: OverviewCosts.Known, minute: Int, font: NSFont
+    }
+    @ObservationIgnored private var made: (from: Sources, costs: OverviewCosts)?
+
     /// The last days' work with its cost, as the chats, pull requests and plans are now; nil until it is read.
-    var costs: OverviewCosts? {
+    var costs: OverviewCosts? { costs(with: cards) }
+
+    /// The same for the page, which has its `cards` already. It asks at every step of a chat, up to 20 times a second,
+    /// and gets the same costs until something they are made from changes. All of that is read each time, because the
+    /// page doesn't hear of what it didn't read.
+    func costs(with cards: [OverviewCard], now: Date = Date()) -> OverviewCosts? {
         guard let work else { return nil }
-        let left = Dictionary(
-            cards.filter { !$0.uncommitted.isEmpty }.map { ($0.id, ($0.added, $0.removed)) },
-            uniquingKeysWith: { a, _ in a })
-        var known = OverviewCosts.Known()
-        known.merged = merged
-        for repo in Set(work.parts.compactMap(\.repo)) { known.open[repo] = app.latest(PRsEvent.self, repo)?.prs }
-        known.plans = plans
-        known.session = app.session
-        known.project = { [app] part in
-            app.repo(part.repo).map(\.name) ?? (part.session == nil ? part.project : String(localized: "Chats"))
+        let sources = Sources(
+            work: work, known: known(of: work, cards), minute: Int(now.timeIntervalSinceReferenceDate / 60),
+            font: .ui(TextSize.body))
+        if made?.from != sources { made = (sources, OverviewCosts(work, days: Self.week(now), known: sources.known)) }
+        return made?.costs
+    }
+
+    /// What the app knows of `work` now, with the lines that lie uncommitted in the chats of `cards`.
+    private func known(of work: UsageTasks.Result, _ cards: [OverviewCard]) -> OverviewCosts.Known {
+        var known = OverviewCosts.Known(merged: merged, plans: plans)
+        for repo in Set(work.parts.compactMap(\.repo)) {
+            known.open[repo] = app.latest(PRsEvent.self, repo)?.prs
+            known.projects[repo] = app.repo(repo)?.name
         }
-        known.agent = app.catalog.name
-        known.uncommitted = { left[$0] }
-        return OverviewCosts(work, days: Self.week(), known: known)
+        for agent in Set(work.parts.map(\.agent)) { known.agents[agent] = app.catalog.name(agent) }
+        for id in Set(work.parts.compactMap(\.session)) {
+            known.chats[id] = app.session(id).map { .init(title: $0.displayTitle, status: $0.shownStatus) }
+        }
+        for card in cards where !card.uncommitted.isEmpty {
+            known.chats[card.id]?.uncommitted = .init(added: card.added, removed: card.removed)
+        }
+        return known
     }
 
     /// The agents' plans, by the week limit each one reads.

@@ -21,10 +21,11 @@ extension SessionStop: AsyncHandled {
 }
 
 extension LiveSession {
-    /// Presses the keys that stop the turn, or the first of them for what the agent asks: it closes that. Returns
-    /// whether its field is to be looked at then (`takeBack`): nothing else is typed until it was.
+    /// Presses the keys that stop the turn, or the first of them for what the agent asks: it closes that. oh-my-pi's
+    /// own question takes two, as the first only leaves its form. Returns whether the agent's field is to be looked at
+    /// then (`takeBack`): nothing else is typed until it was.
     private func pressStop() -> Bool {
-        let (keys, looks) = state.withLock { st -> (ArraySlice<String>, Bool) in
+        let (keys, looks) = state.withLock { st -> ([String], Bool) in
             // Before its first prompt an agent asks whether to start at all, and the key would quit it.
             guard st.waits ? st.typedYet : st.record.status == .working,
                 // Pressed once more as it stops, ⌃C would be on its way to quit it. Marked here, for a double click.
@@ -34,16 +35,16 @@ extension LiveSession {
             let looks =
                 !st.tuning && st.record.status == .working && st.agent.givesBack != nil && st.kept.typing.isEmpty
             if looks { st.tuning = true }
-            return (st.agent.stopKeys.prefix(st.waits ? 1 : .max), looks)
+            guard st.waits else { return (st.agent.stopKeys, looks) }
+            let times = st.agent.id == "omp" && !st.record.asksPermission ? 2 : 1
+            return (st.agent.stopKeys.prefix(1).flatMap { Array(repeating: $0, count: times) }, looks)
         }
-        for (index, key) in keys.enumerated() {
-            if index > 0 {   // two at once are read as one key
-                sends.async { [pty] in
-                    pty.waitForWrites()
-                    Thread.sleep(forTimeInterval: 0.15)
-                }
-            }
+        for key in keys {
             userInput(Data(key.utf8))
+            sends.async { [pty] in   // what comes sooner is read as one key with it: Esc and "/" as ⌥/
+                pty.waitForWrites()
+                Thread.sleep(forTimeInterval: 0.15)
+            }
         }
         return looks
     }
@@ -117,21 +118,28 @@ extension LiveSession {
         return false
     }
 
-    /// The words before the cursor on its row, which stands in the agent's field.
-    private func field() -> String {
-        guard let size = pty.size else { return "" }
-        let row = Log.session.attempt("reading an agent's field") {
-            try Screen.beforeCursor(of: state.withLock { $0.drawn }, cols: size.cols, rows: size.rows)
-        }
-        return Self.words((row ?? "").drop { $0.isWhitespace || "❯›>╰─│┃".contains($0) })
+    /// The screen's rows down to the cursor, of the last what stands before it.
+    func toCursor() -> [String] {
+        guard let size = pty.size else { return [] }
+        return Log.session.attempt("reading an agent's field") {
+            try Screen.toCursor(of: state.withLock { $0.drawn }, cols: size.cols, rows: size.rows)
+        } ?? []
+    }
+    func beforeCursor() -> String { toCursor().last ?? "" }
+
+    /// Its words, when it stands in the agent's field. Crush begins the second row of a text and the next with ":::".
+    func field() -> String { Self.field(beforeCursor()) }
+    static func field(_ row: String) -> String {
+        words(row.drop { $0.isWhitespace || "❯›>*╰─│┃:".contains($0) })
     }
 
     /// Whether `row` of the field is the last of `text`, or stands for something pasted in it. The pictures a message
-    /// begins with stand as marks before its words ("[Image #1] Look").
+    /// begins with stand as marks before its words ("[Image #1] Look"). oh-my-pi's marks are a sign with a number, by
+    /// its symbols: emoji, a Nerd Font's, or letters.
     static func ends(_ text: String, with row: String) -> Bool {
         !row.isEmpty
-            && (words(text).hasSuffix(row.replacing(/^(\[Image #?\d+\] ?)+/, with: ""))
-                || row.contains(/\[(Pasted|Paste|Image)\b[^\]]*\]$/))
+            && (words(text).hasSuffix(row.replacing(/^((\[Image #?\d+\]|(📷|\u{F03E}|img) #\d+) ?)+/, with: ""))
+                || row.contains(/\[(Pasted|Paste|Image)\b[^\]]*\]$|(^|\ )(📷|📄|\u{F03E}|\u{F15C}|img|txt) #\d+$/))
     }
     private static func words(_ text: some StringProtocol) -> String {
         text.split(whereSeparator: \.isWhitespace).joined(separator: " ")

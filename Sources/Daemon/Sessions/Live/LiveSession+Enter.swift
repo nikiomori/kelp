@@ -1,0 +1,202 @@
+import Agents
+import Core
+import Foundation
+
+// The Enter after a text: when it is pressed, and what becomes of the text when a question came up that would take it
+// for an answer, usually "Yes".
+
+/// A text that was given to `LiveSession.type`: whose words it is, and what in it isn't the user's own (`wrote`).
+struct TypedText { let said: OwedInput, from: TypedFrom, notOwn: [String]? }
+
+extension LiveSession.State {
+    /// Whether nothing came up on screen since a send's `text` went in. A dialog that opens in those moments would take
+    /// the send's Enter as its answer, usually "Yes". The text's own first line next to the input box's cursor ("❯ 1.
+    /// fix the tests") isn't a menu, and nothing is one while the text stands there whole (`inField`, by `isInField`),
+    /// however the agent draws its lines. Words that answer (`answers`) are in a menu's own row for them, after its
+    /// ">".
+    func takesEnter(after text: String, answers: Bool = false, inField: Bool? = nil) -> Bool {
+        guard steering == nil, answers || !asks, !trustQuestionOpen() else { return false }
+        if let inField { return inField }
+        guard menuOpen(), let option = AgentManifest.AutoAnswer.optionAtCursor(menuScreen()) else { return true }
+        return text.hasPrefix(answers ? option.replacing(/^\d+\.\ >\ */, with: "") : option)
+    }
+
+    /// Whether these agents' cursor is in their field, and nowhere else, in a turn. Copilot and Qwen Code hide it also
+    /// without the focus.
+    private var fieldHasCursor: Bool {
+        ["opencode", "kilo", "crush", "grok"].contains(record.agent) && [.working, .waiting].contains(detector.status)
+    }
+
+    /// Whether the agent's field is away in its turn, told by the cursor. They hide it while they ask something, and as
+    /// they draw, so what is drawn whole counts. The question of any other is a numbered menu.
+    var isAway: Bool {
+        guard fieldHasCursor, let end = ring.range(of: Self.frameEnd, options: .backwards) else { return false }
+        return Self.hidesCursor(ring[..<end.lowerBound])
+    }
+
+    /// Whether it was away at any time since `size` bytes were printed (`logSize`): a question that a program answers
+    /// comes and goes in a blink.
+    func wasAway(since size: Int) -> Bool {
+        guard fieldHasCursor else { return false }
+        var drawn = ring.suffix(max(0, logSize - size))
+        while let end = drawn.range(of: Self.frameEnd) {
+            if Self.hidesCursor(drawn[..<end.lowerBound]) { return true }
+            drawn = drawn[end.upperBound...]
+        }
+        return false
+    }
+
+    private static var frameEnd: Data { Data("\u{1B}[?2026l".utf8) }
+    /// By the last that is said of it.
+    private static func hidesCursor(_ drawn: Data) -> Bool {
+        let last = drawn.range(of: Data("\u{1B}[?25".utf8), options: .backwards)
+        return last.map { drawn[$0.upperBound...].first == UInt8(ascii: "l") } == true
+    }
+
+    /// Whether what is typed now goes to something the agent asks, told yet or not.
+    var isBehind: Bool { !takesEnter(after: "") || isAway }
+
+    /// Notes that a send's Enter wasn't pressed: its text is a draft for the user now, and no line went in for a hook
+    /// to answer.
+    mutating func enterHeld() {
+        kept.boxEmpty = false
+        kept.draftWaiting = true
+        lineSentUp = nil
+    }
+
+    /// Keeps `text`, what is left to type of `typed`, until the question that came up is answered. Then it goes in as
+    /// whose it was: ahead of what was sent after it when a part of it is in already (`isNext`), or else behind what is
+    /// kept.
+    mutating func hold(_ text: String, of typed: TypedText, isNext: Bool) {
+        let said = typed.said
+        kept.unheard.removeAll { $0.text == said.text }
+        (kept.boxEmpty, lineSentUp) = (false, nil)
+        if said.draft { kept.draftWaiting = false }
+        trail.add("a question is open, or the user types: what was sent waits")
+        switch typed.from {
+        case .user:
+            if let notOwn = typed.notOwn { kept.ownWords.append(.init(text: text, pasted: notOwn)) }
+            pendingPrompts.insert((text, said.draft, said.paste), at: isNext ? 0 : pendingPrompts.count)
+        case .report: reports.insert(text, at: 0)
+        case .goOn: record.continueAt = Date()
+        case .command: break
+        }
+    }
+}
+
+extension LiveSession {
+    /// Keeps a text back whose Enter a question would take. What was pasted (`isPasted`) went by it, or stands in the
+    /// field that Claude Code and oh-my-pi have beside a question, where it is in the way of the answer: it is taken
+    /// out there, and typed again after the answer. Something that is in the way for the fourth time only looks like a
+    /// question: then the text is a draft for the user, as what was typed as keys is.
+    func keepBack(_ text: String, of typed: TypedText, isPasted: Bool, inField: Bool) {
+        let isHeld = state.withLock { state in
+            guard isPasted, state.dialog.holds < 3 else {
+                state.enterHeld()
+                return false
+            }
+            state.dialog.holds += 1
+            state.dialog.leftover = inField ? nil : text
+            state.hold(text, of: typed, isNext: true)
+            return true
+        }
+        if isHeld, inField { takeOut(text) }
+    }
+
+    /// Takes out what a question left in the agent's field, before the next text goes in. Words that were in it as the
+    /// question opened are there again after the answer, and they are typed again, or the user took them back. It goes
+    /// by what the field shows now, because the agent may have dropped them. Returns false, with all as it is, once the
+    /// user typed there or presses keys: then it is theirs.
+    func takeOutLeftover() -> Bool {
+        let (leftover, inputs) = state.withLock { ($0.isBehind ? nil : $0.dialog.leftover, $0.inputs) }
+        guard let leftover else { return true }
+        let isThere = { Self.ends(leftover, with: self.field()) }
+        let isTheirs = { self.state.withLock { !$0.kept.typing.isEmpty || $0.inputs != inputs } }
+        look(atMost: 1) { _ in isThere() || isTheirs() }
+        if isTheirs() { return false }
+        state.withLock { $0.dialog.leftover = nil }
+        if isThere() {
+            takeOut(leftover)
+            look { _ in !isThere() }
+        }
+        return true
+    }
+
+    private func takeOut(_ text: String) { pty.write(Data(repeating: 0x7F, count: text.utf16.count)) }
+
+    /// Presses Enter once more for a message whose Enter the agent took for a line break after all: a second later the
+    /// text still ends its field, or stands over the empty line that the Enter made, and since then no hook came,
+    /// nobody typed and nobody pressed Stop. An empty field gets none, and neither do other words.
+    func enterAgain(after text: String, _ inputs: Int) {
+        let at = Date()
+        sends.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self,
+                state.withLock({ $0.inputs == inputs && max($0.lastInputAt ?? .distantPast, $0.lastHookAt) < at })
+            else { return }
+            var rows = toCursor()
+            if rows.last?.allSatisfy(\.isWhitespace) == true { rows.removeLast() }   // an empty field has its mark
+            guard Self.ends(text, with: Self.field(rows.last ?? "")),
+                state.withLock({ $0.takesEnter(after: text, inField: true) })
+            else { return }
+            pty.write(Data("\r".utf8))
+        }
+    }
+
+    /// The time between a send's text and its Enter: 0.3 s for the program to read the text and for a dialog opening
+    /// just then to show. On a busy Mac it reads later. Claude Code and Codex make an Enter that they read together
+    /// with the text one more line of it, Codex also one within 0.1 s of it, and Grok first opens what it has to ask,
+    /// which takes the Enter. What they draw meanwhile (a logo that blinks) says nothing, so with `row`, all that stood
+    /// before the cursor in their field, Enter waits until the text has stood there for a moment, 3 s at the most. One
+    /// that takes a text as soon as it shows it gets Enter then (`isQuick`).
+    /// Limit: any other gets it after 0.3 s, read or not. Six of them, held still for a second, lost nothing by it.
+    func waitForText(_ text: String, in row: String?, isQuick: Bool) {
+        var last = row, since = ContinuousClock.now
+        look { isTime in
+            guard let row else { return isTime }
+            let now = beforeCursor()
+            if now != last { (last, since) = (now, .now) }
+            let isText = Self.ends(text, with: Self.field(now))
+            if isQuick, isText { return true }
+            // Something else than before is a part of the text, with more to come, or the text in the agent's own way.
+            // After a picture sent alone there is no text.
+            return isTime && (now != row || text.isEmpty) && since.duration(to: .now) >= .seconds(isText ? 0.15 : 0.3)
+        }
+    }
+
+    /// Whether `text` went into the agent's field. It didn't when that is away, or was since `size` bytes were printed,
+    /// and the text isn't there a moment after it is back, or once the question is told, unless more stands there than
+    /// before (`row`). nil when the screen doesn't say.
+    func isInField(_ text: String, over row: String, since size: Int) -> Bool? {
+        let isThere = { Self.ends(text, with: self.field()) }
+        if isThere() { return true }
+        guard state.withLock({ $0.isAway || $0.wasAway(since: size) }) else { return nil }
+        var back: ContinuousClock.Instant?
+        look { _ in
+            let (isAway, asks) = state.withLock { ($0.isAway, $0.asks) }
+            back = isAway ? nil : back ?? .now
+            return isThere() || asks || back.map { $0.duration(to: .now) >= .seconds(0.3) } == true
+        }
+        return isThere() ? true : state.withLock(\.isAway) || beforeCursor() == row ? false : nil
+    }
+
+    /// The same for words that answer: until the menu's row for them shows them. Returns whether it does.
+    func waitForAnswer(_ words: String) -> Bool {
+        look { isTime in
+            // Copilot prints the words alone, without their row.
+            isTime
+                && (state.withLock { $0.takesEnter(after: words, answers: true) }
+                    || Self.ends(words, with: field().replacing(/^\d+\.\ ?/, with: "")))
+        }
+    }
+
+    /// Looks every 0.05 s whether `isThere`, which is told when 0.3 s are over, for 3 s at the most.
+    @discardableResult
+    private func look(atMost seconds: Double = 3, _ isThere: (_ isTime: Bool) -> Bool) -> Bool {
+        let start = ContinuousClock.now
+        repeat {
+            Thread.sleep(forTimeInterval: 0.05)
+            if isThere(start.duration(to: .now) >= .seconds(0.3)) { return true }
+        } while start.duration(to: .now) < .seconds(seconds)
+        return false
+    }
+}

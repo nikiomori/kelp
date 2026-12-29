@@ -1,3 +1,4 @@
+import Core
 import DesignKit
 import Foundation
 import KelpKit
@@ -7,8 +8,25 @@ import os
 /// bar's completion. Kept per Mac, in UserDefaults. Limit: the last 2000 addresses, matched from their start.
 enum BrowserHistory {
     static let most = 2000
-    static let key = "browser.history"
-    @MainActor static var urls: [String] { UserDefaults.standard.stringArray(forKey: key) ?? [] }
+    struct Pages: Equatable, Sendable {
+        /// The addresses, newest first.
+        var urls: [String] = []
+        /// The pages' names, by address.
+        var titles: [String: String] = [:]
+        /// When each page was last gone to, by address, in seconds since 2001.
+        var times: [String: Double] = [:]
+    }
+    /// Held here, and written behind: UserDefaults takes 13 ms to be given 2000 pages, and each page gone to is news.
+    /// Pages taken out are waited for, so they are gone from the disk too when Kelp says so.
+    @MainActor static var pages = opened() {
+        didSet {
+            write(pages)
+            if pages.urls.count < oldValue.urls.count { finish() }
+        }
+    }
+    @MainActor static var urls: [String] { pages.urls }
+    @MainActor static var titles: [String: String] { pages.titles }
+    @MainActor static var times: [String: Double] { pages.times }
 
     /// A page's name without its site's at the end ("Whale - Wikipedia"), which the address and the icon say already.
     /// nil when it says nothing else.
@@ -21,17 +39,13 @@ enum BrowserHistory {
             whole.contains(letters(part)) || letters(part).count > 2 && host.contains(letters(part))
         }
         if isSites(title) { return nil }
-        guard let end = title.firstMatch(of: #/\s+[-–—·|•/]\s+([^-–—·|•/]+)$/#), isSites(end.1),
+        guard let end = title.firstMatch(of: siteAtEnd.regex), isSites(end.1),
             end.range.lowerBound > title.startIndex
         else { return title.isEmpty ? nil : title }
         return String(title[..<end.range.lowerBound])
     }
+    private static let siteAtEnd = HeldRegex(#/\s+[-–—·|•/]\s+([^-–—·|•/]+)$/#)
 
-    /// When each page was last gone to, by address, in seconds since 2001.
-    static let timesKey = "browser.historyTimes"
-    @MainActor static var times: [String: Double] {
-        UserDefaults.standard.dictionary(forKey: timesKey) as? [String: Double] ?? [:]
-    }
     /// The day a page stands under, with its year once that is another. One whose time isn't known, as those of another
     /// browser's, is from before all of them.
     static func day(_ time: Double?, now: Date = .now, calendar: Calendar = .current) -> String {
@@ -48,12 +62,6 @@ enum BrowserHistory {
         keep(urls.filter { $0 != address }, titles.filter { $0.key != address })
     }
 
-    /// The pages' names, by address.
-    static let titlesKey = "browser.historyTitles"
-    @MainActor static var titles: [String: String] {
-        UserDefaults.standard.dictionary(forKey: titlesKey) as? [String: String] ?? [:]
-    }
-
     @MainActor static func visited(_ url: URL, title: String? = nil) {
         guard ["http", "https"].contains(url.scheme?.lowercased()) else { return }
         let text = url.absoluteString, all = Array(([text] + urls.filter { $0 != text }).prefix(most))
@@ -66,9 +74,7 @@ enum BrowserHistory {
         let kept = Set(urls)
         var times = times.filter { kept.contains($0.key) }
         if let now { times[now] = Date.now.timeIntervalSinceReferenceDate }
-        UserDefaults.standard.set(times, forKey: timesKey)
-        UserDefaults.standard.set(urls, forKey: key)
-        UserDefaults.standard.set(titles, forKey: titlesKey)
+        pages = Pages(urls: urls, titles: titles, times: times)
     }
 
     /// Adds what another browser went to, after the pages gone to here.
@@ -210,7 +216,7 @@ enum BrowserHistory {
         }
     }
     @MainActor static func clear() {
-        for key in [key, titlesKey, timesKey] { UserDefaults.standard.removeObject(forKey: key) }
+        pages = Pages()
     }
 
     static func bare(_ url: String) -> String {

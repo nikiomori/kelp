@@ -42,9 +42,13 @@ extension AgentUsage {
         return (chats, AgentUsage.groups(weekRows) { $0.agent })
     }
 
-    /// A chat's id: the name of the log it was read from, without its extension.
+    /// A chat's id: the name of the log it was read from, without its extension. Grok and Kimi call every log the same,
+    /// in a folder of the chat's own.
     static func chatId(_ file: String) -> String {
-        URL(fileURLWithPath: file).deletingPathExtension().lastPathComponent
+        var log = URL(fileURLWithPath: file)
+        let up = ["updates.jsonl": 1, "wire.jsonl": 3][log.lastPathComponent] ?? 0   // session_<id>/agents/<agent>/
+        for _ in 0..<up { log.deleteLastPathComponent() }
+        return log.deletingPathExtension().lastPathComponent
     }
 
     /// The title an agent keeps for the conversation in `url`: Claude Code's and Codex's, nil for the others'.
@@ -55,11 +59,14 @@ extension AgentUsage {
         return info.map(\.title).flatMap { $0.isEmpty ? nil : $0 }
     }
 
-    /// Kelp's Claude Code chats by the conversation id they were started or resumed with.
+    /// The agents that name a conversation's log by the id Kelp starts it with.
+    static let told: Set = [Session.claudeAgent, "grok"]
+
+    /// Kelp's chats with those by the conversation id they were started or resumed with.
     func kelpChats() -> [String: String] {
         let all = store.look("the chats") { try $0.sessions() } ?? []
         var out: [String: String] = [:]
-        for session in all where session.agent == Session.claudeAgent {
+        for session in all where Self.told.contains(session.agent ?? "") {
             let argv = session.argv
             guard let flag = argv.lastIndex(where: { $0 == "--session-id" || $0 == "--resume" }), flag + 1 < argv.count
             else { continue }

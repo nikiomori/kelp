@@ -71,6 +71,27 @@ private func queued(_ prompt: Any, _ second: Int, _ more: [String: Any] = ["orig
     #expect(given == .init(user: true, text: "Build it\n\nOnly the debug one\n\nLike this"))
 }
 
+/// What the user said with a no is a message of theirs. Claude Code has it beside the call it refused; a helper's is in
+/// the helper's own chat.
+@Test func whatIsSaidWithANoIsInTheChat() throws {
+    func refused(_ words: String, _ more: [String: Any] = [:]) -> [String: Any] {
+        let told = "The user doesn't want to proceed with this tool use. To tell you how to proceed, the user said:\n"
+        let result: [String: Any] = [
+            "type": "tool_result", "tool_use_id": "a", "is_error": true, "content": told + words
+        ]
+        let picture: [String: Any] = ["type": "image", "source": ["type": "base64", "data": "QQ=="]]
+        return ["type": "user", "timestamp": at(3), "userFeedback": words, "message": ["content": [result, picture]]]
+            .merging(more) { $1 }
+    }
+    let lines =
+        [asked("Plan it", 1), ran("a", 2)[0], refused("The third step first")]
+        + [refused("Not that one", ["isSidechain": true]), said("Here it is again.", 4, stop: "end_turn")]
+    let turns = ConversationTurns.chat(inTail: try data(lines), cut: false).turns
+    #expect(turns.map(\.text) == ["Plan it", "Ran 1 command", "The third step first", "Here it is again."])
+    #expect(turns.map(\.role) == [.user, .did, .user, .agent] && turns[2].amid == true)
+    #expect(turns[2].steps?.first?.pictures == 1)
+}
+
 /// A command typed after ! in the agent's terminal is in the chat with what it printed, as it is in the terminal.
 @Test func aCommandTypedInTheTerminalIsInTheChat() throws {
     func user(_ words: String) -> [String: Any] { ["type": "user", "message": ["content": words]] }

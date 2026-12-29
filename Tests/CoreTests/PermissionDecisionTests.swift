@@ -40,3 +40,12 @@ func thePermissionHookSaysKelpsAnswer(answer: String, offers: [JSONValue]?, deci
             + #""questions":[{"question":"Why?"}]}}"#)
     #expect(try SessionPermissionWait.decision(answer, offers: nil).contains("deny"))
 }
+
+/// Claude Code takes a yes to its plan only with the plan handed back. Any other yes leaves out what was asked.
+@Test(arguments: [
+    ("ExitPlanMode", #"{"behavior":"allow","updatedInput":{"plan":"Three steps"}}"#), ("Bash", #"{"behavior":"allow"}"#)
+])
+func aYesToAPlanHandsThePlanBack(tool: String, decision: String) throws {
+    let asked = JSONValue.obj(["plan": "Three steps"])
+    #expect(try SessionPermissionWait.decision("allow", offers: nil, tool: tool, input: asked) == decision)
+}

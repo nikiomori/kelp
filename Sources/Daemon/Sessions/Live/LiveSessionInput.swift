@@ -24,7 +24,7 @@ extension LiveSession.State {
     /// Whether a hook, or an agent in tmux on a host, says it's asking something, whether or not a menu can be read,
     /// because typed text's Enter would answer it. So does one that reports itself (Pi's "Trust project folder?"). A
     /// terminal's program doesn't: what is sent to it may be the answer.
-    private var asks: Bool {
+    var asks: Bool {
         waits && (reportsTurns || record.reportedBy != nil && (record.isAgent || record.typed != nil))
     }
 
@@ -60,30 +60,13 @@ extension LiveSession.State {
     /// Whether the agent's prompt is what takes keys, with something typed in it or not.
     var atPrompt: Bool {
         steering == nil && !dialog.isClosing && !dialog.saysSignIn && !tuning && answersDue == 0 && !asks
-            && !trustQuestionOpen() && !menuOpen()
-    }
-
-    /// Whether nothing came up on screen since a send's `text` went in. A dialog that opens in those moments would take
-    /// the send's Enter as its answer, usually "Yes". The text's own first line next to the input box's cursor ("❯ 1.
-    /// fix the tests") isn't a menu. Words that answer (`answers`) are in a menu's own row for them, after its ">".
-    func takesEnter(after text: String, answers: Bool = false) -> Bool {
-        guard steering == nil, answers || !asks, !trustQuestionOpen() else { return false }
-        guard menuOpen(), let option = AgentManifest.AutoAnswer.optionAtCursor(menuScreen()) else { return true }
-        return text.hasPrefix(answers ? option.replacing(/^\d+\.\ >\ */, with: "") : option)
+            && !trustQuestionOpen() && !menuOpen() && !isAway
     }
 
     /// Whether the agent takes `text` as soon as it shows it: Claude Code, but for a command or an "@" file, whose list
     /// opens a moment later. Codex reads an Enter that quickly follows typing as a part of a paste.
     func showsTextAtOnce(_ text: String) -> Bool {
         record.agent == Session.claudeAgent && !text.hasPrefix("/") && !text.contains("@")
-    }
-
-    /// Notes that a send's Enter wasn't pressed: its text is a draft for the user now, and no line went in for a hook
-    /// to answer.
-    mutating func enterHeld() {
-        kept.boxEmpty = false
-        kept.draftWaiting = true
-        lineSentUp = nil
     }
 
     /// Whether `question` is what the session asks now, and nothing else, because with several dialogs open the summary
@@ -183,6 +166,8 @@ extension LiveSession {
                 )
             }
             if !enter, callbacks.say != nil { throw RPCError.invalidParams("A bot has no prompt to put a draft in.") }
+            // Woken with a message still to go in, it goes on with that one.
+            if text == Session.goOnText, state.pendingPrompts.contains(where: { !$0.draft }) { return }
             if enter, state.sentLine() { emit(state.record) }   // `kelp wait --for prompt` waits from here
             if callbacks.say != nil
                 || state.startedUp && state.pendingPrompts.isEmpty && state.readyForText(submits: enter)
@@ -207,16 +192,15 @@ extension LiveSession {
         }
     }
 
-    /// Takes what the session was given and hasn't typed, which it no longer holds afterwards.
+    /// Takes what the session is owed (`State.owed`), which it no longer holds afterwards.
     func takeOwed() -> [OwedInput] {
         state.withLock { state in
-            let id = state.record.id
             defer {
+                state.kept.unheard.removeAll()
                 state.pendingPrompts.removeAll()
                 state.reports.removeAll()
             }
-            return state.pendingPrompts.map { OwedInput(session: id, text: $0.text, draft: $0.draft, paste: $0.paste) }
-                + state.reports.map { OwedInput(session: id, text: $0, report: true) }
+            return state.owed
         }
     }
 
@@ -231,10 +215,13 @@ extension LiveSession {
     /// Types text into the agent now (the gate is `submit`). Multi-line text goes as a bracketed paste so TUIs don't
     /// submit each line. Call it inside `state.withLock`: the write is queued under it, so the order of these calls is
     /// the order typed.
-    /// `paste` sends the text as a paste even on one line (when the program takes pastes), so a leading "!" or "/" (an
-    /// issue title) is text, not a mode or command. Without it one line is typed as keys, so `kelp send <id> /compact`
-    /// still runs the command. `from` says whose words they are (`TurnRights`), and `answers` that they go into the row
-    /// a menu has for them.
+    /// `paste` sends the text as a paste even when it starts with a "!" or "/" (an issue title), which is text then,
+    /// not a mode or command. Without it such a line is typed as keys, so `kelp send <id> /compact` still runs the
+    /// command.
+    /// `from` says whose words they are (`TurnRights`), and `answers` that they go into the row a menu has for them.
+    /// What an agent is told never answers a question of its own: a paste goes by one that opens meanwhile, no Enter
+    /// follows, and it is typed again once that is answered (`keepBack`).
+    /// Limit: a question that opens after the Enter, before the agent has read that, takes it.
     func type(
         _ text: String, enter: Bool, paste: Bool, from: TypedFrom = .user, answers: Bool = false,
         _ locked: inout State
@@ -244,7 +231,7 @@ extension LiveSession {
         locked.inputs += 1
         if enter {
             locked.kept.boxEmpty = true
-            locked.expectHook()
+            locked.expectHook(after: text)
             switch from {
             case .user: locked.kept.turnRights.userSent()
             case .report: locked.kept.turnRights.reportSent()
@@ -256,44 +243,51 @@ extension LiveSession {
             locked.kept.draftWaiting = true
         }   // a draft is left for the user to read and send
         if let say = callbacks.say { return sends.async { say(text) } }
+        let said = OwedInput(session: locked.record.id, text: text, draft: !enter, paste: paste, typed: true)
+        if from == .user, !answers, said.isMessage, Session.readsTurns(of: locked.record.agent) {
+            locked.kept.unheard.append(said)
+        }
         let takesPastes = locked.kept.pasteMode, notOwn = locked.notOwn(in: text)
         var text = Self.typeable(text)
         // Text not to be sent (a draft, such as an issue's text) goes to a program that takes no pastes as one line,
         // because each newline would submit a line of it, and nothing should go before the user presses Return.
         if !enter, !takesPastes { text = text.replacingOccurrences(of: "\n", with: " ") }
-        let quick = locked.showsTextAtOnce(text)
-        let typed = text
+        let isSaid = takesPastes && !answers && locked.record.isAgent
+        let isShown = enter && isSaid && [Session.claudeAgent, Session.codexAgent, "grok"].contains(locked.record.agent)
+        let isQuick = locked.showsTextAtOnce(text), typed = text, inputs = locked.inputs
+        let sent = TypedText(said: said, from: from, notOwn: notOwn)
         // One after another, Enter included: two quick sends must arrive as text, Enter, text, Enter, not text, text,
         // Enter, Enter.
         sends.async { [weak self] in
             guard let self else { return }
+            if isSaid, !takeOutLeftover(), enter {
+                return state.withLock { $0.hold(typed, of: sent, isNext: false) }
+            }
             // A program that never asked for pastes (a plain line reader) has no modes to trip: it gets the text as is.
-            let (left, isHeld) = takesPastes ? give(typed) : (typed, false)
-            if isHeld, enter { return state.withLock { $0.hold(left, notOwn: notOwn, paste: paste) } }
-            let keys = takesPastes ? Self.keys(left, notOwn: notOwn, paste: paste) : left
-            let from = state.withLock { $0.logSize }
+            let (left, isHeld) = takesPastes ? give(typed, isSaid: isSaid) : (typed, false)
+            if isHeld { return state.withLock { $0.hold(left, of: sent, isNext: left != typed) } }
+            let keys = takesPastes ? Self.keys(left, notOwn: notOwn, paste: paste, isSaid: isSaid) : left
+            let before = isSaid ? beforeCursor() : "", printed = state.withLock(\.logSize)
             pty.write(Data(keys.utf8))
             guard enter else { return }
             pty.waitForWrites()
-            waitToEnter(printedSince: from, quick: quick)
-            let safe = state.withLock { state in
-                if state.takesEnter(after: typed, answers: answers) { return true }
-                state.enterHeld()
-                return false
+            let inRow = answers && waitForAnswer(typed)
+            // Without its mark there, the cursor isn't in the agent's field.
+            let row = isShown && before.contains(/^[\s│┃]*[❯›>*!]/) ? before : nil
+            if !answers { waitForText(left, in: row, isQuick: isQuick) }
+            let inField = isSaid ? isInField(left, over: before, since: printed) : nil
+            let goes = state.withLock { state in
+                guard inRow || state.takesEnter(after: typed, answers: answers, inField: inField) else { return false }
+                state.dialog.holds = 0
+                return true
             }
-            if safe { pty.write(Data("\r".utf8)) }
+            guard goes else {
+                let isPasted = isSaid && (left.isEmpty || keys != left)
+                return keepBack(left, of: sent, isPasted: isPasted, inField: inField == true)
+            }
+            if isShown, said.isMessage { enterAgain(after: left, inputs) }
+            pty.write(Data("\r".utf8))
         }
-    }
-
-    /// The time between a send's text and its Enter: 0.3 s for the program to read the text and for a dialog opening
-    /// just then to show. One that shows the text at once gets Enter as soon as it printed something, 0.05 s on at the
-    /// earliest.
-    private func waitToEnter(printedSince from: Int, quick: Bool) {
-        let start = ContinuousClock.now
-        repeat {
-            Thread.sleep(forTimeInterval: 0.05)
-        } while start.duration(to: .now) < .seconds(0.3)
-            && !(quick && state.withLock { $0.logSize > from })
     }
 
     /// Text from elsewhere (an issue, a recipe, a review comment) as plain text: no escape sequences and no control keys but

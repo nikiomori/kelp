@@ -1,8 +1,29 @@
 import Agents
+import Core
 import Testing
 
 /// The agents' own dialogs, as their terminals drew them.
 private enum Dialogs {
+    /// Claude Code's 2.1.358.
+    static let claudePlan = """
+           Ready to code?
+
+           Here is Claude's plan:
+          ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+           1. Put a failed file back in its place
+           2. Try it again after 1, 5 and 30 seconds
+          ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+          ────────────────────────────────────────────────────────
+           Would you like to proceed?
+
+           ❯ 1. Yes, and use auto mode
+             2. Yes, manually approve edits
+             3. Tell Claude what to change
+                shift+tab to approve with this feedback
+
+           ctrl+g to edit in Kelp · ~/.claude/plans/plan-the-queue.md · esc to cancel
+        """
     static let grokCommand = """
              ◆ Running write down the findings
             ◆ Write down the findings… 4.6s                              4.7s ⇣20 [↓][stop]
@@ -106,6 +127,20 @@ private enum Dialogs {
          ↑/↓ select · enter accept · ctrl+d decline · esc cancel
         ────────────────────────────────────────────────────────
         """
+    static let copilotTicks = """
+        ────────────────────────────────────────────────────────
+         Copilot needs information.
+         Two things before I start.
+          What should happen to the file?  [What goes in the notes?]
+
+         What goes in the notes?:
+         ❯ • The cause
+           • The fix
+           • Other (type your answer)
+
+         ↑/↓ select · space toggle · enter accept · shift+tab prev · ctrl+d decline · esc cancel
+        ────────────────────────────────────────────────────────
+        """
     static let copilotCommand = """
          ! Write down the findings · awaiting approval
         ╭──────────────────────────────────────────────────────────────────╮
@@ -120,6 +155,27 @@ private enum Dialogs {
         │ ❯ 1. Yes                                                         │
         │   2. Yes, and don't ask again for `touch` in this repo (/tmp/u)  │
         │   3. No, and tell Copilot what to do differently (Esc to stop)   │
+        │                                                                  │
+        │ ↑/↓ to navigate · enter to select · esc to cancel                │
+        ╰──────────────────────────────────────────────────────────────────╯
+        """
+    static let copilotPlan = """
+        ╭──────────────────────────────────────────────────────────────────╮
+        │ Plan Ready for Review                                            │
+        │ ──────────────────────────────────────────────────────────────── │
+        │ Uploads that survive a lost connection                           │
+        │                                                                  │
+        │  1. Put a failed file back in its place                          │
+        │  2. Try it again after 1, 5 and 30 seconds                       │
+        │                                                                  │
+        │ ❯ 1. Accept plan and continue in Interactive execution mode      │
+        │   (Manual Approval for this session; future defaults unchanged)  │
+        │   (recommended)                                                  │
+        │   2. Accept plan and continue in Autopilot execution mode        │
+        │   3. Exit to Interactive execution mode without running the      │
+        │   plan (Manual Approval for this session; future defaults        │
+        │   unchanged)                                                     │
+        │   4. Suggest changes                                             │
         │                                                                  │
         │ ↑/↓ to navigate · enter to select · esc to cancel                │
         ╰──────────────────────────────────────────────────────────────────╯
@@ -230,6 +286,14 @@ private enum Dialogs {
                 "No, and tell Copilot what to do differently"
             ], [nil, nil, nil], 0
         ),
+        (
+            Dialogs.copilotPlan,
+            [
+                "Accept plan and continue in Interactive execution mode",
+                "Accept plan and continue in Autopilot execution mode",
+                "Exit to Interactive execution mode without running the plan"
+            ], [nil, nil, nil], 0
+        ),
         (Dialogs.cursor, ["Trust this workspace", "Quit"], ["a", "q"], 0),
         (Dialogs.codex, ["Trust and continue", "Back to Agent Command Center"], [nil, nil], 0),
         (
@@ -245,6 +309,20 @@ func anOpenQuestionIsReadWithItsAnswers(_ screen: String, labels: [String], keys
     #expect(menu.labels == labels)
     #expect(menu.options.map(\.key) == keys)
     #expect(menu.options.firstIndex(where: \.marked) == marked)
+}
+
+/// A digit known by heart from the terminal means the same on Kelp's card: Grok's menu leaves out the one of an answer it
+/// doesn't offer, and has none beside its last. A menu with letters has Kelp's digits, since a message may begin with one.
+@Test(
+    arguments: [
+        (Dialogs.grokCommand, ["2", "3", "4", nil]), (Dialogs.grokLong, ["2", "3", "4"]),
+        (Dialogs.grokQuestion, ["1", "2"]), (Dialogs.grokTrust, ["1", "2"]), (Dialogs.copilot, ["1", "2", "3"])
+    ] as [(String, [String?])])
+func eachAnswerKeepsItsDigit(_ screen: String, keys: [String?]) throws {
+    let menu = try #require(AgentMenu.read(screen))
+    var session = Session(cwd: "/", command: "grok")
+    session.choiceKeys = menu.digits
+    #expect(session.keys(of: menu.labels) == keys)
 }
 
 @Test(arguments: Dialogs.none) func whatOnlyLooksLikeAMenuIsNone(_ screen: String) {
@@ -277,6 +355,8 @@ func anOpenQuestionIsReadWithItsAnswers(_ screen: String, labels: [String], keys
     let line = String(repeating: "─", count: 56)
     let typing = try #require(AgentMenu.read("\(other)\n\(line)\n❯ Type your answer...\n\(line)"))
     #expect(typing.isTyping && typing.isSame(as: copilots) && !typing.options.contains(where: \.marked))
+    let ticks = try #require(AgentMenu.read(Dialogs.copilotTicks))   // it is asked, but answered in the terminal
+    #expect(ticks.question == "What goes in the notes?" && ticks.options.isEmpty && ticks.ownWords == nil)
     let trust = try #require(AgentMenu.read(Dialogs.grokTrust))
     #expect(trust.question == "Do you trust the contents of this directory?")
     #expect(
@@ -290,6 +370,40 @@ func anOpenQuestionIsReadWithItsAnswers(_ screen: String, labels: [String], keys
     #expect(folder.question == "Trust project folder?" && folder.words.first == "/tmp/uploads")
 }
 
+/// A long answer goes on right under its number, but a line as far in over the first answer is the question.
+@Test func aMenuBeginsWithItsFirstAnswer() {
+    let menu = AgentMenu.read("  Which one?\n› 1. The first, which is\n  long\n  2. The second")
+    #expect(menu?.question == "Which one?" && menu?.labels == ["The first, which is long", "The second"])
+}
+
+/// What to change in Copilot's plan goes into the last row of its menu, where the words take the place of its own.
+@Test func copilotsPlanTakesWordsInItsLastRow() throws {
+    let plan = try #require(AgentMenu.read(Dialogs.copilotPlan))
+    #expect(plan.question == PlanAsk.question && plan.words.isEmpty && plan.ownWords == "\u{1B}[B" && !plan.isTyping)
+    #expect(
+        plan.options.map(\.note) == [
+            "(Manual Approval for this session; future defaults unchanged) (recommended)", "",
+            "(Manual Approval for this session; future defaults unchanged)"
+        ])
+    let there = Dialogs.copilotPlan.replacing("❯ 1. Accept", with: "  1. Accept")
+        .replacing("  4. Suggest changes", with: "❯ 4. The third first ")
+    let typing = try #require(AgentMenu.read(there))
+    #expect(typing.isTyping && typing.isSame(as: plan) && !typing.options.contains(where: \.marked))
+}
+
+/// So does what to change in Claude Code's, which stays the same question while words are written there.
+@Test func claudesPlanTakesWordsInItsLastRow() throws {
+    let plan = try #require(AgentMenu.read(Dialogs.claudePlan))
+    #expect(plan.labels == ["Yes, and use auto mode", "Yes, manually approve edits"])
+    #expect(plan.ownWords == "3" && !plan.isTyping)
+    for words in ["Tell Claude what to change", "2 tries are enough", "The third one first,\n        then its tests"] {
+        let there = Dialogs.claudePlan.replacing("❯ 1. Yes", with: "  1. Yes")
+            .replacing("  3. Tell Claude what to change", with: "❯ 3. \(words)")
+        let typing = try #require(AgentMenu.read(there))
+        #expect(typing.isTyping && typing.isSame(as: plan) && !typing.options.contains(where: \.marked), "\(words)")
+    }
+}
+
 /// "Allow" is the yes to this one time, never the one that stops the agent from asking.
 @Test(
     arguments: [
@@ -297,6 +411,10 @@ func anOpenQuestionIsReadWithItsAnswers(_ screen: String, labels: [String], keys
         (Dialogs.grokTrust, "Yes, proceed", "No, quit"),
         (Dialogs.antigravity, "Yes, I trust this folder", "No, exit"), (Dialogs.copilot, "Yes", "No"),
         (Dialogs.copilotCommand, "Yes", "No, and tell Copilot what to do differently"),
+        (
+            Dialogs.copilotPlan, "Accept plan and continue in Interactive execution mode",
+            "Exit to Interactive execution mode without running the plan"
+        ),
         (Dialogs.cursor, "Trust this workspace", "Quit"), (Dialogs.pi, "Trust", "Do not trust"),
         (Dialogs.codex, "Trust and continue", nil),
         (Dialogs.grokQuestion, nil, nil)
@@ -304,4 +422,21 @@ func anOpenQuestionIsReadWithItsAnswers(_ screen: String, labels: [String], keys
 func allowIsTheYesToThisTime(_ screen: String, allow: String?, deny: String?) throws {
     let menu = try #require(AgentMenu.read(screen))
     #expect(menu.option(for: "allow")?.label == allow && menu.option(for: "deny")?.label == deny)
+}
+
+/// A dialog of Claude Code's own that takes keys, not answers, is asked by its title. Under the line of its prompt only
+/// hints stand.
+@Test(arguments: [
+    ("  Auto mode can't check actions in this session\n\n  You can stay.\n\n  enter to stay · esc to cancel", false),
+    (
+        "  Auto mode can't check actions in\n  this session\n\n  You can\n  stay.\n\n  enter to stay\n  · esc to go\n",
+        false
+    ),
+    ("  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt", true), ("  ? for shortcuts\n\n  One moment", true),
+    ("", true)
+])
+func aClaudeCodeDialogIsAskedByItsTitle(under line: String, isPrompt: Bool) {
+    let menu = AgentMenu.claudes("⏺ I run them now.\n\(String(repeating: "─", count: 60))\n" + line)
+    #expect(menu?.question == (isPrompt ? nil : "Auto mode can't check actions in this session"))
+    #expect(menu?.options.isEmpty != false && AgentMenu.read(line) == nil)
 }

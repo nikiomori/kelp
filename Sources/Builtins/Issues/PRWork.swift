@@ -12,14 +12,17 @@ struct PRWork {
 
     /// The PR's folder: on its own branch, or on `pr-<n>` when another branch took that name
     /// (`Git.fetchPullRequest`). It is the project's own checkout only while that checkout has the PR's branch out.
-    var worktree: Worktree? {
-        let main = app.repo(repoId)?.path, base = app.repo(repoId)?.baseBranch
-        return app.worktrees.first {
+    var worktree: Worktree? { worktree(among: app.worktrees) }
+    /// The first of `all` that is the PR's folder.
+    func worktree(among all: some Sequence<Worktree>) -> Worktree? {
+        let main = app.repo(repoId)?.path, base = app.repo(repoId)?.baseBranch, fetched = fetchedBranch
+        return all.first {
             $0.repoId == repoId && !$0.archived
-                && ($0.branch == "pr-\(pr.number)"
+                && ($0.branch == fetched
                     || ($0.branch == pr.headRefName && ($0.path != main || pr.headRefName != base)))
         }
     }
+    var fetchedBranch: String { "pr-\(pr.number)" }
 
     /// The PR's folder, made on the PR's head when it has none (as New Group on Branch… › Pull Request makes it). The
     /// .kelp.yaml setup is asked about there too.

@@ -48,7 +48,8 @@ extension LiveSession.State {
     /// something is drawn there: Kilo is silent for seconds as it loads, sets the terminal up, is silent again, and
     /// loses what was typed before it drew. Any other program may print nothing until it's typed to (cat). One of
     /// `restsAtPrompt` that said it rests is typed to after a shorter silence: a question may be drawn just then.
-    mutating func settled(quiet: Bool, now: Date = Date()) -> Bool {
+    /// `size` is its terminal's.
+    mutating func settled(quiet: Bool, size: (cols: UInt16, rows: UInt16)? = nil, now: Date = Date()) -> Bool {
         let age = now.timeIntervalSince(started)
         if drewAt == nil {
             if !AgentManifest.presets.contains(where: { $0.id == agent.id }) {
@@ -58,9 +59,21 @@ extension LiveSession.State {
             }
         }
         let rests = saidItRests && kept.pasteMode && now.timeIntervalSince(lastOutputAt ?? started) > 0.5
-        guard let drewAt, rests || (quiet && age > 2) || now.timeIntervalSince(drewAt) > 25 else { return false }
+        guard let drewAt,
+            rests || quiet && age > 2 && (startedUp || !lacksModels(size)) || now.timeIntervalSince(drewAt) > 25
+        else { return false }
         startedUp = true
         return true
+    }
+    /// Whether its screen says it has no models. OpenCode and Kilo draw that until they have read which there are, for
+    /// seconds on a busy Mac, and answer a message with their list of providers, which takes what is typed next.
+    private func lacksModels(_ size: (cols: UInt16, rows: UInt16)?) -> Bool {
+        let words = "No provider selected"
+        guard let size, screen(LiveSession.menuReach).contains(words) else { return false }
+        let shown = Log.session.attempt("reading whether an agent has its models") {
+            try Screen.text(of: drawn, cols: size.cols, rows: size.rows)   // without what was drawn over
+        }
+        return shown?.contains(words) == true
     }
     /// The agents that say they rest (OSC 7501) once their prompt takes words, and lose no tool server that still
     /// starts then: Claude Code tells its model of it, and Codex prints until it is up. OpenCode, Pi, Qwen Code and

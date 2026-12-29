@@ -102,6 +102,24 @@ func readChat(_ url: URL) throws -> SessionConversation.Conversation {
     #expect(ConversationTurns.last(in: url).map(\.text).last == "Fixed.")
 }
 
+/// Why a request failed stands under its prompt. A turn the person stopped needs no words.
+@Test func aGrokTurnThatFailedSaysWhy() throws {
+    func asked(_ text: String) -> [String: Any] { ["sessionUpdate": "user_message_chunk", "content": words(text)] }
+    func over(_ message: String, _ data: Any) -> [String: Any] {
+        ["sessionUpdate": "turn_completed", "stop_reason": "error", "error": ["message": message, "data": data]]
+    }
+    let url = try grok([
+        asked("Fix it"), over("Internal error", ["message": "Unauthorized (401): a wrong key.\n\n  Model:  grok-4.7"]),
+        asked("Again"), over("Rate limited", "API error (status 429): it resets at 5 PM."),
+        asked("Go on"), ["sessionUpdate": "turn_completed", "stop_reason": "cancelled"]
+    ])
+    #expect(
+        try readChat(url).turns.map(\.text) == [
+            "Fix it", "Request failed: Unauthorized (401): a wrong key.",
+            "Again", "Request failed: API error (status 429): it resets at 5 PM.", "Go on"
+        ])
+}
+
 /// The conversation is found by its id, and without one by its folder, the newest since the chat began.
 @Test func aGrokChatIsFoundByIdOrFolder() throws {
     let root = try chatScratch("sessions/x").deletingLastPathComponent(), started = Date() - 60
@@ -465,6 +483,25 @@ func aFailedDroidTurnSaysWhy(end: String, said: [String]) throws {
     #expect(StepResult.read("c", picture: nil, in: url)?.text == "let x")
 }
 
+/// A message Qwen Code took in amid a turn is the user's too. What it says to itself then isn't.
+@Test func aMessageSentAmidQwensTurnShows() throws {
+    let entries: [(type: String, subtype: String?, text: String)] = [
+        ("user", nil, "Count the files"), ("assistant", nil, "Five."),
+        ("user", "mid_turn_user_message", "Also the links"), ("user", "notification", "A command ended"),
+        ("assistant", nil, "None.")
+    ]
+    let url = try chatScratch("projects/-p/chats/id.jsonl")
+    try ChatLines.data(
+        entries.map { entry in
+            var line: [String: Any] = ["type": entry.type, "timestamp": "2026-12-24T15:42:16.711Z", "cwd": "/no such/p"]
+            line["subtype"] = entry.subtype
+            line["message"] = ["parts": [["text": entry.text]]]
+            return line
+        }
+    ).write(to: url)
+    #expect(try readChat(url).turns.map(\.text) == ["Count the files", "Five.", "Also the links", "None."])
+}
+
 /// Qwen Code names a picture pasted at its prompt by the copy it made, and puts the files a message names after its
 /// words. Neither is what the user wrote.
 @Test(arguments: [
@@ -566,6 +603,75 @@ private func crushTurns(_ chat: URL) throws -> SessionConversation.Conversation 
     #expect(ChatLines.read(chat, count: 10)?.whole == false)
 }
 
+/// What Crush asks is in its file before it is on the screen, and nothing is asked once an answer is there.
+@Test func whatCrushAsksIsReadUntilItIsAnswered() throws {
+    let sent = #"""
+        {"questions":[
+          {"type":"single_choice","question":"Which limit?","description":"The server takes three.",
+           "choices":[{"id":"a","label":"Three","description":"What the server allows"},{"id":"b","label":"Five"}]},
+          {"type":"Yes_No","question":"Delete the old files?"},
+          {"type":"multi_choice","question":"Which parts?","choices":[{"label":"The cause"},{"label":"The fix"}]},
+          {"type":"free_text","question":"What is it called?"}]}
+        """#
+    typealias Message = (role: String, parts: [(type: String, data: [String: Any])])
+    let asks: [Message] = [("user", [("text", ["text": "Go"])]), ("assistant", [called("q", "question", sent)])]
+    let answer: Message = ("tool", [gave("q", "question", "Q1: Which limit?\nUser provided: Seven")])
+    func open(_ messages: [Message]) throws -> [(question: SessionQuestion, about: String)] {
+        OpenCall.questions(in: try #require(CrushChat.newest(since: .distantPast, in: try crush(messages))))
+    }
+    let read = try open(asks)
+    #expect(
+        read.map(\.question) == [
+            .init(
+                question: "Which limit?",
+                options: [.init(label: "Three", about: "What the server allows"), .init(label: "Five")]),
+            .init(question: "Delete the old files?", options: [.init(label: "Yes"), .init(label: "No")]),
+            .init(
+                question: "Which parts?", options: [.init(label: "The cause"), .init(label: "The fix")], several: true),
+            .init(question: "What is it called?", options: [])
+        ])
+    #expect(read.map(\.about) == ["The server takes three.", "", "", ""])
+    #expect(try open(asks + [answer]).isEmpty)
+}
+
+/// What was answered in Crush's form is under its questions, as its last page has it. Those of a form given up were
+/// still said.
+@Test func whatCrushWasToldIsUnderItsQuestions() throws {
+    let questions = #"""
+        [{"id":"1","type":"single_choice","question":"Which limit?",
+          "choices":[{"id":"a","label":"Three","description":"As the server allows"},{"id":"b","label":"Five"}]},
+         {"id":"2","type":"single_choice","question":"How often?",
+          "choices":[{"id":"a","label":"Once"},{"id":"b","label":"For ever"}]},
+         {"id":"3","type":"multi_choice","question":"What goes in?",
+          "choices":[{"id":"a","label":"The cause"},{"id":"b","label":"The fix"},{"id":"c","label":"The tests"}]},
+         {"id":"4","type":"yes_no","question":"Delete the old files?"},
+         {"id":"5","type":"free_text","question":"What is it called?"}]
+        """#
+    let told = #"""
+        [{"question_id":"1","selected_ids":["b"]},{"question_id":"2","fill_in_text":"Seven times"},
+         {"question_id":"3","selected_ids":["a","c"]},{"question_id":"4","yes":false},
+         {"question_id":"5","fill_in_text":"Slots"}]
+        """#
+    func turns(_ metadata: String) throws -> [SessionConversation.Turn] {
+        let db = try crush([
+            ("assistant", [called("q", "question", #"{"questions":\#(questions)}"#)]),
+            ("tool", [gave("q", "question", "Q1: Which limit?", metadata)])
+        ])
+        return try crushTurns(try #require(CrushChat.newest(since: .distantPast, in: db))).turns
+    }
+    let answered = try turns(#"{"questions":\#(questions),"answers":\#(told)}"#)
+    #expect(
+        answered.map(\.note) == [
+            asked("Which limit?", "Five", "Three: As the server allows\nFive"),
+            asked("How often?", "Seven times", "Once\nFor ever"),
+            asked("What goes in?", "The cause, The tests", "The cause\nThe fix\nThe tests"),
+            asked("Delete the old files?", "No", "Yes\nNo"), asked("What is it called?", "Slots")
+        ])
+    #expect(answered.allSatisfy { $0.steps == nil })
+    let all = "Which limit?\n\nHow often?\n\nWhat goes in?\n\nDelete the old files?\n\nWhat is it called?"
+    #expect(try turns(#"{"outcome":"cancelled"}"#).map(\.text) == [all])
+}
+
 /// A picture sent with a message to Crush stands with it, and its bytes don't count as the chat's words.
 @Test func aPictureInACrushPromptIsRead() throws {
     let bytes = Data(repeating: 7, count: 3000)
@@ -580,13 +686,17 @@ private func crushTurns(_ chat: URL) throws -> SessionConversation.Conversation 
 }
 
 @Test(arguments: [
-    (["reason": "error", "message": "Provider Error", "details": "refused"], ["Provider Error: refused"]),
+    (
+        ["reason": "error", "message": "Provider Error", "details": "refused"],
+        ["Request failed: Provider Error: refused"]
+    ),
     (["reason": "canceled", "message": "User canceled request", "details": ""], [])
 ])
 func aCrushTurnThatFailedSaysWhy(finish: [String: String], said: [String]) throws {
-    let db = try crush([("user", [("text", ["text": "Hello"])]), ("assistant", [("finish", finish)])])
+    let words = ("text", ["text": "I look."])
+    let db = try crush([("user", [("text", ["text": "Hello"])]), ("assistant", [words, ("finish", finish)])])
     let chat = try #require(CrushChat.newest(since: .distantPast, in: db))
-    #expect(try crushTurns(chat).turns.filter { $0.role == .agent }.map(\.text) == said)
+    #expect(try crushTurns(chat).turns.map(\.text) == ["Hello", "I look."] + said)
 }
 
 @Test func crushSaysWhereAProjectsChatsAre() throws {
