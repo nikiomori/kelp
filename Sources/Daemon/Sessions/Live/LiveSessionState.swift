@@ -83,9 +83,9 @@ extension LiveSession {
         var lastEdit: String?, edits = 0
         var saying: [Saying] = []   // the messages shown since the prompt (`said`)
         var told: (conversation: String?, lines: Set<String>)?   // the given pages it knows of (`untold`)
-        /// Set by Esc, ⌃C or an answer while the agent works or asks. Claude Code sends no hook when a turn is cut
-        /// short, so the screen decides ("Interrupted…") within a few seconds. `seen` is the text printed since.
-        var interruptArmed: (at: Date, seen: String)?
+        /// Set by Esc, ⌃C or an answer while the agent works or asks. No hook says that a turn was cut short: Claude
+        /// Code's own last report does (`claudeRests`), and others' screens ("Interrupted…"), of which `seen` is new.
+        var interruptArmed: (at: Date, seen: String)?, claudeRests: Bool?
         /// The questions Kelp asks (`LiveSession.askForKelp`), oldest first. The row asks the oldest, whatever the
         /// screen and the hooks say, until they're over.
         var kelpQuestions: [(text: String, id: UUID)] = []
