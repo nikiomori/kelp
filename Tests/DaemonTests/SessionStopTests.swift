@@ -181,7 +181,8 @@ func aStopClosesAQuestionButNotTheOneAtTheStart(agent: String, keys: [String], p
     ("see [1]", "[2]", false), ("/p/a.png /p/b.png fix it", "[Image #1] [Image #2] fix it", true),
     ("/p/a.png fix it", "[Image #1] fix that", false), ("a\nb\nc\nd", "📄 #1", true),
     ("/p/a.png fix it", "📷 #1 fix it", true), ("look at it", "look at \u{F03E} #2", true), ("a\nb", "txt #1", true),
-    ("fix the queue", "issue #1", false), ("fix the\nqueue", " ::: queue", true), ("fix the queue", "  ┃  ", false)
+    ("fix the queue", "issue #1", false), ("fix the\nqueue", " ::: queue", true), ("fix the queue", "  ┃  ", false),
+    ("fix the queue", "☤ ❯ fix the queue", true)
 ])
 func theFieldHoldsTheMessage(_ text: String, row: String, is held: Bool) {
     #expect(LiveSession.ends(text, with: LiveSession.field(row)) == held)

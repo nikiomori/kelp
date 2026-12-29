@@ -127,10 +127,11 @@ extension LiveSession {
     }
     func beforeCursor() -> String { toCursor().last ?? "" }
 
-    /// Its words, when it stands in the agent's field. Crush begins the second row of a text and the next with ":::".
+    /// Its words, when it stands in the agent's field. Crush begins the second row of a text and the next with ":::",
+    /// and a Hermes at work has its "☤" before the field's mark.
     func field() -> String { Self.field(beforeCursor()) }
     static func field(_ row: String) -> String {
-        words(row.drop { $0.isWhitespace || "❯›>*╰─│┃:".contains($0) })
+        words(row.drop { $0.isWhitespace || "❯›>*╰─│┃:☤".contains($0) })
     }
 
     /// Whether `row` of the field is the last of `text`, or stands for something pasted in it. The pictures a message
