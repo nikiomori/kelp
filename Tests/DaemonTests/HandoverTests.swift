@@ -106,6 +106,7 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         $0.detector.program("done")
         _ = $0.sync()
         _ = $0.show(AgentMenu(options: [], question: "Keep this checkpoint?"), command: nil)
+        _ = $0.sync()
         #expect($0.record.status == .waiting)
     }
     let handed = try JSONDecoder().decode(Handover.Session.self, from: JSONEncoder().encode(old.handedOver(fd: 0)))

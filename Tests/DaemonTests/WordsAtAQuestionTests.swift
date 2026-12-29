@@ -154,13 +154,17 @@ func whatAQuestionLeftInTheFieldGoesOnce(agent: String, asks: String, leftover: 
 }
 
 /// A question that opens as the Enter comes takes that. The words are in the field again once it is answered, and get
-/// another, ahead of what was sent meanwhile.
-@Test func aMessageWhoseEnterAQuestionTookGoesIn() async throws {
-    let chat = try await Asking("crush", asks: says("blocked") + buttons, leftover: "at its Enter")
+/// another, ahead of what was sent meanwhile. So it is when the chat showed the question with its answers.
+@Test(arguments: [buttons, "\u{1B}[?25l" + menu])
+func aMessageWhoseEnterAQuestionTookGoesIn(asks: String) async throws {
+    let chat = try await Asking("crush", asks: says("blocked") + asks, leftover: "at its Enter")
     defer { chat.w.d.stop() }
     try Data().write(to: chat.told)
     try await chat.send(words)
-    #expect(try await waitFor(10) { chat.live.snapshot.status == .waiting })
+    #expect(
+        try await waitFor(10) {
+            chat.live.snapshot.status == .waiting && (chat.live.snapshot.choices != nil) == (asks != buttons)
+        })
     try await chat.send("And this")
     // As if it had been open for a while.
     chat.live.state.withLock { $0.dialog.entered?.at = Date(timeIntervalSinceNow: -2) }

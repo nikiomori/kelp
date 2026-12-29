@@ -39,20 +39,21 @@ private func crush() async throws -> (Asked, LiveSession) {
           list:*E|dialog:*E) at=field; got=; draw ;;
           field:*I|details:*D) at=chat; got=; draw '' l ;;
           chat:*D) at=details; got=; draw '   CRUSH ╱╱╱  main • ctrl+d close' l ;;
-          field:p|program:a) at=terminal; got=; runs agent ;;
+          field:p|program:*a) at=terminal; got=; runs agent ;;
           field:u) at=program; got=; runs user ;;
           field:o*'[201~') at=program; got=; runs user '3;12H' 'And this' ;;
           program:*'<0;2;7m') at=field; got=; runs user '5;14H' ;;
           chat:*x*|details:*x*) ;;
-          program:q|chat:*'<0;2;4m'|terminal:*'<0;2;7m') at=field; got=; draw ;;
+          program:*q|chat:*'<0;2;4m'|terminal:*'<0;2;7m') at=field; got=; draw ;;
           field:*EE) got=; says idle ;;
           esac
         done
         """
+    let own = try #require(AgentManifest.presets.first { $0.id == "crush" })
     let a = try await Asked(
         AgentManifest(
-            id: "crush", name: "Crush", command: "/bin/bash", args: ["-c", script], env: ["KEYS": tmp().path + "-keys"])
-    )
+            id: own.id, name: own.name, command: "/bin/bash", args: ["-c", script],
+            env: ["KEYS": tmp().path + "-keys"], stopKeys: own.stopKeys))
     let live = try #require(a.w.d.sessions.existing(a.id))
     try #require(try await waitFor(15) { live.startedUp })
     a.prompted()
