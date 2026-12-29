@@ -187,14 +187,13 @@ extension OneAtATime {
         #expect(model.editing == edit)
     }
 
-    /// While a changed message is on its way, what is typed under the chat isn't sent, as it would come before that
-    /// one: the words stay in the field, whichever key or button. A changed message that couldn't be sent shows there
-    /// too.
+    /// As a changed message is sent, the field under the chat has the keys. What is typed there while that one is on its
+    /// way isn't sent, as it would come before it: the words stay in the field, whichever key or button. A changed
+    /// message that couldn't be sent shows there too.
     @Test func whatIsTypedMeanwhileStaysInTheField() async throws {
         let app = BareApp().app, model = ChatModel(id: "s", app: app), handle = ChatField.Handle()
         app.sessions = [Session(id: "s", cwd: "/tmp", command: "claude", agent: "claude")]
-        model.editing = ChatEdit(
-            turn: "u", place: .start, draft: ChatDraft(text: "Ask twice"), rest: nil, sends: "Ask twice")
+        model.editing = ChatEdit(turn: "u", place: .start, draft: ChatDraft(text: "Ask twice"), rest: nil)
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 500, height: 300), styleMask: .titled, backing: .buffered,
             defer: false)
@@ -202,7 +201,8 @@ extension OneAtATime {
         let view = NSHostingView(rootView: ChatFoot(model: model, field: handle))
         window.contentView = view
         view.layoutSubtreeIfNeeded()
-        handle.focus()
+        model.editing?.sends = "Ask twice"
+        #expect(try await waitFor { window.firstResponder is NSTextView })
         let text = try #require(window.firstResponder as? NSTextView)
         text.insertText("And keep the order", replacementRange: NSRange(location: 0, length: 0))
         let send = try #require(
