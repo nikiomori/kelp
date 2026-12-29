@@ -115,23 +115,23 @@ func enterWaitsForABusyAgentToShowTheText(agent: String) async throws {
     #expect(try await waitFor(10) { try await w.c.call(SessionRead(id: s.id)).contains("heard fix it;") })
 }
 
-/// Claude Code gets a send's Enter as soon as it shows the text. A command's or a file's list opens a moment later, a
-/// program that shows nothing may not have read the text, and Codex would take so quick an Enter for a part of a paste:
-/// they get theirs 0.3 s on, or later.
+/// How many hundredths of a second after a send's text its Enter comes. Claude Code gets it as soon as it shows the text.
+/// A command's or a file's list opens a moment later, a text may be drawn in a way of the agent's own, and Codex would
+/// take so quick an Enter for a part of a paste: they get theirs 0.3 s on. One that shows nothing hasn't read the text.
 @Test(arguments: [
-    ("claude", "fix it", true, true), ("claude", "/context", true, false), ("claude", "read @a.swift", true, false),
-    ("claude", "fix it", false, false), ("codex", "fix it", true, false)
+    ("claude", "fix it", "$keys", 0..<25), ("claude", "/context", "$keys", 28..<150),
+    ("claude", "read @a.swift", "$keys", 28..<150), ("claude", "fix it", "it fix", 28..<150),
+    ("claude", "fix it", "", 290..<500), ("codex", "fix it", "$keys", 28..<150), ("codex", "fix it", "..", 28..<150)
 ])
-func enterComesOnceTheAgentShowsTheText(agent: String, text: String, shows: Bool, soon: Bool) async throws {
-    // Says how many hundredths of a second after a line's first key its Enter came.
+func enterComesOnceTheAgentShowsTheText(agent: String, text: String, shown: String, within: Range<Int>) async throws {
     let script = tmp().appendingPathComponent("gap.pl")
     try FileManager.default.createDirectory(at: script.deletingLastPathComponent(), withIntermediateDirectories: true)
     try #"""
-    use Time::HiRes 'time'; $| = 1; system('stty raw -echo'); print "\e[?2004hready\r\n"; my ($n, $at) = (0, 0);
+    use Time::HiRes 'time'; $| = 1; system('stty raw -echo'); print "\e[?2004hready\r\n> "; my ($n, $at) = (0, 0);
     while (sysread(STDIN, my $keys, 1000)) {
         $at ||= time;
-        if ($keys =~ /\r/) { $n++; printf "gap%d=%03d;\r\n", $n, 100 * (time - $at); $at = 0 }
-        elsif (\#(shows ? 1 : 0)) { print $keys }
+        if ($keys =~ /\r/) { $n++; printf "\r\ngap%d=%03d;\r\n> ", $n, 100 * (time - $at); $at = 0 }
+        else { print "\#(shown)" }
     }
     """#.write(to: script, atomically: true, encoding: .utf8)
     let w = try daemon(agents: [
@@ -141,7 +141,7 @@ func enterComesOnceTheAgentShowsTheText(agent: String, text: String, shows: Bool
     let s = try await w.c.call(SessionCreate(cwd: w.root.path, agent: agent))
     #expect(try await waitFor(30) { w.d.sessions.existing(s.id)?.startedUp == true })
     var gaps: [Int] = []
-    for sent in 1...5 where gaps.isEmpty || soon && gaps.min() ?? 0 >= 25 {   // a busy Mac can be late once
+    for sent in 1...5 where !gaps.contains(where: within.contains) {   // a busy Mac can be late once
         _ = try await w.c.call(SessionSend(id: s.id, text: text))
         var gap: Int?
         _ = try await waitFor(10) {
@@ -151,7 +151,7 @@ func enterComesOnceTheAgentShowsTheText(agent: String, text: String, shows: Bool
         }
         gaps.append(try #require(gap))
     }
-    #expect(soon ? gaps.min() ?? 99 < 25 : gaps[0] >= 28, "\(gaps)")
+    #expect(gaps.contains(where: within.contains), "\(gaps)")
 }
 
 /// A dialog that opens between a send's text and its Return doesn't take that Return as its answer: the first option is

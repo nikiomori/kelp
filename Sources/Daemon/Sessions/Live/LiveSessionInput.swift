@@ -76,9 +76,6 @@ extension LiveSession.State {
         record.agent == Session.claudeAgent && !text.hasPrefix("/") && !text.contains("@")
     }
 
-    /// Whether an Enter that comes before the agent took the text in would be one more line of it.
-    var needsTextShown: Bool { [Session.claudeAgent, "codex"].contains(record.agent) }
-
     /// Notes that a send's Enter wasn't pressed: its text is a draft for the user now, and no line went in for a hook
     /// to answer.
     mutating func enterHeld() {
@@ -262,9 +259,8 @@ extension LiveSession {
         // Text not to be sent (a draft, such as an issue's text) goes to a program that takes no pastes as one line,
         // because each newline would submit a line of it, and nothing should go before the user presses Return.
         if !enter, !takesPastes { text = text.replacingOccurrences(of: "\n", with: " ") }
-        // A menu's row for words isn't the agent's field.
-        let shown = takesPastes && !answers && locked.needsTextShown, quick = shown && locked.showsTextAtOnce(text)
-        let typed = text
+        let isShown = enter && !answers && takesPastes && [Session.claudeAgent, "codex"].contains(locked.record.agent)
+        let isQuick = locked.showsTextAtOnce(text), typed = text
         // One after another, Enter included: two quick sends must arrive as text, Enter, text, Enter, not text, text,
         // Enter, Enter.
         sends.async { [weak self] in
@@ -273,10 +269,12 @@ extension LiveSession {
             let (left, isHeld) = takesPastes ? give(typed) : (typed, false)
             if isHeld, enter { return state.withLock { $0.hold(left, notOwn: notOwn, paste: paste) } }
             let keys = takesPastes ? Self.keys(left, notOwn: notOwn, paste: paste) : left
+            let before = isShown ? beforeCursor() : ""
             pty.write(Data(keys.utf8))
             guard enter else { return }
-            waitToEnter(after: left, quick: quick, shown: shown, answers: answers)
-            let inRow = answers && rowTakesEnter(after: typed)
+            let inRow = answers && waitForAnswer(typed)
+            // Without its mark there, the cursor isn't in the agent's field.
+            if !answers { waitForText(left, in: before.contains(/^[\s│┃]*[❯›>*!]/) ? before : nil, isQuick: isQuick) }
             let safe = state.withLock { state in
                 if inRow || state.takesEnter(after: typed, answers: answers) { return true }
                 state.enterHeld()
@@ -287,22 +285,40 @@ extension LiveSession {
     }
 
     /// The time between a send's text and its Enter: 0.3 s for the program to read the text and for a dialog opening
-    /// just then to show, or none (`quick`). With `shown` it waits until the agent's field shows the text, and with
-    /// `answers` a menu's row for it, 3 s at the most: on a busy Mac that takes longer, and what the agent draws
-    /// meanwhile (its logo blinks) says nothing.
-    private func waitToEnter(after text: String, quick: Bool, shown: Bool, answers: Bool) {
+    /// just then to show. On a busy Mac it reads later, and Claude Code and Codex make an Enter that they read together
+    /// with the text one more line of it. What they draw meanwhile (a logo that blinks) says nothing, so with `row`, all
+    /// that stood before the cursor in their field, Enter waits until the text stands there, 3 s at the most. One that
+    /// takes a text as soon as it shows it gets Enter then (`isQuick`).
+    private func waitForText(_ text: String, in row: String?, isQuick: Bool) {
+        var last: String?
+        look { isTime in
+            guard let row, isTime || isQuick else { return isTime }
+            let now = beforeCursor()
+            defer { last = now }
+            // A text may be drawn another way than it was typed: then something else than before stands there, and stays.
+            return Self.ends(text, with: Self.field(now)) || isTime && now != row && now == last
+        }
+    }
+
+    /// The same for words that answer: until the menu's row for them shows them. Returns whether it does.
+    private func waitForAnswer(_ words: String) -> Bool {
+        look { isTime in
+            // Copilot prints the words alone, without their row.
+            isTime
+                && (state.withLock { $0.takesEnter(after: words, answers: true) }
+                    || Self.ends(words, with: field().replacing(/^\d+\.\ ?/, with: "")))
+        }
+    }
+
+    /// Looks every 0.05 s whether `isThere`, which is told when 0.3 s are over, for 3 s at the most.
+    @discardableResult
+    private func look(_ isThere: (_ isTime: Bool) -> Bool) -> Bool {
         let start = ContinuousClock.now
         repeat {
             Thread.sleep(forTimeInterval: 0.05)
-            guard quick || start.duration(to: .now) >= .seconds(0.3) else { continue }
-            if answers ? rowTakesEnter(after: text) : !shown || Self.ends(text, with: field()) { return }
+            if isThere(start.duration(to: .now) >= .seconds(0.3)) { return true }
         } while start.duration(to: .now) < .seconds(3)
-    }
-
-    /// Whether the row a menu has for words shows `text`. Copilot prints the words alone, without their row.
-    private func rowTakesEnter(after text: String) -> Bool {
-        state.withLock { $0.takesEnter(after: text, answers: true) }
-            || Self.ends(text, with: field().replacing(/^\d+\.\ ?/, with: ""))
+        return false
     }
 
     /// Text from elsewhere (an issue, a recipe, a review comment) as plain text: no escape sequences and no control keys but

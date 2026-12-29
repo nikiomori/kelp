@@ -515,8 +515,8 @@ func copilotsFormIsAnswered(answer: String, from: Int, to: Int, pressed: String)
     }
     #expect(try await waitFor(10) { a.pressed == pressed })
 }
-/// The row for words in the menu of Copilot's plan has a number, and it prints words typed there alone, 0.6 s later on
-/// a busy Mac. Return waits for them.
+/// The row for words in the menu of Copilot's plan has a number, and Copilot prints words typed there alone, 0.6 s later
+/// on a busy Mac. Their Return waits for them.
 @Test func copilotsPlanTakesWhatToChange() async throws {
     func plan(_ cursor: Int) -> String {
         let answers = [
