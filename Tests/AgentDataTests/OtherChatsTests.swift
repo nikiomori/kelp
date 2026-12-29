@@ -699,6 +699,17 @@ func aCrushTurnThatFailedSaysWhy(finish: [String: String], said: [String]) throw
     #expect(try crushTurns(chat).turns.map(\.text) == ["Hello", "I look."] + said)
 }
 
+/// The lines that Crush has its model write around a plan aren't shown, as in Crush. A message is, as it was sent.
+@Test func aPlanOfCrushsIsShownWithoutItsMarks() throws {
+    let start = "<!-- CRUSH_PLAN_START -->", ready = "<!-- CRUSH_PLAN_READY -->"
+    let db = try crush([
+        ("user", [("text", ["text": "What is this?\n\(ready)"])]),
+        ("assistant", [("text", ["text": "\(start)\n# Slots\n\nKeep five.\n`\(ready)`"])])
+    ])
+    let chat = try #require(CrushChat.newest(since: .distantPast, in: db))
+    #expect(try crushTurns(chat).turns.map(\.text) == ["What is this?\n\(ready)", "# Slots\n\nKeep five."])
+}
+
 @Test func crushSaysWhereAProjectsChatsAre() throws {
     let root = try chatScratch("crush/projects.json")
     try Data(#"{"projects":[{"path":"/no such/p","data_dir":"/elsewhere"}]}"#.utf8).write(to: root)
