@@ -91,6 +91,34 @@ extension OneAtATime {
             #expect(rig.window.attachedSheet == nil)
         }
 
+        /// WebKit waits 50 ms for the page's word and then closes it. On a busy Mac it takes longer, or never comes.
+        @Test(.timeLimit(minutes: 1), arguments: [300, 90_000]) func aSlowPageWithATextNotSavedAsksToo(ms: Int)
+            async throws
+        {
+            let (rig, server, _) = try await drafted(), place = rig.place, tab = rig.tab
+            defer {
+                server.cancel()
+                rig.window.orderOut(nil)
+                if let pid = tab.webProcess { kill(pid, SIGKILL) }
+            }
+            let id = try #require(place.tabs.front)
+            place.tabs.open(PlaceTabs.blank, inFront: false)
+            try await type(on: tab)
+            let takes = "{ const end = Date.now() + \(ms); while (Date.now() < end); }"
+            _ = try await tab.web.evaluateJavaScript(
+                ms > 1000
+                    ? "setTimeout(() => \(takes), 0); 0"
+                    : "addEventListener('beforeunload', () => \(takes), true); 0")
+            place.finish(id)
+            #expect(try await rig.answer(false).contains("Leave “Draft”?"))
+            #expect(try await waitFor { !tab.asked.leaving.decides && rig.window.attachedSheet == nil })
+            #expect(place.tabs[id] != nil && !tab.asked.leaving.agreed)
+
+            place.finish(id)
+            _ = try await rig.answer(true)
+            #expect(try await waitFor { place.tabs[id] == nil && rig.window.attachedSheet == nil })
+        }
+
         @Test(.timeLimit(minutes: 1)) func aPageWithATextNotSavedAsksBeforeTheNextOne() async throws {
             let (rig, server, address) = try await drafted(), tab = rig.tab
             defer {

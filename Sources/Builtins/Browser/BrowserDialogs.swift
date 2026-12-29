@@ -47,7 +47,7 @@ extension BrowserTab: WKUIDelegate {
             if Self.isExtensions(url), let home, navigationAction.sourceFrame.securityOrigin.protocol == scheme {
                 home.open(url.absoluteString, from: self)   // an extension's own page needs a tab of its making
             } else {
-                PreviewLinks.openOutside(url)   // a mailto: link opens in Mail; other schemes get a banner
+                hand(over: url, of: navigationAction)
             }
             return nil
         }
@@ -71,7 +71,7 @@ extension BrowserTab: WKUIDelegate {
 
     /// Closes the tab when the page closes its window (`window.close()`, a sign-in popup that's done).
     func webViewDidClose(_ webView: WKWebView) {
-        if asked.leaving.answer(true) { return }   // it was asked whether it may
+        if closes() { return }
         asked.leaving.agreed = true   // the page closed itself, and WebKit asked it first
         if let home { return home.close(self) }
         app.workbench.closeTab(uri: uri, remember: false)

@@ -8,7 +8,7 @@ extension BrowserTab {
     /// The site the given page went on to without being given, or nil while it is on a given one. The agent hears only
     /// this name.
     var strayed: String? {
-        guard let grant = giving.grant, let now = failed ?? web.url, now.scheme != "about", !grant.covers(now) else {
+        guard let grant = giving.grant, let now = failed ?? committed, now.scheme != "about", !grant.covers(now) else {
             return nil
         }
         return AgentSites.site(of: now.absoluteString) ?? now.scheme ?? ""

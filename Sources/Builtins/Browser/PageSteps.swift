@@ -15,12 +15,17 @@ final class PageSteps {
 extension BrowserTab {
     /// Notes the page the tab is at, unless it's an agent's, a private one, or one of a space that locks.
     func remember() {
+        asked.steps.clock.cancel()
         asked.steps.at = web.backForwardList.currentItem
         guard !agent, !isPrivate, home?.remembers(self) != false, let url = web.url?.withoutWords else { return }
         BrowserHistory.visited(url, title: web.title)
         SiteIcons.of(app).learn(from: self)
         keepState()
     }
+
+    /// A page is there. One left before all of it came, or that never ends loading, was gone to as well; one that sends
+    /// the user on at once wasn't.
+    func noteSoon() { asked.steps.clock.after(1) { [weak self] in self?.remember() } }
 
     /// The address changed. Once it stands for a second, the page has its own title, and one only passed isn't noted.
     func stepped() {

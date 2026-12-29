@@ -37,6 +37,8 @@ struct PageAsks {
     let steps = PageSteps()
     /// Whether a page this tab was at came of a form that was sent. WebKit's record of the tab holds what was sent.
     var sentForm = false
+    /// The load the user or Kelp began, until something came of it (`whereItIs`).
+    var going: WKNavigation?
     /// The load of Kelp's own page about the last failure.
     var errorPage: WKNavigation?
     /// Whether that load is on its way: nothing else may go to its address.
@@ -49,6 +51,8 @@ struct PageAsks {
     var crashes: [Date] = []
     /// The address as the user typed it, without a scheme, until its page is there.
     var typed: String?
+    /// Tells the page that what it prints is done.
+    var printed: (@MainActor () -> Void)?
     /// The last window it tried to open without a click.
     var window: URL?
     /// The page's notifications that are up, each with the answer it waits for (SiteNews.swift).

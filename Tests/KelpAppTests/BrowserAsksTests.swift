@@ -420,6 +420,13 @@ extension OneAtATime {
             try #require(rig.tab.ways(out: trouble).last).go()
             #expect(try await waitFor { try await rig.read("document.body.innerText").contains("s_server") })
             #expect(rig.tab.failed == nil && rig.tab.page.url?.port == port)
+
+            // Its files come too.
+            rig.app.settings.set(SettingKeys.downloads, folder.appendingPathComponent("down").path)
+            rig.tab.asked.usersLoad = true
+            let file = try #require(URL(string: "https://localhost:\(port)/tide"))
+            await rig.tab.web.startDownload(using: URLRequest(url: file)).delegate = rig.tab
+            #expect(try await waitFor { Downloads.of(rig.app).items.first?.state == .done })
         }
 
         /// Held or right-clicked, Back lists the pages behind it, the nearest first, and goes to the one picked.

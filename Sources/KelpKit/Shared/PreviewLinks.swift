@@ -137,16 +137,21 @@ package final class PreviewLinks: NSObject, WKNavigationDelegate {
     /// Opens a link to another app (vscode://, linear://), from a terminal's ⌘-click or an agent's `kelp open`, once
     /// the user says so in a sheet naming the app macOS would use. Its Always keeps the answer for that kind of link
     /// (`SettingKeys.appLinks`, listed in Settings › General). Web pages, mail and System Settings go as `openOutside`
-    /// sends them. A file's link, Kelp's own and a kind no app here opens are refused, as before. `opener`, `ask` and
-    /// `open` stand in for macOS and the sheet in tests.
+    /// sends them. A file's link, Kelp's own and a kind no app here opens are refused, as before. One a web page goes to
+    /// by itself (`byPage`) is asked about each time, mail and System Settings too, and refused without a word. `opener`,
+    /// `ask` and `open` stand in for macOS and the sheet in tests.
     package static func openInApp(
-        _ url: URL, in app: AppModel, opener: ((URL) -> URL?)? = nil, ask: (@MainActor (NSAlert) async -> Bool)? = nil,
+        _ url: URL, in app: AppModel, byPage: Bool = false, opener: ((URL) -> URL?)? = nil,
+        ask: (@MainActor (NSAlert) async -> Bool)? = nil,
         open: (@MainActor (URL) -> Void)? = nil
     ) async {
-        if opensOutside(url) { return openOutside(url) }
-        guard let kind = url.scheme?.lowercased(), let name = appName(url, opener: opener) else { return refuse(url) }
-        if !app.settings[SettingKeys.appLinks].contains(kind) {
+        if !byPage, opensOutside(url) { return openOutside(url) }
+        guard let kind = url.scheme?.lowercased(), let name = appName(url, opener: opener) else {
+            return byPage ? () : refuse(url)
+        }
+        if byPage || !app.settings[SettingKeys.appLinks].contains(kind) {
             let alert = question(url, app: name)
+            alert.showsSuppressionButton = !byPage   // Always is for the links the user clicks
             guard await (ask ?? { await runSheet($0) == .alertFirstButtonReturn })(alert) else { return }
             if alert.suppressionButton?.state == .on {
                 app.settings.set(

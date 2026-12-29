@@ -359,6 +359,28 @@ private struct AppLinkCase {
     }
 }
 
+/// One that a web page goes to by itself is asked about each time, without an Always, and so is mail. A kind that no app
+/// here opens is passed over without a word.
+@MainActor
+@Test(arguments: [
+    ("linear://acme/issue/ENG-212", true, true), ("linear://acme/issue/ENG-212", false, true),
+    ("mailto:ada@a.example", true, true), ("nobody-here://x", true, false), ("file:///etc/hosts", true, false)
+])
+func aPagesOwnLinkIsAskedAboutEachTime(link: String, yes: Bool, asks: Bool) async throws {
+    let app = BareApp().app, url = try #require(URL(string: link))
+    app.settings.set(SettingKeys.appLinks, ["linear", "mailto"])
+    defer { app.settings.set(SettingKeys.appLinks, []) }
+    var asked: [Bool] = [], opened: [URL] = []
+    await PreviewLinks.openInApp(
+        url, in: app, byPage: true, opener: linearHere,
+        ask: {
+            asked.append($0.showsSuppressionButton)
+            return yes
+        }, open: { opened.append($0) })
+    #expect(asked == (asks ? [false] : []))
+    #expect(opened == (asks && yes ? [url] : []))
+}
+
 /// `kelp open` of another app's link asks as a ⌘-click on it does, and of a mail link opens Mail. Kelp's own tabs,
 /// pages, files and a kind no app here opens go on as before.
 @MainActor

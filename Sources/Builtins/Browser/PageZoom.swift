@@ -51,11 +51,4 @@ extension BrowserTab {
         let kept = PageZoom.kept[site] ?? 1
         if web.pageZoom != kept { web.pageZoom = kept }
     }
-
-    func printPage() {
-        guard let window = view.window else { return NSSound.beep() }
-        let job = web.printOperation(with: .shared)
-        job.view?.frame = web.bounds   // WebKit prints blank sheets from a view with no size
-        job.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
-    }
 }

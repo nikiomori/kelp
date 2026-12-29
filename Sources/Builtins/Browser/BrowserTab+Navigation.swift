@@ -58,7 +58,9 @@ extension BrowserTab {
             readNext()
             holds = PageHolds(posted: sendsForm)
             if sendsForm { asked.sentForm = true }
+            noteSoon()
         }
+        if navigation === asked.going { asked.going = nil }
         if !ports.isHidden || !meter.cover.plate.isHidden { hideUndrawn(answered: true) }
         slowDown()   // another site's document comes in a process of its own
         showPage()
@@ -78,7 +80,8 @@ extension BrowserTab {
         }
         return Self.downloads(navigationResponse) ? .download : .allow
     }
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { finished() }
+    private func finished() {
         showDrawn()
         showPage()
         logins.arrived()
@@ -91,11 +94,18 @@ extension BrowserTab {
             Task { await translation.arrived() }
             Task { await reader.arrived() }
         }
-        if designOn { webView.evaluateJavaScript(Self.designJS(accent: .themeAccent)) }
-        if drive != nil { webView.evaluateJavaScript(Self.watchJS) }   // a load begun before watch(): watch it from now
+        if designOn { web.evaluateJavaScript(Self.designJS(accent: .themeAccent)) }
+        if drive != nil { web.evaluateJavaScript(Self.watchJS) }   // a load begun before watch(): watch it from now
     }
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { showError(error) }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        if navigation === asked.going { asked.going = nil }
+        let ns = error as NSError
+        // WebKit plays a film or a song at an address of its own, and says 204 as it takes it over from the page.
+        if ns.domain == "WebKitErrorDomain", ns.code == 204 { return finished() }
+        showError(error)
+    }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        if navigation === asked.going { asked.going = nil }
         showError(error)
     }
     /// Reloads the page when WebKit's page process quits (a crash, memory pressure), because the pane stays white until
@@ -244,7 +254,8 @@ extension BrowserTab {
         if needsNewPage(for: url) { return home?.renew(self, at: url.absoluteString) ?? () }
         asked.typed = agent || agentAnswers || typed.contains("://") ? nil : typed
         if raw == start, web.url == nil { hideUndrawn() }   // opened by a link: the start page never was there
-        web.load(URLRequest(url: url))
+        asked.going = web.load(URLRequest(url: url))
+        showPage()
         if !byItself || address.currentEditor() == nil { address.stringValue = url.absoluteString }
     }
 
@@ -258,8 +269,8 @@ extension BrowserTab {
 
     /// Shows the page's address and title in the bar and the tab. The bar keeps what the user is typing in it.
     func showPage() {
-        let blank = ["about:blank", Self.errorAddress].contains(web.url?.absoluteString)
-        guard let whole = blank ? failed ?? web.url : web.url else { return }
+        let at = whereItIs, blank = ["about:blank", Self.errorAddress].contains(at?.absoluteString)
+        guard let whole = blank ? failed ?? at : at else { return }
         let url = whole.withoutWords
         page = (url, blank ? nil : web.title)
         reader.moved()

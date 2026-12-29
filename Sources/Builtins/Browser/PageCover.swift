@@ -50,7 +50,9 @@ extension BrowserTab {
 
     func showDrawn() {
         meter.cover.clock.cancel()
+        let covered = !hasDrawn
         meter.cover.plate.isHidden = true
+        if covered { showPage() }   // what another page wrote in its window stands under no site's address
         noteSeen()
     }
 
@@ -66,5 +68,12 @@ extension BrowserTab {
         cover.line?.leaves = false
         if start == PlaceTabs.blank { page = (URL(string: start), nil) }
         showStart(true)
+        if !downloading.isEmpty { closeIfEmpty() }
+    }
+
+    /// Closes a tab that a link opened only to give a file.
+    func closeIfEmpty() {
+        guard openedByPage, web.url == nil, !web.isLoading else { return }
+        home?.close(self)
     }
 }

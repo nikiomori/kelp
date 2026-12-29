@@ -58,6 +58,23 @@ extension OneAtATime {
             #expect(try await waitFor { here().first?.hasSuffix("/watch") == false })   // gone to again: it's first
         }
 
+        /// A page is in the history once it is there, though it may never end loading.
+        @Test(.timeLimit(minutes: 1)) func aPageThatNeverEndsLoadingIsInTheHistory() async throws {
+            let (server, address) = try await serving(slow: "GET /") { _ in
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 90000\r\n\r\n<title>Live</title><p>Now"
+                    + String(repeating: " ", count: 2000)
+            }
+            let rig = try AskRig(), tab = rig.tab
+            defer {
+                server.cancel()
+                rig.window.orderOut(nil)
+                BrowserHistory.forget(address + "/")
+            }
+            tab.load(address)
+            #expect(try await waitFor { BrowserHistory.titles[address + "/"] == "Live" })
+            #expect(tab.web.isLoading)
+        }
+
         /// Nor what is gone to in a private tab.
         @Test(.timeLimit(minutes: 1)) func aPrivatePageShownWithoutALoadIsNotNoted() async throws {
             let (server, address) = try await serving { _ in http("<title>First</title>") }
