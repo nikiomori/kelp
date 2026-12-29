@@ -47,10 +47,13 @@ extension LiveSession.State {
     }
 
     private static var frameEnd: Data { Data("\u{1B}[?2026l".utf8) }
-    /// By the last that is said of it.
-    private static func hidesCursor(_ drawn: Data) -> Bool {
-        let last = drawn.range(of: Data("\u{1B}[?25".utf8), options: .backwards)
-        return last.map { drawn[$0.upperBound...].first == UInt8(ascii: "l") } == true
+    /// Whether the agent is in the middle of drawing its screen.
+    var isDrawing: Bool { Self.lastSaid(of: "2026", in: ring) == UInt8(ascii: "h") }
+    private static func hidesCursor(_ drawn: Data) -> Bool { lastSaid(of: "25", in: drawn) == UInt8(ascii: "l") }
+    /// "h" when `mode` was switched on last, "l" when it was switched off.
+    private static func lastSaid(of mode: String, in drawn: Data) -> UInt8? {
+        let last = drawn.range(of: Data("\u{1B}[?\(mode)".utf8), options: .backwards)
+        return last.flatMap { drawn[$0.upperBound...].first }
     }
 
     /// Whether what is typed now goes to something the agent asks, told yet or not.

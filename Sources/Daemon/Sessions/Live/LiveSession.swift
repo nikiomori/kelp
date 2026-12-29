@@ -116,9 +116,6 @@ final class LiveSession: Sendable {
         pty.onExit = { [weak self] code in self?.handleExit(code) }
     }
 
-    /// Starts the PTY, so output and status start flowing.
-    func start() { pty.start() }
-
     /// Stops a session being deleted, so neither its exit nor anything else saves its record again.
     @discardableResult
     func discard() -> [pid_t] {

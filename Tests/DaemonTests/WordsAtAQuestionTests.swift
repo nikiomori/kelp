@@ -262,3 +262,39 @@ func aFieldIsAwayWithItsCursor(agent: String, drawn: String, isAway: Bool) {
     #expect(!isDraft)
     #expect(try await chat.shows(words) == false)
 }
+
+/// A message that begins with a number stands in the agent's history with the mark of its input box, and on a full
+/// screen is drawn again after it. It is no menu there. One that is open counts, whatever was drawn last (Grok's has no
+/// mark, but its box is away), and so does a number when the box isn't on the screen, or a part of the screen is missing.
+@Test(arguments: [
+    ("›", "› Ask Codex to do anything", false), ("❯", "❯ ", false), ("❯", "│ ❯          │", false),
+    ("›", menu, true), ("❯", "❯ 1. Yes\r\n  2. No", true), ("❯", "2 (●) Yes, proceed\r\n3 (○) No, reject", true),
+    ("›", "", true), ("›", "› Ask Codex to do anything\u{1B}[?2026h", true)
+])
+func aNumberedMessageDrawnLastIsNoMenu(mark: String, below: String, isOpen: Bool) {
+    var s = hooked()
+    s.size = (40, 12)
+    s.ring = Data("\u{1B}[9;1H\(below)\u{1B}[2;1H\(mark) 1. the queue\r\n  2. its tests\u{1B}[5;1HI have it.".utf8)
+    #expect(s.menuOpen() == isOpen && s.readyForText(submits: true) == !isOpen)
+}
+
+/// So what is sent after such a message goes in.
+@Test func whatIsSentAfterANumberedMessageGoesIn() async throws {
+    let draw = #"printf '\033[2J\033[9;1H› \033[2;1H› 1. the queue\r\n  2. its tests\033[9;3H'"#
+    let script = "stty -echo; \(draw); while read -r line; do \(draw); printf '\\033[12;1Hheard %s;' \"$line\"; done"
+    let w = try daemon(agents: [
+        AgentManifest(id: "asker", name: "Asker", command: "/bin/bash", args: ["-c", script])
+    ])
+    defer { w.d.stop() }
+    let id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "asker")).id
+    for words in ["And after that?", "And in the end?"] {
+        _ = try await w.c.call(SessionSend(id: id, text: words, enter: true))
+        #expect(
+            try await waitFor(20) {
+                try await w.c.call(SessionRead(id: id, screen: true)).contains("heard \(words);")
+            })
+    }
+    let live = try #require(w.d.sessions.existing(id))
+    live.resize(cols: 61, rows: 23)
+    #expect(live.state.withLock { $0.size?.cols } == 61)
+}
