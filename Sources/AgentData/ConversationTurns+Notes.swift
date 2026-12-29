@@ -56,7 +56,7 @@ extension ConversationTurns {
     }
 
     /// A request that failed, by what the agent wrote down of it.
-    fileprivate static func failed(_ error: Any?) -> ChatNotice? {
+    public static func failed(_ error: Any?) -> ChatNotice? {
         let words = (error as? [String: Any])?["message"] as? String ?? error as? String
         // The reason often stands below a status, so all of it goes in the line.
         let all = words.map { ProviderError.words($0).split(whereSeparator: \.isNewline).joined(separator: " ") }
