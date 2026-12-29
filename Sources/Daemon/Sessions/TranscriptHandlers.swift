@@ -107,6 +107,14 @@ extension SessionConversation: Handled {
                 chat?.setup = setup
             }
         }
+        if let files = reader.usage.conversations.tuning(of: session) {
+            if let live, let setup = live.setup(files, chat?.setup, said: chat?.turns.last?.at ?? .distantPast) {
+                chat = chat ?? .init(turns: [], more: false, known: false)
+                chat?.setup = setup
+            } else if live == nil, let read = chat?.setup, let offers = files.offers {
+                chat?.setup = files.agent.setup(read, pick: files.pick, offers.listed, asleep: true)
+            }
+        }
         if chat?.turns.isEmpty != false, case let waiting = try reader.waiting(in: session), !waiting.isEmpty {
             chat = chat ?? .init(turns: [], more: false, known: false)
             chat?.waiting = waiting

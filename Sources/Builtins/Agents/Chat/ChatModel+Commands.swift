@@ -7,7 +7,7 @@ extension ChatModel {
     var canChoose: Bool { canTune && !tuning && !busy && (setup?.model ?? setup?.effort) != nil }
 
     /// What the agent offers, if it said so already.
-    private var offered: SessionOffers.Offers? { canTune ? app.part { ChatOffers() }.byPlace[place] : nil }
+    var offered: SessionOffers.Offers? { canTune ? app.part { ChatOffers() }.byPlace[place] : nil }
 
     /// Does what is typed itself instead of sending it, when it can: /model and /effort choose for this chat here.
     /// Typed in Claude Code's terminal they change every new one, so it never gets them. True when it did.

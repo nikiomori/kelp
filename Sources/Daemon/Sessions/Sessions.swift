@@ -291,13 +291,8 @@ final class Sessions: Sendable, WorkspaceSessions {
                 do { turns.dropRefs(try store.deleteSession(session), of: session.id) } catch {
                     Log.store.error("couldn't delete session \(session.id, privacy: .public): \(error)")
                 }
-                for name in ["\(session.id).log", "\(session.id).trail"] {
-                    let file = root.appendingPathComponent("history/\(name)")   // none when it never ran
-                    if FileManager.default.fileExists(atPath: file.path) {
-                        Log.store.attempt("removing \(session.id)'s history") {
-                            try FileManager.default.removeItem(at: file)
-                        }
-                    }
+                for ending in TuningFiles.endings {   // none when it never ran
+                    FileManager.default.removeIfAny(root.appendingPathComponent("history/\(session.id).\(ending)"))
                 }
             }
         }

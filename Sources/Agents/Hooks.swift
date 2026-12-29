@@ -219,10 +219,13 @@ public enum Hooks {
     public static let pluginJS = """
         // Kelp's status hooks, for Kelp's sessions only (written by Kelp; changes are overwritten).
         import { spawn } from "node:child_process";
+        import { readFileSync, writeFileSync } from "node:fs";
         const children = new Set(), texts = new Set();
         \(reporter(skip: "!process.env.KELP_SESSION || state === last && chat === lastChat"))
         \(asking)
         \(questions)
+        \(tuning(.kilo))
+        \(tuningMessages)
         // A turn that failed is over in its error's words, and the idle after it says no more. One the person stopped
         // is only over.
         const failed = (error) => {
@@ -235,6 +238,7 @@ public enum Hooks {
         const own = ({ permission, metadata, approval }) => permission === "sandbox_escalation" ||
           metadata?.skillShell || metadata?.sandboxEscalation || approval?.capabilities?.automatic === false;
         export const KelpStatus = async ({ client } = {}) => ({
+          ...tunes(client),
           event: async ({ event }) => {
             const p = event?.properties ?? {}, id = p.id, sessionID = p.sessionID;
             switch (event?.type) {
@@ -283,9 +287,12 @@ public enum Hooks {
     public static let tuiPluginJS = """
         // Kelp's status hooks, for Kelp's sessions only (written by Kelp; changes are overwritten).
         import { spawn } from "node:child_process";
+        import { readFileSync, watch, writeFileSync } from "node:fs";
         \(reporter(skip: "state === last && chat === lastChat"))
         \(asking)
         \(questions)
+        \(tuning(.opencode))
+        \(tuningTUI)
         // The call that needs the permission says what it would do, as in OpenCode's own dialog.
         const permission = ({ session }, { id: requestID, sessionID, action, resources = [], source }) => {
           const call = session.message.get(sessionID, source?.messageID)?.content?.find((one) => one.id === source.id);
@@ -309,7 +316,9 @@ public enum Hooks {
           id: "kelp.status",
           setup(api) {
             if (!process.env.KELP_SESSION) return;
+            const offers = tunes(api);
             return api.data.listen(({ details: event }) => {
+              if (/^(model|agent)\\.updated$/.test(event?.type)) offers();
               const route = api.ui.router.current(), d = event?.data ?? {}, answered = d.requestID ?? d.id;
               if (/\\.(replied|rejected|cancelled)$/.test(event?.type) && asked.has(answered)) return over(answered);
               if (/^session\\.execution\\.(succeeded|interrupted|failed)$/.test(event?.type)) ended(d.sessionID);

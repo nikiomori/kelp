@@ -17,6 +17,8 @@ final class Conversations: Sendable {
     /// ends.
     let openProbes: OpenProbes
     let chats = ChatReadings()
+    /// What there is to pick for the chats of OpenCode and Kilo: a chat that is watched asks several times a second.
+    let tunings = StatMemo<TuningFiles.Offers?>()
     /// The default folders where Claude Code and Codex keep their conversations, not counting account profiles (tests
     /// set it before the first call).
     let homes = OSAllocatedUnfairLock(

@@ -70949,6 +70949,74 @@
         }
       }
     },
+    "Your next message goes with %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Со следующего сообщения: %@."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ab Ihrer nächsten Nachricht gilt: %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A partir de tu próximo mensaje: %@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次のメッセージから%@を使います。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从下一条消息起使用 %@。"
+          }
+        }
+      }
+    },
+    "%@ didn’t take the change. Make it in its terminal.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ не принял изменение. Сделайте его в терминале агента."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hat die Änderung nicht übernommen. Nehmen Sie sie im Terminal des Agenten vor."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ no aceptó el cambio. Hazlo en su terminal."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@は変更を受け付けませんでした。エージェントのターミナルで変更してください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 未接受更改。请在它的终端中更改。"
+          }
+        }
+      }
+    },
     "After this turn, the chat reopens with %@.": {
       "localizations": {
         "ru": {

@@ -94,6 +94,8 @@ final class ChatFile: Sendable {
         if read.isEmpty, live.startedUp {
             read = "started \(AgentTuning(agent: session.agent).flatMap { live.setupOnScreen(of: $0) } as Any)"
         }
+        let files = conversations.tuning(of: session)
+        if let setup = files.flatMap({ live.setup($0, nil, said: .distantPast) }) { read += " \(setup)" }
         return read + asks + (live.startedUp ? "" : " starts")
     }
 

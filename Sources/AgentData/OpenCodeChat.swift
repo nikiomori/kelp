@@ -52,7 +52,7 @@ public enum OpenCodeChat {
         guard let id = url.fragment, Self.url(id, in: url) != nil else { return nil }
         return AgentDatabases.copied(url) { db in
             var messages: [[[String: Any]]] = [], size = 0, whole = true, model: [String: Any]?, old = false
-            var used: Int?, window: Int?
+            var used: Int?, window: Int?, agent: String?
             let row = { (st: OpaquePointer) in
                 guard size < count else { return whole = false }
                 let raw = [AgentDatabases.blob(st, 1), AgentDatabases.blob(st, 2)]
@@ -64,6 +64,7 @@ public enum OpenCodeChat {
                 if old { (message, blocks) = asNow(message, blocks) }
                 let runs = message["model"] as? [String: Any]
                 model = model ?? runs
+                agent = agent ?? message["agent"] as? String
                 if used == nil, let tokens = tokens(message), let provider = runs?["providerID"] as? String,
                     let id = runs?["id"] as? String
                 {
@@ -93,9 +94,10 @@ public enum OpenCodeChat {
                     """, row: row)
             }
             let effort = model?["variant"] as? String
+            let modes: [String: ChatSetup.Mode] = ["build": .manual, "code": .manual, "plan": .plan]
             let setup = ChatLines.setup(
-                model: model?["id"] as? String, effort: effort == "default" ? nil : effort, used: used,
-                window: window)
+                model: model?["id"] as? String, effort: effort == "default" ? nil : effort,
+                mode: agent.flatMap { modes[$0] }, used: used, window: window)
             return (ChatLines.data(messages.reversed().flatMap { $0 } + setup), whole)
         }
     }

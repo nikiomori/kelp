@@ -1,3 +1,4 @@
+import Agents
 import AppKit
 import Core
 import DesignKit
@@ -41,8 +42,8 @@ struct ChatSetupLine: View {
     }
 
     @ViewBuilder private var mode: some View {
-        if let mode = setup.mode {
-            choice(name(mode), nil, String(localized: "Permission Mode")) { [(nil, modes($0))] }
+        if let mode = setup.mode.map(name) ?? setup.modeName {
+            choice(mode, nil, String(localized: "Permission Mode")) { [(nil, modes($0))] }
                 .foregroundStyle(.secondary).control(of: model)
         }
     }
@@ -87,7 +88,7 @@ struct ChatSetupLine: View {
     func efforts(_ offers: SessionOffers.Offers) -> [ChoiceMenu.Row] {
         let levels = (setup.runs(in: offers.models) ?? offers.models.first)?.efforts ?? []
         return levels.map { level in
-            .init(title: Self.effort(level), now: level == setup.effort) {
+            .init(title: Self.effort(level), now: level == setup.effort ?? PluginTuning.none) {
                 model.tune(.init(id: model.id, effort: level))
             }
         }
@@ -101,6 +102,7 @@ struct ChatSetupLine: View {
     /// The agents' words for effort, as names.
     static func effort(_ level: String) -> String {
         switch level {
+        case PluginTuning.none: String(localized: "Default")
         case "off": String(localized: "Off", comment: "How hard an agent thinks")
         case "minimal": String(localized: "Minimal", comment: "How hard an agent thinks")
         case "low": String(localized: "Low", comment: "How hard an agent thinks")
@@ -113,7 +115,7 @@ struct ChatSetupLine: View {
     }
     /// Another agent's modes keep its own words, so the chat and its terminal say the same.
     private func name(_ mode: ChatSetup.Mode) -> String {
-        if let own = model.tuned?.name(mode) { return own }
+        if let own = model.name(mode) { return own }
         return switch mode {
         case .manual: String(localized: "Manual mode")
         case .acceptEdits: String(localized: "Accept edits")

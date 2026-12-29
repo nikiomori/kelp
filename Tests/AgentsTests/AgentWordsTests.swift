@@ -192,7 +192,7 @@ func aPluginPassesOnTheWordsOfAnAnswer(openCode2: Bool) throws {
 
 /// One of Kelp's scripts (`exported`) with stand-ins for what it runs in: `hooks` are the `kelp hook`s it started,
 /// which end at once unless they are `held`, and `log` is what it did.
-func hookedJS(_ script: String) throws -> JSContext {
+func hookedJS(_ script: String, in around: String = "") throws -> JSContext {
     let js = try #require(JSContext())
     js.evaluateScript(
         """
@@ -207,6 +207,7 @@ func hookedJS(_ script: String) throws -> JSContext {
           return hook;
         }
         """)
+    js.evaluateScript(around)
     // In a block, as in a module: its names are its own.
     js.evaluateScript(
         "{"

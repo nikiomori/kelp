@@ -15,11 +15,17 @@ public struct ChatSetup: Codable, Sendable, Equatable {
     /// The agent's own word for it (low, medium, high…).
     public var effort: String?
     public var mode: Mode?
+    /// The name of a mode that is none of those: one the user made.
+    public var modeName: String?
     public var context: SessionContextWindow.Usage?
+    /// The agent takes another model, effort or mode while it runs, and has said which there are.
+    public var takes: Bool?
+    /// What was picked and goes with the next message.
+    public var next: ChatChoice?
     /// When the answer that says so was asked for, by a message or a tool's result, or when pi's effort was set. Never
     /// sent.
     public var asked: Date?
-    private enum CodingKeys: CodingKey { case model, effort, mode, context }
+    private enum CodingKeys: CodingKey { case model, effort, mode, modeName, context, takes, next }
     public init(
         model: String? = nil, effort: String? = nil, mode: Mode? = nil, context: SessionContextWindow.Usage? = nil
     ) {
@@ -58,6 +64,7 @@ extension ChatSetup {
         guard let choice, !answers(choice) else { return }
         model = choice.model ?? model
         effort = choice.effort ?? effort
+        mode = choice.mode ?? mode
     }
 }
 
@@ -107,10 +114,11 @@ public struct SessionOffers: InternalMethod {
 }
 
 /// Changes one of a chat's model, effort or permission mode, for that chat only: Claude Code's on its own screen, also
-/// while it works, and another agent's by opening the same conversation again with it, once its turn is over. The call
-/// waits for that. It returns false when that screen didn't do as expected, or the agent didn't come up, and fails with
-/// what the agent said of it (`RPCError.notStarted`); the chat then goes on as it was. It fails with `.halfTyped` or
-/// `.stillRuns` for a chat that would lose that.
+/// while it works, OpenCode's and Kilo's by Kelp's plugin in them (`ChatSetup.takes`), and another agent's by opening
+/// the same conversation again with it, once its turn is over. The call waits for that. It returns false when that
+/// screen or plugin didn't do as expected, or the agent didn't come up, and fails with what the agent said of it
+/// (`RPCError.notStarted`); the chat then goes on as it was. It fails with `.halfTyped` or `.stillRuns` for a chat that
+/// would lose that.
 public struct SessionTune: InternalMethod {
     public static let name = "session.tune"
     public typealias Result = Bool

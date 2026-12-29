@@ -13,12 +13,15 @@ extension ChatModel {
     struct Changing { var to: ChatChoice, from: ChatSetup?, pid: Int32?, id = UUID() }
 
     /// Whether the agent's model, effort and mode can be changed from here: on this Mac, on Claude Code's own screens,
-    /// or by opening the chat again.
+    /// by Kelp's plugin in the agent, or by opening the chat again.
     var canTune: Bool {
         guard let session, session.status != .exited else { return false }
-        return (isClaude || tuned != nil) && session.tmux == nil
-            && AgentCatalog.host(app.worktree(session.worktreeId)) == nil
+        return isPlugged
+            || (isClaude || tuned != nil) && session.tmux == nil
+                && AgentCatalog.host(app.worktree(session.worktreeId)) == nil
     }
+    /// Whether Kelp's plugin in the agent changes them, as it runs (`PluginTuning`).
+    var isPlugged: Bool { conversation?.setup?.takes == true }
     var isClaude: Bool { session?.agent == Session.claudeAgent }
     /// How the agent is opened again with a change. nil for one that isn't.
     var tuned: AgentTuning? { AgentTuning(agent: session?.agent) }
@@ -29,21 +32,29 @@ extension ChatModel {
     var busy: Bool { isClaude && session?.status == .waiting }
 
     /// What is chosen and still to come, on its way or kept for the turn's end.
-    private var due: ChatChoice? { changing?.to ?? session?.due }
+    private var due: ChatChoice? { changing?.to ?? session?.due ?? conversation?.setup?.next }
 
     /// What the chat runs with. A change shows at once, and an agent that is only starting says nothing yet.
     var setup: ChatSetup? {
         guard let due else { return conversation?.setup }
         let read = conversation?.setup, from = changing?.from
-        return ChatSetup(
+        var setup = ChatSetup(
             model: due.model ?? read?.model ?? from?.model, effort: due.effort ?? read?.effort ?? from?.effort,
             mode: due.mode ?? read?.mode ?? from?.mode, context: read?.context ?? from?.context)
+        if setup.effort == PluginTuning.none { setup.effort = nil }
+        if setup.mode == nil { setup.modeName = read?.modeName }
+        return setup
     }
 
-    /// What is said of an agent that is opened again with a change: now, or when its turn is over.
+    /// What is said of a change that comes later: the agent is opened again with it, now or when its turn is over, or
+    /// it goes on as it is and takes the change with the next message.
     var reopening: String? {
-        guard tuned != nil, let due, session?.status != .paused else { return nil }
+        guard let due, session?.status != .paused else { return nil }
         let name = name(due), opened = changing.map { $0.pid != session?.pid } ?? false
+        if conversation?.setup?.next != nil {
+            return working || asks != nil ? String(localized: "Your next message goes with \(name).") : nil
+        }
+        guard tuned != nil else { return nil }
         return !opened && (working || asks != nil)
             ? String(localized: "After this turn, the chat reopens with \(name).")
             : String(localized: "Reopening this chat with \(name)…")
@@ -51,17 +62,26 @@ extension ChatModel {
 
     /// "gpt-6-luna, High, Approve for me"
     private func name(_ choice: ChatChoice) -> String {
-        let mode = choice.mode.flatMap { tuned?.name($0) }
-        return [choice.model.map(UsageReportView.model), choice.effort.map(ChatSetupLine.effort), mode]
-            .compactMap(\.self).joined(separator: ", ")
+        let effort = choice.model != nil && choice.effort == PluginTuning.none ? nil : choice.effort
+        return [
+            choice.model.map(UsageReportView.model), effort.map(ChatSetupLine.effort), choice.mode.flatMap(name)
+        ]
+        .compactMap(\.self).joined(separator: ", ")
+    }
+
+    /// The mode in the agent's own word, when it has another than Claude Code.
+    func name(_ mode: ChatSetup.Mode) -> String? {
+        tuned?.name(mode) ?? PluginTuning(agent: session?.agent)?.name(mode)
     }
 
     var place: [String] { [session?.agent ?? "", session?.cwd ?? "", session?.profile ?? ""] }
 
     /// What the agent offers. Asking takes a second or two, as the agent is started for it, so what one said in
-    /// this folder is shown at once, and it is asked again once for as long as the chat is shown.
+    /// this folder is shown at once, and it is asked again once for as long as the chat is shown. Kelp's plugin has
+    /// them ready, and says when they change, so they are read each time.
     func offers() async -> SessionOffers.Offers {
         let kept = app.part { ChatOffers() }, place = place
+        if isPlugged { asked = nil }
         let task =
             asked
             ?? Task { [app, id] in
@@ -70,7 +90,7 @@ extension ChatModel {
                 return offers
             }
         asked = task
-        if let known = kept.byPlace[place] { return known }
+        if !isPlugged, let known = kept.byPlace[place] { return known }
         guard let offers = await task.value, offers != .init() else {
             asked = nil
             return .init()
@@ -80,19 +100,30 @@ extension ChatModel {
 
     /// Changes one of them for this chat. The line shows what the chat's file and screen then say.
     func tune(_ change: SessionTune) {
-        let before = lastChange, claude = isClaude, to = ChatChoice(change, after: claude ? nil : due)
+        let before = lastChange, claude = isClaude, plugged = isPlugged
+        let model = plugged ? offered?.models.first { $0.id == change.model } : nil
+        // These take a model with its effort, and it stays when the new one has it too.
+        let effort = model.map { $0.efforts.first { $0 == setup?.effort } ?? PluginTuning.none }
+        let change = SessionTune(
+            id: id, model: change.model, effort: effort ?? change.effort, mode: change.mode)
+        var to = ChatChoice(change, after: claude ? nil : due)
+        to.model = model?.name ?? to.model
         let now = Changing(to: to, from: setup, pid: session?.pid), name = name(to)
         changing = now
         lastChange = Task {
             if claude { await before?.value }
             let agent = app.catalog.name(session?.agent)
-            let done = await reopen(
-                change,
-                else: claude
-                    ? String(
+            let undone =
+                if claude {
+                    String(
                         localized:
                             "\(agent) didn’t take the change. Make it in the terminal, with /model or /effort.")
-                    : String(localized: "\(agent) didn’t start with \(name). The chat is back as it was."))
+                } else if plugged {
+                    String(localized: "\(agent) didn’t take the change. Make it in its terminal.")
+                } else {
+                    String(localized: "\(agent) didn’t start with \(name). The chat is back as it was.")
+                }
+            let done = await reopen(change, else: undone)
             await load()
             // All that is chosen by then goes in one start, which any of the calls may be waiting for.
             if !claude, done { await before?.value }

@@ -248,6 +248,66 @@ extension OneAtATime {
         #expect(model.setup == was)
     }
 
+    /// OpenCode and Kilo take a change as they run (`ChatSetup.takes`), and say what they run with by the names in their
+    /// terminal. A new model keeps the effort if it has it too. What Kelp's plugin lists is read each time.
+    @Test func anAgentThatTakesAChangeHasItsOwnMenus() async {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app)
+        app.sessions = [session("a", "opencode")]
+        func runs(_ setup: ChatSetup, takes: Bool = true) {
+            var setup = setup
+            setup.takes = takes ? true : nil
+            model.changing = nil
+            model.show(.init(turns: [], more: false, known: true, setup: setup))
+        }
+        let offers = SessionOffers.Offers(
+            models: [
+                .init(id: "x/alpha", name: "Alpha", efforts: ["default", "low", "high"]),
+                .init(id: "x/beta", name: "Beta", efforts: ["default", "high"]),
+                .init(id: "x/gamma", name: "Gamma", efforts: [])
+            ], modes: [.manual, .plan])
+        app.part { ChatOffers() }.byPlace[model.place] = offers
+        runs(ChatSetup(model: "Alpha", mode: .plan), takes: false)
+        #expect(!model.canTune)
+        #expect(await model.offers() == offers)
+        runs(ChatSetup(model: "Alpha", mode: .plan))
+        #expect(model.canChoose)
+        #expect(await model.offers() == .init())   // Kelp's service is away
+
+        var line: ChatSetupLine { ChatSetupLine(model: model, setup: model.setup ?? ChatSetup()) }
+        func said(_ rows: [ChoiceMenu.Row]) -> [String] { rows.map { $0.title + ($0.now ? " Now" : "") } }
+        #expect(said(line.modes(offers)) == ["Build", "Plan Now"])
+        #expect(said(line.efforts(offers)) == ["Default Now", "Low", "High"])
+        line.efforts(offers)[2].act()
+        #expect(model.setup == ChatSetup(model: "Alpha", effort: "high", mode: .plan) && model.reopening == nil)
+        line.models(offers)[1].act()
+        #expect(model.setup == ChatSetup(model: "Beta", effort: "high", mode: .plan))
+        line.models(offers)[2].act()
+        #expect(model.setup == ChatSetup(model: "Gamma", mode: .plan) && line.efforts(offers).isEmpty)
+        var own = ChatSetup(model: "Alpha")
+        own.modeName = "My Reviewer"
+        runs(own)
+        line.models(offers)[1].act()
+        #expect(model.setup?.modeName == "My Reviewer" && said(line.modes(offers)) == ["Build", "Plan"])
+    }
+
+    /// Kilo takes it with the next message, which is said while it works. A chat that sleeps takes it as it wakes.
+    @Test(
+        arguments: [
+            (.working, "Your next message goes with Beta, Plan."),
+            (.waiting, "Your next message goes with Beta, Plan."),
+            (.done, nil), (.paused, nil)
+        ] as [(AgentStatus, String?)])
+    func aChoiceComesWithTheNextMessage(status: AgentStatus, says: String?) {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app)
+        app.sessions = [session("a", "kilo")]
+        app.sessions[0].status = status
+        var setup = ChatSetup(model: "Alpha", effort: "high", mode: .manual)
+        (setup.takes, setup.next) = (true, ChatChoice(model: "Beta", effort: "default", mode: .plan))
+        model.show(.init(turns: [], more: false, known: true, setup: setup))
+        #expect(model.setup == ChatSetup(model: "Beta", mode: .plan))
+        #expect(model.reopening == says && model.canChoose)
+    }
+
     /// The line says what is on its way till the agent is up with it, whichever call waits for that: one start takes
     /// all that is chosen, and the other call is answered sooner. When the agent refuses it, what was chosen since
     /// still comes.
