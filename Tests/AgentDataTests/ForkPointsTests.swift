@@ -131,3 +131,35 @@ func aCodexChatForksAfterItsFinishedTurns(events: [String], offers: [String]) th
     }
     #expect(ForkPoints.codex(tail: try data(lines)).map { "\($0.id) \($0.prompt)" } == offers)
 }
+
+/// The other agents copy up to a message, so each turn before one is offered by what the agent calls that message,
+/// also a turn it was stopped in. "id parent kind words", with "-" for none.
+@Test(
+    arguments: [
+        (["1 - ask One", "- - say Done", "2 - ask Two", "- - say Done", "3 - ask Three"], ["3 Two", "2 One"]),
+        (["1 - ask One", "2 - ask Two", "- - say Done"], ["2 One"]),
+        (["1 - ask One", "- - say Done"], []), ([], []),
+        // the agent doesn't say what it calls the message
+        (["1 - ask One", "- - say Done", "- - ask Two", "3 - ask Three"], ["3 Two"]),
+        // a prompt of the agent's own is no turn
+        (["1 - ask One", "2 - told Go on with the goal", "3 - ask Two"], ["3 One"]),
+        // what the chat left isn't offered, nor in a copy that oh-my-pi took back
+        (["a - ask One", "b a say Done", "c b ask Wrong way", "d c say Done", "e b ask Other way"], ["e One"]),
+        (["a - ask One", "b a say Done", "c b ask Two", "d c say Done", "e b exit"], []),
+        (["a - ask One", "b a say Done", "c b ask Two", "e b exit", "f e ask Other way"], ["f One"])
+    ] as [([String], [String])])
+func anotherAgentsChatForksBeforeItsNextMessages(lines: [String], offers: [String]) throws {
+    let entries = lines.map { line -> [String: Any] in
+        let parts = line.split(separator: " ", maxSplits: 3).map(String.init)
+        var entry: [String: Any] = ["type": "message", "timestamp": "2026-12-22T09:41:00.000Z"]
+        if parts[0] != "-" { entry["id"] = parts[0] }
+        if parts[1] != "-" { entry["parentId"] = parts[1] }
+        guard parts[2] != "exit" else { return entry.merging(["type": "custom", "customType": "session_exit"]) { $1 } }
+        var message: [String: Any] = ["role": parts[2] == "say" ? "assistant" : "user"]
+        message["content"] = [["type": "text", "text": parts[3]]]
+        if parts[2] == "told" { message["synthetic"] = true }
+        return entry.merging(["message": message]) { $1 }
+    }
+    let points = ForkPoints.others(try data(entries))
+    #expect(points.map { "\($0.id) \($0.prompt)" } == offers && points.allSatisfy { $0.at != nil })
+}

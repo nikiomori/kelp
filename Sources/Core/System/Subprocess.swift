@@ -74,9 +74,11 @@ public enum Subprocess {
     /// so the program ends as it would have, but the rest is dropped and the output is marked `truncated`: a caller
     /// that needs all of it fails, and one that can show a part says so. `started` gets the pid once the program runs,
     /// to stop it with `stopTree`, and `heard` each piece of its output as it comes, on the thread that reads it.
+    /// `more` may write on after `stdin`, on the thread that writes, and the input ends once it returns.
     public static func run(
         _ argv: [String], cwd: String, env: [String: String], stdin: Data? = nil, timeLimit: TimeInterval,
-        limit: Int = outputLimit, started: ((pid_t) -> Void)? = nil, heard: (@Sendable (Data) -> Void)? = nil
+        limit: Int = outputLimit, started: ((pid_t) -> Void)? = nil, heard: (@Sendable (Data) -> Void)? = nil,
+        more: (@Sendable ((Data) -> Void) -> Void)? = nil
     ) throws -> Output {
         if Thread.current.threadDictionary[quickOnlyKey] != nil {
             let name = argv.first.map { ($0 as NSString).lastPathComponent } ?? "A program"
@@ -108,7 +110,9 @@ public enum Subprocess {
             let writer = inp.fileHandleForWriting
             _ = fcntl(writer.fileDescriptor, F_SETNOSIGPIPE, 1)
             Thread.detachNewThread {
-                try? writer.write(contentsOf: stdin)
+                let write: (Data) -> Void = { try? writer.write(contentsOf: $0) }
+                write(stdin)
+                more?(write)
                 try? writer.close()
             }
         }

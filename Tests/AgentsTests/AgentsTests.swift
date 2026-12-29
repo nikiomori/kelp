@@ -463,7 +463,12 @@ func anOverrideOfPisFamilyTakesTheExtension(command: String, flag: String?) thro
     #expect(TerminalTitle.topic("π > Fix login", names: omp) == "Fix login")
     #expect(TerminalTitle.topic("OC | Fix login", names: ["opencode", "OpenCode", "Kelp"]) == "Fix login")
     #expect(TerminalTitle.topic("Kilo CLI | Fix login", names: ["kilo", "Kilo Code", "Kelp"]) == "Fix login")
-    #expect(TerminalTitle.topic("Fix login - GitHub Copilot", names: ["copilot", "GitHub Copilot"]) == "Fix login")
+    for end in ["", " (fork)", " (fork 2)"] {
+        let title = "Fix login\(end) - GitHub Copilot"
+        #expect(TerminalTitle.topic(title, names: ["copilot", "GitHub Copilot"]) == "Fix login")
+    }
+    #expect(TerminalTitle.topic("OC | Fix login (fork #2)", names: ["opencode", "OpenCode"]) == "Fix login")
+    #expect(TerminalTitle.topic("✳ Fix login (fork)", names: claude) == "Fix login (fork)")
     for start in ["π >", "Kilo CLI", "GitHub Copilot"] {
         #expect(TerminalTitle.topic(start, names: ["omp", "kilo", "GitHub Copilot"]) == nil)
     }

@@ -22,7 +22,7 @@ public enum CopilotChat {
                 guard ["user", nil].contains(event["source"] as? String), let words = event["content"] as? String
                 else { continue }
                 let content = [ChatLines.text(words)] + pictures(event["attachments"], assets)
-                out.append(ChatLines.message(["role": "user", "content": content], at: at))
+                out.append(ChatLines.message(["role": "user", "content": content], at: at, id: entry["id"] as? String))
             case "assistant.message":
                 model = event["model"] as? String ?? model
                 for call in event["toolRequests"] as? [[String: Any]] ?? [] where call["name"] as? String == "ask_user"

@@ -58,7 +58,7 @@ private func iso(_ t: Date) -> String { ISO8601DateFormatter().string(from: t) }
 }
 
 /// Grok: what it says a turn cost, the model that took most of it, the folder from the session's summary; a subagent's
-/// turns are in its parent's already, and a forked copy of a turn counts once.
+/// turns are in its parent's already, a turn written twice counts once, and so does one that a fork copied.
 @Test func grokTurnsCountWithTheirOwnCost() throws {
     let dir = try scratch(), ms = Date().timeIntervalSince1970 * 1000
     let turn: [String: Any] = [
@@ -80,6 +80,9 @@ private func iso(_ t: Date) -> String { ISO8601DateFormatter().string(from: t) }
     try write(main.appendingPathComponent("summary.json"), [["info": ["cwd": "/p/web"]]])
     try write(sub.appendingPathComponent("updates.jsonl"), [turn])
     try write(sub.appendingPathComponent("summary.json"), [["session_kind": "subagent", "info": ["cwd": "/p/web"]]])
+    let fork = dir.appendingPathComponent("%2Fp%2Fweb/s3"), made = iso(Date() + 2).dropLast() + ".440295Z"
+    try write(fork.appendingPathComponent("updates.jsonl"), [turn])
+    try write(fork.appendingPathComponent("summary.json"), [["info": ["cwd": "/p/web"], "forked_at": String(made)]])
     let rows = UsageIndex(cache: dir.appendingPathComponent("c.json"), format: .grok).rows(
         roots: [dir], since: Date() - 86400)
     #expect(rows.count == 1)
@@ -130,7 +133,7 @@ private func iso(_ t: Date) -> String { ISO8601DateFormatter().string(from: t) }
 }
 
 /// pi and oh-my-pi: the folder from the session line, what pi priced a reply at; a line copied in by a fork is older than
-/// the file and counts for nothing.
+/// the file, or than the fork, and counts for nothing.
 @Test func piRepliesCountWithTheirFolderAndPrice() throws {
     let dir = try scratch(), ms = Date().timeIntervalSince1970 * 1000
     func reply(_ at: Double, _ input: Int) -> [String: Any] {
@@ -147,6 +150,12 @@ private func iso(_ t: Date) -> String { ISO8601DateFormatter().string(from: t) }
         [
             ["type": "session", "cwd": "/p/app"], reply(ms - 5 * 86_400_000, 999), reply(ms, 100),
             ["type": "message", "message": ["role": "user"]]
+        ])
+    try write(
+        dir.appendingPathComponent("--p-app--/fork.jsonl"),
+        [
+            ["type": "session", "cwd": "/p/app", "parentSession": "a.jsonl", "timestamp": iso(Date() + 2)],
+            reply(ms, 100)
         ])
     let rows = UsageIndex(cache: dir.appendingPathComponent("c.json"), format: .pi).rows(
         roots: [dir], since: Date() - 30 * 86400)
@@ -169,7 +178,7 @@ private func iso(_ t: Date) -> String { ISO8601DateFormatter().string(from: t) }
 }
 
 /// Qwen Code and Gemini CLI write Gemini's numbers: the prompt (Gemini: input) counts the cache; Gemini writes a reply
-/// again once its tokens come, under the same id.
+/// again once its tokens come, under the same id. A reply that a Qwen Code fork copied counts for nothing.
 @Test func qwenAndGeminiCountTheCacheOnce() throws {
     let dir = try scratch(), now = iso(Date())
     try write(
@@ -181,6 +190,10 @@ private func iso(_ t: Date) -> String { ISO8601DateFormatter().string(from: t) }
                     "promptTokenCount": 1000, "cachedContentTokenCount": 600, "candidatesTokenCount": 40,
                     "totalTokenCount": 1050
                 ]
+            ],
+            [
+                "type": "assistant", "uuid": "u0", "cwd": "/p/q", "model": "qwen3-coder", "timestamp": now,
+                "forkedFrom": ["sessionId": "p"], "usageMetadata": ["promptTokenCount": 70, "totalTokenCount": 80]
             ]
         ])
     let q = UsageIndex(cache: dir.appendingPathComponent("q.json"), format: .qwen).rows(
@@ -222,7 +235,8 @@ private func iso(_ t: Date) -> String { ISO8601DateFormatter().string(from: t) }
     #expect(Set(both.map(\.cwd)) == ["/p/g"] && both.map(\.tally.tokens.input).reduce(0, +) == 800)
 }
 
-/// OpenCode and Kilo: complete assistant messages, reasoning counted as output; what it says it cost.
+/// OpenCode and Kilo: complete assistant messages, reasoning counted as output; what it says it cost. Messages that a
+/// fork copied are older than the fork and count for nothing.
 @Test func openCodeMessagesCountWhenComplete() throws {
     let dir = try scratch(), db = dir.appendingPathComponent("opencode.db"),
         ms = Int(Date().timeIntervalSince1970 * 1000)
@@ -234,10 +248,11 @@ private func iso(_ t: Date) -> String { ISO8601DateFormatter().string(from: t) }
     try sql(
         db,
         """
-        CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT NOT NULL, title TEXT);
+        CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT NOT NULL, title TEXT,
+            time_created INTEGER NOT NULL);
         CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, time_created INTEGER NOT NULL, data TEXT NOT NULL);
-        INSERT INTO session VALUES ('s', '/p/oc', 'Tidy up');
-        INSERT INTO message VALUES ('a', 's', \(ms), '\(message(true))');
+        INSERT INTO session VALUES ('s', '/p/oc', 'Tidy up', \(ms)), ('f', '/p/oc', 'Tidy up (fork #1)', \(ms + 1));
+        INSERT INTO message VALUES ('a', 's', \(ms), '\(message(true))'), ('fa', 'f', \(ms), '\(message(true))');
         INSERT INTO message VALUES ('b', 's', \(ms), '\(message(false))');
         INSERT INTO message VALUES ('c', 's', \(ms), '{"role":"user"}');
         """)
@@ -246,10 +261,11 @@ private func iso(_ t: Date) -> String { ISO8601DateFormatter().string(from: t) }
         rows.first?.tally.tokens == TokenCounts(input: 10, output: 8, cacheWrite: 2, cacheRead: 70)
             && rows.first?.cwd == "/p/oc")
     #expect(rows.first?.tally.cost == 0.25)
-    #expect(rows.first?.chat == .init(id: "s", title: "Tidy up"))
+    #expect(rows.map(\.chat) == [.init(id: "s", title: "Tidy up")])
 }
 
-/// OpenCode 2: `session_message` with the old messages copied in, so the old table isn't counted on top.
+/// OpenCode 2: `session_message` with the old messages copied in, so the old table isn't counted on top; a fork's
+/// copied messages aren't either.
 @Test func openCode2ReadsItsOwnTablesOnly() throws {
     let dir = try scratch(), db = dir.appendingPathComponent("opencode.db"),
         ms = Int(Date().timeIntervalSince1970 * 1000)
@@ -262,13 +278,15 @@ private func iso(_ t: Date) -> String { ISO8601DateFormatter().string(from: t) }
         CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT NOT NULL, title TEXT);
         CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, time_created INTEGER NOT NULL,
             data TEXT NOT NULL);
-        CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT NOT NULL, title TEXT);
+        CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT NOT NULL, title TEXT,
+            time_created INTEGER NOT NULL);
         CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, type TEXT NOT NULL,
             time_created INTEGER NOT NULL, data TEXT NOT NULL);
         INSERT INTO session VALUES ('s', '/p/oc', 'Tidy up');
-        INSERT INTO session_v2 VALUES ('s', '/p/oc', 'Tidy up');
+        INSERT INTO session_v2 VALUES ('s', '/p/oc', 'Tidy up', \(ms)), ('f', '/p/oc', 'Tidy up (fork #1)', \(ms + 1));
         INSERT INTO message VALUES ('a', 's', \(ms), '{"role":"assistant",\(reply.dropFirst())');
         INSERT INTO session_message VALUES ('a', 's', 'assistant', \(ms), '\(reply)');
+        INSERT INTO session_message VALUES ('fa', 'f', 'assistant', \(ms), '\(reply)');
         INSERT INTO session_message VALUES ('b', 's', 'user', \(ms), '\(reply)');
         """)
     let rows = AgentDatabases.rows("opencode", copies: [db], since: Date() - 86400)

@@ -1,9 +1,9 @@
 import Core
 import Foundation
 
-/// The turns a chat can be forked after, read from its conversation file. Only turns the agent finished answering
-/// count, because a copy cut in the middle of a tool call can't go on. The last turn isn't one: a plain fork goes on
-/// from there.
+/// The turns a chat can be forked after, read from its conversation file. Of Claude Code's and Codex's only those the
+/// agent finished answering count, because a copy cut in the middle of a tool call can't go on. The last turn isn't
+/// one: a plain fork goes on from there.
 public enum ForkPoints {
     /// The end of a copy's title. Claude Code makes the copy as it answers a /rename to that title.
     public static let mark = "(fork)"
@@ -27,6 +27,31 @@ public enum ForkPoints {
     /// The turns of Codex's thread in `url`, newest first. `id` is Codex's own turn id (`thread/fork`'s `lastTurnId`).
     public static func codex(_ url: URL) -> [SessionForkPoints.Point] {
         ChatLines.read(url, count: tailBytes).map { codex(tail: $0.data) } ?? []
+    }
+
+    /// The turns of an agent whose chat is read as pi's messages (`ChatLines`), newest first. `id` is what the agent
+    /// calls the message after the turn: its copy ends before that one.
+    public static func others(_ url: URL) -> [SessionForkPoints.Point] {
+        ChatLines.read(url, count: tailBytes, slim: true).map { others($0.data) } ?? []
+    }
+
+    static func others(_ data: Data) -> [SessionForkPoints.Point] {
+        var asked: [(id: String?, prompt: String, at: Date?)] = [], places = ConversationTurns.Places()
+        for line in JSONL.lines(data) {
+            guard let entry = JSONL.object(line) else { continue }
+            if let place = places.back(with: entry) { asked.removeLast(max(0, asked.count - place)) }
+            let before = asked.count, message = entry["message"] as? [String: Any]
+            if message?["role"] as? String == "user", message?["synthetic"] as? Bool != true,
+                let prompt = JSONL.promptText(message?["content"])
+            {
+                asked.append((entry["id"] as? String, prompt, JSONL.date(entry["timestamp"])))
+            }
+            places.note(entry, before: before, turns: asked.count)
+        }
+        return zip(asked, asked.dropFirst()).reversed().lazy.compactMap { turn, next in
+            next.id.map { SessionForkPoints.Point(id: $0, prompt: JSONL.clip(turn.prompt, 200), at: turn.at) }
+        }
+        .prefix(most).map { $0 }
     }
 
     private struct Turn {

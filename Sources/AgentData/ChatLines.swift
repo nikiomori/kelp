@@ -173,9 +173,12 @@ public enum ChatLines {
 
     static func text(_ words: String) -> [String: Any] { ["type": "text", "text": words] }
 
-    static func message(_ message: [String: Any], at: Date) -> [String: Any] {
+    /// `id` is what the agent itself calls a message of the user's, for a copy that ends before it (`ForkPoints`).
+    static func message(_ message: [String: Any], at: Date, id: String? = nil) -> [String: Any] {
         let time = at.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
-        return ["type": "message", "timestamp": time, "message": message]
+        var line: [String: Any] = ["type": "message", "timestamp": time, "message": message]
+        line["id"] = id
+        return line
     }
 
     /// Slashes stay as they are: a picture's base64 is full of them, and it is found by its bytes.
@@ -231,7 +234,8 @@ enum GrokChat {
                 {
                     out[out.count - 1]["message"] = ["role": "user", "content": content + [block]]
                 } else {
-                    out.append(ChatLines.message(["role": "user", "content": [block]], at: at))
+                    let index = (own?["promptIndex"] as? Int).map(String.init)
+                    out.append(ChatLines.message(["role": "user", "content": [block]], at: at, id: index))
                 }
             case "agent_thought_chunk":
                 out.append(say(["type": "thinking", "thinking": words], at))

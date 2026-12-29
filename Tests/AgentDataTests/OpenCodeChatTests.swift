@@ -134,6 +134,28 @@ func aFailedOpenCodeTurnSaysWhy(type: String, said: [String]) throws {
     #expect(try readChat(#require(OpenCodeChat.url("ses_1", in: db))).turns.map(\.text) == said)
 }
 
+/// A copy ends before a message by the message's id, in either form OpenCode keeps them.
+@Test(arguments: [false, true])
+func anOpenCodeChatForksBeforeItsNextMessage(old: Bool) throws {
+    let database =
+        old
+        ? try chatDatabase(
+            "kilo/kilo.db",
+            """
+            CREATE TABLE session (id TEXT, parent_id TEXT, directory TEXT, time_created INTEGER, time_updated INTEGER);
+            CREATE TABLE message (id TEXT, session_id TEXT, time_created INTEGER, data TEXT);
+            CREATE TABLE part (id TEXT, message_id TEXT, data TEXT);
+            INSERT INTO session VALUES ('ses_1', NULL, '/no such/p', 1, 5000);
+            INSERT INTO message VALUES ('m1', 'ses_1', 1, '{"role":"user"}'), ('m2', 'ses_1', 2, '{"role":"user"}');
+            INSERT INTO part VALUES ('p1', 'm1', '{"type":"text","text":"One"}'),
+              ('p2', 'm2', '{"type":"text","text":"Two"}');
+            """)
+        : try openCode(
+            [("user", ["text": "One"]), ("synthetic", ["text": "A fork"]), ("user", ["text": "Two"])], parts: false)
+    let points = ForkPoints.others(try #require(OpenCodeChat.url("ses_1", in: database)))
+    #expect(points.map { $0.id + " " + $0.prompt } == ["m2 One"])
+}
+
 @Test func anOpenCodeChatIsNamedByItsId() throws {
     let db = try openCode([], parts: true)
     func first(_ cwd: String, _ since: Double, but others: Set<String> = []) -> String? {

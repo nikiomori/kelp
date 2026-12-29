@@ -24,7 +24,7 @@ private struct Fixture {
         cd '\#(dir.path)'
         if [ "$1" = "-p" ]; then
           printf '%s\n' "$@" > asked
-          [ -f broken ] && { echo "no such model" >&2; exit 1; }
+          [ -f broken ] && { echo '404: {"error":{"message":"no such model"}}' >&2; exit 1; }
           [ -f slow ] && { touch began; exec sleep 60; }
           echo '{"type":"system","subtype":"init","session_id":"\#(copy)"}'
           echo '{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"text","text":""}}}'
@@ -99,7 +99,7 @@ private struct Fixture {
     do {
         _ = try await f.c.call(SessionAside(id: f.chat.id, ask: "2", question: "Why?"))
         Issue.record("it answered")
-    } catch let error as RPCError { #expect(error.message.hasSuffix("didn't answer. no such model")) }
+    } catch let error as RPCError { #expect(error.message.hasSuffix("didn't answer. 404: no such model")) }
     _ = try await f.c.call(SessionKill(id: f.chat.id))
 }
 
@@ -132,6 +132,67 @@ func whatIsSaidAsideIsRead(output: [String], text: String, conversation: String?
     var words = AsideWords()
     for piece in output { _ = words.hear(Data(piece.utf8)) }
     #expect(words.text == text && words.conversation == conversation && words.failure == failure)
+}
+
+/// The other agents' answers, line by line: two messages with a step between them, and a request that failed.
+@Test(
+    arguments: [
+        (   // Pi and oh-my-pi, which try again by themselves
+            [
+                #"{"type":"message_end","message":{"role":"user"}}"#,
+                #"{"type":"message_end","message":{"role":"assistant","stopReason":"error","errorMessage":"429"}}"#,
+                #"{"type":"message_update","assistantMessageEvent":{"type":"text_start"}}"#,
+                #"{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"On"}}"#,
+                #"{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"e."}}"#,
+                #"{"type":"message_update","assistantMessageEvent":{"type":"toolcall_delta","delta":"{}"}}"#,
+                #"{"type":"message_end","message":{"role":"assistant","stopReason":"toolUse"}}"#,
+                #"{"type":"message_update","assistantMessageEvent":{"type":"text_start"}}"#,
+                #"{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"Two."}}"#,
+                #"{"type":"message_end","message":{"role":"assistant","stopReason":"stop"}}"#
+            ], nil
+        ),
+        (
+            [
+                #"{"type":"message_end","message":{"role":"assistant","stopReason":"error","errorMessage":"No money"}}"#
+            ],
+            "No money"
+        ),
+        (   // OpenCode and Kilo
+            [
+                #"{"type":"text","sessionID":"s","part":{"type":"text","text":"One."}}"#,
+                #"{"type":"tool_use","sessionID":"s","part":{"type":"tool","tool":"read"}}"#,
+                #"{"type":"text","sessionID":"s","part":{"type":"text","text":"Two."}}"#
+            ], nil
+        ),
+        ([#"{"type":"error","error":{"type":"provider.quota","message":"No money"}}"#], "No money"),
+        ([#"{"type":"error","error":{"name":"APIError","data":{"message":"No money"}}}"#], "No money"),
+        (   // Copilot
+            [
+                #"{"type":"assistant.message_start","data":{"messageId":"1"}}"#,
+                #"{"type":"assistant.message_delta","data":{"deltaContent":"One."}}"#,
+                #"{"type":"assistant.message","data":{"content":"One."}}"#,
+                #"{"type":"tool.execution_start","data":{"toolName":"view"}}"#,
+                #"{"type":"assistant.message_start","data":{"messageId":"2"}}"#,
+                #"{"type":"assistant.message_delta","data":{"deltaContent":"Two."}}"#,
+                #"{"type":"result","exitCode":0}"#
+            ], nil
+        ),
+        ([#"{"type":"session.error","data":{"message":"No money"}}"#], "No money"),
+        (   // Grok, which gives no sign of a new message but the steps before it
+            [
+                #"{"type":"tool_call"}"#, #"{"type":"text","data":"On"}"#, #"{"type":"text","data":"e."}"#,
+                #"{"type":"usage"}"#, #"{"type":"tool_call"}"#, #"{"type":"tool_call"}"#,
+                #"{"type":"text","data":"Two."}"#, #"{"type":"end","stopReason":"end_turn"}"#
+            ], nil
+        ),
+        ([#"{"type":"error","message":"No money"}"#], "No money"),
+        // Qwen Code answers as Claude Code does, and fails in its own way
+        ([#"{"type":"result","is_error":true,"error":{"message":"No money"}}"#], "No money")
+    ] as [([String], String?)])
+func whatAnotherAgentSaysAsideIsRead(lines: [String], failure: String?) {
+    var words = AsideWords()
+    for line in lines { _ = words.hear(Data((line + "\n").utf8)) }
+    #expect(words.text == (failure == nil ? "One.\n\nTwo." : "") && words.failure == failure)
 }
 
 @Test func codexAnswersAsideWithoutWriting() {

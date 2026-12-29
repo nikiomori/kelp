@@ -18030,7 +18030,7 @@
       }
     },
     {
-      "description" : "Asks about a chat beside its work: a copy of its conversation answers, without tools (Codex reads files only), and the chat never hears of it. The words come as `AsideEvent`s while they are said. Only for agents that fork, on this Mac.",
+      "description" : "Asks about a chat beside its work: a copy of its conversation answers, without tools (those besides Claude Code may read files), and the chat never hears of it. The words come as `AsideEvent`s while they are said. Only for agents that fork, on this Mac.",
       "name" : "session.aside",
       "paramStructure" : "by-name",
       "params" : [
@@ -18637,7 +18637,7 @@
       }
     },
     {
-      "description" : "Starts a new chat beside this one, in the same folder, from a copy of its conversation; this chat goes on as it was. Only Claude Code and Codex fork a conversation (`--fork-session`, `codex fork`), so other agents are refused.",
+      "description" : "Starts a new chat beside this one, in the same folder, from a copy of its conversation; this chat goes on as it was. The agent's own program makes the copy, so an agent that has no way to is refused.",
       "name" : "session.fork",
       "paramStructure" : "by-name",
       "params" : [

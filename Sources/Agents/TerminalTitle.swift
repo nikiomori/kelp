@@ -7,8 +7,10 @@ import Foundation
 public enum TerminalTitle {
     static let starts = ["\u{1B}]0;", "\u{1B}]2;"]
 
-    /// The marks of the agents that name the chat, which its icon shows already.
-    private static let mark = HeldRegex(/^(?:OC \||Kilo CLI \||π(?: >)?)(?: |$)| - GitHub Copilot$/)
+    /// The marks of the agents that name the chat, which its icon shows already, and what they add to the name of a
+    /// copy, which a chat taken back goes on in.
+    private static let mark = HeldRegex(
+        /^(?:OC \||Kilo CLI \||π(?: >)?)(?: |$)| \(fork #\d+\)$|(?: \(fork[ \d]*\))? - GitHub Copilot$/)
 
     /// Titles set in a chunk of output, in order. `carry` keeps a sequence cut off at the end of one read for the next.
     public static func scan(_ chunk: String, carry: inout String) -> [String] {
