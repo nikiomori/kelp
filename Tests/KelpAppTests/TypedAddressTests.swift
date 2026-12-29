@@ -39,6 +39,44 @@ extension OneAtATime {
             #expect(field.stringValue == "http://127.0.0.1:9/tide")
         }
 
+        /// An address is completed as its letters are typed, again after a deletion too. What was pasted, and what a
+        /// deletion left, stays as it is.
+        @Test func onlyTypingIsCompleted() throws {
+            let rig = try AskRig(), known = KnownPages(["claude"])
+            defer {
+                rig.place.closeSuggestions()
+                rig.window.orderOut(nil)
+                known.end()
+            }
+            known.visited(["https://tides.example/harbour/57"])
+            let tab = try #require(rig.place.open("http://127.0.0.1:9/"))
+            #expect(rig.window.makeFirstResponder(tab.address))
+            let editor = try #require(tab.address.currentEditor() as? NSTextView)
+            let there = NSRange(location: NSNotFound, length: 0)   // where the caret is
+            func type(_ letters: String) {
+                for letter in letters { editor.insertText(String(letter), replacementRange: there) }
+            }
+            for pasted in ["https://tides.example/harbour/5", "tides.example/harbour"] {
+                BrowserTab.copy(pasted)
+                editor.selectAll(nil)
+                editor.paste(nil)
+                #expect(editor.string == pasted)
+            }
+
+            editor.selectAll(nil)
+            type("tid")
+            #expect(editor.string == "tides.example" && editor.selectedRange() == NSRange(location: 3, length: 10))
+            for left in ["tid", "ti"] {
+                editor.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
+                #expect(editor.string == left)
+            }
+            type("d")
+            #expect(editor.string == "tides.example")
+            editor.doCommand(by: #selector(NSResponder.moveRight(_:)))   // takes what was completed
+            type("/")
+            #expect(editor.string == "tides.example/harbour/57")
+        }
+
         /// What the user types while a page fails stays as they typed it, also when Kelp tries another address by itself.
         @Test(.timeLimit(minutes: 1), arguments: [true, false]) func whatIsTypedMeanwhileStays(opens: Bool) async throws
         {

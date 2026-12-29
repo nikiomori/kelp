@@ -107,8 +107,8 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     /// How far the page has loaded, as a line under the bar while it loads, its fill read when its layer updates.
     @ObservationIgnored private let progress = FillStack()
     @ObservationIgnored private lazy var progressWidth = progress.widthAnchor.constraint(equalToConstant: 0)
-    /// Set when the user's typing in the address bar removed text, so no completion is offered for it.
-    @ObservationIgnored var deleting = false
+    /// What the address bar had after its last change, as typed and as Kelp completed it.
+    @ObservationIgnored var typedLast: [String] = []
     let back = IconButton(.symbol("chevron.left"), tip: String(localized: "Back"), target: nil, action: nil)
     let forward = IconButton(
         .symbol("chevron.right"), tip: String(localized: "Forward"), target: nil, action: nil)
