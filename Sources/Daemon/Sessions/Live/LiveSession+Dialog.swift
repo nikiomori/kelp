@@ -334,6 +334,8 @@ extension LiveSession {
             } else {
                 st.detector.input()
                 st.detector.answered()
+                // A "No" ends Claude Code's turn without a hook: its screen says so.
+                if st.saysItself { st.interruptArmed = (Date(), "") }
             }
             return st.settled()
         }
