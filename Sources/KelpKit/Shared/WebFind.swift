@@ -7,19 +7,22 @@ import WebKit
 /// isn't public (Safari's "3 of 12"); on a system without it the card shows no count.
 @MainActor
 package final class WebFind: NSObject {
-    private let web: WKWebView, world: WKContentWorld, over: NSView, onClose: () -> Void
+    private let web: WKWebView, world: WKContentWorld, over: NSView, counts: Bool, onClose: () -> Void
     private var card: FindCard?
 
-    /// `onClose` hears the card close (it gives the page the keys back); `world` is where its script runs.
-    package init(web: WKWebView, world: WKContentWorld, over: NSView, onClose: @escaping () -> Void) {
+    /// `onClose` hears the card close (it gives the page the keys back); `world` is where its script runs. Without
+    /// `counts` it asks WebKit only what is public, for a web view that is someone else's (Quick Look's).
+    package init(
+        web: WKWebView, world: WKContentWorld, over: NSView, counts: Bool = true, onClose: @escaping () -> Void
+    ) {
         (self.web, self.world, self.over, self.onClose) = (web, world, over, onClose)
+        self.counts = counts && [Self.setDelegate, Self.find].allSatisfy(web.responds)
         super.init()
-        if counts { web.perform(Self.setDelegate, with: self) }
+        if self.counts { web.perform(Self.setDelegate, with: self) }
     }
     private static let setDelegate = Selector(("_setFindDelegate:")), find = Selector(("_findString:options:maxCount:"))
     /// More than this WebKit doesn't count, as in Safari.
     private static let most = 1000
-    private var counts: Bool { [Self.setDelegate, Self.find].allSatisfy(web.responds) }
 
     package func perform(_ action: NSFindPanelAction?) {
         switch action {

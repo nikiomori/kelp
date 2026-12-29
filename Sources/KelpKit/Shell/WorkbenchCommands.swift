@@ -67,7 +67,7 @@ extension Builtins {
             },
             cmd("view.biggerText", "Bigger Text", "cmd+plus", keywords: ["zoom in", "font size"]) { zoomText(app, 1) },
             cmd("view.smallerText", "Smaller Text", "cmd+-", keywords: ["zoom out", "font size"]) { zoomText(app, -1) },
-            cmd("view.defaultTextSize", "Default Text Size", keywords: ["zoom reset", "font size"]) {
+            cmd("view.defaultTextSize", "Default Text Size", "cmd+0", keywords: ["zoom reset", "font size"]) {
                 zoomText(app, nil)
             },
             switchAppearance(app),
@@ -269,8 +269,10 @@ extension Builtins {
         rename()
     }
 
-    /// Zooms terminal and editor text together, like a browser. The settings stay the one source of the sizes.
+    /// Zooms what is in front of the user: a picture or a PDF there, or else terminal and editor text together, like a
+    /// browser. The settings stay the one source of the text's sizes.
     private static func zoomText(_ app: AppModel, _ step: Double?) {
+        if app.workbench.focusedContent?.zoomContent(by: step) == true { return }
         let settings = app.settings
         for setting in [SettingKeys.terminalFontSize, SettingKeys.editorFontSize] {
             settings.set(setting.key, .double(step.map { min(40, max(8, settings[setting] + $0)) } ?? setting.fallback))
