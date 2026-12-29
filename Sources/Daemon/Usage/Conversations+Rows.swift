@@ -242,7 +242,8 @@ extension Conversations {
         let note = root.deletingLastPathComponent().appendingPathComponent("active_sessions.json")
         let files = FileManager.default
         guard let terminal = Subprocess.terminal(pid), let list = files.contents(atPath: note.path),
-            let open = try? JSONDecoder().decode([JSONValue].self, from: list)
+            let open = Log.session.attempt(
+                "reading which chats Grok has open", { try JSONDecoder().decode([JSONValue].self, from: list) })
         else { return [] }
         return open.filter { $0["pid"]?.int.flatMap(pid_t.init(exactly:)).flatMap(Subprocess.terminal) == terminal }
             .compactMap { $0["session_id"]?.string.flatMap { PiHistory.grokFile(id: $0, root: root) } }
