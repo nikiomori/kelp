@@ -173,7 +173,7 @@ struct ChatView: View {
                     }
                     .padding(.leading, place.lead)
                     .padding(.top, Metrics.pageTop).padding(.bottom, Metrics.pageInset)
-                    .background { ChatBehind(field: field) }
+                    .background { ChatBehind(field: field) { go(to: nil, slides: false) } }
                     // A short chat starts at the top, as in the terminal; a long one opens at its end.
                     .frame(maxWidth: .infinity, minHeight: pane.size.height, alignment: .topLeading)
                     .background {

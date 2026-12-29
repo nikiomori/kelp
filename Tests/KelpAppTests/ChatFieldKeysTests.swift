@@ -205,7 +205,7 @@ extension OneAtATime {
             press(start)
             #expect(try await waitFor(5) { try page().seen.minY <= Metrics.pageTop + 1 })
             press(end)
-            #expect(abs(try page().below) < 2)
+            #expect(try await waitFor(5) { abs(try page().below) < 2 })
         }
         try await hears(66, stays: false)
         #expect(text.string == typed && window.firstResponder === text)

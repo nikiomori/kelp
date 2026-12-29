@@ -156,15 +156,16 @@ extension OneAtATime {
             contentRect: .init(x: 0, y: 0, width: 500, height: height), styleMask: .titled, backing: .buffered,
             defer: false)
         window.isReleasedWhenClosed = false
+        let keys = ChatField.Handle()
         let view = NSHostingView(
-            rootView: ChatView(model: model, watched: Watched(.conversation, in: app), field: ChatField.Handle()))
+            rootView: ChatView(model: model, watched: Watched(.conversation, in: app), field: keys))
         view.sizingOptions = []
         window.contentView = view
         view.layoutSubtreeIfNeeded()
         let scroll = try #require(
             view.allSubviews(of: NSScrollView.self).max { $0.frame.height < $1.frame.height })
         #expect(try await waitFor(5) { model.onPage.contains("\(count - 1)") })
-        return LongChat(model: model, window: window, view: view, scroll: scroll)
+        return LongChat(model: model, keys: keys, window: window, view: view, scroll: scroll)
     }
 
     /// A long chat opens with its end alone. A message far above is drawn once it is gone to, or a word of it is found,
@@ -366,6 +367,18 @@ extension OneAtATime {
         #expect(try await waitFor(5) { model.onPage.contains("110") && abs(chat.now.toEnd - start.toEnd) < 1 })
     }
 
+    /// Home goes to the chat's start, and End from there to its end. Neither is drawn before.
+    @Test func homeAndEndGoToWhatIsNotDrawn() async throws {
+        let chat = try await longChat(150), model = chat.model, start = chat.now
+        let page = try #require(chat.keys.behind)
+        #expect(page.scroll(#selector(NSResponder.scrollToBeginningOfDocument(_:)), model))
+        #expect(try await waitFor(5) { model.onPage.contains("0") && !model.onPage.contains("149") })
+        try await chat.rest()
+        #expect(chat.now.top < 100)
+        #expect(page.scroll(#selector(NSResponder.scrollToEndOfDocument(_:)), model))
+        #expect(try await waitFor(5) { model.onPage.contains("149") && abs(chat.now.toEnd - start.toEnd) < 1 })
+    }
+
     /// A page called "Page", 50 points tall. Until its picture is there it has the room of a tall one.
     private func page() throws -> ArtifactItem {
         let file = tmp().appendingPathComponent("page.html")
@@ -534,7 +547,7 @@ private struct RowsView: View {
 
 /// A chat drawn in a window of its own.
 @MainActor private struct LongChat {
-    let model: ChatModel, window: NSWindow, view: NSView, scroll: NSScrollView
+    let model: ChatModel, keys: ChatField.Handle, window: NSWindow, view: NSView, scroll: NSScrollView
 
     /// How much is drawn, and how far below its start the page begins and over its end.
     var now: (drawn: CGFloat, top: CGFloat, toEnd: CGFloat) {

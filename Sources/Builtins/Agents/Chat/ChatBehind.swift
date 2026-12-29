@@ -5,8 +5,12 @@ import SwiftUI
 /// Behind the conversation, in the view it scrolls in, for the field's keys that go through it.
 struct ChatBehind: NSViewRepresentable {
     let field: ChatField.Handle
+    /// Goes to the chat's end, which isn't drawn around a message far above (`ChatDrawn`).
+    let toEnd: () -> Void
 
     final class Inside: NSView {
+        fileprivate var toEnd: () -> Void = {}
+
         /// Clicks are for what is over it.
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -25,7 +29,9 @@ struct ChatBehind: NSViewRepresentable {
                 return true
             case #selector(NSResponder.pageDown(_:)) where NSApp.currentEvent?.modifierFlags.contains(.control) == true:
                 return false   // ⌃V says it too, with which a picture is pasted in Claude Code's terminal
-            case #selector(NSResponder.scrollToEndOfDocument(_:)), #selector(NSResponder.pageDown(_:)): place = end
+            case #selector(NSResponder.scrollToEndOfDocument(_:)), #selector(NSResponder.pageDown(_:)):
+                toEnd()
+                return true
             default: return false
             }
             // SwiftUI holds on to its own scrolling only: with the agent's next words it would go back to the end.
@@ -43,5 +49,5 @@ struct ChatBehind: NSViewRepresentable {
         field.behind = view
         return view
     }
-    func updateNSView(_ view: Inside, context: Context) {}
+    func updateNSView(_ view: Inside, context: Context) { view.toEnd = toEnd }
 }
