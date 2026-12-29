@@ -114,11 +114,10 @@ extension PageWriter {
             return (self, selection)
         }
         let from = NSMaxRange(lines(own)), to = lines(next...next).location
-        let whole = text.replacingCharacters(in: NSRange(location: from, length: to - from), with: "\n")
         func place(_ at: Int) -> Int { at >= to ? at - (to - from - 1) : min(at, from) }
         let start = place(selection.location)
         return (
-            PageWriter(whole, PageMap(whole)),
+            after(NSRange(location: from, length: to - from), "\n"),
             NSRange(location: start, length: place(NSMaxRange(selection)) - start)
         )
     }
@@ -199,7 +198,7 @@ extension PageWriter {
 
     /// The text after a paragraph was turned, and where a selection is in it: at the same words.
     private func applying(_ turned: Turned, _ selection: NSRange) -> (PageWriter, NSRange) {
-        let edit = turned.edit, whole = text.replacingCharacters(in: edit.range, with: edit.text)
+        let edit = turned.edit
         func place(_ at: Int) -> Int {
             guard at >= edit.range.location else { return at }
             guard at <= NSMaxRange(edit.range) else { return at + edit.text.utf16.count - edit.range.length }
@@ -207,7 +206,18 @@ extension PageWriter {
             return edit.selection.location + turned.lines(before).utf16.count
         }
         let from = place(selection.location), to = place(NSMaxRange(selection))
-        return (PageWriter(whole, PageMap(whole)), NSRange(location: from, length: max(0, to - from)))
+        return (after(edit.range, edit.text), NSRange(location: from, length: max(0, to - from)))
+    }
+
+    /// The text with `words` in place of `range`, read around them: many paragraphs may turn one after the other.
+    private func after(_ range: NSRange, _ words: String) -> PageWriter {
+        let whole = text.replacingCharacters(in: range, with: words), length = words.utf16.count
+        var map = map
+        (map.isTied, map.isCounted) = (false, false)   // where links go and the numbers don't matter until the end
+        return PageWriter(
+            whole,
+            map.read(
+                whole as NSString, edited: NSRange(location: range.location, length: length), length - range.length))
     }
 
     // MARK: Duplicate and delete

@@ -97,6 +97,18 @@ func severalParagraphsTurnTogether(before: String, shape: PageWriter.Shape, afte
     #expect(made == after)
 }
 
+/// The page was read again two or three times for each paragraph turned, and these took 8 seconds.
+@Test(arguments: [(.number, "300. "), (.bullet, "- ")] as [(PageWriter.Shape, String)])
+func manyParagraphsTurnInNoTime(shape: PageWriter.Shape, last: String) {
+    let text = (1...300).map { "Paragraph \($0) of a long page.\n" }.joined(separator: "\n")
+    let writer = PageWriter(text, PageMap(text)), all = NSRange(location: 0, length: text.utf16.count)
+    var edit: PageWriter.Edit?
+    let took = ContinuousClock().measure { edit = writer.turn(all, into: shape) }
+    let made = edit.map { (text as NSString).replacingCharacters(in: $0.range, with: $0.text) }
+    #expect(made?.hasSuffix("9 of a long page.\n\(last)Paragraph 300 of a long page.\n") == true)
+    #expect(took < .seconds(2))
+}
+
 /// Duplicate, Delete and Copy as Markdown, on the block the caret is in.
 @Test(
     arguments: [
