@@ -46,7 +46,7 @@ extension LiveSession.State {
         return false
     }
 
-    private static let frameEnd = Data("\u{1B}[?2026l".utf8)
+    private static var frameEnd: Data { Data("\u{1B}[?2026l".utf8) }
     /// By the last that is said of it.
     private static func hidesCursor(_ drawn: Data) -> Bool {
         let last = drawn.range(of: Data("\u{1B}[?25".utf8), options: .backwards)
