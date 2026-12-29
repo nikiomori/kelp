@@ -47,7 +47,7 @@ extension OneAtATime {
                 "setTimeout(() => { \(script); document.title = 'Printed' }, 0); 0")
             #expect(try await waitFor { jobs.count == 1 })
             #expect(tab.page.title == "Receipt" && tab.asked.printed != nil)
-            tab.printed(jobs[0], went: false, context: nil)
+            tab.printed(try #require(jobs.first), went: false, context: nil)
             #expect(try await waitFor { tab.page.title == "Printed" })
             #expect(jobs.count == 1 && tab.asked.printed == nil)
         }
