@@ -67,8 +67,3 @@ extension LiveSession {
         state.trail.add("continues by itself in \(Int(pause)) s (\(state.retries) of \(Self.retryPauses.count))")
     }
 }
-
-extension Daemon {
-    /// Whether this Mac has a network now, for the chats that wait to go on by themselves.
-    public func network(isThere: Bool) { sessions.hasNetwork.withLock { $0 = isThere } }
-}
