@@ -5,8 +5,6 @@ extension ChatModel {
     /// The agent's words as it shows them, message by message, until its file has them.
     var saying: [String] {
         let drawn = app.latest(ConversationEvent.self, id)?.drawn == true, turns = turns
-        // The agent ended its turn with words the file has. What the file lacks broke off, and was said anew.
-        guard working || turns.last?.over != true else { return [] }
         let said = Array(sayingAll.drop { drawn && past.contains($0) })
         // A slash command that prints starts no turn: what was said before it isn't new under it.
         let asked = turns.indices.last {

@@ -58,19 +58,18 @@ private let talk = [
     #expect(model.saying == shown)
 }
 
-/// Words that broke off with the connection, and were said anew, don't stay under the answer once the agent ended its
-/// turn. One that its background work woke goes on.
-@Test(
-    arguments: [(.done, true, []), (.done, nil, ["The queue is"]), (.working, true, ["The queue is"])]
-        as [(AgentStatus, Bool?, [String])])
-@MainActor func whatBrokeOffIsntLeftUnderTheAnswer(status: AgentStatus, over: Bool?, shown: [String]) {
+/// The end of a helper wakes its agent, and nothing in the file says so. What the agent says then stays after its turn
+/// is over until the file has it too, though the last the page has read is the end of a turn.
+@Test @MainActor func aWokenAgentsWordsStayUntilTheFileHasThem() {
     let app = BareApp().app, model = ChatModel(id: "a", app: app)
-    app.sessions = [Session(id: "a", worktreeId: "w", cwd: "/p", command: "claude", agent: "claude", status: status)]
-    app.land(ConversationEvent(session: "a", version: "1", saying: "The queue is"))
-    var said = answer("a1", "The disk is full.", 4, 5)
-    said.over = over
-    model.show(.init(turns: [Turn(id: "u", role: .user, text: "Go", at: at(3)), said], more: false, known: true))
-    #expect(model.saying == shown)
+    app.sessions = [Session(id: "a", worktreeId: "w", cwd: "/p", command: "claude", agent: "claude", status: .done)]
+    app.land(ConversationEvent(session: "a", version: "1", saying: "Both are done."))
+    var turns = [Turn(id: "u", role: .user, text: "Go", at: at(3)), answer("a1", "Both are at work.", 4, 5)]
+    turns[1].over = true
+    model.show(.init(turns: turns, more: false, known: true))
+    #expect(model.saying == ["Both are done."])
+    model.show(.init(turns: turns + [answer("a2", "Both are done.", 8, 9)], more: false, known: true))
+    #expect(model.saying == [])
 }
 
 /// Words read off a screen show until the file has them too, by their letters: the file has the marks, the rows of a
