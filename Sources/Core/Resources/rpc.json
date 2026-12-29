@@ -7335,7 +7335,7 @@
             "description" : "The `did` turn is what the agent's program said about the work, with no steps."
           },
           "over" : {
-            "description" : "The agent ended its turn with these words. Work it left in the background may go on, and wake it.",
+            "description" : "The agent ended its turn with these words. Work it left in the background may go on, and wake it. False when it was stopped amid them and its own file doesn't have them: no copy of the conversation can end there.",
             "type" : "boolean"
           },
           "pages" : {
