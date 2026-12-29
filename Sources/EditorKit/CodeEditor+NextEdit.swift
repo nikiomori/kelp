@@ -26,7 +26,8 @@ extension CodeEditor {
     /// Before an edit, with the old text still there. One near the last (on their lines or next to them, within a
     /// minute) adds to the edit being made; one elsewhere starts a new edit, and the text as it is now is what the
     /// model is shown as before it. Edits in several places at once (cursors, Replace All) start none: the model is
-    /// shown the lines around one edit (`around`), and the others would differ outside them.
+    /// shown the lines around one edit (`around`), and the others would differ outside them. Nor does a paste or a cut
+    /// of over a thousand lines: comparing a long file's held the window at each pause for a minute.
     func nextEditWillReplace(_ ranges: [NSRange], with texts: [String]) {
         dropNextEdit()
         guard nextEdit.provider != nil else { return }
@@ -34,12 +35,11 @@ extension CodeEditor {
             nextEdit.base = nil
             return
         }
-        let string = textView.string as NSString
+        let string = textView.string as NSString, new = LineIndex.breaks(in: text as NSString)
         let first = lineIndex.line(at: range.location, in: string)
         let last = lineIndex.line(at: NSMaxRange(range), in: string)
-        let removed = string.substring(with: range) as NSString
-        let added = LineIndex.breaks(in: text as NSString) - LineIndex.breaks(in: removed)
-        let region = nextEdit.region
+        guard max(new, last - first) <= 1000 else { return nextEditTextReplaced() }
+        let added = new - (last - first), region = nextEdit.region
         if nextEdit.base != nil, Date().timeIntervalSince(nextEdit.at) < 60, first <= region.upperBound + 1,
             last + 1 >= region.lowerBound
         {
@@ -53,8 +53,8 @@ extension CodeEditor {
         nextEdit.at = Date()
     }
 
-    /// The text is about to be replaced from outside: the edit being made ends here, kept with the earlier ones, and
-    /// what comes from outside isn't added to it (the next edit starts from the new text).
+    /// The text is about to be replaced from outside, or by a paste: the edit being made ends here, kept with the
+    /// earlier ones, and what comes isn't added to it (the next edit starts from the new text).
     func nextEditTextReplaced() {
         dropNextEdit()
         keepEditMade()
