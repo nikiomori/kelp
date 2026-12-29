@@ -83,6 +83,11 @@ final class ChatModel {
 
     var session: Session? { app.session(id) }
     var turns: [Turn] { conversation?.turns ?? [] }
+    /// What the agent had said when the user's last message came, which belongs above it. Copilot's file has the
+    /// message before its turn begins.
+    @ObservationIgnored private(set) var past: [String] = []
+    /// The step it was at as it began to write, in words (`doing`).
+    @ObservationIgnored var stepOver: String?
     var working: Bool { session?.status == .working }
 
     /// What opens the artifact page the agent works on now. nil while it works on none.
@@ -170,23 +175,6 @@ final class ChatModel {
             || session.status != .working && !session.title.isEmpty && !session.titleManual
     }
 
-    /// The agent's words as it shows them, message by message, until its file has them. A message cut to fit keeps its
-    /// end, and one that was stopped has more in the file, so its last words are looked for.
-    var saying: [String] {
-        guard let event = app.latest(ConversationEvent.self, id) else { return [] }
-        let turn = turns.reversed().prefix { $0.role != .user || $0.amid == true }.filter { $0.role == .agent }
-        let said = ((event.earlier ?? []) + [event.saying ?? ""])
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        // One before the last the file has is there as well, or was dropped, as a lost connection does to a message.
-        // Each is looked for after the one before it: a new message may begin as an old one did.
-        var written = turn.reversed().map(\.text).joined(separator: "\n\n")[...], left = 0
-        for (index, text) in said.enumerated() {
-            guard let found = written.range(of: text.suffix(200), options: .literal) else { continue }
-            (written, left) = (written[found.upperBound...], index + 1)
-        }
-        return Array(said.dropFirst(left))
-    }
-
     /// The command the agent runs now, and what it prints.
     var running: ConversationEvent.Running? { working ? app.latest(ConversationEvent.self, id)?.running : nil }
     /// The step nothing came of yet, as the conversation has it: what an agent does that has no hooks to say so.
@@ -236,6 +224,7 @@ final class ChatModel {
         let asked = prompts
         // Each message the file has more of is the first of those sent. Its pictures are drawn already.
         let new = asked.suffix(from: asked.lastIndex { $0.id == heard }.map { $0 + 1 } ?? 0)
+        if !opens, !new.isEmpty { (past, stepOver) = (sayingAll, nil) }
         for (turn, sent) in zip(new, sending) where turn.words == PromptBand.split(sent).words {
             for (recorded, file) in zip(ChatPicture.all(turn.steps), ChatPicture.split(sent).pictures) {
                 thumbnails[recorded] = thumbnails[file]

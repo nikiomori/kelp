@@ -2373,6 +2373,10 @@
       "ConversationEvent" : {
         "description" : "A watched chat's conversation changed: `version` is new each time its file is.",
         "properties" : {
+          "drawn" : {
+            "description" : "These words were read off the agent's screen: its conversation may write them a little differently.",
+            "type" : "boolean"
+          },
           "earlier" : {
             "description" : "The messages before that one, oldest first: the file can be behind by several.",
             "items" : {

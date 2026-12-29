@@ -51,6 +51,72 @@ private let talk = [
     #expect(model.saying == shown)
 }
 
+/// Words read off a screen show until the file has them too, by their letters: the file has the marks, the rows of a
+/// table and what a screen cuts off. As the turn ends nothing is gone before the file has it, and what the user stopped
+/// stays.
+@Test(
+    arguments: [
+        // While it writes, and once the file has it whole.
+        (["## What goes wrong\n\nA slot is freed"], [], true, ["## What goes wrong\n\nA slot is freed"]),
+        (["## What goes wrong\n\nA slot is"], ["# What goes wrong\nA slot is freed too early."], true, []),
+        (["I read it.\nIt works."], ["I read it. It works."], true, []),
+        // The next message, also one that begins alike.
+        (["I read the queue.", "Now the te"], ["I read the queue."], true, ["Now the te"]),
+        (["I read the queue.", "I read"], ["I read the queue."], true, ["I read"]),
+        (["Lost", "One is done.", "Two"], ["One is done."], true, ["Two"]),
+        // Its start reads differently: the screen's is cut off, or the file's.
+        (
+            ["…ue forgets a file whose connection drops, so the order is lost."],
+            ["The queue forgets a file whose connection drops, so the order is lost."], true, []
+        ),
+        (
+            ["x The queue forgets a file whose connection drops, so the order is lost."],
+            ["The queue forgets a file whose connection drops, so the order is lost."], true, []
+        ),
+        // The turn is over: the last message isn't in the file yet, is there in other words, or never comes.
+        (["One is done.", "Two is as well."], ["One is done."], false, ["Two is as well."]),
+        (["One is done.", "Two → 2, done"], ["One is done.", "Two → II, is done"], false, []),
+        (
+            ["One is done, and it took a while.", "Two is st"], ["One is done, and it took a while."], false,
+            ["Two is st"]
+        )
+    ] as [([String], [String], Bool, [String])])
+@MainActor func whatIsReadOffTheScreenShowsUntilTheFileHasIt(
+    saying: [String], file: [String], works: Bool, shown: [String]
+) {
+    let app = BareApp().app, model = ChatModel(id: "a", app: app)
+    let status = works ? AgentStatus.working : .done
+    app.sessions = [Session(id: "a", worktreeId: "w", cwd: "/p", command: "codex", agent: "codex", status: status)]
+    var event = ConversationEvent(session: "a", version: "1", saying: saying.last)
+    (event.earlier, event.drawn) = (saying.dropLast(), true)
+    app.land(event)
+    let asked = Turn(id: "u", role: .user, text: "Go", at: at(3))
+    model.show(.init(turns: [asked] + file.map { answer("a1", $0, 4, 5) }, more: false, known: true))
+    #expect(model.saying == shown)
+}
+
+/// What an agent had written when the user's next message came isn't shown under it, whether the message starts a turn
+/// or goes into one, and whether the file has those words or the user stopped them.
+@Test(arguments: [AgentStatus.done, .working], [true, false])
+@MainActor func theWordsBeforeAMessageArentUnderIt(status: AgentStatus, finished: Bool) {
+    let app = BareApp().app, model = ChatModel(id: "a", app: app), words = "The slot is freed too early."
+    app.sessions = [Session(id: "a", worktreeId: "w", cwd: "/p", command: "copilot", agent: "copilot", status: status)]
+    func hear(_ said: [String]) {
+        var event = ConversationEvent(session: "a", version: "1", saying: said.last)
+        (event.earlier, event.drawn) = (said.dropLast(), true)
+        app.land(event)
+    }
+    let asked = Turn(id: "u", role: .user, text: "Go", at: at(3)), told = finished ? [answer("a1", words, 4, 5)] : []
+    let next = Turn(id: "v", role: .user, text: "And the disk?", at: at(9))
+    model.show(.init(turns: [asked] + told, more: false, known: true))
+    hear([words])
+    #expect(model.saying == (finished ? [] : [words]))
+    model.show(.init(turns: [asked] + told + [next], more: false, known: true))
+    #expect(model.saying == [])
+    hear([words, "The disk"])
+    #expect(model.saying == ["The disk"])
+}
+
 /// A file that grows faster than it is read calls each read off for the next: the read goes on, or nothing would show.
 @Test @MainActor func aReadCalledOffIsLetFinish() async {
     let model = ChatModel(id: "a", app: BareApp().app)
@@ -268,6 +334,36 @@ extension OneAtATime {
     session.status = .done
     app.sessions = [session]
     #expect(model.running == nil)
+}
+
+/// Under words that are being written stands no step: the last one is over, unless its command still runs. It stays so
+/// once the conversation has the words, until the next step or message.
+@Test @MainActor func aStepIsntShownUnderTheWordsAfterIt() {
+    let app = BareApp().app, model = ChatModel(id: "a", app: app)
+    var session = Session(id: "a", worktreeId: "w", cwd: "/p", command: "codex", agent: "codex", status: .working)
+    session.step = SessionStep(tool: "Bash", detail: "make test")
+    app.sessions = [session]
+    let step = session.stepWords
+    #expect(step != nil)
+    #expect(model.doing == step)
+    app.land(ConversationEvent(session: "a", version: "1", saying: "The tests pass."))
+    #expect(model.doing == nil)
+    app.land(ConversationEvent(session: "a", version: "1", saying: "The tests pass.", running: .init(since: at(1))))
+    #expect(model.doing == step)
+    model.stepOver = step   // as its words appear
+    app.land(ConversationEvent(session: "a", version: "2"))
+    #expect(model.doing == nil)
+    session.step = SessionStep(tool: "Read", detail: "Queue.swift")
+    app.sessions = [session]
+    #expect(model.doing == session.stepWords)
+    model.stepOver = session.stepWords
+    let asked = [
+        Turn(id: "u", role: .user, text: "Go", at: at(1)), Turn(id: "v", role: .user, text: "Again", at: at(9))
+    ]
+    model.show(.init(turns: [asked[0]], more: false, known: true))
+    #expect(model.doing == nil)
+    model.show(.init(turns: asked, more: false, known: true))
+    #expect(model.doing == session.stepWords)
 }
 
 /// A table's row is as high as its words: a short cell keeps to one line, in a wide chat and in a narrow one, where the

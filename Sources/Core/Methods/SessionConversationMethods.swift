@@ -158,6 +158,8 @@ public struct ConversationEvent: RPCEvent, Equatable {
     public var saying: String?
     /// The messages before that one, oldest first: the file can be behind by several.
     public var earlier: [String]?
+    /// These words were read off the agent's screen: its conversation may write them a little differently.
+    public var drawn: Bool?
     /// The command the agent itself runs now, not one of its subagents'.
     public var running: Running?
     public struct Running: Codable, Sendable, Equatable {
