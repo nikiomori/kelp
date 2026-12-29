@@ -88,6 +88,9 @@ extension AgentMenu {
     static func found(on screen: String, of agent: String? = nil) -> (menu: AgentMenu, above: String)? {
         let own = agent == "hermes" ? hermes(screen) : agent == "fx" ? fx(screen) : nil
         if let menu = own ?? crush(screen) ?? plan(screen) { return (menu, "") }
+        // Muse's keys work a moment after it asks, and only then its question is there. A "$" says what it will be.
+        let screen = screen.replacing(/Approval request · keys active in a moment(?=\s+\$ )/, with: runs)
+        guard !screen.contains("· keys active in a moment") else { return nil }
         let rows = screen.split(separator: "\n", omittingEmptySubsequences: false).map { Row(String($0)) }
         guard let found = rows.indices.reversed().lazy.compactMap({ group(at: $0, rows) }).first else { return nil }
         var menu = AgentMenu(options: found.options)
@@ -265,11 +268,13 @@ extension AgentMenu {
         return (options, first)
     }
 
+    private static let runs = "Would you like to run the following command?"
+
     /// The command Muse asks to run, as far as it is shown: after a "$", each of its next lines after a bar, and what
     /// the window's edge broke off set in under it.
     private static func run(above first: Int, _ rows: [Row]) -> (rows: Range<Int>, lines: [String], isCut: Bool)? {
         guard
-            let title = rows[..<first].lastIndex(where: { $0.words == "Would you like to run the following command?" }),
+            let title = rows[..<first].lastIndex(where: { $0.words == runs }),
             let start = rows[title..<first].firstIndex(where: { $0.words.hasPrefix("$ ") })
         else { return nil }
         var end = start + 1, lines = [String(rows[start].words.dropFirst(2))], isCut = false

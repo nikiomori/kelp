@@ -503,6 +503,10 @@ func eachAnswerKeepsItsDigit(_ screen: String, keys: [String?]) throws {
         command.words == [
             #"Stage 1/2 Current argv: ["rm","-f","notes.txt","the-notes-of-the-day- before.txt"]"#
         ])
+    // At first it doesn't say what it asks, nor take keys.
+    let first = Dialogs.museCommand.replacing(
+        "Would you like to run the following command?", with: "Approval request · keys active in a moment")
+    #expect(AgentMenu.read(first) == command && AgentMenu.read(first.replacing("$ rm", with: "rm")) == nil)
     let lines = try #require(AgentMenu.read(Dialogs.museLines))
     #expect(
         lines.command == """
