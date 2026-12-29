@@ -5,7 +5,7 @@ import Foundation
 /// can't be told so from Swift: two characters that nobody writes go through it in their place, and come back after it
 /// everywhere, in code as well. Each is one byte, as what it stands for, so cmark's columns stay right, and the one for
 /// `~` is the only control character that may stand in a `<https://…>`.
-enum AsWritten {
+public enum AsWritten {
     private static let tilde = "\u{7F}", space = "\u{1F}"
 
     /// Hides each `~` that is no mark: `~~` strikes out, `~~~` opens code, and `\~` is no mark to cmark either.
@@ -14,9 +14,22 @@ enum AsWritten {
         return md.replacingOccurrences(of: #"(?<![~\\])~(?!~)"#, with: tilde, options: .regularExpression)
     }
 
-    /// Hides the spaces in a link's or a picture's address that is a file's path: it starts at a folder, or ends in an
-    /// extension and maybe a line. It may have parentheses in it, and a title after it.
+    /// Hides the spaces in the addresses that are paths.
     static func hidingSpaces(_ md: String) -> String {
+        paths(in: md) { $0.replacingOccurrences(of: " ", with: space) }
+    }
+
+    /// A line with its paths that have spaces in `<…>`, where every program reads them. Code stays as it is.
+    /// Limit: code between two backquotes on each side is taken for words.
+    public static func bracketed(_ line: String) -> String {
+        line.components(separatedBy: "`").enumerated().map { index, part in
+            index.isMultiple(of: 2) ? paths(in: part) { "<\($0)>" } : part
+        }.joined(separator: "`")
+    }
+
+    /// Changes each address with a space, of a link or a picture, that is a file's path: it starts at a folder, or ends
+    /// in an extension and maybe a line. It may have parentheses in it, and a title after it.
+    private static func paths(in md: String, _ change: (Substring) -> String) -> String {
         guard md.contains("](") else { return md }
         let path =
             #/
@@ -26,8 +39,8 @@ enum AsWritten {
             /#
         let parts = md.components(separatedBy: "](")
         return parts.enumerated().map { index, part in
-            guard index > 0, let found = part.prefixMatch(of: path) else { return part }
-            return String(found.output.replacing(" ", with: space) + part[found.range.upperBound...])
+            guard index > 0, let found = part.prefixMatch(of: path), found.output.contains(" ") else { return part }
+            return change(found.output) + part[found.range.upperBound...]
         }.joined(separator: "](")
     }
 
