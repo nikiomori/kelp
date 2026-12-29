@@ -96,7 +96,11 @@ extension OneAtATime {
         #expect(model.asks == nil && model.asksFirst)
         app.sessions[0].choices = ["Yes", "No"]   // read off its screen: the chat asks it
         #expect(model.asks == .choices(["Yes", "No"]) && !model.asksFirst && model.waitsToStart)
+        app.sessions[0].summary = PlanAsk.question   // from before it was started again: words change it at once
+        #expect(!model.waitsToStart)
         app.sessions[0].choices = nil
+        app.sessions[0].summary = "Trust project folder?"
+        #expect(model.asksFirst)
         app.sessions[0].status = .exited   // it was told No
         #expect(!model.asksFirst)
     }

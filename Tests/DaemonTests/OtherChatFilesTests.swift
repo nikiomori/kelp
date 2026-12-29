@@ -74,15 +74,17 @@ import Testing
     #expect(Conversations.antigravityFile(of: paused, open: nil, all: [other, mine])?.path == mine.path)
 }
 
-/// A database's newest rows go to its WAL, over its older ones, so its size alone doesn't say that it changed.
-@Test func aRowWrittenOverAnOlderOneIsSeen() throws {
-    let file = tmp().appendingPathComponent("a.db"), wal = URL(fileURLWithPath: file.path + "-wal")
+/// A database's newest rows go to its WAL, over its older ones, and Grok keeps beside its chat whether it plans: the
+/// size of the file alone doesn't say that something changed.
+@Test(arguments: [("a.db", "a.db-wal"), ("updates.jsonl", "plan_mode.json")])
+func whatIsWrittenBesideAChatIsSeen(name: String, beside: String) throws {
+    let folder = tmp(), file = folder.appendingPathComponent(name), other = folder.appendingPathComponent(beside)
     #expect(ChatFile.version(of: file).isEmpty)
     try Data("rows".utf8).write(to: file)
-    try Data("one".utf8).write(to: wal)
+    try Data("one".utf8).write(to: other)
     let before = ChatFile.version(of: file)
-    try Data("two".utf8).write(to: wal)
-    try FileManager.default.setAttributes([.modificationDate: Date() + 5], ofItemAtPath: wal.path)
+    try Data("two".utf8).write(to: other)
+    try FileManager.default.setAttributes([.modificationDate: Date() + 5], ofItemAtPath: other.path)
     #expect(!before.isEmpty && ChatFile.version(of: file) != before)
 }
 

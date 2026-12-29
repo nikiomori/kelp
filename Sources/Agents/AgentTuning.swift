@@ -155,8 +155,8 @@ public enum AgentTuning: String, CaseIterable, Sendable {
     }
 
     /// What a chat runs with: what its file says (`read`), under what `argv` chose when the agent was started since the
-    /// last turn, which the file doesn't say yet. Grok's and Antigravity's never say a mode.
-    /// Limit: a mode set in those two's terminal or settings isn't seen.
+    /// last turn, which the file doesn't say yet. Grok's says no mode but that it plans, and Antigravity's none.
+    /// Limit: another mode set in those two's terminal or settings isn't seen.
     public func setup(_ read: ChatSetup?, argv: [String], startedSince: Bool) -> ChatSetup? {
         let now = chosen(in: argv)
         var setup = read ?? ChatSetup()
