@@ -65,7 +65,8 @@ extension Sessions {
             publications = Artifacts.published(inTranscript: data)
         }
         for page in publications {
-            let sent = page.page?.file == nil ? page.page : nil   // a sent file is on the host, so no copy is kept
+            // A sent file is on the host, so no copy is kept.
+            let sent = page.page?.file == nil && page.page?.others == nil ? page.page : nil
             _ = try Artifacts.addNative(
                 url: page.url, title: page.title, type: page.type, root: root, session: session.id, page: sent,
                 now: page.at ?? Date())

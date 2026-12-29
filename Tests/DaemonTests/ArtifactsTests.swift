@@ -298,6 +298,70 @@ private func tempRoot() throws -> URL {
     #expect(try String(contentsOfFile: copy, encoding: .utf8) == "<div>board</div>")
 }
 
+/// The copy of a canvas follows every board, not only the first: a later call that changes or sends one other file
+/// changes that file, and the page stays the page. A path out of the folder, or one of Kelp's own files, isn't touched.
+@Test func aCopyFollowsEveryFileOfItsPage() throws {
+    let root = try tempRoot(), url = "https://claude.ai/artifact/boards"
+    func sent(_ name: String, _ text: String) throws -> JSONValue {
+        let file = root.appendingPathComponent("\(UUID().uuidString)-\((name as NSString).lastPathComponent)")
+        try text.write(to: file, atomically: true, encoding: .utf8)
+        return .obj(["as": .string(name), "path": .string(file.path)])
+    }
+    func publish(_ tool: String, _ input: JSONValue) throws {
+        let hook: JSONValue = .obj([
+            "hook_event_name": "PostToolUse", "tool_name": .string("mcp__claude-artifacts__\(tool)"),
+            "tool_input": input,
+            "tool_response": .array([.obj(["type": "text", "text": .string(#"{"title":"Plan","url":"\#(url)"}"#)])])
+        ])
+        let page = try #require(Artifacts.published(hook: hook))
+        _ = try Artifacts.addNative(
+            url: page.url, title: page.title, type: page.type, root: root.path, session: nil, page: page.page)
+    }
+    func edit(_ path: String, _ old: String, _ new: String) throws {
+        try publish(
+            "edit_version",
+            .obj(["path": .string(path), "edits": .array([.obj(["old_text": .string(old), "new_text": .string(new)])])])
+        )
+    }
+    func text(_ name: String) throws -> String {
+        let slug = try #require(Artifacts.list(root: root.path).first?.slug)
+        return try String(
+            contentsOf: Artifacts.dir(root: root.path).appendingPathComponent(slug).appendingPathComponent(name),
+            encoding: .utf8)
+    }
+
+    // The page is there from its first publish, even one that sent another board alone.
+    try publish("publish_files", .obj(["files": .array([try sent("project/Tab.dc.html", "<p>tab</p>")])]))
+    #expect(try text("page.html") == "<p>tab</p>")
+
+    try publish(
+        "publish_files",
+        .obj([
+            "files": .array([
+                try sent("project/Main.dc.html", "<p>main</p>"), try sent("project/Tab.dc.html", "<p>tab one</p>"),
+                try sent("project/canvas.json", #"{"v":3}"#)
+            ])
+        ]))
+    try edit("project/Tab.dc.html", "one", "two")
+    #expect(try text("Tab.dc.html") == "<p>tab two</p>")
+    #expect(try text("page.html") == "<p>main</p>")
+
+    try publish("publish_files", .obj(["files": .array([try sent("project/Tab.dc.html", "<p>tab three</p>")])]))
+    #expect(try text("Tab.dc.html") == "<p>tab three</p>")
+    #expect(try text("page.html") == "<p>main</p>")   // not the board sent alone
+
+    try publish("publish_files", .obj(["files": .array([try sent("project/canvas.json", #"{"v":4}"#)])]))
+    #expect(try text("canvas.json") == #"{"v":4}"#)
+
+    let outside = Artifacts.dir(root: root.path).appendingPathComponent("outside.html")
+    try "one".write(to: outside, atomically: true, encoding: .utf8)
+    try edit("project/../outside.html", "one", "two")
+    try edit("project/artifact.json", "Plan", "Changed")
+    #expect(try String(contentsOf: outside, encoding: .utf8) == "one")
+    #expect(try text("artifact.json").contains("Plan"))
+    #expect(Artifacts.list(root: root.path).count == 1)
+}
+
 /// A copy opens whole without the network: the files sent beside the page are kept where they're served from, the
 /// uploaded ones by their id, and the offline copy links them from the page's folder. Until a picture it uses is here,
 /// the copy says it misses some; a file sent under one of Kelp's names, or out of the folder, isn't kept.

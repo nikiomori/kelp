@@ -64,7 +64,7 @@ final class DiffPictureView: NSView {
         title.draw(
             in: NSRect(x: column.minX, y: PicturePlan.top, width: column.width, height: PicturePlan.line))
         switch side {
-        case .none, .waiting: break
+        case .none, .waiting, .file: break
         case .picture(let picture): paint(picture, rect)
         case .missing(let why):
             let words = NSAttributedString(
@@ -201,7 +201,7 @@ final class DiffPictureView: NSView {
     private func describe() {
         func words(_ name: String, _ side: PictureSide) -> String? {
             switch side {
-            case .none: nil
+            case .none, .file: nil
             case .waiting: name
             case .picture(let picture): name + " " + picture.facts
             case .missing(let why): why

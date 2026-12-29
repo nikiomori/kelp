@@ -47,7 +47,11 @@ private let png = Data([0x89, 0x50, 0x4E, 0x47, 0, 0xFF, 0x0A, 1])
     let store = there + "/.git/lfs/objects/ab/ab"
     try FileManager.default.createDirectory(atPath: store, withIntermediateDirectories: true)
     try png.write(to: URL(fileURLWithPath: store + "/" + oid))
-    #expect(bytes(try await c.call(GitPicture(id: id, file: "a.png")).path) == png)
+    let kept = try #require(try await c.call(GitPicture(id: id, file: "a.png")).path)
+    #expect(bytes(kept) == png)
+    #expect((kept as NSString).lastPathComponent == "a.png")   // the store names it by its hash, which no app opens
+    #expect(GitPicture.version(at: kept) == String(oid.prefix(7)))
+    #expect(!FileManager.default.isWritableFile(atPath: kept))
 }
 
 @Test func onlyAnLFSPointerIsReadAsOne() {

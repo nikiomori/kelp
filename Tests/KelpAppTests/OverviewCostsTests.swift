@@ -1,5 +1,7 @@
 import Core
+import DesignKit
 import Foundation
+import Observation
 import Testing
 
 @testable import BuiltinAgents
@@ -70,6 +72,40 @@ private func costs(
     #expect(made.tasks.count == 2)
 }
 
+/// A branch's work shows its open pull request, the first of two, or else the one of it merged last, wherever that one
+/// is listed; a pull request on another project's branch of the same name isn't it.
+@MainActor
+@Test(
+    arguments: [
+        ([5, 6], [(9, "2026-12-22T09:00:00Z")], 5),
+        ([], [(7, "2026-12-20T09:00:00Z"), (9, "2026-12-22T09:00:00Z"), (8, "2026-12-21T09:00:00Z")], 9),
+        ([], [(7, nil), (8, "2026-12-21T09:00:00Z")], 8), ([], [], nil)
+    ] as [([Int], [(Int, String?)], Int?)])
+func aBranchShowsItsOpenPullRequestOrTheLastMerged(open: [Int], merged: [(Int, String?)], shown: Int?) {
+    var known = OverviewCosts.Known()
+    known.open = ["shop": [pull(1, "y")] + open.map { pull($0, "x") }, "docs": [pull(2, "x")]]
+    known.merged["shop"] = merged.map { pull($0, "x", state: "MERGED", merged: $1) }
+    #expect(costs([part("a", branch: "x", on: ["2026-12-22": 1])], known).tasks.map(\.pr?.number) == [shown])
+}
+
+/// Work goes by its chat's name in Kelp, else by the title its agent keeps, else by the agent's name. Its project goes
+/// by its name in Kelp; a chat in none of Kelp's projects is one of the Chats, and work done outside Kelp goes by its
+/// folder.
+@MainActor @Test func workGoesByTheNamesKelpHas() {
+    var known = OverviewCosts.Known()
+    known.chats["chat"] = .init(title: "Emails", status: .idle)
+    known.projects["shop"] = "The Shop"
+    known.agents["claude"] = "Claude Code"
+    func names(session: String?, title: String? = nil, repo: String? = nil) -> String? {
+        var work = part("a", project: "folder", on: ["2026-12-22": 1])
+        (work.session, work.title, work.repo) = (session, title, repo)
+        return costs([work], known).tasks.first.map { "\($0.title), \($0.project)" }
+    }
+    #expect(names(session: "chat", title: "mail", repo: "shop") == "Emails, The Shop")
+    #expect(names(session: "gone", title: "mail") == "mail, Chats")
+    #expect(names(session: nil) == "Claude Code, folder")
+}
+
 /// Dollars paid and a plan's work never add up: that says what the API would have asked, after a "≈". The percent used
 /// is shared out by the same prices since the week began, and an agent whose plan can't be read has no share.
 @MainActor @Test func aPlansWorkIsAShareOfItsWeek() throws {
@@ -105,8 +141,7 @@ private func costs(
             known.open["shop"] = pr.mergedAt == nil ? [pr] : []
             known.merged["shop"] = [pr]
         }
-        known.session = { Session(id: $0, cwd: "/", command: "claude", agent: "claude", status: status, title: "t") }
-        known.uncommitted = { _ in left ? (3, 1) : nil }
+        known.chats["a"] = .init(title: "t", status: status, uncommitted: left ? .init(added: 3, removed: 1) : nil)
         return costs(
             [part("a", branch: pr?.headRefName, on: ["2026-12-22": 1])], committed: committed ? ["a": at] : [:], known
         ).tasks.first?.state
@@ -143,6 +178,9 @@ private func costs(
         projects.map { "\($0.done.count) \($0.open.count) \($0.spent.words ?? "-")" } == [
             "1 0 $1.00", "0 0 $2.00", "0 1 -"
         ])
+    // Asked for another day, the page isn't given this one's.
+    #expect(made.projects(since: midnight.addingTimeInterval(-86400)).first?.done.count == 2)
+    #expect(made.projects(since: midnight).first?.done.count == 1)
     #expect(OverviewToday.facts(made, since: midnight) == "1 done · 1 ready to merge")
     #expect(OverviewWeek.facts(made) == "2 done · $6.00 this week")
 }
@@ -155,8 +193,7 @@ func aSmallShareKeepsItsDigits(share: Double, says: String) { #expect(OverviewSp
 @MainActor @Test func workInNoPullRequestIsItsOwnSum() throws {
     var known = OverviewCosts.Known()
     known.open["shop"] = [pull(3, "c")]
-    known.uncommitted = { $0 == "left" ? (3, 1) : nil }
-    known.session = { Session(id: $0, cwd: "/", command: "claude", agent: "claude", status: .idle, title: "t") }
+    known.chats["left"] = .init(title: "t", status: .idle, uncommitted: .init(added: 3, removed: 1))
     let made = costs(
         [
             part("pr", branch: "c", on: ["2026-12-22": 1]), part("left", on: ["2026-12-22": 2]),
@@ -217,4 +254,116 @@ func aPlansWeekInWords(outlook: PlanOutlook, says: String) {
     #expect(closed(["a": [1]], ["a": [1, 2]]) == [])
     #expect(closed(["a": [1]], [:]) == [])
     #expect(closed([:], ["a": [1]]) == [])
+}
+
+// MARK: Costs that are kept
+
+/// A chat at work on the shop's branch "emails", with the one file of its last turn not committed, beside a terminal.
+@MainActor private func chatAtWork() -> OverviewModel {
+    let app = AppModel(builtins: []), folder = "/tmp/ov/shop-emails"
+    app.repos = [Repo(id: "shop", name: "Shop", path: "/tmp/ov/shop")]
+    app.worktrees = [Worktree(id: "w", repoId: "shop", branch: "emails", path: folder)]
+    app.sessions = [
+        Session(
+            id: "a", worktreeId: "w", cwd: folder, command: "claude", agent: "claude", status: .working, title: "Emails"
+        ),
+        Session(id: "t", worktreeId: "w", cwd: folder, command: "zsh", agent: "shell", status: .idle, title: "zsh")
+    ]
+    app.land(changed("a.swift"))
+    let model = OverviewModel(app: app)
+    model.turns["a"] = turn(added: 3)
+    model.work = used(4)
+    return model
+}
+private func changed(_ files: String...) -> GitEvent {
+    GitEvent(worktree: "w", changes: files.map { FileChange(path: $0, index: " ", worktree: "M") })
+}
+private func turn(added: Int) -> SessionTurn.Turn {
+    .init(files: [.init(path: "a.swift", added: added, removed: 1)], seconds: 60)
+}
+@MainActor private func used(_ cost: Double) -> UsageTasks.Result {
+    .init(parts: [part("a", branch: "emails", api: false, on: [OverviewModel.day(Date()): cost])], committed: [:])
+}
+
+/// What the rows say of the work: "Emails · Shop · working · +3 −1 · ≈ $4.00".
+private func says(_ costs: OverviewCosts) -> String {
+    costs.tasks.map { task in
+        let left = task.uncommitted.map { "+\($0.added) −\($0.removed)" }, spent = task.spent(\.all)
+        return [task.title, task.project, task.waits ?? "done", left, spent.words, spent.ofWeeks { $0 }]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
+    .joined(separator: "\n")
+}
+
+extension OneAtATime {
+    /// The page asks for the costs at every step of a chat. It gets the same ones until something they say changed, and
+    /// it hears of that change though it was given the same ones the time before.
+    @Test func theCostsAreMadeAgainOnlyForWhatTheySay() throws {
+        let kept = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer { UserDefaults.standard.setVolatileDomain(kept, forName: UserDefaults.argumentDomain) }
+        UserDefaults.standard.setVolatileDomain(   // a plan counts for an agent that is installed
+            kept.merging(["agents.available": ["claude"]]) { $1 }, forName: UserDefaults.argumentDomain)
+        let plan = LimitsEvent(
+            usage: .init(claude: [], codex: [], plans: ["claude": [.init(kind: "week", percent: 40, resets: "in 3d")]]))
+        let rows: [(name: String, says: String?, change: (OverviewModel) -> Void)] = [
+            ("a step", nil, { $0.app.sessions[0].summary = "Editing a.swift" }),
+            ("a terminal at work", nil, { ($0.app.sessions[1].title, $0.app.sessions[1].status) = ("make", .working) }),
+            ("a file its turn didn't touch", nil, { $0.app.land(changed("a.swift", "b.swift")) }),
+            ("a commit", "Emails · Shop · working · ≈ $4.00", { $0.app.land(changed()) }),
+            ("more lines", "Emails · Shop · working · +9 −1 · ≈ $4.00", { $0.turns["a"] = turn(added: 9) }),
+            ("a question", "Emails · Shop · asks you · +3 −1 · ≈ $4.00", { $0.app.sessions[0].status = .waiting }),
+            ("a chat's name", "Mails · Shop · working · +3 −1 · ≈ $4.00", { $0.app.sessions[0].title = "Mails" }),
+            ("a project's name", "Emails · Store · working · +3 −1 · ≈ $4.00", { $0.app.repos[0].name = "Store" }),
+            ("more used", "Emails · Shop · working · +3 −1 · ≈ $6.00", { $0.work = used(6) }),
+            (
+                "a pull request", "PR 5 · Shop · ready to merge · +3 −1 · ≈ $4.00",
+                { $0.app.land(PRsEvent(repo: "shop", prs: [pull(5, "emails")])) }
+            ),
+            (
+                "its merge", "PR 5 · Shop · done · +3 −1 · ≈ $4.00",
+                { $0.merged["shop"] = [pull(5, "emails", state: "MERGED", merged: "2026-12-22T09:00:00Z")] }
+            ),
+            (
+                "a plan's week", "Emails · Shop · working · +3 −1 · ≈ $4.00 · 40 % of your claude week",
+                { $0.app.land(plan) }
+            )
+        ]
+        let now = Date()
+        for row in rows {
+            let model = chatAtWork(), first = try #require(model.costs(with: model.cards, now: now))
+            #expect(says(first) == "Emails · Shop · working · +3 −1 · ≈ $4.00")
+            nonisolated(unsafe) var heard = false   // set on main, where the change is made
+            withObservationTracking {
+                #expect(model.costs(with: model.cards, now: now) === first, "\(row.name)")
+            } onChange: {
+                heard = true
+            }
+            row.change(model)
+            let next = try #require(model.costs(with: model.cards, now: now))
+            #expect(heard, "\(row.name)")
+            #expect((next === first) == (row.says == nil), "\(row.name)")
+            #expect(says(next) == row.says ?? says(first), "\(row.name)")
+        }
+    }
+
+    /// Nobody tells the page that a day is over, that a plan's reading got old, that the text is larger now or that an
+    /// agent has another name. Its rows are drawn again only with new costs, so all of these make them again.
+    @Test func theCostsFollowTheClockAndTheTextSize() throws {
+        let model = chatAtWork(), minute = Calendar.current.dateInterval(of: .minute, for: Date())
+        let start = try #require(minute?.start)
+        let tomorrow = try #require(Calendar.current.date(byAdding: .day, value: 1, to: start))
+        func costs(_ now: Date) -> OverviewCosts? { model.costs(with: model.cards, now: now) }
+        let first = try #require(costs(start))
+        #expect(costs(start.addingTimeInterval(59)) === first)
+        #expect(costs(start.addingTimeInterval(60)) !== first)
+        let next = try #require(costs(tomorrow))
+        #expect(first.tasks.first?.spent(\.today).worth == 4 && next.tasks.first?.spent(\.today).worth == 0)
+        #expect(next.days.map(\.day) == OverviewModel.week(tomorrow))
+        defer { TextSize.apply(nil) }
+        TextSize.apply("larger")
+        let larger = try #require(costs(tomorrow))
+        #expect(larger !== next)
+        model.app.agents.removeAll { $0.id == "claude" }   // its file is gone, and with it the name in it
+        #expect(costs(tomorrow) !== larger)
+    }
 }

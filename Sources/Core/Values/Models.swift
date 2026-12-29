@@ -174,9 +174,9 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     /// True once the agent's turn is over with an answer while work it started goes on and will wake it (a test run, a
     /// Monitor, a subagent). Its status stays working; nil as soon as the agent goes on.
     public var answered: Bool?
-    /// The answers of the question it waits on (an AskUserQuestion of one question, one answer), each picked by label
-    /// in `session.choose`, and what each means ("" if unsaid). nil for any other wait, and once the agent goes on.
-    public var choices: [String]?, choiceNotes: [String]?
+    /// The answers of the one question it waits on, picked by label in `session.choose` (none: only words answer it),
+    /// what each means ("" if unsaid) and its digit in the agent's own menu ("" for none, nil for 1, 2, 3). nil else.
+    public var choices: [String]?, choiceNotes: [String]?, choiceKeys: [String]?, choiceAt: Int?   // marked at first
     /// What a dialog of several questions, or one that takes several answers, asks: `session.answer` answers it whole.
     public var questions: [SessionQuestion]?
     /// Messages held until the agent's turn ends (`session.next`), in the order they go in.

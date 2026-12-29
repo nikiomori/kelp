@@ -18,9 +18,11 @@ extension FileTab {
         }
     }
 
-    /// Whether the file is a copy Kelp made to show: of a host's file, or of one in an archive. It is only read, as an
-    /// edit would reach the copy alone.
-    var isCopy: Bool { RemoteHost.copied(path) != nil || ArchiveCopies.origin(path) != nil }
+    /// Whether the file is a copy Kelp made to show: of a host's file, of a version out of git, or of one in an
+    /// archive. It is only read, as an edit would reach the copy alone.
+    var isCopy: Bool {
+        RemoteHost.copied(path) != nil || GitPicture.version(at: path) != nil || ArchiveCopies.origin(path) != nil
+    }
 
     /// Whether `text`, just read, can be changed here.
     func canChange(_ text: String) -> Bool { !inPage && other == nil && !isCopy && CodeEditor.canEdit(text) }

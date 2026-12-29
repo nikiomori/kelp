@@ -8,6 +8,9 @@ extension TasksViewController {
     func numberOfRows(in tableView: NSTableView) -> Int { lines.count }
     private func line(at index: Int) -> Line? { lines.indices.contains(index) ? lines[index] : nil }
     func tableView(_ tableView: NSTableView, heightOfRow index: Int) -> CGFloat {
+        if case .pr(let pr)? = row(at: index) {   // a part of a joint one too, whose note is longer with a chat
+            if chats(on: pr).isEmpty { tall.remove(pr.number) } else { tall.insert(pr.number) }
+        }
         if case .part(let part, let left)? = line(at: index) {
             return ForgeRows.partHeight(part, note: left ? note(part) : nil, width: table.bounds.width)
         }
@@ -15,7 +18,8 @@ extension TasksViewController {
         guard let row = row(at: index) else { return TextSize.of(Metrics.rowSection) }   // a heading
         switch row {
         case .pr(let pr):
-            return ForgeRows.height(title: pr.title, width: width, bold: isNews(row), chat: !chats(on: pr).isEmpty)
+            return ForgeRows.height(
+                title: pr.title, width: width, bold: isNews(row), chat: tall.contains(pr.number))
         case .issue(let issue): return ForgeRows.height(title: issue.title, width: width, bold: isNews(row))
         case .linear, .jira: return TextSize.of(Metrics.rowTwoLine)
         }
@@ -54,6 +58,7 @@ extension TasksViewController {
             }
         }
         let view = cell(row)
+        (view as? ForgeRowCell)?.facts = facts(of: row)
         // A ⌘-click opens the row's page (`clicked`), which its tooltip says.
         let place =
             switch row {
@@ -74,26 +79,6 @@ extension TasksViewController {
         table.noteHeightOfRows(withIndexesChanged: rows)
     }
 
-    /// The agents on the PRs: their lines follow what they do, as their rows in the sidebar do.
-    func followChats() {
-        track(owner: self, now: false) { [weak self] in
-            self.map { vc in
-                vc.lines.indices.flatMap { index -> [String] in
-                    guard case .pr(let pr) = vc.row(at: index) else { return [] }
-                    return PRChats.look(vc.chats(on: pr), vc.app)
-                }
-            } ?? []
-        } changed: { [weak self] _ in
-            self?.table.reloadData()
-        }
-    }
-
-    /// The agents on `pr`: the chats in its folder (`PRChats`).
-    func chats(on pr: GitHub.PullRequest) -> [Session] {
-        guard let repoId else { return [] }
-        return PRChats.on(PRWork(app: app, repoId: repoId, pr: pr).worktree, app)
-    }
-
     private func cell(_ row: Row) -> NSView {
         switch row {
         case .pr(let pr):
@@ -101,16 +86,13 @@ extension TasksViewController {
             // Merge… opens GitHub's ways to merge under itself, as the PR's tab's Merge does.
             let merge: ((NSView) -> Void)? = work.map { work in { $0.popUpMenuBelow(work.mergeMenu {}) } }
             return ForgeRows.pr(
-                pr, worktree: work?.worktree != nil, unseen: unseen.contains(pr.number), new: isNew(row),
+                pr, worktree: folder(of: pr) != nil, unseen: unseen.contains(pr.number), new: isNew(row),
                 task: task(branch: pr.headRefName)?.task.title,
                 chat: PRChats.view(chats(on: pr), app, size: TextSize.caption),
                 maker: PRMaker.words(pr.agent, app), joint: joint.flatMap { $0.number == pr.number ? $0 : nil },
                 merge: merge)
         case .issue(let issue):
-            let working = app.worktrees.contains {
-                $0.repoId == repoId && $0.issue == "#\(issue.number)" && !$0.archived
-            }
-            return ForgeRows.issue(issue, working: working, new: isNew(row), task: task(issue: issue.url))
+            return ForgeRows.issue(issue, working: isInWork(issue), new: isNew(row), task: task(issue: issue.url))
         case .linear, .jira: return trackerCell(row)
         }
     }

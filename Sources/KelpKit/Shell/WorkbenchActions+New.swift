@@ -53,11 +53,11 @@ extension Workbench {
 
     /// New Chat in New Group, and a click on an agent with ⌘ held (`EditorArea.startAgent`): the group ⇧⌘N makes with
     /// the agent already started in it, one step where there were two.
-    func newChatInGroup(repo: String? = nil, agent: String? = nil, prompt: String? = nil) {
+    func newChatInGroup(repo: String? = nil, agent: String? = nil, prompt: String? = nil, pasted: [String]? = nil) {
         Task {
             guard let rid = await project(repo), let id = await app.call(WorkspaceCreate(repoId: rid))?.id
             else { return }
-            await startChat(on: id, agent: agent, prompt: prompt)
+            await startChat(on: id, agent: agent, prompt: prompt, pasted: pasted)
         }
     }
 
@@ -120,11 +120,14 @@ extension Workbench {
 
     /// Starts a new agent of the default kind before anything shows, so it comes as a row of its own. With no agent on
     /// this Mac, the empty screen offers to install one.
-    private func startChat(on id: String, cwd: String? = nil, agent: String? = nil, prompt: String? = nil) async {
+    private func startChat(
+        on id: String, cwd: String? = nil, agent: String? = nil, prompt: String? = nil, pasted: [String]? = nil
+    ) async {
         var chat: Session?
         if let kind = agent ?? app.catalog.startable {
             var create = sized(SessionCreate(cwd: cwd, worktreeId: id, agent: kind, prompt: prompt))
             create.kelpProfile = app.arrangement.chatProfile(in: id)   // outside every project: the sidebar's profile
+            create.pasted = pasted
             chat = await app.call(create)
         }
         if let chat {

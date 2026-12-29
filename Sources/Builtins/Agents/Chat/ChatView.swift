@@ -239,8 +239,8 @@ struct ChatView: View {
         }
         if now.away {
             if !away { model.keepPages() }
-        } else if !model.isInPage || page.inUse?.visibleRect.isEmpty != false {
-            (model.leftPages, model.holds) = ([:], false)
+        } else if !model.isInPage || page.inUse.map({ $0.visibleRect.intersection($0.bounds).height > 0 }) != true {
+            (model.leftPages, model.holds) = ([:], false)   // the page they were in, if any, is out of sight
         }
         away = now.away
     }

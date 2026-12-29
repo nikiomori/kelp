@@ -3,6 +3,7 @@ import Core
 import DesignKit
 import Testing
 
+@testable import BuiltinBrowser
 @testable import KelpKit
 
 // A window that isn't in front: its chrome (tabs, the bars' icon buttons) goes a step quieter, its state colours stay.
@@ -102,6 +103,31 @@ func aTabQuietsBehindButItsCallStays(
     #expect(tab.layer?.backgroundColor == nil)
     window.front(true)
     #expect(words.textColor == title && tab.layer?.backgroundColor == nil)
+}
+
+/// The line under a tab in the browser's list follows its window too: faint behind another one, back in front, and from
+/// dark to light. The row itself isn't shown again then, for nothing it says has changed.
+@MainActor
+@Test func aBrowserTabsLineFollowsItsWindow() throws {
+    let window = SaidWindow()
+    window.appearance = NSAppearance(named: .darkAqua)
+    window.front(true)
+    let row = PlaceTab()
+    row.frame = NSRect(x: 0, y: 0, width: 200, height: 28)
+    window.contentView?.addSubview(row)
+    let page = PlaceTabs.Page(id: "a", address: "https://a.example/", title: "One", seen: .now)
+    row.show(page, sight: .solid, icon: .symbol("safari"), live: nil, mark: nil)
+    func line() throws -> CGColor {
+        row.layoutSubtreeIfNeeded()
+        return try #require(row.line.strokeColor)
+    }
+    let inFront = try line()
+    window.front(false)
+    #expect(try line().alpha < inFront.alpha)
+    window.front(true)
+    #expect(try line() == inFront)
+    window.appearance = NSAppearance(named: .aqua)
+    #expect(try line() != inFront)
 }
 
 /// A working agent's tab behind another window: its title keeps the ink its light crosses, as its sidebar row does,

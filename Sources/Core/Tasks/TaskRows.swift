@@ -38,8 +38,9 @@ public struct TaskRow: Equatable, Sendable {
 
     public init(task: TaskLine, page: TaskPage, repo: String, work: TaskWork) {
         (self.task, self.page, self.repo, self.work) = (task, page, repo, work)
+        // The line is asked first: its title is made with a regular expression, for each row of each list.
         tags =
-            task.title.contains("#")
+            task.text.utf8.contains(UInt8(ascii: "#"))
             ? task.title.matches(of: TaskLines.tag.regex).map { String($0.output.1).lowercased() } : []
     }
 
@@ -247,6 +248,12 @@ extension TaskViews {
     /// The task a chat (`session`) was started for, among its project's `pages`.
     public static func task(of session: String, in pages: [TaskPage]) -> TaskLine? {
         pages.lazy.flatMap(\.tasks).first { $0.chats?.contains(session) == true }
+    }
+
+    /// Those of `sessions` that the tasks of `pages` name: only their news changes a row.
+    public static func chats(of pages: [TaskPage], among sessions: [Session]) -> [Session] {
+        let named = Set(pages.flatMap { $0.tasks.flatMap { $0.chats ?? [] } })
+        return sessions.filter { named.contains($0.id) }
     }
 }
 

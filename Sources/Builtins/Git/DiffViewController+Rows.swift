@@ -94,10 +94,7 @@ extension DiffViewController {
             case .file(let path, let added, let removed): return bandRow(row, path, added: added, removed: removed)
             case .picture(let file): return pictureRow(file)
             case .lock(let file, let lockLine): return lockRow(file, lockLine)
-            case .binary(let path):
-                return NSTextField.label(
-                    first ? String(localized: "Binary file \(path) not shown") : "", font: font,
-                    color: .secondaryLabelColor, truncation: .byClipping)
+            case .binary(let path): return fileRow(path)
             case .tooLarge(let path):
                 let said = NSTextField.label(
                     first ? String(localized: "\(path) is too large to show here") : "", font: font,
@@ -132,7 +129,7 @@ extension DiffViewController {
     func tableView(_ t: NSTableView, isGroupRow row: Int) -> Bool {
         guard rows.indices.contains(row) else { return false }
         switch rows[row] {
-        case .diff(.hunk), .diff(.file), .diff(.picture), .diff(.lock), .draft, .comment: return true
+        case .diff(.hunk), .diff(.file), .diff(.picture), .diff(.lock), .diff(.binary), .draft, .comment: return true
         default: return false
         }
     }

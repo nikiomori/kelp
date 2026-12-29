@@ -5762,6 +5762,10 @@
       "PublishedPage" : {
         "description" : "The page content that a publishing tool sent. Kelp keeps a copy of it beside the link, for the panel's preview, because Kelp's tabs can't sign in to the service and so can't show the page there.",
         "properties" : {
+          "edited" : {
+            "description" : "The file beside the page that `edits` change (another board of a canvas, a style sheet), by where it is served. nil means the page itself.",
+            "type" : "string"
+          },
           "edits" : {
             "description" : "Changes to the last version (`edit_version`), which are applied to the copy.",
             "items" : {
@@ -5783,6 +5787,10 @@
             },
             "description" : "The other files `publish_files` sent beside the page (its CSS, scripts, pictures): where each is served, and the file on this Mac that holds it. They are kept with the copy, so it opens whole without the network.",
             "type" : "object"
+          },
+          "standIn" : {
+            "description" : "True when `file` isn't the page but another one sent without it: a copy already here keeps its page.",
+            "type" : "boolean"
           }
         },
         "required" : [
@@ -6618,6 +6626,16 @@
           "browser" : {
             "description" : "Whether Claude Code got Kelp's browser skill, and why (\"on · Vite in package.json\"). nil for agents without skills.",
             "type" : "string"
+          },
+          "choiceAt" : {
+            "type" : "integer"
+          },
+          "choiceKeys" : {
+            "description" : "The digit the agent's own menu has beside each of them (\"\" for none). nil where they are 1, 2, 3.",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
           },
           "choiceNotes" : {
             "items" : {
@@ -14199,7 +14217,7 @@
       "x-internal" : true
     },
     {
-      "description" : "Finds one side of a changed picture in a diff of workspace `id`: git's blob, or with no `blob`, the file as it is now. The picture is in a file on this Mac, whose path the result has. A Git LFS pointer stands for the picture it names.",
+      "description" : "Finds one side of a changed picture, or of another file that isn't text, in a diff of workspace `id`: git's blob, or with no `blob`, the file as it is now. It is in a file on this Mac, whose path the result has. A Git LFS pointer stands for the file it names.",
       "name" : "git.picture",
       "paramStructure" : "by-name",
       "params" : [
@@ -18452,6 +18470,17 @@
           "required" : false,
           "schema" : {
             "type" : "string"
+          }
+        },
+        {
+          "description" : "Said of a `prompt` the user wrote, as `SessionSend.pasted` of a message: its parts that aren't their own words. Agents may not say it.",
+          "name" : "pasted",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
           }
         },
         {

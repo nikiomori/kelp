@@ -637,6 +637,77 @@ extension OneAtATime {
         #expect(list.convert(list.bounds, to: nil).minY >= words.maxY)
     }
 
+    /// With nothing typed, a number marks the answer that the agent's own menu has it for, and ↩ takes it. With more
+    /// behind it, it is the first of a message and answers nothing.
+    @Test(arguments: [("1", nil), ("2", 0), ("4", 2), ("5", nil)] as [(String, Int?)])
+    func aNumberAloneIsItsAnswers(typed: String, answer: Int?) async throws {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app)
+        var asks = session("a", "grok")
+        (asks.status, asks.choices) = (.waiting, ["Yes, proceed", "No, reject", "Never allow: touch", "Always"])
+        (asks.summary, asks.choiceKeys, asks.choiceAt) = ("Allow touch?", ["2", "3", "4", ""], 1)
+        app.sessions = [asks]
+        var answers = 0
+        model.showTerminal = { answers += 1 }   // nobody is there to take one
+        let window = field(model, ChatField.Handle())
+        shownWindows.append(window)
+        let text = try #require(window.firstResponder as? NSTextView)
+        func press(_ key: Selector) { text.doCommand(by: key) }
+        await model.arm(asks.summary)
+
+        text.insertText(typed, replacementRange: NSRange(location: 0, length: 0))
+        #expect(text.string == typed && model.chosen == answer ?? 1)
+        if answer != nil {
+            press(#selector(NSResponder.insertNewline(_:)))
+            #expect(try await waitFor(5) { answers == 1 })
+            #expect(text.string.isEmpty && model.lastSent == nil)
+            text.insertText(typed, replacementRange: NSRange(location: 0, length: 0))
+        }
+        text.insertText(" tries are enough", replacementRange: NSRange(location: 1, length: 0))
+        press(#selector(NSResponder.insertNewline(_:)))
+        #expect(try await waitFor(5) { model.lastSent?.text == typed + " tries are enough" })
+    }
+
+    /// A number typed before the agent asked is none of its answers, and one typed as the question came waits for ↩ till
+    /// that can't have been meant for something else.
+    @Test func aNumberFromBeforeAnswersNothing() async throws {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app)
+        app.sessions = [session("a", "codex")]
+        let window = field(model, ChatField.Handle())
+        shownWindows.append(window)
+        let text = try #require(window.firstResponder as? NSTextView)
+        text.insertText("1", replacementRange: NSRange(location: 0, length: 0))
+        (app.sessions[0].status, app.sessions[0].choices) = (.waiting, ["Yes, proceed", "No"])
+        app.sessions[0].summary = "Allow touch?"
+        #expect(model.chosen == 0 && !model.isNumber("1"))
+        text.string = ""
+        text.insertText("2", replacementRange: NSRange(location: 0, length: 0))
+        text.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        #expect(text.string == "2" && model.lastSent == nil && model.isNumber("2"))
+    }
+
+    /// In a dialog of several questions too. Where several answers can be ticked each number ticks its own.
+    @Test func aNumberTicksItsAnswer() async throws {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app)
+        var asks = session("a")
+        let options = ["a", "b", "c"].map { SessionQuestion.Option(label: $0, about: "") }
+        (asks.status, asks.summary) = (.waiting, "One?")
+        asks.questions = [
+            SessionQuestion(question: "One?", options: options),
+            SessionQuestion(question: "Two?", options: options, several: true)
+        ]
+        app.sessions = [asks]
+        let window = field(model, ChatField.Handle())
+        shownWindows.append(window)
+        let text = try #require(window.firstResponder as? NSTextView)
+        await model.arm(model.card?.question)
+        text.insertText("2", replacementRange: NSRange(location: 0, length: 0))
+        #expect(text.string == "2" && model.sheet?.isTicked(1) == true && model.sheet?.index == 0)
+        text.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        #expect(text.string.isEmpty && model.sheet?.index == 1)
+        for typed in ["1", "3"] { text.insertText(typed, replacementRange: NSRange(location: 0, length: 0)) }
+        #expect(text.string.isEmpty && model.sheet?.answers == ["One?": ["b"], "Two?": ["a", "c"]])
+    }
+
     /// ⌘V asks the pane first, which takes files and pictures.
     @Test func aPasteIsOfferedToThePane() throws {
         let app = BareApp().app, model = ChatModel(id: "a", app: app), handle = ChatField.Handle()

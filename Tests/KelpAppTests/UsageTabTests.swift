@@ -15,7 +15,7 @@ import Testing
 }
 
 /// The bars sum each part by day, or by month over the year, a coloured row under its own key and the rest as one
-/// grey part.
+/// grey part. A day is read once, however many parts it has: reading one is slow, and a year has thousands of parts.
 @Test func barsSumThePartsByDayOrMonth() throws {
     var cal = Calendar(identifier: .gregorian)
     cal.timeZone = try #require(TimeZone(identifier: "UTC"))
@@ -23,7 +23,11 @@ import Testing
     format.calendar = cal
     format.timeZone = cal.timeZone
     format.dateFormat = "yyyy-MM-dd"
-    let date = { (day: String) in format.date(from: day) ?? Date() }
+    var read: [String] = []
+    let date = { (day: String) in
+        read.append(day)
+        return format.date(from: day) ?? Date()
+    }
     let parts: [(day: String, name: String, cost: Double, tokens: Int)] = [
         ("2026-11-03", "opus", 5, 10), ("2026-11-03", "sonnet", 1, 2), ("2026-11-03", "haiku", 2, 4),
         ("2026-11-20", "opus", 3, 6), ("2026-12-01", "opus", 4, 8)
@@ -33,11 +37,36 @@ import Testing
         days.map { "\(format.string(from: $0.date)) \($0.key) \(Int($0.value))" } == [
             "2026-11-03 \(UsageSplit.other) 3", "2026-11-03 opus 5", "2026-11-20 opus 3", "2026-12-01 opus 4"
         ])
+    #expect(read == ["2026-11-03", "2026-11-20", "2026-12-01"])
     let months = UsageSplit.bars(parts, coloured: ["opus"], byCost: false, months: true, date: date, calendar: cal)
     #expect(
         months.map { "\(format.string(from: $0.date)) \($0.key) \(Int($0.value))" } == [
             "2026-11-01 \(UsageSplit.other) 6", "2026-11-01 opus 16", "2026-12-01 opus 8"
         ])
+}
+
+/// A bar has the pointer from its first second to its last, and the next one from then on: also where summer time
+/// makes a day an hour shorter or longer, or takes its midnight.
+@Test(arguments: [
+    // (zone, by month, the bar's start, its hours)
+    ("Europe/Berlin", false, "2026-12-17 00:00", 24.0), ("Europe/Berlin", false, "2026-03-29 00:00", 23.0),
+    ("Europe/Berlin", false, "2026-10-25 00:00", 25.0), ("America/Santiago", false, "2026-09-06 01:00", 23.0),
+    ("Europe/Berlin", true, "2026-02-01 00:00", 672.0), ("Europe/Berlin", true, "2026-03-01 00:00", 743.0),
+    ("Europe/Berlin", true, "2026-10-01 00:00", 745.0)
+])
+func aBarHasThePointerFromItsStartToItsEnd(zone: String, months: Bool, from: String, hours: Double) throws {
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = try #require(TimeZone(identifier: zone))
+    let format = DateFormatter()
+    format.locale = Locale(identifier: "en_US_POSIX")
+    format.timeZone = cal.timeZone
+    format.dateFormat = "yyyy-MM-dd HH:mm"
+    let start = try #require(format.date(from: from)), end = start + hours * 3600
+    for place in [start, start + 1, start + hours * 1800, end - 1] {
+        #expect(UsageSplit.bar(at: place, months: months, calendar: cal) == start, "\(place)")
+    }
+    #expect(UsageSplit.bar(at: end, months: months, calendar: cal) == end)
+    #expect(UsageSplit.bar(at: start - 1, months: months, calendar: cal) < start)
 }
 
 /// A row gets a colour of its own with at least 1 % of the span, the biggest first, as many as there are colours;
@@ -60,9 +89,10 @@ import Testing
     let parts: [(day: String, name: String, cost: Double, tokens: Int)] = [("d1", "a", 3, 30), ("d2", "b", 5, 50)]
     let totals: [(day: String, cost: Double, tokens: Int)] = [("d1", 4, 40), ("d1", 6, 60), ("d2", 5, 50), ("d3", 1, 9)]
     let all = UsageSplit.withRest(parts, totals: totals)
-    #expect(all.map { "\($0.day) \($0.name) \(Int($0.cost)) \($0.tokens)" } == [
-        "d1 a 3 30", "d2 b 5 50", "d1 \(UsageSplit.other) 7 70", "d3 \(UsageSplit.other) 1 9"
-    ])
+    #expect(
+        all.map { "\($0.day) \($0.name) \(Int($0.cost)) \($0.tokens)" } == [
+            "d1 a 3 30", "d2 b 5 50", "d1 \(UsageSplit.other) 7 70", "d3 \(UsageSplit.other) 1 9"
+        ])
 }
 
 /// The chart's week lines: every seven days from when the plan week began, before it and after, within the span.

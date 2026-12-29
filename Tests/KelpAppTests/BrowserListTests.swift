@@ -290,6 +290,20 @@ func aDragDoesNotShakeTheList(id: String, but: String) {
     return (main, place)
 }
 
+/// The list hears of all that happens in the pages. The rows that say what they said aren't shown again: they were most
+/// of what one page's new title cost.
+@MainActor @Test func aTabsNewsLeavesTheOtherRowsAlone() async throws {
+    let (main, place) = try await browser(list())
+    defer { main.window?.orderOut(nil) }
+    let named = try #require(place.side.row("y")), other = try #require(place.side.row("z"))
+    other.toolTip = "as it was"
+    place.tabs.index("y").map { place.tabs.pages[$0].title = "Tides" }
+    #expect(try await waitFor { named.toolTip?.contains("Tides") == true })   // under the name of its own
+    #expect(other.toolTip == "as it was")
+    place.tabs.index("z").map { place.tabs.pages[$0].title = "Ferries" }
+    #expect(try await waitFor { other.toolTip?.contains("Ferries") == true })
+}
+
 /// The mouse on a row: pressed in its middle, moved to points of the window, and let go at the last one.
 @MainActor private struct Mouse {
     let row: PlaceRow
