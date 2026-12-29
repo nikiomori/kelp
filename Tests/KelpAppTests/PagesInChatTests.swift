@@ -10,31 +10,53 @@ import WebKit
 @testable import BuiltinFiles
 @testable import KelpKit
 
-/// Each page an agent made is drawn once in its chat, where it changed it last. One it is changing now stays where it
-/// was until then, as do all its turn changed while it isn't known which that is. A page it only read, or one on a
-/// service, is a line.
+/// Each page an agent made is drawn once in its chat, where it changed it last. One it is changing now stays where its
+/// picture stood until then, if it had one, as do all its turn changed while it isn't known which that is. What an agent
+/// changes that goes on by itself after an answer is drawn once it is done. A page it only read, or one on a service, is
+/// a line.
 @Test func aPageIsDrawnWhereItWasChangedLast() {
+    typealias Turn = SessionConversation.Turn
     func item(_ target: String) -> ArtifactItem {
         ArtifactItem(slug: target, type: "doc", title: target, created: 0, target: target)
     }
     var web = item("web")
     web.url = "https://claude.ai/artifact/a"
-    func did(_ id: String, _ pages: [SessionConversation.Page]) -> SessionConversation.Turn {
+    func did(_ id: String, _ pages: [SessionConversation.Page]) -> Turn {
         .init(id: id, role: .did, text: "", pages: pages)
     }
-    func said(_ id: String) -> SessionConversation.Turn { .init(id: id, role: .user, text: id) }
+    func said(_ id: String) -> Turn { .init(id: id, role: .user, text: id) }
+    let chart = SessionConversation.Page(item: item("chart"), doing: .editing)
     let turns = [
-        said("first"), did("1", [.init(item: item("chart"), doing: .editing), .init(item: web, doing: .editing)]),
-        said("second"),
+        said("first"), did("1", [chart, .init(item: web, doing: .editing)]), said("second"),
         did("2", [.init(item: item("chart"), doing: .reading), .init(item: item("doc"), doing: .editing)]),
-        said("third"), did("3", [.init(item: item("chart"), doing: .editing)])
+        said("third"), did("3", [chart])
     ]
-    let places: [(isOn: Bool, now: String?, chart: String)] = [
-        (false, nil, "3"), (true, "chart", "1"), (true, "doc", "3"), (true, nil, "1"), (false, "chart", "3")
-    ]
-    for (isOn, now, chart) in places {
-        #expect(ChatPages.places(turns, isOn: isOn, now: now) == ["chart": chart, "doc": "2"])
+    var answer = Turn(id: "answer", role: .agent, text: "Done.")
+    answer.over = true
+    let woke = [said("first"), did("1", [chart]), answer, did("2", [chart])]
+    func on(_ target: String, _ doing: SessionPage.Doing = .editing) -> SessionPage {
+        .init(target: target, doing: doing, at: Date())
     }
+    typealias Row = (turns: ArraySlice<Turn>, isOn: Bool, now: SessionPage?, stood: String?, run: String?, rests: Bool)
+    let rows: [Row] = [
+        (turns[...], false, nil, nil, "3", true), (turns[...], false, on("chart"), "1", "3", true),
+        (turns[...], true, on("chart"), "1", "1", false), (turns[...], true, on("chart"), nil, nil, false),
+        (turns[...], true, nil, "1", "1", false), (turns[...], true, on("doc"), "1", "3", true),
+        (turns[...], true, on("chart"), "3", "3", false),   // it was on another page meanwhile
+        // The chat hasn't read yet what it changes.
+        (turns[..<5], true, on("chart"), "1", "1", false), (turns[..<5], true, on("chart", .reading), nil, "1", true),
+        // An answer is over while a command goes on, which wakes the agent then.
+        (woke[..<3], true, nil, nil, "1", true), (woke[...], true, nil, "1", "1", false),
+        (woke[...], true, on("doc"), "1", "1", false), (woke[...], true, on("doc"), nil, nil, false),
+        (woke[...], false, nil, "1", "2", true)
+    ]
+    for (index, row) in rows.enumerated() {
+        let stood = row.stood.map { ["chart": $0] } ?? [:]
+        let places = ChatPages.places(Array(row.turns), isOn: row.isOn, now: row.now, stood: stood)
+        #expect(places["chart"] == ChatPages.Place(run: row.run, rests: row.rests), "row \(index)")
+        #expect(places["web"] == nil)
+    }
+    #expect(ChatPages.places(turns, isOn: true, now: on("chart"), stood: [:])["doc"] == ChatPages.Place(run: "2"))
 }
 
 /// A page of `kind` in a project of its own, made of `files`. The project's name isn't one an address holds as it is.
@@ -169,9 +191,11 @@ private final class Refresh: WKNavigationAction {
 
 /// A page as its chat holds it.
 private struct Shown: View {
-    let item: ArtifactItem, app: AppModel, open: () -> Void
-    @State private var sight = ListedPages.Sight.still
-    var body: some View { PageInChat(item: item, app: app, open: open, sight: $sight).frame(width: 300) }
+    let item: ArtifactItem, app: AppModel
+    var rests = true
+    let open: () -> Void
+    @State private var sight = ListedPages.Sight.empty
+    var body: some View { PageInChat(item: item, rests: rests, app: app, open: open, sight: $sight).frame(width: 300) }
 }
 
 @MainActor func press(_ code: UInt16, _ letter: String, on view: NSView) throws {
@@ -249,11 +273,15 @@ private struct Shown: View {
         })
 }
 
-/// A chat that shows `view` for a page.
-@MainActor private func chatOfPages(_ view: @escaping @MainActor (ArtifactItem) -> AnyView) -> ChatModel {
+/// A chat that shows `view` for a page, which is told whether the page is at rest.
+@MainActor private func chatOfPages(
+    _ view: @escaping @MainActor (ArtifactItem, _ rests: Bool, _ sight: Binding<ListedPages.Sight>) -> AnyView
+) -> ChatModel {
     let pages = Builtin("test.pages", "Pages", "", icon: "doc") { _ in
         Contributions(
-            pages: ListedPages(open: { _, _ in }, menu: { _, _ in NSMenu() }) { item, _, _ in view(item) })
+            pages: ListedPages(open: { _, _ in }, menu: { _, _ in NSMenu() }) { item, _, rests, sight in
+                view(item, rests, sight)
+            })
     }
     _ = testHome
     let app = AppModel(builtins: [pages])
@@ -261,10 +289,9 @@ private struct Shown: View {
     return ChatModel(id: "a", app: app)
 }
 /// The page those chats have, as it was changed at `version`.
-private func pageAt(_ version: Double) -> SessionConversation.Page {
+private func pageAt(_ version: Double, _ target: String = "/p/doc.md") -> SessionConversation.Page {
     .init(
-        item: .init(slug: "p", type: "doc", title: "P", created: 0, target: "/p/doc.md", modified: version),
-        doing: .editing)
+        item: .init(slug: "p", type: "doc", title: "P", created: 0, target: target, modified: version), doing: .editing)
 }
 extension ChatModel {
     /// The agent works on the page at `target`, or on none. With a `status`: on one not known yet, or it asks.
@@ -277,48 +304,75 @@ extension ChatModel {
     }
 }
 
-/// What a card asks to be drawn.
-@MainActor private final class Asked { var versions: [Double?] = [] }
+/// The versions of a page a card showed, and whether each may be drawn.
+@MainActor private final class Asked { var versions: [(at: Double?, rests: Bool)] = [] }
 
 /// While the agent works on a page, the picture from before stays as it was: also before its hook has said which page
 /// it is, and while it waits for an answer. What it made is drawn once it is done.
 @MainActor @Test func aPageWorkedOnKeepsItsPicture() async throws {
     let asked = Asked()
-    let model = chatOfPages { item in
-        asked.versions.append(item.modified)
-        return AnyView(Color.clear)
+    let model = chatOfPages { item, rests, sight in
+        asked.versions.append((item.modified, rests))
+        return AnyView(Color.clear.onAppear { sight.wrappedValue = .still })
     }
     func card(_ version: Double) -> ChatPageCard {
         ChatPageCard(page: pageAt(version), model: model)
     }
-    model.works(on: nil)
-    let view = NSHostingView(rootView: card(1)), window = window(view)
-    func asks(_ isDone: () -> Bool) async throws -> Bool {
-        try await waitFor {
-            view.layoutSubtreeIfNeeded()
-            return isDone()
-        }
-    }
-    #expect(try await asks { asked.versions.last == 1 })
     let turns = ["1", "3"].flatMap { id -> [SessionConversation.Turn] in
         [.init(id: id, role: .user, text: "Do it"), .init(id: id + "a", role: .did, text: "", pages: [pageAt(1)])]
     }
+    model.works(on: nil)
+    model.show(.init(turns: Array(turns.prefix(2)), more: false, known: true))
+    let view = NSHostingView(rootView: card(1)), window = window(view)
+    func asks(_ version: Double, rests: Bool) async throws -> Bool {
+        try await waitFor {
+            view.layoutSubtreeIfNeeded()
+            return asked.versions.last.map { $0.at == version && $0.rests == rests } == true
+        }
+    }
+    let place = { model.drawnPages["/p/doc.md"]?.run }
+    #expect(try await asks(1, rests: true))
+    #expect(try await waitFor { model.stoodPages == ["/p/doc.md": "1a"] })
     model.show(.init(turns: turns, more: false, known: true))
     let works: [(page: String?, status: AgentStatus)] = [
         (nil, .working), ("/p/doc.md", .working), ("/p/doc.md", .waiting)
     ]
     for (index, now) in works.enumerated() {
         model.works(on: now.page, now.status)
-        let before = asked.versions.count
         view.rootView = card(Double(index + 2))
-        #expect(try await asks { asked.versions.count > before })
-        #expect(model.drawnPages == ["/p/doc.md": "1a"])
+        #expect(try await asks(Double(index + 2), rests: false))
+        #expect(place() == "1a")
     }
     model.works(on: nil)
-    #expect(model.drawnPages == ["/p/doc.md": "3a"])
+    #expect(place() == "3a")
     view.rootView = card(9)
-    #expect(try await asks { asked.versions.last == 9 })
-    #expect(Set(asked.versions) == [1, 9] && window.contentView === view)
+    #expect(try await asks(9, rests: true))
+    #expect(Set(asked.versions.filter { $0.rests }.map { $0.at }) == [1, 9] && window.contentView === view)
+}
+
+/// No picture is made of a page while its agent works on it.
+@MainActor @Test func aPageAtWorkIsNotDrawn() async throws {
+    let app = BareApp().app, shots = app.part { ChatPageShots(folder: tmp(), wait: 60) }
+    let works = try page(.doc, ["doc.md": "Half"]), other = try page(.doc, ["doc.md": "Whole"])
+    func pages(rests: Bool) -> some View {
+        VStack {
+            Shown(item: works, app: app, rests: rests) {}
+            Shown(item: other, app: app) {}
+        }
+    }
+    let view = NSHostingView(rootView: pages(rests: false)), window = window(view)
+    func isDrawn(_ page: ArtifactItem) async throws -> Bool {
+        try await waitFor(60) {
+            view.layoutSubtreeIfNeeded()
+            return FileManager.default.fileExists(atPath: shots.file(page, width: 300, dark: false).path)
+        }
+    }
+    window.appearance = NSAppearance(named: .aqua)
+    #expect(try await isDrawn(other))
+    // It would have been the first.
+    #expect(!FileManager.default.fileExists(atPath: shots.file(works, width: 300, dark: false).path))
+    view.rootView = pages(rests: true)
+    #expect(try await isDrawn(works))
 }
 
 /// A click on a page's picture puts the page itself in its place until it is left, and is then let go of. A review
@@ -373,11 +427,102 @@ func aClickPutsThePageInItsPicturesPlace(kind: Artifacts.Kind) async throws {
     #expect(chat.turned == !scrolls)
 }
 
-/// What a chat shows for a page here.
+/// What a chat shows for a page here, as tall as the page's version says. It can be worked in.
 private struct Plate: NSViewRepresentable {
-    final class Inside: NSView {}
+    let sight: Binding<ListedPages.Sight>
+    final class Inside: NSView {
+        var sight: Binding<ListedPages.Sight>?
+        override var acceptsFirstResponder: Bool { true }
+        /// A click puts the user in the page, or takes them out of it.
+        func click(isIn: Bool) {
+            window?.makeFirstResponder(isIn ? self : nil)
+            sight?.wrappedValue = isIn ? .live : .still
+        }
+    }
     func makeNSView(context: Context) -> Inside { Inside() }
-    func updateNSView(_ view: Inside, context: Context) {}
+    func updateNSView(_ view: Inside, context: Context) { view.sight = sight }
+}
+
+private func asks(_ id: String) -> SessionConversation.Turn { .init(id: id, role: .user, text: "Do it") }
+private func did(_ id: String, _ pages: SessionConversation.Page...) -> SessionConversation.Turn {
+    .init(id: id, role: .did, text: "Ran 1 command", pages: pages.isEmpty ? nil : pages)
+}
+/// An answer that is over, as the agent says itself.
+private func answers(_ id: String, lines: Int = 60) -> SessionConversation.Turn {
+    let text = (0..<lines).map { "Line \($0)" }.joined(separator: "\n\n")
+    var turn = SessionConversation.Turn(id: id, role: .agent, text: text)
+    (turn.ended, turn.over) = (Date(), true)
+    return turn
+}
+
+/// A chat with plates for pages, in a window nobody sees.
+@MainActor private final class PlateChat {
+    typealias Turn = SessionConversation.Turn
+    let model: ChatModel, window: NSWindow, view: NSView, scroll: NSScrollView
+    private var turns: [Turn]
+
+    /// It opens with `turns`, while the agent works on the page at `target`, or on none.
+    init(_ turns: Turn..., on target: String? = nil) throws {
+        let model = chatOfPages { item, _, sight in
+            AnyView(
+                Plate(sight: sight).frame(height: CGFloat(item.modified ?? 0))
+                    .onAppear { sight.wrappedValue = .still })
+        }
+        model.works(on: target)
+        model.show(.init(turns: turns, more: false, known: true))
+        let view = NSHostingView(
+            rootView: ChatView(model: model, watched: Watched(.conversation, in: model.app), field: ChatField.Handle()))
+        window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 400), styleMask: .titled, backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        view.sizingOptions = []
+        window.contentView = view
+        view.layoutSubtreeIfNeeded()
+        scroll = try #require(view.allSubviews(of: NSScrollView.self).max { $0.frame.height < $1.frame.height })
+        (self.model, self.view, self.turns) = (model, view, turns)
+    }
+
+    /// The agent goes on with `more`, of which a turn that is there already takes the place of that one.
+    func says(_ more: Turn...) {
+        for turn in more {
+            if let index = turns.firstIndex(where: { $0.id == turn.id }) {
+                turns[index] = turn
+            } else {
+                turns.append(turn)
+            }
+        }
+        model.show(.init(turns: turns, more: false, known: true))
+    }
+
+    var plates: [Plate.Inside] {
+        view.layoutSubtreeIfNeeded()
+        return view.allSubviews(of: Plate.Inside.self)
+    }
+    var tall: CGFloat {
+        view.layoutSubtreeIfNeeded()
+        return scroll.documentView?.frame.height ?? 0
+    }
+    var toEnd: CGFloat { tall - scroll.documentVisibleRect.maxY }
+    /// How far below the top of what is seen a plate ends.
+    func place(of plate: NSView) -> CGFloat {
+        view.layoutSubtreeIfNeeded()
+        return plate.convert(plate.bounds, to: scroll.contentView).maxY - scroll.documentVisibleRect.minY
+    }
+
+    /// Turns the wheel as a hand does: again when the page didn't follow.
+    func wheel(_ points: Int32, _ isThere: () -> Bool) async throws -> Bool {
+        var turned = Date.distantPast
+        return try await waitFor(10) {
+            if isThere() { return true }
+            guard Date().timeIntervalSince(turned) > 1 else { return false }
+            turned = Date()
+            let turn = CGEvent(
+                scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: points, wheel2: 0, wheel3: 0)
+            scroll.scrollWheel(with: try #require(turn.flatMap(NSEvent.init(cgEvent:))))
+            return false
+        }
+    }
 }
 
 extension OneAtATime {
@@ -385,72 +530,96 @@ extension OneAtATime {
     /// is drawn there. For a user who reads further up at that moment the older one stays too, as the words under it
     /// would move without it, until they are back at the chat's end.
     @Test func aPagesCardOutlastsItsTurn() async throws {
-        typealias Turn = SessionConversation.Turn
-        let model = chatOfPages { _ in AnyView(Plate().frame(height: Metrics.chatPage)) }
-        var turns: [Turn] = []
-        func says(_ more: Turn...) {
-            turns += more
-            model.show(.init(turns: turns, more: false, known: true))
-        }
-        func asks(_ id: String) -> Turn { .init(id: id, role: .user, text: "Do it") }
-        func changes(_ id: String) -> Turn {
-            .init(id: id, role: .did, text: "", pages: [pageAt(1)])
-        }
-        func answers(_ id: String) -> Turn {
-            var turn = Turn(id: id, role: .agent, text: (0..<60).map { "Line \($0)" }.joined(separator: "\n\n"))
-            turn.ended = Date()
-            return turn
-        }
-        model.works(on: "/p/other.md")
-        says(asks("1"), changes("2"))
-        let view = NSHostingView(
-            rootView: ChatView(model: model, watched: Watched(.conversation, in: model.app), field: ChatField.Handle()))
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 500, height: 400), styleMask: .titled, backing: .buffered,
-            defer: false)
-        window.isReleasedWhenClosed = false
-        view.sizingOptions = []
-        window.contentView = view
-        view.layoutSubtreeIfNeeded()
-        let scroll = try #require(view.allSubviews(of: NSScrollView.self).max { $0.frame.height < $1.frame.height })
-        let tall = { scroll.documentView?.frame.height ?? 0 }, toEnd = { tall() - scroll.documentVisibleRect.maxY }
-        func plates() -> [NSView] {
-            view.layoutSubtreeIfNeeded()
-            return view.allSubviews(of: Plate.Inside.self)
-        }
-        /// Turns the wheel as a hand does: again when the page didn't follow.
-        func wheel(_ points: Int32, _ isThere: () -> Bool) async throws -> Bool {
-            var turned = Date.distantPast
-            return try await waitFor(10) {
-                if isThere() { return true }
-                guard Date().timeIntervalSince(turned) > 1 else { return false }
-                turned = Date()
-                let turn = CGEvent(
-                    scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: points, wheel2: 0, wheel3: 0)
-                scroll.scrollWheel(with: try #require(turn.flatMap(NSEvent.init(cgEvent:))))
-                return false
-            }
-        }
-        #expect(try await waitFor { plates().count == 1 })
-        let first = try #require(plates().first)
-        model.works(on: nil)
-        says(answers("3"))
-        #expect(try await waitFor { plates().count == 1 && tall() > 1500 })
-        #expect(plates().first === first)
+        let page = pageAt(Metrics.chatPage)
+        let chat = try PlateChat(asks("1"), did("2", page), on: "/p/other.md")
+        #expect(try await waitFor { chat.plates.count == 1 && !chat.model.stoodPages.isEmpty })
+        let first = try #require(chat.plates.first)
+        chat.model.works(on: "/p/doc.md")   // back to it
+        let before = chat.tall
+        chat.says(.init(id: "2a", role: .agent, text: "Nearly there."))
+        #expect(try await waitFor { chat.tall > before })
+        #expect(chat.plates == [first])
+        chat.model.works(on: nil)
+        chat.says(answers("3"))
+        #expect(try await waitFor { chat.plates.count == 1 && chat.tall > 1500 })
+        #expect(chat.plates.first === first)
 
-        model.works(on: "/p/doc.md")
-        says(asks("4"), changes("5"))
-        #expect(try await waitFor { plates() == [first] && toEnd() < 2 })
-        #expect(try await wheel(500) { toEnd() > 300 && !model.leftPages.isEmpty })   // the chat has seen it
-        let place = { first.convert(first.bounds, to: scroll.contentView).maxY - scroll.documentVisibleRect.minY }
-        let before = place()
-        #expect(before < 0)   // what is seen is under it
-        model.works(on: nil)
-        says(answers("6"))
-        #expect(try await waitFor { plates().count == 2 && toEnd() > 1500 })
-        #expect(plates().contains(first) && abs(place() - before) < 1)
-        #expect(try await wheel(-9000) { !plates().contains(first) })
-        #expect(try await waitFor { plates().count == 1 && toEnd() < 2 })
+        chat.model.works(on: "/p/doc.md")
+        chat.says(asks("4"), did("5", page))
+        #expect(try await waitFor { chat.plates == [first] && chat.toEnd < 2 })
+        // The chat has seen it.
+        #expect(try await chat.wheel(500) { chat.toEnd > 300 && !chat.model.leftPages.isEmpty })
+        let place = chat.place(of: first)
+        #expect(place < 0)   // what is seen is under it
+        chat.model.works(on: nil)
+        chat.says(answers("6"))
+        #expect(try await waitFor { chat.plates.count == 2 && chat.toEnd > 1500 })
+        #expect(chat.plates.contains(first) && abs(chat.place(of: first) - place) < 1)
+        #expect(try await chat.wheel(-9000) { !chat.plates.contains(first) })
+        #expect(try await waitFor { chat.plates.count == 1 && chat.toEnd < 2 })
+    }
+
+    /// An answer's page keeps its card while a command of the agent's goes on after it, and when that wakes the agent.
+    /// What it changes then is drawn once, when it is done.
+    @Test func aPagesCardOutlastsAWakeUp() async throws {
+        let page = pageAt(100), chat = try PlateChat(asks("1"), did("2", page), on: "/p/doc.md")
+        chat.says(answers("3", lines: 3))   // its hook's word of the page is still there
+        #expect(try await waitFor { chat.plates.count == 1 && !chat.model.stoodPages.isEmpty })
+        let first = try #require(chat.plates.first)
+        let steps: [(on: String?, turn: SessionConversation.Turn)] = [
+            (nil, did("4")), ("/p/doc.md", did("5", page)), ("/p/other.md", did("6"))
+        ]
+        for (target, turn) in steps {
+            let before = chat.tall
+            chat.model.works(on: target, .working)
+            chat.says(.init(id: turn.id + "a", role: .agent, text: "I go on."), turn)
+            #expect(try await waitFor { chat.tall > before })
+            #expect(chat.plates == [first], "\(turn.id)")
+        }
+        chat.model.works(on: nil)
+        chat.says(answers("7", lines: 3))
+        #expect(try await waitFor { chat.plates.count == 1 && chat.plates != [first] && chat.toEnd < 2 })
+    }
+
+    /// In a chat opened while the agent works on its page, there is no card for it: its picture from before isn't known.
+    /// It comes once the page rests.
+    @Test func aPageAtWorkHasNoCardInAChatOpenedThen() async throws {
+        let page = pageAt(100)
+        let chat = try PlateChat(
+            asks("1"), did("2", page), answers("3"), asks("4"),
+            did("5", page), on: "/p/doc.md")
+        #expect(try await waitFor { chat.tall > 1500 && chat.toEnd < 2 })
+        #expect(chat.plates.isEmpty)
+        chat.model.works(on: nil)
+        chat.says(answers("6", lines: 3))
+        #expect(try await waitFor { chat.plates.count == 1 && chat.toEnd < 2 })
+    }
+
+    /// The chat doesn't follow its end while the user works in a page they see, however little is said at a time, and
+    /// the page stays there when it was changed again and is drawn further down. Once the user has left it at the end,
+    /// or is back there without it, the end is followed again.
+    @Test(arguments: [(left: false, changed: false), (false, true), (true, false)])
+    func aPageInUseStaysWhereItIs(left: Bool, changed: Bool) async throws {
+        let page = pageAt(100),
+            chat = try PlateChat(
+                asks("1"), answers("2"), asks("3"),
+                did("4", page, pageAt(20, "/p/small.md")), answers("5", lines: 1))
+        #expect(try await waitFor { chat.plates.count == 2 && chat.toEnd < 2 })
+        let used = try #require(chat.plates.first { $0.frame.height == 100 })
+        used.click(isIn: true)
+        let place = chat.place(of: used), tall = chat.tall
+        #expect(!used.visibleRect.isEmpty)
+        chat.says(did("4", page, pageAt(30, "/p/small.md")))
+        #expect(try await waitFor { abs(chat.tall - tall - 10) < 1 })   // too little to be away from the end
+        if left { used.click(isIn: false) }
+        chat.says(asks("6"), changed ? did("7", page) : did("7"), answers("8"))
+        #expect(try await waitFor { chat.tall > tall + 1000 && (chat.toEnd < 2) == left })
+        guard !left else { return }
+        #expect(chat.plates.contains(used) && abs(chat.place(of: used) - place) < 1)
+        #expect(chat.window.firstResponder === used)
+        #expect(try await chat.wheel(-9000) { chat.toEnd < 2 })
+        chat.says(asks("9"), answers("10"))
+        #expect(try await waitFor { chat.tall > tall + 2000 && chat.toEnd < 2 })
     }
 
     /// The page works in its picture's place without its own scripts and the user's sign-ins, has the keys, and is left

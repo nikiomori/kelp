@@ -200,9 +200,10 @@ struct ChatView: View {
                     }
                 }
                 .onChange(of: items.count, initial: true) {
-                    drawn.keep(items, atEnd: !away && !model.holds && !page.hasKeys)
+                    drawn.keep(items, atEnd: !away && !model.holds && page.inUse == nil)
                 }
                 .onChange(of: start, initial: true) { model.awaits(drawn.ahead(in: items)) }
+                .onChange(of: model.isInPage) { if !$1, !away, !model.holds { follows(scroll) } }
                 .onChange(of: model.goes) { _, step in
                     guard let step else { return }
                     model.goes = nil
@@ -234,9 +235,18 @@ struct ChatView: View {
             if now.pane != before.pane { Task { scroll.scrollTo(Self.end, anchor: .bottom) } }
             return
         }
-        if !now.away { model.leftPages = [:] } else if !away { model.leftPages = model.drawnPages }
+        if now.away {
+            if !away { model.keepPages() }
+        } else if !model.isInPage || page.inUse?.visibleRect.isEmpty != false {
+            (model.leftPages, model.holds) = ([:], false)
+        }
         away = now.away
-        if !away { model.holds = false }
+    }
+
+    /// The user left a page at the chat's end, which may have moved down a little meanwhile.
+    private func follows(_ scroll: ScrollViewProxy) {
+        model.leftPages = [:]
+        scroll.scrollTo(Self.end, anchor: .bottom)
     }
 
     /// The marks stand clear of a scroll bar that always shows.
