@@ -135,7 +135,7 @@ extension OneAtATime {
 
     /// Without modes ⇧⇥ stays the field's own, as it is while a list is open over it.
     @Test func shiftTabIsOnlyForModes() async throws {
-        let (_, model, text) = try chat("claude", nil, offers: [])
+        let (_, model, text) = try chat("claude", nil, offers: [.manual, .plan])
         #expect(!model.turnsModes)
         model.show(talk(.manual))
         #expect(model.turnsModes)

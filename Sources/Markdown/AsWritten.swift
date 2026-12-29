@@ -24,27 +24,30 @@ public enum AsWritten {
     public static func bracketed(_ line: String) -> String {
         guard line.contains("](") else { return line }
         return line.components(separatedBy: "`").enumerated().map { index, part in
-            index.isMultiple(of: 2) ? paths(in: part) { "<\($0)>" } : part
+            index.isMultiple(of: 2) ? paths(in: part) { "<" + $0 + ">" } : part
         }.joined(separator: "`")
     }
 
-    /// An address that is a file's path: it starts at a folder, or ends in an extension and maybe a line. It may have
-    /// parentheses in it, and a title after it. Kept, as making it takes a millisecond; nothing changes it.
-    nonisolated(unsafe) private static let path =
-        #/
-        (?: (?: file:// | ~?/ | \.{1,2}/ ) (?: [^()<>"\n] | \([^()<>"\n]*\) )*?
-          | (?: [^(),<>"\n] | \([^()<>"\n]*\) )+? \.[A-Za-z]\w* (?: [:\#][-:L\d]+ )? )
-        (?= \) | \ +"[^"\n]*"\) )
-        /#
+    // An address that is a file's path: it starts at a folder, or ends in an extension and maybe a line. It may have
+    // parentheses in it, and a title after it.
+    // swiftlint:disable:next force_try
+    private static let path = try! NSRegularExpression(
+        pattern: #"""
+            (?<= \]\( )
+            (?: (?: file:// | ~?/ | \.{1,2}/ ) (?: [^()<>"\n] | \([^()<>"\n]*\) )*?
+              | (?: [^(),<>"\n] | \([^()<>"\n]*\) )+? \.[A-Za-z]\w* (?: [:\x23][-:L\d]+ )? )
+            (?= \) | \ +"[^"\n]*"\) )
+            """#, options: .allowCommentsAndWhitespace)
 
     /// Changes each path with a space that is the address of a link or a picture.
-    private static func paths(in md: String, _ change: (Substring) -> String) -> String {
+    private static func paths(in md: String, _ change: (String) -> String) -> String {
         guard md.contains("](") else { return md }
-        let parts = md.components(separatedBy: "](")
-        return parts.enumerated().map { index, part in
-            guard index > 0, let found = part.prefixMatch(of: path), found.output.contains(" ") else { return part }
-            return change(found.output) + part[found.range.upperBound...]
-        }.joined(separator: "](")
+        let text = NSMutableString(string: md)
+        for found in path.matches(in: md, range: NSRange(location: 0, length: text.length)).reversed() {
+            let path = text.substring(with: found.range)
+            if path.contains(" ") { text.replaceCharacters(in: found.range, with: change(path)) }
+        }
+        return text as String
     }
 
     static func shown(_ text: String) -> String {

@@ -156,13 +156,13 @@ extension OneAtATime {
     }
 }
 
-/// One wider than the column is as wide as it and no taller than that makes it.
+/// One wider than the column is as wide as it and no taller than that makes it, also where a short chat has room.
 @MainActor @Test(arguments: [(400, 200, 100), (200, 200, 100), (1000, 200, 100), (300, 400, 150)])
 func aWidePictureLeavesNoRoomAroundIt(wide: Double, high: Double, column: Double) {
     _ = NSApplication.shared
     let image = NSImage(size: NSSize(width: wide, height: high), flipped: false) { _ in true }
-    let host = NSHostingView(
-        rootView: PictureRows { PictureFace(image: image, shows: "", alone: true, open: {}) { nil } }
-            .frame(width: column))
-    #expect(abs(host.fittingSize.height - column * high / wide) < 1)
+    let face = PictureFace(image: image, shows: "", alone: true, open: {}) { nil }
+    let rows = NSHostingView(rootView: PictureRows { face }.frame(width: column)).fittingSize.height
+    let inAnswer = NSHostingController(rootView: face).sizeThatFits(in: CGSize(width: column, height: 600)).height
+    #expect([rows, inAnswer].allSatisfy { abs($0 - column * high / wide) < 1 })
 }
