@@ -168,6 +168,41 @@ func aStopKeyLeavesTheFieldEmpty(_ key: String) {
     ("\u{276F} 漢字\r\n\r\nfoot\u{1B}[1;7H", "\u{276F} 漢字"), ("", "")
 ])
 func theCursorSaysWhereTheFieldIs(_ printed: String, before: String) throws {
-    let read = try Screen.beforeCursor(of: Data(printed.utf8), cols: 40, rows: 6)
+    let read = try Screen.toCursor(of: Data(printed.utf8), cols: 40, rows: 6).last ?? ""
     #expect(read.trimmingCharacters(in: .whitespaces) == before)
+}
+
+/// A message that is still in the agent's field a second after its Enter gets one more: the agent made a line break of
+/// the first. None goes to an empty field or to other words, and none once a hook came or somebody pressed a key.
+@Test(
+    arguments: [
+        (#"\r\n  "#, nil, true), ("", nil, true), (#"\r\n> "#, nil, false), (#"\r\n> go on"#, nil, false),
+        ("", "hook", false), ("", "key", false)
+    ] as [(String, String?, Bool)])
+func aMessageLeftInTheFieldGetsItsEnter(drawn: String, came: String?, again: Bool) async throws {
+    let script = #"""
+        use Time::HiRes 'time'; use IO::Select; $| = 1; system('stty raw -echo'); print "\e[?2004hready\r\n> ";
+        my ($in, $got, $at) = (IO::Select->new(\*STDIN), 0);
+        sub says { print "\e7\e[1;1H$_[0]\e8" }
+        while (1) {
+            if ($at && time - $at > 2.5) { says 'over'; $at = 0 }
+            $in->can_read(0.05) or next; sysread(STDIN, my $keys, 1000) or last;
+            if ($keys eq "\r") { $got++; $at ||= time; print "\#(drawn)"; says "got$got" } else { print $keys }
+        }
+        """#
+    let w = try daemon(agents: [
+        AgentManifest(id: "codex", name: "codex", command: "/usr/bin/perl", args: ["-e", script])
+    ])
+    defer { w.d.stop() }
+    let id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "codex")).id
+    let live = try #require(w.d.sessions.existing(id))
+    #expect(try await waitFor(30) { live.startedUp && live.takesPastes })
+    func shows(_ text: String) async throws -> Bool { try await w.c.call(SessionRead(id: id)).contains(text) }
+    live.state.withLock { state in
+        if came == "hook" { state.lastHookAt = .distantFuture }
+        if came == "key" { state.lastInputAt = .distantFuture }
+    }
+    _ = try await w.c.call(SessionSend(id: id, text: "fix it"))
+    #expect(try await waitFor(20) { try await shows(again ? "got2" : "over") })
+    #expect(try await shows("got2") == again)
 }

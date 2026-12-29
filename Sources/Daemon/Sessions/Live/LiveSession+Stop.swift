@@ -120,13 +120,14 @@ extension LiveSession {
         return false
     }
 
-    /// What stands before the cursor on its row.
-    func beforeCursor() -> String {
-        guard let size = pty.size else { return "" }
+    /// The screen's rows down to the cursor, of the last what stands before it.
+    func toCursor() -> [String] {
+        guard let size = pty.size else { return [] }
         return Log.session.attempt("reading an agent's field") {
-            try Screen.beforeCursor(of: state.withLock { $0.drawn }, cols: size.cols, rows: size.rows)
-        } ?? ""
+            try Screen.toCursor(of: state.withLock { $0.drawn }, cols: size.cols, rows: size.rows)
+        } ?? []
     }
+    func beforeCursor() -> String { toCursor().last ?? "" }
 
     /// Its words, when it stands in the agent's field.
     func field() -> String { Self.field(beforeCursor()) }

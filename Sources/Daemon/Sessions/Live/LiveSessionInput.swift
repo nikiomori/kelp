@@ -267,7 +267,7 @@ extension LiveSession {
         // because each newline would submit a line of it, and nothing should go before the user presses Return.
         if !enter, !takesPastes { text = text.replacingOccurrences(of: "\n", with: " ") }
         let isShown = enter && !answers && takesPastes && [Session.claudeAgent, "codex"].contains(locked.record.agent)
-        let isQuick = locked.showsTextAtOnce(text), typed = text
+        let isQuick = locked.showsTextAtOnce(text), typed = text, inputs = locked.inputs
         // One after another, Enter included: two quick sends must arrive as text, Enter, text, Enter, not text, text,
         // Enter, Enter.
         sends.async { [weak self] in
@@ -293,7 +293,27 @@ extension LiveSession {
                 state.enterHeld()
                 return false
             }
-            if safe { pty.write(Data("\r".utf8)) }
+            guard safe else { return }
+            if isShown, said.isMessage { enterAgain(after: left, inputs) }
+            pty.write(Data("\r".utf8))
+        }
+    }
+
+    /// Presses Enter once more for a message whose Enter the agent took for a line break after all: a second later the
+    /// text still ends its field, or stands over the empty line that the Enter made, and since then no hook came, nobody
+    /// typed and nobody pressed Stop. An empty field gets none, and neither do other words.
+    private func enterAgain(after text: String, _ inputs: Int) {
+        let at = Date()
+        sends.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self,
+                state.withLock({ st in
+                    st.inputs == inputs && max(st.lastInputAt ?? .distantPast, st.lastHookAt) < at
+                        && st.takesEnter(after: text)
+                })
+            else { return }
+            var rows = toCursor()
+            if rows.last?.allSatisfy(\.isWhitespace) == true { rows.removeLast() }   // an empty field has its mark
+            if Self.ends(text, with: Self.field(rows.last ?? "")) { pty.write(Data("\r".utf8)) }
         }
     }
 
