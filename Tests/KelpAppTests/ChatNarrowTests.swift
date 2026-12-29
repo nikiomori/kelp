@@ -151,7 +151,11 @@ extension OneAtATime {
             #expect(try await waitFor { now.place(task) != nil })
             #expect(now.part("Check the waits")?.spokenWords?.components(separatedBy: "Done").count == 2)
             let row = try #require(now.place(task)).height
-            #expect((row > 30) == under)
+            #expect((row > 36) == under)   // two lines, and room before the next agent's
+            // Its mark stands by the first line.
+            let mark = try #require(now.view.allSubviews(of: Spinner.self).first), place = try #require(now.place(task))
+            let middle = now.window.convertToScreen(mark.convert(mark.bounds, to: nil)).midY
+            #expect(place.maxY - middle < 14, "\(place), \(middle)")
             run.asks = true
             model.app.sessions[0].subagentRuns = [run]
             #expect(try await waitFor { now.part(task)?.spokenWords?.contains("Asks for permission") == true })
