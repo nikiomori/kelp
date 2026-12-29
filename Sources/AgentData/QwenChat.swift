@@ -56,7 +56,10 @@ enum QwenChat {
         if let call = part["functionCall"] as? [String: Any], let id = call["id"] as? String,
             let name = call["name"] as? String
         {
-            return ChatLines.call(id, name, call["args"] as? [String: Any] ?? [:])
+            let sent = call["args"] as? [String: Any] ?? [:]
+            // Its helpers and other tools it rarely needs are called through one of its everyday ones.
+            let meant = name == "tool_call" ? sent["name"] as? String : nil
+            return ChatLines.call(id, meant ?? name, meant == nil ? sent : sent["arguments"] as? [String: Any] ?? [:])
         }
         return picture(part)
     }
