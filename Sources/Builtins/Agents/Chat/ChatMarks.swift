@@ -4,41 +4,52 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// Where the user's messages stand in the page, by turn: over its top edge, at it, or below.
-struct ChatPlaces: Equatable {
+/// Where the user's messages stand in the page, by turn: over its top edge, at it, or below. As state of the chat's own
+/// view, each message that found its place drew the whole chat again; the marks alone read it here.
+@MainActor @Observable
+final class ChatPlaces {
     enum Place { case above, at, below }
-    var places: [String: Place] = [:]
+    /// What has no place isn't drawn (`ChatDrawn`): it is over the page.
+    private(set) var places: [String: Place] = [:]
 
     static func place(_ top: CGFloat) -> Place {
         top < -Metrics.gapWide ? .above : top > Metrics.gapWide ? .below : .at
     }
 
+    /// A message is there now. One drawn over the page has been there all along, and isn't worth new marks.
+    func put(_ turn: String, _ place: Place) {
+        if place != places[turn, default: .above] { places[turn] = place }
+    }
+
     /// The message whose answer is read now: the last at the page's top or over it, and at the chat's end its last.
     func now(_ prompts: [String], atEnd: Bool) -> String? {
-        atEnd ? prompts.last : prompts.last { (places[$0] ?? .below) != .below } ?? prompts.first
+        atEnd ? prompts.last : prompts.last { places[$0] != .below } ?? prompts.first
     }
 
     /// The message to go to from here: back to the start of what is read, then the one before; or on to the next. nil
     /// past the last, which is the chat's end.
     func next(_ prompts: [String], by step: Int) -> String? {
-        step < 0 ? prompts.last { places[$0] == .above } ?? prompts.first : prompts.first { places[$0] == .below }
+        step < 0
+            ? prompts.last { (places[$0] ?? .above) == .above } ?? prompts.first
+            : prompts.first { places[$0] == .below }
     }
 }
 
 /// A mark for each of the user's messages at the chat's edge. Pointing at one reads it, a click goes there.
 struct ChatMarks: View {
-    let prompts: [ChatModel.Turn], turns: [ChatModel.Turn], now: String?
+    let prompts: [ChatModel.Turn], turns: [ChatModel.Turn], places: ChatPlaces, atEnd: Bool
     let go: (String) -> Void
     @State private var pointed: String?
     /// The most messages a chat has without marks.
     static let few = 3
 
     var body: some View {
+        let now = places.now(prompts.map(\.id), atEnd: atEnd)
         GeometryReader { pane in
             let step = min(Metrics.chatMarkStep, pane.size.height / CGFloat(prompts.count))
             VStack(alignment: .trailing, spacing: 0) {
                 ForEach(Array(prompts.enumerated()), id: \.element.id) { index, prompt in
-                    mark(prompt, step)
+                    mark(prompt, step, isNow: prompt.id == now)
                         .overlay(
                             alignment: CGFloat(index) * step < pane.size.height / 2 ? .topTrailing : .bottomTrailing
                         ) {
@@ -56,8 +67,8 @@ struct ChatMarks: View {
         .animation(.easeOut(duration: Motion.duration(Motion.fast)), value: now)
     }
 
-    private func mark(_ prompt: ChatModel.Turn, _ step: CGFloat) -> some View {
-        let lit = prompt.id == now || prompt.id == pointed
+    private func mark(_ prompt: ChatModel.Turn, _ step: CGFloat, isNow: Bool) -> some View {
+        let lit = isNow || prompt.id == pointed
         return Button {
             go(prompt.id)
         } label: {
@@ -71,7 +82,7 @@ struct ChatMarks: View {
             if over { pointed = prompt.id } else if pointed == prompt.id { pointed = nil }
         }
         .accessibilityLabel(prompt.words)
-        .accessibilityAddTraits(prompt.id == now ? .isSelected : [])
+        .accessibilityAddTraits(isNow ? .isSelected : [])
     }
 }
 

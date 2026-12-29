@@ -79,17 +79,20 @@ extension OneAtATime {
 }
 
 /// ⌥↑ goes to the start of the answer read now, then up a message each time, also from the chat's end, where several
-/// show; ⌥↓ goes down, and past the last to the end.
+/// show; ⌥↓ goes down, and past the last to the end. Messages that aren't drawn have no place: they are further up.
 @Test(
     arguments: [
         ([.above, .above, .below, .below], false, "b", "b", "c"),
         ([.above, .at, .below, .below], false, "b", "a", "c"),
         ([.at, .below, .below, .below], false, "a", "a", "b"),
         ([.above, .above, .above, .below], true, "d", "c", "d"),
-        ([.above, .above, .above, .above], true, "d", "d", nil)
-    ] as [([ChatPlaces.Place], Bool, String, String, String?)])
-func theMarksGoBetweenMessages(places: [ChatPlaces.Place], atEnd: Bool, now: String, up: String, down: String?) {
-    let ids = ["a", "b", "c", "d"], all = ChatPlaces(places: Dictionary(uniqueKeysWithValues: zip(ids, places)))
+        ([.above, .above, .above, .above], true, "d", "d", nil), ([nil, nil, .below, .below], false, "b", "b", "c")
+    ] as [([ChatPlaces.Place?], Bool, String, String, String?)])
+@MainActor func theMarksGoBetweenMessages(
+    places: [ChatPlaces.Place?], atEnd: Bool, now: String, up: String, down: String?
+) {
+    let ids = ["a", "b", "c", "d"], all = ChatPlaces()
+    for case (let id, let place?) in zip(ids, places) { all.put(id, place) }
     #expect(all.now(ids, atEnd: atEnd) == now)
     #expect(all.next(ids, by: -1) == up)
     #expect(all.next(ids, by: 1) == down)

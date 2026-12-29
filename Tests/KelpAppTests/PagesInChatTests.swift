@@ -174,7 +174,7 @@ private struct Shown: View {
     var body: some View { PageInChat(item: item, app: app, open: open, sight: $sight).frame(width: 300) }
 }
 
-@MainActor private func press(_ code: UInt16, _ letter: String, on view: NSView) throws {
+@MainActor func press(_ code: UInt16, _ letter: String, on view: NSView) throws {
     let key = try #require(
         NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
