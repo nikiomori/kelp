@@ -59,6 +59,8 @@ private func queued(_ prompt: Any, _ second: Int, _ more: [String: Any] = ["orig
             "Build it", "Ran 1 command", "Only the debug one", "Ran 1 command", "Like this", "Ran 1 command", "Built."
         ])
     #expect(turns.map(\.amid) == [nil, nil, true, nil, true, nil, nil])
+    let last = ConversationTurns.last(inTail: try data(lines))
+    #expect(last.filter(\.amid).map(\.text) == ["Only the debug one", "Like this"])
     let sent = try #require(turns.first { $0.text == "Like this" }?.steps?.first)
     #expect(sent.pictures == 1)
     #expect(try StepResult.read(#require(sent.id), picture: 0, inTail: data(lines))?.picture == Data("A".utf8))

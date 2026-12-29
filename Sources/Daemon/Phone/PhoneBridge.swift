@@ -89,6 +89,7 @@ actor PhoneBridge {
     var shares: [String: Share] = [:]
     var sharedReads: [String: SharedRead] = [:]
     var translations = PhoneTranslations()   // PhoneBridge+Translate.swift
+    var chats: [String: PhoneChat] = [:]   // PhoneBridge+Live.swift
     let watches: Watches?
 
     init(

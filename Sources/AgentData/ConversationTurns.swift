@@ -25,6 +25,8 @@ public enum ConversationTurns {
         public var role: Role, text: String
         /// When the user asked, as the file has it (ISO 8601).
         public var at: String?
+        /// The user sent it while the agent worked.
+        public var amid = false
         /// The calls of a run of tools, where they were asked for, and what its line counts.
         public var steps: [SessionConversation.Step]?, deeds: [ChatDeed]?
         public init(role: Role, text: String, at: String? = nil, steps: [SessionConversation.Step]? = nil) {
@@ -48,6 +50,7 @@ public enum ConversationTurns {
         var reader = Reader()
         for line in JSONL.lines(data) { if let entry = JSONL.object(line) { reader.read(entry) } }
         reader.endRun()
+        for (index, source) in reader.sources.enumerated() where source.amid { reader.turns[index].amid = true }
         if steps {
             let calls = calls(in: data)
             for (index, source) in reader.sources.enumerated() where reader.turns[index].role == .did {

@@ -7,19 +7,20 @@ import os
 @testable import Daemon
 
 /// An agent that shows what is written into its file, as Grok draws: whole frames, each between two marks.
-private struct DrawingAgent {
+struct DrawingAgent {
     let w: World, id: String, live: LiveSession
     private let file: URL
 
-    init() async throws {
+    /// `args`: what its command says beside that.
+    init(_ agent: String = "grok", args: [String] = []) async throws {
         file = tmp().appending(path: UUID().uuidString)
         try Data().write(to: file)
         w = try await world(agents: [
             .init(
-                id: "grok", name: "Grok", command: "/bin/sh",
-                args: ["-c", "stty raw -echo; printf .; exec tail -n +1 -f '\(file.path)'"])
+                id: agent, name: agent, command: "/bin/sh",
+                args: ["-c", "stty raw -echo; printf .; exec tail -n +1 -f '\(file.path)'"] + args)
         ])
-        id = try await w.c.call(SessionCreate(worktreeId: try await firstWorkspace(w).id, agent: "grok")).id
+        id = try await w.c.call(SessionCreate(worktreeId: try await firstWorkspace(w).id, agent: agent)).id
         live = try #require(w.d.sessions.existing(id))
         try await waitFor(10) { printed == 1 }
     }
