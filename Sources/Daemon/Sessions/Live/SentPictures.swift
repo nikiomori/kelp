@@ -36,10 +36,10 @@ extension LiveSession {
             let file = PictureCopy.fit(path, limits)
             if file != path { copied.insert(path) }
             guard let file else { continue }
-            let from = state.withLock { $0.logSize }
+            let from = state.withLock { $0.logSize }, before = marks()
             pty.write(Data(Self.pasted(ShellQuote.escapedPath(file)).utf8))
             pty.waitForWrites()
-            waitForPicture(printedSince: from)
+            waitForPicture(after: before, printedSince: from)
             isHeld = state.withLock(\.isBehind)
         }
         let words =
@@ -49,18 +49,26 @@ extension LiveSession {
         return (agent.spaced(words, afterPicture: given > 0), given, isHeld)
     }
 
-    /// Waits until the program has the picture just pasted: words typed before that go to the model without it. It
-    /// prints something then, but Claude Code ("Pasting…") and oh-my-pi ("Loading…") first say that they read it, for
-    /// 0.6 s on a screenshot. What an agent at work prints says nothing, so it gets a second.
-    private func waitForPicture(printedSince from: Int) {
+    /// Waits until the program has the picture just pasted: words typed before that go to the model without it. Its mark
+    /// comes where `before` was then, but Claude Code ("Pasting…") and oh-my-pi ("Loading…") first say that they read
+    /// it, for 0.6 s on a screenshot. One without a mark gets two seconds: what else is printed says nothing, as by an
+    /// agent at work or by the face that blinks on Copilot's first page.
+    private func waitForPicture(after before: ArraySlice<String>, printedSince from: Int) {
         let start = ContinuousClock.now
-        let least = state.withLock { $0.record.status == .working } ? 1 : 0.15
+        var rows = before
         repeat {
             Thread.sleep(forTimeInterval: 0.05)
-            guard start.duration(to: .now) > .seconds(least) else { continue }
+            let now = marks(), isMarked = now != before && now == rows   // twice, so not amid a redraw
+            rows = now
+            guard start.duration(to: .now) > .seconds(isMarked ? 0.15 : 2) else { continue }
             let drawn = state.withLock { $0.logSize > from ? $0.drawn : nil }
             if let drawn, !isPasting(drawn) { return }
         } while start.duration(to: .now) < .seconds(5)
+    }
+
+    /// Where the agent marks the pictures it has: in the field, before the cursor. Crush does in the row above that.
+    private func marks() -> ArraySlice<String> {
+        toCursor().suffix(state.withLock { $0.record.agent == "crush" } ? 2 : 1)
     }
 
     private func isPasting(_ drawn: Data) -> Bool {

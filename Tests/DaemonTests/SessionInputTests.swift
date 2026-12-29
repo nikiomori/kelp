@@ -128,7 +128,8 @@ func enterWaitsForABusyAgentToShowTheText(agent: String, tooSoon: String, pictur
     ("claude", "fix it", "$keys", 0..<25), ("claude", "/context", "$keys", 28..<150),
     ("claude", "read @a.swift", "$keys", 28..<150), ("claude", "fix it", "it fix", 28..<150),
     ("claude", "fix it", "", 290..<500), ("codex", "fix it", "$keys", 28..<150), ("codex", "fix it", "..", 28..<150),
-    ("claude", "/tmp/kelp-shot/a.png", "$keys", 28..<150), ("codex", "/tmp/kelp-shot/a.png", "$keys", 28..<150)
+    ("claude", "/tmp/kelp-shot/a.png", "$keys", 28..<150), ("codex", "/tmp/kelp-shot/a.png", "$keys", 28..<150),
+    ("crush", "/tmp/kelp-shot/a.png", #"\r\n[a.png]\r\n> "#, 28..<150)
 ])
 func enterComesOnceTheAgentShowsTheText(agent: String, text: String, shown: String, within: Range<Int>) async throws {
     let script = tmp().appendingPathComponent("gap.pl")

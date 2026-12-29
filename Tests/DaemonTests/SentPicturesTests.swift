@@ -8,10 +8,10 @@ import UniformTypeIdentifiers
 @testable import Daemon
 
 /// An agent that takes a pasted picture: it `says` that it reads one for `seconds`, and then whether anything was typed
-/// in that time. A line sent is printed as it came, without the folders of its paths and the marks of a paste. `first`
-/// and `then` are what it does before and after it reads one, and `shows` comes on the screen together with the picture.
+/// in that time. `shows` is its mark for the picture, and `then` what it does after that. A line sent is printed as it
+/// came, without the folders of its paths and the marks of a paste.
 private func takesPictures(
-    says: String = "Pasting…", seconds: Double = 0.6, first: String = "", shows: String = "", then: String = ""
+    says: String = "Pasting…", seconds: Double = 0.6, shows: String = "$name ", then: String = ""
 ) -> AgentManifest {
     let script = #"""
         stty raw -echo; exec perl -e '
@@ -19,15 +19,15 @@ private func takesPictures(
           while (sysread(STDIN, my $c, 1)) {
             $in .= $c;
             if ($in =~ m{\e\[200~(?:.*/)?([^/]*\.(?:png|jpeg))\e\[201~$}s) {
-              my $name = $1; $in = ""; FIRST; print "SAYS"; select(undef, undef, undef, SECONDS);
+              my $name = $1; $in = ""; print "SAYS"; select(undef, undef, undef, SECONDS);
               my $r = ""; vec($r, 0, 1) = 1;
               print "\r\e[K", (select($r, undef, undef, 0) ? "early" : "in time"), " $name\r\nSHOWS"; THEN;
             } elsif ($c eq "\r") {
-              $in =~ s/\r$|\e\[20[01]~//g; $in =~ s{/(?:\\.|[^\\\s])*/}{}g; print "sent [$in]\r\n"; $in = "";
+              $in =~ s/\r$|\e\[20[01]~//g; $in =~ s{/(?:\\.|[^\\\s])*/}{}g; print "\r\e[Ksent [$in]\r\n"; $in = "";
             }
           }'
         """#
-    let words = ["SAYS": says, "SECONDS": "\(seconds)", "FIRST": first, "SHOWS": shows, "THEN": then]
+    let words = ["SAYS": says, "SECONDS": "\(seconds)", "SHOWS": shows, "THEN": then]
     let run = words.reduce(script) { $0.replacingOccurrences(of: $1.key, with: $1.value) }
     return AgentManifest(id: "looks", name: "Looks", command: "/bin/bash", args: ["-c", run])
 }
@@ -146,13 +146,13 @@ func writePicture(to url: URL, _ type: UTType, _ size: [Int] = [6, 4], isClear: 
     #expect(CGImageDestinationFinalize(file))
 }
 
-/// What an agent at work prints doesn't say that it has the picture.
-@Test func anAgentAtWorkGetsAPictureBeforeTheWords() async throws {
-    let spins = "for (1 .. 3) { print q(.); select(undef, undef, undef, 0.1) }"
-    let chat = try await Looks(takesPictures(seconds: 1.2, first: spins), takes: "named")
+/// What an agent prints by itself doesn't say that it has the picture: at work, or a face that blinks over its field. Its
+/// mark does, and one that shows none has two seconds to take the picture.
+@Test(arguments: [("$name ", 0.6), ("", 1.5)])
+func anAgentThatPrintsGetsAPictureBeforeTheWords(mark: String, seconds: Double) async throws {
+    let face = #"\e7\e[1;1H*\e8"#
+    let chat = try await Looks(takesPictures(says: face, seconds: seconds, shows: mark), takes: "named")
     defer { chat.w.d.stop() }
-    _ = try await chat.w.c.call(SessionReport(id: chat.id, state: "working"))
-    #expect(try await waitFor { chat.w.d.sessions.existing(chat.id)?.snapshot.status == .working })
     try await chat.send(chat.message)
     let shown = ["in time a.png", #"in time b\ c.png"#, "sent [ Look at both]"]
     #expect(try await waitFor(20) { try await chat.lines().suffix(3) == shown })
@@ -182,7 +182,7 @@ func writePicture(to url: URL, _ type: UTType, _ size: [Int] = [6, 4], isClear: 
     _ = try await chat.w.c.call(SessionWrite(id: chat.id, text: "\r"))
     _ = try await waitFor(20) { try await chat.lines().last?.contains("sent") == true }
     let lines = try await chat.lines()
-    #expect(lines == ["answered []", #"❯ sent [ a.png b\ c.png Look at both]"#])
+    #expect(lines == ["answered []", #"sent [ a.png b\ c.png Look at both]"#])
 }
 
 /// A chat is named after the words of its first message.
