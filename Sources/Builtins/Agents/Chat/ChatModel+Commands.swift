@@ -1,3 +1,4 @@
+import Agents
 import Core
 import KelpKit
 
@@ -130,6 +131,12 @@ extension ChatModel {
         // Qwen Code's /init asks first where there is a QWEN.md.
         let stays = claude ? ["clear"] : takes.map(\.name)
         if let command, stays.contains(command.name), (agent, command.name) != ("qwen", "init") { return }
+        // Of another conversation most agents tell nothing before something is said there. Its page is empty till then.
+        if let command, command.rest.isEmpty, AgentManifest.beginsAnew("/" + command.name, in: agent) {
+            guard !working, let conversation else { return }
+            left = last
+            return show(conversation)
+        }
         guard await passed(wait ?? (claude ? .seconds(5) : .seconds(2))) else { return }
         if !working, turns.last?.id == last, draft.isEmpty {
             showTerminal()

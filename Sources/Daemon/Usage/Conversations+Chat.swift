@@ -18,7 +18,18 @@ extension Conversations {
             }
         }
         let pages = ChatPages(roots: [session.cwd] + [session.workDir].compactMap { $0 })
-        return chatFile(of: session, live: live).flatMap { chats.chat(in: $0, limit: limit, page: pages.page) }
+        func read(_ file: URL?) -> SessionConversation.Conversation? {
+            file.flatMap { chats.chat(in: $0, limit: limit, page: pages.page) }
+        }
+        let chat = read(chatFile(of: session, live: live))
+        guard chat?.turns.isEmpty != false, hasOneBefore(session, live) else { return chat }
+        return read(chatFile(of: session, live: nil)) ?? chat
+    }
+
+    /// Whether the conversation of `session`'s agent, when there is nothing in it, is one it began since its last turn
+    /// (/clear). Till something is said there the one before is the chat's, which a wake opens too.
+    func hasOneBefore(_ session: Session, _ live: LiveSession?) -> Bool {
+        live.map { $0.turnStarted == nil } == true && Self.named(session) != nil
     }
 
     /// Something that changes whenever the end of a conversation on a host does.
@@ -53,7 +64,8 @@ private final class ChatPages {
 final class ChatFile: Sendable {
     private let reader: WorkReader
     private var conversations: Conversations { reader.usage.conversations }
-    private let found = OSAllocatedUnfairLock<(file: URL?, status: AgentStatus, at: Date)?>(initialState: nil)
+    private let found = OSAllocatedUnfairLock<(file: URL?, status: AgentStatus, told: String?, at: Date)?>(
+        initialState: nil)
 
     init(_ reader: WorkReader) { self.reader = reader }
 
@@ -114,14 +126,15 @@ final class ChatFile: Sendable {
     }
 
     func file(of session: Session, _ live: LiveSession) -> URL? {
-        if session.agent != Session.claudeAgent, let known = found.withLock({ $0 }),
+        let told = live.transcriptPath
+        if session.agent != Session.claudeAgent, let known = found.withLock({ $0 }), known.told == told,
             known.file != nil || known.status == session.status,
             known.at.timeIntervalSinceNow > (known.file == nil ? -2 : -10)
         {
             return known.file
         }
         let file = conversations.chatFile(of: session, live: live)
-        found.withLock { $0 = (file, session.status, Date()) }
+        found.withLock { $0 = (file, session.status, told, Date()) }
         return file
     }
 }

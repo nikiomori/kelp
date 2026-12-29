@@ -24,6 +24,9 @@ final class ChatModel {
     var sent: [String] { sending.filter { !cameBack($0) } }
     var sending: [String] = []
     @ObservationIgnored private var heard: String?
+    /// The last turn of the conversation /new was sent in: the page is empty until there is another.
+    /// Limit: also when the user goes back to that conversation in the terminal, till something is said in it.
+    @ObservationIgnored var left: String?
     /// The draft the last message was written from.
     @ObservationIgnored var lastSent: (text: String, draft: ChatDraft)?
     /// What was sent is held again: OpenBot didn't take it (`stopped` says why), or the agent has no account yet.
@@ -229,7 +232,7 @@ final class ChatModel {
 
     func show(_ read: SessionConversation.Conversation) {
         let before = turns.last, opens = conversation == nil && !loaded
-        conversation = read.after(conversation)
+        conversation = read.after(conversation, left: left)
         readAt = session?.statusAt
         if !opens { translateNew(after: before) }
         let asked = prompts

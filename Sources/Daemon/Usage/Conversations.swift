@@ -130,7 +130,11 @@ final class Conversations: Sendable {
             guard live != nil else { return (turns, nil) }
             return (turns, Self.rewritten(session) ? Self.said(turns) : Self.lastReply(in: tail, of: session))
         }
-        let turns = chatFile(of: session, live: live).map { ConversationTurns.last(in: $0, steps: steps) } ?? []
+        func read(_ file: URL?) -> [ConversationTurns.Turn] {
+            file.map { ConversationTurns.last(in: $0, steps: steps) } ?? []
+        }
+        var turns = read(chatFile(of: session, live: live))
+        if turns.isEmpty, hasOneBefore(session, live) { turns = read(chatFile(of: session, live: nil)) }
         return (turns, live.flatMap { Self.rewritten(session) ? Self.said(turns) : lastReply(of: $0) })
     }
 
