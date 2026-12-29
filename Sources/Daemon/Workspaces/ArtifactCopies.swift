@@ -62,10 +62,24 @@ extension Artifacts {
             try FileManager.default.createDirectory(at: local, withIntermediateDirectories: true)
             try bytes.write(to: to, options: .atomic)
         }
-        let linked = text.replacing(/(["'(=\s])\/_blob\//) { "\($0.output.1)_blob/" }
         let copy = folder.appendingPathComponent(offlineCopy)
-        try Data(linked.utf8).write(to: copy, options: .atomic)
+        try Data(linkedNearby(text).utf8).write(to: copy, options: .atomic)
         return copy
+    }
+
+    /// `text` with its links to uploads, which claude.ai serves from the site's root, made to the `_blob` folder beside
+    /// the page. `up` leads out of the page's own folder ("../").
+    static func linkedNearby(_ text: String, up: String = "") -> String {
+        text.replacing(/(["'(=\s])\/_blob\//) { "\($0.output.1)\(up)_blob/" }
+    }
+
+    /// The folder of a page on a service, checked to be one: its record, and the root of the project it is in.
+    static func servicePage(in path: String) throws -> (folder: URL, root: String, record: ArtifactRecord) {
+        let dir = URL(fileURLWithPath: path).standardizedFileURL, artifacts = dir.deletingLastPathComponent()
+        guard artifacts.path.hasSuffix("/" + folder), let record = record(in: dir), record.url != nil else {
+            throw RPCError.invalidParams("not the folder of a page on a service: \(path)")
+        }
+        return (dir, artifacts.deletingLastPathComponent().deletingLastPathComponent().path, record)
     }
 }
 
@@ -82,12 +96,7 @@ extension ArtifactKeepAssets: Handled {
 extension ArtifactOffline: Handled {
     var fence: Fence { Fence(writesInFolder: folder) }
     func handle(_: NoService) throws -> String {
-        let dir = URL(fileURLWithPath: folder).standardizedFileURL
-        let artifacts = dir.deletingLastPathComponent()
-        guard artifacts.path.hasSuffix("/" + Artifacts.folder), Artifacts.record(in: dir)?.url != nil else {
-            throw RPCError.invalidParams("not the folder of a page on a service: \(folder)")
-        }
-        let root = artifacts.deletingLastPathComponent().deletingLastPathComponent().path
-        return try Artifacts.offline(folder: dir, root: root).path
+        let page = try Artifacts.servicePage(in: folder)
+        return try Artifacts.offline(folder: page.folder, root: page.root).path
     }
 }

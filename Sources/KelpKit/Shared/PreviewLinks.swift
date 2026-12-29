@@ -27,6 +27,11 @@ package final class PreviewLinks: NSObject, WKNavigationDelegate {
 
     package func webViewWebContentProcessDidTerminate(_: WKWebView) { onEnded?() }
 
+    /// Called when a page has come whole.
+    package var onShown: (() -> Void)?
+
+    package func webView(_: WKWebView, didFinish _: WKNavigation!) { onShown?() }
+
     /// Loads `html` as the preview's page. Kelp's `scripts` (JavaScript) run in `world`, in order, once the document is
     /// read. The tab's message handlers belong to that world, not to the page's.
     package func load(

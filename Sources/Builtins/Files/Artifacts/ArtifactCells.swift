@@ -30,7 +30,7 @@ struct ArtifactCells {
         {
             // The page is on claude.ai, not a file here, so the name gets the mark of where it lives.
             let mark = NSImageView(image: colour)
-            mark.toolTip = String(localized: "On claude.ai: opens in your browser")
+            mark.toolTip = ClaudePages.mark(item)
             mark.setContentCompressionResistancePriority(.required, for: .horizontal)
             title.append(mark)
             logo = (mark, colour, grey)
@@ -93,10 +93,10 @@ struct ArtifactCells {
             color: .secondaryLabelColor)
         when.setContentCompressionResistancePriority(.required, for: .horizontal)
         guard item.url != nil else { return [when] }
-        let out = NSImageView(image: .symbol("arrow.up.forward.square"))   // the square arrow: opens outside Kelp
-        out.symbolConfiguration = .chrome(Metrics.iconTiny)
-        out.contentTintColor = .secondaryLabelColor
-        out.toolTip = String(localized: "Opens in your browser")
+        // The square arrow: opens outside Kelp.
+        let out = IconButton(.symbol("arrow.up.forward.square"), tip: String(localized: "Open in Browser")) {
+            ClaudePages.openInBrowser(item)
+        }
         out.isHidden = true
         return [when, out]
     }

@@ -38,29 +38,38 @@ extension Artifacts {
     public static func blobs(root: String) -> URL { dir(root: root).appendingPathComponent(".blobs") }
 
     /// What a page's copy uses beside it: the uploaded files (`/_blob/<id>`), and the files it loads from its folder
-    /// (`src="…"`, and an `href` to a style sheet), not from the network.
-    package static func uses(of text: String) -> (blobs: Set<String>, nearby: [String]) {
+    /// (`src="…"`, and an `href` to a style sheet), not from the network. `site` is true for a page that works only
+    /// on claude.ai: it keeps data there, or asks Claude.
+    package static func uses(of text: String) -> (blobs: Set<String>, nearby: [String], site: Bool) {
         let blobs = Set(text.matches(of: /\/_blob\/([0-9A-Za-z]+)/).map { String($0.output.1) })
         let nearby = text.matches(of: /(src|href)\s*=\s*["']([^"'#?]+)["']/).compactMap { match -> String? in
             let path = String(match.output.2)
             // A value a script fills in (`${…}`, `{{…}}`, `' + x + '`) names no file.
             let filled = ["${", "{{", "+", "<", " "].contains { path.contains($0) }
-            guard !filled, !path.contains(":"), !path.hasPrefix("/"), match.output.1 == "src" || path.hasSuffix(".css")
+            guard !filled, !path.contains(":"), !path.hasPrefix("/"), match.output.1 == "src" || path.hasSuffix(".css"),
+                !path.hasSuffix("support.js")   // every canvas's own runtime, which the service adds and no agent sends
             else { return nil }
             return path
         }
-        return (blobs, nearby)
+        return (blobs, nearby, text.contains(/\bclaude\??\.(use|db|complete)\b/.wordBoundaryKind(.simple)))
+    }
+
+    /// Whether the page works only on claude.ai, by its copy in `folder`.
+    package static func needsSite(folder: URL) -> Bool { uses(in: folder)?.site == true }
+    /// What the copy in `folder` uses, nil without a copy.
+    private static func uses(in folder: URL) -> (blobs: Set<String>, nearby: [String], site: Bool)? {
+        let page = folder.appendingPathComponent(pageCopy).path
+        guard fileStat(page) != nil else { return nil }
+        return pageUses.value(page) { uses(of: small(page).map { String(decoding: $0, as: UTF8.self) } ?? "") }
     }
 
     /// What each copy uses, read again only after the copy is written.
-    private static let pageUses = StatMemo<(blobs: Set<String>, nearby: [String])>(limit: 1024)
+    private static let pageUses = StatMemo<(blobs: Set<String>, nearby: [String], site: Bool)>(limit: 1024)
 
     /// Returns how whole the copy in `folder` is: nil without a copy, partial while a file it uses isn't on this Mac
     /// (in its folder, or among the project's uploads).
     public static func copyState(folder: URL, root: String) -> ArtifactCopy? {
-        let page = folder.appendingPathComponent(pageCopy).path
-        guard fileStat(page) != nil else { return nil }
-        let uses = pageUses.value(page) { uses(of: small(page).map { String(decoding: $0, as: UTF8.self) } ?? "") }
+        guard let uses = uses(in: folder) else { return nil }
         let blobs = blobs(root: root)
         let missing =
             uses.blobs.contains { id in

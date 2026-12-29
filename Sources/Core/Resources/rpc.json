@@ -785,7 +785,7 @@
           },
           "copy" : {
             "$ref" : "#/components/schemas/ArtifactCopy",
-            "description" : "For a page on a service: how whole Kelp's copy of it is. nil when there is no copy."
+            "description" : "For a page on a service: how whole Kelp's copy of it is (nil: none), and whether its data is only on the site."
           },
           "created" : {
             "description" : "Seconds since 1970, like `modified`.",
@@ -798,6 +798,9 @@
           "modified" : {
             "description" : "When the artifact's file was last saved. nil for a page on a service.",
             "type" : "number"
+          },
+          "needsSite" : {
+            "type" : "boolean"
           },
           "points" : {
             "description" : "A review's number of points, and how many of them have a pick.",
@@ -5480,6 +5483,105 @@
         },
         "required" : [
           "name"
+        ],
+        "type" : "object"
+      },
+      "PageEditorChanges.Result" : {
+        "properties" : {
+          "count" : {
+            "description" : "How many changes there are, and the message that asks an agent to put them on claude.ai.",
+            "type" : "integer"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "newer" : {
+            "description" : "True when an agent has published the page again since the copy with these changes was made. That version waits until the changes are sent or the user asks to see it (`PageEditorShowNewer`).",
+            "type" : "boolean"
+          }
+        },
+        "required" : [
+          "count",
+          "message",
+          "newer"
+        ],
+        "type" : "object"
+      },
+      "PageEditorCheck.Result" : {
+        "properties" : {
+          "bytes" : {
+            "type" : "integer"
+          },
+          "ready" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [
+          "bytes",
+          "ready"
+        ],
+        "type" : "object"
+      },
+      "PageEditorEvent" : {
+        "description" : "What the user did in an open page: left a comment (`comment`, the message for its agent), or changed the canvas. `ended` says the editor stopped by itself, and its pages have to be opened again.",
+        "properties" : {
+          "folder" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "$ref" : "#/components/schemas/PageEditorEvent.Kind"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "folder",
+          "kind"
+        ],
+        "type" : "object"
+      },
+      "PageEditorEvent.Kind" : {
+        "enum" : [
+          "comment",
+          "saved",
+          "ended"
+        ],
+        "type" : "string"
+      },
+      "PageEditorOpen.Result" : {
+        "description" : "A page open in the editor: its id, the address a web view loads (once, within two minutes), and what the user changed by hand and hasn't sent.",
+        "properties" : {
+          "address" : {
+            "type" : "string"
+          },
+          "changes" : {
+            "$ref" : "#/components/schemas/PageEditorChanges.Result"
+          },
+          "view" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "address",
+          "changes",
+          "view"
+        ],
+        "type" : "object"
+      },
+      "PageEditorProgress" : {
+        "description" : "How far the editor's download has come, in bytes, a few times a second.",
+        "properties" : {
+          "done" : {
+            "type" : "integer"
+          },
+          "total" : {
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "done",
+          "total"
         ],
         "type" : "object"
       },
@@ -16667,6 +16769,218 @@
       }
     },
     {
+      "description" : "Puts `text`, what the chat's agent said last, under each comment on the open page in `folder` that was sent to it and has no answer. Until then the page says beside the comment that the agent is working.",
+      "name" : "pageEditor.answer",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "folder",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "text",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "What the user changed by hand on the page in `folder` and hasn't sent.",
+      "name" : "pageEditor.changes",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "folder",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/PageEditorChanges.Result"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Whether the editor is on this Mac, and what is still to download, in bytes (Node too, when this Mac has none that runs it).",
+      "name" : "pageEditor.check",
+      "paramStructure" : "by-name",
+      "params" : [
+
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/PageEditorCheck.Result"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "The tab of an open page has closed. The editor stops with the last one.",
+      "name" : "pageEditor.close",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "view",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Downloads the editor, checks it against the sums Kelp names, and puts it into Kelp's home. Every client hears how far it has come (`PageEditorProgress`); calls made meanwhile wait for the same download.",
+      "name" : "pageEditor.get",
+      "paramStructure" : "by-name",
+      "params" : [
+
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Gives an open page Kelp's appearance.",
+      "name" : "pageEditor.look",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "dark",
+          "required" : true,
+          "schema" : {
+            "type" : "boolean"
+          }
+        },
+        {
+          "name" : "view",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Opens the page whose copy is in `folder` (the artifact's) in the editor. `agent` is what the page calls the agent that takes its comments.",
+      "name" : "pageEditor.open",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "agent",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "dark",
+          "required" : true,
+          "schema" : {
+            "type" : "boolean"
+          }
+        },
+        {
+          "name" : "folder",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/PageEditorOpen.Result"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "The changes told in `message` went to an agent: the page's next version replaces the copy they were made in. With anything changed since, they all stay unsent, so nothing the agent wasn't told of is replaced.",
+      "name" : "pageEditor.sent",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "folder",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "message",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Puts the page's newer version in place of the copy with the user's changes, which are kept to be sent.",
+      "name" : "pageEditor.showNewer",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "folder",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "herdr's agent report, which fx sends to `HERDR_SOCKET_PATH` (kelpd's socket for it). `pane_id` names the session, and `state` is idle, working or blocked. herdr's other calls (`pane.rename`…) aren't Kelp's, so they are refused.",
       "name" : "pane.report_agent",
       "paramStructure" : "by-name",
@@ -22401,6 +22715,20 @@
       "name" : "event.output",
       "params" : {
         "$ref" : "#/components/schemas/OutputEvent"
+      }
+    },
+    {
+      "description" : "What the user did in an open page: left a comment (`comment`, the message for its agent), or changed the canvas. `ended` says the editor stopped by itself, and its pages have to be opened again.",
+      "name" : "event.pageEditor",
+      "params" : {
+        "$ref" : "#/components/schemas/PageEditorEvent"
+      }
+    },
+    {
+      "description" : "How far the editor's download has come, in bytes, a few times a second.",
+      "name" : "event.pageEditorProgress",
+      "params" : {
+        "$ref" : "#/components/schemas/PageEditorProgress"
       }
     },
     {

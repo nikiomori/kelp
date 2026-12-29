@@ -77,9 +77,8 @@ extension Answered {
     }
 }
 
-/// What a method's handler is given (`Handled.Service`): one of the daemon's services, never the daemon itself, so the
-/// handler reaches only what that service holds. A handler names the type it takes (`handle(_ sessions: Sessions)`),
-/// and each service says once, here, which part of the daemon it is.
+/// What a method's handler is given (`Handled.Service`), by the type it names (`handle(_ sessions: Sessions)`): one of
+/// the daemon's services, never the daemon itself. Each service says once, here, which part of the daemon it is.
 protocol DaemonService { static func of(_ daemon: Daemon) -> Self }
 
 /// For a method that needs nothing of the daemon's.
@@ -107,6 +106,7 @@ extension SessionTable: DaemonService { static func of(_ daemon: Daemon) -> Sess
 extension PermissionWaits: DaemonService { static func of(_ d: Daemon) -> PermissionWaits { d.sessions.permissions } }
 extension Workspaces: DaemonService { static func of(_ daemon: Daemon) -> Workspaces { daemon.workspaces } }
 extension Routines: DaemonService { static func of(_ daemon: Daemon) -> Routines { daemon.workspaces.routines } }
+extension PageEditor: DaemonService { static func of(_ d: Daemon) -> PageEditor { d.workspaces.pageEditor } }
 extension CommitPlans: DaemonService { static func of(_ d: Daemon) -> CommitPlans { d.workspaces.commitPlans } }
 extension Store: DaemonService { static func of(_ daemon: Daemon) -> Store { daemon.store } }
 extension DiskUsage: DaemonService { static func of(_ d: Daemon) -> Self { .init(workspaces: d.workspaces) } }

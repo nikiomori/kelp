@@ -271,11 +271,18 @@ extension Builtins {
                     placeholder: { _ in (String(localized: "Disk Usage"), .symbol("internaldrive"), nil) }),
                 TabProvider(
                     schemes: [OverviewTab.scheme], make: { OverviewTab(uri: $0, app: app) },
-                    placeholder: { _ in (OverviewTab.title, .symbol("square.grid.2x2"), nil) })
+                    placeholder: { _ in (OverviewTab.title, .symbol("square.grid.2x2"), nil) }),
+                TabProvider(
+                    schemes: [ClaudePages.scheme], make: { ClaudePageTab(uri: $0, app: app) },
+                    placeholder: { uri in
+                        let item = ClaudePages.item(folder: ClaudePages.folder(uri), in: app)
+                        return (item?.title ?? String(localized: "Page"), ClaudePages.icon(item), item?.url)
+                    })
             ],
             languages: Languages.all,
             skills: [artifactsSkill],
             events: [
+                { ClaudePageTabs.of(app).took($0) },
                 {
                     guard let progress = $0 as? SuggestPullEvent else { return false }
                     Suggestions.of(app).downloaded(progress)

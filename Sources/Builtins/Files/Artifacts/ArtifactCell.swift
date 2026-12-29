@@ -21,7 +21,7 @@ final class ArtifactCell: NSStackView, Hoverable {
     func setHover(_ on: Bool) {
         hovering = on
         colourName()
-        if let out = arrangedSubviews.last as? NSImageView, arrangedSubviews.count > 1 {
+        if let out = arrangedSubviews.last as? IconButton, arrangedSubviews.count > 1 {
             if out.isHidden == on, window != nil { crossfade() }   // the time and ↗ fade into each other, as Stop does
             out.isHidden = !on
             arrangedSubviews[arrangedSubviews.count - 2].isHidden = on

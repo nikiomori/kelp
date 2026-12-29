@@ -331,7 +331,8 @@ else a `NotificationCenter` name.
   and in `Workspaces`, `Databases` (a project's databases, found in its files or added by hand, and what ran on them).
   `LSPHost` runs the language servers (one per project and server command) and the editor's code suggestions: the
   models on this Mac (`LocalModels`: Ollama, LM Studio or a llama-server), the cloud providers' keys in the login keychain
-  (`CloudModels`) and the next edit's llama-server (`NextEditServer`). `FileService` (files.*, here or on a remote
+  (`CloudModels`) and the next edit's llama-server (`NextEditServer`). `PageEditor` downloads and runs the editor of pages
+  from claude.ai (Open Artifacts), and gives it a copy of each page (`PageEditorCopy`). `FileService` (files.*, here or on a remote
   project's host), `SourceControl` and `VMService` (the machines agents run commands in, each run by its own kelp-vm)
   are made for each call from what they need, and keep no state of their own.
   A method's handler is handed one service (`Handled.Service`: `handle(_ sessions: Sessions)`), never the daemon, so it
@@ -597,6 +598,13 @@ only, Codestral's to an https `*.mistral.ai` host only, a server of the user's o
 the next edit on (`editor.nextEdit`), which has kelpd start llama-server and download its model (1.5 GB, from Hugging
 Face) the first time. A file whose name says it holds secrets (`.env*`, keys, `.netrc`, `.npmrc`…:
 `Suggestions.holdsSecrets`) is never shown to any model.
+
+**The editor of claude.ai pages is a program Kelp downloads.** It comes when the user presses Comment on such a page: one
+fixed version of Open Artifacts from npm, and Node from nodejs.org on a Mac without a new enough one, each unpacked only
+when its SHA-512 is the one in `PageEditorTool`. It runs while such a page is open, with a home folder in Kelp's and an
+environment of its own (`PageEditor.environment`): it sees no agent's config, sends no statistics and doesn't update
+itself. A page is first shown from Kelp's copy with its code off (`PreviewLinks`); in the editor its code runs, in a
+frame of another origin. Kelp's own bar there runs in a script world the page can't reach (`ClaudePageScript`).
 
 **Extensions run commands only as the user allowed them.** One that runs anything (a command, an event, a page) is
 asked about in Kelp's window when it's new and after any file in its folder changes (`ExtensionTrust`, a digest of the

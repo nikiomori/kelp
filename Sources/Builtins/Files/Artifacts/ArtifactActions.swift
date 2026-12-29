@@ -33,22 +33,25 @@ enum ArtifactActions {
 }
 
 extension ArtifactActions {
-    /// Opens a page: its file in a tab, or its page on a service in the user's browser, which is signed in to it and
-    /// Kelp's tabs aren't. Only https opens, because the record may come from a cloned repository (`Artifacts.record`
-    /// refuses any other scheme too).
+    /// Opens a page: its file in a tab, or a page on claude.ai in one, from Kelp's copy. One that works only there
+    /// (`ClaudePages.opens`) opens in the user's browser, which is signed in to it and Kelp's tabs aren't. Only https
+    /// opens, because the record may come from a cloned repository (`Artifacts.record` refuses any other scheme too).
     static func open(_ app: AppModel, _ item: ArtifactItem) {
         guard item.url != nil else { return app.workbench.open(item.target) }
+        if ClaudePages.opens(item), let page = ClaudePages.uri(item) { return app.workbench.open(page) }
         // Without the network the browser can't load it: Kelp's copy opens instead.
         if Reach.offline, PageCopies.has(item) { return PageCopies.open(app, item) }
-        if let url = URL(string: item.target), url.scheme == "https" { PreviewLinks.openOutside(url) }
+        ClaudePages.openInBrowser(item)
     }
 
-    /// What a page does outside Artifacts' own lists (in a chat): one on this Mac opens beside, the menu is the
+    /// What a page does outside Artifacts' own lists (in a chat): one that opens in Kelp opens beside, the menu is the
     /// panel's, and the page itself is `PageInChat`.
     static func listed(_ app: AppModel) -> ListedPages {
         func show(_ item: ArtifactItem, _ workspace: String?) {
-            guard item.url == nil, let workspace else { return open(app, item) }
-            _ = app.workbench.openBeside(TabURI.file(item.target), in: workspace)
+            let page =
+                item.url == nil ? TabURI.file(item.target) : ClaudePages.opens(item) ? ClaudePages.uri(item) : nil
+            guard let page, let workspace else { return open(app, item) }
+            _ = app.workbench.openBeside(page, in: workspace)
         }
         return ListedPages(
             open: show,
@@ -77,14 +80,23 @@ extension ArtifactActions {
 
     /// A page's menu, the same in the Artifacts panel and Artifacts Overview: open it, look at it, the chat that made
     /// it; its name, its link or its file; then what takes it out of sight. `earlier` are the pages of the same title
-    /// (the panel's folded rows), and `keeping` is the overview's own items.
+    /// (the panel's folded rows), and `keeping` is the overview's own items. `inTab` leaves out what opens the page or
+    /// looks at it: the menu is its tab's.
     static func addItems(
         to menu: NSMenu, _ app: AppModel, _ item: ArtifactItem, open: @escaping @MainActor (ArtifactItem) -> Void,
-        quickLook: @escaping @MainActor () -> Void, earlier: [ArtifactItem] = [], keeping: Keeping? = nil
+        quickLook: @escaping @MainActor () -> Void, earlier: [ArtifactItem] = [], keeping: Keeping? = nil,
+        inTab: Bool = false
     ) {
-        menu.add(item.url == nil ? String(localized: "Open") : String(localized: "Open in Browser")) { open(item) }
-        if PageCopies.has(item) { menu.add(String(localized: "Open Copy on This Mac")) { PageCopies.open(app, item) } }
-        if item.preview != nil { menu.add(String(localized: "Quick Look"), quickLook) }
+        if item.url == nil || ClaudePages.opens(item) {
+            if !inTab { menu.add(String(localized: "Open")) { open(item) } }
+            if item.url != nil { menu.add(String(localized: "Open in Browser")) { ClaudePages.openInBrowser(item) } }
+        } else {
+            menu.add(String(localized: "Open in Browser")) { open(item) }
+            if PageCopies.has(item) {
+                menu.add(String(localized: "Open Copy on This Mac")) { PageCopies.open(app, item) }
+            }
+        }
+        if item.preview != nil, !inTab { menu.add(String(localized: "Quick Look"), quickLook) }
         if !earlier.isEmpty {
             let versions = NSMenu()
             for old in earlier {

@@ -263,9 +263,10 @@ final class ArtifactsPanel: NSViewController, NSTableViewDataSource, NSTableView
     private func markOpen() {
         let uri = app.workbench.focusedTab ?? ""
         let path = uri.hasPrefix("file://") ? TabURI.filePath(uri).path : nil
+        let claudePage = TabURI.scheme(uri) == ClaudePages.scheme ? uri : nil
         let index = rows.firstIndex { row in
-            guard case .item(let item, _) = row, let path else { return false }
-            return item.url == nil && item.target == path
+            guard case .item(let item, _) = row else { return false }
+            return item.url == nil ? item.target == path : claudePage != nil && ClaudePages.uri(item) == claudePage
         }
         if let index, let (item, _) = self.item(at: index) {
             if table.selectedRow != index { table.selectRowIndexes([index], byExtendingSelection: false) }

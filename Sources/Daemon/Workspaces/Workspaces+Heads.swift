@@ -68,6 +68,7 @@ extension Workspaces {
             return current
         }
         _ = stopped   // the streams stop here, out of the lock
+        pageEditor.stop()
     }
 }
 

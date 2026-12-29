@@ -152,7 +152,7 @@ extension OneAtATime {
         web.copy = .full
         let pages = ArtifactActions.listed(app)
         #expect(pages.menu(here, "w").items.first?.title == "Open")
-        #expect(pages.menu(web, "w").items.prefix(2).map(\.title) == ["Open in Browser", "Open Copy on This Mac"])
+        #expect(pages.menu(web, "w").items.prefix(2).map(\.title) == ["Open", "Open in Browser"])
     }
 }
 

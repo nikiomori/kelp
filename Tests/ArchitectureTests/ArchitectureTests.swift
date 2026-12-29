@@ -171,7 +171,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +5: a document that is no file yet, which a chat opens as (`NewDocument`, `Workbench.openDocument`).
     // +4: the app a file opens in by itself (`WorkspaceActions.ownApp`), first in Open In and in a preview's bar.
     // +1: a tab's own zoom, which most tabs don't have (`TabContent.zoomContent`).
-    #expect(declared == 763, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +2: when a previewed page has come whole (`PreviewLinks.onShown`), so its tab doesn't flash white before that.
+    #expect(declared == 765, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -485,6 +486,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "EditorKit/Page/PagePictures.swift": (
             2,
             "a page waits a moment for its pictures to show in one piece, and draws them once keys and resizing pause"
+        ),
+        "Builtins/Files/ClaudePages/ClaudePageEditorView.swift": (
+            1, "a canvas's boards load after it says it is up: it is shown once none has loaded for a moment"
         ),
         "Builtins/Browser/PasswordBook.swift": (1, "a copied password leaves the clipboard after a minute"),
         "Builtins/Browser/Bitwarden/Bitwarden.swift": (1, "Bitwarden closes after eight hours without use"),
