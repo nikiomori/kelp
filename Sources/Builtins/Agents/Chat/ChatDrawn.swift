@@ -3,8 +3,9 @@ import Core
 import DesignKit
 import SwiftUI
 
-/// From where on a chat is drawn: its last items, and more as the user goes up. Drawn whole, a long chat held the
-/// window still for seconds as it opened, and each step of its agent's went through all of it.
+/// What of a chat is drawn: its last items, and more as the user goes up. A message far above is drawn with what is
+/// around it, and more on both sides from there. Drawn whole, a long chat held the window still for seconds as it
+/// opened, and each step of its agent's went through all of it.
 struct ChatDrawn: Equatable {
     /// The last items drawn at first: more than a screen of them, however short each is.
     static let few = 60
@@ -15,6 +16,10 @@ struct ChatDrawn: Equatable {
     private static let most = 4 * few
     /// The turn it is drawn from. A place counted from the end would move with each item that comes.
     private var first: String?
+    /// The first turn under what is drawn, once a message far above was gone to. nil at the chat's end.
+    private var under: String?
+    /// The chat's end isn't drawn.
+    var isCut: Bool { under != nil }
 
     /// Where in `items` drawing starts. Work that is over is one line: what was drawn from the middle of it starts over
     /// it then.
@@ -23,27 +28,46 @@ struct ChatDrawn: Equatable {
         return Self.start(of: max(Self.few, index.map { items.count - $0 } ?? 0), in: items)
     }
 
-    /// Stays where it is as more is said. At the chat's end, nobody sees what has come to stand far above.
-    mutating func keep(_ items: [ChatItem], atEnd: Bool) {
-        let drawn = items.count - start(in: items)
-        start(at: atEnd && drawn > Self.most ? Self.few : drawn, in: items)
+    /// Which of `items` are drawn.
+    func range(in items: [ChatItem]) -> Range<Int> {
+        let start = start(in: items), end = under.flatMap { Self.index(of: $0, in: items) } ?? items.count
+        return start..<(end > start ? end : items.count)
     }
 
-    /// The user came near to where it starts.
-    mutating func grow(_ items: [ChatItem]) { start(at: items.count - start(in: items) + Self.more, in: items) }
+    /// Stays where it is as more is said. At the chat's end, nobody sees what has come to stand far above.
+    mutating func keep(_ items: [ChatItem], atEnd: Bool) {
+        let range = range(in: items)
+        draw(atEnd && range.count > Self.most ? items.count - Self.few..<items.count : range, of: items)
+    }
 
-    /// What comes next as the user goes up.
-    func ahead(in items: [ChatItem]) -> ArraySlice<ChatItem> { items[..<start(in: items)].suffix(Self.most) }
+    /// The user came near to where it starts, or ends.
+    mutating func grow(_ items: [ChatItem], down: Bool = false) {
+        let range = range(in: items)
+        draw(range.lowerBound - (down ? 0 : Self.more)..<range.upperBound + (down ? Self.more : 0), of: items)
+    }
 
-    /// Draws `turn`, and a page over it. true when it was drawn before.
-    @discardableResult mutating func reach(_ turn: String, in items: [ChatItem]) -> Bool {
-        guard let index = Self.index(of: turn, in: items), index < start(in: items) else { return true }
-        start(at: items.count - index + Self.few, in: items)
+    /// What comes next as the user goes up, or down.
+    func ahead(in items: [ChatItem]) -> ArraySlice<ChatItem> {
+        let range = range(in: items)
+        return items[..<range.lowerBound].suffix(Self.most) + items[range.upperBound...].prefix(Self.most)
+    }
+
+    /// Draws `turn`, and a page on each side of it. What was drawn stays when it comes near to that, or isn't to go.
+    /// true when `turn` was drawn before.
+    @discardableResult mutating func reach(_ turn: String, in items: [ChatItem], keeps: Bool = false) -> Bool {
+        let range = range(in: items)
+        guard let index = Self.index(of: turn, in: items), !range.contains(index) else { return true }
+        var now = index - Self.few..<index + Self.few
+        if keeps || now.overlaps(range) {
+            now = min(now.lowerBound, range.lowerBound)..<max(now.upperBound, range.upperBound)
+        }
+        draw(now, of: items)
         return false
     }
 
-    private mutating func start(at count: Int, in items: [ChatItem]) {
-        first = items.isEmpty ? nil : items[Self.start(of: count, in: items)].first
+    private mutating func draw(_ range: Range<Int>, of items: [ChatItem]) {
+        first = items.isEmpty ? nil : items[Self.start(of: items.count - range.lowerBound, in: items)].first
+        under = range.upperBound < items.count ? items[range.upperBound].first : nil
     }
 
     /// Where `turn` is: by itself, or in the work that has it.
@@ -73,11 +97,11 @@ extension SessionConversation.Conversation {
     }
 }
 
-/// Behind a chat's conversation, in the view it scrolls in. Asks for more to be drawn over the page: at once when the
-/// user scrolls near to where drawing starts, and some pages ahead when the page has rested a moment, which nobody
-/// notices.
+/// Behind a chat's conversation, in the view it scrolls in. Asks for more to be drawn over the page, or under it: at
+/// once when the user scrolls near to where drawing starts or ends, and some pages ahead when the page has rested a
+/// moment, which nobody notices.
 struct ChatScroll: NSViewRepresentable {
-    let handle: Handle, away: Bool, more: () -> Void
+    let handle: Handle, away: Bool, more: (_ down: Bool) -> Void
 
     /// What the chat does with it.
     @MainActor final class Handle {
@@ -116,7 +140,7 @@ struct ChatScroll: NSViewRepresentable {
     }
 
     final class Inside: NSView {
-        fileprivate var handle: Handle?, away = false, more: () -> Void = {}
+        fileprivate var handle: Handle?, away = false, more: (_ down: Bool) -> Void = { _ in }
         private let resting = Debounce()
 
         /// Clicks are for what is over it.
@@ -137,7 +161,7 @@ struct ChatScroll: NSViewRepresentable {
         /// By hand: AppKit doesn't say so of a page that slides to a message.
         @objc private func scrolled() {
             handle?.arrive = nil
-            if pagesOver < 1 { more() }
+            ask(1)
         }
 
         @objc fileprivate func moved() { resting.after(0.3) { [weak self] in self?.rested() } }
@@ -147,15 +171,17 @@ struct ChatScroll: NSViewRepresentable {
                 handle?.arrive = nil
                 arrive()
                 moved()
-            } else if pagesOver < (away ? 6 : 1) {
-                more()
+            } else {
+                ask(away ? 6 : 1)
             }
         }
 
-        /// How many pages are drawn over this one.
-        private var pagesOver: CGFloat {
-            guard let page = enclosingScrollView?.contentView.bounds, page.height > 0 else { return .infinity }
-            return page.minY / page.height
+        /// Asks for more where less than `pages` are drawn, over this one or under it.
+        private func ask(_ pages: CGFloat) {
+            guard let scroll = enclosingScrollView, let drawn = scroll.documentView else { return }
+            let page = scroll.contentView.bounds, room = pages * page.height
+            if page.minY < room { more(false) }
+            if drawn.frame.height - page.maxY < room { more(true) }
         }
     }
 

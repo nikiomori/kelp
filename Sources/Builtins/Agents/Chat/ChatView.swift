@@ -127,7 +127,7 @@ struct ChatView: View {
 
     private func conversation(_ place: ChatPlacing) -> some View {
         let answers = model.answers, stopped = model.stopped, edits = model.editable(answers)
-        let items = self.items, start = drawn.start(in: items)
+        let items = self.items, range = drawn.range(in: items), isCut = range.upperBound < items.count
         let folded = Set(items.compactMap { if case .fold(let fold) = $0 { fold.id } else { nil } })
         let prompts = model.marked, versions = model.versions, last = model.turns.last?.id
         let edited = model.editing.flatMap { edit in items.firstIndex { $0.id == edit.turn } } ?? items.endIndex
@@ -135,12 +135,12 @@ struct ChatView: View {
             ScrollViewReader { scroll in
                 ScrollView {
                     VStack(alignment: .leading, spacing: Metrics.chatGap) {
-                        if start > 0 || model.conversation?.more == true {
+                        if range.lowerBound > 0 || model.conversation?.more == true {
                             Button(String(localized: "Show Earlier")) { showEarlier() }
                                 .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.row))
                                 .foregroundStyle(.secondary).frame(width: place.column)
                         }
-                        ForEach(ChatPart.all(items, from: start)) { part in
+                        ForEach(ChatPart.all(Array(items.prefix(range.upperBound)), from: range.lowerBound)) { part in
                             let fold = part.fold
                             ChatPartView(
                                 part: part, model: model, code: model.app.themes.codeInk, place: place,
@@ -167,7 +167,9 @@ struct ChatView: View {
                             .opacity(part.start > edited ? InkShade.other.rawValue : 1)
                             .zIndex(part.items.contains { $0.id == model.editing?.turn } ? 1 : 0)
                         }
-                        ChatEnd(model: model, stopped: stopped).frame(width: place.column, alignment: .leading)
+                        if !isCut {
+                            ChatEnd(model: model, stopped: stopped).frame(width: place.column, alignment: .leading)
+                        }
                     }
                     .padding(.leading, place.lead)
                     .padding(.top, Metrics.pageTop).padding(.bottom, Metrics.pageInset)
@@ -177,18 +179,18 @@ struct ChatView: View {
                         GeometryReader { place in
                             let frame = place.frame(in: .scrollView)
                             let now = Place(
-                                away: frame.maxY - pane.size.height > Metrics.pageInset, height: frame.height,
-                                pane: pane.size.height)
+                                away: isCut || frame.maxY - pane.size.height > Metrics.pageInset,
+                                height: frame.height, pane: pane.size.height)
                             Color.clear.onChange(of: now, initial: true) { stands($1, before: $0, scroll) }
                         }
                     }
-                    .background { ChatScroll(handle: page, away: away) { showEarlier() } }
+                    .background { ChatScroll(handle: page, away: away) { $0 ? showLater() : showEarlier() } }
                     .id(Self.end)
                 }
-                .defaultScrollAnchor(model.holds ? .top : .bottom)
+                .defaultScrollAnchor(model.holds || isCut ? .top : .bottom)
                 .overlay(alignment: .bottom) {
                     if away {
-                        LatestPill { send(to: Goal(id: Self.end, anchor: .bottom)) }
+                        LatestPill { go(to: nil, slides: false) }
                             .padding(.bottom, Metrics.gapWide).inColumn(of: place, .center).transition(.opacity)
                     }
                 }
@@ -203,7 +205,10 @@ struct ChatView: View {
                 .onChange(of: items.count, initial: true) {
                     drawn.keep(items, atEnd: !away && !model.holds && page.inUse == nil)
                 }
-                .onChange(of: start, initial: true) { model.awaits(drawn.ahead(in: items)) }
+                .onChange(of: [range.lowerBound, items.count - range.upperBound], initial: true) {
+                    model.awaits(drawn.ahead(in: items))
+                    places.leaves(items, but: range)
+                }
                 .onChange(of: model.isInPage) { if !$1, !away, !model.holds { follows(scroll) } }
                 .onChange(of: model.goes) { _, step in
                     guard let step else { return }
@@ -221,7 +226,7 @@ struct ChatView: View {
                 }
                 .onChange(of: model.found.steps) {
                     guard let spot = model.found.spot else { return }
-                    drawn.reach(spot.turn, in: items)
+                    reach(spot.turn)
                     send(to: Goal(id: spot, anchor: .center))
                 }
                 .onChange(of: goal) { if let goal = $1 { move(to: goal, scroll) } }
@@ -232,7 +237,7 @@ struct ChatView: View {
     private func stands(_ now: Place, before: Place, _ scroll: ScrollViewProxy) {
         // Not scrolled by hand: more was said, or a question took room. The end stays in sight, asked for once it is
         // laid out: until then the view says it is there already.
-        if !away, !model.holds, now.height != before.height || now.pane != before.pane {
+        if !away, !model.holds, !drawn.isCut, now.height != before.height || now.pane != before.pane {
             if now.pane != before.pane { Task { scroll.scrollTo(Self.end, anchor: .bottom) } }
             return
         }
@@ -266,11 +271,16 @@ struct ChatView: View {
     }
 
     /// Goes to a message, or to the chat's end without one.
-    private func go(to turn: String?) {
+    private func go(to turn: String?, slides: Bool = true) {
         model.holds = turn != nil
-        guard let turn else { return send(to: Goal(id: Self.end, anchor: .bottom, slides: true)) }
         // What had to be drawn first is far: that would rush by.
-        send(to: Goal(id: turn, slides: drawn.reach(turn, in: items)))
+        let wasDrawn = (turn ?? items.last?.id).map { reach($0) } != false
+        send(to: Goal(id: turn ?? Self.end, anchor: turn == nil ? .bottom : .top, slides: slides && wasDrawn))
+    }
+
+    /// Draws a message, and what is around it. What is far from there goes, unless the user is at work in it.
+    @discardableResult private func reach(_ turn: String) -> Bool {
+        drawn.reach(turn, in: items, keeps: page.inUse != nil)
     }
 
     private func send(to goal: Goal) {
@@ -296,6 +306,9 @@ struct ChatView: View {
             page.stays { drawn.grow(items) }
         }
     }
+
+    /// Draws more under a message far above that was gone to. That moves nothing.
+    private func showLater() { if drawn.isCut { drawn.grow(items, down: true) } }
 }
 
 /// Under what is on record: a turn that failed, messages on their way, and what the agent does now. A view of its own,
