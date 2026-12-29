@@ -37,7 +37,8 @@ extension CodeEditor {
         let string = textView.string as NSString
         let first = lineIndex.line(at: range.location, in: string)
         let last = lineIndex.line(at: NSMaxRange(range), in: string)
-        let added = Self.breaks(text) - Self.breaks(string.substring(with: range))
+        let removed = string.substring(with: range) as NSString
+        let added = LineIndex.breaks(in: text as NSString) - LineIndex.breaks(in: removed)
         let region = nextEdit.region
         if nextEdit.base != nil, Date().timeIntervalSince(nextEdit.at) < 60, first <= region.upperBound + 1,
             last + 1 >= region.lowerBound
@@ -78,8 +79,6 @@ extension CodeEditor {
         let to = lineIndex.start(ofLine: lines.upperBound + 1, in: now).map { $0 - 1 } ?? now.length
         return NextEdit.slices(base: base, now: now, from: from, to: to).map { ($0.base, $0.now, first) }
     }
-
-    private static func breaks(_ text: String) -> Int { text.utf16.lazy.filter { $0 == 10 }.count }
 
     /// Asks for the next edit around the only cursor, when one was made in the last minute and nothing else goes on.
     func askNextEdit() {
