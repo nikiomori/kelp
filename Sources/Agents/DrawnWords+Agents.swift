@@ -322,7 +322,7 @@ extension DrawnWords {
 
 extension DrawnRow {
     /// How its words look, without the blanks between them.
-    fileprivate var looks: [Look] { pieces.filter { $0.text.contains { $0 != " " } }.map(\.look) }
+    var looks: [Look] { pieces.filter { $0.text.contains { $0 != " " } }.map(\.look) }
     /// Its words alone.
     fileprivate var plain: DrawnRow {
         var row = self

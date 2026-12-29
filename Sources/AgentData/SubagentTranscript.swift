@@ -2,10 +2,10 @@ import Core
 import Foundation
 import os
 
-/// Reads what Claude Code, oh-my-pi and Muse keep of a subagent beside its parent's conversation. Claude Code's is
+/// Reads what Claude Code, oh-my-pi, Muse and fx keep of a subagent beside its parent's conversation. Claude Code's is
 /// `<conversation>/subagents/agent-<id>.jsonl`, and a `.meta.json` with the subagent's kind and task; oh-my-pi's is
-/// `<conversation>/<id>.jsonl`, and Muse's `subagent/<id>/session.jsonl`. Thinking and what tools printed are left out,
-/// because the steps and the final report say enough.
+/// `<conversation>/<id>.jsonl`, Muse's `subagent/<id>/session.jsonl`, and fx's a chat among the others. Thinking and
+/// what tools printed are left out, because the steps and the final report say enough.
 public enum SubagentTranscript {
     /// Returns the subagent's transcript, found from the parent's transcript or from a sibling subagent's transcript,
     /// because a hook sent from inside a subagent names that subagent. The id comes from a tab's URI, so nothing in it
@@ -19,9 +19,10 @@ public enum SubagentTranscript {
         return subagents.appendingPathComponent("agent-\(id).jsonl")
     }
 
-    /// The same for oh-my-pi, whose subagents are named ("QueueReader", "QueueReader.Tests"), and for Muse.
+    /// The same for oh-my-pi, whose subagents are named ("QueueReader", "QueueReader.Tests"), and for Muse and fx.
     public static func helperFile(parent: URL, id: String) -> URL? {
         if parent.lastPathComponent == MuseChat.file { return MuseChat.helper(id, of: parent) }
+        if parent.lastPathComponent == FxChat.file { return FxChat.helper(id, of: parent) }
         guard id.first?.isLetter == true,
             id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) })
         else { return nil }
@@ -30,10 +31,13 @@ public enum SubagentTranscript {
 
     /// Their subagents of `parent` whose files changed since `date`, by id.
     public static func helperFiles(parent: URL, since date: Date) -> [String: URL] {
+        let own = parent.deletingLastPathComponent(), isFx = parent.lastPathComponent == FxChat.file
         let folder =
-            parent.lastPathComponent == MuseChat.file
-            ? parent.deletingLastPathComponent().appendingPathComponent(MuseChat.helpers)
-            : parent.deletingPathExtension()
+            switch parent.lastPathComponent {
+            case MuseChat.file: own.appendingPathComponent(MuseChat.helpers)
+            case FxChat.file: own.deletingLastPathComponent()
+            default: parent.deletingPathExtension()
+            }
         let names = Logger.kelp("chat").attempt("listing a chat's agents") { () -> [String] in
             guard FileManager.default.fileExists(atPath: folder.path) else { return [] }
             return try FileManager.default.contentsOfDirectory(atPath: folder.path)
@@ -45,7 +49,9 @@ public enum SubagentTranscript {
             let values = Logger.kelp("chat").attempt("reading an agent's time") {
                 try file.resourceValues(forKeys: [.contentModificationDateKey])
             }
-            guard let changed = values?.contentModificationDate, changed > date else { return nil }
+            guard let changed = values?.contentModificationDate, changed > date,
+                !isFx || FxChat.began(file)?.parent == own.lastPathComponent
+            else { return nil }
             return (id, file)
         }
         return Dictionary(files) { first, _ in first }

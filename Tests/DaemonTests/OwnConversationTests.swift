@@ -277,7 +277,9 @@ func aChatNotNotedYetWakes(title: String, isOthers: Bool, wentOn: Bool) async th
     ("kilo", "kilo --session OLD", "kilo", "--session", false), ("crush", "crush", "crush", "--session", false),
     ("crush", "crush -C", "crush", "--session", true), ("crush", "crush -c /p", "crush -c /p", "--session", false),
     ("muse", "muse --model a resume --last", "muse --model a", "resume", true),
-    ("muse", "muse resume OLD", "muse", "resume", false)
+    ("muse", "muse resume OLD", "muse", "resume", false),
+    ("fx", "fx --ask --continue", "fx --ask", "--resume", true), ("fx", "fx -c", "fx", "--resume", true),
+    ("fx", "fx --resume OLD --model a", "fx --model a", "--resume", false)
 ])
 func anAgentOpensTheConversationItIsGiven(
     agent: String, argv: String, fresh: String, flag: String, goesOn: Bool

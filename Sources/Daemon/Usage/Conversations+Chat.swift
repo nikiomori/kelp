@@ -134,7 +134,8 @@ extension Conversations {
         return chatFile(of: session, live: live).flatMap { SubagentTranscript.helperFile(parent: $0, id: id) }
     }
 
-    /// oh-my-pi's or Muse's agents that may be at work: they don't say which are, so those whose files changed lately.
+    /// oh-my-pi's, Muse's or fx's agents that may be at work: they don't say which are, so those whose files changed
+    /// lately.
     /// Limit: one that ended without a word in the chat counts as at work for half an hour more.
     func helpers(of live: LiveSession) -> [String: URL] {
         let session = live.snapshot
@@ -143,5 +144,5 @@ extension Conversations {
         }
         return SubagentTranscript.helperFiles(parent: parent, since: Date(timeIntervalSinceNow: -1800))
     }
-    private static let keepsHelpers: Set<String?> = ["omp", "muse"]
+    private static let keepsHelpers: Set<String?> = ["omp", "muse", "fx"]
 }

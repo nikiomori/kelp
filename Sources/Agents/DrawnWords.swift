@@ -5,14 +5,14 @@ import Foundation
 /// once it is finished. Its steps, what it thinks, its notes and the messages that wait to be sent aren't among them.
 public struct DrawnWords: Sendable {
     /// The agents whose screens it reads.
-    public static let agents: Set<String> = [Session.codexAgent, "grok", "copilot", "muse"]
+    public static let agents: Set<String> = [Session.codexAgent, "grok", "copilot", "fx", "muse"]
     /// The most messages kept: the conversation has those before them.
     private static let most = 8
 
     private let agent: String
     /// The message that was there before: it isn't one of these.
     private var old = ""
-    /// The colour of Muse's words, as the last message began.
+    /// The colour of Muse's words, as the last message began, or of what fx marks as code.
     private var ink: String?
     /// `columns`: the fewest the window had meanwhile, for rows that scrolled away stay broken where they were.
     /// `grown`: the rows that were seen growing. Codex draws one of code only once it is whole.
@@ -35,6 +35,7 @@ public struct DrawnWords: Sendable {
             switch agent {
             case "grok": Self.grok(screen)
             case "copilot": Self.copilot(screen)
+            case "fx": Self.fx(screen, &ink)
             case "muse": Self.muse(screen, &ink)
             default: Self.codex(screen)
             }
@@ -70,6 +71,7 @@ public struct DrawnWords: Sendable {
         let told =
             switch agent {
             case Session.codexAgent: Self.told(rows, columns: columns - 2, grown: grown)
+            case "fx": Self.lined(rows, ink)
             case "muse": Self.marked(rows, ink)
             default: rows
             }

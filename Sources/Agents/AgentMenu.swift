@@ -1,7 +1,7 @@
 import Foundation
 
 /// The question an agent has open, read off its screen as it is drawn: for one that says only that it asks (Grok,
-/// Antigravity, Copilot, Cursor, Crush, Muse, Pi), asks before it says anything (its trust in the folder), or tells
+/// Antigravity, Copilot, Cursor, Crush, fx, Muse, Pi), asks before it says anything (its trust in the folder), or tells
 /// the question and not its answers (Codex, Qwen Code: `ToldAsk`).
 public struct AgentMenu: Equatable, Sendable {
     public struct Option: Equatable, Sendable {
@@ -17,6 +17,8 @@ public struct AgentMenu: Equatable, Sendable {
     public var question: String?, words: [String] = []
     /// The command it asks about, as far as it is shown: `isCut` when there is more of it than that.
     public var command: String?, isCut = false
+    /// Whether it is known to ask about something else than a command, whatever runs meanwhile.
+    public var isNoCommand = false
     /// Whether the keys go elsewhere on its screen until Tab is pressed (Grok, after Esc).
     public var isAway = false
     /// The key of its row for words of one's own (Grok), and whether that row takes them now.
@@ -37,12 +39,12 @@ public struct AgentMenu: Equatable, Sendable {
         // The one for this time: "Yes, and don't ask again" is another answer.
         case "allow":
             options.first {
-                $0.label.contains(/^(Yes$|(Allow|Approve|Accept\ plan|Trust|Run)\b(?!.*(always|session)))/)
+                $0.label.contains(/^(Yes$|(Allow|Approve|Accept\ plan|Apply|Trust|Run)\b(?!.*(always|session)))/)
             }
                 ?? options.first { $0.label.contains(Self.once) }
         case "deny":
             options.first {
-                $0.label.contains(/^(No|Do not|Deny|Reject|Quit|Exit|Cancel|Abort)\b(?!.*in the future)/)
+                $0.label.contains(/^(No|Do not|Don't|Deny|Reject|Quit|Exit|Cancel|Abort)\b(?!.*in the future)/)
             }
         default: options.first { $0.label == answer }
         }
@@ -60,7 +62,7 @@ extension AgentMenu {
 
     /// The same, with all that stands over its answers.
     static func found(on screen: String) -> (menu: AgentMenu, above: String)? {
-        if let menu = crush(screen) ?? plan(screen) { return (menu, "") }
+        if let menu = crush(screen) ?? fx(screen) ?? plan(screen) { return (menu, "") }
         let rows = screen.split(separator: "\n", omittingEmptySubsequences: false).map { Row(String($0)) }
         guard let found = rows.indices.reversed().lazy.compactMap({ group(at: $0, rows) }).first else { return nil }
         var menu = AgentMenu(options: found.options)

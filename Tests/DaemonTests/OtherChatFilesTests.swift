@@ -7,7 +7,8 @@ import Testing
 
 @testable import Daemon
 
-// Which file the chat of a Grok, an Antigravity, a Copilot, a Crush, an OpenCode, a Cursor or a Muse is read from.
+// Which file the chat of a Grok, an Antigravity, a Copilot, a Crush, an OpenCode, a Cursor, a Muse or an fx is read
+// from.
 
 @Test func aGrokReadsItsOwnUpdatesHereAndOnAHost() throws {
     let root = tmp(), id = UUID().uuidString.lowercased()
@@ -263,16 +264,22 @@ func theFirstChatOfItsFolderIsFound(agent: String, inside: String) throws {
     #expect(read() == nil && read(nil, ["--resume", "old"]) == "old")
 }
 
-/// Muse's own chat among the logs it holds open: the one it is in now, not the one before a /clear, nor a helper's,
-/// though that was written to last. Once it ended, the one it was opened again in, or else the first of its folder since
-/// it started.
-@Test func aMuseReadsTheLogItIsInNow() throws {
-    let root = tmp().appendingPathComponent("sessions"), helper = "mine/subagent/helper"
-    func log(_ id: String) -> URL { root.appendingPathComponent("2026/12/29/\(id)/session.jsonl") }
+/// Muse's and fx's own chat among the logs they hold open: the one it is in now, not the one before a /clear, nor a
+/// helper's, though that was written to last. Once it ended, the one it was opened again in, or else the first of its
+/// folder since it started.
+@Test(arguments: [
+    ("muse", "2026/12/29/", "session.jsonl", "mine/subagent/helper", "resume"),
+    ("fx", "", "log.jsonl", "helper", "--resume")
+])
+func anAgentReadsTheLogItIsInNow(agent: String, day: String, file: String, helper: String, flag: String) throws {
+    let root = tmp().appendingPathComponent("sessions"), isMuse = agent == "muse"
+    func log(_ id: String) -> URL { root.appendingPathComponent("\(day)\(id)/\(file)") }
     for (id, cwd, age) in begun + [(helper, "/no such/p", 1)] {
         let muse = #"{"payload_type":"runtime.session.metadata","payload":{"record":{"workspace_root":"\#(cwd)"}}}"#
+        let parent = id == helper ? #","parent":"mine""# : ""
+        let fx = #"{"v":1,"seq":1,"ts":0,"kind":"session_created","workspace":"\#(cwd)"\#(parent)}"#
         try Paths.ensure(log(id).deletingLastPathComponent())
-        try Data((#"{"retained_frame":{}}"# + "\n" + muse + "\n").utf8).write(to: log(id))
+        try Data(((isMuse ? #"{"retained_frame":{}}"# + "\n" + muse : fx) + "\n").utf8).write(to: log(id))
         try begin(log(id), age)
     }
     let p = try holding([log("old"), log("mine"), log(helper)])
@@ -281,13 +288,16 @@ func theFirstChatOfItsFolderIsFound(agent: String, inside: String) throws {
         p.waitUntilExit()
     }
     func read(_ pick: Conversations.Pick? = nil, _ argv: [String] = [], open: [URL]? = nil) -> String? {
-        let session = Session(cwd: "/no such/p", command: "muse", agent: "muse", argv: ["muse"] + argv)
-        return Conversations.museFile(of: session, open: open, pick, root: root).flatMap {
-            Conversations.id(of: $0, "muse")
-        }
+        let session = Session(cwd: "/no such/p", command: agent, agent: agent, argv: [agent] + argv)
+        let file =
+            isMuse
+            ? Conversations.museFile(of: session, open: open, pick, root: root)
+            : Conversations.fxFile(of: session, open: open, pick, root: root)
+        return file.flatMap { Conversations.id(of: $0, agent) }
     }
-    #expect(read(open: Conversations.openMuseChats(pid: p.processIdentifier)) == "mine")
+    let pid = p.processIdentifier
+    #expect(read(open: isMuse ? Conversations.openMuseChats(pid: pid) : Conversations.openFxChats(pid: pid)) == "mine")
     #expect(read(first(), open: []) == nil)   // nothing asked yet
     #expect(read(first()) == "mine" && read(first(["mine"])) == "next" && read(.latest()) == "next")
-    #expect(read() == nil && read(nil, ["resume", "old"]) == "old")
+    #expect(read() == nil && read(nil, [flag, "old"]) == "old")
 }

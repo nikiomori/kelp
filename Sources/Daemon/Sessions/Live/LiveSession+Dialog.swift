@@ -167,12 +167,13 @@ extension LiveSession.State {
             dialog.before = record.status
             detector.override(.waiting, because: "a question on its screen")
         }
-        // A report's words for it stay, since the row and its banner say them already. Some say nothing.
+        // A report's words for it stay, since the row and its banner say them already. Some say nothing, and fx's have
+        // the answers in them: "Q1 of 2: Which order? [1] Old [2] New".
         let empty = [
             "", ProgramStatus.ask("question"), AgentMenu.crushsReport, AgentMenu.groksPlanReport,
             AgentMenu.claudesReport
         ]
-        if empty.contains(record.summary) { dialog.report = record.summary }
+        if empty.contains(record.summary) || record.summary.contains(" [1] ") { dialog.report = record.summary }
         if dialog.before != nil || menusWords != nil || dialog.report != nil {
             record.summary = menu.question ?? menu.words.first ?? ProgramStatus.ask("question") ?? ""
         }
@@ -275,6 +276,7 @@ extension LiveSession {
     /// words as they are shown when all of them are and the file has none. nil when some are missing.
     static func whole(_ menu: AgentMenu, _ open: [String]) -> String? {
         func flat(_ text: String) -> String { text.filter { !$0.isWhitespace } }
+        guard !menu.isNoCommand else { return nil }
         guard let shown = menu.command.map(flat) else {
             let said = flat(menu.words.joined())
             return open.last { said.contains(flat($0)) } ?? (open.count == 1 ? open[0] : nil)

@@ -102,6 +102,7 @@ extension Conversations {
         case "cursor":
             Self.cursorFile(of: session, open: live.map { _ in Self.openCursorChats(pid: session.pid) }, pick)
         case "muse": Self.museFile(of: session, open: live.map { _ in Self.openMuseChats(pid: session.pid) }, pick)
+        case "fx": Self.fxFile(of: session, open: live.map { _ in Self.openFxChats(pid: session.pid) }, pick)
         default:
             if let bot = session.bot {
                 botChat(bot, of: session)
@@ -116,7 +117,7 @@ extension Conversations {
     /// The agents that aren't told which conversation is theirs as they start, and whose own Kelp can tell.
     static let found: Set = [
         Session.codexAgent, "omp", "antigravity", "copilot", "cursor", "qwen", "droid", "opencode", "kilo", "crush",
-        "muse"
+        "muse", "fx"
     ]
 
     /// The conversation `session`'s argv names: the one it was in when its last turn ended
@@ -137,7 +138,7 @@ extension Conversations {
         case "grok": return chatFile(of: session, live: live) == nil ? nil : Self.grokID(session)
         case Session.codexAgent: file = Self.openRollout(pid: session.pid)
         case "qwen", "droid", "opencode", "kilo": file = live.transcriptPath.map { URL(fileURLWithPath: $0) }
-        case "pi", "omp", "antigravity", "copilot", "cursor", "muse": file = chatFile(of: session, live: live)
+        case "pi", "omp", "antigravity", "copilot", "cursor", "muse", "fx": file = chatFile(of: session, live: live)
         case "crush":
             let database = CrushChat.database(cwd: session.cwd, root: CrushChat.root)
             file = CrushChat.newest(since: session.createdAt, in: database)
@@ -157,7 +158,7 @@ extension Conversations {
         return switch agent {
         case Session.codexAgent: UUID(uuidString: String(name.suffix(36)))?.uuidString.lowercased()
         case "pi", "omp": file.path
-        case "copilot", "cursor", "muse": file.deletingLastPathComponent().lastPathComponent
+        case "copilot", "cursor", "muse", "fx": file.deletingLastPathComponent().lastPathComponent
         default: file.fragment ?? name   // a row of a database, or a file of its own
         }
     }
@@ -288,6 +289,21 @@ extension Conversations {
 
     static func openMuseChats(pid: Int32) -> [URL] {
         openFiles(pid: pid) { $0.hasSuffix("/" + MuseChat.file) && !MuseChat.isHelper($0) }
+    }
+
+    /// fx holds its chat's log open, and beside it those of the agents that it started. `open` is nil for one that has
+    /// ended.
+    static func fxFile(
+        of session: Session, open: [URL]?, _ pick: Pick? = nil,
+        root: URL? = AgentHome.dir("fx")?.appendingPathComponent("sessions/v2")
+    ) -> URL? {
+        if let open { return open.max { written($0) < written($1) } }
+        let chats = root.map(FileManager.default.items) ?? []
+        return left(by: session, chats.map { $0.appendingPathComponent(FxChat.file) }, pick, folder: FxChat.folder)
+    }
+
+    static func openFxChats(pid: Int32) -> [URL] {
+        openFiles(pid: pid) { $0.hasSuffix("/" + FxChat.file) }.filter { FxChat.folder($0) != nil }
     }
 
     /// The chat OpenCode's window shows, which Kelp's plugin names at each turn.

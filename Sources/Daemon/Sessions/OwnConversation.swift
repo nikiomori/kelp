@@ -79,7 +79,10 @@ extension AgentManifest {
 
     /// The short form of `resumeArgs`, which a person may have typed.
     private var short: String? {
-        ["opencode": "-c", "kilo": "-c", "omp": "-c", "pi": "-c", "qwen": "-c", "antigravity": "-c", "crush": "-C"][id]
+        [
+            "opencode": "-c", "kilo": "-c", "omp": "-c", "pi": "-c", "qwen": "-c", "antigravity": "-c", "crush": "-C",
+            "fx": "-c"
+        ][id]
     }
 
     /// Returns `argv` naming no conversation, so it starts a new one with the same settings.
