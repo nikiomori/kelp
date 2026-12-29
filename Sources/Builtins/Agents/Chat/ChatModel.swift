@@ -20,14 +20,13 @@ final class ChatModel {
     private(set) var failed: String?
     /// The most text read, which grows as the user scrolls up.
     private(set) var limit = 64 << 10
-    /// What was sent and isn't in the conversation yet, oldest first, and the user's last message there.
-    var sent: [String] { sending.filter { !cameBack($0) } }
+    /// What was sent and isn't in the conversation yet, oldest first, and the user's last message there (`sent`).
     var sending: [String] = []
     @ObservationIgnored private var heard: String?
     /// The draft the last message was written from.
     @ObservationIgnored var lastSent: (text: String, draft: ChatDraft)?
     /// What was sent is held again: OpenBot didn't take it (`stopped` says why), or the agent has no account yet.
-    private func cameBack(_ text: String) -> Bool { session?.next?.contains(text) == true }
+    func cameBack(_ text: String) -> Bool { session?.next?.contains(text) == true }
     /// The question whose answers take clicks: a new one's do only after a moment, so a click or ↩ meant for something
     /// else can't answer it.
     private(set) var armed: String?
@@ -65,6 +64,8 @@ final class ChatModel {
     /// The menu under the field that is to open: /model or /effort was typed, or its keys pressed.
     var menu: Choice?
     enum Choice: Int { case model, effort }
+    /// ⇧⇥ chose a mode: it shows until the next letter, also where the keys that send a message stand.
+    var showsMode = false
     /// What is asked beside the agent's work, on its card.
     var aside: ChatAside?
     /// Which of the user's messages the page is to go to: the one before (-1) or after (1). Set by its keys.
@@ -122,9 +123,8 @@ final class ChatModel {
     /// The turn isn't over: the agent works, or asks something it goes on from.
     var isOn: Bool { working || session?.questions != nil || kind.map { $0 != .reply && $0 != .look } == true }
 
-    /// The answers that are over. Words an error cut short are none, so the work before them stays open, nor are those
-    /// before a question the agent goes on from.
-    var answers: [String: ChatAnswer] { ChatAnswer.all(turns, working: isOn || stopped != nil) }
+    /// The last turn that was over (`isOver`).
+    var lastOver: String?
 
     /// The messages shown in another language, by their turn (`ChatTranslation`).
     var translations: [String: ChatTranslation] = [:]
@@ -245,6 +245,7 @@ final class ChatModel {
         }
         if sending.isEmpty { sending = read.waiting ?? [] }   // sent before, and its agent stopped before it began
         heard = asked.last?.id
+        ends(opens: opens)
     }
 
     /// The most the daemon reads at once.
@@ -300,7 +301,7 @@ final class ChatModel {
 
     /// Sends a held message at once, so the agent hears it in the middle of its turn.
     func sendNow(_ text: String) async {
-        guard await takeBack(text), await !deliver(text, command: false) else { return }
+        guard !sendsEdit, await takeBack(text), await !deliver(text, command: false) else { return }
         _ = await app.call(SessionNext(id: id, add: text))   // not taken: the banner says why, and it is held again
     }
 
@@ -311,10 +312,10 @@ final class ChatModel {
         case .permission?:
             let no = SessionChoose(
                 id: id, answer: "deny", question: session?.summary, whole: session?.asksWhole)
-            if await app.call(no) != true {
-                await stop()
-            }
-        case .choices?, .look?: if !waitsToStart { await stop() }   // ⎋ there quits the agent
+            if await app.call(no) != true { await stop() }
+        case .choices?, .look?:   // before the start ⎋ quits the agent
+            // What it had for its next step goes in ahead of the words that stopped it.
+            if !waitsToStart, let back = await stop() { _ = await deliver(back.message(to: nil), command: false) }
         case .reply?, nil: break
         }
         let last = turns.last?.id   // before it is sent: what it prints can be here before the daemon's answer
@@ -326,12 +327,12 @@ final class ChatModel {
         return true
     }
 
-    /// Stops the turn, or closes what the agent asks, and returns the message the agent took back for it, as it was
-    /// written. Only OpenBot stops a bot.
+    /// Stops the turn, or closes what the agent asks, and returns what the agent took back for it, as it was written.
+    /// Only OpenBot stops a bot.
     @discardableResult
     func stop() async -> ChatDraft? {
         guard !isBot, let text = await app.call(SessionStop(id: id, takes: true)) ?? nil else { return nil }
-        if let index = sending.lastIndex(of: text) { sending.remove(at: index) }
+        sending.removeAll { "\n\(text)\n".contains("\n\($0)\n") }   // each message in it is on lines of its own
         await refresh()   // the conversation is without it now
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return lastSent.flatMap { $0.text == words ? $0.draft : nil } ?? ChatDraft(sent: words)
@@ -383,16 +384,5 @@ final class ChatModel {
             // No hook waits for them any more: the terminal has the dialog.
             if await app.call(SessionAnswer(id: id, answers: answers)) != true { showTerminal() }
         }
-    }
-
-    /// Moves the answer ↩ picks, and says whether there was one to move.
-    func move(_ by: Int) -> Bool {
-        if sheet != nil {
-            sheet?.move(by)
-            return true
-        }
-        guard case .choices(let labels)? = asks else { return false }
-        moved = ((chosen ?? (by > 0 ? -1 : 0)) + by + labels.count) % labels.count
-        return true
     }
 }

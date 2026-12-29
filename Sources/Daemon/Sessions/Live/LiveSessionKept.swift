@@ -26,11 +26,15 @@ extension LiveSession {
         var questionOpen = false
         /// The question an agent with hooks reported and none of its hooks told of (`besideHooks`).
         var reportAsked: ReportAsked?
+        /// The status that a question only the screen shows put aside (`Dialog.before`), for the kelpd that takes over.
+        var putAside: AgentStatus?
         /// What the hooks told of the open questions whose menus come after them: which of these the menu on the screen
         /// is for, only the menu says.
         var toldAsks: [ToldAsk] = []
         var turnEnd = TurnEnd()
         var transcript: String?
+        /// The conversation this one is a copy of, until its own file has the words (`Conversations.transcript`).
+        var copiedFrom: URL?
         /// A line was sent and no key pressed since, so the input box is empty; `typing` alone can't say (↑ brings
         /// back an old prompt).
         var boxEmpty = false
@@ -74,9 +78,11 @@ extension LiveSession {
             asking = try container.decodeIfPresent([String: Int].self, forKey: .asking) ?? kept.asking
             questionOpen = try container.decodeIfPresent(Bool.self, forKey: .questionOpen) ?? kept.questionOpen
             reportAsked = try container.decodeIfPresent(ReportAsked.self, forKey: .reportAsked)
+            putAside = try container.decodeIfPresent(AgentStatus.self, forKey: .putAside)
             toldAsks = try container.decodeIfPresent([ToldAsk].self, forKey: .toldAsks) ?? kept.toldAsks
             turnEnd = try container.decodeIfPresent(TurnEnd.self, forKey: .turnEnd) ?? kept.turnEnd
             transcript = try container.decodeIfPresent(String.self, forKey: .transcript)
+            copiedFrom = try container.decodeIfPresent(URL.self, forKey: .copiedFrom)
             boxEmpty = try container.decodeIfPresent(Bool.self, forKey: .boxEmpty) ?? kept.boxEmpty
             pasteMode = try container.decodeIfPresent(Bool.self, forKey: .pasteMode) ?? kept.pasteMode
             pasting = try container.decodeIfPresent(Bool.self, forKey: .pasting) ?? kept.pasting

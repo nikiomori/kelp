@@ -84,17 +84,21 @@ public struct SessionOffers: InternalMethod {
         }
     }
     public struct Command: Codable, Sendable, Equatable {
-        /// Without its slash.
+        /// Without its slash. One an agent calls by another sign keeps that ("$tidy").
         public var name: String, about: String
-        /// Not one of the agent's own: the user's, the project's or a plugin's.
+        /// A skill, or for Claude Code any that isn't its own: the user's, the project's or a plugin's.
         public var skill: Bool
         /// What can follow it ("[name]"), and the other names it goes by.
         public var hint: String?, aliases: [String]?
+        /// The agent takes it anywhere in a message, not only at its start.
+        public var anywhere: Bool?
         public init(
-            name: String, about: String, skill: Bool = false, hint: String? = nil, aliases: [String]? = nil
+            name: String, about: String, skill: Bool = false, hint: String? = nil, aliases: [String]? = nil,
+            anywhere: Bool? = nil
         ) {
             self.hint = hint
             self.aliases = aliases
+            self.anywhere = anywhere
             self.name = name
             self.about = about
             self.skill = skill
@@ -109,6 +113,16 @@ public struct SessionOffers: InternalMethod {
         }
     }
     public typealias Result = Offers
+    public var id: String
+    public init(id: String) { self.id = id }
+}
+
+/// Returns the commands and skills that the user and the project keep for the agent of a chat, the one it takes first
+/// of two with one name. They are read from the agent's folders, with no program started, so it's quick. Empty for
+/// Claude Code, which says them itself (`session.offers`), and for an agent on a host.
+public struct SessionOwnCommands: InternalMethod {
+    public static let name = "session.ownCommands"
+    public typealias Result = [SessionOffers.Command]
     public var id: String
     public init(id: String) { self.id = id }
 }
@@ -142,19 +156,26 @@ public struct SessionGoBack: InternalMethod {
     public static var timeout: TimeInterval? { 120 }   // the agent makes the copy, then starts
     /// The turn the chat ends with then (`SessionForkPoints.Point.id`). nil: nothing said yet.
     public var id: String, after: String?
-    /// How many answers leave the chat, and how many files were put back, for the line that names the earlier version.
+    /// How many answers leave the chat, and how many files are put back, for the line that names the earlier version.
     public var answers: Int, files: Int
-    public init(id: String, after: String?, answers: Int, files: Int) {
+    /// The turn whose files go back with the chat (`SessionTurnUndo.turn`), and which of its databases. They go back
+    /// last, so a chat that can't go back leaves them as they are. When they can't, the chat is back all the same.
+    public var undo: String?, databases: [String]?
+    public init(
+        id: String, after: String?, answers: Int, files: Int, undo: String? = nil, databases: [String]? = nil
+    ) {
         self.id = id
         self.after = after
         self.answers = answers
         self.files = files
+        self.undo = undo
+        self.databases = databases
     }
 }
 
-/// Asks about a chat beside its work: a copy of its conversation answers, without tools (Codex reads files only), and
-/// the chat never hears of it. The words come as `AsideEvent`s while they are said. Only for agents that fork, on this
-/// Mac.
+/// Asks about a chat beside its work: a copy of its conversation answers, without tools (those besides Claude Code may
+/// read files), and the chat never hears of it. The words come as `AsideEvent`s while they are said. Only for agents
+/// that fork, on this Mac.
 public struct SessionAside: InternalMethod {
     public static let name = "session.aside"
     public struct Answer: Codable, Sendable, Equatable {

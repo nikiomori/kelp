@@ -92,8 +92,8 @@ public struct SessionConversation: InternalMethod {
         public var deeds: [ChatDeed]?, askingDeeds: [ChatDeed]?
         /// The user sent it while the agent worked, and the turn goes on after it.
         public var amid: Bool?
-        /// The agent ended its turn with these words. Work it left in the background may go on, and wake it. False when
-        /// it was stopped amid them and its own file doesn't have them: no copy of the conversation can end there.
+        /// The agent ended its turn with these words. Work it left in the background may go on, and wake it. False on
+        /// the last of a turn that was stopped, whatever that is.
         public var over: Bool?
         /// The `did` turn is what the agent's program said about the work, with no steps.
         public var note: ChatNotice?
@@ -163,6 +163,21 @@ public struct ConversationEvent: RPCEvent, Equatable {
     public var earlier: [String]?
     /// These words were read off the agent's screen: its conversation may write them a little differently.
     public var drawn: Bool?
+    /// The agent's request to the model fails, and it sends it again by itself.
+    public var failing: Failing?
+    public struct Failing: Codable, Sendable, Equatable {
+        /// In the agent's words.
+        public var why: String
+        /// How many times it failed by now, when the agent counts.
+        public var times: Int?
+        /// When it is sent again. nil while it is on its way, and for an agent that doesn't say.
+        public var again: Date?
+        public init(why: String, times: Int? = nil, again: Date? = nil) {
+            self.why = why
+            self.times = times
+            self.again = again
+        }
+    }
     /// The command the agent itself runs now, not one of its subagents'.
     public var running: Running?
     public struct Running: Codable, Sendable, Equatable {

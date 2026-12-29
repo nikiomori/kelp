@@ -52,30 +52,37 @@ private struct FadingCover: NSViewRepresentable {
 }
 
 /// What the agent does now and for how long, with the working light over it: for a command what it prints as well, and
-/// a row for each of its subagents at work that has none where it was started.
+/// a row for each of its subagents at work that has none where it was started. While its request to the model fails it
+/// says why, and when it is sent again.
 struct ChatLive: View {
     let model: ChatModel
     @State private var watched: Watched?
     /// A step this quick shows only its name, so a run of them doesn't flicker.
     static let slow: TimeInterval = 2
+    /// The line's. With it, what comes in its place takes as much room: the line under an answer (`ChatActs`), which is
+    /// nearer to the words.
+    static let height = Metrics.control + Metrics.gapWide - Metrics.chatGap
 
     private var helpers: [Subagent] { model.session?.runningSubagents ?? [] }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
             let running = model.running
-            if let since = running?.since ?? model.stepNow?.since {
+            if let failing = model.failing {
+                ChatNoteLine(note: failing.note, model: model)
+                TimelineView(.periodic(from: .now, by: 1)) { line(failing.next(at: $0.date), since: nil) }
+            } else if let since = running?.since ?? model.stepNow?.since {
                 TimelineView(.periodic(from: since, by: 1)) { now in
                     let ran = now.date.timeIntervalSince(since)
                     VStack(alignment: .leading, spacing: Metrics.gapWide) {
-                        line(since: ran < Self.slow ? nil : ran)
+                        line(words, since: ran < Self.slow ? nil : ran)
                         if ran >= Self.slow, let lines = running?.lines, !lines.isEmpty { ChatPrinting(lines: lines) }
                     }
                 }
             } else if let since = helpers.map(\.started).min(), model.doing == nil {
-                TimelineView(.periodic(from: since, by: 1)) { line(since: $0.date.timeIntervalSince(since)) }
+                TimelineView(.periodic(from: since, by: 1)) { line(words, since: $0.date.timeIntervalSince(since)) }
             } else {
-                line(since: nil)
+                line(words, since: nil)
             }
             let told = model.toldRuns, untold = helpers.filter { !told.contains($0.id) }
             if !untold.isEmpty {
@@ -91,16 +98,19 @@ struct ChatLive: View {
         }
     }
 
-    private func line(since ran: TimeInterval?) -> some View {
+    private func line(_ words: String, since ran: TimeInterval?) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
             Text(words).font(.ui(TextSize.reading)).lineLimit(1).truncationMode(.middle).workingLight()
             if let ran { ChatTime(seconds: ran) }
         }
+        .frame(height: Self.height)
     }
 
-    private var words: String {
+    var words: String {
         if let step = model.doing { return step }
-        return helpers.isEmpty ? String(localized: "Working") : String(localized: "\(helpers.count) agents at work")
+        guard helpers.isEmpty else { return String(localized: "\(helpers.count) agents at work") }
+        // As its row says it, but until the turn's end is on the page.
+        return model.working ? model.session?.statusWords ?? "" : AgentStatus.working.words
     }
 }
 
@@ -110,6 +120,22 @@ extension ChatModel {
         let step = session?.stepWords
         guard running != nil || saying.isEmpty && (step == nil || step != stepOver) else { return nil }
         return step ?? stepNow.map { ChatSteps.words($0.tool, $0.detail) }
+    }
+    /// The agent's request to the model fails, and it sends it again by itself.
+    var failing: ConversationEvent.Failing? { working ? app.latest(ConversationEvent.self, id)?.failing : nil }
+}
+
+extension ConversationEvent.Failing {
+    /// What failed, as the conversation says it once the agent gives up.
+    var note: ChatNotice {
+        var note = ChatNotice(.requestFailed, why)
+        note.times = times
+        return note
+    }
+    /// What the agent does about it.
+    func next(at now: Date) -> String {
+        guard let wait = again?.timeIntervalSince(now), wait > 0 else { return String(localized: "Trying again") }
+        return String(localized: "Trying again in \(ChatAnswer.took(wait))")
     }
 }
 

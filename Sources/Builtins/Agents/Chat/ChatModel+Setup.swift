@@ -3,9 +3,12 @@ import Core
 import Foundation
 import KelpKit
 
-/// What the agents offered, by agent, folder and login.
+/// What the agents offered, by agent, folder and login, and the commands and skills the user and the project have there
+/// for those that don't say theirs.
 @MainActor
-final class ChatOffers { var byPlace: [[String]: SessionOffers.Offers] = [:] }
+final class ChatOffers {
+    var byPlace: [[String]: SessionOffers.Offers] = [:], own: [[String]: [SessionOffers.Command]] = [:]
+}
 
 /// What the chat runs with, and changing it.
 extension ChatModel {

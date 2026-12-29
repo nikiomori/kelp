@@ -33,11 +33,10 @@ struct OverviewSpent: Equatable {
         let parts = (dollars > 0 ? [Self.money(dollars)] : []) + (worth > 0 ? [Self.about(worth)] : [])
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
-    /// "0.34 % of your Claude Code week" for each plan, nil without one. `name` gives an agent's, `figure` writes a
-    /// share.
-    func ofWeeks(_ name: (String) -> String, figure: (Double) -> String = Self.exactly) -> String? {
+    /// "0.34 % of your Claude Code week" for each plan, nil without one. `name` gives an agent's.
+    func ofWeeks(_ name: (String) -> String) -> String? {
         let parts = shares.filter { $0.value > 0 }.sorted { $0.key < $1.key }.map { agent, share in
-            String(localized: "\(figure(share)) of your \(name(agent)) week")
+            String(localized: "\(Self.exactly(share)) of your \(name(agent)) week")
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
@@ -60,11 +59,8 @@ struct OverviewPlan: Equatable { var used: Double, since: String }
 /// One piece of work: a pull request (or its branch before there is one) with every chat that worked on it, or a chat
 /// on the project's main branch.
 struct OverviewTask: Identifiable {
-    /// `ready` is a pull request GitHub lets in; `open` is any other work not done.
-    enum State: Equatable { case done(Date), ready, asks, working, open }
-    struct Lines: Equatable { var added = 0, removed = 0 }
     struct Chat: Identifiable {
-        var id: String, agent: String, title: String, model: String, turns: Int
+        var id: String, title: String
         /// The Kelp chat, when it is one.
         var session: String?
         var pay: OverviewPay
@@ -74,42 +70,52 @@ struct OverviewTask: Identifiable {
     var id: String, title: String
     /// The project's name, and its id when it is one of Kelp's.
     var project: String, repo: String?
-    var state: State
     var pr: GitHub.PullRequest?
-    /// The lines changed and not committed yet.
-    var uncommitted: Lines?
+    /// When its pull request was merged, or when it was committed on the main branch with nothing left over.
+    var mergedAt: Date?, committedAt: Date?
     var chats: [Chat]
-    /// The last day it was worked on.
-    var last: String
 
-    var doneAt: Date? { if case .done(let at) = state { at } else { nil } }
+    var isOpen: Bool { pr != nil && mergedAt == nil }
     func spent(_ span: KeyPath<Chat, OverviewAmount>) -> OverviewSpent {
         chats.reduce(OverviewSpent()) { $0 + OverviewSpent($1.pay, $1[keyPath: span]) }
     }
 }
 
+/// A line of the day or the week: a project, a goal or another piece of work, with how long its agents were at it and
+/// what that cost.
+struct OverviewLine: Identifiable {
+    var id: String, name: String, words: String
+    var worked: TimeInterval, spent: OverviewSpent
+    /// What a click shows: a goal, by its id, or another piece of work. A project's line only tells.
+    var goal: String?, task: OverviewTask?
+
+    /// Whether anyone was at it, or it cost something.
+    var isWork: Bool { worked > 0 || spent.price > 0 }
+}
+
 /// The last days' work and what it cost, put together from the agents' logs (`UsageTasks`), the projects' pull requests
-/// and what the chats do now. An object, so a page that is given the same one again isn't drawn again, and what only
-/// one page shows (`groups`, `projects`) is made once, when that page asks for it.
+/// and what the chats do now. An object, so a page that is given the same one again isn't drawn again.
 final class OverviewCosts {
     /// What the app knows of the work besides its cost: values, so that a change in any of them can be told.
     struct Known: Equatable {
         struct Chat: Equatable {
             var title: String, status: AgentStatus
-            /// The lines its last turn changed that aren't committed.
-            var uncommitted: OverviewTask.Lines?
+            /// Whether its last turn left files that aren't committed.
+            var uncommitted = false
         }
         var open: [String: [GitHub.PullRequest]] = [:], merged: [String: [GitHub.PullRequest]] = [:]   // by project id
         var plans: [String: OverviewPlan] = [:]
         var chats: [String: Chat] = [:]   // by session
         /// The names of Kelp's projects and of the agents, by id.
         var projects: [String: String] = [:], agents: [String: String] = [:]
+        /// Each chat's status changes in these days, oldest first.
+        var trails: [String: [SessionHistory.Change]] = [:]
     }
+    /// A goal with every chat that was at its tasks.
+    struct Goal: Equatable { var id: String, name: String, project: String, chats: Set<String> }
+
     let tasks: [OverviewTask]
-    /// The last 7 days, oldest first, with what the API was paid on each.
-    let days: [UsageTasks.Day]
-    var today: String { days.last?.day ?? "" }
-    var spentToday: Double { days.last?.cost ?? 0 }
+    private let known: Known
 
     /// `days` are the last 7, oldest first.
     init(_ read: UsageTasks.Result, days: [String], known: Known) {
@@ -138,40 +144,34 @@ final class OverviewCosts {
         }
         func chat(_ part: UsageTasks.Part) -> OverviewTask.Chat {
             OverviewTask.Chat(
-                id: part.chat, agent: part.agent,
+                id: part.chat,
                 title: part.session.flatMap { known.chats[$0]?.title } ?? part.title ?? known.agents[part.agent]
                     ?? part.agent,
-                model: part.model, turns: part.turns, session: part.session, pay: pay(part),
+                session: part.session, pay: pay(part),
                 today: amount(part, from: today), week: amount(part, from: first), all: amount(part, from: ""))
         }
-        let prs = Self.byBranch(known.open).merging(Self.byBranch(known.merged)) { open, _ in open }
         let byTask = Dictionary(grouping: read.parts) { part in
             part.branch.map { "\(part.repo ?? part.project)|\($0)" } ?? part.chat
         }
+        let prs = Self.byBranch(known.open).merging(Self.byBranch(known.merged)) { open, _ in open }
         tasks = byTask.map { id, parts in
             let chats = parts.map(chat).sorted { ($0.all.price, $0.id) > ($1.all.price, $1.id) }
             let part = parts[0], sessions = chats.compactMap(\.session)   // a group is never empty
-            let now = sessions.compactMap { known.chats[$0] }, left = now.compactMap(\.uncommitted)
+            let pr = prs[id]
+            // Work on the main branch isn't done while its chat goes on, or while some of it isn't committed.
+            let goesOn = sessions.compactMap { known.chats[$0] }.contains {
+                $0.uncommitted || [.working, .waiting, .error].contains($0.status)
+            }
             let project =
                 part.repo.flatMap { known.projects[$0] }
                 ?? (part.session == nil ? part.project : String(localized: "Chats"))
-            var task = OverviewTask(
-                id: id, title: prs[id]?.title ?? chats[0].title, project: project, repo: part.repo, state: .open,
-                pr: prs[id], chats: chats, last: parts.flatMap(\.days).map(\.day).max() ?? "")
-            if !left.isEmpty {
-                task.uncommitted = .init(
-                    added: left.reduce(0) { $0 + $1.added }, removed: left.reduce(0) { $0 + $1.removed })
-            }
-            let committed = part.branch == nil ? sessions.compactMap { read.committed[$0] }.max() : nil
-            task.state = Self.state(task, now.map(\.status), committed: committed)
-            return task
+            return OverviewTask(
+                id: id, title: pr?.title ?? chats[0].title, project: project, repo: part.repo, pr: pr,
+                mergedAt: pr?.mergedAt.flatMap(CIRuns.date),
+                committedAt: part.branch == nil && !goesOn ? sessions.compactMap { read.committed[$0] }.max() : nil,
+                chats: chats)
         }
-        self.days = days.map { day in
-            UsageTasks.Day(
-                day: day,
-                cost: read.parts.filter { pay($0) == .api }
-                    .reduce(0) { $0 + $1.days.reduce(0) { $0 + ($1.day == day ? $1.cost : 0) } })
-        }
+        self.known = known
     }
 
     /// The pull requests by the id of the task on their branch. Of several on one branch it is the one merged last, or
@@ -182,20 +182,7 @@ final class OverviewCosts {
         }
     }
 
-    /// Done is merged, or committed where there is no pull request, with nothing left to commit.
-    private static func state(_ task: OverviewTask, _ chats: [AgentStatus], committed: Date?) -> OverviewTask.State {
-        if let merged = task.pr?.mergedAt, let at = CIRuns.date(merged) { return .done(at) }
-        if task.pr?.isReady == true { return .ready }
-        if chats.contains(where: { [.waiting, .error].contains($0) }) { return .asks }
-        if chats.contains(.working) { return .working }
-        if let committed, task.uncommitted == nil { return .done(committed) }
-        return .open
-    }
-
     // MARK: What the pages show
-
-    func done(since: Date) -> Int { tasks.count { ($0.doneAt ?? .distantPast) >= since } }
-    var ready: Int { tasks.count { $0.state == .ready } }
 
     /// What a chat at work has cost so far, when the API is paid for it.
     func dollars(of session: String) -> Double { paid[session] ?? 0 }
@@ -203,82 +190,80 @@ final class OverviewCosts {
         if let session = chat.session, chat.pay == .api { sums[session, default: 0] += chat.all.price }
     }
 
-    /// Today in one project: what got done, the latest first, what waits for the user or lies uncommitted, and what it
-    /// spent. `other` is today's work in no pull request and not in those lists, such as a review or a question.
-    struct Project: Identifiable {
-        var name: String, repo: String?, done: [OverviewTask], open: [OverviewTask], spent: OverviewSpent
-        var other: [OverviewTask] = []
-        var id: String { repo ?? name }
+    /// The projects worked on since the day began, the dearest first.
+    func today(since start: Date, now: Date = Date()) -> [OverviewLine] {
+        let lines = Dictionary(grouping: tasks) { $0.repo ?? $0.project }.compactMap { id, tasks -> OverviewLine? in
+            let merged = tasks.count { ($0.mergedAt ?? .distantPast) >= start }
+            let committed = tasks.count { ($0.committedAt ?? .distantPast) >= start }
+            let open = tasks.count(where: \.isOpen)
+            let words = [
+                merged > 0 ? String(localized: "\(merged) merged") : nil,
+                committed > 0 ? String(localized: "\(committed) committed") : nil,
+                open > 0 ? String(localized: "\(open) open") : nil
+            ].compactMap { $0 }.joined(separator: ", ")
+            let line = OverviewLine(
+                id: id, name: tasks[0].project, words: words.isEmpty ? Self.nothing : words,
+                worked: worked(tasks, since: start, now: now),
+                spent: tasks.reduce(OverviewSpent()) { $0 + $1.spent(\.today) })
+            return merged + committed > 0 || line.isWork ? line : nil
+        }
+        return Self.dearestFirst(lines)
     }
 
-    /// The projects worked on today and those where something waits, the busiest first.
-    func projects(since: Date) -> [Project] {
-        if let today = madeToday, today.since == since { return today.projects }
-        let projects = Dictionary(grouping: tasks) { $0.repo ?? $0.project }.values.compactMap { tasks -> Project? in
-            let done = tasks.filter { ($0.doneAt ?? .distantPast) >= since }
-            let open = tasks.filter { task in
-                task.doneAt == nil && (task.pr != nil || (task.state == .open && task.uncommitted != nil))
-            }
-            let spent = tasks.reduce(OverviewSpent()) { $0 + $1.spent(\.today) }
-            let listed = Set((done + open).map(\.id))
-            let other = tasks.filter { $0.pr == nil && !listed.contains($0.id) && $0.spent(\.today).words != nil }
-            guard !done.isEmpty || !open.isEmpty || spent.words != nil else { return nil }
-            return Project(
-                name: tasks[0].project, repo: tasks[0].repo,
-                done: done.sorted { ($0.doneAt ?? since) > ($1.doneAt ?? since) },
-                open: open.sorted { ($0.state == .ready ? 0 : 1, $0.title) < ($1.state == .ready ? 0 : 1, $1.title) },
-                spent: spent, other: other)
+    /// The week's work, the dearest first: a goal with all that was done for it, and every other piece by itself.
+    func week(since start: Date, goals: [Goal] = [], now: Date = Date()) -> [OverviewLine] {
+        let owners = Dictionary(
+            goals.flatMap { goal in goal.chats.map { ($0, goal) } }, uniquingKeysWith: { a, _ in a })
+        func owner(_ task: OverviewTask) -> Goal? {
+            task.chats.lazy.compactMap(\.session).compactMap { owners[$0] }.first
         }
-        .sorted { ($1.done.count, $1.spent.price, $0.name) < ($0.done.count, $0.spent.price, $1.name) }
-        madeToday = (since, projects)
-        return projects
-    }
-    private var madeToday: (since: Date, projects: [Project])?
-
-    /// The week's work paid for one way, each piece with that part of its cost only, the dearest first.
-    struct Group: Identifiable {
-        struct Row: Identifiable {
-            var task: OverviewTask, amount: OverviewAmount
-            var id: String { task.id }
+        let lines = Dictionary(grouping: tasks) { owner($0)?.id ?? $0.id }.compactMap { id, tasks -> OverviewLine? in
+            let goal = owner(tasks[0]), chats = Set(tasks.flatMap(\.chats).map(\.id)).count
+            let line = OverviewLine(
+                id: id, name: goal?.name ?? tasks[0].title,
+                words: (goal?.project ?? tasks[0].project) + ", " + String(localized: "\(chats) chats"),
+                worked: worked(tasks, since: start, now: now),
+                spent: tasks.reduce(OverviewSpent()) { $0 + $1.spent(\.week) },
+                goal: goal?.id, task: goal == nil ? tasks[0] : nil)
+            let isDone = tasks.contains { ($0.mergedAt ?? $0.committedAt ?? .distantPast) >= start }
+            return isDone || line.isWork ? line : nil
         }
-        /// `total` is dollars, or for a plan its share.
-        var pay: OverviewPay, rows: [Row], total: Double
-        var id: OverviewPay { pay }
-        /// The agents that did it, by id.
-        var agents: [String] { Set(rows.flatMap(\.task.chats).map(\.agent)).sorted() }
+        return Self.dearestFirst(lines)
     }
 
-    /// The API first, then the plans, the most used first, then the agents whose plan can't be read.
-    private(set) lazy var groups: [Group] = {
-        let pays = Set(tasks.flatMap(\.chats).map(\.pay))
-        return pays.compactMap { pay -> Group? in
-            let rows = tasks.compactMap { task -> Group.Row? in
-                var part = task
-                part.chats = task.chats.filter { $0.pay == pay && $0.week.price > 0 }.sorted {
-                    $0.week.price > $1.week.price
-                }
-                guard !part.chats.isEmpty else { return nil }
-                let amount = part.chats.reduce(into: OverviewAmount()) {
-                    ($0.price, $0.share) = ($0.price + $1.week.price, $0.share + $1.week.share)
-                }
-                return Group.Row(task: part, amount: amount)
-            }
-            guard !rows.isEmpty else { return nil }
-            return Group(
-                pay: pay, rows: rows.sorted { ($0.amount.price, $0.id) > ($1.amount.price, $1.id) },
-                total: rows.reduce(0) { $0 + (pay.isPlan ? $1.amount.share : $1.amount.price) })
-        }
-        .sorted { ($0.pay.rank, $1.total, "\($0.pay)") < ($1.pay.rank, $0.total, "\($1.pay)") }
-    }()
-}
+    private static func dearestFirst(_ lines: [OverviewLine]) -> [OverviewLine] {
+        lines.sorted { ($1.spent.price, $1.worked, $0.id) < ($0.spent.price, $0.worked, $1.id) }
+    }
+    private static var nothing: String { String(localized: "Nothing merged yet") }
 
-extension OverviewPay {
-    fileprivate var isPlan: Bool { if case .plan = self { true } else { false } }
-    fileprivate var rank: Int {
-        switch self {
-        case .api: 0
-        case .plan: 1
-        case .unknown: 2
+    /// "9 pull requests merged in 3 projects, $31.40.", with the projects only where `inProjects`.
+    func facts(since start: Date, _ span: KeyPath<OverviewTask.Chat, OverviewAmount>, inProjects: Bool) -> String {
+        let merged = tasks.filter { ($0.mergedAt ?? .distantPast) >= start }
+        let projects = Set(merged.map { $0.repo ?? $0.project }).count
+        let words =
+            merged.isEmpty
+            ? Self.nothing
+            : inProjects
+                ? String(localized: "\(merged.count) pull requests merged in \(projects) projects")
+                : String(localized: "\(merged.count) pull requests merged")
+        let spent = tasks.reduce(OverviewSpent()) { $0 + $1.spent(span) }
+        return words + (spent.words.map { ", " + $0 } ?? "") + "."
+    }
+
+    /// How long the chats of `tasks` were at work since `start`, together.
+    /// Limit: a chat that worked on two branches counts its whole time for each, and one deleted since has none.
+    private func worked(_ tasks: [OverviewTask], since start: Date, now: Date) -> TimeInterval {
+        Set(tasks.flatMap(\.chats).compactMap(\.session)).reduce(0) { sum, id in
+            // A trail that ends at work, of a chat that isn't, was cut off: nobody knows how long that lasted.
+            let end = known.chats[id]?.status == .working ? now : .distantPast
+            return sum + Self.worked(known.trails[id] ?? [], since: start, until: end)
+        }
+    }
+    /// The time spent at work from `start` on in status changes that are oldest first. The last one lasts until `end`.
+    static func worked(_ changes: [SessionHistory.Change], since start: Date, until end: Date) -> TimeInterval {
+        zip(changes, changes.dropFirst().map(\.at) + [end]).reduce(0) { sum, step in
+            guard step.0.status == .working else { return sum }
+            return sum + max(0, step.1.timeIntervalSince(max(step.0.at, start)))
         }
     }
 }

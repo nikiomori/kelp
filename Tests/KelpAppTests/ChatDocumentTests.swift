@@ -104,6 +104,20 @@ private func printed(_ text: String) -> Turn {
     #expect(document.text == "# t\n\n## a\n\n\(text)\(end)\n\n## You\n\n```\n<b>\n```\n")
 }
 
+/// A path with a space stands in `<…>`, as a Markdown tab wants it. In code it stays as it was written.
+@Test(arguments: [
+    (
+        "![a](out/my chart.png \"b\")\n- [`c d.swift`](/e/c d.swift:12)",
+        "![a](<out/my chart.png> \"b\")\n- [`c d.swift`](</e/c d.swift:12>)"
+    ),
+    ("[a](b.md) [c](<d e.md>) `[f](g h.md)`", "[a](b.md) [c](<d e.md>) `[f](g h.md)`"),
+    ("```md\n[a](b c.md)\n```\n[a](b c.md)", "```md\n[a](b c.md)\n```\n[a](<b c.md>)")
+])
+@MainActor func aPathWithASpaceIsReadInADocument(text: String, written: String) {
+    let document = ChatDocument(title: "t", agent: "a", turns: [said(.agent, text)])
+    #expect(document.text == "# t\n\n## a\n\n\(written)\n")
+}
+
 /// A tag the user typed is a word, not a tag of the page.
 @Test @MainActor func whatIsTypedIsRead() {
     let document = ChatDocument(title: "t", agent: "a", turns: [said(.user, "Why is <b> in `<p>` not </b>, 1 < 2?")])

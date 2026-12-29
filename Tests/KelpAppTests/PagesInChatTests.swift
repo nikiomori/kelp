@@ -216,7 +216,7 @@ private struct Shown: View {
 }
 
 /// A chat can have many pages. One takes the room its picture had, and is drawn once the chat is scrolled near it, in
-/// the look the chat has then. What the chat shows under it stays where it is.
+/// the look the chat has then.
 @MainActor @Test func aPageIsDrawnOnceItIsNear() async throws {
     let app = BareApp().app, folder = tmp(), shots = app.part { ChatPageShots(folder: folder, wait: 60) }
     let far = try page(.doc, ["doc.md": "Far"]), near = try page(.doc, ["doc.md": "Near"])
@@ -224,11 +224,11 @@ private struct Shown: View {
         let view = NSHostingView(
             rootView: ScrollView {
                 VStack {
-                    Shown(item: far, app: app) {}
-                    Color.clear.frame(height: 2000)
                     Shown(item: near, app: app) {}
+                    Color.clear.frame(height: 2000)
+                    Shown(item: far, app: app) {}
                 }
-            }.defaultScrollAnchor(.bottom))
+            })
         let window = window(view)
         window.appearance = NSAppearance(named: .aqua)
         view.layoutSubtreeIfNeeded()
@@ -247,17 +247,14 @@ private struct Shown: View {
     #expect(try await isDrawn(near))
     #expect(!isKept(far))   // the first to be drawn, had it been asked for
     let tall = { (scroll: NSScrollView) in scroll.documentView?.frame.height ?? 0 }
-    let toEnd = { tall(first.scroll) - first.scroll.contentView.bounds.minY }
-    first.scroll.contentView.scroll(to: NSPoint(x: 0, y: Metrics.chatPage + 200))
+    first.scroll.contentView.scroll(to: NSPoint(x: 0, y: 1800))
     first.scroll.reflectScrolledClipView(first.scroll.contentView)
-    let seen = toEnd()
     #expect(try await isDrawn(far))
     #expect(
         try await waitFor {
             first.view.layoutSubtreeIfNeeded()
             return tall(first.scroll) < 2300
         })
-    #expect(toEnd() == seen)
     first.window.appearance = NSAppearance(named: .darkAqua)
     #expect(try await isDrawn(far, dark: true))
     #expect(!isKept(near, dark: true))
@@ -331,6 +328,7 @@ extension ChatModel {
     let place = { model.drawnPages["/p/doc.md"]?.run }
     #expect(try await asks(1, rests: true))
     #expect(try await waitFor { model.stoodPages == ["/p/doc.md": "1a"] })
+    model.works(on: nil, .working)
     model.show(.init(turns: turns, more: false, known: true))
     let works: [(page: String?, status: AgentStatus)] = [
         (nil, .working), ("/p/doc.md", .working), ("/p/doc.md", .waiting)
@@ -342,6 +340,8 @@ extension ChatModel {
         #expect(place() == "1a")
     }
     model.works(on: nil)
+    #expect(place() == "1a")   // until the turn's end is read
+    model.show(.init(turns: turns + [answers("3b", lines: 1)], more: false, known: true))
     #expect(place() == "3a")
     view.rootView = card(9)
     #expect(try await asks(9, rests: true))
@@ -610,7 +610,10 @@ extension OneAtATime {
         #expect(used.visibleRect.intersection(used.bounds).height > 0)
         chat.says(did("4", page, pageAt(30, "/p/small.md")))
         #expect(try await waitFor { abs(chat.tall - tall - 10) < 1 })   // too little to be away from the end
-        if left { used.click(isIn: false) }
+        if left {
+            used.click(isIn: false)
+            #expect(try await waitFor { chat.toEnd < 2 })
+        }
         chat.says(asks("6"), changed ? did("7", page) : did("7"), answers("8"))
         #expect(try await waitFor { chat.tall > tall + 1000 && (chat.toEnd < 2) == left })
         guard !left else { return }

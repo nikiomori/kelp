@@ -29,6 +29,15 @@ public struct AgentMenu: Equatable, Sendable {
     /// It is a sign-in (`StartupQuestion.signIn`), which only the terminal does: no `options`.
     public var isSignIn = false
 
+    /// What clears the agent's field of it (Crush): the Esc that closes a dialog, or the click there that takes the
+    /// keys from a program. nil for a question, which stays.
+    public var wayOut: String?
+    /// It is a program in a terminal of the agent's (Crush), which waits for the user of it. It gets every key.
+    public var isProgram = false
+
+    /// Whether only its terminal answers it. One with a row for words has an empty list of answers.
+    public var isTerminals: Bool { isSignIn || options.isEmpty && ownWords == nil }
+
     /// What a card shows of the answers, which tells one dialog from the next.
     public var labels: [String] { options.map(\.label) }
     /// The digit beside each answer, "" for one without. nil where they count from 1, as Kelp does, or there are none:
@@ -37,9 +46,11 @@ public struct AgentMenu: Equatable, Sendable {
         let digits = options.map { $0.key.flatMap { Int($0) }.map(String.init) ?? "" }
         return digits.allSatisfy(\.isEmpty) || digits == options.indices.map { "\($0 + 1)" } ? nil : digits
     }
-    /// Whether `other` is the same question, wherever its cursor is: a glance later it may be about something else.
+    /// Whether `other` is the same question, wherever its cursor is: a glance later it may be about something else. A
+    /// program may change its title.
     public func isSame(as other: AgentMenu) -> Bool {
-        (labels, question, command) == (other.labels, other.question, other.command) && words == other.words
+        if isProgram, other.isProgram { return true }
+        return (labels, question, command) == (other.labels, other.question, other.command) && words == other.words
             && isCut == other.isCut
     }
     /// The answer "allow" or "deny" stands for.
@@ -48,7 +59,7 @@ public struct AgentMenu: Equatable, Sendable {
         // The one for this time: "Yes, and don't ask again" is another answer.
         case "allow":
             options.first {
-                $0.label.contains(/^(Yes$|(Allow|Approve|Accept\ plan|Trust|Run)\b(?!.*(always|session)))/)
+                $0.label.contains(/^(Yes$|(Allow|Approve|Accept plan|Trust|Run|Start coding)\b(?!.*(always|session)))/)
             }
                 ?? options.first { $0.label.contains(Self.once) }
         case "deny": options.first { Self.isNo($0.label) && !$0.label.contains(/^Never\b|in the future/) }
@@ -84,6 +95,7 @@ extension AgentMenu {
         if let menu = crush(screen) ?? plan(screen) { return (menu, "") }
         let rows = screen.split(separator: "\n", omittingEmptySubsequences: false).map { Row(String($0)) }
         guard let found = rows.indices.reversed().lazy.compactMap({ group(at: $0, rows) }).first else { return nil }
+        if rows[found.first].words.contains(/^[❯›] +\d/), StartupQuestion.inputBoxIsLast(on: screen) { return nil }
         var menu = AgentMenu(options: found.options)
         menu.readWords(above: found.first, rows)
         let below = rows[(found.first + menu.options.count)...]

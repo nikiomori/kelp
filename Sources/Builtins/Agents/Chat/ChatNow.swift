@@ -223,18 +223,30 @@ private struct ChatPhase: View {
     }
 }
 
-/// An agent in the unfolded line: its task, what it does, and for how long.
+/// An agent in the unfolded line: its task, what it does, beside it or else under it, and for how long.
 private struct ChatTeamRow: View {
     let helper: ChatHelper, model: ChatModel
 
     var body: some View {
         let state = model.state(of: helper)
-        HStack(spacing: Metrics.gap) {
-            ChatHelperMark(state: state).frame(width: Metrics.mark)
-            ChatSaid(helper.task, model).fontWeight(.medium).lineLimit(1).layoutPriority(1)
-                .foregroundStyle(state.works ? .primary : .secondary)
-            Text(verbatim: does(state)).foregroundStyle(state.asks ? Color.textOrange : .secondary).lineLimit(1)
-            Spacer(minLength: 0)
+        let task = ChatSaid(helper.task, model).fontWeight(.medium).lineLimit(1)
+            .foregroundStyle(state.works ? .primary : .secondary)
+        let does = Text(verbatim: does(state)).lineLimit(1)
+            .foregroundStyle(state.asks ? Color.textOrange : .secondary)
+        HStack(alignment: .firstTextBaseline, spacing: Metrics.gap) {
+            ChatHelperMark(state: state).frame(width: Metrics.mark).accessibilityHidden(true)   // the words say it
+            // By the task's length alone: what it does changes all the time, and the row would jump with it.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Metrics.gap) {
+                    task.fixedSize()
+                    does.frame(idealWidth: TextSize.of(Metrics.wordsRoom), maxWidth: .infinity, alignment: .leading)
+                }
+                VStack(alignment: .leading, spacing: Metrics.lineGap) {
+                    task
+                    does
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
             ChatHelperTime(helper: helper, state: state)
         }
         .contentShape(Rectangle())
@@ -242,7 +254,7 @@ private struct ChatTeamRow: View {
 
     private func does(_ state: ChatHelperState) -> String {
         switch state {
-        case .working: model.does(helper, state) ?? ""
+        case .working: model.does(helper, state) ?? " "   // as tall as words, so the row doesn't grow with the first
         case .done: String(localized: "Done")
         case .failed: String(localized: "Failed")
         case .left: String(localized: "Didn’t finish")

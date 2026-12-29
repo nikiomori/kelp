@@ -1,6 +1,7 @@
 import Core
 import Daemon
 import Foundation
+import Network
 
 // kelpd is Kelp's background daemon. launchd runs it (see `kelp install`), or the app or CLI starts it on demand.
 if CommandLine.arguments.contains("--can-adopt") {
@@ -52,6 +53,9 @@ do {
         keep(DispatchSource.makeSignalSource(signal: signalNumber, queue: .main))
     }
     try daemon.start(adopting: handover)
+    let network = NWPathMonitor()
+    network.pathUpdateHandler = { daemon.network(isThere: $0.status != .unsatisfied) }
+    network.start(queue: .global(qos: .utility))
     // kelpd quits when its home folder is deleted or moved away (a temp folder for a test or a snapshot). Nobody can
     // reach its socket then, and an idle daemon has no other reason to end, so it used to stay for good (once 90 of
     // them, 600 MB).

@@ -19,6 +19,7 @@ final class Sessions: Sendable, WorkspaceSessions {
     let pausingIdle = OSAllocatedUnfairLock(initialState: (busy: false, lookedAt: Date.distantPast))
     let updates: AgentUpdates   // Claude Code restarted into the update it installed (AgentUpdates.swift)
     let keepAwake = KeepAwake()   // the Mac kept awake while agents work (`applyKeepAwake`)
+    let hasNetwork = OSAllocatedUnfairLock(initialState: true)   // now, for `waitForNetwork`
     let store: Store
     let settings: SettingsStore
     let root: URL

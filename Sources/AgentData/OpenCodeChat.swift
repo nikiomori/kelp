@@ -72,15 +72,16 @@ public enum OpenCodeChat {
                     window = ModelWindows.modelsDev(provider, id, in: ModelWindows.cache(for: url, in: caches))
                 }
                 messages.append(
-                    AgentDatabases.text(st, 0) == "user" ? [prompt(message)] : answer(message, blocks))
+                    AgentDatabases.text(st, 0) == "user"
+                        ? [prompt(message, id: AgentDatabases.text(st, 3))] : answer(message, blocks))
             }
             let rows = "FROM session_message m WHERE session_id = '\(id)' AND type IN ('user', 'assistant')"
             let parts = """
                 (SELECT json_object('parts', json_group_array(json(data))) FROM
                  (SELECT data FROM session_part WHERE message_id = m.id ORDER BY ordinal))
                 """
-            if !AgentDatabases.query(db, "SELECT type, data, \(parts) \(rows) ORDER BY seq DESC", row: row) {
-                AgentDatabases.query(db, "SELECT type, data, '' \(rows) ORDER BY seq DESC", row: row)
+            if !AgentDatabases.query(db, "SELECT type, data, \(parts), id \(rows) ORDER BY seq DESC", row: row) {
+                AgentDatabases.query(db, "SELECT type, data, '', id \(rows) ORDER BY seq DESC", row: row)
             }
             if messages.isEmpty, whole {
                 old = true
@@ -89,7 +90,7 @@ public enum OpenCodeChat {
                     """
                     SELECT json_extract(data, '$.role'), data,
                      (SELECT json_object('parts', json_group_array(json(data))) FROM
-                     (SELECT data FROM part WHERE message_id = m.id ORDER BY id))
+                     (SELECT data FROM part WHERE message_id = m.id ORDER BY id)), id
                     FROM message m WHERE session_id = '\(id)' ORDER BY time_created DESC, id DESC
                     """, row: row)
             }
@@ -164,12 +165,12 @@ public enum OpenCodeChat {
         ((of as? [String: Any])?[key] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) }
     }
 
-    private static func prompt(_ message: [String: Any]) -> [String: Any] {
+    private static func prompt(_ message: [String: Any], id: String) -> [String: Any] {
         let files = message["files"] as? [[String: Any]] ?? []
         let pictures = files.compactMap { picture($0["mime"], $0["data"]) }
         let content = [ChatLines.text(message["text"] as? String ?? "")] + pictures
         return ChatLines.message(
-            ["role": "user", "content": content], at: date(message["time"], "created") ?? .distantPast)
+            ["role": "user", "content": content], at: date(message["time"], "created") ?? .distantPast, id: id)
     }
 
     /// A line for each block, at its own time, and one for what became of each call.
@@ -199,9 +200,14 @@ public enum OpenCodeChat {
             default: break
             }
         }
-        // Why a turn failed. One the person stopped needs no words.
-        if let error = message["error"] as? [String: Any], (error["type"] as? String)?.contains("abort") != true {
-            out.append(ChatLines.failed(error["message"], at: date(message["time"], "completed") ?? at))
+        // Why a turn failed. Of one the person stopped, only that.
+        if let error = message["error"] as? [String: Any] {
+            at = date(message["time"], "completed") ?? at
+            if (error["type"] as? String)?.contains("abort") == true {
+                out.append(ChatLines.stopped(at: at))
+            } else {
+                out.append(ChatLines.failed(error["message"], at: at))
+            }
         }
         return out
     }

@@ -212,8 +212,9 @@ public enum Hooks {
         return LimitScreens.parse(text).first { $0.percent >= 100 }
     }
 
-    /// The Kilo Code and OpenCode plugin (`HookTransport.pluginDir`): busy means working, and idle means done. What it
-    /// asks goes to Kelp whole, and Kelp's answer back (`questions`). A subagent's session (one with a parent) goes
+    /// The Kilo Code and OpenCode plugin (`HookTransport.pluginDir`): busy means working, and idle means done. Kilo's
+    /// "offline" is still work: it goes on by itself once there is a network (`FailingRequest` tells it). What it asks
+    /// goes to Kelp whole, and Kelp's answer back (`questions`). A subagent's session (one with a parent) goes
     /// idle before the turn ends, so it is skipped, but it asks in the chat's terminal. The `kelp hook` runs happen one
     /// after another, so they arrive in order.
     public static let pluginJS = """
@@ -267,7 +268,6 @@ public enum Hooks {
               case "session.status":
                 if (p.status?.type === "busy") report("working");
                 if (p.status?.type === "idle") report("done");   // newer versions send only this
-                if (p.status?.type === "offline") report("waiting");   // Kilo: no network, the person retries
                 break;
               case "session.idle": report("done"); break;
               case "session.error": failed(p.error); break;

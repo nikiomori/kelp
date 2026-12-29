@@ -4,18 +4,19 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// The "overview:" screen (Window › Agents Overview), which belongs to no project: every chat of the day at once. "Now"
-/// is what to do and what came of it (`OverviewNow`), under the field that starts or asks for more. "Today" says what
-/// got done in each project and what waits there (`OverviewToday`), "7 Days" what each piece of work cost
-/// (`OverviewWeek`).
+/// The "overview:" screen (Window › Agents Overview), which belongs to no project. One thing at a time is on its
+/// stage: the question that waits longest for the user, or a goal, or the day. Beside it the lists say what else needs
+/// them, who is at work, what comes later and what is done (`OverviewLists`), and under both stands the agent that
+/// manages the goals (`OverviewStrip`). In a narrow page the lists follow the stage.
 struct OverviewView: View {
+    static let wide: CGFloat = 860
     let app: AppModel
-    /// What starts or asks for something, at the top of Now while it can be used here (`OverviewTab.showsField`).
+    /// Where what needs doing is typed, while it can be used here (`OverviewTab.talksHere`).
     let field: OverviewField?
     @State private var model: OverviewModel
-    /// The page shown.
+    @State private var answers = OverviewAnswers()
+    /// What is on the stage.
     let place: OverviewPlace
-    private var page: OverviewPlace.Page { place.page }
 
     /// Whether the tab reads the history and turns from the daemon; a picture of a made-up day doesn't.
     private let reads: Bool
@@ -31,44 +32,9 @@ struct OverviewView: View {
     }
 
     var body: some View {
-        let cards = model.cards, told = model.told(beside: beside).map { [$0] } ?? []
-        let now = NowGroups(cards + told, needing: Session.needingYou(app), beside: beside)
-        let costs = model.costs(with: cards), talks = field != nil && OverviewTab.showsField(app)
-        VStack(spacing: 0) {
-            bar(facts(now, costs))
-            // Over the page rather than in it, so it keeps the keyboard while the page is read and as it scrolls.
-            if page == .now, let field, talks || OverviewOffer.shows(app) {
-                Group {
-                    if talks { FieldBox(field: field) } else { OverviewOffer(app: app) { field.focus() } }
-                }
-                .frame(maxWidth: OverviewNow.column)
-                .padding(.horizontal, Metrics.pageInset).padding(.top, Metrics.pageTop)
-            }
-            // Until the first read is in, it isn't known who worked today, nor what it cost.
-            LoadingPage(
-                page == .now ? String(localized: "Reading the history…") : String(localized: "Adding up the cost…"),
-                until: page == .now ? model.loaded : model.loaded && (costs != nil || model.workFailed != nil)
-            ) {
-                if isEmpty(now, costs) {
-                    empty(talks: talks)
-                } else {
-                    ScrollView {
-                        // Redrawn each minute, because the waits get longer while nothing else changes.
-                        TimelineView(.periodic(from: .now, by: 60)) { _ in
-                            VStack(alignment: .leading, spacing: Metrics.blockGap) {
-                                failure
-                                switch page {
-                                case .now: self.now(now, costs)
-                                case .today: if let costs { OverviewToday(costs: costs, model: model) }
-                                case .week: if let costs { OverviewWeek(costs: costs, app: app) }
-                                }
-                            }
-                            .padding(.horizontal, Metrics.pageInset).padding(.vertical, Metrics.pageTop)
-                            .frame(maxWidth: OverviewNow.column + 2 * Metrics.pageInset).frame(maxWidth: .infinity)
-                        }
-                    }
-                }
-            }
+        GeometryReader { room in
+            // Drawn again as time passes, because the waits get longer and a plan is whole while nothing else changes.
+            TimelineView(.periodic(from: .now, by: 30)) { _ in page(wide: room.size.width >= Self.wide) }
         }
         .fontDesign(app.themes.chromeDesign)
         .watchingPlans(app)
@@ -78,123 +44,123 @@ struct OverviewView: View {
         .onChange(of: model.stamp, initial: true) { if reads { model.readCosts() } }
         .onChange(of: app.latest(LimitsEvent.self)?.usage) { if reads { model.readCosts(after: 60) } }
         .onChange(of: model.openPRs) { old, _ in if reads { model.openPRsChanged(from: old) } }
-        .onAppear { model.follow(cards) }
-        .onChange(of: cards.map(\.id)) { model.follow(cards) }
+        .onAppear { model.follow(model.cards) }
+        .onChange(of: model.cards.map(\.id)) { model.follow(model.cards) }
         .onDisappear { model.stop() }
     }
 
-    /// Overview's own chat while it is open beside the page, where it asks for itself.
-    private var beside: String? { app.workbench.chatBeside }
-
-    private func bar(_ facts: String) -> some View {
-        ContentBar {
-            if place.fromNow {
-                Button {
-                    place.back()
-                } label: {
-                    HStack(spacing: Metrics.gapTight) {
-                        Image(systemName: "chevron.left").font(.symbol(Metrics.iconTiny))
-                        Text("Now")
-                    }
-                }
-                .help(Text("Back"))
+    private func page(wide: Bool) -> some View {
+        // What Overview told by itself is news here, unless its chat is open beside the page.
+        let told = model.told(beside: app.workbench.chatBeside).map { [$0] } ?? []
+        let cards = model.cards, desk = OverviewDesk(cards + told, app: app, since: model.today)
+        let at = place.stop(in: desk.needs, done: answers.sent), need = at.map { desk.needs[$0] }
+        let shown: String? =
+            switch place.page {
+            case .desk: need?.id
+            case .goal(let id): id
+            case .today, .week: nil
             }
-            Text(facts).font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(1)
-            Spacer()
-            Segments(
-                labels: OverviewPlace.Page.allCases.map(\.title), name: String(localized: "Period"),
-                selection: Binding {
-                    page.rawValue
-                } set: {
-                    place.show(OverviewPlace.Page(rawValue: $0) ?? .now)
-                }
-            )
-            .fixedSize()
-            OverviewMenu.Button(app: app).fixedSize()
+        var stage = Stage(
+            app: app, model: model, place: place, answers: answers, desk: desk, costs: model.costs(with: cards),
+            wide: wide)
+        let lists = OverviewLists(stage: stage, field: field, shown: shown)
+            .animation(
+                Motion.reduced ? nil : .easeOut(duration: Motion.appear),
+                value: desk.needs.map(\.id) + (desk.goals + desk.ended).map(\.id)
+                    + (desk.singles + desk.finished).map(\.id))
+        if !wide {
+            stage.below = AnyView(
+                VStack(spacing: 0) {
+                    Divider()
+                    lists
+                })
         }
-    }
-
-    /// What the bar says of the page.
-    private func facts(_ now: NowGroups, _ costs: OverviewCosts?) -> String {
-        switch page {
-        case .now: Self.facts(now.sessions.compactMap { model.project(of: $0.id) })
-        case .today: costs.map { OverviewToday.facts($0, since: model.today) } ?? ""
-        case .week: costs.map(OverviewWeek.facts) ?? ""
-        }
-    }
-
-    private func isEmpty(_ now: NowGroups, _ costs: OverviewCosts?) -> Bool {
-        switch page {
-        case .now: now.isEmpty && model.later.isEmpty && !OverviewDone.shows(costs, since: model.today)
-        case .today: costs?.projects(since: model.today).isEmpty ?? true
-        case .week: costs?.groups.isEmpty ?? true
-        }
-    }
-
-    /// Now's facts: how many chats in how many projects, as Artifacts counts its pages; nothing when there are
-    /// none, which the page says itself.
-    static func facts(_ projects: [String]) -> String {
-        projects.isEmpty ? "" : String(localized: "\(projects.count) chats · \(Set(projects).count) projects")
-    }
-
-    /// A period with no chats: centred in the page, as Artifacts', Tasks' and History's empty states are, under the
-    /// line of a read that failed.
-    private func empty(talks: Bool) -> some View {
-        VStack(spacing: 0) {
-            failure.padding(.horizontal, Metrics.pageInset).padding(.top, Metrics.pageTop)
-            if page == .week {
-                EmptyState(String(localized: "No Chats in 7 Days"), symbol: "rectangle.3.group") {
-                    Text("Chats from the last 7 days show up here.")
-                }
-            } else {
-                EmptyState(String(localized: "No Chats Today"), symbol: "rectangle.3.group") {
-                    if page == .now, talks {
-                        Text("Ask for something above, or start a chat in a project.")
-                    } else {
-                        Text("Chats you start or talk to today show up here.")
-                    }
+        return VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                OverviewStage(stage: stage, need: need)
+                if wide {
+                    Divider()
+                    ScrollView { lists }.frame(width: TextSize.of(OverviewLists.column))
                 }
             }
+            .frame(maxHeight: .infinity, alignment: .top)
+            Divider()
+            OverviewStrip(stage: stage)
         }
-    }
-
-    /// The line of the page's read that failed, with Try Again.
-    @ViewBuilder private var failure: some View {
-        if page == .now, let failed = model.failed {
-            FailureLine(failed) { Task { await model.load(since: model.today) } }
+        .onChange(of: need?.question) { answers.moved = Date() }
+        .onChange(of: place.page) { answers.moved = Date() }
+        .onChange(of: [need?.id, at.map(String.init)], initial: true) {
+            if let need, let at { place.hold(need, at: at) }
         }
-        if page != .now, let failed = model.workFailed { FailureLine(failed) { model.readCosts() } }
-    }
-
-    @ViewBuilder private func now(_ groups: NowGroups, _ costs: OverviewCosts?) -> some View {
-        if let costs, OverviewDone.shows(costs, since: model.today) {
-            OverviewDone(costs: costs, since: model.today) { place.openToday() }
+        .onChange(of: desk.needs.map(\.question)) {
+            answers.keep(desk.needs)
+            place.arrive(desk.needs, done: answers.sent)
         }
-        OverviewNow(groups: groups, later: model.later, app: app, costs: costs, project: model.project(of:))
+        .onChange(of: app.trees.filter { $0.state != .stopped }.map(\.id)) { old, now in
+            place.leave(Set(old).subtracting(now))
+        }
     }
 }
 
-/// The field in the page, in a box like a chat's message field.
-struct FieldBox: View {
-    let field: OverviewField
+/// What is on the stage now.
+struct OverviewStage: View {
+    let stage: Stage, need: OverviewNeed?
+
     var body: some View {
-        Host(field: field).fixedSize(horizontal: false, vertical: true)
-            .padding(.leading, Metrics.inset).padding(.trailing, Metrics.gap).padding(.vertical, Metrics.gap)
-            .fieldBox()
+        switch stage.place.page {
+        case .goal(let id):
+            if let tree = stage.app.trees.first(where: { $0.id == id && $0.state != .stopped }) {
+                GoalWork(stage: stage, tree: tree).id(id)
+            } else {
+                question   // it is gone: stopped, or over for two weeks
+            }
+        case .today, .week: OverviewDays(stage: stage)
+        case .desk: question
+        }
     }
 
-    private struct Host: NSViewRepresentable {
-        let field: OverviewField
-        func makeNSView(context: Context) -> OverviewField { field }
-        func updateNSView(_ view: OverviewField, context: Context) {}
+    @ViewBuilder private var question: some View {
+        if let need {
+            Group {
+                switch need {
+                case .goal(let tree, let ask): GoalAsks(stage: stage, need: need, tree: tree, ask: ask)
+                case .chat(let chat) where chat.stoppedAtLimit: ChatAtLimit(stage: stage, need: need, session: chat)
+                case .chat(let chat):
+                    if chat.followAsks, let follow = chat.follow {
+                        ChatToMerge(stage: stage, need: need, session: chat, follow: follow)
+                    } else {
+                        ChatAsks(stage: stage, need: need, session: chat)
+                    }
+                }
+            }
+            .id(need.id)   // another question begins at its top, with nothing typed for the last one
+        } else {
+            quiet
+        }
     }
-}
 
-extension View {
-    /// The outline of the field, and of the offer that stands in its place.
-    func fieldBox() -> some View {
-        overlay(
-            RoundedRectangle(cornerRadius: Metrics.radiusLG, style: .continuous)
-                .strokeBorder(Color(nsColor: .tertiaryLabelColor), lineWidth: Metrics.hairline))
+    /// Nothing waits: that is said, and who is at work.
+    @ViewBuilder private var quiet: some View {
+        let title =
+            stage.desk.needs.isEmpty
+            ? String(localized: "Nothing Is Waiting for You") : String(localized: "Nothing Else Is Waiting for You")
+        if let below = stage.below {
+            ScrollView {
+                VStack(spacing: 0) {
+                    EmptyState(title, symbol: "rectangle.3.group", lifted: false) { Text(verbatim: work) }
+                        .padding(.vertical, Metrics.emptyLift)
+                    below
+                }
+            }
+        } else {
+            EmptyState(title, symbol: "rectangle.3.group") { Text(verbatim: work) }
+        }
+    }
+    private var work: String {
+        if !stage.desk.needs.isEmpty { return String(localized: "What you left for later stays under Needs You.") }
+        let count = stage.desk.atWork
+        return count > 0
+            ? String(localized: "\(count) agents are at work. What needs you comes up here by itself.")
+            : String(localized: "No agent is at work either.")
     }
 }

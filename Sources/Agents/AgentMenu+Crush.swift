@@ -15,7 +15,7 @@ extension AgentMenu {
 
     /// Its permission, a box over the chat: what would run, on which file or page, and its answers.
     private static func permission(_ rows: [Substring]) -> AgentMenu? {
-        guard let box = box(rows), box.first?.hasPrefix(" Permission Required") == true,
+        guard let box = box(rows),
             let top = box.firstIndex(where: { $0.hasPrefix(" Tool ") }),
             let hint = box.lastIndex(where: { $0.hasPrefix(" ←/→") }), top < hint,
             // Below each other in a narrow window, where a long name takes two rows.
@@ -89,13 +89,13 @@ extension AgentMenu {
         rows.flatMap { $0.split(separator: " ") }.joined(separator: " ")
     }
 
-    /// The rows of the last box on the screen without its frame, and without what the chat has beside it.
+    /// The rows of its box without the frame, and without what the chat has beside it, or a terminal under it.
     private static func box(_ rows: [Substring]) -> [String]? {
-        guard let end = rows.lastIndex(where: { $0.contains(/╰─{20,}╯/) }),
-            let edge = rows[end].firstMatch(of: /╰(─{20,})╯/)?.output,
-            let start = rows[..<end].lastIndex(where: { $0.contains("╭\(edge.1)╮") })
+        guard let top = rows.indices.dropFirst().last(where: { rows[$0].contains("│ Permission Required ") }),
+            let edge = rows[top - 1].firstMatch(of: /╭(─{20,})╮/)?.output,
+            let end = rows[top...].firstIndex(where: { $0.contains("╰\(edge.1)╯") })
         else { return nil }
-        return rows[(start + 1)..<end].map { row in
+        return rows[top..<end].map { row in
             let cells = Array(row), bars = cells.indices.filter { cells[$0] == "│" }
             // The text and the chat have bars too: its sides are the two furthest apart that fit its width.
             let sides = bars.flatMap { left in
@@ -141,9 +141,9 @@ extension AgentMenu {
             // The keys it names for them, y and n, give the answer of the marked one (1.2.1): a click on the button
             // gives its own. Only a colour tells which is marked: as a page opens, No, and on the last one the yes.
             menu.options = [yes, no].map { label in
-                let place = "\(page[at].distance(from: page[at].startIndex, to: label.startIndex) + 1);\(top + at + 1)"
-                let key = "\u{1B}[<0;\(place)M\u{1B}[<0;\(place)m"
-                return Option(label: String(label), key: key, marked: (label == no) == (yes == "Yes"))
+                Option(
+                    label: String(label), key: click(label, of: page[at], at: top + at + 1),
+                    marked: (label == no) == (yes == "Yes"))
             }
             return menu
         }
@@ -161,6 +161,12 @@ extension AgentMenu {
         (menu.ownWords, menu.ownLimit) = (isOwn ? "\r" : "\u{1B}[A", menu.options.isEmpty ? 1000 : 500)
         menu.isTyping = isOwn && hint.contains("esc back")
         return menu
+    }
+
+    /// A click on `label`, which is in `row`, the `at`th from the top.
+    private static func click(_ label: Substring, of row: Substring, at: Int) -> String {
+        let place = "\(row.distance(from: row.startIndex, to: label.startIndex) + 1);\(at)"
+        return "\u{1B}[<0;\(place)M\u{1B}[<0;\(place)m"
     }
 
     /// The row with the two buttons of `page`, and their words.
@@ -192,4 +198,117 @@ extension AgentMenu {
         }
         return rest.isEmpty
     }
+}
+
+// What it asks without a word to its terminal: whether to build the plan it made and whether to keep the summary it
+// shows, in place of its field at rest, and more for a command, in a dialog over the field.
+
+extension AgentMenu {
+    /// Its last button opens a field for words, with a question of its own, which takes so many characters.
+    private struct AtRest {
+        let question: String, buttons: [String], forWords: String, limit: Int
+        /// What a row says of it.
+        var told: String?
+    }
+    private static let asksAtRest = [
+        AtRest(
+            question: "Ready to start coding?", buttons: ["Start coding", "Code with YOLO", "Revise plan"],
+            forWords: "What should change?", limit: 1000, told: PlanAsk.question),
+        AtRest(
+            question: "Keep this checkpoint?", buttons: ["Keep", "Discard", "Redo with notes"],
+            forWords: "What should the next one do differently?", limit: 2000)
+    ]
+
+    /// What Crush asks on `screen` that it doesn't report. One not known here is its terminal's. `atWork`: its turn
+    /// isn't over, so it may wait for the user of a program.
+    public static func crushs(untold screen: String, atWork: Bool = false) -> AgentMenu? {
+        let rows = screen.split(separator: "\n", omittingEmptySubsequences: false)
+        return newFolder(rows) ?? dialog(rows) ?? program(rows, atWork: atWork) ?? atRest(rows)
+    }
+
+    /// What gives the field on Crush's `screen` the keys again, which the user took to its chat, its sidebar or a
+    /// terminal in it: a click there. In a narrow window ⌃D first closes the details, beside which the field has no
+    /// cursor. nil while it asks something.
+    /// Limit: in a window so low that a terminal covers the field there is none to click.
+    public static func wayToCrushsField(on screen: String, atWork: Bool = false) -> String? {
+        let rows = screen.split(separator: "\n", omittingEmptySubsequences: false)
+        guard crushs(untold: screen, atWork: atWork) == nil, permission(rows) == nil else { return nil }
+        let hasDetails = rows.contains { $0.contains(/CRUSH\ ╱.*ctrl\+d\ close\ *$/) }
+        return hasDetails ? "\u{04}" : clickOnField(rows)
+    }
+
+    private static func clickOnField(_ rows: [Substring]) -> String? {
+        guard let at = rows.lastIndex(where: { $0.contains(/^\ {0,2}:::/) }),
+            let mark = rows[at].firstRange(of: ":::")
+        else { return nil }
+        return click(rows[at][mark], of: rows[at], at: at + 1)
+    }
+
+    /// Whether a program runs in a terminal on Crush's `screen`, its agent's to type in or the user's.
+    public static func hasProgram(on screen: String) -> Bool { screen.contains(/●\ running\ +│/) }
+
+    /// A program in a terminal of Crush's that is the user's to type in, by its command or the title it gives itself.
+    /// Its agent waits until that ends or is handed back. Once the turn is over nothing waits for it, and the field can
+    /// have the keys, but for a low window, where the terminal covers that.
+    private static func program(_ rows: [Substring], atWork: Bool) -> AgentMenu? {
+        let titles = zip(rows, rows.dropFirst()).compactMap { frame, row in
+            frame.contains("╭─")
+                ? row.firstMatch(of: /│\ (?:\$\ )?(\S.*?)\ +(?:user|private)\ (?:TUI\ )?●\ running\ +│/)?.1 : nil
+        }
+        let click = clickOnField(rows)
+        guard let title = titles.last, atWork || click == nil else { return nil }
+        // Where the field isn't shown, Tab goes on to the chat, and out of the whole window.
+        return AgentMenu(options: [], question: String(title), wayOut: click ?? "\t", isProgram: true)
+    }
+
+    /// A dialog of its own over the field, which only its terminal answers, by its title: "/compact" opens two, one
+    /// after the other. The menu of modes has its title in the frame, and what ⌃C asks has none. A permission is
+    /// reported.
+    private static func dialog(_ rows: [Substring]) -> AgentMenu? {
+        let titles = zip(rows, rows.dropFirst()).compactMap { frame, row in
+            row.firstMatch(of: /│\ +(Are\ you\ sure\ you\ want\ to\ quit\?)\ +│/)?.1
+                ?? frame.firstMatch(of: /╭─\ (Mode|Set\ default)\ ─/)?.1
+                ?? (frame.contains("╭─") ? row.firstMatch(of: /│\ (\S[^│╱]*?)\ ╱/)?.1 : nil)
+        }
+        guard let title = titles.last, title != "Permission Required" else { return nil }
+        return AgentMenu(options: [], question: String(title), wayOut: "\u{1B}")
+    }
+
+    private static func atRest(_ rows: [Substring]) -> AgentMenu? {
+        // The field, whose rows but the first begin with ":::", is still there under a "?" of the chat's.
+        guard let top = rows.lastIndex(where: { $0.contains(/^\ *\?\ \ \S/) }),
+            !rows[top...].contains(where: { $0.contains(/^\ *:::/) })
+        else { return nil }
+        let asks = joined(
+            ([rows[top].drop { $0 != "?" }.dropFirst()] + rows[(top + 1)...]).map(own).prefix { !$0.isEmpty })
+        guard let one = asksAtRest.first(where: { [$0.question, $0.forWords].contains(asks) }) else {
+            return AgentMenu(options: [], question: asks)
+        }
+        var menu = AgentMenu(options: [], question: one.told ?? one.question)
+        menu.isTyping = asks == one.forWords
+        // Beside each other, or below in a narrow window. The keys may be in the chat, where the letters it names for
+        // them do nothing: a click works all the same.
+        let clicks = one.buttons.map { button in
+            rows.indices[(top + 1)...].lazy.compactMap { at in
+                rows[at].firstRange(of: button).map { click(rows[at][$0], of: rows[at], at: at + 1) }
+            }.first
+        }
+        guard menu.isTyping || !clicks.contains(nil) else { return menu }   // a low window hides some
+        menu.options = zip(one.buttons, clicks).dropLast().map { Option(label: $0, key: $1) }
+        (menu.ownWords, menu.ownLimit) = (clicks.last.flatMap(\.self) ?? "\r", one.limit)
+        return menu
+    }
+}
+
+// How it stops.
+
+extension AgentMenu {
+    /// How many messages wait in a queue of Crush's own, by its `screen`: what was sent as it works, until its next
+    /// step. nil when it shows none.
+    public static func crushsQueue(on screen: String) -> Int? {
+        screen.matches(of: /│\ ▶+\ (\d+)\ Queued\ │/).last.flatMap { Int($0.1) }
+    }
+
+    /// Whether Crush says on its `screen` that one more Esc stops its turn.
+    public static func crushAsksAgain(on screen: String) -> Bool { screen.contains(/\ esc\ +press\ again\ to/) }
 }
