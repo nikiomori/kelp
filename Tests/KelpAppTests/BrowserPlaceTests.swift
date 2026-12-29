@@ -472,7 +472,10 @@ func aNameNoSiteHasMayBeWords(typed: String, words: Bool) {
     #expect(place.glance == nil && place.front === page && place.pages.pages.count == 2)
     #expect(place.tabs.split(first)?.all.last == place.tabs.front)
 
-    place.look(at: "about:blank#other")
+    place.look(at: "http://127.0.0.1:9/other")
+    let over = try #require(place.glance?.page)
+    place.run("editor.goToLine")   // its address, not the one of the page under it
+    #expect(over.address.currentEditor() != nil && page.address.currentEditor() == nil)
     place.tabs.front = first
     #expect(place.glance == nil)   // it was over the other tab
     main.window?.orderOut(nil)

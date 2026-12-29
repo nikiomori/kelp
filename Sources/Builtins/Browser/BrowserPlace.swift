@@ -366,7 +366,7 @@ final class BrowserPlace: WindowPlace {
         case "editor.nextTab", "editor.previousTab":
             if guest != nil { app.workbench.choseOwnTab() } else { tabs.step(command == "editor.nextTab" ? 1 : -1) }
         case "workspace.switch": app.extensions.run("workspace.switch")
-        case "editor.goToLine": (smallWithKeys?.page ?? frontPage)?.focusAddress()
+        case "editor.goToLine": page?.focusAddress()
         case "view.previousPane": page?.goBack()
         case "view.nextPane": page?.web.goForward()
         case "terminal.quickLook": showCommand(.history)
