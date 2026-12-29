@@ -12,6 +12,7 @@ extension FileTab {
     /// on, it asks only when writing isn't safe, because an agent changed the file meanwhile or the file was moved or
     /// deleted.
     func close() async -> Bool {
+        csv?.commit()
         autosaving.cancel()
         _ = await saving?.value   // a save on its way finishes first, so the check sees what it wrote
         await taking?.value
@@ -77,6 +78,7 @@ extension FileTab {
     @discardableResult
     func save() async -> Bool {
         guard editor != nil else { return true }
+        csv?.commit()
         await tidy()
         return await serially { [self] in
             guard let text else { return true }

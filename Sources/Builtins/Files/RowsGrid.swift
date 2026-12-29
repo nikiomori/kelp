@@ -3,7 +3,8 @@ import DesignKit
 
 /// Rows of text (a CSV's, a chart's numbers) on the databases' grid (`GridTable`): a cell is typed over, the names
 /// head the columns, a column of numbers is right-aligned in digits that line up, rows grow with Text size, and the
-/// columns' widths are kept by `autosave`. A head's click sorts the rows shown, not `rows`. With no columns it says so.
+/// columns' widths are kept by `autosave`. A head's click sorts the rows shown, not `rows`. Cells past the names have
+/// columns too, without one. With no columns it says so.
 @MainActor
 final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
     let table = GridTable(), scroll = NSScrollView(), area = NSView()
@@ -14,11 +15,15 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
     private(set) var order: [Int] = []
     /// The columns of numbers, by index.
     private var numeric = Set<Int>()
-    /// Called when a cell was typed over.
-    var onEdit: () -> Void = {}
+    /// Called when a cell got another value, with its place in `rows` and its row as it was.
+    var onEdit: (_ value: String, _ row: Int, _ column: Int, _ was: [String]) -> Void = { _, _, _, _ in }
+    /// Called when a cell typed in was left, with another value (after `onEdit`) or without.
+    var onLeave: () -> Void = {}
+    private let editable: Bool
 
     /// `fits`: the columns share the grid's width (a sheet), rather than keeping their own and scrolling (a tab).
-    init(autosave: String?, fits: Bool = false) {
+    init(autosave: String?, fits: Bool = false, editable: Bool = true) {
+        self.editable = editable
         super.init()
         table.dataSource = self
         table.delegate = self
@@ -40,8 +45,8 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
 
     /// Shows `rows`, the names first, keeping the columns when the names are the same.
     func show(_ rows: [[String]]) {
-        let names = rows.first ?? []
-        if names != (self.rows.first ?? []) || table.tableColumns.count != names.count {
+        let names = Self.names(rows)
+        if names != table.tableColumns.map(\.title) {
             for column in table.tableColumns.reversed() { table.removeTableColumn(column) }
             for (i, name) in names.enumerated() {
                 let column = NSTableColumn(identifier: .init(String(i)))
@@ -54,10 +59,13 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
             if table.columnAutoresizingStyle != .noColumnAutoresizing { table.sizeToFit() }
         }
         self.rows = rows
+        // Limit: a column is of numbers by its first rows, as looking through a million takes the main thread.
         numeric = Set(
             names.indices.filter { column in
-                let cells = rows.dropFirst().compactMap { column < $0.count && !$0[column].isEmpty ? $0[column] : nil }
-                return !cells.isEmpty && cells.allSatisfy { Double($0) != nil }
+                let cells = rows.dropFirst().prefix(1000).compactMap {
+                    column < $0.count && !$0[column].isEmpty ? $0[column] : nil
+                }
+                return !cells.isEmpty && cells.allSatisfy { Self.number($0) != nil }
             })
         for (i, column) in table.tableColumns.enumerated() {
             column.headerCell.alignment = numeric.contains(i) ? .right : .left
@@ -68,6 +76,23 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
         empty.show(
             names.isEmpty ? String(localized: "No Columns") : nil, symbol: "tablecells",
             text: String(localized: "Its first line names the columns, separated by commas."))
+    }
+
+    /// The columns' names, and an empty one for each column past them that has something in it.
+    private nonisolated static func names(_ rows: [[String]]) -> [String] {
+        let names = rows.first ?? []
+        let wide = rows.lazy.filter { $0.count > names.count }.compactMap { $0.lastIndex { !$0.isEmpty } }.max() ?? 0
+        return names + Array(repeating: "", count: max(0, wide + 1 - names.count))
+    }
+
+    /// The number a cell holds. "nan" and "inf", which Swift reads as numbers, are words here.
+    private nonisolated static func number(_ cell: String) -> Double? {
+        Double(cell).flatMap { $0.isFinite ? $0 : nil }
+    }
+
+    /// Whether a cell is being typed in.
+    var isTyping: Bool {
+        ((table.window?.firstResponder as? NSTextView)?.delegate as? NSTextField)?.delegate === self
     }
 
     /// Changes cell `column` of row `row` (an index into `rows`).
@@ -94,16 +119,19 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
     }
 
     /// Keeps what is being typed in a cell, when the grid is read before the cell is left.
-    func commit() { table.window?.makeFirstResponder(table) }
+    func commit() { if isTyping { table.window?.makeFirstResponder(table) } }
 
+    /// Puts the rows shown in the order of the head clicked: numbers, then words, and empty cells last either way.
     private func sort() {
-        if let by = table.sortDescriptors.first, let column = by.key.flatMap(Int.init) {
-            let cells = rows.map { column < $0.count ? $0[column] : "" }, numbers = cells.map { Double($0) }
-            order.sort { a, b in
-                let less =
-                    numbers[a].flatMap { u in numbers[b].map { u < $0 } }
-                    ?? (cells[a].localizedStandardCompare(cells[b]) == .orderedAscending)
-                return by.ascending ? less : !less && cells[a] != cells[b]
+        guard let by = table.sortDescriptors.first, let column = by.key.flatMap(Int.init) else { return }
+        let cells = rows.map { column < $0.count ? $0[column] : "" }, numbers = cells.map { Self.number($0) }
+        order.sort { a, b in
+            if cells[a].isEmpty || cells[b].isEmpty { return !cells[a].isEmpty }
+            let (first, second) = by.ascending ? (a, b) : (b, a)
+            return switch (numbers[first], numbers[second]) {
+            case (let one?, let other?): one < other
+            case (nil, nil): cells[first].localizedStandardCompare(cells[second]) == .orderedAscending
+            case (let one, _): one != nil
             }
         }
     }
@@ -137,7 +165,7 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
         let field = NSTextField()
         field.isBordered = false
         field.drawsBackground = false
-        field.isEditable = true
+        field.isEditable = editable
         field.lineBreakMode = .byTruncatingTail
         field.delegate = self
         // The cell holds the field in its middle: a field that fills the row draws its text at the row's top.
@@ -156,10 +184,13 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
 
     func controlTextDidEndEditing(_ note: Notification) {
         guard let field = note.object as? NSTextField else { return }
-        let row = table.row(for: field)
-        guard order.indices.contains(row) else { return }
-        set(field.stringValue, row: order[row], column: field.tag)
-        onEdit()
+        defer { onLeave() }
+        let shown = table.row(for: field), value = field.stringValue, column = field.tag
+        guard order.indices.contains(shown) else { return }
+        let row = order[shown], was = rows[row]
+        guard value != (column < was.count ? was[column] : "") else { return }   // clicked in and out
+        set(value, row: row, column: column)
+        onEdit(value, row, column, was)
     }
 
     func tableView(_: NSTableView, sortDescriptorsDidChange _: [NSSortDescriptor]) {
