@@ -96,7 +96,10 @@ public enum NextEdit {
         // A line break more at the end is the model's, unless the window too ends at one.
         let blank = { (line: String?) in line?.trimmingCharacters(in: .whitespaces).isEmpty == true }
         while got.count > 1, blank(got.last), !blank(now.last) { got.removeLast() }
-        let trimmed = { (s: String) in s.replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression) }
+        // A match starts at a run's first space only, so a long run inside a line isn't read again from each space.
+        let trimmed = { (s: String) in
+            s.replacingOccurrences(of: "(?<!\\s)\\s+$", with: "", options: .regularExpression)
+        }
         guard let (start, end) = shared(now, got, same: { trimmed($0) == trimmed($1) }) else { return nil }
         let old = Array(now[start..<now.count - end]), new = Array(got[start..<got.count - end])
         // Nothing kept at the end and fewer lines: the answer ran out, it didn't delete the window's last lines.
