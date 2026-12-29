@@ -319,6 +319,12 @@ func anOpenQuestionIsReadWithItsAnswers(_ screen: String, labels: [String], keys
     #expect(folder.question == "Trust project folder?" && folder.words.first == "/tmp/uploads")
 }
 
+/// A long answer goes on right under its number, but a line as far in over the first answer is the question.
+@Test func aMenuBeginsWithItsFirstAnswer() {
+    let menu = AgentMenu.read("  Which one?\n› 1. The first, which is\n  long\n  2. The second")
+    #expect(menu?.question == "Which one?" && menu?.labels == ["The first, which is long", "The second"])
+}
+
 /// What to change in Copilot's plan goes into the last row of its menu, where the words take the place of its own.
 @Test func copilotsPlanTakesWordsInItsLastRow() throws {
     let plan = try #require(AgentMenu.read(Dialogs.copilotPlan))
