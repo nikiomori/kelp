@@ -208,6 +208,29 @@ func itsOwnAnswerToAPermissionIsNoted(answer: String, denied: Bool) async throws
     #expect(try await a.row()?.summary == "Stopped by you")
 }
 
+/// Claude Code reports its question beside the hook, so its answers are read off the screen. After a "No" there it
+/// waits for what to do instead, and no hook says so.
+@Test func aNoInClaudeCodesMenuEndsItsTurn() async throws {
+    let menus = (0..<3).map { at in
+        let answers = ["1. Yes", "2. Yes, and don’t ask again for: touch *", "3. No"].enumerated()
+        return "\u{1B}]7501;state=blocked:app=claude-code:kind=permission\u{07} Bash command\n\n   touch notes.txt\n\n"
+            + " Do you want to proceed?\n" + answers.map { ($0 == at ? " ❯ " : "   ") + $1 }.joined(separator: "\n")
+    }
+    var claude = asker("ready", menus[0], menus[1], menus[2], "⎿ Interrupted · What should Claude do instead?")
+    claude.hooks = .settingsFlag("--settings")
+    let a = try await Asked(claude)
+    defer { a.w.d.stop() }
+    try await a.working()
+    try #require(a.w.d.sessions.existing(a.id)).write(Data("\r".utf8))
+    try #require(try await waitFor(10) { try await a.row()?.status == .waiting })
+    try await a.hears("PermissionRequest", "waiting", command(one.0, one.1))
+    try #require(try await waitFor(15) { try await a.row()?.choices?.count == 3 })
+    let asked = try #require(try await a.row())
+    #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "No", question: asked.summary)))
+    #expect(try await waitFor(10) { try await a.row()?.status == .idle })
+    #expect(try await a.row()?.summary == "Stopped by you" && a.pressed == "RET;ARROW;ARROW;RET;")
+}
+
 private func form(_ tool: String) -> JSONValue {
     func question(_ words: String, _ options: [(String, String)]) -> JSONValue {
         .obj([
