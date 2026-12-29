@@ -348,6 +348,11 @@ private func local(_ text: String, _ second: Int) -> [String: Any] {
     ["type": "system", "subtype": "local_command", "timestamp": at(second), "content": text]
 }
 private func printed(_ text: String) -> String { "<local-command-stdout>\(text)</local-command-stdout>" }
+private let compacted = """
+    \u{1B}[2mCompacted (ctrl+o to see full summary)\u{1B}[22m
+    \u{1B}[2mPreCompact [kelp hook compacting] completed successfully\u{1B}[22m
+    \u{1B}[2mPreCompact [mine.sh] completed successfully\u{1B}[22m
+    """
 
 /// A slash command that prints is a prompt with its answer. One that only chose the model, opened a screen or cleared
 /// the chat leaves nothing.
@@ -362,6 +367,10 @@ private func printed(_ text: String) -> String { "<local-command-stdout>\(text)<
         ([command("rename", "Retries (fork)"), printed("Renamed")], []),   // Kelp's own, as it copied the chat
         ([command("rename", "Retries" + ForkPoints.unseen), printed("Renamed")], []),
         ([command("clear"), printed("")], []), ([command("color", "red")], []),
+        (
+            [command("compact"), printed(compacted)],
+            ["/compact", "Compacted\nPreCompact [mine.sh] completed successfully"]
+        ),
         (["<command-message>init</command-message>\n<command-name>/init</command-name>"], ["/init"])
     ] as [([String], [String])])
 func whatACommandPrintsIsItsAnswer(lines: [String], shown: [String]) throws {
