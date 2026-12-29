@@ -118,13 +118,21 @@ extension ChatModel {
             ),
             "cursor": ("/", [("summarize", compact)]),
             "droid": (nil, [("compact", compact)]),
-            "grok": ("/", [("compact", compact)]),
+            "grok": ("/", [("compact", compact), ("plan", plan)]),
             "kilo": (nil, [("compact", compact)]),
             "opencode": (nil, [("compact", compact), ("init", agents)]),
             "pi": ("/skill:", [("compact", compact)]),
             "qwen": ("/", [("compress", compact), ("init", String(localized: "Write a QWEN.md for this project"))])
         ]
     }()
+
+    /// The user's message in a command, which the chat shows as any other: what the plan is to be about.
+    func message(of command: String) -> String? {
+        guard let (name, rest) = ClaudeCommands.parse(command), name == "plan", !rest.isEmpty,
+            Self.known[session?.agent ?? ""]?.commands.contains(where: { $0.name == name }) == true
+        else { return nil }
+        return rest
+    }
 
     /// Shows the terminal for a slash command only it can show: at once for one known to open a screen, and else when
     /// nothing came of it, neither a turn nor a line in the chat after `last`, the chat's last as the command was sent.

@@ -177,14 +177,15 @@ public enum AgentTuning: String, CaseIterable, Sendable {
             }?.mode)
     }
 
-    /// What a chat runs with. Its file (`read`) says it with each answer. Until the agent has `answered` since it
+    /// What a chat runs with. Its file (`read`) says it with each answer. Grok's says no mode but that it plans, even
+    /// when it was started again and doesn't, and Antigravity's none. Until the agent has `answered` since it
     /// `started`, what `argv` chose counts, and what its screen says (`shown`, nil while it starts): the mode first of
     /// all, as any may be put into another in its terminal.
     /// Limit: a Grok started to accept edits, and put back to asking there, still says it accepts them.
     public func setup(
         _ read: ChatSetup?, argv: [String], started: Date, answered: Bool, shown: @autoclosure () -> ChatSetup?
     ) -> ChatSetup? {
-        let now = chosen(in: argv), modeless = self == .grok || self == .antigravity   // their files say no mode
+        let now = chosen(in: argv), modeless = self == .grok || self == .antigravity
         let shown = modeless || !answered ? shown() : nil
         // Grok's screen says the same of one that accepts edits as of one that asks.
         let accepts = self == .grok && shown?.mode == .manual && now.mode == .acceptEdits

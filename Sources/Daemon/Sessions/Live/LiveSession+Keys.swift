@@ -57,8 +57,9 @@ extension LiveSession {
         guard pointer != .passing else { return }
         let firstPrompt = state.withLock { st -> String? in
             // Keys that answer a question or menu on screen ("1", Return on an option) aren't a line being written.
+            let ofPlan = st.asksOfGroksPlan
             let answering =
-                st.trustQuestionOpen() || st.menuOpen()
+                ofPlan || st.trustQuestionOpen() || st.menuOpen()
                 || (st.waits && keys.count == 1 && (0x31...0x39).contains(keys[0]))
             st.typedYet = true
             st.lastInputAt = Date()
@@ -93,7 +94,7 @@ extension LiveSession {
                     st.interruptArmed = (Date(), "")
                     if st.answeredOne() { st.detector.override(.working, because: "an answer typed in the terminal") }
                 }
-            } else if st.waits, !st.asked,   // one a hook told has its end told too
+            } else if st.waits, !st.asked, !ofPlan,   // one a hook told has its end told too
                 Self.answersMenu(keys) || Self.isStopKey(keys) || Self.saysYesOrNo(keys)
             {
                 st.detector.answered()

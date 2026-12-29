@@ -13,6 +13,8 @@ extension LiveSession.State {
         var menu: AgentMenu?
         /// The status the question put aside, when only the screen says it is asked.
         var before: AgentStatus?
+        /// What the agent reported of it, when that says nothing and the menu's words stand in its place.
+        var report: String?
         /// It is a sign-in, which only the terminal does.
         var isSignIn = false
         /// The answer the cursor is moved to, or words of the user's own, the question it is for and the words that was
@@ -62,6 +64,9 @@ extension LiveSession.State {
     }
     /// Whether the agent asks something, told to the row yet or not.
     var waits: Bool { record.status == .waiting || detector.status == .waiting }
+    /// Whether that is Grok's plan. Grok says at once when it is answered, so no key is taken for an answer: Y copies
+    /// it, Esc and ⌃C leave it there, and any other may be a letter of what is to change.
+    var asksOfGroksPlan: Bool { waits && (dialog.report ?? record.summary) == AgentMenu.groksPlanReport }
     /// Whether that is a sign-in: it reported one, or its screen shows it.
     var signsIn: Bool { waits && (dialog.isSignIn || dialog.menu?.isSignIn == true) }
     /// One on the screen is over at a key typed there, not before: an agent that draws on and on (Codex's logo in a
@@ -131,6 +136,7 @@ extension LiveSession.State {
 
     /// Puts what was read on the record, `command` whole, and returns whether that changed anything.
     mutating func show(_ menu: AgentMenu?, command: String?) -> Bool {
+        guard !dialog.isClosing else { return false }   // read before it was answered
         if let answered = dialog.answered {
             dialog.answered = nil   // still there: its key wasn't taken, so it is asked again
             guard waits || menu?.isSame(as: answered.menu) == true || menu != nil && asksOn else { return false }
@@ -147,6 +153,8 @@ extension LiveSession.State {
                 record.summary = ""
                 detector.override(before, because: "the question on its screen is over")
                 _ = settled()
+            } else if let report = dialog.report {
+                record.summary = report   // it asks still, where only its terminal answers
             }
             dialogOver()
             return true
@@ -157,8 +165,10 @@ extension LiveSession.State {
             dialog.before = record.status
             detector.override(.waiting, because: "a question on its screen")
         }
-        // A report's words for it stay, since the row and its banner say them already. Crush's say nothing.
-        if dialog.before != nil || menusWords != nil || ["", AgentMenu.crushsReport].contains(record.summary) {
+        // A report's words for it stay, since the row and its banner say them already. Some say nothing.
+        let empty = ["", ProgramStatus.ask("question"), AgentMenu.crushsReport, AgentMenu.groksPlanReport]
+        if empty.contains(record.summary) { dialog.report = record.summary }
+        if dialog.before != nil || menusWords != nil || dialog.report != nil {
             record.summary = menu.question ?? menu.words.first ?? ProgramStatus.ask("question") ?? ""
         }
         if dialog.menu != nil { menuID = UUID() }   // its report, or its status, gave the first one its own
@@ -235,7 +245,7 @@ extension LiveSession {
             told == nil ? read.flatMap { Self.whole($0, callbacks.openCommands(self)) } : read?.command
         let menu = read?.isCut == true && command == nil ? nil : read
         state.withLock { st in
-            if st.dialog.goal == nil, st.show(menu, command: command) { emit(st.sync() ?? st.record) }
+            if st.show(menu, command: command) { emit(st.sync() ?? st.record) }
         }
     }
 
@@ -266,12 +276,12 @@ extension LiveSession {
     }
 
     /// Gives the question read off the screen the user's own words: in its row for them, or as a prompt after its "No".
-    /// Before the first prompt they wait for the question's answer. Returns false when it takes none.
+    /// Before the first prompt they wait for the answer when there is no such row. Returns false when it takes none.
     func say(_ words: String, to question: String) throws -> Bool {
         let (shown, starts, asked) = state.withLock { ($0.dialog.menu, !$0.typedYet, $0.record) }
         let isPlan = state.withLock { $0.dialog.before == .done }   // its turn is over: nothing is denied
         guard let shown else { return false }
-        if !starts, shown.ownWords != nil { return pick(words, own: true, to: question, menuID: nil) != nil }
+        if shown.ownWords != nil { return pick(words, own: true, to: question, menuID: nil) != nil }
         if !starts {
             guard pick("deny", to: question, menuID: nil) != nil else { return false }
             if !isPlan { note(asked, denied: true) }
@@ -323,7 +333,8 @@ extension LiveSession {
                 st.dialog.goal = nil
                 return true
             }
-            let at = menu.options.firstIndex(where: \.marked)
+            // The row for own words is under the answers.
+            let at = menu.options.firstIndex(where: \.marked) ?? (menu.isTyping ? menu.options.count : nil)
             let key = to.flatMap { menu.options[$0].key ?? (at == $0 ? "\r" : nil) }
             if goal.own, menu.isTyping {
                 type(goal.answer, enter: true, paste: false, answers: true, &st)

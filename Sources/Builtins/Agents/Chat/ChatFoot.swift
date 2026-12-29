@@ -49,8 +49,8 @@ struct ChatFoot: View {
                 VStack(alignment: .leading, spacing: Metrics.gapWide) { told }
                     .padding(.top, Metrics.inset).padding(.horizontal, Metrics.gap)
             }
-            ChatFieldLine(typed: ChatField.width(of: model.draft.text, or: placeholder)) {
-                ChatField(model: model, handle: field, picker: picker, placeholder: placeholder)
+            ChatFieldLine(typed: ChatField.width(of: model.draft.text, or: model.fieldSays)) {
+                ChatField(model: model, handle: field, picker: picker, placeholder: model.fieldSays)
                 settings
             }
             .padding(.leading, Metrics.chatGap).padding([.vertical, .trailing], Metrics.gap)
@@ -147,22 +147,6 @@ struct ChatFoot: View {
         .accessibilityLabel(stops ? String(localized: "Stop") : String(localized: "Send"))
         .disabled(!stops && empty)
         .control(of: model, !stops && empty)
-    }
-
-    private var placeholder: String {
-        switch model.asks {
-        case .permission? where model.session?.summary == PlanAsk.question: String(localized: "Or say what to change")
-        case .choices? where model.waitsToStart: message   // it waits for the answer
-        case .choices? where model.session?.asksPermission == true || model.session?.asksWhole != nil, .permission?:
-            String(localized: "Or tell it what to do instead")
-        case .look? where model.isBot && model.sheet == nil: message
-        case .look? where model.sheet?.question.options.isEmpty == true: String(localized: "Your answer")
-        case .choices?, .look?: String(localized: "Or type another answer")
-        case .reply?, nil: message
-        }
-    }
-    private var message: String {
-        String(localized: "Message \(model.app.catalog.name(model.session?.agent))")
     }
 }
 

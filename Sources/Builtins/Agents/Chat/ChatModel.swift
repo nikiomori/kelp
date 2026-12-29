@@ -300,7 +300,8 @@ final class ChatModel {
     }
 
     private func deliver(_ text: String, command: Bool, pasted: [String]? = nil) async -> Bool {
-        if !command { sending.append(text) }
+        let said = command ? message(of: text) : text
+        if let said { sending.append(said) }
         switch isBot ? nil : asks {   // kelpd takes what is said to a bot as its answer
         case .permission?:
             let no = SessionChoose(
@@ -313,7 +314,7 @@ final class ChatModel {
         }
         let last = turns.last?.id   // before it is sent: what it prints can be here before the daemon's answer
         guard await app.call(SessionSend(id: id, text: text, enter: true, pasted: pasted)) != nil else {
-            if !command, let index = sending.lastIndex(of: text) { sending.remove(at: index) }
+            if let said, let index = sending.lastIndex(of: said) { sending.remove(at: index) }
             return false
         }
         if command { Task { await followCommand(text, after: last) } }
