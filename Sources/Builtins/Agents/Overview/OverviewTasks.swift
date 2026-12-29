@@ -62,6 +62,7 @@ struct OverviewPlan: Equatable { var used: Double, since: String }
 struct OverviewTask: Identifiable {
     /// `ready` is a pull request GitHub lets in; `open` is any other work not done.
     enum State: Equatable { case done(Date), ready, asks, working, open }
+    struct Lines: Equatable { var added = 0, removed = 0 }
     struct Chat: Identifiable {
         var id: String, agent: String, title: String, model: String, turns: Int
         /// The Kelp chat, when it is one.
@@ -76,7 +77,7 @@ struct OverviewTask: Identifiable {
     var state: State
     var pr: GitHub.PullRequest?
     /// The lines changed and not committed yet.
-    var uncommitted: (added: Int, removed: Int)?
+    var uncommitted: Lines?
     var chats: [Chat]
     /// The last day it was worked on.
     var last: String
@@ -88,17 +89,21 @@ struct OverviewTask: Identifiable {
 }
 
 /// The last days' work and what it cost, put together from the agents' logs (`UsageTasks`), the projects' pull requests
-/// and what the chats do now.
-struct OverviewCosts {
-    /// What the app knows of the work besides its cost.
-    struct Known {
+/// and what the chats do now. An object, so a page that is given the same one again isn't drawn again, and what only
+/// one page shows (`groups`, `projects`) is made once, when that page asks for it.
+final class OverviewCosts {
+    /// What the app knows of the work besides its cost: values, so that a change in any of them can be told.
+    struct Known: Equatable {
+        struct Chat: Equatable {
+            var title: String, status: AgentStatus
+            /// The lines its last turn changed that aren't committed.
+            var uncommitted: OverviewTask.Lines?
+        }
         var open: [String: [GitHub.PullRequest]] = [:], merged: [String: [GitHub.PullRequest]] = [:]   // by project id
         var plans: [String: OverviewPlan] = [:]
-        var session: (String) -> Session? = { _ in nil }
-        var project: (UsageTasks.Part) -> String = { $0.project }
-        var agent: (String) -> String = { $0 }
-        /// The lines a chat's last turn changed that aren't committed.
-        var uncommitted: (String) -> (added: Int, removed: Int)? = { _ in nil }
+        var chats: [String: Chat] = [:]   // by session
+        /// The names of Kelp's projects and of the agents, by id.
+        var projects: [String: String] = [:], agents: [String: String] = [:]
     }
     let tasks: [OverviewTask]
     /// The last 7 days, oldest first, with what the API was paid on each.
@@ -134,24 +139,31 @@ struct OverviewCosts {
         func chat(_ part: UsageTasks.Part) -> OverviewTask.Chat {
             OverviewTask.Chat(
                 id: part.chat, agent: part.agent,
-                title: part.session.flatMap(known.session)?.displayTitle ?? part.title ?? known.agent(part.agent),
+                title: part.session.flatMap { known.chats[$0]?.title } ?? part.title ?? known.agents[part.agent]
+                    ?? part.agent,
                 model: part.model, turns: part.turns, session: part.session, pay: pay(part),
                 today: amount(part, from: today), week: amount(part, from: first), all: amount(part, from: ""))
         }
+        let prs = Self.byBranch(known.open).merging(Self.byBranch(known.merged)) { open, _ in open }
         let byTask = Dictionary(grouping: read.parts) { part in
             part.branch.map { "\(part.repo ?? part.project)|\($0)" } ?? part.chat
         }
         tasks = byTask.map { id, parts in
             let chats = parts.map(chat).sorted { ($0.all.price, $0.id) > ($1.all.price, $1.id) }
             let part = parts[0], sessions = chats.compactMap(\.session)   // a group is never empty
-            let pr = part.branch.flatMap { Self.pullRequest($0, in: part.repo ?? "", known) }
-            let left = sessions.compactMap(known.uncommitted)
+            let now = sessions.compactMap { known.chats[$0] }, left = now.compactMap(\.uncommitted)
+            let project =
+                part.repo.flatMap { known.projects[$0] }
+                ?? (part.session == nil ? part.project : String(localized: "Chats"))
             var task = OverviewTask(
-                id: id, title: pr?.title ?? chats[0].title, project: known.project(part), repo: part.repo, state: .open,
-                pr: pr, chats: chats, last: parts.flatMap(\.days).map(\.day).max() ?? "")
-            if !left.isEmpty { task.uncommitted = left.reduce((0, 0)) { ($0.0 + $1.added, $0.1 + $1.removed) } }
+                id: id, title: prs[id]?.title ?? chats[0].title, project: project, repo: part.repo, state: .open,
+                pr: prs[id], chats: chats, last: parts.flatMap(\.days).map(\.day).max() ?? "")
+            if !left.isEmpty {
+                task.uncommitted = .init(
+                    added: left.reduce(0) { $0 + $1.added }, removed: left.reduce(0) { $0 + $1.removed })
+            }
             let committed = part.branch == nil ? sessions.compactMap { read.committed[$0] }.max() : nil
-            task.state = Self.state(task, sessions.compactMap(known.session), committed: committed)
+            task.state = Self.state(task, now.map(\.status), committed: committed)
             return task
         }
         self.days = days.map { day in
@@ -162,18 +174,20 @@ struct OverviewCosts {
         }
     }
 
-    /// The branch's open pull request, or else the one of it that was merged last.
-    private static func pullRequest(_ branch: String, in repo: String, _ known: Known) -> GitHub.PullRequest? {
-        known.open[repo]?.first { $0.headRefName == branch }
-            ?? known.merged[repo]?.filter { $0.headRefName == branch }.max { ($0.mergedAt ?? "") < ($1.mergedAt ?? "") }
+    /// The pull requests by the id of the task on their branch. Of several on one branch it is the one merged last, or
+    /// the first in the list when none is merged.
+    private static func byBranch(_ prs: [String: [GitHub.PullRequest]]) -> [String: GitHub.PullRequest] {
+        Dictionary(prs.flatMap { repo, prs in prs.map { ("\(repo)|\($0.headRefName)", $0) } }) { first, next in
+            (first.mergedAt ?? "") < (next.mergedAt ?? "") ? next : first
+        }
     }
 
     /// Done is merged, or committed where there is no pull request, with nothing left to commit.
-    private static func state(_ task: OverviewTask, _ sessions: [Session], committed: Date?) -> OverviewTask.State {
-        if let merged = task.pr?.mergedAt, let at = ISO8601DateFormatter().date(from: merged) { return .done(at) }
+    private static func state(_ task: OverviewTask, _ chats: [AgentStatus], committed: Date?) -> OverviewTask.State {
+        if let merged = task.pr?.mergedAt, let at = CIRuns.date(merged) { return .done(at) }
         if task.pr?.isReady == true { return .ready }
-        if sessions.contains(where: { [.waiting, .error].contains($0.shownStatus) }) { return .asks }
-        if sessions.contains(where: { $0.shownStatus == .working }) { return .working }
+        if chats.contains(where: { [.waiting, .error].contains($0) }) { return .asks }
+        if chats.contains(.working) { return .working }
         if let committed, task.uncommitted == nil { return .done(committed) }
         return .open
     }
@@ -184,8 +198,9 @@ struct OverviewCosts {
     var ready: Int { tasks.count { $0.state == .ready } }
 
     /// What a chat at work has cost so far, when the API is paid for it.
-    func dollars(of session: String) -> Double {
-        tasks.flatMap(\.chats).filter { $0.session == session && $0.pay == .api }.reduce(0) { $0 + $1.all.price }
+    func dollars(of session: String) -> Double { paid[session] ?? 0 }
+    private lazy var paid: [String: Double] = tasks.flatMap(\.chats).reduce(into: [:]) { sums, chat in
+        if let session = chat.session, chat.pay == .api { sums[session, default: 0] += chat.all.price }
     }
 
     /// Today in one project: what got done, the latest first, what waits for the user or lies uncommitted, and what it
@@ -198,7 +213,8 @@ struct OverviewCosts {
 
     /// The projects worked on today and those where something waits, the busiest first.
     func projects(since: Date) -> [Project] {
-        Dictionary(grouping: tasks) { $0.repo ?? $0.project }.values.compactMap { tasks -> Project? in
+        if let today = madeToday, today.since == since { return today.projects }
+        let projects = Dictionary(grouping: tasks) { $0.repo ?? $0.project }.values.compactMap { tasks -> Project? in
             let done = tasks.filter { ($0.doneAt ?? .distantPast) >= since }
             let open = tasks.filter { task in
                 task.doneAt == nil && (task.pr != nil || (task.state == .open && task.uncommitted != nil))
@@ -214,7 +230,10 @@ struct OverviewCosts {
                 spent: spent, other: other)
         }
         .sorted { ($1.done.count, $1.spent.price, $0.name) < ($0.done.count, $0.spent.price, $1.name) }
+        madeToday = (since, projects)
+        return projects
     }
+    private var madeToday: (since: Date, projects: [Project])?
 
     /// The week's work paid for one way, each piece with that part of its cost only, the dearest first.
     struct Group: Identifiable {
@@ -230,7 +249,7 @@ struct OverviewCosts {
     }
 
     /// The API first, then the plans, the most used first, then the agents whose plan can't be read.
-    var groups: [Group] {
+    private(set) lazy var groups: [Group] = {
         let pays = Set(tasks.flatMap(\.chats).map(\.pay))
         return pays.compactMap { pay -> Group? in
             let rows = tasks.compactMap { task -> Group.Row? in
@@ -250,7 +269,7 @@ struct OverviewCosts {
                 total: rows.reduce(0) { $0 + (pay.isPlan ? $1.amount.share : $1.amount.price) })
         }
         .sorted { ($0.pay.rank, $1.total, "\($0.pay)") < ($1.pay.rank, $0.total, "\($1.pay)") }
-    }
+    }()
 }
 
 extension OverviewPay {

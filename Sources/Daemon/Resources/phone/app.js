@@ -2089,8 +2089,9 @@ function renderAgent() {
   if (followTurns) body.scrollTop = body.scrollHeight;
 }
 
-/** A question's answers as rows, numbered as in the agent's own menu, each with what it means; typing still answers. An agent marks the one it
-    would pick in its label ("Redis (Recommended)"): the mark stands apart, and the label goes back whole. */
+/** A question's answers as rows, numbered as in the agent's own menu, each with what it means; typing still answers.
+    An agent marks the one it would pick in its label ("Redis (Recommended)"): the mark stands apart, and the label goes
+    back whole. */
 function renderChoices(a, off) {
   const box = $('a-choices'), choices = a?.ask.choices ?? [], note = a && notes.get(a.id);
   const notesOf = a?.ask.notes ?? [], keys = a?.ask.keys;

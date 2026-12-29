@@ -1,3 +1,4 @@
+import Agents
 import Core
 import Foundation
 import Testing
@@ -52,8 +53,29 @@ func theUsersWordsGoInPieces(text: String, pasted: [String], body: [String]) {
         })
 }
 
+/// So is the first message of a chat they began with it (the empty workspace's field), and no other text a chat begins
+/// with.
+@Test(arguments: [true, false])
+func theFirstMessageIsTheUsersToo(isOwn: Bool) async throws {
+    let w = try daemon(agents: [
+        AgentManifest(
+            id: Session.claudeAgent, name: "Claude Code", command: "/bin/sh",
+            args: ["-c", "printf '\\033[?2004h'; stty -echo; echo ready; cat -v"])
+    ])
+    defer { w.d.stop() }
+    var create = SessionCreate(cwd: w.root.path, agent: Session.claudeAgent, prompt: "mine\nstill mine")
+    create.pasted = isOwn ? [] : nil
+    let id = try await w.c.call(create).id
+    #expect(try await waitFor(20) { try await w.c.call(SessionRead(id: id)).contains("still mine^[[201~") })
+    #expect(try await w.c.call(SessionRead(id: id)).contains("^[[201~^[[200~still mine") == isOwn)
+}
+
 /// An agent sends to the chats it started, but not in the user's name.
 @Test func noAgentSaysItsWordsAreTheUsers() {
+    var create = SessionCreate(cwd: "/", agent: "claude", prompt: "a\nb")
+    #expect(create.fence.notForAgents == nil)
+    create.pasted = []
+    #expect(create.fence.notForAgents != nil)
     #expect(SessionSend(id: "s", text: "a\nb", pasted: []).fence.notForAgents != nil)
     #expect(SessionSend(id: "s", text: "a\nb").fence.notForAgents == nil && SessionNext.agents == .none)
 }

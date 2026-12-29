@@ -41,8 +41,8 @@ private func readBot(_ bot: String, in openbot: Bots) throws -> SessionConversat
 }
 
 /// A database in WAL mode as an agent that has ended leaves it: its last connection took the WAL away.
-private func closedDatabase(_ sql: String) throws -> URL {
-    let db = tmp().appendingPathComponent("a.db")
+private func closedDatabase(_ name: String, _ sql: String) throws -> URL {
+    let db = tmp().appendingPathComponent(name)
     var writer: OpaquePointer?, keeps: Int32 = 0   // the Mac's own SQLite would leave an empty one
     try #require(sqlite3_open(db.path, &writer) == SQLITE_OK)
     try #require(sqlite3_exec(writer, "PRAGMA journal_mode = wal; " + sql, nil, nil, nil) == SQLITE_OK)
@@ -56,6 +56,7 @@ private func closedDatabase(_ sql: String) throws -> URL {
 @Test func aDatabaseItsAgentClosedIsRead() throws {
     let id = "bf5182b0-49dd-4771-8390-bda060cd8126"
     let crush = try closedDatabase(
+        "crush.db",
         """
         CREATE TABLE sessions (id, parent_session_id, created_at, updated_at);
         CREATE TABLE messages (session_id, role, parts, model, created_at, is_summary_message);
@@ -67,6 +68,7 @@ private func closedDatabase(_ sql: String) throws -> URL {
     #expect(try chat.map(readChat)?.turns.map(\.text) == ["Fix it"])
 
     let copilot = try closedDatabase(
+        "session-store.db",
         """
         CREATE TABLE sessions (id, cwd);
         CREATE TABLE assistant_usage_events (session_id, created_at, model, input_tokens, output_tokens,

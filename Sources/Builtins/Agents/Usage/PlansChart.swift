@@ -139,14 +139,18 @@ extension PlanOutlook {
 
 /// Every limit on one time axis: a line through its readings, dotted where its pace leads (orange when it fills before
 /// its reset), used up in orange along the top, and down to 0 at its reset, where its next window begins. The pointer
-/// on it picks a moment, which the key under it reads out (`PlanKey`); a row of the key under the pointer lights its
-/// line.
+/// on it picks a moment (`PointedRule`), which the key under it reads out (`PlanKey`); a row of the key under the
+/// pointer lights its line.
 struct PlansChart: View {
     let series: [LimitSeries]
     let colors: [String: Color]
     let now: Date
+    /// The moment the key reads out. It names the hour, so it is told of another hour and not of each move.
     @Binding var pointed: Date?
-    let lit: String?
+    @Binding var lit: String?
+    /// Where the pointer is, which only the line over the chart follows. The chart is handed `$place` itself: a binding
+    /// made of closures is read as it is made, in `body`, and each move would make the whole chart again.
+    @State private var place: Date?
 
     var body: some View {
         let domain = LimitSeries.domain(series, now: now)
@@ -158,20 +162,10 @@ struct PlansChart: View {
             ForEach(series) { limit in
                 marks(limit, domain: domain)
             }
-            if let pointed {
-                RuleMark(x: .value("Time", pointed))
-                    .foregroundStyle(.secondary).lineStyle(StrokeStyle(lineWidth: Metrics.hairline, dash: Metrics.dash))
-                    .annotation(
-                        position: .top, spacing: Metrics.gapTight, overflowResolution: .init(x: .fit(to: .chart))
-                    ) {
-                        Text(Self.moment(pointed)).font(.ui(TextSize.caption, weight: .semibold)).monospacedDigit()
-                            .padding(.horizontal, Metrics.gap)
-                            .background(Capsule().fill(Color(nsColor: .fillSelected)))
-                    }
-            }
         }
         .chartXScale(domain: domain).chartYScale(domain: 0...100)
-        .chartXSelection(value: $pointed)
+        .chartXSelection(value: $place)
+        .chartOverlay { PointedRule(place: $place, pointed: $pointed, chart: $0) }
         .chartLegend(.hidden)
         .chartYAxis {
             AxisMarks(position: .trailing, values: [0, 50, 100]) { value in
@@ -261,4 +255,44 @@ struct PlansChart: View {
 
     /// The pointed moment, as the key's column names it: "Sun 20, 9 AM".
     static func moment(_ date: Date) -> String { date.formatted(.dateTime.weekday(.abbreviated).day().hour()) }
+
+    /// Tells the key where the pointer is, when that is another hour than the one it reads out.
+    static func tell(_ pointed: Binding<Date?>, _ place: Date?) {
+        if place.map(moment) != pointed.wrappedValue.map(moment) { pointed.wrappedValue = place }
+    }
+}
+
+/// The line at the moment under the pointer and that moment's name above it. It is drawn over the chart, because a mark
+/// that moves makes the whole chart again, with every limit's readings.
+private struct PointedRule: View {
+    @Binding var place: Date?
+    @Binding var pointed: Date?
+    let chart: ChartProxy
+
+    var body: some View {
+        GeometryReader { area in
+            if let place, let at = chart.position(forX: place), let frame = chart.plotFrame {
+                let plot = area[frame], x = plot.minX + at, width = area.size.width
+                Path { line in
+                    line.move(to: CGPoint(x: x, y: plot.minY))
+                    line.addLine(to: CGPoint(x: x, y: plot.maxY))
+                }
+                // The colour `.secondary` gives a chart's mark, which is a shade of the accent.
+                .stroke(
+                    Color.accentColor.secondary, style: StrokeStyle(lineWidth: Metrics.hairline, dash: Metrics.dash)
+                )
+                .overlay(alignment: .topLeading) {
+                    Text(PlansChart.moment(place)).font(.ui(TextSize.caption, weight: .semibold)).monospacedDigit()
+                        .padding(.horizontal, Metrics.gap)
+                        .background(Capsule().fill(Color(nsColor: .fillSelected)))
+                        .fixedSize()
+                        // In the line's middle, and at the chart's ends inside it.
+                        .alignmentGuide(.leading) { -min(max(x - $0.width / 2, 0), width - $0.width) }
+                        .alignmentGuide(.top) { $0.height + Metrics.gapTight - plot.minY }
+                }
+            }
+        }
+        .allowsHitTesting(false)   // the chart under it follows the pointer
+        .onChange(of: place) { PlansChart.tell($pointed, place) }
+    }
 }

@@ -164,7 +164,7 @@ extension ServerFiles {
         }
         menu.addItem(.separator())
         if !node.isFolder {
-            menu.add(String(localized: "Download…")) { HostFileActions.download(app, host, node) }
+            menu.add(String(localized: "Download…")) { HostCopy.download(node.path, from: host, in: app) }
                 .isEnabled = node.entry.readable && node.entry.kind == .file
         }
         menu.add(String(localized: "Copy Path")) { copyText(node.path) }

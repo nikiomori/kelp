@@ -1,6 +1,7 @@
 // What the browser's empty tab shows: the line for an address, the sites gone to lately, a click away, and at first a
 // way to bring what another browser has. Typing turns what is under the line into what ⌘T lists.
 import AppKit
+import Core
 import DesignKit
 import KelpKit
 import SwiftUI
@@ -30,11 +31,12 @@ struct PlaceStart: View {
         return found
     }
 
+    private nonisolated static let parting = HeldRegex(#/\s+[-–—·|•]\s+|:\s+/#)
     /// What a site is called: by itself, in the title of a page of it ("Whale - Wikipedia"), or else by its host.
     nonisolated static func name(_ site: String, titles: [String]) -> String {
         let host = site.lowercased().filter { $0.isLetter || $0.isNumber }
         for title in titles {
-            let parts = title.split(separator: #/\s+[-–—·|•]\s+|:\s+/#).map { $0.trimmingCharacters(in: .whitespaces) }
+            let parts = title.split(separator: parting.regex).map { $0.trimmingCharacters(in: .whitespaces) }
             let own = parts.reversed().first { part in
                 let letters = part.lowercased().filter { $0.isLetter || $0.isNumber }
                 return letters.count > 2 && host.contains(letters)

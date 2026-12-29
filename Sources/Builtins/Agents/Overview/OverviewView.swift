@@ -33,7 +33,7 @@ struct OverviewView: View {
     var body: some View {
         let cards = model.cards, told = model.told(beside: beside).map { [$0] } ?? []
         let now = NowGroups(cards + told, needing: Session.needingYou(app), beside: beside)
-        let costs = model.costs, talks = field != nil && OverviewTab.showsField(app)
+        let costs = model.costs(with: cards), talks = field != nil && OverviewTab.showsField(app)
         VStack(spacing: 0) {
             bar(facts(now, costs))
             // Over the page rather than in it, so it keeps the keyboard while the page is read and as it scrolls.

@@ -179,7 +179,8 @@ public enum AgentDatabases {
 
     /// Runs `sql` and hands each row to `row`. Returns false when the statement doesn't prepare (no such table).
     /// Only to read: closing a connection that may write puts the whole WAL into the copy first, megabytes on the disk
-    /// for each look at a bot. An agent that has ended took its WAL away, and SQLite opens none only to read without it.
+    /// for each look at a bot. An agent that has ended took its WAL away, and SQLite opens none only to read without
+    /// it.
     @discardableResult
     static func query(_ db: URL, _ sql: String, _ arg: Int64? = nil, row: (OpaquePointer) -> Void) -> Bool {
         var handle: OpaquePointer?, st: OpaquePointer?

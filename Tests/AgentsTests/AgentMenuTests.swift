@@ -4,6 +4,26 @@ import Testing
 
 /// The agents' own dialogs, as their terminals drew them.
 private enum Dialogs {
+    /// Claude Code's 2.1.358.
+    static let claudePlan = """
+           Ready to code?
+
+           Here is Claude's plan:
+          ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+           1. Put a failed file back in its place
+           2. Try it again after 1, 5 and 30 seconds
+          ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+          ────────────────────────────────────────────────────────
+           Would you like to proceed?
+
+           ❯ 1. Yes, and use auto mode
+             2. Yes, manually approve edits
+             3. Tell Claude what to change
+                shift+tab to approve with this feedback
+
+           ctrl+g to edit in Kelp · ~/.claude/plans/plan-the-queue.md · esc to cancel
+        """
     static let grokCommand = """
              ◆ Running write down the findings
             ◆ Write down the findings… 4.6s                              4.7s ⇣20 [↓][stop]
@@ -369,6 +389,19 @@ func eachAnswerKeepsItsDigit(_ screen: String, keys: [String?]) throws {
         .replacing("  4. Suggest changes", with: "❯ 4. The third first ")
     let typing = try #require(AgentMenu.read(there))
     #expect(typing.isTyping && typing.isSame(as: plan) && !typing.options.contains(where: \.marked))
+}
+
+/// So does what to change in Claude Code's, which stays the same question while words are written there.
+@Test func claudesPlanTakesWordsInItsLastRow() throws {
+    let plan = try #require(AgentMenu.read(Dialogs.claudePlan))
+    #expect(plan.labels == ["Yes, and use auto mode", "Yes, manually approve edits"])
+    #expect(plan.ownWords == "3" && !plan.isTyping)
+    for words in ["Tell Claude what to change", "2 tries are enough", "The third one first,\n        then its tests"] {
+        let there = Dialogs.claudePlan.replacing("❯ 1. Yes", with: "  1. Yes")
+            .replacing("  3. Tell Claude what to change", with: "❯ 3. \(words)")
+        let typing = try #require(AgentMenu.read(there))
+        #expect(typing.isTyping && typing.isSame(as: plan) && !typing.options.contains(where: \.marked), "\(words)")
+    }
 }
 
 /// "Allow" is the yes to this one time, never the one that stops the agent from asking.

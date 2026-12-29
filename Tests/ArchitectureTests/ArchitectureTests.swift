@@ -166,12 +166,13 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +4: an agent's page on a card over the chats (`Workbench.look`), until it ends; and whether a page stands small,
     // or beside the chats, where it opens in place of that one.
     // +2: two fingers that rest on a swipe back: a page hears them before AppKit does, and fills the agent's sign.
-    // +2: a host's file copied here (`HostCopy`), for Files as well as for a terminal.
+    // +4: a host's file copied here (`HostCopy`), for Files as well as for a terminal, and downloaded from its tab.
     // +4: which files are shown rather than read as text (`FilePreviews`), which tabs, chats and panels all ask.
     // +5: a document that is no file yet, which a chat opens as (`NewDocument`, `Workbench.openDocument`).
-    // +3: a file's own app, whether that would run it, and opening it there (`WorkspaceActions.ownApp`, `runs`, `open`).
+    // +4: the app a file opens in by itself (`WorkspaceActions.ownApp`), first in Open In and in a preview's bar.
     // +1: a tab's own zoom, which most tabs don't have (`TabContent.zoomContent`).
-    #expect(declared == 758, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +1: when a paste is more than words (`StartPrompt.isMuch`), one rule for the start page and a chat's field.
+    #expect(declared == 764, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
