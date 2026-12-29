@@ -48,6 +48,11 @@ struct ChatMarks: View {
     @State private var pointed: String?
     /// The most messages a chat has without marks.
     static let few = 3
+    /// The marks stand clear of a scroll bar that always shows.
+    static var edge: CGFloat {
+        let style = NSScroller.preferredScrollerStyle
+        return Metrics.gap + (style == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: style) : 0)
+    }
 
     var body: some View {
         let now = places.now(prompts.map(\.id), atEnd: atEnd)

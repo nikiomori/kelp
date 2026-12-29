@@ -11,7 +11,7 @@ struct ChatView: View {
     let field: ChatField.Handle
 
     /// Whether the conversation is scrolled up from its end, its height, and the height it shows in.
-    private struct Place: Equatable { var away: Bool, height: CGFloat, pane: CGFloat }
+    private struct Place: Equatable { var away: Bool, isCut: Bool, height: CGFloat, pane: CGFloat }
     /// Where the page goes: a message or a block, which it is drawn up to first.
     private struct Goal: Equatable { var id: AnyHashable, anchor = UnitPoint.top, slides = false }
     @State private var slow = false
@@ -136,7 +136,7 @@ struct ChatView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: Metrics.chatGap) {
                         if range.lowerBound > 0 || model.conversation?.more == true {
-                            Button(String(localized: "Show Earlier")) { showEarlier() }
+                            Button(String(localized: "Show Earlier")) { showMore() }
                                 .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.row))
                                 .foregroundStyle(.secondary).frame(width: place.column)
                         }
@@ -179,15 +179,15 @@ struct ChatView: View {
                         GeometryReader { place in
                             let frame = place.frame(in: .scrollView)
                             let now = Place(
-                                away: isCut || frame.maxY - pane.size.height > Metrics.pageInset,
+                                away: isCut || frame.maxY - pane.size.height > Metrics.pageInset, isCut: isCut,
                                 height: frame.height, pane: pane.size.height)
-                            Color.clear.onChange(of: now, initial: true) { stands($1, before: $0, scroll) }
+                            Color.clear.onChange(of: now, initial: true) { stands($1, before: $0) }
                         }
                     }
-                    .background { ChatScroll(handle: page, away: away) { $0 ? showLater() : showEarlier() } }
+                    .background { ChatScroll(handle: page, away: away) { showMore(under: $0, $1) } }
                     .id(Self.end)
                 }
-                .defaultScrollAnchor(model.holds || isCut ? .top : .bottom)
+                .defaultScrollAnchor(model.holds || away ? .top : .bottom)
                 .overlay(alignment: .bottom) {
                     if away {
                         LatestPill { go(to: nil, slides: false) }
@@ -199,7 +199,7 @@ struct ChatView: View {
                     if !prompts.isEmpty {
                         ChatMarks(prompts: prompts, turns: model.turns, places: places, atEnd: !away) { go(to: $0) }
                             .frame(width: Metrics.chatInset * 2 + Metrics.cardWidth)
-                            .padding(.vertical, Metrics.pageInset).padding(.trailing, Self.edge)
+                            .padding(.vertical, Metrics.pageInset).padding(.trailing, ChatMarks.edge)
                     }
                 }
                 .onChange(of: items.count, initial: true) {
@@ -209,7 +209,7 @@ struct ChatView: View {
                     model.awaits(drawn.ahead(in: items))
                     places.leaves(items, but: range)
                 }
-                .onChange(of: model.isInPage) { if !$1, !away, !model.holds { follows(scroll) } }
+                .onChange(of: model.isInPage) { if !$1, !away, !model.holds { follows() } }
                 .onChange(of: model.goes) { _, step in
                     guard let step else { return }
                     model.goes = nil
@@ -234,31 +234,37 @@ struct ChatView: View {
         }
     }
 
-    private func stands(_ now: Place, before: Place, _ scroll: ScrollViewProxy) {
-        // Not scrolled by hand: more was said, or a question took room. The end stays in sight, asked for once it is
-        // laid out: until then the view says it is there already.
-        if !away, !model.holds, !drawn.isCut, now.height != before.height || now.pane != before.pane {
-            if now.pane != before.pane { Task { scroll.scrollTo(Self.end, anchor: .bottom) } }
+    private func stands(_ now: Place, before: Place) {
+        let changes = now.height != before.height || now.pane != before.pane
+        // More is said in the very moment the user is back at the end: `now` has both.
+        if changes, away, !before.isCut, page.isAtEnd {
+            isBack()
+            return page.stays(atEnd: !model.holds)
+        }
+        // Not scrolled by hand: more was said, or a question took room. The end stays in sight.
+        if changes, !away, !now.isCut, !model.holds {
+            if now.pane != before.pane { page.stays(atEnd: true) }
             return
         }
-        if now.away {
-            if !away { model.keepPages() }
-        } else if !model.isInPage || page.inUse.map({ $0.visibleRect.intersects($0.bounds) }) != true {
-            (model.leftPages, model.holds) = ([:], false)   // the page they were in, if any, is out of sight
+        // What they read further up stays where it is.
+        if changes { page.stays() }
+        if !now.away { return isBack() }
+        if !away { model.keepPages() }
+        away = true
+    }
+
+    /// The user is at the chat's end again, which is followed from now on. Not while they are in a page they see there.
+    private func isBack() {
+        if !model.isInPage || page.inUse.map({ $0.visibleRect.intersects($0.bounds) }) != true {
+            (model.leftPages, model.holds) = ([:], false)
         }
-        away = now.away
+        away = false
     }
 
     /// The user left a page at the chat's end, which may have moved down a little meanwhile.
-    private func follows(_ scroll: ScrollViewProxy) {
+    private func follows() {
         model.leftPages = [:]
-        scroll.scrollTo(Self.end, anchor: .bottom)
-    }
-
-    /// The marks stand clear of a scroll bar that always shows.
-    private static var edge: CGFloat {
-        let style = NSScroller.preferredScrollerStyle
-        return Metrics.gap + (style == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: style) : 0)
+        page.stays(atEnd: true)
     }
 
     /// Follows where a message stands while the page scrolls.
@@ -296,19 +302,19 @@ struct ChatView: View {
         }
     }
 
-    /// Draws more of the conversation's start, which is read first when all that was read is drawn.
-    private func showEarlier() {
-        guard !reading, drawn.start(in: items) > 0 || model.canLoadEarlier else { return }
+    /// Draws more over what is drawn, or under a message far above that was gone to. The conversation's start is read
+    /// first when all that was read is drawn.
+    private func showMore(under: Bool = false, _ part: CGFloat = 0) {
+        guard !under || drawn.isCut else { return }
+        guard !under, drawn.start(in: items) == 0 else { return drawn.grow(items, down: under, by: part) }
+        guard !reading, model.canLoadEarlier else { return }
         reading = true
         Task {
             defer { reading = false }
-            if drawn.start(in: items) == 0 { await model.loadEarlier() }
-            page.stays { drawn.grow(items) }
+            await model.loadEarlier()
+            drawn.grow(items)
         }
     }
-
-    /// Draws more under a message far above that was gone to. That moves nothing.
-    private func showLater() { if drawn.isCut { drawn.grow(items, down: true) } }
 }
 
 /// Under what is on record: a turn that failed, messages on their way, and what the agent does now. A view of its own,

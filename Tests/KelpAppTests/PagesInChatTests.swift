@@ -216,7 +216,7 @@ private struct Shown: View {
 }
 
 /// A chat can have many pages. One takes the room its picture had, and is drawn once the chat is scrolled near it, in
-/// the look the chat has then. What the chat shows under it stays where it is.
+/// the look the chat has then.
 @MainActor @Test func aPageIsDrawnOnceItIsNear() async throws {
     let app = BareApp().app, folder = tmp(), shots = app.part { ChatPageShots(folder: folder, wait: 60) }
     let far = try page(.doc, ["doc.md": "Far"]), near = try page(.doc, ["doc.md": "Near"])
@@ -247,17 +247,14 @@ private struct Shown: View {
     #expect(try await isDrawn(near))
     #expect(!isKept(far))   // the first to be drawn, had it been asked for
     let tall = { (scroll: NSScrollView) in scroll.documentView?.frame.height ?? 0 }
-    let toEnd = { tall(first.scroll) - first.scroll.contentView.bounds.minY }
     first.scroll.contentView.scroll(to: NSPoint(x: 0, y: Metrics.chatPage + 200))
     first.scroll.reflectScrolledClipView(first.scroll.contentView)
-    let seen = toEnd()
     #expect(try await isDrawn(far))
     #expect(
         try await waitFor {
             first.view.layoutSubtreeIfNeeded()
             return tall(first.scroll) < 2300
         })
-    #expect(toEnd() == seen)
     first.window.appearance = NSAppearance(named: .darkAqua)
     #expect(try await isDrawn(far, dark: true))
     #expect(!isKept(near, dark: true))

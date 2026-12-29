@@ -40,10 +40,10 @@ struct ChatDrawn: Equatable {
         draw(atEnd && range.count > Self.most ? items.count - Self.few..<items.count : range, of: items)
     }
 
-    /// The user came near to where it starts, or ends.
-    mutating func grow(_ items: [ChatItem], down: Bool = false) {
-        let range = range(in: items)
-        draw(range.lowerBound - (down ? 0 : Self.more)..<range.upperBound + (down ? Self.more : 0), of: items)
+    /// The user came near to where it starts, or ends. `part` is how much more they come by, of what is drawn.
+    mutating func grow(_ items: [ChatItem], down: Bool = false, by part: CGFloat = 0) {
+        let range = range(in: items), more = max(Self.more, Int(part * CGFloat(range.count)))
+        draw(range.lowerBound - (down ? 0 : more)..<range.upperBound + (down ? more : 0), of: items)
     }
 
     /// What comes next as the user goes up, or down.
@@ -97,17 +97,29 @@ extension SessionConversation.Conversation {
     }
 }
 
-/// Behind a chat's conversation, in the view it scrolls in. Asks for more to be drawn over the page, or under it: at
-/// once when the user scrolls near to where drawing starts or ends, and some pages ahead when the page has rested a
-/// moment, which nobody notices.
+/// Behind a chat's conversation, in the view it scrolls in. Leaves what the user reads where it is as the chat changes
+/// over it. Asks for more to be drawn over the page, or under it: at once when the user scrolls near to where drawing
+/// starts or ends, and some pages ahead when the page has rested a moment, which nobody notices.
 struct ChatScroll: NSViewRepresentable {
-    let handle: Handle, away: Bool, more: (_ down: Bool) -> Void
+    let handle: Handle, away: Bool, more: (_ down: Bool, _ part: CGFloat) -> Void
 
     /// What the chat does with it.
     @MainActor final class Handle {
+        /// Words of the chat: the view they are selected in, and what of the chat's page has that.
+        @MainActor private struct Words {
+            let text: NSView, box: NSView
+            /// A point in them, and how far below the page's top it was.
+            var part: CGFloat = 0, at: CGFloat = 0
+            var said: String? { (text as? NSTextField)?.stringValue ?? text.accessibilityValue() as? String }
+        }
+
         fileprivate weak var view: Inside?
         /// Set while the page is on its way to a message.
         fileprivate var arrive: (() -> Void)?
+        /// What stays where it is, until the chat's new layout is in place: its end, or the words from the page's top
+        /// on, of all there were.
+        private enum Kept { case end, words([Words], of: Set<NSView>) }
+        private var kept: Kept?
 
         /// The page slides to a message: nothing comes over it until it rests, and then `arrive` sends it there again
         /// at once. SwiftUI may else slide a second time when more comes, to where the message was before.
@@ -123,28 +135,92 @@ struct ChatScroll: NSViewRepresentable {
             return (drawn.window?.firstResponder as? NSView).flatMap { $0.isDescendant(of: drawn) ? $0 : nil }
         }
 
-        /// Lets `change` draw more over the page, and leaves in its place what the page shows. `scrollTo` in the same
-        /// update lost it: near where drawing starts again and again, a swipe that glided on drew all of the chat.
-        /// In a tab that isn't shown nothing is laid out, so nothing comes.
-        func stays(_ change: () -> Void) {
-            guard arrive == nil else { return }
-            guard let scroll = view?.enclosingScrollView, let drawn = scroll.documentView, let window = scroll.window
-            else { return }
-            window.layoutIfNeeded()   // what else has come meanwhile
-            let page = scroll.contentView, toEnd = drawn.frame.height - page.bounds.minY
-            change()
-            window.layoutIfNeeded()
-            page.scroll(to: NSPoint(x: page.bounds.minX, y: drawn.frame.height - toEnd))
-            scroll.reflectScrolledClipView(page)
+        /// What SwiftUI selects in, in a program linked with a later SDK than Kelp says it is, as the tests are.
+        /// In Kelp it is a text field (`ChatSelection`).
+        private static let later: AnyClass? = NSClassFromString("SwiftUI.AppKitTextInteractionView")
+
+        /// The chat's words, in a tab that is shown.
+        /// Limit: in views SwiftUI may have later there are none, and the page stays as far from the chat's start.
+        private var words: [Words] {
+            guard let view, view.window != nil, let page = view.superview?.superview else { return [] }
+            return page.subviews.compactMap { box in
+                var text: NSView? = box
+                while let view = text, !(view is NSTextField), type(of: view) != Self.later {
+                    text = view.subviews.first
+                }
+                return text.map { Words(text: $0, box: box) }
+            }
+        }
+
+        /// The page shows the end of what is drawn, as it is laid out until now, and isn't on its way to a message.
+        var isAtEnd: Bool {
+            guard arrive == nil, let page = view?.enclosingScrollView?.contentView else { return false }
+            return page.documentRect.maxY - page.bounds.maxY <= Metrics.pageInset
+        }
+
+        /// The chat is laid out anew next: all is in its old place yet. What the user reads stays where it is, or at
+        /// the chat's end the end. Words that end just over the page count too, as a line under them may be opened.
+        func stays(atEnd: Bool = false) {
+            guard arrive == nil, let page = view?.enclosingScrollView?.contentView.bounds else { return }
+            let all = atEnd ? [] : words
+            let near = all.compactMap {
+                let frame = $0.box.frame
+                var words = $0
+                words.part = min(max((page.minY - frame.minY) / frame.height, 0), 1)
+                words.at = frame.minY + words.part * frame.height - page.minY
+                return words.at < -2 * Metrics.chatGap ? nil : words
+            }
+            kept = atEnd ? .end : .words(near, of: Set(all.map(\.text)))
+            view?.needsLayout = true
+        }
+
+        /// All is in its new place, and isn't shown yet.
+        fileprivate func settles() {
+            guard let kept, let page = view?.enclosingScrollView?.contentView else { return }
+            self.kept = nil
+            var place = page.bounds
+            switch kept {
+            case .end: place.origin.y = page.documentRect.maxY - place.height
+            case .words(let near, let known):
+                guard let top = top(near, known, place.height) else { return }
+                place.origin.y = top
+            }
+            page.scroll(to: page.constrainBoundsRect(place).origin)
+            page.enclosingScrollView?.reflectScrolledClipView(page)
+        }
+
+        /// Where the page starts now. The words nearest to its top go back to where they stood. Have they folded away,
+        /// the next on the page do, or come up to it where none is left there.
+        private func top(_ near: [Words], _ known: Set<NSView>, _ height: CGFloat) -> CGFloat? {
+            let all = words, frames = Dictionary(uniqueKeysWithValues: all.map { ($0.text, $0.box.frame) })
+            // What the agent was saying is a message now, in views of its own.
+            let made = Dictionary(
+                all.filter { !known.contains($0.text) }.map { ($0.said, $0.box.frame) }, uniquingKeysWith: { $1 })
+            func frame(_ words: Words) -> NSRect? { frames[words.text] ?? words.said.flatMap { made[$0] } }
+            func top(_ words: Words, at: CGFloat) -> CGFloat? {
+                frame(words).map { $0.minY + words.part * $0.height - at }
+            }
+            if let first = near.min(by: { abs($0.at) < abs($1.at) }), let top = top(first, at: first.at) { return top }
+            let next = near.filter { $0.at >= 0 && frame($0) != nil }.min { $0.at < $1.at }
+            return next.flatMap { top($0, at: $0.at < height ? $0.at : height / 3) }
         }
     }
 
     final class Inside: NSView {
-        fileprivate var handle: Handle?, away = false, more: (_ down: Bool) -> Void = { _ in }
+        fileprivate var handle: Handle?, away = false, more: (_ down: Bool, _ part: CGFloat) -> Void = { _, _ in }
         private let resting = Debounce()
+        /// How far the page was from the chat's end when the user last moved it, and when that was.
+        private var last = (toEnd: CGFloat(0), at: TimeInterval(0))
+        /// A swipe glides about as far as it would go in this time at its speed.
+        private static let glides: TimeInterval = 0.33
 
         /// Clicks are for what is over it.
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func layout() {
+            super.layout()
+            handle?.settles()
+        }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -158,10 +234,16 @@ struct ChatScroll: NSViewRepresentable {
                 self, selector: #selector(moved), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
         }
 
-        /// By hand: AppKit doesn't say so of a page that slides to a message.
+        /// By hand: AppKit doesn't say so of a page that slides to a message. All that a swipe will come by is drawn at
+        /// its start: it would stop at the edge of what is.
         @objc private func scrolled() {
             handle?.arrive = nil
-            ask(1)
+            guard let scroll = enclosingScrollView, let drawn = scroll.documentView else { return }
+            let now = (toEnd: drawn.frame.height - scroll.contentView.bounds.minY, at: CACurrentMediaTime())
+            // Nothing moves more often than that.
+            let speed = abs(now.toEnd - last.toEnd) / max(now.at - last.at, 0.008)
+            last = now
+            ask(max(1, speed * Self.glides / scroll.contentView.bounds.height), all: true)
         }
 
         @objc fileprivate func moved() { resting.after(0.3) { [weak self] in self?.rested() } }
@@ -176,12 +258,14 @@ struct ChatScroll: NSViewRepresentable {
             }
         }
 
-        /// Asks for more where less than `pages` are drawn, over this one or under it.
-        private func ask(_ pages: CGFloat) {
-            guard let scroll = enclosingScrollView, let drawn = scroll.documentView else { return }
-            let page = scroll.contentView.bounds, room = pages * page.height
-            if page.minY < room { more(false) }
-            if drawn.frame.height - page.maxY < room { more(true) }
+        /// Asks for more where less than `pages` are drawn, over this one or under it: for some, or for `all` of them.
+        /// In a tab that isn't shown nothing is laid out, so nothing comes.
+        private func ask(_ pages: CGFloat, all: Bool = false) {
+            guard window != nil, let scroll = enclosingScrollView, let drawn = scroll.documentView else { return }
+            let page = scroll.contentView.bounds, height = drawn.frame.height, room = pages * page.height
+            for (down, there) in [(false, page.minY), (true, height - page.maxY)] where there < room {
+                more(down, all ? (room - there) / height : 0)
+            }
         }
     }
 
