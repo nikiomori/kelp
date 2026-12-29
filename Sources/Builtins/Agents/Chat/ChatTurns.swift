@@ -148,6 +148,10 @@ struct PromptBand: View {
         VStack(alignment: .leading, spacing: Metrics.gap) {
             let pictures = ChatPicture.split(text, pictures).pictures
             if !pictures.isEmpty { ChatPictures(pictures: pictures, model: model) }
+            let (documents, words) = sentFiles(in: words)
+            if !documents.isEmpty {
+                PictureRows { ForEach(documents, id: \.self) { ChatFileTile(path: $0, model: model) } }
+            }
             if !words.isEmpty {
                 ChatPageChip.text(
                     ChatWords.marked(translated ?? ChatWords.typed(words), needle), pages, dark: scheme == .dark
@@ -171,6 +175,13 @@ struct PromptBand: View {
             Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous)
         )
         .overlay(alignment: .bottomTrailing) { edit }
+    }
+
+    /// The documents sent with the words, which stand as tiles over them. A host's aren't here to draw.
+    /// Limit: words in another language keep the paths, which were translated with them, and have no tiles.
+    private func sentFiles(in words: String) -> (files: [String], words: String) {
+        guard translated == nil, model.host == nil else { return ([], words) }
+        return ChatDraft.documents(in: words)
     }
 
     /// The words typed, without what names a picture sent with them, and what else was sent, which the agent reads as
