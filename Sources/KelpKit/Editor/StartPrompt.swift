@@ -68,8 +68,16 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         get { text.string }
         set {
             text.string = newValue
+            pasted = newValue.isEmpty ? [] : nil
             changed()
         }
+    }
+    /// What was pasted or dropped into the text, each as it was then. nil once the text was set from outside: what of
+    /// that was pasted isn't known.
+    package private(set) var pasted: [String]? = []
+    /// Whether a paste is more than words: one of a few lines is as good as typed.
+    package nonisolated static func isMuch(_ text: String) -> Bool {
+        text.count > 800 || text.count(where: \.isNewline) > 2
     }
 
     package init(placeholder: String, accessibilityLabel: String, size: CGFloat = TextSize.heading) {
@@ -80,6 +88,9 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         text.textContainer?.lineFragmentPadding = 0
         text.delegate = self
         text.setAccessibilityLabel(accessibilityLabel)
+        text.onTaken = { [weak self] in
+            if Self.isMuch($0) { self?.pasted?.append($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        }
         scroll.documentView = text
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
@@ -154,6 +165,7 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         var shiftHeld = false
         var onFocus: ((Bool) -> Void)?
         var onPaste: ((NSPasteboard) -> Bool)?
+        var onTaken: ((String) -> Void)?
         var onReturnNow: (() -> Void)?
         override func performKeyEquivalent(with event: NSEvent) -> Bool {
             let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
@@ -165,6 +177,12 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         }
         override func paste(_ sender: Any?) {
             if onPaste?(.general) != true { super.paste(sender) }
+        }
+        /// A paste and a drop both come through here.
+        override func readSelection(from board: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
+            let took = super.readSelection(from: board, type: type)
+            if took, let words = board.string(forType: .string) { onTaken?(words) }
+            return took
         }
         /// Plain text turns Paste off for an image alone.
         /// ⌘F looks through what the field stands in (a chat), not through the few words typed here.

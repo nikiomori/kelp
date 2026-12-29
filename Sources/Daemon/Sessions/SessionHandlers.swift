@@ -125,9 +125,10 @@ extension SessionSend: SessionInput {
     var fence: Fence {
         Fence(
             actsOn: id,
-            notForAgents: pasted.map { _ in "Only the user's own words are sent as theirs: leave out `pasted`." },
+            notForAgents: pasted.map { _ in Self.onlyTheirs },
             typesInto: id)
     }
+    static let onlyTheirs = "Only the user's own words are sent as theirs: leave out `pasted`."
     func apply(to session: LiveSession) throws -> Done {
         if let pasted { session.wrote(text, pasted: pasted) }
         // Typed now, or once the program is ready for it: started, with no question open, no unread draft in its box
