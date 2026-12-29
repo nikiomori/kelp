@@ -5,6 +5,7 @@ import os
 
 /// Sees chats' pull requests through to their merge (`PRFollow`). It runs here in the daemon, because Kelp's window can
 /// be closed, and asks GitHub itself, so waiting costs no tokens. It never merges: the user does (`GitHubPRMerge`).
+/// Those the user sent in together go in by themselves (`joints`).
 final class PRFollows: Sendable {
     /// What it needs of the sessions.
     struct Chats: Sendable {
@@ -25,19 +26,21 @@ final class PRFollows: Sendable {
     }
     private let state = OSAllocatedUnfairLock(initialState: State())
     private let forges: Forges, chats: Chats
+    let joints: JointMerges
     /// Renders a prompt of the project's (`RecipeRender`): a workspace, its name and its values.
     private let recipe: @Sendable (String, String, [String: String]) throws -> String
 
-    init(_ forges: Forges, _ sessions: Sessions, _ workspaces: Workspaces) {
-        self.forges = forges
+    init(_ forges: Forges, _ sessions: Sessions, _ workspaces: Workspaces, joints: JointMerges) {
+        (self.forges, self.joints) = (forges, joints)
         chats = Chats(
             live: sessions.live, edit: { try sessions.edit($0, $1) }, hand: { sessions.hand($1, to: $0) },
             asks: { sessions.events.phoneHeard($0) })
         recipe = { try RecipeRender(id: $0, name: $1, vars: $2).handle(workspaces) }
     }
 
-    /// Runs on the ticker. With nothing followed it does nothing.
+    /// Runs on the ticker. With nothing followed or going in it does nothing.
     func tick(now: Date = Date()) {
+        joints.tick(now: now, handing: self)
         if state.withLock({ $0.ids == nil }) {
             let kept = Log.store.attempt("reading the followed pull requests") {
                 try forges.store.sessions().filter { $0.follow != nil && $0.status != .exited }.map(\.id)

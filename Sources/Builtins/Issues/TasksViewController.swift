@@ -38,13 +38,19 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
     /// The pull requests closed lately, under their folding heading after the open ones; open once it was clicked.
     var closed: [GitHub.PullRequest] = []
     var closedOpen = false
+    /// Whether kelpd is making a joint pull request (`mergeAll`).
+    var merging = false
     var lines: [Line] = []
     /// The project, list and filter the rows were read for: another list's rows don't stay under this one's error.
     var listed: String?
     private(set) lazy var failureBar = FailureBar { [weak self] in self?.reload() }
     func row(at index: Int) -> Row? {
-        guard lines.indices.contains(index), case .row(let row) = lines[index] else { return nil }
-        return row
+        guard lines.indices.contains(index) else { return nil }
+        switch lines[index] {
+        case .row(let row): return row
+        case .part(let part, _): return rows.first { Self.number($0) == part.number }
+        case .heading, .ready, .closed: return nil
+        }
     }
     /// Who gh is signed in as, used with the branch on screen to tell which PRs are yours, wait for you, or are this
     /// branch's.
@@ -110,9 +116,9 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
         showDetailPane(false)   // until a tracker's task is picked
         // As the daemon reads the project's open PRs and issues again, the list follows, without a spinner.
         track(owner: self, now: false) { [weak self] in
-            self.flatMap { $0.watch.prs($0.repoId) }
+            self.flatMap { $0.app.latest(PRsEvent.self, $0.repoId ?? "") }   // with what goes in together
         } changed: { [weak self] in
-            guard let self, let prs = $0, shown == .pulls else { return }
+            guard let self, let prs = $0?.prs, shown == .pulls else { return }
             unseen = PRWatch.unseen(prs)
             pushed(prs.map(Row.pr))
         }
@@ -290,9 +296,7 @@ final class TasksViewController: NSViewController, NSTableViewDataSource, NSTabl
     /// Picks the row of `number` again after the list was read again. It is the same tab, so nothing opens.
     func reselect(_ number: Int?) {
         guard let number,
-            let index = lines.firstIndex(where: { line in
-                if case .row(let row) = line { Self.number(row) == number } else { false }
-            })
+            let index = lines.indices.first(where: { row(at: $0).flatMap(Self.number) == number })
         else { return }
         table.selectRowIndexes([index], byExtendingSelection: false)
     }

@@ -53,14 +53,7 @@ final class ClearSheet: NSObject {
         ]
         let rows = zip(boxes, notes).map { box, words in
             (box.target, box.action, box.state) = (self, #selector(ticked), box === boxes[0] ? .on : .off)
-            box.setAccessibilityHelp(words)
-            let note = NSTextField(labelWithString: words)
-            (note.font, note.textColor) = (.ui(TextSize.caption), .secondaryLabelColor)
-            let row = NSStackView.column([box, note], spacing: Metrics.lineGap)
-            // Under the box's words.
-            let start = box.cell?.titleRect(forBounds: NSRect(origin: .zero, size: box.fittingSize)).minX ?? 0
-            note.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: start).isActive = true
-            return row
+            return noted(box, words)
         }
         let all = NSStackView.column([from] + rows, spacing: Metrics.gapWide)
         alert.accessoryView = accessory(all, width: Metrics.popoverWidth)

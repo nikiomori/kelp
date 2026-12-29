@@ -29,6 +29,8 @@ public enum GitHub {
         public var checks: Checks
         /// GitHub's head commit when the list was read. A merge goes ahead only while this commit is still the head.
         public var headRefOid: String?
+        /// The branch it goes to.
+        public var baseRefName: String?
         /// GitHub's word for whether the pull request can merge: CLEAN, BLOCKED, BEHIND, DIRTY (conflicts), UNSTABLE,
         /// DRAFT or UNKNOWN.
         public var mergeState: String?
@@ -58,6 +60,11 @@ public enum GitHub {
             self.reviewDecision = reviewDecision
             self.checks = checks
             self.headRefOid = headRefOid
+        }
+        /// Whether GitHub says it can go in now: open, not a draft, its checks and reviews done, no conflict. Its row
+        /// says "ready" and offers Merge….
+        public var isReady: Bool {
+            state == "OPEN" && !isDraft && (mergeState == "CLEAN" || mergeState == "HAS_HOOKS")
         }
     }
     public struct Issue: Codable, Sendable, Equatable {

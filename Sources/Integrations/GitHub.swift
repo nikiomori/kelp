@@ -35,7 +35,7 @@ extension GitHub {
 
     static let prFields =
         "number,title,url,author,headRefName,headRefOid,isDraft,state,reviewDecision,statusCheckRollup,mergeStateStatus,"
-        + "updatedAt,reviewRequests,createdAt,body"
+        + "updatedAt,reviewRequests,createdAt,body,baseRefName"
     static let issueFields = "number,title,body,url,labels,assignees,state,author,updatedAt"
 
     /// Where the user's shell finds gh (MacPorts, nix, mise… too), not only in the daemon's own PATH. `KELP_GH` names
@@ -142,7 +142,7 @@ extension GitHub {
     public static func pullRequestView(cwd: String, number: Int) throws -> PRView {
         try parsePRView(
             gh(
-                ["pr", "view", String(number), "--json", prFields + ",baseRefName,files,comments,reviews"],
+                ["pr", "view", String(number), "--json", prFields + ",files,comments,reviews"],
                 cwd: cwd))
     }
 
@@ -168,14 +168,16 @@ extension GitHub {
     /// Returns the GitHub repository that a remote project (its folder here) works on, or nil otherwise (`HostRepo`).
     public static func repo(onHost folder: String) -> String? { HostRepo.github(folder) }
 
-    /// Returns the new PR's URL. The current branch must already be pushed.
-    public static func createPR(cwd: String, title: String, body: String, base: String, draft: Bool = false) throws
-        -> String
-    {
+    /// Returns the new PR's URL. The branch, the current one unless `branch` names another, must already be pushed.
+    public static func createPR(
+        cwd: String, title: String, body: String, base: String, draft: Bool = false, branch: String? = nil
+    ) throws -> String {
         // A remote project's branch is the one checked out on its host, because gh has no checkout here to read it
         // from.
         let head =
-            try HostRepo.project(cwd).map { ["--head", try Git.currentBranch($0.folder, remotes: $0.remotes)] } ?? []
+            try branch.map { ["--head", $0] } ?? HostRepo.project(cwd).map {
+                ["--head", try Git.currentBranch($0.folder, remotes: $0.remotes)]
+            } ?? []
         let out = try gh(
             ["pr", "create", "--title", title, "--body", body, "--base", base] + head + (draft ? ["--draft"] : []),
             cwd: cwd)
@@ -183,12 +185,15 @@ extension GitHub {
     }
 
     /// Merges a PR. With `head`, it merges only while that commit is still the PR's head, so what was reviewed is what
-    /// lands.
-    public static func mergePR(cwd: String, number: Int, method: MergeMethod, head: String? = nil) throws {
+    /// lands. `deletingBranch` removes its branch on GitHub afterwards.
+    public static func mergePR(
+        cwd: String, number: Int, method: MergeMethod, head: String? = nil, deletingBranch: Bool = false
+    ) throws {
         do {
             try gh(
                 ["pr", "merge", String(number), "--\(method.rawValue)"]
-                    + (head.map { ["--match-head-commit", $0] } ?? []), cwd: cwd)
+                    + (head.map { ["--match-head-commit", $0] } ?? []) + (deletingBranch ? ["--delete-branch"] : []),
+                cwd: cwd)
         } catch {
             guard head != nil, let refused = error as? ForgeError, refused.stderr.contains("Head branch was modified")
             else { throw error }
@@ -212,36 +217,8 @@ extension GitHub {
 
     // MARK: Parsing (pure)
 
-    private struct Login: Decodable { var login: String }
+    struct Login: Decodable { var login: String }
     private struct Name: Decodable { var name: String }
-    private struct RawRollup: Decodable {
-        var name: String?, context: String?, workflowName: String?, startedAt: String?
-        var status: String?, conclusion: String?, state: String?
-    }
-    /// A person (login) or a team (name) asked for a review.
-    private struct Reviewer: Decodable { var login: String?, name: String? }
-    private struct RawPR: Decodable {
-        var number: Int, title: String, url: String, author: Login, headRefName: String, headRefOid: String?
-        var isDraft: Bool, state: String, reviewDecision: String?, statusCheckRollup: [RawRollup]?,
-            mergeStateStatus: String?, updatedAt: String?, reviewRequests: [Reviewer]?, mergedAt: String?,
-            createdAt: String?, body: String?
-
-        var pullRequest: PullRequest {
-            var pr = PullRequest(
-                number: number, title: title, url: url, author: author.login, headRefName: headRefName,
-                isDraft: isDraft, state: state,
-                reviewDecision: reviewDecision?.isEmpty == false ? reviewDecision : nil,
-                checks: summarize(statusCheckRollup ?? []), headRefOid: headRefOid)
-            pr.mergeState = mergeStateStatus
-            pr.updatedAt = updatedAt
-            pr.mergedAt = mergedAt
-            pr.createdAt = createdAt
-            pr.agent = PRAgent.named(body: body, branch: headRefName)
-            pr.reviewRequests = reviewRequests?.compactMap { $0.login ?? $0.name }
-            return pr
-        }
-    }
-
     static func parsePullRequests(_ data: Data) throws -> [PullRequest] {
         try JSONDecoder().decode([RawPR].self, from: data).map(\.pullRequest)
     }
@@ -274,27 +251,6 @@ extension GitHub {
         let issue = try JSONDecoder().decode(RawIssue.self, from: data).issue
         let comments = try JSONDecoder().decode(RawIssueView.self, from: data).comments ?? []
         return IssueView(issue: issue, comments: comments.map(\.comment))
-    }
-
-    /// The rollup keeps check runs from superseded workflow runs; count only the latest per workflow/name.
-    private static func summarize(_ rollup: [RawRollup]) -> PullRequest.Checks {
-        var latest: [String: RawRollup] = [:]
-        for check in rollup {
-            let key = "\(check.workflowName ?? "")/\(check.name ?? check.context ?? "")"
-            if let old = latest[key], (old.startedAt ?? "") > (check.startedAt ?? "") { continue }
-            latest[key] = check
-        }
-        var checks = PullRequest.Checks()
-        for check in latest.values {
-            // CheckRun has status+conclusion; StatusContext has only state.
-            switch check.status.map({ $0 == "COMPLETED" ? check.conclusion ?? "" : "PENDING" }) ?? check.state ?? "" {
-            case "SUCCESS": checks.passed += 1
-            case "PENDING", "EXPECTED": checks.pending += 1
-            case "FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE": checks.failed += 1
-            default: break   // NEUTRAL, SKIPPED, STALE
-            }
-        }
-        return checks
     }
 
     private struct RawIssue: Decodable {

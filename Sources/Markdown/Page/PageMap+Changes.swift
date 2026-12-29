@@ -28,8 +28,7 @@ extension PageMap {
             }
         }
         compare(old.rows, rows, { $0.moved($1) }, \.range)
-        compare(
-            old.spans, spans, { Span(range: $0.range.moved($1), inner: $0.inner.moved($1), style: $0.style) }, \.range)
+        compare(old.spans, spans, { $0.moved($1) }, \.range)
         compare(old.hidden, hidden, { $0.moved($1) }, { $0 })
         compare(old.joins, joins, { $0 + $1 }, { NSRange(location: $0, length: 1) })
         guard from <= to else { return nil }
@@ -39,7 +38,7 @@ extension PageMap {
 }
 
 extension PageMap.Row {
-    fileprivate func moved(_ by: Int) -> Self {
+    func moved(_ by: Int) -> Self {
         var row = self
         row.range = range.moved(by)
         row.text = text.moved(by)
@@ -52,10 +51,10 @@ extension PageMap.Row {
     public func source(in text: NSString) -> String {
         let start = text.lineRange(for: NSRange(location: self.text.location, length: 0)).location
         let lead = text.substring(with: NSRange(location: start, length: self.text.location - start))
-        let lines = text.substring(with: self.text).split(separator: "\n", omittingEmptySubsequences: false)
-        let first = lines.first ?? "",
-            indent = lead.isEmpty ? first.prefix { $0 == " " || $0 == ">" }.count : lead.count
-        return lines.enumerated().map { index, line in
+        let words = text.copied(self.text)
+        let indent = lead.isEmpty ? words.prefix { $0 == " " || $0 == ">" }.count : lead.count
+        guard indent > 0 else { return words }
+        return words.split(separator: "\n", omittingEmptySubsequences: false).enumerated().map { index, line in
             var line = index == 0 && !lead.isEmpty ? line : line.dropFirst(0), left = indent
             guard index > 0 || lead.isEmpty else { return String(line) }
             while left > 0, let next = line.first, next == " " || next == ">" && quote > 0 {
@@ -64,6 +63,20 @@ extension PageMap.Row {
             }
             return String(line)
         }.joined(separator: "\n")
+    }
+}
+
+extension PageMap.Span {
+    func moved(_ by: Int) -> Self { .init(range: range.moved(by), inner: inner.moved(by), style: style) }
+}
+
+extension NSString {
+    /// A part of it, as a String of Swift's own: one over a text view's text gives its characters one by one, and a key
+    /// asks for every table's.
+    fileprivate func copied(_ range: NSRange) -> String {
+        var units = [unichar](repeating: 0, count: range.length)
+        getCharacters(&units, range: range)
+        return String(decoding: units, as: UTF16.self)
     }
 }
 

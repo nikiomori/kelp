@@ -19,6 +19,7 @@ extension FileTab {
     func show(_ text: String) {
         if part != nil { part = TaskText(text) }
         editor?.setText(part?.body ?? text)
+        csv?.changed()   // the editor tells only of typing, and a table with the old rows would write them back
     }
 
     /// Makes `edits` to the text `whole`, which is what the tab holds, as one step for Undo. In a field the parts

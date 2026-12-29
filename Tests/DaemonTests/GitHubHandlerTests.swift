@@ -9,7 +9,7 @@ import os
 
 /// A stand-in for `gh` at the path KELP_GH names (TestSupportC): logs the folder it ran in and its arguments, answers
 /// with canned JSON. Set up once, before anything asks for gh.
-private let fakeGh: (log: String, script: String) = {
+let fakeGh: (log: String, script: String) = {
     let log = tmp().appendingPathComponent("gh.log").path, script = ProcessInfo.processInfo.environment["KELP_GH"] ?? ""
     let body = """
         #!/bin/sh
@@ -70,7 +70,7 @@ private func ghLog() -> [String] {
     ((try? String(contentsOfFile: fakeGh.log, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
 }
 /// What gh was asked in `r`'s folders (its repository and its workspaces), not another test's.
-private func calls(_ r: World) -> [String] {
+func calls(_ r: World) -> [String] {
     let mine = [r.repo.path, r.root.path].compactMap { path in
         realpath(path, nil).map { real in
             defer { free(real) }

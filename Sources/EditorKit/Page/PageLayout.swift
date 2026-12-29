@@ -68,17 +68,17 @@ final class PageLayout: @unchecked Sendable {
             }
             opened = open
         }
-        take(text, edited: range)
+        take(text, closed.read(text as NSString, edited: range, delta, written: isWritten), edited: range)
     }
 
     /// Reads all of a new text.
     func read(_ text: String) {
         (opened, edited, styled, typing) = (nil, nil, nil, nil)
-        take(text)
+        take(text, isWritten ? PageMap(written: text) : PageMap(text))
     }
 
-    private func take(_ text: String, edited: NSRange? = nil) {
-        closed = isWritten ? PageMap(written: text) : PageMap(text)
+    private func take(_ text: String, _ map: PageMap, edited: NSRange? = nil) {
+        closed = map
         openCells(in: text, edited: edited)
         length = text.utf16.count
         endsWithBreak = text.utf16.last == 10

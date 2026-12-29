@@ -110,8 +110,9 @@ extension ChatModel {
     private static let known: [String: (skill: String?, commands: [(name: String, about: String)])] = {
         let compact = String(localized: "Shorten the conversation to free room")
         let agents = String(localized: "Write an AGENTS.md for this project")
+        let plan = String(localized: "Make a plan before anything changes")
         return [
-            Session.codexAgent: ("$", [("compact", compact), ("init", agents)]),
+            Session.codexAgent: ("$", [("compact", compact), ("init", agents), ("plan", plan)]),
             "copilot": (
                 "/", [("compact", compact), ("init", String(localized: "Write instructions for this project"))]
             ),
@@ -127,14 +128,19 @@ extension ChatModel {
 
     /// Shows the terminal for a slash command only it can show: at once for one known to open a screen, and else when
     /// nothing came of it, neither a turn nor a line in the chat after `last`, the chat's last as the command was sent.
+    /// Not under a message being typed, the rest of which would go to the terminal.
     /// Limit: told by the time gone by, longer for Claude Code, whose own screens are known.
     func followCommand(_ text: String, after last: String?, wait: Duration? = nil) async {
         let claude = session?.agent == Session.claudeAgent, command = ClaudeCommands.parse(text)
         if claude, let command, command.rest.isEmpty, ClaudeCommands.opensScreen(command.name) {
             return showTerminal()
         }
-        guard !claude || command?.name != "clear" else { return }   // the page is empty after it, and that is all
-        if await passed(wait ?? (claude ? .seconds(5) : .seconds(2))), !working, turns.last?.id == last {
+        // The page is empty after /clear, and that is all. The commands Kelp lists have no screen, but Qwen Code's
+        // /init asks first where there is a QWEN.md.
+        let agent = session?.agent ?? "", stays = claude ? ["clear"] : Self.known[agent]?.commands.map(\.name) ?? []
+        if let command, stays.contains(command.name), (agent, command.name) != ("qwen", "init") { return }
+        guard await passed(wait ?? (claude ? .seconds(5) : .seconds(2))) else { return }
+        if !working, turns.last?.id == last, draft.isEmpty {
             showTerminal()
         }
     }

@@ -34,7 +34,10 @@ extension Daemon {
     /// watched.
     private func openRead(_ repo: String, prs: Bool) async -> Data? {
         do {
-            if prs { return line(PRsEvent(repo: repo, prs: try await ask(GitHubPRs(repoId: repo, filter: .open)))) }
+            if prs {
+                let open = try await ask(GitHubPRs(repoId: repo, filter: .open))
+                return line(PRsEvent(repo: repo, prs: open, joint: store.look("a joint merge") { try $0.joint(repo) }))
+            }
             return line(IssuesEvent(repo: repo, issues: try await ask(GitHubIssues(repoId: repo))))
         } catch {
             let why = error.rpcMessage

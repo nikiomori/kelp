@@ -231,7 +231,6 @@ public final class CodeEditor: NSObject {
         gutter?.fit(lines: lineCount)
     }
 
-    public var text: String { textView.string }
     public var isMarkdown: Bool { language.id == .markdown }
 
     /// Replaces the contents (e.g. the file changed on disk) without echoing a change event.

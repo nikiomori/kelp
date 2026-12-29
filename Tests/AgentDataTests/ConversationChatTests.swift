@@ -71,6 +71,17 @@ private var claude: [[String: Any]] {
             == [.init(path: "a.swift", added: 1, removed: 1), .init(path: "b.swift", added: 2, removed: 0)])
 }
 
+/// Codex writes the plan it proposes between tags of its own, which aren't words of the plan.
+@Test func aCodexPlanIsReadWithoutItsTags() throws {
+    let said = "Here it is.\n<proposed_plan>\n# Free each slot once\n\n1. Count a dropped upload once\n</proposed_plan>"
+    let message: [String: Any] = [
+        "type": "message", "role": "assistant", "content": [["type": "output_text", "text": said]]
+    ]
+    let chat = ConversationTurns.chat(
+        inTail: try data([["type": "response_item", "timestamp": at(1), "payload": message]]), cut: false)
+    #expect(chat.turns.map(\.text) == ["Here it is.\n\n# Free each slot once\n\n1. Count a dropped upload once"])
+}
+
 /// Codex's code mode runs its tools from a script, which holds the command, or the patch with its lines.
 @Test func aCodexScriptReadsAsWhatItRuns() throws {
     func call(_ id: String, _ script: String, _ second: Int) -> [String: Any] {
@@ -198,6 +209,24 @@ func whoACodexAsksIsRead(approval: String, reviewer: String, sandbox: String, mo
     ]
     let chat = ConversationTurns.chat(inTail: try data([["type": "turn_context", "payload": payload]]), cut: false)
     #expect(chat.setup == ChatSetup(model: "gpt-5", mode: mode))
+}
+
+/// Codex plans from its command on, given between two turns, until it is told to build. Then it asks whom it did before.
+@Test(arguments: [
+    (["turn default", "set plan"], ChatSetup.Mode.plan), (["turn plan"], .plan),
+    (["turn plan", "turn default"], .manual),
+    (["turn default", "set plan", "set default"], .manual)
+])
+func whetherACodexPlansIsRead(lines: [String], mode: ChatSetup.Mode) throws {
+    let entries = lines.map { line -> [String: Any] in
+        let settings: [String: Any] = [
+            "approval_policy": "on-request", "collaboration_mode": ["mode": String(line.split(separator: " ")[1])]
+        ]
+        return line.hasPrefix("turn")
+            ? ["type": "turn_context", "payload": settings]
+            : ["type": "event_msg", "payload": ["type": "thread_settings_applied", "thread_settings": settings]]
+    }
+    #expect(ConversationTurns.chat(inTail: try data(entries), cut: false).setup?.mode == mode)
 }
 
 /// A run names each artifact page once, with what was last done there. A failed call, and a page Kelp doesn't know,

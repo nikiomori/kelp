@@ -16,11 +16,13 @@ package struct PRMerging {
     /// Each item ends in "…", because it asks before it merges.
     package func menu(done: @escaping () -> Void) -> NSMenu {
         let menu = NSMenu()
+        // A joint pull request goes in with a merge commit only: squashed, it would leave those it took in open.
+        let joint = app.latest(PRsEvent.self, repoId)?.joint?.number == pr.number
         for (item, title, method) in [
             (String(localized: "Squash and Merge…"), String(localized: "Squash and Merge"), "squash"),
             (String(localized: "Create a Merge Commit…"), String(localized: "Create a Merge Commit"), "merge"),
             (String(localized: "Rebase and Merge…"), String(localized: "Rebase and Merge"), "rebase")
-        ] {
+        ] where !joint || method == "merge" {
             menu.add(item) { merge(method: method, title: title, done: done) }
         }
         return menu
@@ -43,10 +45,4 @@ package struct PRMerging {
             }
         }
     }
-}
-
-extension GitHub.PullRequest {
-    /// Whether GitHub says it can go in now: open, not a draft, its checks and reviews done, no conflict. Its row says
-    /// "ready" and offers Merge….
-    package var isReady: Bool { state == "OPEN" && !isDraft && (mergeState == "CLEAN" || mergeState == "HAS_HOOKS") }
 }

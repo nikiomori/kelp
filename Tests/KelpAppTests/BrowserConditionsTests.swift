@@ -199,14 +199,15 @@ private func words(_ pairs: [String: String], reset: Bool = false) -> JSONValue 
     }
     let own = try await openPage(TabURI.agentPage("about:blank")), users = try await openPage()
     let shape = "CSS.supports('corner-shape', 'bevel') + ''"
-    #expect(try await value(shape, own) == "false")
-    let set = try await own.browse(.set, words(["flag.corner-shape": "on"]))
-    #expect(set["conditions"] == "CSSCornerShapeEnabled on" && set["reopened"] == true)
-    #expect(try await value(shape, own) == "true")
+    let usual = try WebFlags.find("corner-shape").usual, other = usual ? "off" : "on"   // on from macOS 27.3.1
+    #expect(try await value(shape, own) == "\(usual)")
+    let set = try await own.browse(.set, words(["flag.corner-shape": other]))
+    #expect(set["conditions"] == .string("CSSCornerShapeEnabled \(other)") && set["reopened"] == true)
+    #expect(try await value(shape, own) == "\(!usual)")
     _ = try await own.browse(.set, words(["flag.corner-shape": "default"]))
     #expect(own.conditions.flags.isEmpty)
-    #expect(try await value(shape, own) == "false")
+    #expect(try await value(shape, own) == "\(usual)")
 
-    await #expect(throws: RPCError.self) { try await users.browse(.set, words(["flag.corner-shape": "on"])) }
+    await #expect(throws: RPCError.self) { try await users.browse(.set, words(["flag.corner-shape": other])) }
     #expect(users.conditions.flags.isEmpty)
 }
