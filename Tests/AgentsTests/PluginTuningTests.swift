@@ -103,7 +103,8 @@ func aCopyGoesOnWithWhatTheChatRanWith(picked: ChatChoice?, now: PluginTuning.Ru
     #expect((next == nil) == (picked == nil))
 }
 
-/// The screen comes before the chat's record, which has no provider and may be a message behind.
+/// The screen comes before the chat's record, which has no provider and may be a message behind. What was taken since
+/// the screen could be read goes over both.
 @Test func theScreenComesBeforeTheRecord() throws {
     let read = ChatSetup(model: "gamma", effort: "low", mode: .plan), listed = try offers().listed
     let recorded = PluginTuning.opencode.setup(read, pick: nil, listed)
@@ -114,6 +115,9 @@ func aCopyGoesOnWithWhatTheChatRanWith(picked: ChatChoice?, now: PluginTuning.Ru
     (runs.mode, runs.agent) = (nil, "Review")
     shown = PluginTuning.opencode.setup(read, now: runs, pick: nil, listed)
     #expect(shown.mode == nil && shown.modeName == "Review")
+    let took = ChatChoice(model: nil, effort: "high")
+    shown = PluginTuning.opencode.setup(read, now: runs, took: took, pick: nil, listed)
+    #expect(shown.model == "Alpha (Stand-in)" && shown.effort == "high" && shown.modeName == "Review")
     #expect(PluginTuning.kilo.setup(ChatSetup(effort: "default"), pick: nil, listed).effort == nil)
 }
 
