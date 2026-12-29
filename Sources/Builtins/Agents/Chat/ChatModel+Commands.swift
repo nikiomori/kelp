@@ -11,7 +11,7 @@ extension ChatModel {
 
     /// The commands and skills the agent takes, as far as they're known: as Claude Code said them, or another agent's
     /// own and those last read from the folders of the user and the project.
-    private var takes: [SessionOffers.Command] {
+    var takes: [SessionOffers.Command] {
         isClaude
             ? offered?.commands ?? []
             : AgentCommands.all(of: session?.agent, with: app.part { ChatOffers() }.own[place] ?? [])
@@ -62,8 +62,8 @@ extension ChatModel {
 
     /// What can follow the command typed, shown after it in grey until something does ("[name]").
     func hint(after text: String) -> String {
-        guard text.hasSuffix(" "), let (name, rest) = ClaudeCommands.parse(text), rest.isEmpty,
-            text.count == name.count + 2
+        guard text.hasSuffix(" "), let (name, rest) = ClaudeCommands.parse(text, known: takes.map(\.name)),
+            rest.isEmpty, text.count == name.count + 2
         else { return "" }
         return takes.first { $0.name == name || $0.aliases?.contains(name) == true }?.hint ?? ""
     }

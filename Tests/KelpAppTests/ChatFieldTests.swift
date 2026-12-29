@@ -398,6 +398,18 @@ extension OneAtATime {
         }
     }
 
+    /// A command in a folder looks like a path, and is one the agent has: what can follow it stands after it in grey,
+    /// and files go behind it, as it runs only at the start.
+    @Test func aCommandInAFolderIsNoPath() async {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app)
+        app.sessions = [session("a", "opencode")]
+        app.part { ChatOffers() }.own[model.place] = [.init(name: "team/review", about: "", hint: "[branch]")]
+        #expect(model.hint(after: "/team/review ") == "[branch]" && model.hint(after: "/team/ship ").isEmpty)
+        let command = await model.written(ChatDraft(text: "/team/review it", files: ["/c.txt"]))
+        let path = await model.written(ChatDraft(text: "/Users/me is full", files: ["/c.txt"]))
+        #expect(command == "/team/review it /c.txt" && path == "/c.txt /Users/me is full")
+    }
+
     /// Keys in the field while a list is open are the list's: ↓ and ↩ take its third row, which waits for words.
     @Test func aRowOfTheListGoesInTheField() async throws {
         let app = BareApp().app, model = ChatModel(id: "a", app: app), handle = ChatField.Handle()
