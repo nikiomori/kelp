@@ -1,0 +1,64 @@
+import AppKit
+import Core
+import DesignKit
+import KelpKit
+import SwiftUI
+
+/// The page's foot: the agent that manages the goals, what it said last and when, and Pause, which holds every goal. A
+/// click on its words opens its chat beside the page, and one on its logo the menu of who it is.
+struct OverviewStrip: View {
+    let stage: Stage
+    private var app: AppModel { stage.app }
+
+    var body: some View {
+        HStack(spacing: Metrics.gapWide) {
+            OverviewMenu.Button(app: app).fixedSize()
+            Button {
+                stage.openManager?()
+            } label: {
+                HStack(spacing: Metrics.gapWide) {
+                    Text("Manager").font(.ui(TextSize.body, weight: .semibold))
+                    if let time = said.time {
+                        Text(verbatim: LimitStop.clock(time)).font(.ui(TextSize.body).monospacedDigit())
+                            .foregroundStyle(.tertiary)
+                    }
+                    Text(verbatim: said.words).font(.ui(TextSize.body)).foregroundStyle(.secondary).lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle()).accessibilityElement(children: .combine)
+            }
+            .buttonStyle(PointerButtonStyle()).disabled(stage.openManager == nil)
+            if !live.isEmpty {
+                OtherButton(isPaused ? String(localized: "Go On") : String(localized: "Pause"), act: turn)
+            }
+        }
+        .padding(.horizontal, Metrics.inset).frame(minHeight: TextSize.of(Metrics.panelHeader))
+    }
+
+    /// The goals that run or are held.
+    private var live: [TaskTree] { app.trees.filter { [.running, .paused].contains($0.state) } }
+    private var isPaused: Bool { !live.contains { $0.state == .running } }
+
+    private var said: (words: String, time: Date?) {
+        if app.settings[SettingKeys.overviewTalk] == "off" { return (String(localized: "Off"), nil) }
+        if !live.isEmpty, isPaused {
+            return (String(localized: "Paused. What runs finishes, nothing new starts."), nil)
+        }
+        guard let chat = app.workbench.overviewChat else {
+            return (String(localized: "Write what needs doing, and it splits it into tasks."), nil)
+        }
+        let does = chat.shownStatus == .working ? chat.running ?? chat.stepWords : nil
+        let words = does ?? (chat.summary.isEmpty ? chat.statusWords : chat.summary)
+        return (words.split(whereSeparator: \.isNewline).first.map(String.init) ?? "", chat.since)
+    }
+
+    private func turn() {
+        let (app, trees, state) = (app, live, isPaused ? TaskTree.State.running : .paused)
+        Task {
+            for tree in trees where tree.state != state {
+                guard await app.call(TreeTurn(id: tree.id, state: state)) != nil else { return }
+            }
+        }
+    }
+}

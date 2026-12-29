@@ -36,10 +36,11 @@ extension Trees {
 extension TaskTree: FetchableRecord, PersistableRecord { public static let databaseTableName = "taskTree" }
 
 extension Store {
-    /// The trees, the newest first, without those over for two weeks.
+    /// The trees, the newest first, without those that ended two weeks ago.
     func trees(repo: String? = nil, now: Date = Date()) throws -> [TaskTree] {
-        try db.read { try TaskTree.order(Column("made").desc).fetchAll($0) }.filter {
-            (repo == nil || $0.repoId == repo) && (!$0.state.isOver || $0.made > now.addingTimeInterval(-14 * 86400))
+        let old = now.addingTimeInterval(-14 * 86400)
+        return try db.read { try TaskTree.order(Column("made").desc).fetchAll($0) }.filter {
+            (repo == nil || $0.repoId == repo) && (!$0.state.isOver || $0.changed ?? $0.made > old)
         }
     }
     func tree(_ id: String) throws -> TaskTree? { try db.read { try TaskTree.fetchOne($0, key: id) } }
@@ -67,21 +68,51 @@ extension TreeNew: Handled {
         guard !words.allSatisfy(\.isWhitespace) else { throw RPCError.invalidParams("Say what you want done.") }
         guard let repo = try trees.store.repo(repoId) else { throw RPCError.noProject(repoId) }
         let tree = try trees.store.save(TaskTree(repoId: repo.id, words: words))
+        let more = after.map { " It goes on from the tree \($0.prefix(8)), which is over." } ?? ""
         do {
             try trees.hands.ask(
-                "\(words)\n\nThis is a goal for a task tree: \(tree.id.prefix(8)), in the project \(repo.name).")
+                "\(words)\n\nThis is a goal for a task tree: \(tree.id.prefix(8)), in the project \(repo.name).\(more)")
         } catch {   // nobody would make its tasks
             Log.store.attempt("forgetting the tree \(tree.id)") { try trees.store.delete(tree) }
+            trees.told()
             throw error
         }
+        trees.told()
         return tree
+    }
+}
+
+extension TreeSay: Handled {
+    var fence: Fence { Fence(notForAgents: TreeNew.theUsers) }
+    func handle(_ follows: PRFollows) throws -> TaskTree {
+        let trees = follows.trees
+        guard let tree = try trees.store.tree(id), !tree.state.isOver else {
+            throw RPCError.refused("That goal is over: begin a new one.")
+        }
+        let words = words.allSatisfy(\.isWhitespace) ? "Plan again what hasn't started." : words
+        // Without its name: the agent gave it that, and here it would read as the user's own words.
+        try trees.hands.ask("\(words)\n\nThis is about the task tree \(tree.id.prefix(8)).")
+        return try trees.change(id) { $0.asked = Date() }
+    }
+}
+
+extension TreeName: Handled {
+    func handle(_ follows: PRFollows) throws -> TaskTree {
+        let line = title.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(80)
+        guard !line.isEmpty else { throw RPCError.invalidParams("A tree needs its name.") }
+        return try follows.trees.change(id) { $0.title = String(line) }
     }
 }
 
 extension TreeAllow: Handled {
     var fence: Fence { Fence(notForAgents: TreeNew.theUsers) }
     func handle(_ follows: PRFollows) throws -> TaskTree {
-        try follows.trees.change(id) { try $0.allow(seen: revision) }
+        let answers = answers ?? [:]
+        let tree = try follows.trees.change(id) {
+            try $0.allow(seen: revision, without: without ?? [], answers: answers)
+        }
+        for question in answers.keys.sorted() { follows.trees.tellAnswer(question, of: tree) }
+        return tree
     }
 }
 
@@ -95,6 +126,7 @@ extension TreeTurn: Handled {
                 throw RPCError.invalidParams("A tree can be stopped, and once you said OK held or let go on.")
             }
             tree.state = state
+            if state == .stopped { tree.changed = Date() }
         }
     }
 }
@@ -103,8 +135,7 @@ extension TreeAnswer: Handled {
     var fence: Fence { Fence(notForAgents: TreeNew.theUsers) }
     func handle(_ follows: PRFollows) throws -> TaskTree {
         let tree = try follows.trees.change(id) { try $0.answer(question, words) }
-        let asked = tree.questions.first { $0.id == question }?.text ?? ""
-        follows.trees.tell("The user answered “\(asked)”: \(words)", of: tree)
+        follows.trees.tellAnswer(question, of: tree)
         return tree
     }
 }
@@ -148,6 +179,6 @@ extension TreeTell: Handled {
 extension Methods {
     static let treeMethods: [any Answered.Type] = [
         TreeList.self, TreeNew.self, TreeAllow.self, TreeTurn.self, TreeAnswer.self, TreePut.self, TreeDrop.self,
-        TreeAsk.self, TreeTell.self
+        TreeAsk.self, TreeTell.self, TreeSay.self, TreeName.self
     ]
 }

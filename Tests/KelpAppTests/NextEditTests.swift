@@ -41,6 +41,19 @@ func anAnswerOffersTheLinesItChanged(current: String, answer: String, lines: Ran
     if let proposal { #expect(proposal.old == old && proposal.new == new) }
 }
 
+/// A run of spaces inside a line was read again from each of them, looking for the line's end: 8,000 took 5 s, with the
+/// window held.
+@Test func aRunOfSpacesInALineTakesNoTime() {
+    let wide = "a" + String(repeating: " ", count: 8_000) + "b"
+    let ask = NextEdit.Ask(
+        earlier: [], latest: .init(old: "", new: ""), original: "", current: "x\n\(wide)\ny", firstLine: 10)
+    let took = ContinuousClock().measure {
+        let proposal = NextEdit.proposal("x\n\(wide)\nz", for: ask)
+        #expect(proposal?.lines == 12..<13 && proposal?.new == ["z"])
+    }
+    #expect(took < .seconds(2))
+}
+
 @Test(
     arguments: [
         ("folder.font = .systemFont(ofSize: 13)", "folder.font = .ui(13)", NSRange(location: 15, length: 19), "ui("),

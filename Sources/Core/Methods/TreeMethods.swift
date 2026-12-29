@@ -11,21 +11,51 @@ public struct TreeList: RPCMethod {
     public init(repoId: String? = nil) { self.repoId = repoId }
 }
 
-/// Begins a tree for what the user wants, and gives it to Agents Overview's agent to split into tasks.
+/// Every tree `tree.list` gives, sent whenever one of them changes.
+public struct TreesEvent: RPCEvent, Equatable {
+    public static let name = "event.trees"
+    public var trees: [TaskTree]
+    public init(trees: [TaskTree]) { self.trees = trees }
+}
+
+/// Begins a tree for what the user wants, and gives it to Agents Overview's agent to split into tasks. `after` is the
+/// tree that ended and lacks something, which these words are about.
 public struct TreeNew: RPCMethod {
     public static let name = "tree.new"
     public typealias Result = TaskTree
-    public var repoId: String, words: String
-    public init(repoId: String, words: String) { (self.repoId, self.words) = (repoId, words) }
+    public var repoId: String, words: String, after: String?
+    public init(repoId: String, words: String, after: String? = nil) {
+        (self.repoId, self.words, self.after) = (repoId, words, after)
+    }
+}
+
+/// Gives a tree's agent the user's words about it: what to add or change. With no words it plans anew what hasn't
+/// started.
+public struct TreeSay: RPCMethod {
+    public static let name = "tree.say"
+    public typealias Result = TaskTree
+    public var id: String, words: String
+    public init(id: String, words: String) { (self.id, self.words) = (id, words) }
+}
+
+/// Gives a tree its short name (`TaskTree.title`).
+public struct TreeName: RPCMethod {
+    public static let name = "tree.name"
+    public typealias Result = TaskTree
+    public var id: String, title: String
+    public init(id: String, title: String) { (self.id, self.title) = (id, title) }
 }
 
 /// The user's OK for the tasks of a tree as they were at `revision` (`TaskTree.revision`): from now on they start by
-/// themselves. Refused when the tasks have changed since.
+/// themselves. Refused when the tasks have changed since. In the same step it takes out the tasks in `without` and
+/// gives `answers`, by the questions' numbers, so nothing changes between the user's look and their OK.
 public struct TreeAllow: RPCMethod {
     public static let name = "tree.allow"
     public typealias Result = TaskTree
-    public var id: String, revision: Int
-    public init(id: String, revision: Int) { (self.id, self.revision) = (id, revision) }
+    public var id: String, revision: Int, without: [String]?, answers: [Int: String]?
+    public init(id: String, revision: Int, without: [String]? = nil, answers: [Int: String]? = nil) {
+        (self.id, self.revision, self.without, self.answers) = (id, revision, without, answers)
+    }
 }
 
 /// Holds a tree (`paused`), lets it go on (`running`) or ends it (`stopped`). A task at work goes on in its chat.

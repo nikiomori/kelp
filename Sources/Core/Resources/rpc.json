@@ -4958,7 +4958,7 @@
         "description" : "Pull requests of a project that go in together as one (`GitHubMergeAll`). kelpd made the joint pull request, and merges it once its checks pass.",
         "properties" : {
           "checks" : {
-            "description" : "The checks that passed on the pull requests taken. The joint one goes in once it passed them all too, because GitHub names a run's checks one by one and calls a pull request clean before the first of them.",
+            "description" : "The checks that passed on the pull requests taken. The joint one goes in once it passed them all too, because GitHub names a run's checks one by one and calls a pull request clean before the first of them. Limit: a check that runs on one of them only (its name has the number in it, say) never comes, and the user merges the joint one.",
             "items" : {
               "type" : "string"
             },
@@ -6823,7 +6823,7 @@
             "$ref" : "#/components/schemas/AgentStatus"
           },
           "statusAt" : {
-            "description" : "When `status` last changed (\"working for 4m\", \"done 2h ago\"). nil for sessions older than this field.",
+            "description" : "When `status` last changed (\"working for 4m\", \"done 2h ago\"), and when it last went to work, which a question in the middle of the turn doesn't move. nil for sessions older than these fields.",
             "format" : "seconds-since-2001",
             "type" : "number"
           },
@@ -6866,6 +6866,10 @@
           "tmux" : {
             "description" : "The tmux session on a remote project's host that the agent runs in (`RemoteHost.command(_:inTmux:)`), so the agent outlives a dropped connection and the daemon. It is kept so a wake or a restart attaches to it again. nil for local sessions, and once Kelp has ended that tmux session (Stop, or closing the tab).",
             "type" : "string"
+          },
+          "turnAt" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
           },
           "typed" : {
             "$ref" : "#/components/schemas/TypedAgent"
@@ -8684,6 +8688,15 @@
       "TaskTree" : {
         "description" : "What the user wants, in their words, and the tasks Agents Overview's agent split it into (`tree.*`). kelpd keeps it, not that agent's chat, so another agent can take over in the middle. Which task may start is decided here, with no model.",
         "properties" : {
+          "asked" : {
+            "description" : "When its agent was last asked to plan it, and when that last changed or the tree ended.",
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "changed" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
           "id" : {
             "type" : "string"
           },
@@ -8712,6 +8725,10 @@
               "$ref" : "#/components/schemas/TreeTask"
             },
             "type" : "array"
+          },
+          "title" : {
+            "description" : "A short name for it, which its agent gives it.",
+            "type" : "string"
           },
           "told" : {
             "description" : "What the agent told the user last: what they have now.",
@@ -8929,6 +8946,21 @@
           "dropped"
         ],
         "type" : "string"
+      },
+      "TreesEvent" : {
+        "description" : "Every tree `tree.list` gives, sent whenever one of them changes.",
+        "properties" : {
+          "trees" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TaskTree"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "trees"
+        ],
+        "type" : "object"
       },
       "TypedAgent" : {
         "description" : "What a terminal was before the agent the user typed into it, kept while that agent runs (`Session.typed`). The session is that agent's chat until it ends, and then the terminal again.",
@@ -21004,10 +21036,20 @@
       "x-internal" : true
     },
     {
-      "description" : "The user's OK for the tasks of a tree as they were at `revision` (`TaskTree.revision`): from now on they start by themselves. Refused when the tasks have changed since.",
+      "description" : "The user's OK for the tasks of a tree as they were at `revision` (`TaskTree.revision`): from now on they start by themselves. Refused when the tasks have changed since. In the same step it takes out the tasks in `without` and gives `answers`, by the questions' numbers, so nothing changes between the user's look and their OK.",
       "name" : "tree.allow",
       "paramStructure" : "by-name",
       "params" : [
+        {
+          "name" : "answers",
+          "required" : false,
+          "schema" : {
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "type" : "object"
+          }
+        },
         {
           "name" : "id",
           "required" : true,
@@ -21020,6 +21062,16 @@
           "required" : true,
           "schema" : {
             "type" : "integer"
+          }
+        },
+        {
+          "name" : "without",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
           }
         }
       ],
@@ -21162,10 +21214,44 @@
       }
     },
     {
-      "description" : "Begins a tree for what the user wants, and gives it to Agents Overview's agent to split into tasks.",
+      "description" : "Gives a tree its short name (`TaskTree.title`).",
+      "name" : "tree.name",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "title",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
+      "description" : "Begins a tree for what the user wants, and gives it to Agents Overview's agent to split into tasks. `after` is the tree that ended and lacks something, which these words are about.",
       "name" : "tree.new",
       "paramStructure" : "by-name",
       "params" : [
+        {
+          "name" : "after",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
         {
           "name" : "repoId",
           "required" : true,
@@ -21241,6 +21327,33 @@
         {
           "name" : "words",
           "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
+      "description" : "Gives a tree's agent the user's words about it: what to add or change. With no words it plans anew what hasn't started.",
+      "name" : "tree.say",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "words",
+          "required" : true,
           "schema" : {
             "type" : "string"
           }
@@ -22571,6 +22684,13 @@
       "name" : "event.tasks",
       "params" : {
         "$ref" : "#/components/schemas/TasksEvent"
+      }
+    },
+    {
+      "description" : "Every tree `tree.list` gives, sent whenever one of them changes.",
+      "name" : "event.trees",
+      "params" : {
+        "$ref" : "#/components/schemas/TreesEvent"
       }
     },
     {

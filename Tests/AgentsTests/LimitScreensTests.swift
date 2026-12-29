@@ -39,6 +39,16 @@ import Testing
     #expect(LimitScreens.parseOmpUsage("No usage data.").isEmpty)
 }
 
+/// A run of spaces after Codex's "try again at" was read again from each of them, looking for the date: 3,000 took 5 s.
+@Test func aRunOfSpacesInCodexsLimitTakesNoTime() {
+    let said = "You've hit your usage limit. Try again at" + String(repeating: " ", count: 3_000)
+    let took = ContinuousClock().measure {
+        #expect(LimitScreens.parseCodexLimitHit(said + "x") == .init(kind: "usage", percent: 100, resets: nil))
+        #expect(LimitScreens.parseCodexLimitHit(said + "Oct 30.")?.resets == "Oct 30")
+    }
+    #expect(took < .seconds(2))
+}
+
 /// `agy usage --json` (agy 1.5.22 on) has a bucket per window, so a 5-hour one is no longer read as a week, and what
 /// remains is returned as used.
 @Test func antigravitysJSONUsageParses() {

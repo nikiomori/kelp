@@ -85,6 +85,8 @@ public enum AgentStatus: String, Codable, Sendable, CaseIterable {
     case paused = "hibernated"
     /// The agent says its turn failed (OSC 7501 "error"). The status stays until the next turn.
     case error
+    /// Whether a turn is going on, a question in the middle of it or not.
+    public var isAtWork: Bool { self == .working || self == .waiting }
     public var label: String {
         switch self {
         case .idle: "Idle"
@@ -109,20 +111,17 @@ public struct Session: Codable, Sendable, Equatable, Revised {
         didSet {
             guard status != oldValue else { return }
             statusAt = Date()
+            if status.isAtWork, !oldValue.isAtWork { turnAt = statusAt }
             if status != .paused { interruptedAt = nil }   // back at work (or ended): no longer cut short
             if status == .exited || status == .paused { passwordPrompt = nil }   // nobody waits at the prompt now
             // A Stop that waits for a subagent keeps the session working. When the turn is cut short, no hook says the
             // subagents ended, so they are cleared here.
-            if status != .working && status != .waiting {
-                subagents = nil
-                subagentTasks = nil
-                subagentRuns = nil
-                step = nil
-            }
+            if !status.isAtWork { (subagents, subagentTasks, subagentRuns, step) = (nil, nil, nil, nil) }
         }
     }
-    /// When `status` last changed ("working for 4m", "done 2h ago"). nil for sessions older than this field.
-    public var statusAt: Date?
+    /// When `status` last changed ("working for 4m", "done 2h ago"), and when it last went to work, which a question in
+    /// the middle of the turn doesn't move. nil for sessions older than these fields.
+    public var statusAt: Date?, turnAt: Date?
     public var unread: Bool
     public var pid: Int32
     public var createdAt: Date
