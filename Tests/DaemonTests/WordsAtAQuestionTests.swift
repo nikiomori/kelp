@@ -110,7 +110,8 @@ func aMessageWaitsForTheFieldToComeBack(isOpen: Bool) async throws {
         let inputs = chat.live.state.withLock(\.inputs)
         try await chat.send(words)
         for _ in 0..<3 { _ = chat.live.tick() }
-        #expect(chat.waiting == [words] && chat.live.state.withLock(\.inputs) == inputs)
+        // Sending it counts as one, and typing it as one more.
+        #expect(chat.waiting == [words] && chat.live.state.withLock(\.inputs) == inputs + 1)
     }
     try chat.isOver()
     #expect(try await waitFor(20) { try await chat.shows("heard \(words);") })
