@@ -194,10 +194,10 @@ extension BrowserTab {
 
     /// Completes the address as it's typed from the pages visited (`BrowserHistory`), with the completed part selected,
     /// as Safari does. Only one more letter is typing: an address that was pasted is whole, and what a deletion took
-    /// away doesn't come back.
+    /// away doesn't come back. A word that an input method still composes would be lost.
     func controlTextDidChange(_ notification: Notification) {
         home?.suggest(under: self)
-        guard let editor = address.currentEditor() as? NSTextView else { return }
+        guard let editor = address.currentEditor() as? NSTextView, !editor.hasMarkedText() else { return }
         let typed = address.stringValue, end = (typed as NSString).length
         let isTyped = typedLast.contains(String(typed.dropLast()))
         typedLast = [typed]
