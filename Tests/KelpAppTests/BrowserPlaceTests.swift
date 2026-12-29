@@ -357,7 +357,8 @@ func aChatThatAsksIsAnsweredOverThePage(onCard: Bool) throws {
 @Test(
     arguments: [
         ("kelp.dev", "https://kelp.dev"), ("localhost:3000/a", "http://localhost:3000/a"),
-        ("192.168.1.4:80", "http://192.168.1.4:80"), ("https://a.b/c", "https://a.b/c"), ("8080:x", "http://8080:x"),
+        ("192.168.1.4:80", "http://192.168.1.4:80"), ("https://a.b/c", "https://a.b/c"), ("8080:x", nil),
+        ("16:9", nil), ("10:30", nil), ("example.com:8443", "https://example.com:8443"),
         ("5 best cafes", nil), ("2026", nil), ("what is kelp.dev", nil), ("R&D", nil),
         ("app.localhost:3000", "http://app.localhost:3000"), ("192.168.1.4", "http://192.168.1.4"),
         ("9gag.com", "https://9gag.com"), ("1.1.1.1/dns", "http://1.1.1.1/dns"), ("nas/", "https://nas/"),
