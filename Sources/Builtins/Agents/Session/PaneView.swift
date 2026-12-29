@@ -17,7 +17,7 @@ final class PaneView: NSView {
     let restartButton = NSButton()
     /// The bar that says the session stopped and offers what to do about it. It sits under the output, so it covers
     /// none of it, and it has no height while the session runs.
-    private lazy var endedBar = Bar.foot([endedLabel], [runAgainButton, restartButton, closeButton])
+    private(set) lazy var endedBar = Bar.foot([endedLabel], [runAgainButton, restartButton, closeButton])
     private lazy var runAgainButton = NSButton.primary(
         NSButton(title: String(localized: "Run Again"), target: self, action: #selector(runAgainTapped)))
     private lazy var closeButton = NSButton(
@@ -184,12 +184,17 @@ final class PaneView: NSView {
         restartButton.title = String(localized: "Restart")
         restartButton.target = self
         restartButton.action = #selector(restartTapped)
-        endedLabel.lineBreakMode = .byTruncatingTail   // a long command line leaves the buttons their room
+        // A long command line leaves the buttons their room and the pane beside this one its width.
+        endedLabel.lineBreakMode = .byTruncatingTail
+        endedLabel.allowsExpansionToolTips = true
+        endedLabel.setContentCompressionResistancePriority(.init(1), for: .horizontal)
+        endedBar.stack.setClippingResistancePriority(.init(2), for: .horizontal)
         for button in [runAgainButton, restartButton, closeButton] {
             button.bezelStyle = .push
             button.controlSize = .small
         }
         endedSlot.clipsToBounds = true
+        openEnded(false)
         for v in [foot, endedBar] { v.translatesAutoresizingMaskIntoConstraints = false }
         addSubview(foot)
         foot.addArrangedSubview(endedSlot)
@@ -255,10 +260,10 @@ final class PaneView: NSView {
         }
         if stopped != (endedHeight.constant > 0), !endedLeaving {
             if stopped {
-                endedHeight.constant = endedBar.fittingSize.height
+                openEnded(true)
                 endedBar.comeIn()
             } else if window == nil || Motion.reduced {
-                endedHeight.constant = 0
+                openEnded(false)
             } else {
                 // The bar fades out the way it came in, and the terminal takes its room only once it's gone, so the
                 // bar isn't cut off in a single frame.
@@ -271,7 +276,7 @@ final class PaneView: NSView {
                     MainActor.assumeIsolated {   // AppKit runs it on the main thread
                         guard let self, self.endedLeaving else { return }
                         self.endedLeaving = false
-                        self.endedHeight.constant = 0
+                        self.openEnded(false)
                         self.endedBar.alphaValue = 1
                     }
                 }

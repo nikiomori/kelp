@@ -174,7 +174,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +9: what waits for the user in every project (`OverviewNeed`), which Agents Overview shows and its row in the
     // sidebar counts, the goals behind it, and the chat that works on a goal's task.
     // +1: when a paste is more than words (`StartPrompt.isMuch`), one rule for the start page and a chat's field.
-    #expect(declared == 773, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +1: the database card gives its link its place itself, and an override is `package` as its class is.
+    #expect(declared == 774, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's

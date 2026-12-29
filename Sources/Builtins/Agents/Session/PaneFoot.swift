@@ -14,6 +14,13 @@ final class PaneFoot: NSStackView {
 }
 
 extension PaneView {
+    /// Gives the ended bar its height, or takes it. A bar that has none is hidden: its buttons are for no key then, and
+    /// VoiceOver doesn't read "Session ended" under an agent at work.
+    func openEnded(_ open: Bool) {
+        endedHeight.constant = open ? endedBar.fittingSize.height : 0
+        endedBar.isHidden = !open
+    }
+
     /// Places a card over the bottom of the terminal, inset from its edges, above the ended bar.
     func overlay(_ card: NSView) {
         foot.insertArrangedSubview(card, at: 0)

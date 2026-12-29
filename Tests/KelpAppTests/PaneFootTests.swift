@@ -81,3 +81,80 @@ func aReachedLimitKeepsToItsPane(first: CGFloat) async throws {
     window.layoutIfNeeded()
     #expect(chat.frame == whole)
 }
+
+/// The database card's link stands over its buttons as soon as their line is too short, so Allow stays inside the card.
+@MainActor @Test func theDatabaseCardKeepsItsButtons() throws {
+    let app = BareApp().app, session = Session(id: "db", worktreeId: "w", cwd: "/", command: "claude", agent: "claude")
+    let pane = PaneView(session: session, app: app), card = DatabaseAskCard(app: app, worktree: "w")
+    pane.overlay(card)
+    let window = halves(pane, 900)
+    card.say(
+        DatabaseRun(id: "r", database: "shop", sql: "DELETE FROM orders", session: "s", at: Date(), state: .asks), nil)
+    card.isHidden = false
+    for width in [900, 420, 320, 220, 320, 420, 900] as [CGFloat] {
+        drag(window, to: width)
+        let allow = try #require(card.buttons.views.last), link = card.showButton
+        #expect(pane.frame.width == width && allow.convert(allow.bounds, to: card).maxX < card.frame.width)
+        #expect((link.superview === card.buttons) == (width > 220), "\(width)")
+        #expect(link.convert(link.bounds, to: card).maxX < card.frame.width)
+    }
+}
+
+/// The find card narrows its field before it takes room from the pane beside it.
+@MainActor @Test(arguments: [(320, true), (600, false)] as [(CGFloat, Bool)])
+func theFindCardKeepsToItsPane(width: CGFloat, narrowed: Bool) {
+    let pane = NSView(), text = NSView(), card = FindCard()
+    pane.pin(text)
+    card.float(in: pane, top: text)
+    let window = halves(pane, width)
+    window.layoutIfNeeded()
+    #expect(pane.frame.width == width && card.frame.minX >= 0 && card.frame.maxX < width)
+    #expect((card.field.frame.width < FindCard.fieldWidth) == narrowed)
+}
+
+/// Under an agent at work there is no "Session ended" for VoiceOver, and no key goes to Restart.
+@MainActor @Test(arguments: [(AgentStatus.working, false), (.exited, true)])
+func theEndedBarIsReadOnceItShows(status: AgentStatus, shows: Bool) {
+    let app = BareApp().app
+    let session = Session(id: "end", worktreeId: "w", cwd: "/", command: "zsh", agent: "shell", status: status)
+    app.upsert(session)
+    let pane = PaneView(session: session, app: app), window = halves(pane, 420)
+    pane.update(session)
+    window.layoutIfNeeded()
+    #expect(spoken(in: pane).contains { $0.spokenWords == "Session ended" } == shows)
+}
+
+/// The line of a run under a chat leaves its pane as wide as it was, however long the run's name: the name is cut, and
+/// Open in Tab goes where even that isn't enough.
+@MainActor @Test func aRunUnderAChatKeepsToItsPane() async throws {
+    let app = BareApp().app, chat = Session(id: "runs", worktreeId: "w", cwd: "/", command: "claude", agent: "claude")
+    var run = Session(id: "run", worktreeId: "w", cwd: "/", command: "swift test", status: .working)
+    (run.title, run.startedBy) = ("Run the tests of the upload queue on a slow network, again and again", chat.id)
+    app.sessions = [chat, run]
+    let pane = PaneView(session: chat, app: app), window = halves(pane, 900)
+    let bar = try #require(pane.allSubviews(of: CommandsBar.self).first)
+    let header = try #require(bar.allSubviews(of: Header.self).first)
+    #expect(try await waitFor { !bar.isHidden })
+    for width in [900, 420, 320, 220, 420, 900] as [CGFloat] {
+        drag(window, to: width)
+        header.showPointer(hovering: true, pressed: false)   // the pointer brings no button back
+        window.layoutIfNeeded()
+        let ends = [header.stop, header.toTab].filter { !$0.isHidden }.map { $0.convert($0.bounds, to: bar).maxX }
+        #expect(pane.frame.width == width && ends.allSatisfy { $0 < width }, "\(width)")
+        #expect(ends.count == (width == 220 ? 1 : 2), "\(width)")
+    }
+}
+
+/// The bar under an ended terminal leaves its pane as wide as it was, however long the command it names.
+@MainActor @Test func aLongCommandLeavesItsPaneAsWideAsItWas() throws {
+    let app = BareApp().app, line = "swift test --filter UploadQueueCoordinatorRetryTests --parallel --num-workers 4"
+    var session = Session(id: "cut", worktreeId: "w", cwd: "/", command: "zsh", agent: "shell", status: .exited)
+    session.shellCommand = ShellCommand(line: line, started: Date(), cut: Date())
+    app.upsert(session)
+    let pane = PaneView(session: session, app: app), window = halves(pane, 320)
+    pane.update(session)
+    window.layoutIfNeeded()
+    #expect(pane.endedLabel.stringValue.hasPrefix(line) && pane.frame.width == 320)
+    let close = try #require(pane.allSubviews(of: NSButton.self).first { $0.title == "Close" })
+    #expect(close.convert(close.bounds, to: pane).maxX <= 320 && pane.endedLabel.allowsExpansionToolTips)
+}
