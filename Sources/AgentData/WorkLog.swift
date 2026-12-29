@@ -192,6 +192,7 @@ public struct WorkLog: Sendable {
         case "function_call", "custom_tool_call", "local_shell_call":
             let id = payload["call_id"] as? String ?? payload["id"] as? String ?? UUID().uuidString
             let name = payload["name"] as? String ?? (type == "local_shell_call" ? "shell" : "tool")
+            guard !ConversationTurns.asides.contains(name) else { return }
             let raw = payload["arguments"] ?? payload["input"] ?? payload["action"]
             let args = (raw as? String).flatMap { JSONL.object(Data($0.utf8)) } ?? raw as? [String: Any] ?? [:]
             let folder = (args["workdir"] ?? args["working_directory"]) as? String
