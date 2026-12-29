@@ -326,6 +326,9 @@ extension Daemon {
             builds: settings[SettingKeys.cleanBuildsAfterDays], scratch: settings[SettingKeys.cleanScratchAfterDays])
     }
 
+    /// Whether this Mac has a network now, for the chats that wait to go on by themselves.
+    public func network(isThere: Bool) { sessions.hasNetwork.withLock { $0 = isThere } }
+
     /// Sends every client a project or workspace record that changed, or a record that went (clients keep their lists
     /// from these).
     func recordChanged(_ change: Store.Change) {

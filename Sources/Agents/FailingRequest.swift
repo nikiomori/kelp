@@ -1,5 +1,6 @@
 import Core
 import Foundation
+import os
 
 /// The line of an agent's screen that says its request to the model failed and is sent again, which goes on for
 /// minutes. No hook tells it, and the conversation has it only once the agent gives up.
@@ -12,7 +13,7 @@ public enum FailingRequest {
             #"^[·✢✳✶✻✽*] (?!API error ·)(?<why>\S(?:.|\n(?!\n))*?)\s·\sretrying"#
                 + #"(?:…|\sin\s(?<wait>[\dhms ]+?))\s·\sattempt\s(?<times>\d+)/"#
         ],
-        "codex": [
+        Session.codexAgent: [
             #"^• Reconnecting\.\.\. (?:(?<times>\d+)/\d+|waiting for network) \([^)\n]*\)"#
                 + #"\n  └ (?<why>[^\n]+(?:\n    [^\n]+)*)"#
         ],
@@ -32,7 +33,13 @@ public enum FailingRequest {
         ],
         // It doesn't count. A short wait is told by no more than its light.
         "copilot": [#"^ *[○◎◉●] (?<why>[^·\n]+?), retrying · (?:[3-9]s|\d\ds|\d+m)"#]
-    ].mapValues { $0.compactMap { try? NSRegularExpression(pattern: $0, options: .anchorsMatchLines) } }
+    ].mapValues { patterns in
+        patterns.compactMap { pattern in
+            Logger.kelp("agents").attempt("reading the pattern of a failing request") {
+                try NSRegularExpression(pattern: pattern, options: .anchorsMatchLines)
+            }
+        }
+    }
     private static let kilos =
         #"^ *[⬝■]{8} (?<why>\S.*?) \[retrying(?: in (?<wait>[\dhms ]+?))? attempt #(?<times>\d+)\]"#
     private static let part = HeldRegex(/(\d+)([hms])/)
