@@ -124,6 +124,27 @@ private enum Dialogs {
         │ ↑/↓ to navigate · enter to select · esc to cancel                │
         ╰──────────────────────────────────────────────────────────────────╯
         """
+    static let copilotPlan = """
+        ╭──────────────────────────────────────────────────────────────────╮
+        │ Plan Ready for Review                                            │
+        │ ──────────────────────────────────────────────────────────────── │
+        │ Uploads that survive a lost connection                           │
+        │                                                                  │
+        │  1. Put a failed file back in its place                          │
+        │  2. Try it again after 1, 5 and 30 seconds                       │
+        │                                                                  │
+        │ ❯ 1. Accept plan and continue in Interactive execution mode      │
+        │   (Manual Approval for this session; future defaults unchanged)  │
+        │   (recommended)                                                  │
+        │   2. Accept plan and continue in Autopilot execution mode        │
+        │   3. Exit to Interactive execution mode without running the      │
+        │   plan (Manual Approval for this session; future defaults        │
+        │   unchanged)                                                     │
+        │   4. Suggest changes                                             │
+        │                                                                  │
+        │ ↑/↓ to navigate · enter to select · esc to cancel                │
+        ╰──────────────────────────────────────────────────────────────────╯
+        """
     static let cursor = """
           ╭──────────────────────────────────────────────────────────────╮
           │  ⚠ Workspace Trust Required                                  │
@@ -230,6 +251,14 @@ private enum Dialogs {
                 "No, and tell Copilot what to do differently"
             ], [nil, nil, nil], 0
         ),
+        (
+            Dialogs.copilotPlan,
+            [
+                "Accept plan and continue in Interactive execution mode",
+                "Accept plan and continue in Autopilot execution mode",
+                "Exit to Interactive execution mode without running the plan"
+            ], [nil, nil, nil], 0
+        ),
         (Dialogs.cursor, ["Trust this workspace", "Quit"], ["a", "q"], 0),
         (Dialogs.codex, ["Trust and continue", "Back to Agent Command Center"], [nil, nil], 0),
         (
@@ -290,6 +319,21 @@ func anOpenQuestionIsReadWithItsAnswers(_ screen: String, labels: [String], keys
     #expect(folder.question == "Trust project folder?" && folder.words.first == "/tmp/uploads")
 }
 
+/// What to change in Copilot's plan goes into the last row of its menu, where the words take the place of its own.
+@Test func copilotsPlanTakesWordsInItsLastRow() throws {
+    let plan = try #require(AgentMenu.read(Dialogs.copilotPlan))
+    #expect(plan.question == PlanAsk.question && plan.words.isEmpty && plan.ownWords == "\u{1B}[B" && !plan.isTyping)
+    #expect(
+        plan.options.map(\.note) == [
+            "(Manual Approval for this session; future defaults unchanged) (recommended)", "",
+            "(Manual Approval for this session; future defaults unchanged)"
+        ])
+    let there = Dialogs.copilotPlan.replacing("❯ 1. Accept", with: "  1. Accept")
+        .replacing("  4. Suggest changes", with: "❯ 4. The third first ")
+    let typing = try #require(AgentMenu.read(there))
+    #expect(typing.isTyping && typing.isSame(as: plan) && !typing.options.contains(where: \.marked))
+}
+
 /// "Allow" is the yes to this one time, never the one that stops the agent from asking.
 @Test(
     arguments: [
@@ -297,6 +341,10 @@ func anOpenQuestionIsReadWithItsAnswers(_ screen: String, labels: [String], keys
         (Dialogs.grokTrust, "Yes, proceed", "No, quit"),
         (Dialogs.antigravity, "Yes, I trust this folder", "No, exit"), (Dialogs.copilot, "Yes", "No"),
         (Dialogs.copilotCommand, "Yes", "No, and tell Copilot what to do differently"),
+        (
+            Dialogs.copilotPlan, "Accept plan and continue in Interactive execution mode",
+            "Exit to Interactive execution mode without running the plan"
+        ),
         (Dialogs.cursor, "Trust this workspace", "Quit"), (Dialogs.pi, "Trust", "Do not trust"),
         (Dialogs.codex, "Trust and continue", nil),
         (Dialogs.grokQuestion, nil, nil)

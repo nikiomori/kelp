@@ -275,9 +275,10 @@ extension LiveSession {
             let keys = takesPastes ? Self.keys(left, notOwn: notOwn, paste: paste) : left
             pty.write(Data(keys.utf8))
             guard enter else { return }
-            waitToEnter(after: left, quick: quick, shown: shown)
+            waitToEnter(after: left, quick: quick, shown: shown, answers: answers)
+            let inRow = answers && rowTakesEnter(after: typed)
             let safe = state.withLock { state in
-                if state.takesEnter(after: typed, answers: answers) { return true }
+                if inRow || state.takesEnter(after: typed, answers: answers) { return true }
                 state.enterHeld()
                 return false
             }
@@ -286,15 +287,22 @@ extension LiveSession {
     }
 
     /// The time between a send's text and its Enter: 0.3 s for the program to read the text and for a dialog opening
-    /// just then to show, or none (`quick`). With `shown` it waits until the agent's field shows the text, 3 s at the
-    /// most: on a busy Mac that takes longer, and what the agent draws meanwhile (its logo blinks) says nothing.
-    private func waitToEnter(after text: String, quick: Bool, shown: Bool) {
+    /// just then to show, or none (`quick`). With `shown` it waits until the agent's field shows the text, and with
+    /// `answers` a menu's row for it, 3 s at the most: on a busy Mac that takes longer, and what the agent draws
+    /// meanwhile (its logo blinks) says nothing.
+    private func waitToEnter(after text: String, quick: Bool, shown: Bool, answers: Bool) {
         let start = ContinuousClock.now
         repeat {
             Thread.sleep(forTimeInterval: 0.05)
-            let isTime = quick || start.duration(to: .now) >= .seconds(0.3)
-            if isTime, !shown || Self.ends(text, with: field()) { return }
+            guard quick || start.duration(to: .now) >= .seconds(0.3) else { continue }
+            if answers ? rowTakesEnter(after: text) : !shown || Self.ends(text, with: field()) { return }
         } while start.duration(to: .now) < .seconds(3)
+    }
+
+    /// Whether the row a menu has for words shows `text`. Copilot prints the words alone, without their row.
+    private func rowTakesEnter(after text: String) -> Bool {
+        state.withLock { $0.takesEnter(after: text, answers: true) }
+            || Self.ends(text, with: field().replacing(/^\d+\.\ ?/, with: ""))
     }
 
     /// Text from elsewhere (an issue, a recipe, a review comment) as plain text: no escape sequences and no control keys but

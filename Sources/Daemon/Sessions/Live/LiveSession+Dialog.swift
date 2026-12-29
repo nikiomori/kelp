@@ -355,7 +355,7 @@ extension LiveSession {
                 return false
             }
             // Words take longer: their Return waits for them to show.
-            (st.dialog.goal, st.dialog.answered) = (nil, (menu, Date(timeIntervalSinceNow: goal.own ? 2 : 0)))
+            (st.dialog.goal, st.dialog.answered) = (nil, (menu, Date(timeIntervalSinceNow: goal.own ? 3 : 0)))
             return false
         }
     }

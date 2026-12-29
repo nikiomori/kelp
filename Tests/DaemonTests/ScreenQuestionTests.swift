@@ -515,6 +515,43 @@ func copilotsFormIsAnswered(answer: String, from: Int, to: Int, pressed: String)
     }
     #expect(try await waitFor(10) { a.pressed == pressed })
 }
+/// The row for words in the menu of Copilot's plan has a number, and it prints words typed there alone, 0.6 s later on
+/// a busy Mac. Return waits for them.
+@Test func copilotsPlanTakesWhatToChange() async throws {
+    func plan(_ cursor: Int) -> String {
+        let answers = [
+            "Accept plan and continue in Interactive execution mode (Manual Approval\n   for this session)",
+            "Accept plan and continue in Autopilot execution mode", "Exit without running the plan", "Suggest changes"
+        ]
+        return "\n Plan Ready for Review\n Uploads that survive a lost connection\n\n"
+            + answers.enumerated().map { "\($0.offset == cursor ? " ❯" : "  ") \($0.offset + 1). \($0.element)" }
+            .joined(separator: "\n")
+    }
+    let script = """
+        stty -icanon -echo; printf '%s\\033[2J\\033[H%s' "$1" "$0"; at=; words=
+        while IFS= read -rsn1 k; do
+          printf '%s;' "$(printf '%s' "${k:-RET}" | tr '\\033' 'E')" >> "$KEYS"
+          case "$at$k" in
+          B) at=there:; printf '\\033[2J\\033[H%s\\033[15D' "$2" ;;
+          there:) printf '\\033[2J\\033[Hgone\\n\\033]7501;state=working\\007' ;;
+          there:t) sleep 0.6; printf '\\033[K%s' "$words$k" ;;
+          there:*) words=$words$k ;;
+          esac
+        done
+        """
+    let says = blocked(try #require(ProgramStatus.ask("question")), kind: "question")
+    let a = try await Asked(
+        AgentManifest(
+            id: "asker", name: "Asker", command: "/bin/bash", args: ["-c", script, plan(2), says, plan(3)],
+            env: ["KEYS": tmp().path + "-keys"]))
+    defer { a.w.d.stop() }
+    try #require(try await waitFor(15) { try await a.row()?.choices?.count == 3 })
+    #expect(try await a.row()?.summary == PlanAsk.question)
+    a.prompted()
+    #expect(try await a.w.c.call(SessionAnswer(id: a.id, answers: [PlanAsk.question: ["Short"]])))
+    #expect(try await waitFor(10) { a.pressed == "E;[;B;S;h;o;r;t;RET;" })
+    #expect(try await waitFor(10) { try await a.row()?.status == .working })
+}
 @Test func ownWordsFollowTheNo() async throws {
     let a = try await Asked(asker("asker", command, reports: blocked("Write down the findings"), ends: "3"))
     defer { a.w.d.stop() }
