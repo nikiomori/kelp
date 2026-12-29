@@ -15,18 +15,18 @@ import WorkbenchKit
 /// Agents that are installed as far as the app knows, and no pages visited, until it's gone.
 @MainActor final class KnownPages {
     private let kept = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+    private let pages = BrowserHistory.pages
     init(_ agents: [String]) {
         UserDefaults.standard.setVolatileDomain(
-            kept.merging(["agents.available": agents, BrowserHistory.key: [String]()]) { $1 },
-            forName: UserDefaults.argumentDomain)
+            kept.merging(["agents.available": agents]) { $1 }, forName: UserDefaults.argumentDomain)
+        BrowserHistory.pages = .init()
+    }
+    func end() {
+        UserDefaults.standard.setVolatileDomain(kept, forName: UserDefaults.argumentDomain)
+        BrowserHistory.pages = pages
     }
     /// The pages visited, newest first.
-    func visited(_ pages: [String]) {
-        let now = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
-        UserDefaults.standard.setVolatileDomain(
-            now.merging([BrowserHistory.key: pages]) { $1 }, forName: UserDefaults.argumentDomain)
-    }
-    func end() { UserDefaults.standard.setVolatileDomain(kept, forName: UserDefaults.argumentDomain) }
+    func visited(_ urls: [String]) { BrowserHistory.pages = .init(urls: urls) }
 }
 
 /// The window with two chats, and a page beside them.

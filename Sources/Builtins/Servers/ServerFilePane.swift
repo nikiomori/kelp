@@ -151,7 +151,7 @@ final class ServerFilePane: NSView {
         facts.stringValue = plain ? "" : HostFileWords.facts(node, narrow: narrow)
         facts.toolTip = node.path
         let app = app, host = host, shown = HostFileWords.shown(node.entry)
-        let download = TextButton(String(localized: "Download")) { HostFileActions.download(app, host, node) }
+        let download = TextButton(String(localized: "Download")) { HostCopy.download(node.path, from: host, in: app) }
         let first: TextButton? =
             switch shown {
             case .whole:

@@ -77,7 +77,7 @@ struct ChatFoot: View {
             @Bindable var model = model
             HStack(spacing: Metrics.gapWide) {
                 if !model.comments.isEmpty { ChatComments(model: model) }
-                if !model.draft.files.isEmpty { ChatFiles(files: $model.draft.files) }
+                if !model.draft.files.isEmpty { ChatFiles(files: $model.draft.files, model: model) }
             }
             .padding(.horizontal, Metrics.gapWide)
         }

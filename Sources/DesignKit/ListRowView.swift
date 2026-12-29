@@ -164,14 +164,15 @@ extension NSTableView {
     }
 
     /// Fills the rows on screen with what the list holds now, for one that changes with each letter typed. `reloadData`
-    /// takes every one of them down and makes new ones, which took longer than two frames.
-    public func refillRows() {
+    /// takes every one of them down and makes new ones, which took longer than two frames. With `some`, only those rows
+    /// changed.
+    public func refillRows(_ some: IndexSet? = nil) {
         NSAnimationContext.runAnimationGroup {
             $0.duration = 0   // else a row slides to its new height
-            noteNumberOfRowsChanged()
-            let all = IndexSet(integersIn: 0..<numberOfRows)
-            noteHeightOfRows(withIndexesChanged: all)
-            reloadData(forRowIndexes: all, columnIndexes: IndexSet(integersIn: 0..<numberOfColumns))
+            if some == nil { noteNumberOfRowsChanged() }
+            let rows = some ?? IndexSet(integersIn: 0..<numberOfRows)
+            noteHeightOfRows(withIndexesChanged: rows)
+            reloadData(forRowIndexes: rows, columnIndexes: IndexSet(integersIn: 0..<numberOfColumns))
         }
         enumerateAvailableRowViews { row, _ in (row as? ListRowView)?.refilled() }
     }

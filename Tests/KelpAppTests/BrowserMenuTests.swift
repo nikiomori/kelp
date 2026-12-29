@@ -246,6 +246,17 @@ private let watch = ["-", "Tell Me When This Changes"]
     try await type("Other", #selector(NSResponder.cancelOperation(_:)))
     let fields = row.subviews.compactMap { $0 as? NSTextField }.map(\.stringValue)
     #expect(fields.contains(place.tabs[id]?.title ?? "-"))   // not the title from before
+    // Left as it is with no news of the page meanwhile, it has the line of the tab in front again.
+    main.window?.contentView?.layoutSubtreeIfNeeded()
+    let line = row.line.look
+    #expect(line != .none)
+    try #require(place.side.menu(for: id)).choose("Rename Tab")
+    row.needsLayout = true   // the pointer goes off the row
+    row.layoutSubtreeIfNeeded()
+    #expect(row.line.look == .none)
+    try #require(main.window?.firstResponder as? NSTextView).doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+    row.layoutSubtreeIfNeeded()
+    #expect(row.line.look == line)
 }
 
 /// The empty tab isn't among them: New Tab stands over the others.

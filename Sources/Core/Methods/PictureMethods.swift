@@ -1,8 +1,8 @@
 import Foundation
 
-/// Finds one side of a changed picture in a diff of workspace `id`: git's blob, or with no `blob`, the file as it is
-/// now. The picture is in a file on this Mac, whose path the result has. A Git LFS pointer stands for the picture it
-/// names.
+/// Finds one side of a changed picture, or of another file that isn't text, in a diff of workspace `id`: git's blob, or
+/// with no `blob`, the file as it is now. It is in a file on this Mac, whose path the result has. A Git LFS pointer
+/// stands for the file it names.
 public struct GitPicture: InternalMethod {
     public static let name = "git.picture"
     public var id: String
@@ -29,5 +29,21 @@ public struct GitPicture: InternalMethod {
             self.path = path
             self.missing = missing
         }
+    }
+}
+
+extension GitPicture {
+    /// Where git's versions of files are written to be read: each in a folder named by its hash, under the file's own
+    /// name, which says what opens it. The system empties it.
+    public static var versions: URL {
+        URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("kelp-pictures")
+    }
+
+    /// The hash of the version in the file at `path`, as short as git shows one, or nil for any other file.
+    public static func version(at path: String) -> String? {
+        let parts = (path as NSString).pathComponents
+        guard parts.count > 3, parts[parts.count - 3] == versions.lastPathComponent, Paths.inside(path, versions.path)
+        else { return nil }
+        return String(parts[parts.count - 2].prefix(7))
     }
 }

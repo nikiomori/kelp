@@ -95,14 +95,16 @@ func aCountPartsIntoNumberAndWords(text: String, number: String, words: String) 
     #expect(ProjectStatistics.lines(nil).isEmpty)
 }
 
-/// A service that takes every call and answers none, and the usage reads it was asked for, by their `param`.
-@MainActor private struct SilentService {
+/// A service that takes every call, and the usage reads it was asked for, by their `param`. It answers those with
+/// `usage`, when it is given some, and nothing else.
+@MainActor struct UsageService {
     let app = AppModel(builtins: [])
     let asked = OSAllocatedUnfairLock(initialState: [String]())
     private let server: Int32, path: String, client: RPCClient
 
-    init(_ param: String) throws {
+    init(_ param: String, answers usage: UsageAgents.Result? = nil) throws {
         _ = testHome
+        let answer = try usage.map { String(decoding: try JSONEncoder().encode($0), as: UTF8.self) }
         path = tmp().path + "/kelp-narrow-\(getpid()).sock"
         server = try Unix.listen(path)
         Thread.detachNewThread { [server, asked] in   // until the app's client hangs up (the test's end)
@@ -116,6 +118,8 @@ func aCountPartsIntoNumberAndWords(text: String, number: String, words: String) 
                     else { continue }
                     let value = params[param] as? String ?? ""
                     asked.withLock { $0.append(value) }
+                    guard let answer, let id = m["id"] as? Int else { continue }
+                    _ = Unix.writeAll(fd, Data((#"{"jsonrpc":"2.0","id":\#(id),"result":\#(answer)}"# + "\n").utf8))
                 }
             }
         }
@@ -133,7 +137,7 @@ func aCountPartsIntoNumberAndWords(text: String, number: String, words: String) 
 /// that alone.
 @MainActor @Test(arguments: [("project", .project("app")), ("agent", .agent("app"))] as [(String, UsageNarrowing.Only)])
 func usageOpensNarrowed(param: String, only: UsageNarrowing.Only) async throws {
-    let service = try SilentService(param)
+    let service = try UsageService(param)
     defer { service.done() }
     let narrowing = service.app.part(UsageNarrowing.init)
     narrowing.only = only
@@ -148,7 +152,7 @@ func usageOpensNarrowed(param: String, only: UsageNarrowing.Only) async throws {
 /// Usage narrowed while it still reads: the read it gave up says nothing, so the page waits for the new one (its
 /// spinner) instead of saying there were no conversations.
 @MainActor @Test func aReadGivenUpLeavesUsageWaiting() async throws {
-    let service = try SilentService("project")
+    let service = try UsageService("project")
     defer { service.done() }
     let host = NSHostingView(rootView: UsageReportView(app: service.app))
     let window = onScreen(host)

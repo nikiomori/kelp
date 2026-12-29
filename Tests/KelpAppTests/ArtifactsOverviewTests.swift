@@ -158,7 +158,10 @@ func overviewWaitingIsWhatAsksTheUser(page: OverviewPage, waits: Bool) {
     #expect(
         controller.grid.sections.flatMap(\.pages).count == 5,
         "\(controller.grid.sections.map { ($0.title, $0.pages.map { "\($0.item.title)@\($0.worktree)" }) })")
+    #expect(controller.list.pages.isEmpty, "filled when it's switched to")
+    controller.show(asList: true)
     #expect(controller.list.pages.map(\.id).sorted() == controller.grid.sections.flatMap(\.pages).map(\.id).sorted())
+    controller.show(asList: false)
     // A window on screen is laid out every frame; this one, never shown, only when asked.
     #expect(
         try await waitFor(30) {
@@ -204,8 +207,7 @@ func overviewWaitingIsWhatAsksTheUser(page: OverviewPage, waits: Bool) {
 /// Writes pictures of the overview's grid and list.
 @MainActor private func shoot(_ controller: OverviewController, _ window: NSWindow, to dir: String) throws {
     for (name, list) in [("artifacts-grid", false), ("artifacts-list", true)] {
-        controller.grid.scroll.isHidden = list
-        controller.list.scroll.isHidden = !list
+        controller.show(asList: list)
         let view = controller.view
         for _ in 0..<3 {   // the grid lays out at its width a turn after it shows
             view.layoutSubtreeIfNeeded()
@@ -216,6 +218,125 @@ func overviewWaitingIsWhatAsksTheUser(page: OverviewPage, waits: Bool) {
         withExtendedLifetime(window) {}
         try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(dir)/\(name).png"))
     }
+}
+
+/// What an agent does on a page is said on the cards and rows there are: showing the pages again for each piece of news
+/// made every one of them anew.
+@MainActor @Test(arguments: [false, true]) func anAgentsNewsKeepsTheCards(asList: Bool) async throws {
+    let app = AppModel(builtins: [])
+    app.repos = [Repo(id: "k", name: "Kelp", path: "/k")]
+    app.worktrees = [Worktree(id: "kw", repoId: "k", branch: "main", path: "/k", createdAt: .distantPast)]
+    app.workbench.show(workspace: "kw")
+    let controller = OverviewController(model: OverviewModel(app: app))
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), styleMask: [.titled], backing: .buffered,
+        defer: true)
+    window.contentView = controller.view
+    controller.show(asList: asList)
+    controller.viewDidAppear()
+    app.land(ArtifactsEvent(worktree: "kw", items: (1...6).map { page("P\($0)", hoursAgo: Double($0)).item }))
+    let collection = controller.grid.collection, table = controller.list.table
+    func pages() -> [NSObject?] {
+        controller.view.layoutSubtreeIfNeeded()
+        return asList
+            ? (0..<table.numberOfRows).map { table.rowView(atRow: $0, makeIfNecessary: true) }
+            : (0..<6).map { collection.item(at: IndexPath(item: $0, section: 0)) }
+    }
+    func words(_ view: NSView) -> [String] {
+        view.subviews.flatMap { [($0 as? NSTextField)?.stringValue].compactMap { $0 } + words($0) }
+    }
+    #expect(try await waitFor(10) { pages().compactMap { $0 }.count == 6 })
+    let before = pages()
+    var chat = Session(id: "c1", cwd: "/k", command: "claude")
+    chat.agent = Session.claudeAgent
+    chat.status = .working
+    chat.page = SessionPage(target: page("P2", hoursAgo: 2).id, doing: .editing, at: Date())
+    app.sessions.append(chat)
+    let shown = asList ? table as NSView : collection
+    #expect(try await waitFor(10) { words(shown).contains { $0.hasSuffix(" is editing") } })
+    #expect(zip(before, pages()).allSatisfy { $0 === $1 })
+    app.sessions[0].status = .done
+    #expect(try await waitFor(10) { !words(shown).contains { $0.hasSuffix(" is editing") } })
+    #expect(zip(before, pages()).allSatisfy { $0 === $1 })
+    withExtendedLifetime(window) {}
+}
+
+/// Each page has a picture for light and one for dark. The cards stay as they are when the window goes dark, and ask
+/// for the other picture with the next news.
+@MainActor @Test func theCardsTakeThePictureForDark() async throws {
+    let app = AppModel(builtins: [])
+    app.repos = [Repo(id: "k", name: "Kelp", path: "/k")]
+    app.worktrees = [Worktree(id: "kw", repoId: "k", branch: "main", path: "/k", createdAt: .distantPast)]
+    app.workbench.show(workspace: "kw")
+    let model = OverviewModel(app: app), controller = OverviewController(model: model)
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
+    window.appearance = NSAppearance(named: .aqua)
+    window.contentView = controller.view
+    controller.viewDidAppear()
+    var item = page("Light and dark").item
+    item.preview = "/tmp/light-and-dark.html"
+    let light = try keepPicture(of: item, dark: false, in: model.pictures)
+    let dark = try keepPicture(of: item, dark: true, in: model.pictures)
+    app.land(ArtifactsEvent(worktree: "kw", items: [item]))
+    func shown() -> NSImage? {
+        controller.view.layoutSubtreeIfNeeded()
+        let card = controller.grid.collection.item(at: IndexPath(item: 0, section: 0))
+        return card?.view.subviews.lazy.compactMap { $0 as? PictureView }.first?.image
+    }
+    #expect(try await waitFor(10) { shown() != nil })
+    #expect(shown() === model.pictures.images[light])
+    window.appearance = NSAppearance(named: .darkAqua)
+    var chat = Session(id: "c1", cwd: "/k", command: "claude")
+    chat.agent = Session.claudeAgent
+    chat.status = .working
+    chat.page = SessionPage(target: item.target, doing: .editing, at: Date())
+    app.sessions.append(chat)
+    #expect(try await waitFor(10) { model.pictures.images[dark] != nil })
+    #expect(try await waitFor(10) { shown() === model.pictures.images[dark] })
+    withExtendedLifetime(window) {}
+}
+
+extension OneAtATime {
+    /// The cards and the days' headings make room for their words when Text size changes, though the pages are the same,
+    /// and all of the words are of that size.
+    @Test func theCardsGrowWithTheirWords() throws {
+        defer { TextSize.apply(nil) }
+        let grid = OverviewGrid(model: OverviewModel(app: AppModel(builtins: []))), pages = [page("Plan")]
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered,
+            defer: true)
+        window.contentView = grid.scroll
+        defer { withExtendedLifetime(window) {} }
+        func height() throws -> CGFloat {
+            grid.show([(title: "Today", pages: pages)])
+            grid.scroll.layoutSubtreeIfNeeded()
+            let first = IndexPath(item: 0, section: 0), card = try #require(grid.collection.item(at: first)).view
+            #expect(abs(card.frame.height - OverviewCard.height(width: card.frame.width)) < 1)
+            let day = try #require(
+                grid.collection.supplementaryView(forElementKind: NSCollectionView.elementKindSectionHeader, at: first))
+            #expect(day.frame.height == TextSize.of(Metrics.rowSection))
+            let sizes = (card.allSubviews(of: NSTextField.self) + day.allSubviews(of: NSTextField.self))
+                .filter { !$0.stringValue.isEmpty }.compactMap { $0.font?.pointSize }
+            #expect(sizes.count == 3 && Set(sizes) == Set([TextSize.row, TextSize.caption].map(TextSize.of)))
+            return card.frame.height
+        }
+        let before = try height()
+        TextSize.apply("larger")
+        #expect(try height() > before)
+    }
+}
+
+/// Keeps a picture of `item` on the disk, 4 by 3 points, and returns its key.
+@MainActor private func keepPicture(of item: ArtifactItem, dark: Bool, in pictures: ArtifactPictures) throws -> String {
+    let key = try #require(ArtifactPictures.key(item, dark: dark))
+    let bits = try #require(
+        CGContext(
+            data: nil, width: 8, height: 6, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+            .makeImage())
+    try ArtifactPictures.write(bits, size: NSSize(width: 4, height: 3), to: pictures.file(key))
+    return key
 }
 
 /// The pages take the width the sources leave, however the tab was first laid out (at no size, as a new tab is).
@@ -416,13 +537,7 @@ func overviewWaitingIsWhatAsksTheUser(page: OverviewPage, waits: Bool) {
         return item
     }
     let a = item("a"), b = item("b")
-    let key = try #require(ArtifactPictures.key(a, dark: false))
-    let bits = try #require(
-        CGContext(
-            data: nil, width: 8, height: 6, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
-            .makeImage())
-    try ArtifactPictures.write(bits, size: NSSize(width: 4, height: 3), to: pictures.file(key))
+    let key = try keepPicture(of: a, dark: false, in: pictures)
     pictures.want(a, dark: false)
     pictures.want(b, dark: false)   // has no picture kept, and no service to draw it from
     #expect(pictures.images.isEmpty)   // the disk hasn't been waited for

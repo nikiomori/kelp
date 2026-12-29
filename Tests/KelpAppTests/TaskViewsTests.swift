@@ -57,10 +57,12 @@ func eachListHoldsItsTasks(source: TaskSource, ids: [String]) {
     #expect(rows.filter(source.holds).compactMap(\.task.id).sorted() == ids)
 }
 
-/// A tag is a word that starts with `#`, up to its first sign that is no letter, digit, `_` or `-`.
+/// A tag is a word that starts with `#`, up to its first sign that is no letter, digit, `_` or `-`. A link's words can
+/// hold one; its address can't.
 @Test(arguments: [
     ("Fix it #Design #ui-2 now", ["design", "ui-2"]), ("#first", ["first"]), ("a#b ##c # d #", []), ("No tags", []),
-    ("#один, #два.", ["один", "два"]), ("#a_b(c)\t#x", ["a_b", "x"]), ("Issue #212: twice #212", ["212", "212"])
+    ("#один, #два.", ["один", "два"]), ("#a_b(c)\t#x", ["a_b", "x"]), ("Issue #212: twice #212", ["212", "212"]),
+    ("[Search #ui](../s/doc.md#plan)", ["ui"]), ("[Search](../s/doc.md #plan)", [])
 ])
 func aTagIsAWordAfterAHash(title: String, tags: [String]) {
     let line = TaskLine(id: "a", text: title, line: 4)
@@ -209,6 +211,32 @@ func aTasksStatusIsWorkedOut(id: String, inPR: Bool, status: TaskStatus) throws 
     model.source = .all
     model.restore("journal")
     #expect(model.source == .all)
+}
+
+/// The tab's rows stay the very ones made before while another chat changes, as it does many times a second while its
+/// agent works. The state of a chat that a task names, its going away and the task's own line make them again.
+@MainActor @Test func onlyATasksOwnChatMakesTheRowsAgain() {
+    let app = AppModel(builtins: []), model = TasksModel(app: app)
+    app.repos = [Repo(id: "r", name: "one", path: "/one")]
+    var own = chat(.working), other = own
+    (own.id, other.id) = ("own", "other")
+    app.sessions = [other, own]
+    let line = TaskLine(id: "a", text: "Fix the inset", line: 4, section: "Inbox", chats: ["own"])
+    app.latest(TasksEvent.self).byKey["r"] = TasksEvent(
+        repo: "r", pages: [TaskPage(path: "/one/doc.md", slug: "tasks", title: "Tasks", tasks: [line])])
+    model.start()
+    let made = model.rows
+    #expect(made.map(\.work) == [.working])
+    app.sessions[0].status = .waiting
+    app.sessions[0].summary = "May I?"
+    let now = model.rows
+    #expect(now.withUnsafeBufferPointer(\.baseAddress) == made.withUnsafeBufferPointer(\.baseAddress))
+    app.sessions[1].status = .waiting
+    #expect(model.rows.map(\.work) == [.asks])
+    app.latest(TasksEvent.self).byKey["r"]?.pages[0].tasks[0].text = "Fix both insets"
+    #expect(model.rows.map(\.task.title) == ["Fix both insets"])
+    app.sessions.removeLast()
+    #expect(model.rows.map(\.work) == [.none])
 }
 
 /// A list's Return says which modifiers came with it, so ⌘Return and ⇧Return can do their own thing.
