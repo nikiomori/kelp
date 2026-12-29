@@ -330,7 +330,7 @@ func whatMuseAsksIsSaid(result: String, answer: String?, typed: [String]) throws
     let journal = try SubagentTranscript.journal(log)
     #expect(journal.kind == "explorer" && journal.task == "List the tests" && journal.told == "List the tests")
     #expect(journal.steps.map(\.tool) == ["Read"] && journal.report == "QueueTests only.")
-    #expect(SubagentTranscript.lastStep(in: log)?.tool == "Read")
+    #expect(SubagentTranscript.lastStep(log)?.tool == "Read")
     let folder = log.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     let chat = folder.appendingPathComponent(MuseChat.file)
     #expect(SubagentTranscript.helperFiles(parent: chat, since: .distantPast) == [id: log])

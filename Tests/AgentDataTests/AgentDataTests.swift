@@ -625,7 +625,7 @@ private func step(_ tool: String, _ input: [String: Any], _ ts: String) -> [Stri
     #expect(j.steps.map(\.tool) == ["Read", "Bash"])
     #expect(j.steps.map(\.detail) == ["Sources/A.swift", "grep -n x"])
     #expect(j.report == "All good.")
-    #expect(SubagentTranscript.lastStep(in: url)?.tool == "Bash")
+    #expect(SubagentTranscript.lastStep(url)?.tool == "Bash")
 }
 
 @Test func aSubagentWithoutAHandbackReportsItsLastWords() throws {

@@ -7,8 +7,8 @@ import Testing
 
 @testable import Daemon
 
-// Which file the chat of a Grok, an Antigravity, a Copilot, a Crush, an OpenCode, a Cursor, a Muse, an fx or a Hermes is
-// read from.
+// Which file the chat of a Grok, an Antigravity, a Copilot, a Crush, an OpenCode, a Cursor, a Muse, an fx or a Hermes
+// is read from.
 
 @Test func aGrokReadsItsOwnUpdatesHereAndOnAHost() throws {
     let root = tmp(), id = UUID().uuidString.lowercased()
@@ -302,6 +302,15 @@ func anAgentReadsTheLogItIsInNow(agent: String, day: String, file: String, helpe
     #expect(read() == nil && read(nil, [flag, "old"]) == "old")
 }
 
+/// Runs `sql` in the database of the Hermes at `home`.
+private func write(_ sql: String, to home: URL) throws {
+    try Paths.ensure(home)
+    var handle: OpaquePointer?
+    defer { sqlite3_close(handle) }
+    try #require(sqlite3_open(home.appendingPathComponent("state.db").path, &handle) == SQLITE_OK)
+    try #require(sqlite3_exec(handle, sql, nil, nil, nil) == SQLITE_OK)
+}
+
 /// A Hermes notes the chat that it is in for its terminal, in its home or that of a profile, whose log it holds open.
 /// Once it ended, the one it was opened again in, or else the first of its folder since it started.
 @Test func aHermesReadsTheChatItNoted() async throws {
@@ -310,17 +319,14 @@ func anAgentReadsTheLogItIsInNow(agent: String, day: String, file: String, helpe
     let home = tmp(), work = home.appendingPathComponent("profiles/work"),
         log = work.appendingPathComponent("logs/agent.log")
     func add(_ chats: [(id: String, cwd: String, age: Double)], source: String, to home: URL) throws {
-        let now = Date().timeIntervalSince1970, database = home.appendingPathComponent("state.db")
-        try Paths.ensure(home)
-        var handle: OpaquePointer?
-        defer { sqlite3_close(handle) }
-        try #require(sqlite3_open(database.path, &handle) == SQLITE_OK)
+        let now = Date().timeIntervalSince1970
         let rows = chats.map { "('\($0.id)', '\(source)', '\($0.cwd)', \(now - $0.age), \(now - $0.age))" }
-        let sql = """
-            CREATE TABLE IF NOT EXISTS sessions (id TEXT, source TEXT, cwd TEXT, started_at REAL, last_activity_at REAL);
-            INSERT INTO sessions VALUES \(rows.joined(separator: ","))
+        try write(
             """
-        try #require(sqlite3_exec(handle, sql, nil, nil, nil) == SQLITE_OK)
+            CREATE TABLE IF NOT EXISTS
+                sessions (id TEXT, source TEXT, cwd TEXT, started_at REAL, last_activity_at REAL);
+            INSERT INTO sessions VALUES \(rows.joined(separator: ","))
+            """, to: home)
     }
     try add(begun, source: "local", to: home)
     try add([("helper", "/no such/p", 1)], source: "subagent", to: home)
@@ -345,4 +351,41 @@ func anAgentReadsTheLogItIsInNow(agent: String, day: String, file: String, helpe
     // One from before it started is another's, as its terminal's name was.
     try begin(note, 3600)
     #expect(read(runs: true) == nil && read(nil, ["--resume", "there"], runs: true) == "there")
+}
+
+/// The agents that a Hermes started have their chats in its database. Those that ended aren't at work.
+@Test func hermesAgentsAreReadFromTheirChats() async throws {
+    let home = tmp(), log = home.appendingPathComponent("logs/agent.log")
+    try Paths.ensure(log.deletingLastPathComponent())
+    try Data().write(to: log)
+    func read(_ file: String) -> String {
+        #"[{"id":"r","function":{"name":"read_file","arguments":"{\"path\":\"\#(file)\"}"}}]"#
+    }
+    try write(
+        """
+        CREATE TABLE sessions (id TEXT, source TEXT, parent_session_id TEXT, model TEXT, model_config TEXT,
+            ended_at REAL);
+        CREATE TABLE messages (id INTEGER PRIMARY KEY, session_id TEXT, role TEXT, content TEXT, tool_calls TEXT,
+            tool_call_id TEXT, timestamp REAL, finish_reason TEXT, reasoning TEXT, reasoning_content TEXT,
+            _compressed_summary INTEGER, active INTEGER DEFAULT 1, compacted INTEGER, display_kind TEXT,
+            display_metadata TEXT, display_order INTEGER);
+        INSERT INTO sessions (id, source, parent_session_id, ended_at) VALUES ('mine', 'local', NULL, NULL),
+            ('one', 'subagent', 'mine', NULL), ('two', 'subagent', 'mine', NULL), ('old', 'subagent', 'mine', 7);
+        INSERT INTO messages (session_id, role, content, tool_calls, timestamp, display_order) VALUES
+            ('one', 'assistant', '', '\(read("a.swift"))', 5, 1), ('two', 'assistant', '', '\(read("b.swift"))', 6, 2),
+            ('old', 'assistant', '', '\(read("c.swift"))', 7, 3);
+        """, to: home)
+    let agent = AgentManifest(
+        id: "hermes", name: "Hermes", command: "/bin/zsh",
+        args: ["-c", "exec tail -f '\(log.path)'", "--resume", "mine"])
+    let w = try await world(agents: [agent])
+    defer { w.d.stop() }
+    let id = try await w.c.call(SessionCreate(worktreeId: try await firstWorkspace(w).id, agent: "hermes")).id
+    func steps() async throws -> [String: SessionSubagentSteps.Last] {
+        try await w.c.call(SessionSubagentSteps(id: id))
+    }
+    #expect(
+        try await waitFor(20) { try await steps().mapValues(\.step.detail) == ["one": "a.swift", "two": "b.swift"] })
+    #expect(try await steps().mapValues(\.touched.timeIntervalSince1970) == ["one": 5, "two": 6])
+    #expect(try await w.c.call(SessionSubagentJournal(id: id, subagent: "old"))?.steps.map(\.detail) == ["c.swift"])
 }

@@ -185,11 +185,9 @@ public enum ChatLines {
     static func text(_ words: String) -> [String: Any] { ["type": "text", "text": words] }
 
     static func message(_ message: [String: Any], at: Date) -> [String: Any] {
-        ["type": "message", "timestamp": time(at), "message": message]
+        ["type": "message", "timestamp": stamp(at), "message": message]
     }
-    static func time(_ at: Date) -> String {
-        at.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
-    }
+    static func stamp(_ at: Date) -> String { at.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)) }
 
     /// A request that failed, as pi's messages say it.
     static func failed(_ why: Any?, at: Date) -> [String: Any] {

@@ -32,7 +32,7 @@ struct PiLines {
     }
 
     mutating func compacted(_ summary: String) {
-        all.append(["type": "compaction", "timestamp": ChatLines.time(at), "summary": summary])
+        all.append(["type": "compaction", "timestamp": ChatLines.stamp(at), "summary": summary])
     }
 
     mutating func setup(model: String?, effort: String?) { all += ChatLines.setup(model: model, effort: effort) }
@@ -125,7 +125,7 @@ struct PiLines {
 
     private mutating func came(_ job: [String: String?], _ words: String = "") {
         all.append([
-            "type": "custom_message", "timestamp": ChatLines.time(at), "customType": "async-result", "content": words,
+            "type": "custom_message", "timestamp": ChatLines.stamp(at), "customType": "async-result", "content": words,
             "details": ["jobs": [job.compactMapValues { $0 }]]
         ])
     }
@@ -139,7 +139,7 @@ struct PiLines {
             all.removeLast()
         }
         all.append([
-            "type": "custom_message", "timestamp": ChatLines.time(at), "customType": "async-notify",
+            "type": "custom_message", "timestamp": ChatLines.stamp(at), "customType": "async-notify",
             "details": ["reports": [["id": name, "lines": lines]]]
         ])
     }

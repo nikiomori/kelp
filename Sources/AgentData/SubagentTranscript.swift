@@ -60,7 +60,7 @@ public enum SubagentTranscript {
     }
 
     /// Returns the last tool the subagent called, read from the end of its transcript.
-    public static func lastStep(in url: URL) -> SubagentStep? {
+    public static func lastStep(_ url: URL) -> SubagentStep? {
         for line in JSONL.lines(ChatLines.read(url, count: 262_144, slim: true)?.data ?? Data()).reversed() {
             if let step = assistant(line)?.steps.last { return step }
         }

@@ -322,7 +322,7 @@ func whatFxWritesDownIsSaid(records: [String], turns: [String]) throws {
     #expect(FxChat.began(log)?.parent == "mine" && FxChat.began(log)?.folder == "/p")
     let journal = try SubagentTranscript.journal(log)
     #expect(journal.task == "List them" && journal.steps.map(\.tool) == ["Read"])
-    #expect(journal.report == "QueueTests only." && SubagentTranscript.lastStep(in: log)?.tool == "Read")
+    #expect(journal.report == "QueueTests only." && SubagentTranscript.lastStep(log)?.tool == "Read")
     // Beside it: the chat itself, and one that isn't its agent's.
     let folder = log.deletingLastPathComponent().deletingLastPathComponent()
     for (name, records) in [("mine", begun), ("other", try asked("Go"))] {
