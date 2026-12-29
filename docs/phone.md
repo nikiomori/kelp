@@ -100,6 +100,12 @@ other agent it shows the terminal's screen as text, read every two seconds while
 return over the field. Show Terminal in ⋯ does the same for any chat, for a menu its conversation doesn't show.
 For OMP it reads the conversation the process has open, not the most recently changed chat in the same folder.
 
+Where the Mac has a language beside English, Translate to … in ⋯ shows what an agent says in it. It is the switch of the
+Mac's own chat: turned on in one place, it is on in the other. The Mac translates (macOS 26.4 or later), so no text goes
+to a translation service, and only Kelp's window can have macOS do it: with Kelp closed the phone shows what it had
+translated already and the original of the rest, and says why. What an agent did is told in the phone's language either
+way, English or Russian.
+
 While Settings › Agents has "Talk to Agents Overview" On Phone or Everywhere, the line under the list writes to Agents
 Overview, the agent for every project, and shows its conversation with the chats it names as rows to tap. It is the same
 chat as on the Mac. Asked to, it starts agents, at most three for one message, even where Settings › Phone keeps starting

@@ -258,6 +258,14 @@
 <dialog id="chat-menu" class="sheet" aria-labelledby="chat-title">
   <h2 id="chat-title" tabindex="-1" autofocus></h2>
   <div class="cells">
+    <!-- The switch of the Mac's own chat: what the agent says shows in the reader's language. -->
+    <section id="chat-translate" class="cell" hidden>
+      <div>
+        <h3 id="translate-title"></h3>
+        <p id="translate-state" class="quiet" role="status"></p>
+      </div>
+      <input id="translate-toggle" type="checkbox" switch aria-labelledby="translate-title">
+    </section>
     <button id="chat-rename" type="button" class="cell"></button>
     <button id="chat-unread" type="button" class="cell"></button>
     <button id="chat-terminal" type="button" class="cell"></button>

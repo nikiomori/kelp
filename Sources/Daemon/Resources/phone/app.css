@@ -701,9 +701,10 @@ button.item { border-radius: 0; background: none; box-shadow: none; font-weight:
 :is(.cell, .cells) + :is(.cell, .cells) { margin-top: 0.875rem; }
 .cells > .cell.cell { margin-top: 0; border-radius: 0; }
 .cells > .cell + .cell { border-top: 1px solid var(--sep); }
+.cells > .cell[hidden]:first-child + .cell { border-top: 0; }
 button.cell { width: 100%; justify-content: flex-start; font-size: 1.0625rem; font-weight: 400; text-align: left; }
 /* The switch: Safari draws <input switch> as iOS's own; elsewhere it is a checkbox. */
-#push-toggle, #finish-toggle { flex: none; margin: 0; accent-color: var(--green); }
+#push-toggle, #finish-toggle, #translate-toggle { flex: none; margin: 0; accent-color: var(--green); }
 
 /* Start a chat: the agent as a row with the system's menu, the task in its own plate. */
 #start-form { display: grid; }
@@ -735,6 +736,7 @@ button.cell { width: 100%; justify-content: flex-start; font-size: 1.0625rem; fo
 /* A sheet of cells is headed by its title in the middle. */
 :is(#menu, #chat-menu) > h2 { margin: 0.25rem 0 0.875rem; outline: 0; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #chat-menu .cell { min-height: 3.125rem; font-size: 1rem; }
+#chat-menu h3 { font-size: 1rem; }
 #menu h3 { font-size: 1rem; }
 #rename-text { width: 100%; border: 0; color: inherit; font: inherit; font-size: max(1.0625rem, 16px); }
 #rename-error { padding: 0.5rem 1rem 0; }

@@ -47,8 +47,9 @@ private var claude: [[String: Any]] {
     #expect(did.files == [.init(path: "/p/kelp.swift", added: 2, removed: 1)])
     #expect(chat.turns[0].at == JSONL.date(at(1)))
     // The phone's turns have the same steps, only where they are asked for.
-    #expect(ConversationTurns.last(inTail: try data(claude), steps: true).map(\.steps) == [nil, did.steps, nil])
-    #expect(ConversationTurns.last(inTail: try data(claude)).allSatisfy { $0.steps == nil })
+    let phone = ConversationTurns.last(inTail: try data(claude), steps: true)
+    #expect(phone.map(\.steps) == [nil, did.steps, nil] && phone.map(\.deeds) == [nil, did.deeds, nil])
+    #expect(ConversationTurns.last(inTail: try data(claude)).allSatisfy { $0.steps == nil && $0.deeds == nil })
 }
 
 /// Codex's patch names several files, each with its own lines.

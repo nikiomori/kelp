@@ -104,6 +104,41 @@ public struct PhoneLinkEvent: RPCEvent, Equatable {
     }
 }
 
+/// Sent to one of Kelp's windows for a phone that reads a chat in another language: macOS translates only for an app,
+/// and the window keeps the chat's switch. It answers with `PhoneTranslated`.
+public struct PhoneTranslateEvent: RPCEvent, Equatable {
+    public static let name = "event.phoneTranslate"
+    /// What the answer names.
+    public var request: String
+    public var session: String
+    /// Where the phone put the chat's switch. nil when it stays.
+    public var on: Bool?
+    /// What the agent said, to be translated, the newest first.
+    public var texts: [String]?
+    public init(request: String, session: String, on: Bool? = nil, texts: [String]? = nil) {
+        self.request = request
+        self.session = session
+        self.on = on
+        self.texts = texts
+    }
+}
+
+/// The window's answer to `PhoneTranslateEvent`.
+public struct PhoneTranslated: InternalMethod {
+    public static let name = "phone.translated"
+    public typealias Result = Done
+    public var request: String
+    /// Each text by what it was before. One that couldn't be translated isn't there.
+    public var texts: [String: String]
+    /// True when this Mac doesn't have the languages yet.
+    public var lacks: Bool?
+    public init(request: String, texts: [String: String] = [:], lacks: Bool? = nil) {
+        self.request = request
+        self.texts = texts
+        self.lacks = lacks
+    }
+}
+
 /// Returns the bridge to phones as it is now.
 public struct PhoneStatus: InternalMethod {
     public static let name = "phone.status"
