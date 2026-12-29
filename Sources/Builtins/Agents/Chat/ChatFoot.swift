@@ -35,9 +35,8 @@ struct ChatFoot: View {
         }
         .padding(.bottom, Metrics.chatInset)
         .task(id: model.session?.status) { await model.readComments() }
-        .onChange(of: model.editing) { before, now in
-            if before != nil, now == nil { field.focus() }
-        }
+        // The box is left, or its message sent: what is typed on is for here.
+        .onChange(of: model.editing == nil || model.sendsEdit) { if $1 { field.focus() } }
         .onChange(of: model.draft.text) { field.show(model.draft) }
         .onAppear { model.app.reviewComments.fields[model.id] = model.session?.worktreeId }
         .onDisappear { model.app.reviewComments.fields[model.id] = nil }

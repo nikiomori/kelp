@@ -43,7 +43,7 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         "lastLifeUp", "newestHook", "newestSaid", "askedAt", "lineSentUp", "commands", "commandAgents",
         "commandChanges", "lastEdit", "edits",
         "readFiles",   // the step's count of Reads starts again
-        "interruptArmed",
+        "interruptArmed", "claudeRests",   // its next report says again
         "goalAsked",
         "stopKeyAt",
         "steering", "answersDue", "updatedTo", "turnTree", "turnFolder", "turnResult", "turnStart", "turnDrawn",

@@ -115,10 +115,12 @@ extension Hooks {
           const one = asked.get(id);
           if (!asked.delete(id)) return;
           one.hook?.kill();
-          if (asked.size) await tell(asked.keys().next().value);
           const { agent_id } = one.what;
-          if ([...asked.values()].some(({ what }) => what.agent_id === agent_id)) return;
-          run("command", { hook_event_name: "PostToolBatch", agent_id });   // one that never opened has no other end
+          const asks = () => [...asked.values()].some(({ what }) => what.agent_id === agent_id);
+          const isLast = !asks();
+          if (asked.size) await tell(asked.keys().next().value);
+          // One that never opened has no other end. The last of several that end together tells it for all.
+          if (isLast && !asks()) run("command", { hook_event_name: "PostToolBatch", agent_id });
         };
         const tell = (id) => new Promise((told) => {
           setTimeout(told, 1000);   // the terminal doesn't wait for a Kelp that is busy

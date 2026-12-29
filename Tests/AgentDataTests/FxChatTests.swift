@@ -98,8 +98,8 @@ private func fx(_ records: [String], at path: String = "sessions/v2/mine/log.jso
     #expect(run.files == [.init(path: "a.swift", added: 2, removed: 1)])
     #expect(chat.setup?.model == "gpt-6" && chat.setup?.effort == "high")
     func output(_ id: String) -> SessionStepResult.Output? { StepResult.read(id, picture: nil, in: url) }
-    #expect(output("a") == .init(text: "no rule", command: "make"))
-    #expect(output("b")?.text == "1\tone" && output("f")?.text == "No such tool")
+    #expect(output("a") == .init(text: "no rule", command: "make") && output("b")?.text == "1\tone")
+    #expect(output("f")?.text == "No such tool")
     #expect(output("e")?.lines == [" one", "-two", "+2", "...", "+end"])
     #expect(output("g")?.text == "1\n2\n" + String(repeating: "3", count: 90))
     try FileManager.default.removeItem(at: blob)

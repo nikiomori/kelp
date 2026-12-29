@@ -92,6 +92,7 @@ extension SessionHook: Handled {
         let last = path.flatMap(GoalStatus.last(inFile:))
         let asked = ls.takeGoalAsked().map { GoalStatus(met: false, condition: $0, id: "") }   // its first check isn't written yet
         let failure = limit == nil ? notification.flatMap(Hooks.failure) : nil
+        ls.replied(reply)
         let isRun = reply != nil && sessions.store.isOpenRun(id)
         guard
             let (verdict, stoppedAt) = ls.stop(
