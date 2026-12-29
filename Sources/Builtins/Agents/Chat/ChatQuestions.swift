@@ -64,6 +64,31 @@ struct ChatSheet: Equatable {
     }
 }
 
+/// The numbers of the answers. A message may begin with one too ("2 tries are enough"), so it only marks its answer, and
+/// ↩ takes that while nothing follows.
+extension ChatModel {
+    /// Marks the answer whose number was typed first. True when it isn't to stay in the field: where several can be
+    /// ticked, each number ticks its own.
+    func marks(_ typed: String) -> Bool {
+        guard let index = answer(numbered: typed) else { return false }
+        moved = index
+        sheet?.tick(index)
+        return sheet?.question.several == true
+    }
+
+    /// Whether `text` is no message but the number that marked an answer.
+    func isNumber(_ text: String) -> Bool {
+        guard let index = answer(numbered: text) else { return false }
+        return sheet?.isTicked(index) ?? (index == moved)
+    }
+
+    private func answer(numbered typed: String) -> Int? {
+        if let sheet { return ChatSheet.answer(typed, of: sheet.question.options.count) }
+        guard case .choices(let labels)? = asks else { return nil }
+        return session?.keys(of: labels).firstIndex(of: typed)
+    }
+}
+
 /// The questions in one card, one at a time, with Back and Next.
 struct QuestionsCard: View {
     let model: ChatModel, sheet: ChatSheet

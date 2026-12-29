@@ -31,8 +31,8 @@ final class ChatModel {
     /// The question whose answers take clicks: a new one's do only after a moment, so a click or ↩ meant for something
     /// else can't answer it.
     private(set) var armed: String?
-    /// The answer the arrows went to.
-    private var moved: Int?
+    /// The answer the arrows went to, or the one whose number was typed.
+    var moved: Int?
     /// The answer ↩ picks while the field is empty.
     var chosen: Int? { moved ?? session?.choices.flatMap { AgentMenu.start($0, marked: session?.choiceAt) } }
     /// The answers to a dialog of several questions, as far as given.
