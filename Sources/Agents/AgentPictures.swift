@@ -17,8 +17,8 @@ public struct PictureLimits: Sendable {
 extension PictureLimits {
     public static func of(_ agent: String?) -> PictureLimits { agent.flatMap { measured[$0] } ?? PictureLimits() }
 
-    /// Measured on 2026-12-29 with the programs themselves: messages with up to 20 pictures, of eight kinds, up to
-    /// 19 MB and 30,000 pixels, with signs in their names, to a model of our own that keeps what it is sent. Claude
+    /// Measured on 2026-12-29 and 30 with the programs themselves: messages with up to 20 pictures, of eight kinds, up
+    /// to 19 MB and 30,000 pixels, with signs in their names, to a model of our own that keeps what it is sent. Claude
     /// Code, Codex, Copilot, OpenCode and Kilo gave it all of them.
     private static let measured: [String: PictureLimits] = [
         // Crush 1.2.1. Its source has these two as `AllowedImageTypes` and `MaxAttachmentSize`.
@@ -31,7 +31,11 @@ extension PictureLimits {
         "omp": PictureLimits(count: 5, takesAnyName: false),
         // Grok 1.0.121 left out the eleventh and on. By their paths its model had all 20 at once.
         "grok": PictureLimits(count: 10),
-        // Hermes takes the one at the start of a message.
-        "hermes": PictureLimits(count: 1)
+        // Muse 1.5.5 leaves out a picture with a longer side and says nothing.
+        "muse": PictureLimits(side: 6144),
+        // fx 0.0.21: 5 MB, once written as text. A PNG over it goes as a small JPEG, any other not at all.
+        "fx": PictureLimits(bytes: 15 << 18),
+        // Hermes 0.23.1 takes the one at the start of a message. It didn't find names with % ! ; & $ # ' " ( [ {
+        "hermes": PictureLimits(count: 1, takesAnyName: false)
     ]
 }

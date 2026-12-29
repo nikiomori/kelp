@@ -115,7 +115,9 @@ func picturesPastTheNumberGoByTheirPaths(id: String, takes: String, count: Int) 
     ("claude", "clear.png", .png, [1600, 1600], "itself"),
     ("crush", "clear.png", .png, [1600, 1600], "clear.png 800×800"), ("omp", "a#b.png", .png, [8, 6], "a-b.png"),
     ("qwen", "a\u{A0}b.JPG", .jpeg, [8, 6], "a-b.jpeg"), ("omp", "a b é.JPG", .jpeg, [8, 6], "itself"),
-    ("claude", "a.png", .jpeg, [8, 6], "a.jpeg"), ("claude", "a.jpg", .heic, [6, 4], "a.jpeg 4×6")
+    ("claude", "a.png", .jpeg, [8, 6], "a.jpeg"), ("claude", "a.jpg", .heic, [6, 4], "a.jpeg 4×6"),
+    ("muse", "long.png", .png, [6200, 310], "long.jpeg 205×4096"),
+    ("fx", "clear.png", .png, [1600, 1600], "clear.png 800×800"), ("hermes", "a#b.png", .png, [8, 6], "a-b.png")
 ])
 func anAgentIsGivenAPictureItTakes(agent: String, name: String, type: UTType, size: [Int], given: String) throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

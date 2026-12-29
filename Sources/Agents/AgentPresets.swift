@@ -120,7 +120,7 @@ extension AgentManifest {
             id: "fx", name: "fx", command: "fx", hooks: .herdr, modelFlag: "--model", resumeArgs: ["--continue"],
             resumeIdFlag: "--resume", install: "curl -fsSL https://fx.sh/setup.sh | bash", update: "fx upgrade",
             newestAt: "https://releases.fx.sh/latest.txt",
-            about: "Vercel’s small native agent, any model", site: "fx.sh", stopKeys: escTwice, pictures: .named),
+            about: "Vercel’s small native agent, any model", site: "fx.sh", stopKeys: escTwice, pictures: .bare),
         // Other agents people run. Kelp offers whichever of these actually work on this Mac (AgentAvailability).
         // Grok's installer runs again as the update.
         .init(
