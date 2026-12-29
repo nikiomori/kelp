@@ -89,20 +89,23 @@ import os
     #expect(try await lines().suffix(2) == ["hello", "x"])
 }
 
-/// On a busy Mac an agent may draw something else (its logo blinks) long before it reads what was sent. An Enter read
-/// together with the text would be one more line of it, so it comes once the agent's field shows the text.
-@Test(arguments: [Session.claudeAgent, "codex"])
-func enterWaitsForABusyAgentToShowTheText(agent: String) async throws {
+/// On a busy Mac an agent may draw something else (its logo blinks) long before it reads what was sent, and then the text
+/// in two goes. An Enter read together with the text would be one more line of it, for Codex also one right after it, so
+/// it comes once all of the text has stood in the agent's field for a moment.
+@Test(arguments: [(Session.claudeAgent, "0"), ("codex", "0.1")])
+func enterWaitsForABusyAgentToShowTheText(agent: String, tooSoon: String) async throws {
     let script = tmp().appendingPathComponent("busy.pl")
     try FileManager.default.createDirectory(at: script.deletingLastPathComponent(), withIntermediateDirectories: true)
     try #"""
-    use Time::HiRes 'sleep'; use IO::Select; $| = 1; system('stty raw -echo'); print "\e[?2004hready\r\n> ";
-    my ($in, $field) = (IO::Select->new(\*STDIN), '');
+    use Time::HiRes qw(sleep time); use IO::Select; $| = 1; system('stty raw -echo'); print "\e[?2004hready\r\n> ";
+    my ($in, $field, $shown) = (IO::Select->new(\*STDIN), '', 0);
     while (sysread(STDIN, my $keys, 1000)) {
+        my $isPart = time - $shown < \#(tooSoon);
         print "\e7\e[1;1H*\e8"; sleep 0.6;
         while ($in->can_read(0)) { sysread(STDIN, $keys, 1000, length $keys) or last }
-        if ($keys eq "\r") { print "\r\nheard $field;\r\n> "; $field = '' }
-        else { $field .= $keys; print $keys =~ s/\r/\r\n  /gr }
+        if ($keys eq "\r" && !$isPart) { print "\r\nheard $field;\r\n> "; $field = ''; next }
+        $field .= $keys; my ($first, $rest) = $keys =~ /(...)(.*)/s ? ($1, $2) : ($keys, '');
+        print $first; sleep 0.2; print $rest =~ s/\r/\r\n  /gr; $shown = time;
     }
     """#.write(to: script, atomically: true, encoding: .utf8)
     let w = try daemon(agents: [
