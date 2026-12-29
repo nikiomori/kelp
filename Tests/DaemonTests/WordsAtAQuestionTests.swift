@@ -9,9 +9,10 @@ import Testing
 // What an agent is told while it asks something: a permission that opens as the words come must not be given by them.
 
 /// A chat whose agent asks `asks` as the first key of a message comes, or, with a `leftover`, once its words are in the
-/// field, and `RAN` stands on its screen once a "y", a "1" or Return went there. `keeps`: its field stays beside the
-/// question and takes the words; else it is away meanwhile, with what is in it, unless that "is dropped". A line sent is
-/// `heard`, and a Delete is `DEL`. The question is over once the file `over` is there, with what the agent says of that.
+/// field ("at its Enter": as that comes, which it takes), and `RAN` stands on its screen once a "y", a "1" or Return
+/// went there. `keeps`: its field stays beside the question and takes the words; else it is away meanwhile, with what is
+/// in it, unless that "is dropped". A line sent is `heard`, and a Delete is `DEL`. The question is over once the file
+/// `over` is there, with what the agent says of that.
 /// Crush and Grok say themselves what they do, and Grok reads the message a second late.
 private struct Asking {
     let w: (d: Daemon, c: RPCClient, root: URL), id: String, live: LiveSession, told: URL, over: URL
@@ -30,7 +31,7 @@ private struct Asking {
             while (1) {
                 $field = '' if $asks && $left =~ /dropped/;
                 if ($asks && -e $over) { $asks = 0; open(my $f, '<', $over); print "\e[2;1H\e[J", <$f>; field }
-                ask if $left && length $field && !$asks && !-e $over;
+                ask if $left && $left !~ /Enter/ && length $field && !$asks && !-e $over;
                 $in->can_read(0.05) or next; select(undef, undef, undef, $late); $late = 0;
                 sysread(STDIN, my $key, 1) or last;
                 ask if !$left && !$asks && !-e $over;
@@ -38,6 +39,7 @@ private struct Asking {
                 if ($got =~ /^\e/) { $got =~ /^\e\[200~(.*)\e\[201~$/s or next; $field .= $1 if !$asks || $keeps }
                 elsif ($asks && !($keeps && length $field)) { print "\e[10;1HRAN" if $key =~ /[y1\r]/ }
                 elsif ($key eq "\x7f") { chop $field; print "\e[14;1HDEL" }
+                elsif ($key eq "\r" && $left =~ /Enter/ && !-e $over) { ask }
                 elsif ($key eq "\r") { print "\e[12;1Hheard $field;"; $field = '' }
                 else { $field .= $key }
                 $got = ''; field if !$asks || $keeps;
@@ -126,9 +128,11 @@ func aMessageWaitsForTheFieldToComeBack(isOpen: Bool) async throws {
 }
 
 /// Words that were in the agent's field as a question opened are there again after the answer, unless the agent dropped
-/// them. They go in once all the same, and not along with the next message when the user took them back.
+/// them. They go in once all the same, and not along with the next message when the user took them back. So it is when
+/// the chat showed the question.
 @Test(arguments: [
-    ("codex", menu, "is there"), ("codex", menu, "is dropped"), ("crush", says("blocked") + buttons, "is taken back")
+    ("codex", menu, "is there"), ("codex", menu, "is dropped"), ("crush", says("blocked") + buttons, "is taken back"),
+    ("crush", says("blocked") + "\u{1B}[?25l" + menu, "is there")
 ])
 func whatAQuestionLeftInTheFieldGoesOnce(agent: String, asks: String, leftover: String) async throws {
     let chat = try await Asking(agent, asks: asks, leftover: leftover), isTakenBack = leftover == "is taken back"
@@ -141,10 +145,43 @@ func whatAQuestionLeftInTheFieldGoesOnce(agent: String, asks: String, leftover: 
         #expect(try await waitFor(10) { try await chat.w.c.call(SessionNext(id: chat.id, take: words)) })
         try await chat.send("And this")
     }
-    try chat.isOver(isTakenBack ? says("working") : "")
+    let isShown = asks.hasPrefix(says("blocked")) && asks.hasSuffix(menu)
+    #expect(try await waitFor(10) { chat.live.state.withLock { $0.record.choices != nil } == isShown })
+    try chat.isOver(agent == "crush" ? says("working") : "")
     #expect(try await waitFor(20) { try await chat.shows("heard \(isTakenBack ? "And this" : words);") })
     #expect(try await chat.shows("DEL") == (leftover != "is dropped"))
     #expect(try await chat.shows("RAN") == false)
+}
+
+/// A question that opens as the Enter comes takes that. The words are in the field again once it is answered, and get
+/// another, ahead of what was sent meanwhile.
+@Test func aMessageWhoseEnterAQuestionTookGoesIn() async throws {
+    let chat = try await Asking("crush", asks: says("blocked") + buttons, leftover: "at its Enter")
+    defer { chat.w.d.stop() }
+    try Data().write(to: chat.told)
+    try await chat.send(words)
+    #expect(try await waitFor(10) { chat.live.snapshot.status == .waiting })
+    try await chat.send("And this")
+    // As if it had been open for a while.
+    chat.live.state.withLock { $0.dialog.entered?.at = Date(timeIntervalSinceNow: -2) }
+    try chat.isOver(says("working"))
+    #expect(try await waitFor(20) { try await chat.shows("heard And this;") })
+    let all = try await chat.w.c.call(SessionRead(id: chat.id))
+    #expect(all.contains("heard \(words);") && !all.contains("RAN"))
+}
+
+/// The next message isn't glued to one that is still in the field: that gets its Enter first, also when nobody has
+/// looked there yet.
+@Test func theNextMessageGoesBehindOneLeftInTheField() async throws {
+    let chat = try await Asking("crush", asks: "")
+    defer { chat.w.d.stop() }
+    try chat.isOver()   // nothing is asked
+    chat.live.write(Data("\u{1B}[200~\(words)\u{1B}[201~".utf8))
+    #expect(try await waitFor(10) { try await chat.shows("\u{203A} \(words)") })
+    chat.live.state.withLock { $0.dialog.entered = (words, Date(timeIntervalSinceNow: -2)) }
+    try chat.live.submit("And this", enter: true)
+    #expect(try await waitFor(20) { try await chat.shows("heard And this;") })
+    #expect(try await chat.w.c.call(SessionRead(id: chat.id)).contains("heard \(words);"))
 }
 
 /// What the user types behind them there is theirs: nothing is taken out or typed until they sent or cleared it.
@@ -189,6 +226,19 @@ func wordsWaitForAFormThatEscLeavesOpen(then: String) async throws {
     #expect(chat.live.snapshot.next == nil && chat.live.snapshot.nextHeld == nil)
 }
 
+/// A letter that answers in the terminal (Crush's "a") is no line begun there, for which each message from the chat would
+/// be refused. One begun before the question still is.
+@Test(arguments: ["", "half"])
+func aLetterThatAnswersIsNoLineBegun(_ line: String) async throws {
+    let chat = try await Asking("crush", asks: says("blocked") + buttons)
+    defer { chat.w.d.stop() }
+    try Data().write(to: chat.told)
+    if line.isEmpty { chat.live.write(Data("x".utf8)) } else { chat.live.userInput(Data(line.utf8)) }
+    #expect(try await waitFor(10) { chat.live.snapshot.status == .waiting })
+    chat.live.userInput(Data("a".utf8))
+    #expect(chat.live.state.withLock(\.kept.typing) == line)
+}
+
 /// What was held for a sign-in stays the user's to send, also once a later question held something for its answer.
 @Test func whatASignInHeldStaysTheUsers() {
     var state = hooked()
@@ -204,9 +254,10 @@ func wordsWaitForAFormThatEscLeavesOpen(then: String) async throws {
 }
 
 /// OpenCode and Kilo hide the cursor as they draw too, and an agent without a question of its own hides it for less, as
-/// one at rest may.
+/// one at rest may. Crush asks there too.
 @Test(arguments: [
     ("opencode", "\u{1B}[?25h\u{1B}[?2026l\u{1B}[?25lAllow\u{1B}[?2026l", true),
+    ("crush", "\u{1B}[?25lKeep   Discard\u{1B}[?2026l", true),
     ("opencode", "\u{1B}[?25h\u{1B}[?2026l\u{1B}[?25l", false),
     ("opencode", "\u{1B}[?25lAllow\u{1B}[?2026l\u{1B}[?25h\u{1B}[?2026l", false), ("opencode", "Ready", false),
     ("copilot", "\u{1B}[?25l\u{1B}[?2026l", false)
@@ -217,7 +268,7 @@ func aFieldIsAwayWithItsCursor(agent: String, drawn: String, isAway: Bool) {
     state.detector.program("working")
     #expect(state.isAway == isAway)
     state.detector.program("done")
-    #expect(!state.isAway)
+    #expect(state.isAway == (agent == "crush"))
 }
 
 /// What looks like a question each time the words come may be none: the fourth time they stay a draft, instead of going
@@ -261,4 +312,40 @@ func aFieldIsAwayWithItsCursor(agent: String, drawn: String, isAway: Bool) {
     #expect(!isOwed)
     #expect(!isDraft)
     #expect(try await chat.shows(words) == false)
+}
+
+/// A message that begins with a number stands in the agent's history with the mark of its input box, and on a full
+/// screen is drawn again after it. It is no menu there. One that is open counts, whatever was drawn last (Grok's has no
+/// mark, but its box is away), and so does a number when the box isn't on the screen, or a part of the screen is missing.
+@Test(arguments: [
+    ("›", "› Ask Codex to do anything", false), ("❯", "❯ ", false), ("❯", "│ ❯          │", false),
+    ("›", menu, true), ("❯", "❯ 1. Yes\r\n  2. No", true), ("❯", "2 (●) Yes, proceed\r\n3 (○) No, reject", true),
+    ("›", "", true), ("›", "› Ask Codex to do anything\u{1B}[?2026h", true)
+])
+func aNumberedMessageDrawnLastIsNoMenu(mark: String, below: String, isOpen: Bool) {
+    var s = hooked()
+    s.size = (40, 12)
+    s.ring = Data("\u{1B}[9;1H\(below)\u{1B}[2;1H\(mark) 1. the queue\r\n  2. its tests\u{1B}[5;1HI have it.".utf8)
+    #expect(s.menuOpen() == isOpen && s.readyForText(submits: true) == !isOpen)
+}
+
+/// So what is sent after such a message goes in.
+@Test func whatIsSentAfterANumberedMessageGoesIn() async throws {
+    let draw = #"printf '\033[2J\033[9;1H› \033[2;1H› 1. the queue\r\n  2. its tests\033[9;3H'"#
+    let script = "stty -echo; \(draw); while read -r line; do \(draw); printf '\\033[12;1Hheard %s;' \"$line\"; done"
+    let w = try daemon(agents: [
+        AgentManifest(id: "asker", name: "Asker", command: "/bin/bash", args: ["-c", script])
+    ])
+    defer { w.d.stop() }
+    let id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "asker")).id
+    for words in ["And after that?", "And in the end?"] {
+        _ = try await w.c.call(SessionSend(id: id, text: words, enter: true))
+        #expect(
+            try await waitFor(20) {
+                try await w.c.call(SessionRead(id: id, screen: true)).contains("heard \(words);")
+            })
+    }
+    let live = try #require(w.d.sessions.existing(id))
+    live.resize(cols: 61, rows: 23)
+    #expect(live.state.withLock { $0.size?.cols } == 61)
 }
