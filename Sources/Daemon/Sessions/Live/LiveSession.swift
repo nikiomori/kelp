@@ -312,7 +312,7 @@ final class LiveSession: Sendable {
             if let arm = st.interruptArmed {
                 if st.lastHookAt > arm.at {
                     st.interruptArmed = nil
-                } else if st.claudeRests ?? Self.printedStopped(arm.seen) {   // its screen shows older stops again
+                } else if st.kept.ownTurn.map({ $0 == .cut }) ?? Self.printedStopped(arm.seen) {
                     st.stoppedByUser()
                 } else if Date().timeIntervalSince(arm.at) > 10 {
                     st.interruptArmed = nil
