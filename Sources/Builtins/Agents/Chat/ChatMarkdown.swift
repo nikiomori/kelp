@@ -1,4 +1,5 @@
 import Foundation
+import Markdown
 
 /// An agent's answer as the chat view lays it out: Foundation parses the Markdown and says which paragraph, list item,
 /// code block or cell each piece of text is in, and this groups the pieces into blocks, top to bottom.
@@ -56,7 +57,7 @@ enum ChatMarkdown {
         let options = AttributedString.MarkdownParsingOptions(
             interpretedSyntax: .full, failurePolicy: .returnPartiallyParsedIfPossible)
         let parsed: AttributedString
-        do { parsed = try AttributedString(markdown: text, options: options) } catch {
+        do { parsed = try AttributedString(asWritten: text, options: options) } catch {
             return [.text(AttributedString(text), heading: nil)]   // as it was written
         }
         var reader = Reader()

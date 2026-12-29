@@ -43,6 +43,14 @@ private func step(_ detail: String, waits: Bool) -> SessionConversation.Step {
     #expect(chat([agents]).stepNow == nil)
 }
 
+/// An agent that has answered while its tests run on isn't at work: the chat says what its row says.
+@Test @MainActor func aChatThatHasAnsweredSaysWhatItsRowSays() {
+    let model = chat([step("make", waits: false)])
+    #expect(ChatLive(model: model).words == "Working")
+    model.app.sessions[0].answered = true
+    #expect(ChatLive(model: model).words == "Answered, work still runs")
+}
+
 @Test(arguments: [
     ("Bash", "swift test", "Running swift test"), ("Read", "/p/App.swift", "Reading App.swift"),
     ("mcp__docs__search", "retry", "docs: search retry"), ("wait", "", "wait")

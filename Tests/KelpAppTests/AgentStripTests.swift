@@ -200,6 +200,7 @@ private let screenArea = NSRect(x: 0, y: 0, width: 2000, height: 1200)
     #expect(String(s.characters) == "Plan ready: Kelp plan as is")
     #expect(s.runs.compactMap(\.link) == [URL(string: "https://claude.ai/artifact/x")])
     #expect(String(CardView.linked("a [b").characters) == "a [b")
+    #expect(String(CardView.linked("Took 5~10 min, not 20~30").characters) == "Took 5~10 min, not 20~30")
 }
 
 /// Allow answers the question the card shows: a second one asked meanwhile isn't approved unseen.

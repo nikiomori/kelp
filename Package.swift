@@ -107,7 +107,7 @@ let package = Package(
         .target(
             name: "KelpKit",
             dependencies: [
-                "Core", "DesignKit", "Agents", "TerminalKit", "EditorKit", "WorkbenchKit",
+                "Core", "DesignKit", "Agents", "TerminalKit", "EditorKit", "Markdown", "WorkbenchKit",
                 .product(name: "Sparkle", package: "Sparkle")
             ],
             resources: [
@@ -118,7 +118,9 @@ let package = Package(
         // The built-in extensions: each sees only what KelpKit declares `package`, never the shell's own parts, nor another.
         .target(
             name: "BuiltinAgents",
-            dependencies: ["KelpKit", "DesignKit", "Core", "Agents", "EditorKit", "TerminalKit", "WorkbenchKit"],
+            dependencies: [
+                "KelpKit", "DesignKit", "Core", "Agents", "EditorKit", "Markdown", "TerminalKit", "WorkbenchKit"
+            ],
             path: "Sources/Builtins/Agents"),
         .target(
             name: "BuiltinFiles",

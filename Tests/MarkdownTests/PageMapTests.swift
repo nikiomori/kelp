@@ -124,6 +124,9 @@ func whatIsDrawnStandsByItself(md: String, source: String) throws {
             [("https://e.com", .link("https://e.com")), ("https://a.b/c", .link("https://a.b/c"))]
         ),
         (#"1\. a\*b \x"#, #"1. a*b \x"#, []), ("[](u) [x]", "[](u) [x]", []),
+        // One `~` means "about" and strikes nothing out.
+        ("5~10 **or 20~30** ~c~", "5~10 or 20~30 ~c~", [("or 20~30", .bold)]),
+        ("~~5~10~~ [é~a](~/b~c)", "5~10 é~a", [("5~10", .strike), ("é~a", .link("~/b~c"))]),
         ("a\n**b**\n  `c`", "a b c", [("b", .bold), ("c", .code)]),
         ("[a\n  **b**](u) *c\n d*", "a b c d", [("a\n  **b**", .link("u")), ("b", .bold), ("c\n d", .italic)]),
         ("x [a\n**b**\n  c](u) _d_", "x a b c d", [("a\n**b**\n  c", .link("u")), ("b", .bold), ("d", .italic)])

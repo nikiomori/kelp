@@ -91,11 +91,12 @@ struct ChatLive: View {
         }
     }
 
-    private var words: String {
+    var words: String {
         if let step = model.session?.stepWords ?? model.stepNow.map({ ChatSteps.words($0.tool, $0.detail) }) {
             return step
         }
-        return helpers.isEmpty ? String(localized: "Working") : String(localized: "\(helpers.count) agents at work")
+        guard helpers.isEmpty else { return String(localized: "\(helpers.count) agents at work") }
+        return model.session?.statusWords ?? ""   // as its row says it
     }
 }
 
