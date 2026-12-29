@@ -105,10 +105,15 @@ extension LiveSession.State {
         return Date().timeIntervalSince(since) < 1.2
     }
 
+    /// Whether Crush says that it rests. What it asks then (`AgentMenu.crushs(atRest:)`) it doesn't tell, nor when.
+    var crushRests: Bool {
+        record.agent == "crush" && (dialog.before != nil || [.idle, .done].contains(record.status))
+    }
     /// An agent may ask without a word to its terminal before its first prompt, and as its turn ends (Codex, whether to
     /// build the plan it made). A menu that came of what was typed or sent since is the user's own (/model).
     private var asksUnsaid: Bool {
         guard readsDialogs, !answersItself else { return false }
+        if crushRests, isAway { return true }
         guard typedYet else { return record.status == .idle && (trustQuestionOpen() || menuOpen()) }
         guard record.status == .done, let ended = record.statusAt, Date().timeIntervalSince(ended) < 10 else {
             return false
@@ -149,7 +154,7 @@ extension LiveSession.State {
             guard waits || menu?.isSame(as: answered.menu) == true || menu != nil && asksOn else { return false }
         }
         guard let menu else {
-            guard dialog.menu != nil || dialog.saysSignIn else { return false }
+            guard dialog.menu != nil || dialog.before != nil || dialog.saysSignIn else { return false }
             guard dialog.isMissing else {
                 (dialog.isMissing, dialog.next) = (true, Date().addingTimeInterval(0.3))
                 return false
@@ -227,7 +232,8 @@ extension LiveSession.State {
         let left = readsDialogs && record.questions == nil && record.choices != nil   // by the agent's last run
         let told = !kept.toldAsks.isEmpty
         if !asked { kept.toldAsks = [] }
-        guard dialog.menu != nil || dialog.goal != nil || dialog.answered != nil || told || left else { return }
+        guard dialog.menu != nil || dialog.before != nil || dialog.goal != nil || dialog.answered != nil || told || left
+        else { return }
         dialog = Dialog(
             saysSignIn: dialog.saysSignIn, held: dialog.held, isForSignIn: dialog.isForSignIn, leftover: dialog.leftover
         )
@@ -268,13 +274,15 @@ extension LiveSession {
     }
 
     private func menu(_ drawn: Data, _ size: (cols: UInt16, rows: UInt16), _ told: [ToldAsk]?) -> AgentMenu? {
-        let (start, isClaudes) = state.withLock {
-            ($0.dialog.saysSignIn ? ($0.agent.id, $0.typedYet) : nil, $0.asksOfClaudesOwn)
+        let (start, isClaudes, isUnsaid) = state.withLock {
+            ($0.dialog.saysSignIn ? ($0.agent.id, $0.typedYet) : nil, $0.asksOfClaudesOwn, $0.crushRests)
         }
         return Log.session.attempt("reading a question off the screen") {
             let screen = try Screen.text(of: drawn, cols: size.cols, rows: size.rows)
             if let told { return AgentMenu.read(screen, told: told) }
-            return start.flatMap { StartupQuestion.signIn(on: screen, agent: $0, typed: $1) }
+            let signIn = start.flatMap { StartupQuestion.signIn(on: screen, agent: $0, typed: $1) }
+            if isUnsaid { return signIn ?? AgentMenu.crushs(atRest: screen) }
+            return signIn
                 ?? AgentMenu.crushsForm(on: screen) { callbacks.chatFile(self).map(OpenCall.questions) ?? [] }
                 ?? AgentMenu.read(screen) ?? (isClaudes ? AgentMenu.claudes(screen) : nil)
         } ?? nil

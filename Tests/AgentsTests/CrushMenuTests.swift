@@ -157,6 +157,7 @@ func crushsPermissionIsRead(
 
 @Test func whatCrushAsksInANewFolderIsRead() throws {
     let menu = try #require(AgentMenu.read(Crush.folder))
+    #expect(AgentMenu.crushs(atRest: Crush.folder) == menu)
     #expect(menu.question == "Would you like to initialize this project?")
     #expect(menu.labels == ["Yep!", "Nope"] && menu.options.map(\.key) == ["y", "n"])
     #expect(

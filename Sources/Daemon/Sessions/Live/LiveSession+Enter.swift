@@ -22,11 +22,12 @@ extension LiveSession.State {
     }
 
     /// Whether the agent's field is away in its turn, told by the cursor, which these show there. They hide it while
-    /// they ask something, and as they draw, so what is drawn whole counts. The question of any other is a numbered
-    /// menu; Copilot and Qwen Code hide the cursor also without the focus.
+    /// they ask something, and as they draw, so what is drawn whole counts. Crush may ask once its turn is over too,
+    /// and at rest hides it only when its keys go elsewhere. The question of any other is a numbered menu; Copilot and
+    /// Qwen Code hide the cursor also without the focus.
     var isAway: Bool {
         guard ["opencode", "kilo", "crush", "grok"].contains(record.agent),
-            [.working, .waiting].contains(detector.status),
+            record.agent == "crush" || [.working, .waiting].contains(detector.status),
             let drawn = ring.range(of: Data("\u{1B}[?2026l".utf8), options: .backwards)?.lowerBound,
             let last = ring[..<drawn].range(of: Data("\u{1B}[?25".utf8), options: .backwards)
         else { return false }

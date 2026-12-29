@@ -141,9 +141,9 @@ extension AgentMenu {
             // The keys it names for them, y and n, give the answer of the marked one (1.2.1): a click on the button
             // gives its own. Only a colour tells which is marked: as a page opens, No, and on the last one the yes.
             menu.options = [yes, no].map { label in
-                let place = "\(page[at].distance(from: page[at].startIndex, to: label.startIndex) + 1);\(top + at + 1)"
-                let key = "\u{1B}[<0;\(place)M\u{1B}[<0;\(place)m"
-                return Option(label: String(label), key: key, marked: (label == no) == (yes == "Yes"))
+                Option(
+                    label: String(label), key: click(label, of: page[at], at: top + at + 1),
+                    marked: (label == no) == (yes == "Yes"))
             }
             return menu
         }
@@ -161,6 +161,12 @@ extension AgentMenu {
         (menu.ownWords, menu.ownLimit) = (isOwn ? "\r" : "\u{1B}[A", menu.options.isEmpty ? 1000 : 500)
         menu.isTyping = isOwn && hint.contains("esc back")
         return menu
+    }
+
+    /// A click on `label`, which is in `row`, the `at`th from the top.
+    private static func click(_ label: Substring, of row: Substring, at: Int) -> String {
+        let place = "\(row.distance(from: row.startIndex, to: label.startIndex) + 1);\(at)"
+        return "\u{1B}[<0;\(place)M\u{1B}[<0;\(place)m"
     }
 
     /// The row with the two buttons of `page`, and their words.
@@ -191,5 +197,53 @@ extension AgentMenu {
             if rest.isEmpty || rest.count == left { break }
         }
         return rest.isEmpty
+    }
+}
+
+// What it asks in place of its field at rest, without a word to its terminal: whether to build the plan it made, and
+// whether to keep the summary it shows.
+
+extension AgentMenu {
+    /// Its last button opens a field for words, with a question of its own, which takes so many characters.
+    private struct AtRest {
+        let question: String, buttons: [String], forWords: String, limit: Int
+        /// What a row says of it.
+        var told: String?
+    }
+    private static let atRest = [
+        AtRest(
+            question: "Ready to start coding?", buttons: ["Start coding", "Code with YOLO", "Revise plan"],
+            forWords: "What should change?", limit: 1000, told: PlanAsk.question),
+        AtRest(
+            question: "Keep this checkpoint?", buttons: ["Keep", "Discard", "Redo with notes"],
+            forWords: "What should the next one do differently?", limit: 2000)
+    ]
+
+    /// What Crush asks on `screen` while it reports that it rests. One not known here is its terminal's.
+    public static func crushs(atRest screen: String) -> AgentMenu? {
+        let rows = screen.split(separator: "\n", omittingEmptySubsequences: false)
+        if let folder = newFolder(rows) { return folder }
+        // The field, whose rows but the first begin with ":::", is still there under a "?" of the chat's.
+        guard let top = rows.lastIndex(where: { $0.contains(/^\ *\?\ \ \S/) }),
+            !rows[top...].contains(where: { $0.contains(/^\ *:::/) })
+        else { return nil }
+        let asks = joined(
+            ([rows[top].drop { $0 != "?" }.dropFirst()] + rows[(top + 1)...]).map(own).prefix { !$0.isEmpty })
+        guard let one = atRest.first(where: { [$0.question, $0.forWords].contains(asks) }) else {
+            return AgentMenu(options: [], question: asks)
+        }
+        var menu = AgentMenu(options: [], question: one.told ?? one.question)
+        menu.isTyping = asks == one.forWords
+        // Beside each other, or below in a narrow window. The keys may be in the chat, where the letters it names for
+        // them do nothing: a click works all the same.
+        let clicks = one.buttons.map { button in
+            rows.indices[(top + 1)...].lazy.compactMap { at in
+                rows[at].firstRange(of: button).map { click(rows[at][$0], of: rows[at], at: at + 1) }
+            }.first
+        }
+        guard menu.isTyping || !clicks.contains(nil) else { return menu }   // a low window hides some
+        menu.options = zip(one.buttons, clicks).dropLast().map { Option(label: $0, key: $1) }
+        (menu.ownWords, menu.ownLimit) = (clicks.last.flatMap(\.self) ?? "\r", one.limit)
+        return menu
     }
 }

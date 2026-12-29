@@ -48,7 +48,7 @@ public struct AgentMenu: Equatable, Sendable {
         // The one for this time: "Yes, and don't ask again" is another answer.
         case "allow":
             options.first {
-                $0.label.contains(/^(Yes$|(Allow|Approve|Accept\ plan|Trust|Run)\b(?!.*(always|session)))/)
+                $0.label.contains(/^(Yes$|(Allow|Approve|Accept plan|Trust|Run|Start coding)\b(?!.*(always|session)))/)
             }
                 ?? options.first { $0.label.contains(Self.once) }
         case "deny": options.first { Self.isNo($0.label) && !$0.label.contains(/^Never\b|in the future/) }

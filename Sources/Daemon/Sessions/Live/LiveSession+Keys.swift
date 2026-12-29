@@ -96,7 +96,8 @@ extension LiveSession {
                     if st.answeredOne() { st.detector.override(.working, because: "an answer typed in the terminal") }
                 }
             } else if st.waits, !st.asked, !ofPlan,   // one a hook told has its end told too
-                !(st.isAway && st.detector.reported),   // so has Crush's, whose form stays open at Esc
+                !(st.isAway && st.detector.reported),
+                st.record.agent != "crush",   // so has Crush's, whose form stays open at Esc, or its screen ends it
                 Self.answersMenu(keys) || Self.isStopKey(keys) || Self.saysYesOrNo(keys)
             {
                 st.detector.answered()
