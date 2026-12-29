@@ -1,7 +1,7 @@
 import Foundation
 
-/// A CSV file's rows and where each one is in its text, so that changing a cell, adding a row or deleting one changes
-/// that much of the file and no more: the rest keeps its quotes, blank lines, line breaks and BOM.
+/// A CSV file's rows and where each one is in its text, so that changing a cell, or adding or deleting a row or a
+/// column, changes that much of the file and no more: the rest keeps its quotes, blank lines, line breaks and BOM.
 /// Places are in UTF-16, as the editor counts.
 public struct CSVText: Sendable {
     /// A change to make in the text.
@@ -11,7 +11,9 @@ public struct CSVText: Sendable {
     public private(set) var rows: [[String]] = []
     /// What the cells are split by: what the first row has outside its quotes, a comma before a semicolon (which a
     /// European spreadsheet writes) before a tab. With `tabs` (a .tsv file) a tab comes first.
-    public let separator: Character
+    public private(set) var separator: Character
+    /// What splits the cells when the first row has none of the three.
+    private let usual: Character
     /// Where each row is, without its line break.
     private var places: [NSRange] = []
 
@@ -22,6 +24,7 @@ public struct CSVText: Sendable {
         var at = units.first == 0xFEFF ? 1 : 0   // Excel's CSV UTF-8 starts with a BOM
         let split = Self.separator(units, from: at, tabs: tabs)
         separator = Character(Unicode.Scalar(UInt8(split)))
+        usual = tabs ? "\t" : ","
         while at < units.count {
             var row: [String] = []
             row.reserveCapacity(rows.last?.count ?? 0)
@@ -50,7 +53,8 @@ public struct CSVText: Sendable {
         let was = String(decoding: units[cell], as: UTF16.self)
         let written = Self.written(
             was.contains("\r\n") ? value.replacingOccurrences(of: "\n", with: "\r\n") : value, separator,
-            quoted: was.drop { $0 == " " }.first == "\"" || rows[row].count == 1 && value.isEmpty)
+            quoted: was.drop { $0 == " " }.first == "\"" || rows[row].count == 1 && value.isEmpty
+                || row == 0 && Self.maySplit(value))
         let added = String(repeating: separator, count: missing) + written
         let range = NSRange(location: place.location + cell.lowerBound, length: cell.count)
         move(from: row, by: added.utf16.count - range.length)
@@ -90,6 +94,74 @@ public struct CSVText: Sendable {
         return edits
     }
 
+    /// Puts a column named `name` after column `column`, empty in the rows, and returns what that changes in `text`,
+    /// top to bottom. The names are filled up to it. A row shorter than them that ends before it stays as it is: it has
+    /// no cell to move.
+    public mutating func insertColumn(_ name: String, after column: Int, in text: String) -> [Edit] {
+        let at = column + 1, names = rows.first?.count ?? 0, separator = separator
+        let named = Self.written(name, separator, quoted: Self.maySplit(name))
+        return changeRows(in: text) { index, row, cells in
+            let missing = index == 0 ? max(0, at - row.count) : 0
+            guard index == 0 || row.count > at || row.count == at && at >= names else { return nil }
+            row += Array(repeating: "", count: missing)
+            row.insert(index == 0 ? name : "", at: at)
+            let place = cells[min(at, cells.count) - 1].at.upperBound
+            let added = String(repeating: separator, count: missing + 1) + (index == 0 ? named : "")
+            return (NSRange(location: place, length: 0), added)
+        }
+    }
+
+    /// Deletes column `column`, each row's cell with a separator beside it, and returns what that changes in `text`,
+    /// top to bottom. A row too short to have it stays as it is, and one left without a cell gets an empty one in
+    /// quotes, as a blank line is no row.
+    /// Limit: a file split by semicolons or tabs whose one name left stands over rows with more cells is split by
+    /// commas the next time it is read.
+    public mutating func deleteColumn(_ column: Int, in text: String) -> [Edit] {
+        let names = rows.first?.count ?? 0, separator = separator, usual = usual
+        let leavesOne = names - (column < names ? 1 : 0) == 1
+        let edits = changeRows(in: text) { index, row, cells in
+            guard row != [""], let last = cells.last else { return nil }
+            let whole = cells[0].at.lowerBound..<last.at.upperBound
+            var gone: Range<Int>?
+            if row.indices.contains(column) {
+                row.remove(at: column)
+                let from =
+                    column + 1 == cells.count && column > 0
+                    ? cells[column - 1].at.upperBound : cells[column].at.lowerBound
+                gone = from..<(column + 1 < cells.count ? cells[column + 1].at.lowerBound : whole.upperBound)
+            }
+            // With one column left no separator is seen in the names, so a cell that has the usual one goes in quotes.
+            let left = row.first ?? "", isBare = row.count == 1 && !cells[column == 0 ? 1 : 0].quoted
+            let splits = leavesOne && isBare && (index == 0 ? Self.maySplit(left) : left.contains(usual))
+            guard gone == whole || splits else { return gone.map { (NSRange($0), "") } }
+            row = [left]
+            return (NSRange(whole), Self.written(left, separator, quoted: true))
+        }
+        if !rows.contains(where: { $0.count > 1 }) { self.separator = usual }   // as it is read the next time
+        return edits
+    }
+
+    /// Changes each row by `change`, given its index and where its cells are in `text`, and returns what that changes
+    /// there, top to bottom.
+    private mutating func changeRows(
+        in text: String,
+        _ change: (_ index: Int, _ row: inout [String], _ cells: [(at: Range<Int>, quoted: Bool)]) -> Edit?
+    ) -> [Edit] {
+        let units = Self.units(text), split = separator.utf16.first ?? 44
+        var edits: [Edit] = [], shift = 0
+        for index in rows.indices {
+            var cells: [(at: Range<Int>, quoted: Bool)] = []
+            _ = Self.scan(units, from: places[index].location, split) { cells.append((at: $0, quoted: $1)) }
+            places[index].location += shift
+            guard let edit = change(index, &rows[index], cells) else { continue }
+            let grown = edit.text.utf16.count - edit.range.length
+            places[index].length += grown
+            shift += grown
+            edits.append(edit)
+        }
+        return edits
+    }
+
     /// Row `row` grew by `change`, and the rows under it moved by as much.
     private mutating func move(from row: Int, by change: Int) {
         places[row].length += change
@@ -109,6 +181,9 @@ public struct CSVText: Sendable {
         quoted || value.contains { $0 == separator || $0 == "\"" || $0.isNewline }
             ? "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : value
     }
+
+    /// Whether a name without quotes could be taken for more than one: the first row says what splits the cells.
+    private static func maySplit(_ name: String) -> Bool { name.contains { $0 == "," || $0 == ";" || $0 == "\t" } }
 
     // MARK: reading
 

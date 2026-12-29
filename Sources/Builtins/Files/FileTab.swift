@@ -269,8 +269,11 @@ final class FileTab: SavableTab {
             let grid = CSVGrid(editor: codeEditor, path: path)
             csv = grid
             bar.show(modes: grid.modes)
-            grid.onEditing = { [weak bar] in bar?.editing = $0 }
-            bar.editing = false   // it opens as a table
+            grid.onEditing = { [weak bar, count = grid.count] isText in
+                bar?.editing = isText
+                bar?.show(facts: isText ? [] : [count])
+            }
+            grid.onEditing?(false)   // it opens as a table
             box.pin(stacked(bars(withTrustBar(crumbs), conflictBar), grid.view, bar))
         } else if SVGPicture.shows(path) {
             let picture = SVGPicture(editor: codeEditor, url: url, bar: bar, app: app)
@@ -347,7 +350,7 @@ final class FileTab: SavableTab {
             if view.acceptsFirstResponder { view.window?.makeFirstResponder(view) } else { focusWhenLoaded = true }
             return
         }
-        if let svg { svg.focus() } else { editor.focus() }
+        if let csv { csv.focus() } else if let svg { svg.focus() } else { editor.focus() }
         if let line = pendingLine {
             pendingLine = nil
             DispatchQueue.main.async { [weak self] in
