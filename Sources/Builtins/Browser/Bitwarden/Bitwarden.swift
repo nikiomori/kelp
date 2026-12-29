@@ -19,6 +19,8 @@ final class Bitwarden: LoginSource {
     @ObservationIgnored var idle: Duration = .seconds(8 * 3600)
     @ObservationIgnored private var closing: Task<Void, Never>?
     private(set) var line: BitwardenLine?
+    /// Its logins while it is open, once the Passwords tab asked (`list`).
+    var saved: [BrowserPasswords.Login]?
     /// The move of what Kelp keeps for it (`BitwardenSaving.swift`): the round that runs, and the next try.
     @ObservationIgnored var moving: Task<Void, Never>?
     @ObservationIgnored var again: Task<Void, any Error>?
@@ -45,9 +47,8 @@ final class Bitwarden: LoginSource {
 
     var isConnected: Bool { account != nil }
     var offers: Bool { account == nil && isInstalled() && app.uiState[Self.offerKey]?.bool != true }
-    @ObservationIgnored var isInstalled = {
-        NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.bitwarden.desktop") != nil
-    }
+    var home: URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.bitwarden.desktop") }
+    @ObservationIgnored lazy var isInstalled = { [unowned self] in home != nil }
     func stopOffering() { app.uiState[Self.offerKey] = true }
 
     func connect() async -> Bool { await BitwardenSheet.run(app) }
@@ -97,7 +98,7 @@ final class Bitwarden: LoginSource {
     func lock() {
         closing?.cancel()
         again?.cancel()
-        (line, closing) = (nil, nil)
+        (line, closing, saved) = (nil, nil, nil)
     }
 
     func disconnect() async throws {
@@ -130,6 +131,25 @@ final class Bitwarden: LoginSource {
         return try await Self.usable(items(at: origin), at: origin).map(\.login)
     }
 
+    /// Reads what it has on this Mac, and once more when it has asked its server for the latest.
+    func list() async throws {
+        guard isOpen else { return }
+        used()
+        try await read()
+        do { _ = try await ask("POST", "/sync") } catch let error as BitwardenLine.Said {
+            return Logger.kelp("browser").info("syncing Bitwarden: \(error)")   // no network
+        }
+        try await read()
+    }
+    private func read() async throws {
+        let logins = await Self.listed(try await ask("GET", "/list/object/items")["data"]?.array ?? [])
+        if isOpen, saved != logins { saved = logins }
+    }
+    /// Left out are the ones Bitwarden wants the master password for each time: Kelp types and shows none of them.
+    @concurrent private nonisolated static func listed(_ items: [JSONValue]) async -> [BrowserPasswords.Login] {
+        FoundLogin.listed(saved(items.filter { $0["reprompt"]?.int ?? 0 == 0 }))
+    }
+
     func items(at origin: String) async throws -> [JSONValue] {
         let url = origin.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
         return try await ask("GET", "/list/object/items?url=" + url)["data"]?.array ?? []
@@ -152,12 +172,15 @@ final class Bitwarden: LoginSource {
 
     /// The logins of `items` for `origin`, also those that Kelp doesn't type.
     nonisolated static func found(_ items: [JSONValue], at origin: String) -> [FoundLogin] {
-        FoundLogin.usable(
-            items.filter { $0["deletedDate"]?.string == nil }.map { item in
-                FoundLogin.Saved(
-                    addresses: (item["login"]?["uris"]?.array ?? []).compactMap { $0["uri"]?.string },
-                    username: item["login"]?["username"]?.string, password: item["login"]?["password"]?.string,
-                    code: item["login"]?["totp"]?.string.flatMap(OneTimeCode.init))
-            }, at: origin)
+        FoundLogin.usable(saved(items), at: origin)
+    }
+
+    private nonisolated static func saved(_ items: [JSONValue]) -> [FoundLogin.Saved] {
+        items.filter { $0["deletedDate"]?.string == nil }.map { item in
+            FoundLogin.Saved(
+                addresses: (item["login"]?["uris"]?.array ?? []).compactMap { $0["uri"]?.string },
+                username: item["login"]?["username"]?.string, password: item["login"]?["password"]?.string,
+                code: item["login"]?["totp"]?.string.flatMap(OneTimeCode.init))
+        }
     }
 }

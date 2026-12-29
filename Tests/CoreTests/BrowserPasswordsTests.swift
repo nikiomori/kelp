@@ -182,7 +182,7 @@ func aTagsRuleStaysWithItsLogins(_ tags: [String], _ allowed: Bool, _ rule: Brow
             try #require(Login(site: "example.test", username: $0))
         }
         for login in logins.dropLast() { try await vault.save("secret", for: login) }
-        try await vault.lend(logins[3], from: "Bitwarden")
+        try await vault.set(.use, for: [logins[3]], in: [logins[3]: "Bitwarden"])
         func rules() async throws -> [BrowserPasswords.Rule] {
             try await (vault.entries() + vault.lent()).map(\.rule)
         }
@@ -305,6 +305,58 @@ func aPasswordTheManagerHasIsNotOfferedAgain(
         try await vault.wait(ada, for: "Bitwarden")
         try await vault.wait(ada, for: nil)
         #expect(try await vault.waiting(for: "Bitwarden").isEmpty)
+    }
+}
+
+/// One list has Kelp's logins and those of the user's managers, each with what the user decided on it or what goes for
+/// the undecided. A closed manager is there with the decided ones, and one that Kelp has too is Kelp's.
+@Test func theListHasKelpsLoginsAndTheManagers() async throws {
+    try await withPasswordStore { _, vault in
+        func login(_ site: String, _ name: String = "robin") throws -> Login {
+            try #require(Login(site: site, username: name))
+        }
+        func rows(_ theirs: BrowserPasswords.Theirs...) async throws -> [String] {
+            try await vault.entries(with: theirs).map {
+                "\(BrowserPasswords.site($0.login.origin)) \($0.rule) \($0.manager ?? "Kelp")"
+            }
+        }
+        let own = try login("a.example"), both = try login("b.example"), shop = try login("shop.example")
+        let bank = try login("bank.example"), gone = try login("gone.example")
+        for one in [own, both] { try await vault.save("x", for: one) }
+        try await vault.set(.use, for: [own, shop], in: [shop: "Bitwarden"])
+        try await vault.set(.hidden, for: [bank, gone], in: [bank: "Bitwarden", gone: "Bitwarden"])
+        let open = [both, shop, bank, try login("news.example")]
+        #expect(
+            try await rows(.init(manager: "Bitwarden", logins: open)) == [
+                "a.example use Kelp", "b.example ask Kelp", "bank.example hidden Bitwarden",
+                "news.example ask Bitwarden",
+                "shop.example use Bitwarden"
+            ])
+        try await vault.setUndecided(.hidden)
+        #expect(
+            try await rows(.init(manager: "Bitwarden", logins: nil), .init(manager: "Dia", logins: [shop, both])) == [
+                "a.example use Kelp", "b.example hidden Kelp", "bank.example hidden Bitwarden",
+                "gone.example hidden Bitwarden", "shop.example use Bitwarden"
+            ])
+        #expect(try await rows() == ["a.example use Kelp", "b.example hidden Kelp"])
+    }
+}
+
+/// A login the user allowed on another page of its site goes by the address its manager lists it under from then on, so
+/// it is one row. A namesake on the same site with a row of its own keeps its own rule.
+@Test func aLoginAllowedOnAnotherPageOfItsSiteIsTheListedOne() async throws {
+    try await withPasswordStore { _, vault in
+        func login(_ site: String) throws -> Login { try #require(Login(site: site, username: "robin")) }
+        let page = try login("id.shop.example"), listed = try login("shop.example"), other = try login("b.corp.example")
+        let a = try login("a.corp.example")
+        try await vault.set(.use, for: [page], in: [page: "Bitwarden"])
+        try await vault.set(.hidden, for: [a], in: [a: "Bitwarden"])
+        #expect(try await vault.rules(of: [(listed, page), (listed, listed)], in: "Bitwarden") == [.use, .ask])
+        #expect(try await vault.rules(of: [(page, page)], in: "Dia") == [.ask])
+        let all = try await vault.entries(with: [.init(manager: "Bitwarden", logins: [a, other, listed])])
+        #expect(all.map(\.login) == [a, other, listed] && all.map(\.rule) == [.hidden, .ask, .use])
+        #expect(try await vault.lent().map(\.login) == [a, listed])
+        #expect(try await vault.rules(of: [(listed, page), (listed, listed)], in: "Bitwarden") == [.use, .use])
     }
 }
 
