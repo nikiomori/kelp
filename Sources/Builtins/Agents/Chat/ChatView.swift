@@ -255,7 +255,7 @@ struct ChatView: View {
 
     /// The user is at the chat's end again, which is followed from now on. Not while they are in a page they see there.
     private func isBack() {
-        if !model.isInPage || page.inUse.map({ $0.visibleRect.intersects($0.bounds) }) != true {
+        if !model.isInPage || page.inUse.map({ $0.visibleRect.intersection($0.bounds).height > 0 }) != true {
             (model.leftPages, model.holds) = ([:], false)
         }
         away = false

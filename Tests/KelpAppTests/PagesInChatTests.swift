@@ -422,7 +422,8 @@ func aClickPutsThePageInItsPicturesPlace(kind: Artifacts.Kind) async throws {
     #expect(chat.turned == !scrolls)
 }
 
-/// What a chat shows for a page here, as tall as the page's version says. It can be worked in.
+/// What a chat shows for a page here, as tall as the page's version says, and cut to that as its card is. It can be
+/// worked in.
 private struct Plate: NSViewRepresentable {
     let sight: Binding<ListedPages.Sight>
     final class Inside: NSView {
@@ -460,7 +461,7 @@ private func answers(_ id: String, lines: Int = 60) -> SessionConversation.Turn 
     init(_ turns: Turn..., on target: String? = nil) throws {
         let model = chatOfPages { item, _, sight in
             AnyView(
-                Plate(sight: sight).frame(height: CGFloat(item.modified ?? 0))
+                Plate(sight: sight).frame(height: CGFloat(item.modified ?? 0)).clipped()
                     .onAppear { sight.wrappedValue = .still })
         }
         model.works(on: target)
@@ -603,7 +604,7 @@ extension OneAtATime {
         let used = try #require(chat.plates.first { $0.frame.height == 100 })
         used.click(isIn: true)
         let place = chat.place(of: used), tall = chat.tall
-        #expect(used.visibleRect.intersects(used.bounds))
+        #expect(used.visibleRect.intersection(used.bounds).height > 0)
         chat.says(did("4", page, pageAt(30, "/p/small.md")))
         #expect(try await waitFor { abs(chat.tall - tall - 10) < 1 })   // too little to be away from the end
         if left { used.click(isIn: false) }
