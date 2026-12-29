@@ -25,8 +25,8 @@ public enum FailingRequest {
                 + #" · (?<why>(?:\S| (?! {2})|\n *(?=\S))+)"#,
             kilos   // its versions before 2, which Kilo is made from
         ],
-        // In the line over its field, or alone there in its older look. The same words at the edge are printed, and stay
-        // when that wait is over. A narrow window cuts the line, and it says why only once it gave up.
+        // In the line over its field, or alone there in its older look. The same words at the edge are printed, and
+        // stay when that wait is over. A narrow window cuts the line, and it says why only once it gave up.
         "hermes": [
             #"^(?:── \S| ) ⏳ (?<why>.+?)(?:,| —) retrying(?: automatically)?(?: in (?<wait>\d+s)\b)?"#
                 + #"(?:.*\(attempt (?<times>\d+)/)?"#

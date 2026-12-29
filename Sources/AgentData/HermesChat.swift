@@ -345,7 +345,7 @@ private struct HermesLog {
     }
     /// What came from elsewhere stands between words for its model.
     private static let outside = HeldRegex(
-        /<untrusted_tool_result [^\n]*\nThe following content [^\n]*\n\n([\s\S]*)\n<\/untrusted_tool_result>/)
+        /[^\n]*\nThe following content [^\n]*\n\n([\s\S]*)\n<\/untrusted_tool_result>/)
 
     /// What a tool printed or found, of all that it says.
     private static func text(_ given: [String: Any], of name: String) -> String {

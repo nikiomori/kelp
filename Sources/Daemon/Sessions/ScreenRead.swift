@@ -41,8 +41,8 @@ enum Screen {
     final class Terminal {
         private let terminal: GhosttyTerminal, formatter: GhosttyFormatter
 
-        /// `styled`: its text has the codes of its styles (`DrawnRow.rows`). `joins`: a line that it broke itself, at its
-        /// edge, is one row of the text.
+        /// `styled`: its text has the codes of its styles (`DrawnRow.rows`). `joins`: a line that it broke itself, at
+        /// its edge, is one row of the text.
         init(cols: UInt16, rows: UInt16, styled: Bool = false, joins: Bool = false) throws {
             var made: GhosttyTerminal?, writes: GhosttyFormatter?
             guard ghostty_terminal_new(nil, &made, max(cols, 1), max(rows, 1)) == GHOSTTY_SUCCESS, let made else {
