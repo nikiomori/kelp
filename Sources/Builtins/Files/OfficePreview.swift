@@ -71,11 +71,13 @@ class OfficePreview: NSView, NSMenuItemValidation, PreviewInBar {
         }
     }
 
-    /// "Open in Numbers". None when no app opens the file, and for the copy of a host's file, as what is changed there
-    /// never reaches the host.
+    /// "Open in Numbers". None when no app opens the file, and for the copy of a file on a host or in an archive, as
+    /// what is changed there never reaches it.
     private func ownAppButton() -> NSView? {
         let path = url.path
-        guard RemoteHost.copied(path) == nil, let own = WorkspaceActions.ownApp(of: path) else { return nil }
+        guard RemoteHost.copied(path) == nil, ArchiveCopies.origin(path) == nil,
+            let own = WorkspaceActions.ownApp(of: path)
+        else { return nil }
         return EditorStatusBar.button(String(localized: "Open in \(own.name)")) {
             WorkspaceActions.open(path, with: own.app)
         }

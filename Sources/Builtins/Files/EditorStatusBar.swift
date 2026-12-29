@@ -127,7 +127,8 @@ final class EditorStatusBar: NSView {
     /// The kinds the system names by their standard ("Office Open XML spreadsheet"), or not at all.
     private static let named = [
         "docx": String(localized: "Word document"), "xlsx": String(localized: "Excel workbook"),
-        "pptx": String(localized: "PowerPoint presentation"), "zst": String(localized: "Zstandard archive")
+        "pptx": String(localized: "PowerPoint presentation"), "zst": String(localized: "Zstandard archive"),
+        "tzst": String(localized: "Zstandard archive"), "zip": String(localized: "ZIP archive")
     ]
 
     /// Puts `views` after the file's kind; none hides them.

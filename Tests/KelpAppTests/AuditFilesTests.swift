@@ -35,8 +35,7 @@ import UniformTypeIdentifiers
     arguments: [
         ("a.ts", "TypeScript"), ("a.mts", "TypeScript"), ("a.cts", "TypeScript"), ("go.mod", "go.mod"),
         ("a.cs", "C#"), ("a.ml", "OCaml"), ("a.rs", "Rust"), ("a.swift", nil), ("a.py", nil),
-        ("Info.plist", "Property list"),
-        ("a.zzz", "ZZZ")
+        ("Info.plist", "Property list"), ("a.zip", "ZIP archive"), ("a.tzst", "Zstandard archive"), ("a.zzz", "ZZZ")
     ] as [(String, String?)])
 func theStatusBarNamesTheFilesKind(file: String, shown: String?) {
     let url = URL(fileURLWithPath: "/tmp/" + file)

@@ -18,17 +18,18 @@ extension FileTab {
         }
     }
 
-    /// Whether `text`, just read, can be changed here. A copy of a host's file can't: an edit would reach the copy,
-    /// never the host.
-    func canChange(_ text: String) -> Bool {
-        !inPage && other == nil && RemoteHost.copied(path) == nil && CodeEditor.canEdit(text)
-    }
+    /// Whether the file is a copy Kelp made to show: of a host's file, or of one in an archive. It is only read, as an
+    /// edit would reach the copy alone.
+    var isCopy: Bool { RemoteHost.copied(path) != nil || ArchiveCopies.origin(path) != nil }
+
+    /// Whether `text`, just read, can be changed here.
+    func canChange(_ text: String) -> Bool { !inPage && other == nil && !isCopy && CodeEditor.canEdit(text) }
 
     /// Names the file's encoding in the status bar, with the button that converts it. There is no button for a file
-    /// something would be lost of, nor for one that isn't changed here anyway (in a page, or a host's file's copy).
+    /// something would be lost of, nor for one that isn't changed here anyway (in a page, or a copy).
     func showEncoding() {
         statusBar?.show(encoding: other?.encoding.title)
-        guard other?.isWhole == true, !inPage, RemoteHost.copied(path) == nil else {
+        guard other?.isWhole == true, !inPage, !isCopy else {
             statusBar?.show(actions: [])
             return
         }

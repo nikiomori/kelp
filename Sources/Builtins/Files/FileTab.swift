@@ -56,8 +56,8 @@ final class FileTab: SavableTab {
     /// The folder of the file's project, or the file's own folder when no project holds it. It is updated as the
     /// workspaces change.
     var root: String
-    /// True for a file in a remote project. Such a file gets no language server, formatter or notebook here, and its
-    /// preview shows a local copy.
+    /// True for a file in a remote project, and for one out of an archive. Such a file gets no language server,
+    /// formatter or notebook here, and its preview shows a local copy.
     let remote: Bool
     /// The preview of a file that isn't text, or of its copy here when it is on a host. It is built again when the file
     /// is written over.
@@ -117,12 +117,12 @@ final class FileTab: SavableTab {
         path = filePath
         url = URL(fileURLWithPath: filePath)
         pendingLine = line
+        let archived = ArchiveCopies.origin(filePath)
         let folder =
-            FileHome.project(of: filePath, in: app.worktrees)?.worktree.path
+            FileHome.project(of: filePath, in: app.worktrees)?.worktree.path ?? archived?.root
             ?? (filePath as NSString).deletingLastPathComponent
         root = folder
-        let host = RemoteHost.containing(filePath)?.remote.host
-        remote = host != nil
+        remote = RemoteHost.containing(filePath) != nil || archived != nil
         if let field {
             view = field.view
             loading = Task { [weak self] in await self?.read(into: field.editor) }
@@ -228,8 +228,7 @@ final class FileTab: SavableTab {
         let text = file.text
         other = file.isUTF8 ? nil : file
         let editable = canChange(text)
-        // The status bar says it of another encoding.
-        if !editable, !inPage, other == nil || RemoteHost.copied(path) != nil { sayReadOnly() }
+        if !editable, !inPage, other == nil || isCopy { sayReadOnly() }   // the bar says it of an encoding
         let codeEditor = CodeEditor(text: text, url: url, editable: editable)
         codeEditor.view.clipsToBounds = true
         editor = codeEditor
