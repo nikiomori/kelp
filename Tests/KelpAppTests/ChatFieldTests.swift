@@ -45,8 +45,8 @@ func commandsThatStartWithTheWordComeFirst(query: String, found: [String]) {
 @Test(
     arguments: [
         ("codex", ["/compact", "/init", "/plan", "$tidy"]), ("copilot", ["/compact", "/init", "/tidy"]),
-        ("grok", ["/compact", "/tidy"]), ("opencode", ["/compact", "/init"]), ("pi", ["/compact", "/skill:tidy"]),
-        ("qwen", ["/compress", "/init"]), ("kilo", ["/compact"]),
+        ("grok", ["/compact", "/plan", "/tidy"]), ("opencode", ["/compact", "/init"]),
+        ("pi", ["/compact", "/skill:tidy"]), ("qwen", ["/compress", "/init"]), ("kilo", ["/compact"]),
         ("droid", ["/compact"]), ("cursor", ["/summarize", "/tidy"])
     ] as [(String, [String])])
 @MainActor func eachAgentOffersItsOwnCommands(agent: String, offered: [String]) {
@@ -150,6 +150,22 @@ extension OneAtATime {
         text.doCommand(by: #selector(NSResponder.cancelOperation(_:)))   // ⎋
         #expect(try await waitFor { text.string == "Fix the queue\nand its name" })
         #expect(model.draft == ChatDraft(text: text.string, files: ["/tmp/queue.txt"]) && model.sent.isEmpty)
+    }
+
+    /// What a plan is to be about is a message: the chat shows it at once, as it was typed, without the command.
+    @Test func thePlansWordsAreShownAtOnce() async throws {
+        let rig = try await AppRig(files: [:]), agent = FieldAgent()
+        defer { rig.done() }
+        let folder = rig.root.appendingPathComponent("agents")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try JSONEncoder().encode(
+            AgentManifest(id: "grok", name: "Grok", command: "/bin/bash", args: agent.args, env: agent.env)
+        ).write(to: folder.appendingPathComponent("grok.json"))
+        rig.app.sessions = [try await rig.client.call(SessionCreate(cwd: rig.repo, agent: "grok"))]
+        let model = ChatModel(id: rig.app.sessions[0].id, app: rig.app)
+        #expect(await model.send("/plan Keep the order") && model.sent == ["Keep the order"])
+        #expect(try await waitFor(20) { agent.lines == ["/plan Keep the order"] })
+        #expect(model.message(of: "/plan") == nil && model.message(of: "/compact it") == nil)
     }
 
     /// ↑ brings back a message with its pictures, and ↓ takes them away again. The user's own file stays.
@@ -331,7 +347,8 @@ extension OneAtATime {
     /// One the chat offers leaves no line there, as setting Codex's plan mode, and has no screen either. Qwen Code's
     /// /init asks before it replaces a QWEN.md.
     @Test(arguments: [
-        ("codex", "plan", false), ("codex", "status", true), ("qwen", "compress", false), ("qwen", "init", true)
+        ("codex", "plan", false), ("codex", "status", true), ("qwen", "compress", false), ("qwen", "init", true),
+        ("grok", "plan", false)
     ])
     func aCommandOfferedInTheChatStaysThere(agent: String, name: String, shows: Bool) async {
         let (app, model, _, _) = claudeField()

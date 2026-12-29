@@ -56,7 +56,7 @@ extension AgentMenu {
 
     /// The same, with all that stands over its answers.
     static func found(on screen: String) -> (menu: AgentMenu, above: String)? {
-        if let menu = crush(screen) { return (menu, "") }
+        if let menu = crush(screen) ?? plan(screen) { return (menu, "") }
         let rows = screen.split(separator: "\n", omittingEmptySubsequences: false).map { Row(String($0)) }
         guard let found = rows.indices.reversed().lazy.compactMap({ group(at: $0, rows) }).first else { return nil }
         var menu = AgentMenu(options: found.options)
@@ -70,6 +70,10 @@ extension AgentMenu {
         } else if let own = menu.options.last, own.label.contains(/^(> |Type something\.)/) {
             // Qwen Code's is one of its numbers, and takes words while the cursor is on it.
             (menu.ownWords, menu.isTyping) = ("\(menu.options.count)", own.marked)
+            menu.options.removeLast()
+        } else if let own = menu.options.last, own.label.hasPrefix("Other (type your answer") {
+            // Copilot's has no key: the cursor goes down to it, a row at a time.
+            (menu.ownWords, menu.isTyping) = ("\u{1B}[B", own.marked)
             menu.options.removeLast()
         }
         let labels = menu.labels
@@ -210,13 +214,15 @@ extension AgentMenu {
                 continue
             }
             let words = row.words
-            if words.contains(/^Question \d+\/\d+\b/) { break }   // the top of Codex's, which has no frame
+            // The top of Codex's, which has no frame, and of Copilot's.
+            if words.contains(/^Question \d+\/\d+\b/) || words == "Copilot needs information." { break }
             if let line = words.wholeMatch(of: /[│┆] ?(.*)/)?.1 {
                 (code, isNew) = ([String(line)] + code, true)
             } else if words.hasPrefix("…") {
                 (isCut, isNew) = (true, true)
             } else if !row.isHint {
                 let words = words.replacing(/\ *Ctrl\+F to expand$/, with: "").replacing(/^› +/, with: "")
+                    .replacing(/\?:$/, with: "?")
                 if !isNew, !words.hasSuffix("?"), let next = said.first {
                     said[0] = words + " " + next
                 } else {

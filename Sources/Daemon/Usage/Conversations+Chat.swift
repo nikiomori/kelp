@@ -89,7 +89,8 @@ final class ChatFile: Sendable {
 
     static func version(of file: URL) -> String {
         // A database's newest rows are in its WAL, which is written over from its start.
-        let parts = file.pathExtension == "db" ? [file.path, file.path + "-wal"] : [file.path]
+        let beside = file.pathExtension == "db" ? file.path + "-wal" : ChatLines.planMode(beside: file)?.path
+        let parts = [file.path] + [beside].compactMap(\.self)
         let sizes = parts.compactMap { path -> String? in
             var info = stat()
             guard stat(path, &info) == 0 else { return nil }
