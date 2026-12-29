@@ -19,6 +19,7 @@ public enum MuseChat {
         case given = "inbox_item_drained", compacted = "context_compaction_installed"
         case typed = "user_shell.command", printed = "user_shell.result"
         case helper = "subagent.control.start_attested", reported = "subagent.control.result_ready"
+        case tried = "status"
 
         private static let type = Data(#""payload_type":""#.utf8), event = Data(#""event":{"kind":""#.utf8)
 
@@ -45,9 +46,10 @@ public enum MuseChat {
             pictures: slim ? nil : folder.appendingPathComponent("input-assets/v1/sha256"),
             isHelper: folder.deletingLastPathComponent().lastPathComponent == helpers)
         for line in JSONL.lines(data) {
-            // A task has events of the same names.
+            // A task has events of the same names. How its requests fare is told by nothing else.
             guard let kind = Kind(line), let entry = JSONL.object(line),
-                let payload = entry["payload"] as? [String: Any], payload["kind"] as? String != "task"
+                let payload = entry["payload"] as? [String: Any],
+                (payload["kind"] as? String == "task") == (kind == .tried)
             else { continue }
             log.out.at = MuseLog.date(entry["recorded_at"]) ?? log.out.at
             log.read(kind, (payload["event"] ?? payload["record"]) as? [String: Any] ?? payload, payload["run_id"])
@@ -149,8 +151,22 @@ private struct MuseLog {
         case .reported:
             guard let id = (event["subagent_id"] as? String).flatMap({ helpers[$0] }) else { return }
             out.ended(agent: id, failed: !(event["error_kind"] is NSNull? ?? true), report: text)
+        case .tried: tried(event)
         }
     }
+
+    /// A request that failed and is sent again: one that broke off is told in words, one that wasn't taken by its kind.
+    private mutating func tried(_ event: [String: Any]) {
+        let details = event["details"] as? [String: Any], facets = details?["facets"] as? [[String: Any]]
+        guard let failed = facets?.first(where: { $0["next_attempt"] != nil }) else { return }
+        guard details?["phase"] as? String == "retry_scheduled", let kind = failed["error_kind"] as? String else {
+            return out.failed(event["message"])
+        }
+        let status = (failed["http_status"] as? NSNumber).map { " (HTTP \($0))" } ?? ""
+        out.failed((Self.failures[kind] ?? kind.replacing("_", with: " ")) + status)
+    }
+    /// As Muse's terminal words them.
+    private static let failures = ["server": "server error", "transport": "connection failed"]
 
     private static let summary = HeldRegex(/<summary>([\s\S]*)<\/summary>/)
     private static let role = HeldRegex(/Role: (.*)\nObjective: ([\s\S]*)/)
