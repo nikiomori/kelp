@@ -7,10 +7,11 @@ import Foundation
 extension LiveSession {
     /// The words typed after the pictures of `sent`, of which the agent has the first `given`. The path of the user's
     /// own file stays in them for an agent that doesn't tell its model of it: the work may be on that file. One Kelp
-    /// saved (a paste, the phone, a copy on a server or of a picture in a chat) isn't theirs.
+    /// saved (a paste, the phone, a copy on a server or of a picture in a chat) isn't theirs. A picture given as a copy
+    /// is always named, because no agent knows its file from the copy.
     static func words(of sent: SentPictures, for agent: AgentManifest.Pictures, given: Int? = nil) -> String {
         let named = sent.files.enumerated().filter { place, file in
-            place >= given ?? sent.files.count || agent == .unread
+            place >= given ?? sent.files.count || agent == .unread || SentPictures.needsCopy(file)
                 || agent == .bare && !file.hasPrefix("/tmp/kelp-")
                     && !file.contains(/\/kelp-(?:chat-.*|[0-9A-F]{8}\.(?:png|jpg))$/)
         }
@@ -26,10 +27,11 @@ extension LiveSession {
         let sent = agent.pictures.map { _ in SentPictures(text) }
         var given = 0, isHeld = false
         for file in sent?.files ?? [] where !isHeld {
+            given += 1
+            guard let file = SentPictures.needsCopy(file) ? PictureCopy.make(of: file) : file else { continue }
             let from = state.withLock { $0.logSize }
             pty.write(Data(Self.pasted(ShellQuote.escapedPath(file)).utf8))
             waitForPicture(printedSince: from)
-            given += 1
             isHeld = state.withLock { !$0.takesEnter(after: "") }
         }
         let words =

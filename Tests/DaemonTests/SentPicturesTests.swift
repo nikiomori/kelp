@@ -1,7 +1,9 @@
 import Agents
 import Core
 import Foundation
+import ImageIO
 import Testing
+import UniformTypeIdentifiers
 
 @testable import Daemon
 
@@ -76,6 +78,45 @@ func anAgentGetsAPictureAsATerminalGivesIt(takes: String?, says: String, shown: 
         try await chat.send(text)
         #expect(try await waitFor(10) { try await chat.lines().last == line })
     }
+}
+
+/// A photo of a kind agents can't read goes as a copy they can, and the words name the photo itself. One that is no
+/// picture inside is only named.
+@Test func aPhotoGoesAsACopyTheAgentReads() async throws {
+    let chat = try await Looks(takesPictures(), takes: "named")
+    defer { chat.w.d.stop() }
+    try writePicture(to: chat.w.root.appendingPathComponent("photo.heic"), .heic)
+    try Data("no picture".utf8).write(to: chat.w.root.appendingPathComponent("broken.heic"))
+    try await chat.send("\(chat.w.root.path)/photo.heic \(chat.w.root.path)/broken.heic Look")
+    #expect(try await waitFor(20) { try await chat.lines().last == "sent [ photo.heic broken.heic Look]" })
+    let given = try await chat.lines().filter { $0.hasPrefix("in time") }
+    #expect(given.count == 1 && given[0].contains(/kelp-[0-9A-F]{8}\.jpg$/), "\(given)")
+}
+
+/// A picture 6 × 4, turned on its side as a phone's photo is, or one that can be seen through.
+private func writePicture(to url: URL, _ type: UTType, isClear: Bool = false) throws {
+    let alpha: CGImageAlphaInfo = isClear ? .premultipliedLast : .noneSkipLast
+    let drawn = try #require(
+        CGContext(
+            data: nil, width: 6, height: 4, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: alpha.rawValue))
+    let file = try #require(CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil))
+    let turned = isClear ? [:] : [kCGImagePropertyOrientation: 6]
+    CGImageDestinationAddImage(file, try #require(drawn.makeImage()), turned as CFDictionary)
+    #expect(CGImageDestinationFinalize(file))
+}
+
+/// A copy stands as the photo does, and one that can be seen through stays so.
+@Test(arguments: [(UTType.heic, false, "jpg", [4, 6]), (.tiff, true, "png", [6, 4])])
+func aPictureIsCopiedAsItLooks(type: UTType, isClear: Bool, ending: String, size: [Int]) throws {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: url) }
+    try writePicture(to: url, type, isClear: isClear)
+    let copy = URL(fileURLWithPath: try #require(PictureCopy.make(of: url.path)))
+    defer { try? FileManager.default.removeItem(at: copy) }
+    let source = try #require(CGImageSourceCreateWithURL(copy as CFURL, nil))
+    let picture = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+    #expect(copy.pathExtension == ending && [picture.width, picture.height] == size)
 }
 
 /// What an agent at work prints doesn't say that it has the picture.
