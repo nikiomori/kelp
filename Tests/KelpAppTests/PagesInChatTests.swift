@@ -351,14 +351,14 @@ extension ChatModel {
 /// No picture is made of a page while its agent works on it.
 @MainActor @Test func aPageAtWorkIsNotDrawn() async throws {
     let app = BareApp().app, shots = app.part { ChatPageShots(folder: tmp(), wait: 60) }
-    let works = try page(.doc, ["doc.md": "Half"]), other = try page(.doc, ["doc.md": "Whole"])
-    func pages(rests: Bool) -> some View {
+    let works = try page(.doc, ["doc.md": "Half"]), others = try ["Whole", "Too"].map { try page(.doc, ["doc.md": $0]) }
+    func pages(_ count: Int, rests: Bool) -> some View {
         VStack {
             Shown(item: works, app: app, rests: rests) {}
-            Shown(item: other, app: app) {}
+            ForEach(others.prefix(count), id: \.target) { Shown(item: $0, app: app) {} }
         }
     }
-    let view = NSHostingView(rootView: pages(rests: false)), window = window(view)
+    let view = NSHostingView(rootView: pages(1, rests: false)), window = window(view)
     func isDrawn(_ page: ArtifactItem) async throws -> Bool {
         try await waitFor(60) {
             view.layoutSubtreeIfNeeded()
@@ -366,10 +366,12 @@ extension ChatModel {
         }
     }
     window.appearance = NSAppearance(named: .aqua)
-    #expect(try await isDrawn(other))
-    // It would have been the first.
+    #expect(try await isDrawn(others[0]))
+    view.rootView = pages(2, rests: false)
+    #expect(try await isDrawn(others[1]))
+    // One is drawn after the other, and it would have been asked for before the last.
     #expect(!FileManager.default.fileExists(atPath: shots.file(works, width: 300, dark: false).path))
-    view.rootView = pages(rests: true)
+    view.rootView = pages(2, rests: true)
     #expect(try await isDrawn(works))
 }
 
