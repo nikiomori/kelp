@@ -41,7 +41,19 @@ final class PlaceTab: PlaceRow {
     private var tile = false, away = false, isPlaying = false, isLit = false, hold: PageHold?
     /// Under the name of a tab in sight, as a chat's row has it. A tile, with no name, has the chosen plate instead.
     let line = NameLine()
-    private var look = NameLine.Look.none
+    private var sight = NameLine.Look.none
+
+    /// All that the row shows, as the list showed it last (`PlaceSidebar.show`).
+    struct Look: Equatable {
+        let page: PlaceTabs.Page, paired: Bool, isFront: Bool, ending: BrowserPlace.Ending?, picked: Bool
+        let sight: NameLine.Look, icon: NSImage, mark: LiveFolders.Mark?
+        let sound: TabSound?, loads: Bool, watch: PageWatch.State
+        let agent: NSImage?, who: String?, hold: PageHold?
+        /// Whether pointing at it shows its page, and whether its name is being typed over.
+        let hasCard: Bool, isNamed: Bool
+        let font: NSFont
+    }
+    var look: Look?
 
     init() {
         super.init(frame: .zero)
@@ -67,7 +79,7 @@ final class PlaceTab: PlaceRow {
         label.stringValue = String(localized: "New Tab")
         label.font = .ui(TextSize.row)
         toolTip = String(localized: "New Tab (⌘T)")
-        (look, isLit) = (sight, sight != .none)
+        (self.sight, isLit) = (sight, sight != .none)
         paint()
         setAccessibilityRole(.button)
         setAccessibilityLabel(label.stringValue)
@@ -97,7 +109,7 @@ final class PlaceTab: PlaceRow {
         if naming == nil { label.stringValue = name }
         label.font = .ui(TextSize.row)
         let selected = sight != .none
-        (look, isLit) = (sight, selected || picked)
+        (self.sight, isLit) = (sight, selected || picked)
         paint()
         label.isHidden = bare
         isPlaying = sound != nil
@@ -139,11 +151,27 @@ final class PlaceTab: PlaceRow {
             let rest: NSColor? = picked && !paired ? .fillHover : tile && !paired ? .fillRest : nil
             restFill = isFront && bare ? .fillSelected : rest
         }
-        line.show(bare || isUpright || naming != nil ? .none : look, under: label, in: self)
+        line.show(bare || isUpright || naming != nil ? .none : sight, under: label, in: self)
+    }
+    /// The line has the colour of its window as it was then: in front or behind another, light or dark.
+    private func windowChanged() { if line.look != .none { needsLayout = true } }
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        windowChanged()
+    }
+    private var activeWatch: ActiveWatch?
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        activeWatch = newWindow?.watchActive { [weak self] in self?.windowChanged() }
     }
 
     /// Types over its name where it stands; an empty one is its page's again.
-    func rename(_ done: @escaping (String?) -> Void) { edit(label, done) }
+    func rename(_ done: @escaping (String?) -> Void) {
+        edit(label) { [weak self] name in
+            self?.needsLayout = true   // its line comes back, though the row says what it said
+            done(name)
+        }
+    }
 
     override func layout() {
         super.layout()

@@ -50,8 +50,8 @@ func aFollowedPullRequestInWords(_ s: Session, _ line: String?, _ asks: String?)
     #expect(s.since == asked + 900)
 }
 
-/// The row offers Follow to Merge for an open pull request on GitHub that no chat follows, and says which checks failed.
-@MainActor @Test func aFinishedRowOffersToFollow() {
+/// A finished chat offers Follow to Merge for an open pull request on GitHub that no chat follows, and says which checks failed.
+@MainActor @Test func aFinishedChatOffersToFollow() {
     var pr = GitHub.PullRequest(
         number: 128, title: "", url: "https://github.com/o/r/pull/128", author: "", headRefName: "", isDraft: false,
         state: "OPEN", checks: .init(passed: 5, failed: 1))
@@ -59,17 +59,17 @@ func aFollowedPullRequestInWords(_ s: Session, _ line: String?, _ asks: String?)
     func card() -> OverviewCard {
         OverviewCard(session: s, project: "webshop", folder: "w", pr: pr, uncommitted: [], worked: true)
     }
-    #expect(FinishedRow.follows(card(), [s]))
-    #expect(FinishedRow.says(card()) == "Opened the pull request. 1 of 6 checks failed.")
+    #expect(FinishedChat.follows(card(), [s]))
+    #expect(FinishedChat.says(card()) == "Opened the pull request. 1 of 6 checks failed.")
     s.summary = "Opened it"
-    #expect(FinishedRow.says(card()) == "Opened it. 1 of 6 checks failed.")
+    #expect(FinishedChat.says(card()) == "Opened it. 1 of 6 checks failed.")
     var other = chat(.watching)
     other.follow?.url = pr.url
-    #expect(!FinishedRow.follows(card(), [s, other]))
+    #expect(!FinishedChat.follows(card(), [s, other]))
     pr.isDraft = true
-    #expect(!FinishedRow.follows(card(), [s]))
+    #expect(!FinishedChat.follows(card(), [s]))
     (pr.isDraft, pr.url) = (false, "https://gitlab.com/g/r/-/merge_requests/128")
-    #expect(!FinishedRow.follows(card(), [s]))
+    #expect(!FinishedChat.follows(card(), [s]))
     (pr.state, pr.url) = ("MERGED", "https://github.com/o/r/pull/128")
-    #expect(!FinishedRow.follows(card(), [s]) && FinishedRow.says(card()) == "Opened it")
+    #expect(!FinishedChat.follows(card(), [s]) && FinishedChat.says(card()) == "Opened it")
 }

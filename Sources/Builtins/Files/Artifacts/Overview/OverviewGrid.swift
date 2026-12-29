@@ -26,7 +26,6 @@ final class OverviewGrid: NSObject, NSCollectionViewDataSource, NSCollectionView
         layout.minimumLineSpacing = Self.gap
         layout.sectionInset = NSEdgeInsets(
             top: Metrics.gap, left: Metrics.pageInset, bottom: Metrics.blockGap, right: Metrics.pageInset)
-        layout.headerReferenceSize = NSSize(width: 0, height: TextSize.of(Metrics.rowSection))
         collection.collectionViewLayout = layout
         collection.isSelectable = true
         collection.backgroundColors = [.clear]
@@ -43,12 +42,29 @@ final class OverviewGrid: NSObject, NSCollectionViewDataSource, NSCollectionView
     }
 
     func show(_ sections: [(title: String, pages: [OverviewPage])]) {
+        // The same pages: only what agents do on them can differ, and the cards in sight say it. All is made anew for
+        // another Text size: the cards are taller or shorter then, and so are the days.
+        if sections.elementsEqual(self.sections, by: ==), fits {
+            for case let card as OverviewCard in collection.visibleItems() {
+                guard let page = collection.indexPath(for: card).flatMap(page) else { continue }
+                card.show(page, model: model)
+                // As a card that comes in sight does: the window may be dark since, or no picture came the last time.
+                model.pictures.want(page.item, dark: collection.isDark)
+            }
+            return
+        }
         let chosen = selected?.id
         self.sections = sections
         collection.reloadData()
         if let chosen, let path = indexPath(of: chosen) {
             collection.selectionIndexPaths = [path]
         }
+    }
+
+    /// Whether the cards in sight are as tall as the Text size set makes them.
+    private var fits: Bool {
+        guard let card = collection.visibleItems().first?.view.frame.size else { return false }
+        return abs(card.height - OverviewCard.height(width: card.width)) < 1
     }
 
     var selected: OverviewPage? { collection.selectionIndexPaths.first.flatMap(page) }
@@ -118,6 +134,10 @@ final class OverviewGrid: NSObject, NSCollectionViewDataSource, NSCollectionView
         let card = floor((width - (columns - 1) * Self.gap) / columns)
         return NSSize(width: card, height: OverviewCard.height(width: card))
     }
+    func collectionView(
+        _ collectionView: NSCollectionView, layout collectionViewLayout: NSCollectionViewLayout,
+        referenceSizeForHeaderInSection section: Int
+    ) -> NSSize { NSSize(width: 0, height: TextSize.of(Metrics.rowSection)) }
 }
 
 /// A flow layout that lays the cards out again when the grid's width changes, so the columns follow the pane.

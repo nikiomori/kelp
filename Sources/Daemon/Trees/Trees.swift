@@ -18,23 +18,51 @@ final class Trees: Sendable {
         let wake: @Sendable (String) throws -> Void
     }
     static let every: TimeInterval = 15
+    /// A stuck task is looked at less often: its own chat may finish it after all, once the user helped there.
+    static let everyStuck: TimeInterval = 120
 
     private struct State {
         var next = Date.distantPast, looking = false
         /// Tasks whose agent is being started right now, as "tree/task": they have no chat yet.
         var starting: Set<String> = []
+        /// When each stuck task was looked at last, by the same key.
+        var stuck: [String: Date] = [:]
     }
     private let state = OSAllocatedUnfairLock(initialState: State())
     let hands: Hands
     private let forges: Forges
+    /// Takes the reading and the telling one at a time, so the window is never left with an older list.
+    private let telling = NSLock()
     var store: Store { forges.store }
 
     init(_ forges: Forges, _ hands: Hands) { (self.forges, self.hands) = (forges, hands) }
 
     /// A change somebody made, looked at on the next tick: what an OK or an answer lets start doesn't wait.
     func change(_ id: String, _ edit: (inout TaskTree) throws -> Void) throws -> TaskTree {
-        defer { state.withLock { $0.next = .distantPast } }
-        return try store.change(tree: id, edit)
+        defer { soon() }
+        return try save(id, edit)
+    }
+    /// Has the trees looked at on the next tick.
+    func soon() { state.withLock { $0.next = .distantPast } }
+
+    /// Every change of a tree goes through here, so the window hears of each.
+    @discardableResult
+    private func save(_ id: String, _ edit: (inout TaskTree) throws -> Void) throws -> TaskTree {
+        var before: TaskTree?
+        let after = try store.change(tree: id) { tree in
+            before = tree
+            try edit(&tree)
+        }
+        if after != before { told() }
+        return after
+    }
+
+    /// Tells the window how the trees stand.
+    func told() {
+        telling.withLock {
+            guard let trees = store.look("the task trees", { try $0.trees() }) else { return }
+            forges.notify(TreesEvent(trees: trees))
+        }
     }
 
     /// Runs on the ticker. With no tree at work it only reads the store.
@@ -56,11 +84,34 @@ final class Trees: Sendable {
     /// Takes one tree as far as it goes now.
     func look(_ id: String, following follows: PRFollows) async {
         guard let tree = forges.store.look("the tree \(id)", { try $0.tree(id) }), !tree.state.isOver else { return }
-        for task in tree.tasks where [.working, .ready].contains(task.state) {
+        if tree.isBehind { leave(id) }
+        for task in tree.tasks where isDue(task, in: tree) {
             guard let edit = await found(task, in: tree, following: follows) else { continue }
-            move(task.id, in: id, edit)
+            var next = task
+            edit(&next)
+            if next != task { move(task.id, in: id, seen: task, edit) }
         }
         await startNext(in: id)
+    }
+
+    /// Notes that the agent is through with a tree it was asked about and left it as it was. What waits for the user
+    /// there goes on waiting while the agent turns to something else.
+    private func leave(_ id: String) {
+        let kept = store.look("Agents Overview's chat") { try $0.overviewSession() } ?? nil
+        let chat = kept.map { hands.live[$0.id]?.snapshot ?? $0 }
+        Log.store.attempt("noting that \(id) was left as it is") {
+            try save(id) { if $0.isBehind, !$0.isPlanned(in: chat) { $0.changed = Date() } }
+        }
+    }
+
+    private func isDue(_ task: TreeTask, in tree: TaskTree, now: Date = Date()) -> Bool {
+        guard task.state == .stuck, task.chat != nil else { return [.working, .ready].contains(task.state) }
+        let key = "\(tree.id)/\(task.id)"
+        return state.withLock { state in
+            guard now >= (state.stuck[key] ?? .distantPast) + Self.everyStuck else { return false }
+            state.stuck[key] = now
+            return true
+        }
     }
 
     /// What became of a task at work, or nil when nothing did.
@@ -75,15 +126,22 @@ final class Trees: Sendable {
         switch task.seen(chat(id)) {
         case .nothing: return nil
         case .stuck(let why): return { ($0.state, $0.note) = (.stuck, why) }
-        case .followed(let number, let asks):
-            return { ($0.state, $0.number) = (asks ? .ready : .working, number) }
+        case .followed(let number, let asks): return { $0.follow(number, asks: asks) }
         case .ended:
-            do { try await follows.start(chat(id)?.id ?? id) } catch let error as RPCError {
+            let theirs = chat(id)?.id ?? id
+            do {
+                if let number = try await follows.startUnlessMerged(theirs) {
+                    return { ($0.state, $0.number, $0.note) = (.merged, number, nil) }
+                }
+            } catch let error as RPCError {
                 return { ($0.state, $0.note) = (.stuck, error.message) }
             } catch {   // offline, signed out: the next look tries again
                 Log.rpc.notice("following \(task.id): \(error)")
             }
-            return nil
+            // Its number is noted now and not at the next look: the user may merge it at once, and then nothing else
+            // says which one it was.
+            guard case .followed(let number, let asks) = task.seen(chat(id)) else { return nil }
+            return { $0.follow(number, asks: asks) }
         case .unfollowed(let number):
             guard let repo = forges.store.look("the project of \(tree.id)", { try $0.repo(tree.repoId) }) else {
                 return nil
@@ -93,9 +151,9 @@ final class Trees: Sendable {
                     try GitHub.pullRequestView(cwd: repo.path, number: number).pr
                 }
                 switch pr.state {
-                case "MERGED": return { $0.state = .merged }
+                case "MERGED": return { ($0.state, $0.note) = (.merged, nil) }
                 case "CLOSED": return { ($0.state, $0.note) = (.stuck, "#\(number) was closed without a merge.") }
-                default: return { $0.state = .ready }   // the user ended the following: it's theirs
+                default: return { ($0.state, $0.note) = (.ready, nil) }   // the user ended the following: it's theirs
                 }
             } catch {
                 Log.rpc.notice("reading #\(number): \(error)")
@@ -128,7 +186,7 @@ final class Trees: Sendable {
             // Taken in one write with the check, because the user may have taken the task out meanwhile.
             var taken = false
             Log.store.attempt("taking \(task.id)") {
-                try forges.store.change(tree: id) { tree in
+                try save(id) { tree in
                     taken = tree.startable.contains(task)
                     if taken { tree.move(task.id) { $0.state = .working } }
                 }
@@ -145,12 +203,14 @@ final class Trees: Sendable {
     }
 
     /// Saves where a task got to, and wakes the agent when that takes judgement.
-    private func move(_ task: String, in id: String, _ edit: @Sendable (inout TreeTask) -> Void) {
+    private func move(_ task: String, in id: String, seen: TreeTask? = nil, _ edit: @Sendable (inout TreeTask) -> Void)
+    {
         var before: TaskTree?
         let after = Log.store.attempt("saving \(task)") {
-            try forges.store.change(tree: id) { tree in
+            try save(id) { tree in
                 before = tree
-                tree.move(task, edit)
+                tree.move(task, seen: seen, edit)
+                if tree.state != .done, tree.news(since: before ?? tree) != nil { tree.asked = Date() }
             }
         }
         guard let before, let after, let news = after.news(since: before) else { return }
@@ -162,6 +222,12 @@ final class Trees: Sendable {
     func tell(_ news: String, of tree: TaskTree) {
         let words = ChildReports.block(from: "Task tree \(tree.id.prefix(8))", status: "news", news)
         Log.session.attempt("telling Agents Overview of \(tree.id)") { try hands.wake(words) }
+    }
+
+    /// Gives the agent the user's answer to a question of its.
+    func tellAnswer(_ question: Int, of tree: TaskTree) {
+        guard let question = tree.questions.first(where: { $0.id == question }) else { return }
+        tell("The user answered “\(question.text)”: \(question.answer ?? "")", of: tree)
     }
 
     /// A task's chat as it is now. A restart goes on in a new one, which knows the old one's id.
@@ -184,6 +250,9 @@ extension TreeTask {
         /// It had a pull request, which nobody follows any more: merged, closed, or left to the user.
         case unfollowed(Int)
         case stuck(String)
+    }
+    fileprivate mutating func follow(_ pr: Int, asks: Bool) {
+        (state, number, note) = (asks ? .ready : .working, pr, nil)
     }
     func seen(_ chat: Session?) -> Seen {
         if let follow = chat?.follow { return .followed(follow.number, asks: follow.state.asks) }
@@ -212,16 +281,19 @@ extension TaskTree {
 
     /// What a task's agent is told. It knows nothing else.
     func prompt(for task: TreeTask) -> String {
-        """
-        \(task.words)
+        let answers = questions.filter { $0.holds.isEmpty || $0.holds.contains(task.id) }.compactMap { question in
+            question.answer.map { "The user was asked “\(question.text)” and answered: \($0)\n" }
+        }
+        return """
+            \(task.words)
 
-        It is done when: \(task.done)
-
-        This is one part of: \(words)
-        Other agents work on the other parts at the same time, in folders of their own, so change only what this part \
-        needs. Once it works, commit, push this branch and open a pull request, not a draft. Don't merge it: the user \
-        does. End with two lines: what works now, and how you saw it. If you can't do it, say why and open no pull \
-        request.
-        """
+            It is done when: \(task.done)
+            \(answers.joined())
+            This is one part of: \(words)
+            Other agents work on the other parts at the same time, in folders of their own, so change only what this \
+            part needs. Once it works, commit, push this branch and open a pull request, not a draft. Don't merge it: \
+            the user does. End with two lines: what works now, and how you saw it. If you can't do it, say why and \
+            open no pull request.
+            """
     }
 }

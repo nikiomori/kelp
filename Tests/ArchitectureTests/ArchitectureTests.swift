@@ -166,12 +166,15 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +4: an agent's page on a card over the chats (`Workbench.look`), until it ends; and whether a page stands small,
     // or beside the chats, where it opens in place of that one.
     // +2: two fingers that rest on a swipe back: a page hears them before AppKit does, and fills the agent's sign.
-    // +2: a host's file copied here (`HostCopy`), for Files as well as for a terminal.
+    // +4: a host's file copied here (`HostCopy`), for Files as well as for a terminal, and downloaded from its tab.
     // +4: which files are shown rather than read as text (`FilePreviews`), which tabs, chats and panels all ask.
     // +5: a document that is no file yet, which a chat opens as (`NewDocument`, `Workbench.openDocument`).
-    // +3: a file's own app, whether that would run it, and opening it there (`WorkspaceActions.ownApp`, `runs`, `open`).
+    // +4: the app a file opens in by itself (`WorkspaceActions.ownApp`), first in Open In and in a preview's bar.
     // +1: a tab's own zoom, which most tabs don't have (`TabContent.zoomContent`).
-    #expect(declared == 758, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +9: what waits for the user in every project (`OverviewNeed`), which Agents Overview shows and its row in the
+    // sidebar counts, the goals behind it, and the chat that works on a goal's task.
+    // +1: when a paste is more than words (`StartPrompt.isMuch`), one rule for the start page and a chat's field.
+    #expect(declared == 773, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -816,7 +819,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
 /// feature's data needn't live in KelpKit. And the model's own observed state stays what every part reads: the
 /// connection, projects, workspaces, sessions and the sidebar's arrangement.
 /// AppModel mirrors the daemon; what a feature does is its own type's. The files that add to it outside AppModel.swift
-/// only read the daemon's records (the watch, a workspace's git folder, the projects by server).
+/// only read the daemon's records (the watch, a workspace's git folder, the projects by server, the goals and the chats
+/// at their tasks).
 @Test func appModelIsTheDaemonsMirror() {
     let names = sources(["Sources/KelpKit", "Sources/Builtins"]).filter { file in
         !file.path.hasSuffix("/AppModel.swift")
@@ -824,8 +828,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             && file.text.range(of: #"(?m)^(@\w+ +)*(\w+ +)?extension AppModel\b"#, options: .regularExpression)
                 != nil
     }.map(\.path).sorted()
-    #expect(names.count <= 3, "files extending AppModel: \(names)")
-    #expect(names.count >= 3, "fewer now (\(names)): lower the ceiling")
+    #expect(names.count <= 4, "files extending AppModel: \(names)")
+    #expect(names.count >= 4, "fewer now (\(names)): lower the ceiling")
 }
 
 @Test func pushedStateLandsInOneStore() throws {

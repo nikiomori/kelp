@@ -77,7 +77,7 @@ struct ChatFoot: View {
             @Bindable var model = model
             HStack(spacing: Metrics.gapWide) {
                 if !model.comments.isEmpty { ChatComments(model: model) }
-                if !model.draft.files.isEmpty { ChatFiles(files: $model.draft.files) }
+                if !model.draft.files.isEmpty { ChatFiles(files: $model.draft.files, model: model) }
             }
             .padding(.horizontal, Metrics.gapWide)
         }
@@ -169,9 +169,9 @@ private struct SendButtonStyle: ButtonStyle {
     }
 }
 
-/// The message field. With nothing typed, ↑ ↓ and a digit go to the answers of what the agent asks, and ↩ picks the
-/// one marked; with no question, ↑ brings back what was sent before. ⎋ stops the agent and ⇧⇥ goes to its next mode, as
-/// in its terminal; Page Up and Page Down go through the conversation. While a list is open over it, the arrows, ↩, ⇥
+/// The message field. With nothing typed, ↑ ↓ and a number mark an answer to what the agent asks, and ↩ picks the one
+/// marked; with no question, ↑ brings back what was sent before. ⎋ stops the agent and ⇧⇥ goes to its next mode, as in
+/// its terminal; Page Up and Page Down go through the conversation. While a list is open over it, the arrows, ↩, ⇥
 /// and ⎋ are the list's.
 struct ChatField: NSViewRepresentable {
     let model: ChatModel, handle: Handle, picker: ChatPicker, placeholder: String
@@ -287,8 +287,9 @@ struct ChatField: NSViewRepresentable {
             picker.typed(text, caret: prompt.caret)
         }
         prompt.onReturn = { [weak prompt, model, handle] _ in
-            let draft = model.draft
-            guard !draft.isEmpty || !model.comments.isEmpty else {
+            let draft = model.draft, isNumber = draft.files.isEmpty && model.isNumber(draft.text)
+            guard !draft.isEmpty && !isNumber || !model.comments.isEmpty else {
+                if isNumber, model.isArmed { prompt?.value = "" }
                 return model.sheet == nil ? model.pick(model.chosen) : model.nextQuestion()
             }
             let asksHere = draft.files.isEmpty
@@ -335,17 +336,7 @@ struct ChatField: NSViewRepresentable {
             default: return handle.behind?.scroll(command, model) == true
             }
         }
-        prompt.onFirst = { [model] typed in
-            if let count = model.sheet?.question.options.count, let index = ChatSheet.answer(typed, of: count) {
-                model.sheet?.tick(index)
-                return true
-            }
-            guard case .choices(let labels)? = model.asks, let index = ChatSheet.answer(typed, of: labels.count) else {
-                return false
-            }
-            model.pick(index)
-            return true
-        }
+        prompt.onFirst = { [model] in model.marks($0) }
         return prompt
     }
 

@@ -11,18 +11,19 @@ package struct SessionStarter {
     private var app: AppModel { area.app }
     private var workspaceId: String { area.workspaceId }
 
-    /// Starts an agent. With `draft`, the prompt is typed in for the user to send, not sent. `env` and `args` go on top
-    /// of the agent's own (an extension's `session` action).
+    /// Starts an agent. With `draft`, the prompt is typed in for the user to send, not sent. `pasted` is said of one
+    /// the user wrote (`SessionCreate.pasted`). `env` and `args` go on top of the agent's own (an extension's `session`
+    /// action).
     package func newAgent(
-        _ agent: String? = nil, prompt: String? = nil, draft: Bool = false, split: SplitDirection? = nil,
-        focus: Bool = true, model: String? = nil, env: [String: String]? = nil, args: [String]? = nil,
-        created: ((Session) -> Void)? = nil
+        _ agent: String? = nil, prompt: String? = nil, pasted: [String]? = nil, draft: Bool = false,
+        split: SplitDirection? = nil, focus: Bool = true, model: String? = nil, env: [String: String]? = nil,
+        args: [String]? = nil, created: ((Session) -> Void)? = nil
     ) {
         var create = SessionCreate(
             worktreeId: workspaceId, agent: agent ?? app.catalog.defaultAgent(in: area.worktree),
             model: model?.isEmpty == false ? model : nil, prompt: prompt?.isEmpty == false ? prompt : nil,
             draft: draft ? true : nil)
-        (create.env, create.args) = (env, args)
+        (create.env, create.args, create.pasted) = (env, args, pasted)
         createSession(create, split: split, focus: focus, created: created)
     }
     /// Opens a terminal (⌘T, "+"), in the folder of the focused terminal's shell (`terminalHere`).

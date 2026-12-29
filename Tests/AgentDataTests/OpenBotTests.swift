@@ -40,6 +40,44 @@ private func readBot(_ bot: String, in openbot: Bots) throws -> SessionConversat
     #expect(looked == true)
 }
 
+/// A database in WAL mode as an agent that has ended leaves it: its last connection took the WAL away.
+private func closedDatabase(_ name: String, _ sql: String) throws -> URL {
+    let db = tmp().appendingPathComponent(name)
+    var writer: OpaquePointer?, keeps: Int32 = 0   // the Mac's own SQLite would leave an empty one
+    try #require(sqlite3_open(db.path, &writer) == SQLITE_OK)
+    try #require(sqlite3_exec(writer, "PRAGMA journal_mode = wal; " + sql, nil, nil, nil) == SQLITE_OK)
+    try #require(sqlite3_file_control(writer, nil, SQLITE_FCNTL_PERSIST_WAL, &keeps) == SQLITE_OK)
+    try #require(sqlite3_close(writer) == SQLITE_OK)
+    try #require(!FileManager.default.fileExists(atPath: db.path + "-wal"))
+    return db
+}
+
+/// Opened only to read, that one says nothing: the chat was empty, and the agent's usage missing.
+@Test func aDatabaseItsAgentClosedIsRead() throws {
+    let id = "bf5182b0-49dd-4771-8390-bda060cd8126"
+    let crush = try closedDatabase(
+        "crush.db",
+        """
+        CREATE TABLE sessions (id, parent_session_id, created_at, updated_at);
+        CREATE TABLE messages (session_id, role, parts, model, created_at, is_summary_message);
+        INSERT INTO sessions VALUES ('\(id)', NULL, 1, 2);
+        INSERT INTO messages VALUES
+          ('\(id)', 'user', '[{"type": "text", "data": {"text": "Fix it"}}]', NULL, 1, 0);
+        """)
+    let chat = CrushChat.newest(since: .distantPast, in: crush)
+    #expect(try chat.map(readChat)?.turns.map(\.text) == ["Fix it"])
+
+    let copilot = try closedDatabase(
+        "session-store.db",
+        """
+        CREATE TABLE sessions (id, cwd);
+        CREATE TABLE assistant_usage_events (session_id, created_at, model, input_tokens, output_tokens,
+          cache_read_tokens, cache_write_tokens);
+        INSERT INTO assistant_usage_events VALUES ('s', '2026-12-28T10:00:00Z', 'gpt-6-luna', 1000, 40, 600, 100);
+        """)
+    #expect(AgentDatabases.rows("copilot", copies: [copilot], since: .distantPast).map(\.tally.tokens.output) == [40])
+}
+
 /// A bot shows only while a local program may talk to it: by its own switch, or by the one for all.
 @Test func onlyBotsThatAllowLocalScriptsAreRead() throws {
     let openbot = try Bots()

@@ -1,3 +1,4 @@
+import AppKit
 import Core
 import DesignKit
 import Foundation
@@ -35,11 +36,12 @@ final class OverviewModel {
     var today: Date { dayStart ?? Calendar.current.startOfDay(for: Date()) }
 
     var turns: [String: SessionTurn.Turn] = [:]
-    var loaded = false
     private(set) var failed: String?
     /// What the last days' work cost (`UsageTasks`), nil until it is first read, and why the last read failed.
     var work: UsageTasks.Result?
     private(set) var workFailed: String?
+    /// Each chat's status changes in those days, which say how long it was at work.
+    var trails: [String: [SessionHistory.Change]] = [:]
     /// Each project's pull requests merged in those days, by project id, and when they were read.
     var merged: [String: [GitHub.PullRequest]] = [:]
     @ObservationIgnored private var mergedRead: [String: Date] = [:]
@@ -93,7 +95,7 @@ final class OverviewModel {
     }
 
     /// Reads the history from `start` on, and each live chat's last turn. A read cancelled by the next one changes
-    /// nothing: the next one brings what it would have. The page shows once the history is in; the turns follow.
+    /// nothing: the next one brings what it would have.
     func load(since start: Date) async {
         begin(since: start)
         do {
@@ -105,7 +107,6 @@ final class OverviewModel {
         } catch {
             failed = error.localizedDescription
         }
-        loaded = true
         await loadTurns()
     }
 
@@ -115,7 +116,6 @@ final class OverviewModel {
         guard start != since else { return }
         since = start
         history = [:]
-        loaded = false
     }
 
     /// Reads the last turn of each chat that has run today (only a running session keeps one).
@@ -160,23 +160,39 @@ final class OverviewModel {
         Date.ISO8601FormatStyle(timeZone: .current).year().month().day().format(date)
     }
 
-    /// The last days' work with its cost, as the chats, pull requests and plans are now; nil until it is read.
-    var costs: OverviewCosts? {
+    /// What the costs were made from. Their rows are drawn again only with new costs, and nothing tells them that a day
+    /// is over, that a plan's reading got old or that the text is larger now: the minute and the font do.
+    private struct Sources: Equatable {
+        var work: UsageTasks.Result, known: OverviewCosts.Known, minute: Int, font: NSFont
+    }
+    @ObservationIgnored private var made: (from: Sources, costs: OverviewCosts)?
+
+    /// The last days' work with its cost, as the chats, pull requests and plans are now; nil until it is read. The page
+    /// has its `cards` already. It asks at every step of a chat, up to 20 times a second, and gets the same costs until
+    /// something they are made from changes. All of that is read each time, because the page doesn't hear of what it
+    /// didn't read.
+    func costs(with cards: [OverviewCard], now: Date = Date()) -> OverviewCosts? {
         guard let work else { return nil }
-        let left = Dictionary(
-            cards.filter { !$0.uncommitted.isEmpty }.map { ($0.id, ($0.added, $0.removed)) },
-            uniquingKeysWith: { a, _ in a })
-        var known = OverviewCosts.Known()
-        known.merged = merged
-        for repo in Set(work.parts.compactMap(\.repo)) { known.open[repo] = app.latest(PRsEvent.self, repo)?.prs }
-        known.plans = plans
-        known.session = app.session
-        known.project = { [app] part in
-            app.repo(part.repo).map(\.name) ?? (part.session == nil ? part.project : String(localized: "Chats"))
+        let sources = Sources(
+            work: work, known: known(of: work, cards), minute: Int(now.timeIntervalSinceReferenceDate / 60),
+            font: .ui(TextSize.body))
+        if made?.from != sources { made = (sources, OverviewCosts(work, days: Self.week(now), known: sources.known)) }
+        return made?.costs
+    }
+
+    /// What the app knows of `work` now, with what lies uncommitted in the chats of `cards`.
+    private func known(of work: UsageTasks.Result, _ cards: [OverviewCard]) -> OverviewCosts.Known {
+        var known = OverviewCosts.Known(merged: merged, plans: plans, trails: trails)
+        for repo in Set(work.parts.compactMap(\.repo)) {
+            known.open[repo] = app.latest(PRsEvent.self, repo)?.prs
+            known.projects[repo] = app.repo(repo)?.name
         }
-        known.agent = app.catalog.name
-        known.uncommitted = { left[$0] }
-        return OverviewCosts(work, days: Self.week(), known: known)
+        for agent in Set(work.parts.map(\.agent)) { known.agents[agent] = app.catalog.name(agent) }
+        for id in Set(work.parts.compactMap(\.session)) {
+            known.chats[id] = app.session(id).map { .init(title: $0.displayTitle, status: $0.shownStatus) }
+        }
+        for card in cards where !card.uncommitted.isEmpty { known.chats[card.id]?.uncommitted = true }
+        return known
     }
 
     /// The agents' plans, by the week limit each one reads.
@@ -222,7 +238,7 @@ final class OverviewModel {
         readCosts()
     }
 
-    /// Reads what the work cost, then each project's merged pull requests.
+    /// Reads what the work cost and how long it took, then each project's merged pull requests.
     func loadCosts() async {
         do {
             work = try await app.get(UsageTasks())
@@ -232,21 +248,18 @@ final class OverviewModel {
         } catch {
             workFailed = error.localizedDescription
         }
+        let since = Calendar.current.startOfDay(for: Date()).addingTimeInterval(-7 * 86400)
+        if let entries = await app.quiet(SessionHistory(since: since)) {
+            trails = Dictionary(entries.map { ($0.session, $0.changes) }, uniquingKeysWith: { a, _ in a })
+        }
         let repos = Set((work?.parts ?? []).filter { $0.branch != nil }.compactMap(\.repo))
         followPRs(repos)
-        let since = Calendar.current.startOfDay(for: Date()).addingTimeInterval(-7 * 86400)
         for repo in repos.sorted() where Date().timeIntervalSince(mergedRead[repo] ?? .distantPast) > 240 {
             // A project with no GitHub has none; its work is done once it is committed.
             guard let prs = await app.quiet(GitHubPRs(repoId: repo, mergedSince: since)) else { continue }
             merged[repo] = prs
             mergedRead[repo] = Date()
         }
-    }
-
-    /// Reads `repo`'s merged pull requests again, once the user merged one here.
-    func mergedOne(in repo: String) {
-        mergedRead[repo] = nil
-        readCosts()
     }
 
     private func followPRs(_ repos: Set<String>) {

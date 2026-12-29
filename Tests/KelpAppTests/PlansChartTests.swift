@@ -1,5 +1,6 @@
 import Core
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import BuiltinAgents
@@ -70,6 +71,19 @@ func aLimitReadsAtTheMomentPointed(offset: Double, reading: LimitSeries.Reading)
     case (.percent(let got), .percent(let want)): #expect(abs(got - want) < 0.5)
     case (let got, let want): #expect(got == want)
     }
+}
+
+/// The key names the hour under the pointer, so it hears of each hour once and of nothing within one: filling it is
+/// what a move over the chart costs. It hears when the pointer leaves the chart too.
+@MainActor @Test func theKeyHearsOfEachHourOnce() {
+    final class Key { var pointed: Date?, told: [Date?] = [] }
+    let key = Key()
+    let pointed = Binding(get: { key.pointed }, set: { (key.pointed, key.told) = ($0, key.told + [$0]) })
+    let first = Calendar.current.dateInterval(of: .hour, for: now)?.start ?? now
+    for minute in stride(from: 5.0, to: 5 * 60, by: 5) { PlansChart.tell(pointed, first + minute * 60) }
+    PlansChart.tell(pointed, nil)
+    let hours: [String?] = (0..<5).map { PlansChart.moment(first + Double($0) * hour) } + [nil]
+    #expect(key.told.map { $0.map(PlansChart.moment) } == hours)
 }
 
 /// The chart runs from the start of the day the earliest window of the last week began to the end of the day the

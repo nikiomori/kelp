@@ -22,6 +22,21 @@ public struct Values<each T: Equatable>: Equatable {
     }
 }
 
+/// A value worked out from others, kept until they change: for what each row of a list asks anew. It follows nothing
+/// itself: a `track` that asks for it follows what it is asked `from`.
+@MainActor
+public final class Kept<From: Equatable, Value> {
+    private var last: (from: From, value: Value)?
+    public init() {}
+
+    public func value(from: From, _ make: () -> Value) -> Value {
+        if let last, last.from == from { return last.value }
+        let value = make()
+        last = (from, value)
+        return value
+    }
+}
+
 /// One `track`. Its owner keeps it, so it goes with its owner, along with what `value` reads: kept by the observation,
 /// it would keep an app's model for as long as a value of the model didn't change. With no owner, the observation does.
 @MainActor

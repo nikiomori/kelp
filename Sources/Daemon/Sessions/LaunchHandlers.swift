@@ -13,8 +13,9 @@ extension SessionCreate: Handled {
     var fence: Fence {
         Fence(
             inWorkspace: worktreeId, writesInFolder: cwd,
-            notForAgents: tmux == nil
-                ? nil : "An agent's terminals aren't tmux sessions: tmux sessions are the user's to attach.")
+            notForAgents: tmux != nil
+                ? "An agent's terminals aren't tmux sessions: tmux sessions are the user's to attach."
+                : pasted.map { _ in SessionSend.onlyTheirs })
     }
     func handle(_ sessions: Sessions) throws -> Session {
         if let bot = Bot.id(ofAgent: agent) { return try sessions.bots.open(bot, for: self, sessions) }
@@ -35,6 +36,7 @@ extension SessionCreate: Handled {
         guard let dir else { throw RPCError.invalidParams("cwd or worktreeId required") }
         var launch = Sessions.Launch(self)
         launch.env = env.flatMap { $0.isEmpty ? nil : $0 }
+        launch.pasted = pasted
         // Asked from inside a session, the parent asked for is that one, whatever id was sent (`Callers.caller`). A
         // background client has no session, so it names one it started (`AgentRules`).
         let asker = Sessions.asker.flatMap { $0.hasPrefix(Caller.client) ? nil : $0 }

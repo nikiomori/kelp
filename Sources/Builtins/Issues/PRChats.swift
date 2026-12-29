@@ -11,8 +11,9 @@ enum PRChats {
     /// The live agent chats in `folder`, the one that needs you most first.
     static func on(_ folder: Worktree?, _ app: AppModel) -> [Session] {
         guard let folder else { return [] }
-        return pressing(app.sessions.filter { $0.worktreeId == folder.id && $0.isAgent && $0.status != .exited })
+        return pressing(app.sessions.filter { $0.worktreeId == folder.id && isLive($0) })
     }
+    static func isLive(_ chat: Session) -> Bool { chat.isAgent && chat.status != .exited }
 
     /// Asks, then failed, then done and not looked at, then working, then the rest; in their own order within each.
     static func pressing(_ chats: [Session]) -> [Session] {
@@ -81,6 +82,12 @@ enum PRChats {
     /// What tells two showings of the chats apart, so a list or a bar draws them again only when it changes.
     static func look(_ chats: [Session], _ app: AppModel) -> [String] {
         chats.map { "\($0.id) \($0.shownStatus) \($0.unread) \(app.catalog.displayName($0))" }
+    }
+    /// All that `view` draws `chats` from but the catalog's name and logo for the agent: `look`, then what the first
+    /// one's mark shows and VoiceOver says.
+    static func facts(_ chats: [Session], _ app: AppModel) -> [String] {
+        guard let chat = chats.first else { return [] }
+        return look(chats, app) + [chat.cornerStatus?.rawValue ?? "", "\(chat.limitHit != nil)", chat.statusWords]
     }
 
     /// The chat's words over a button or a row: the click goes to what is under them.

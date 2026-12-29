@@ -219,6 +219,8 @@ final class ForgeRowCell: NSView, Hoverable {
     private let name: NSTextField
     /// Merge…, at the end of the line under the title while the pointer is on a PR that can go in.
     private(set) var mergeButton: NSButton?
+    /// What the row was drawn from besides its item (`TasksViewController.facts`).
+    var facts: [AnyHashable?]?
 
     /// Keeps the line's words clear of Merge… while it shows.
     private var roomForMerge: NSLayoutConstraint?

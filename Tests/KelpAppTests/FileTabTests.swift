@@ -535,7 +535,7 @@ extension AppOfItsOwn {
 }
 
 /// The words of the banners standing in the app's windows.
-@MainActor private func bannerWords() -> [String] {
+@MainActor func bannerWords() -> [String] {
     func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
     let views = NSApp.windows.compactMap { $0.contentView?.superview ?? $0.contentView }.flatMap(all)
     return views.filter { String(describing: type(of: $0)) == "BannerCard" }.flatMap {

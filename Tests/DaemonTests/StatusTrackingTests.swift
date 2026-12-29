@@ -35,6 +35,28 @@ private func onHost() -> LiveSession.State {
     #expect(!compacting.isEmpty && s.record.summary == compacting)
 }
 
+/// Not every agent's hooks or reports tell that a question was answered, or clear what the last turn said (a failure). What
+/// is said since stays.
+@Test func aRowStopsSayingWhatIsOver() {
+    var s = hooked()
+    s.hook(.working)
+    for since in ["", "Stopped by you"] {
+        s.hook(.waiting, message: "Allow npm test?", asker: "")
+        _ = s.sync()
+        #expect(s.record.status == .waiting && s.record.summary == "Allow npm test?")
+        if s.answeredOne() { s.detector.override(.working) }
+        if !since.isEmpty { s.record.summary = since }
+        _ = s.sync()
+        #expect(s.record.status == .working && s.record.summary == since)
+    }
+    s.apply(.init(state: "error", msg: "401: Wrong key"))
+    s.apply(.init(state: "working"))
+    #expect(s.record.summary.isEmpty)
+    s.apply(.init(state: "working", msg: "Migrating table 3 of 10"))
+    s.apply(.init(state: "working", progress: 30))
+    #expect(s.record.summary == "Migrating table 3 of 10")
+}
+
 /// A Stop that never reached Kelp, or a turn cut short, leaves nothing to say so on a host either: the same wait ends it,
 /// longer while a subagent runs, as nothing prints then. Without it the row kept the Mac awake until the next prompt.
 @Test func aHostsWorkingRowThatWentQuietIsReleased() {

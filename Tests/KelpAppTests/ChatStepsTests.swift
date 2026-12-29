@@ -80,6 +80,24 @@ func aPictureSentStaysDrawn(recorded: String, isIt: Bool) throws {
     #expect((model.thumbnails[ChatPicture(step: "u", index: 0)]?.image === image) == isIt && model.sending.isEmpty)
 }
 
+/// A message shows once: on its way until its agent has it, which may have it in other words. One the agent never heard
+/// stays on its way, and the next ones don't show twice for it.
+@MainActor
+@Test(
+    arguments: [
+        (["Go on"], ["Go on"], []), (["?", "Go on"], ["Go on"], ["?"]), (["First", "Then"], ["1. First"], ["Then"]),
+        (["Again", "Again"], ["Again"], ["Again"]), (["First", "Then"], ["First", "Then"], []),
+        ([], ["Typed there"], [])
+    ] as [([String], [String], [String])])
+func aMessageShowsOnce(sent: [String], heard: [String], onTheirWay: [String]) {
+    let model = ChatModel(id: "a", app: BareApp().app)
+    model.show(.init(turns: [], more: false, known: true))
+    model.sending = sent
+    let turns = heard.enumerated().map { SessionConversation.Turn(id: "\($0)", role: .user, text: $1) }
+    model.show(.init(turns: turns, more: false, known: true))
+    #expect(model.sending == onTheirWay)
+}
+
 /// A picture is drawn whole: 160 points high among others, up to 320 alone, never larger than it is.
 @Test(arguments: [
     (1257, 480, false, 419, 160), (222, 480, false, 74, 160), (1200, 600, true, 640, 320), (32, 20, false, 32, 20),

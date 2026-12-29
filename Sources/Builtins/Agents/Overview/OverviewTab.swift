@@ -4,9 +4,8 @@ import DesignKit
 import KelpKit
 import WorkbenchKit
 
-/// The "overview:" screen: the page, and while its agent can be talked to here (`SettingKeys.overviewTalk`), a field at
-/// its top. What is typed there goes to one chat for every project, whose terminal opens beside the page as an
-/// ordinary pane. Closed, the chat goes on, and it opens again by itself once it asks, fails or has an answer.
+/// The "overview:" screen: the page, and beside it, when the user opens it, the chat of the agent that manages the
+/// goals and answers what is asked here. Closed, the chat goes on, and what it asks comes up on the page's stage.
 @MainActor
 final class OverviewTab: TabContent {
     let uri: String
@@ -26,66 +25,43 @@ final class OverviewTab: TabContent {
         field = OverviewField()
         page = OverviewPageHost(OverviewView(app: app, place: place, field: field), place: place)
         split.addArrangedSubview(page)
-        field.onSend = { [weak self] in self?.send($0) }
-        field.who.onClick = { [weak field, app] in field?.who.popUpMenuBelow(OverviewMenu.answers(app)) }
+        field.onType = { [place] in place.words = $0 }
+        field.onStart = { [weak self] in self?.start($0) }
+        field.onAsk = { [weak self] in self?.ask($0) }
         track(owner: self) { [app] in
-            Values(app.workbench.overviewChat, app.workbench.chatBeside, app.settings[SettingKeys.overviewTalk])
+            Values(app.workbench.overviewChat, app.workbench.chatBeside)
         } changed: { [weak self] _ in
             self?.update()
-        }
-        // It opens by itself once, as the news comes, so it can be closed while it still asks. What it says by itself
-        // as planned is news on the page instead (`OverviewModel.told`). This is apart
-        // from what shows the pane, which wouldn't see a change made in its own turn.
-        track(owner: self) { [app] in
-            app.workbench.overviewChat.map { Self.opens($0, app) } == true
-        } changed: { [weak self] news in
-            guard let self, news, split.window != nil else { return }
-            app.workbench.chatBeside = app.workbench.overviewChat?.id
         }
         track(owner: self) { [app] in
             app.settings[SettingKeys.overviewAgent]
         } changed: { [weak self] agent in
             self?.answers(agent)
         }
-        // A step into Today takes the keyboard from the field, which isn't there, so Esc is heard; the step back gives
-        // it back.
+        // What the user went to on the stage takes the keyboard, so ↩ and Esc are for it.
         track(owner: self) { [place] in
-            place.fromNow
-        } changed: { [weak self] inside in
-            guard let self, page.window != nil else { return }
-            if inside { page.window?.makeFirstResponder(page) } else if place.page == .now { focusField() }
+            place.steps
+        } changed: { [page] _ in
+            page.follow()
         }
     }
 
     /// Whether it's talked to from the Mac too, and not only from a phone.
-    private static func talksHere(_ app: AppModel) -> Bool {
-        app.settings[SettingKeys.overviewTalk] == "everywhere"
-    }
+    static func talksHere(_ app: AppModel) -> Bool { app.settings[SettingKeys.overviewTalk] == "everywhere" }
 
-    /// Whether the chat opens by itself: it asks, failed or has answered the user.
-    static func opens(_ chat: Session, _ app: AppModel) -> Bool {
-        chat.wantsYou && (chat.shownStatus != .done || chat.planned(app) == nil)
-    }
-
-    /// Whether the page has its field: it steps aside for the prompt of the chat open beside it.
-    static func showsField(_ app: AppModel) -> Bool {
-        talksHere(app) && app.workbench.chatBeside.flatMap(app.session) == nil
-    }
-
-    /// Without the field, coming here is the way to a chat that a phone started.
+    /// The keyboard goes to the chat while it is open, to the question on the stage, or to the field when there is
+    /// none.
     func focus() {
-        if let chat = app.workbench.overviewChat, Self.opens(chat, app) || !Self.talksHere(app) {
-            app.workbench.chatBeside = chat.id
-        }
         update()
-        if let pane { pane.focus() } else { focusField() }
+        if let pane { pane.focus() } else { focusPage() }
     }
-    private func focusField() { if Self.showsField(app) { field.focus() } }
+    private func focusPage() {
+        if Self.talksHere(app), OverviewNeed.all(app).isEmpty { field.focus() } else { page.focus() }
+    }
 
-    /// Names who answers in the field. Another agent's chat open beside the page goes, so what is typed next is typed
-    /// in the field and reaches the one picked; one at work or with a question open is finished first.
+    /// The chat open beside the page goes once another agent is picked to answer; one at work or with a question open
+    /// is finished first.
     private func answers(_ agent: String) {
-        field.show(app.catalog.name(agent), icon: app.catalog.icon(agent, size: TextSize.of(Metrics.markMenu)))
         guard let beside = app.workbench.chatBeside.flatMap(app.session), beside.agent != agent,
             ![.working, .waiting].contains(beside.status)
         else { return }
@@ -114,26 +90,45 @@ final class OverviewTab: TabContent {
     private func closePane() {
         app.workbench.chatBeside = nil
         update()
-        focusField()
+        focusPage()
     }
 
-    /// Sends what's typed. It stays in the field until the chat has it, so a refusal loses nothing. While the chat asks
-    /// something it opens instead, because the words would answer its question.
-    func send(_ text: String) {
-        guard !field.sending else { return }
+    /// Begins a goal with what's typed, and shows it. The words stay in the field until its agent has them, so a
+    /// refusal loses nothing.
+    func start(_ words: String) {
+        let project = place.project(among: NewGoal.projects(app), last: NewGoal.last(app))
+        send { [app, place, steps = place.steps] in
+            guard let project, let goal = await app.call(TreeNew(repoId: project, words: words)) else { return false }
+            if place.steps == steps { place.show(.goal(goal.id)) }   // or they went elsewhere meanwhile
+            return true
+        }
+    }
+
+    /// Only asks what's typed, and opens the chat that answers. While that chat asks something itself it opens instead,
+    /// because the words would answer its question.
+    func ask(_ words: String) {
         if let chat = app.workbench.overviewChat, chat.status == .waiting {
             app.workbench.chatBeside = chat.id
             return
         }
+        send { [weak self, app] in
+            guard let chat = await app.call(OverviewSend(text: words)) else { return false }
+            app.upsert(chat)
+            app.workbench.chatBeside = chat.id
+            self?.update()
+            self?.pane?.focus()
+            return true
+        }
+    }
+
+    private func send(_ work: @escaping @MainActor () async -> Bool) {
+        guard !field.sending else { return }
         field.sending = true
         Task {
             defer { field.sending = false }
-            guard let chat = await app.call(OverviewSend(text: text)) else { return }
+            guard await work() else { return }
             field.text = ""
-            app.upsert(chat)
-            app.workbench.chatBeside = chat.id
-            update()
-            pane?.focus()
+            place.project = nil
         }
     }
 }
@@ -241,80 +236,4 @@ final class OverviewPane: NSView {
         name.textColor = chat.status == .waiting ? .textOrange : .labelColor
     }
     func focus() { session.focus() }
-}
-
-/// What is asked at the top of the page: "❯ Ask or start something", who reads it (a menu), and Send, which ↩ does too.
-/// `FieldBox` draws the box round it.
-@MainActor
-final class OverviewField: NSView, NSTextFieldDelegate {
-    private let input = NSTextField()
-    let who = TextButton("")
-    private var wantsFocus = false
-    var onSend: ((String) -> Void)?
-    var text: String {
-        get { input.stringValue }
-        set { input.stringValue = newValue }
-    }
-    /// True while the chat is being given what was typed.
-    var sending = false { didSet { input.isEditable = !sending } }
-
-    init() {
-        super.init(frame: .zero)
-        let font = NSFont.uiMono(TextSize.body), prompt = NSTextField(labelWithString: "❯")
-        let hint = String(localized: "Ask or start something")
-        for part in [prompt, input] { part.font = font }
-        prompt.textColor = .secondaryLabelColor
-        prompt.setAccessibilityElement(false)
-        input.isBordered = false
-        input.drawsBackground = false
-        input.focusRingType = .none
-        input.placeholderAttributedString = NSAttributedString(
-            string: hint, attributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor])
-        input.setAccessibilityLabel(hint)
-        input.cell?.isScrollable = true
-        input.cell?.wraps = false
-        input.delegate = self
-        // The words have the room that's left. Without this a field that can't be edited, as while it sends, is as wide
-        // as its text.
-        input.setContentHuggingPriority(.defaultLow - 1, for: .horizontal)
-        input.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        who.pullsDown = true
-        who.imagePosition = .imageLeading
-        who.imageHugsTitle = true
-        who.toolTip = String(localized: "Answered by")
-        let send = IconButton(.symbol("arrow.up"), tip: String(localized: "Send")) { [weak self] in self?.submit() }
-        let row = NSStackView(views: [prompt, input, who, send])
-        row.spacing = Metrics.gapWide
-        row.distribution = .fill
-        pin(row)
-        setContentHuggingPriority(.required, for: .vertical)
-    }
-    required init?(coder: NSCoder) { fatalError("not from a nib") }
-
-    func show(_ agent: String, icon: NSImage?) {
-        who.words = agent
-        who.image = icon
-        who.setAccessibilityLabel(String(localized: "Answered by") + ": " + agent)
-    }
-
-    /// Types here, at once or as soon as the page shows the field.
-    func focus() {
-        wantsFocus = window == nil
-        window?.makeFirstResponder(input)
-    }
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        if window != nil, wantsFocus { focus() }
-    }
-
-    private func submit() { if !text.allSatisfy(\.isWhitespace) { onSend?(text) } }
-
-    /// A click anywhere on the line types in it.
-    override func mouseDown(with event: NSEvent) { focus() }
-
-    func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
-        guard command == #selector(NSResponder.insertNewline(_:)) else { return false }
-        submit()
-        return true
-    }
 }
