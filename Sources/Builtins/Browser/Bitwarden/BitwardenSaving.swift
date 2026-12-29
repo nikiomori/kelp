@@ -155,8 +155,9 @@ extension Bitwarden {
         }
     }
 
-    /// The browser stores that hold passwords: the one profiles share, and each profile's own.
+    /// The browser stores that hold passwords: the one profiles share, and each profile's and each space's own.
     private var stores: [UUID?] {
-        [nil] + Profile.list(stored: app.settings[SettingKeys.kelpProfiles]).filter(\.ownBrowser).map(\.browserStore)
+        let profiles = Profile.list(stored: app.settings[SettingKeys.kelpProfiles]).filter(\.ownBrowser)
+        return [nil] + profiles.map(\.browserStore) + BrowserPlace.ownStores(app)
     }
 }

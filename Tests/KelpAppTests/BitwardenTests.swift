@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import TestSupport
 import Testing
@@ -243,6 +244,7 @@ extension OneAtATime {
     /// server takes no more for now, the rest goes a little later.
     @Test(.timeLimit(minutes: 1)) func aFilesLoginsMoveToBitwardenInRounds() async throws {
         _ = testHome
+        _ = NSApplication.shared   // giving up would show a banner
         let app = AppModel(), bitwarden = Bitwarden.of(app), passwords = BrowserPasswords(store: nil)
         try await passwords.removeAll()
         let kept = bitwardenItem("robin", ["https://shop.example"], "mine", ["id": "1"])
@@ -277,6 +279,28 @@ extension OneAtATime {
         let there = Set(bitwarden.saved ?? [])
         #expect(found.new.allSatisfy { there.contains($0.login) })   // what the sheet counts
         try await passwords.removeAll()
+    }
+
+    /// A password saved in a space with logins of its own goes to Bitwarden as any other.
+    @Test(.timeLimit(minutes: 1)) func aSpacesPasswordMovesToBitwardenToo() async throws {
+        let rig = try AskRig(), bitwarden = Bitwarden.of(rig.app), tool = try standIn()
+        defer {
+            rig.window.orderOut(nil)
+            drop(tool)
+        }
+        rig.place.all.add("Work")
+        rig.place.all.change(rig.place.all.current) { $0.ownLogins = true }
+        let store = try #require(rig.place.all.logins(of: rig.place.all.current)),
+            vault = BrowserPasswords(store: store)
+        let ada = try #require(BrowserPasswords.Login(site: "shop.example", username: "ada"))
+        (bitwarden.tool, bitwarden.account) = (tool, "robin@example.com")
+        try await bitwarden.unlock(phrase)
+        try await vault.save("secret", for: ada)
+        await bitwarden.take(ada, from: store)
+        await bitwarden.moving?.value
+        #expect(try bitwardensOwn(tool) == ["ada: secret"])
+        #expect(try await vault.entries().isEmpty)
+        try await vault.removeAll()
     }
 
     /// The Passwords tab lists all that Bitwarden has while it is open, but for what Kelp may not type, and what moves
