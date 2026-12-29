@@ -233,21 +233,17 @@ extension OneAtATime {
         #expect(try await waitFor(5) { model.onPage.contains("40") && !model.onPage.contains("90") })
         try await chat.rest()
         if byHand {
-            nonisolated(unsafe) var lowest: CGFloat = 0   // posted on this thread, as the page moves
-            let page = chat.scroll.contentView, moved = NSView.boundsDidChangeNotification
-            let watch = NotificationCenter.default.addObserver(forName: moved, object: page, queue: nil) { _ in
-                MainActor.assumeIsolated { lowest = max(lowest, page.bounds.minY) }
-            }
-            defer { NotificationCenter.default.removeObserver(watch) }
             // At the end of what is drawn the page stops, and doesn't run on as more comes, be it the last of it. Nor
             // is it at the chat's end and back in one go, which would blink.
             #expect(!model.onPage.contains("109"))
             for turn in 0..<20 where !model.onPage.contains("109") {
                 let place = try #require(chat.place(of: read)), way = Int32(chat.now.toEnd - start.toEnd)
-                try await chat.wheel(-way)
-                try await chat.rest()
+                let places = try await chat.places {
+                    try await chat.wheel(-way)
+                    try await chat.rest()
+                }
                 #expect(abs((chat.place(of: read) ?? 0) - place + CGFloat(way)) < 1, "turn \(turn)")
-                #expect(lowest - chat.now.top < 1, "turn \(turn)")
+                #expect(places.allSatisfy { $0 - chat.now.top < 1 }, "turn \(turn)")
             }
             try await chat.wheel(-30_000)
         } else {
@@ -471,6 +467,19 @@ extension OneAtATime {
         model.show(talk(151))
         #expect(try await waitFor(5) { model.onPage.contains("150") && abs(chat.now.toEnd - start.toEnd) < 1 })
     }
+
+    /// With less motion the page is at a message at once, be it near enough to slide to.
+    @Test func withLessMotionNothingSlides() async throws {
+        Motion.pinned = true
+        defer { Motion.pinned = nil }
+        let chat = try await longChat(20)
+        let places = try await chat.places {
+            chat.model.seeks = "q0"
+            #expect(try await waitFor(5) { chat.now.top < 100 })
+            try await chat.rest()
+        }
+        #expect(places.count == 1, "\(places)")
+    }
 }
 
 private let longAnswer = (0..<40).map { "Last \($0)" }.joined(separator: "\n\n")
@@ -557,6 +566,18 @@ private struct RowsView: View {
                 last = now
                 return still > 9 && since.duration(to: .now) > .seconds(seconds)
             })
+    }
+
+    /// Where the page has been meanwhile, one place after another.
+    func places(_ work: () async throws -> Void) async throws -> [CGFloat] {
+        nonisolated(unsafe) var places: [CGFloat] = []   // posted on this thread, as the page moves
+        let page = scroll.contentView, moved = NSView.boundsDidChangeNotification
+        let watch = NotificationCenter.default.addObserver(forName: moved, object: page, queue: nil) { _ in
+            MainActor.assumeIsolated { if places.last != page.bounds.minY { places.append(page.bounds.minY) } }
+        }
+        defer { NotificationCenter.default.removeObserver(watch) }
+        try await work()
+        return places
     }
 
     /// Turns the wheel up. A turn the page doesn't follow (seen on CI) is made again, as a hand would: after a second's

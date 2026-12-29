@@ -291,7 +291,8 @@ struct ChatView: View {
     /// What it goes to is drawn by now.
     private func move(to goal: Goal, _ scroll: ScrollViewProxy) {
         self.goal = nil
-        withAnimation(goal.slides ? .easeOut(duration: Motion.duration(Motion.fast)) : nil) {
+        // In an animation of no time the page would slide all the same.
+        withAnimation(goal.slides && !Motion.reduced ? .easeOut(duration: Motion.fast) : nil) {
             scroll.scrollTo(goal.id, anchor: goal.anchor)
         }
     }
