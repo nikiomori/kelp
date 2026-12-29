@@ -96,6 +96,18 @@ extension ConversationTurns.Reader {
                     return (given?["answers"] as? [String]).map { (one.question, Self.plain($0)) }
                 }
             )
+        case "retained_context":
+            // Codex's own models ask from a script, so only what was answered tells of it. What was picked follows the
+            // question, with what it means.
+            guard let call = payload?["call_id"] as? String, asked[call] == nil else { return nil }
+            let answers = ChatLines.answers(payload?["questions"]) { $0["answer"] as? String }
+            return (
+                call,
+                answers.map { words, answer in
+                    let question = SessionQuestion(question: String(words.prefix { !$0.isNewline }), options: [])
+                    return (question, Self.plain(answer.split(separator: "\n", maxSplits: 1).map(String.init)))
+                }
+            )
         default: return nil
         }
     }

@@ -156,12 +156,14 @@ public enum ConversationTurns {
                 if let message = entry["message"] as? [String: Any] { readPi(message, at: at) }
             case ("response_item", "message"?): say(payload?["role"] as? String, payload?["content"], at: at)
             case ("event_msg", "task_complete"?): end()
+            case ("event_msg", "item_completed"?): aside(payload?["item"])
+            case ("compacted", _): shorten(to: payload?["message"] as? String)
             case ("response_item", "reasoning"?): think(JSONL.texts(payload?["summary"]).joined(separator: "\n\n"))
             case ("response_item", let kind?) where kind.hasSuffix("_call"):
                 let raw = payload?["arguments"] ?? payload?["input"] ?? payload?["action"]
                 let sent: Any? = (raw as? String).flatMap { JSONL.object(Data($0.utf8)) } ?? raw
                 let name = payload?["name"] as? String ?? (kind == "local_shell_call" ? "shell" : nil)
-                if !asks(name, sent, call: payload?["call_id"]) {
+                if name.map(ConversationTurns.asides.contains) != true, !asks(name, sent, call: payload?["call_id"]) {
                     called(payload?["call_id"] ?? payload?["id"], at: at) { $0.used(name, sent) }
                 }
             default: break

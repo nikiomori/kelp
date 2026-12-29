@@ -83,6 +83,33 @@ private var claude: [[String: Any]] {
     #expect(chat.turns.map(\.text) == ["Here it is.\n\n# Free each slot once\n\n1. Count a dropped upload once"])
 }
 
+/// Codex tells and asks the user something with a call and works on. The words are its own, and the call no step.
+@Test func whatCodexSaysAmidItsWorkIsAMessage() throws {
+    func line(_ type: String, _ payload: [String: Any], _ second: Int) -> [String: Any] {
+        ["type": type, "timestamp": at(second), "payload": payload]
+    }
+    func call(_ id: String, _ name: String, _ second: Int) -> [String: Any] {
+        line("response_item", ["type": "function_call", "call_id": id, "name": name, "arguments": "{}"], second)
+    }
+    func item(_ id: String, _ text: String, _ second: Int, _ more: [String: Any]) -> [String: Any] {
+        let item: [String: Any] = ["type": "AgentMessage", "id": id, "content": [["type": "Text", "text": text]]]
+        return line("event_msg", ["type": "item_completed", "item": item.merging(more) { $1 }], second)
+    }
+    let first: [String: Any] = [
+        "type": "message", "role": "assistant", "content": [["type": "output_text", "text": "I look."]]
+    ]
+    let chat = ConversationTurns.chat(
+        inTail: try data([
+            item("m", "I look.", 1, [:]), line("response_item", first, 1),
+            call("a", "send_message_to_user_async", 2), item("a", "It is line 14.", 2, ["delivery": "async"]),
+            call("b", "exec_command", 3), call("c", "request_user_input_async", 4),
+            item("c", "How many tries?\n- Three\n- Five", 4, ["delivery": "async"])
+        ]), cut: false)
+    #expect(
+        chat.turns.map(\.text) == ["I look.\n\nIt is line 14.", "Ran 1 command", "How many tries?\n- Three\n- Five"])
+    #expect(chat.turns.flatMap { $0.steps ?? [] }.map(\.id) == ["b"])
+}
+
 /// Codex's code mode runs its tools from a script, which holds the command, or the patch with its lines.
 @Test func aCodexScriptReadsAsWhatItRuns() throws {
     func call(_ id: String, _ script: String, _ second: Int) -> [String: Any] {
