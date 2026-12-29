@@ -1,5 +1,4 @@
 import AppKit
-import Core
 import Foundation
 import Network
 import TestSupport
@@ -8,6 +7,7 @@ import WebKit
 import WorkbenchKit
 
 @testable import BuiltinBrowser
+@testable import Core
 @testable import KelpKit
 
 /// A window with one screen, the chats `c1` and `c2` on it, and a page of the user's.
