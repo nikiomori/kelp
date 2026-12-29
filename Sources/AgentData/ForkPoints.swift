@@ -14,9 +14,9 @@ public enum ForkPoints {
     /// Whether Kelp made a copy with the /rename to `title`, so it isn't the user's.
     static func copied(_ title: String) -> Bool { title.hasSuffix(unseen) || title.hasSuffix(mark) }
 
-    /// How much of the file's end is read, and how many turns are offered.
-    /// Limit: earlier turns of a very long chat aren't offered.
-    static let tailBytes = 16 << 20, most = 20
+    /// How much of the file's end is read.
+    /// Limit: what stands before that can't be forked after, and the message sent next can't be edited.
+    static let tailBytes = 16 << 20
 
     /// The turns of Claude Code's conversation in `url`, newest first. `id` is the entry the turn ended with
     /// (`--resume-session-at`).
@@ -48,10 +48,9 @@ public enum ForkPoints {
             }
             places.note(entry, before: before, turns: asked.count)
         }
-        return zip(asked, asked.dropFirst()).reversed().lazy.compactMap { turn, next in
+        return zip(asked, asked.dropFirst()).reversed().compactMap { turn, next in
             next.id.map { SessionForkPoints.Point(id: $0, prompt: JSONL.clip(turn.prompt, 200), at: turn.at) }
         }
-        .prefix(most).map { $0 }
     }
 
     private struct Turn {
@@ -119,9 +118,8 @@ public enum ForkPoints {
     }
 
     private static func points(_ turns: [Turn]) -> [SessionForkPoints.Point] {
-        turns.filter { !$0.isCommand }.dropLast().reversed().lazy.compactMap { turn in
+        turns.filter { !$0.isCommand }.dropLast().reversed().compactMap { turn in
             turn.end.map { SessionForkPoints.Point(id: $0, prompt: JSONL.clip(turn.prompt, 200), at: turn.at) }
         }
-        .prefix(most).map { $0 }
     }
 }

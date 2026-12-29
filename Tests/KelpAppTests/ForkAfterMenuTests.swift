@@ -7,14 +7,19 @@ import os
 
 @testable import KelpKit
 
-/// The chat's menu offers Fork After only once the chat turns out to have an earlier turn, each named by its prompt.
+/// The chat's menu offers Fork After only once the chat turns out to have an earlier turn, each named by its prompt,
+/// and no more than the last 20.
 @MainActor
 @Test(arguments: [
     (
         #"[{"id":"a2","prompt":"Back off"},{"id":"a1","prompt":"Add a retry","at":788000000}]"#,
         ["“Back off”", "“Add a retry”"]
     ),
-    ("[]", [])
+    ("[]", []),
+    (
+        "[" + (1...25).map { #"{"id":"a\#($0)","prompt":"Ask \#($0)"}"# }.joined(separator: ",") + "]",
+        (1...20).map { "“Ask \($0)”" }
+    )
 ])
 func forkAfterListsTheChatsEarlierTurns(answer: String, titles: [String]) async throws {
     _ = testHome

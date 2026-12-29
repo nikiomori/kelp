@@ -150,6 +150,25 @@ extension OneAtATime {
         await model.edit(both, at: .start)
         #expect(model.editing?.draft == ChatDraft(text: "Look", files: [own]))
     }
+
+    /// A message that can't be changed any more, as no copy can end before it: the agent isn't stopped for nothing.
+    @Test func anAgentWorksOnWhenAMessageCantBeChanged() async throws {
+        let rig = try await AppRig(files: [:]), agent = FieldAgent()
+        defer { rig.done() }
+        let folder = rig.root.appendingPathComponent("agents")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try JSONEncoder().encode(
+            AgentManifest(id: "asker", name: "Asker", command: "/bin/bash", args: agent.args, env: agent.env)
+        ).write(to: folder.appendingPathComponent("asker.json"))
+        rig.app.sessions = [try await rig.client.call(SessionCreate(cwd: rig.repo, agent: "asker"))]
+        let model = ChatModel(id: rig.app.sessions[0].id, app: rig.app)
+        #expect(await model.send("Fix the queue"))
+        #expect(try await waitFor(20) { agent.lines == ["Fix the queue"] && model.working })
+        let answer = ChatAnswer(ended: .distantPast, began: nil, after: nil)
+        model.editing = ChatEdit(turn: "u", place: .after(answer), draft: ChatDraft(text: "Fix it twice"))
+        await model.sendEdited()
+        #expect(agent.keys.isEmpty && model.working && model.editing?.sends == nil && model.editing != nil)
+    }
 }
 
 /// The files go back to where the message's own turn began, also when a turn the chat went back from began near it.

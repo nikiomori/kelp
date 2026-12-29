@@ -163,9 +163,12 @@ package struct AgentActions {
         }
     }
 
-    /// Adds the turns a chat can be forked after, each named by the prompt that started it.
+    /// Adds the last 20 turns a chat can be forked after, each named by the prompt that started it. An earlier one is
+    /// forked under its answer.
     func addForkPoints(_ points: [SessionForkPoints.Point], to menu: NSMenu, _ sid: String) {
-        let names = points.map { "“" + ($0.prompt.count > 48 ? $0.prompt.prefix(47) + "…" : $0.prompt) + "”" }
+        let names = points.prefix(20).map {
+            "“" + ($0.prompt.count > 48 ? $0.prompt.prefix(47) + "…" : $0.prompt) + "”"
+        }
         let column = NSMenuItem.noteColumn(names)
         for (point, name) in zip(points, names) {
             let item = menu.add(name) {

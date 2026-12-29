@@ -133,7 +133,7 @@ func aCodexChatForksAfterItsFinishedTurns(events: [String], offers: [String]) th
 private func codex(_ events: [String]) -> [[String: Any]] {
     events.enumerated().map { index, event -> [String: Any] in
         let (kind, what) = (event.prefix { $0 != " " }, String(event.drop { $0 != " " }.dropFirst()))
-        let at = String(format: "2026-12-22T09:41:%02d.000Z", index)
+        let at = String(format: "2026-12-22T09:%02d:%02d.000Z", 41 + index / 60, index % 60)
         func note(_ payload: [String: Any]) -> [String: Any] {
             ["type": "event_msg", "timestamp": at, "payload": payload]
         }
@@ -169,7 +169,12 @@ private func codex(_ events: [String]) -> [[String: Any]] {
         (["a - ask One", "b a say Done", "c b ask Two", "e b exit", "f e ask Other way"], ["f One"])
     ] as [([String], [String])])
 func anotherAgentsChatForksBeforeItsNextMessages(lines: [String], offers: [String]) throws {
-    let entries = lines.map { line -> [String: Any] in
+    let points = ForkPoints.others(try data(others(lines)))
+    #expect(points.map { "\($0.id) \($0.prompt)" } == offers && points.allSatisfy { $0.at != nil })
+}
+
+private func others(_ lines: [String]) -> [[String: Any]] {
+    lines.map { line -> [String: Any] in
         let parts = line.split(separator: " ", maxSplits: 3).map(String.init)
         var entry: [String: Any] = ["type": "message", "timestamp": "2026-12-22T09:41:00.000Z"]
         if parts[0] != "-" { entry["id"] = parts[0] }
@@ -180,6 +185,16 @@ func anotherAgentsChatForksBeforeItsNextMessages(lines: [String], offers: [Strin
         if parts[2] == "told" { message["synthetic"] = true }
         return entry.merging(["message": message]) { $1 }
     }
-    let points = ForkPoints.others(try data(entries))
-    #expect(points.map { "\($0.id) \($0.prompt)" } == offers && points.allSatisfy { $0.at != nil })
+}
+
+/// However long a chat is, each of its turns but the last is offered, so any message after one can be edited.
+@Test func aLongChatForksAfterEachOfItsTurns() throws {
+    let turns = 1...40, offers = turns.dropLast().reversed().map(String.init)
+    let read = [
+        ForkPoints.claude(
+            tail: try claude(turns.flatMap { [("u\($0)", "asked", "\($0)", nil), ("a\($0)", "said", "Done", nil)] })),
+        ForkPoints.codex(tail: try data(codex(turns.flatMap { ["start \($0)", "ask \($0)", "done \($0)"] }))),
+        ForkPoints.others(try data(others(turns.flatMap { ["\($0) - ask \($0)", "- - say Done"] })))
+    ]
+    for points in read { #expect(points.map(\.prompt) == offers) }
 }
