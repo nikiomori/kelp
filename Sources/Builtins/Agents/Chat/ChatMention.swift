@@ -101,8 +101,9 @@ extension ChatPick {
             }
         }
     }
-    /// The files and the chats shown when there is more than files: letters typed find the rest.
-    static let fewPages = 3, fewFiles = 5, fewSymbols = 3, fewChats = 3, fewTerminals = 5
+    /// The files and the chats shown when there is more than files: letters typed find the rest. `fewFolders` are among
+    /// the files.
+    static let fewPages = 3, fewFiles = 5, fewFolders = 2, fewSymbols = 3, fewChats = 3, fewTerminals = 5
 
     /// Whether a word of `text` starts with `query`. Pages stand over the files, so a looser match would take ↩ from
     /// the file that is typed. After a letter without case a word can start too: Chinese and Japanese have no spaces.

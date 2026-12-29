@@ -65,7 +65,7 @@ public struct PageWriter {
     static func indent(_ lead: String) -> String { String(lead.map { $0 == ">" || $0 == "\t" ? $0 : " " }) }
 
     /// A lead for the next item of its list, with an empty box and the next number.
-    static func next(_ lead: String) -> String? {
+    public static func next(_ lead: String) -> String? {
         guard let mark = lead.wholeMatch(of: /(.*?)([-*+]|(\d{1,9})([.)]))([ \t]+)(\[[ xX]\][ \t]+)?/) else {
             return nil
         }

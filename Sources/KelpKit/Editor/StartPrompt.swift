@@ -1,8 +1,9 @@
 import AppKit
 import DesignKit
+import Markdown
 
 /// A field for words to an agent (the empty workspace's first task, a chat Kelp draws): it grows with the text up to
-/// six lines and then scrolls, ↩ sends them and ⇧↩ goes to a new line.
+/// six lines and then scrolls, ↩ sends them and ⇧↩ goes to a new line, which goes on with a list.
 @MainActor
 package final class StartPrompt: NSView, NSTextViewDelegate {
     private static let mostLines: CGFloat = 6
@@ -144,9 +145,29 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
 
     package func textView(_ view: NSTextView, doCommandBy sel: Selector) -> Bool {
         if onCommand?(sel) == true { return true }
-        guard sel == #selector(NSResponder.insertNewline(_:)) else { return false }
-        if text.shiftHeld { view.insertNewlineIgnoringFieldEditor(nil) } else { onReturn?(view.string) }
+        switch sel {
+        case #selector(NSResponder.insertNewline(_:)) where !text.shiftHeld: onReturn?(view.string)
+        case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)),
+            #selector(NSResponder.insertLineBreak(_:)):
+            newLine()
+        default: return false
+        }
         return true
+    }
+
+    /// Goes to a new line, which goes on with the list the caret is in. An item without words ends it.
+    private func newLine() {
+        let all = text.string as NSString, at = text.selectedRange()
+        let line = all.lineRange(for: NSRange(location: at.location, length: 0))
+        let words = all.substring(with: line).trimmingCharacters(in: .newlines)
+        guard let mark = words.prefixMatch(of: /[ \t]*(?:[-*]|\d{1,3}\.)[ \t]+(?:\[[ xX]\][ \t]+)?/)?.output,
+            at.location >= line.location + mark.utf16.count, let next = PageWriter.next(String(mark))
+        else { return text.insertNewlineIgnoringFieldEditor(nil) }
+        if mark.endIndex == words.endIndex {
+            replace(NSRange(location: line.location, length: words.utf16.count), with: "")
+        } else {
+            type("\n" + next)
+        }
     }
 
     /// Return and ⇧Return reach the delegate as the same command, so the text view notes whether Shift was held.

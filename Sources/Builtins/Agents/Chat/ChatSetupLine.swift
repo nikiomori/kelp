@@ -42,8 +42,10 @@ struct ChatSetupLine: View {
 
     @ViewBuilder private var mode: some View {
         if let mode = setup.mode {
-            choice(name(mode), nil, String(localized: "Permission Mode")) { [(nil, modes($0))] }
-                .foregroundStyle(.secondary).control(of: model)
+            choice(name(mode), nil, String(localized: "Permission Mode"), key: "⇧⇥") {
+                [(nil, Self.turning(modes($0)))]
+            }
+            .foregroundStyle(.secondary).control(of: model)
         }
     }
     @ViewBuilder private var context: some View {
@@ -60,7 +62,7 @@ struct ChatSetupLine: View {
     }
 
     @ViewBuilder private func choice(
-        _ title: String, _ second: String?, _ what: String, opens: Bool = false,
+        _ title: String, _ second: String?, _ what: String, key: String? = nil, opens: Bool = false,
         sections: @escaping (SessionOffers.Offers) -> [ChoiceMenu.Section]
     ) -> some View {
         if model.canTune {
@@ -70,7 +72,10 @@ struct ChatSetupLine: View {
             )
             .disabled(model.tuning || model.busy)
             .opacity(model.busy ? InkShade.faint.rawValue : 1)
-            .help(model.busy ? String(localized: "\(what): it can change when the agent is done") : what)
+            .help(
+                model.busy
+                    ? String(localized: "\(what): it can change when the agent is done")
+                    : key.map { "\(what) (\($0))" } ?? what)
         } else {
             ChoiceMenu.words(title, second).accessibilityElement(children: .combine)
                 .accessibilityLabel("\(what): \([title, second].compactMap { $0 }.joined(separator: ", "))")
@@ -100,6 +105,16 @@ struct ChatSetupLine: View {
         }
     }
 
+    /// The modes with the one ⇧⇥ goes to marked: the next, and after the last the first. One that asks for nothing is
+    /// in no menu, so the key never comes to it.
+    static func turning(_ modes: [ChoiceMenu.Row]) -> [ChoiceMenu.Row] {
+        guard !modes.isEmpty else { return [] }
+        var modes = modes
+        let next = ((modes.firstIndex(where: \.now) ?? -1) + 1) % modes.count
+        modes[next].isNext = !modes[next].now
+        return modes
+    }
+
     /// The agents' words for effort, as names.
     static func effort(_ level: String) -> String {
         switch level {
@@ -124,6 +139,25 @@ struct ChatSetupLine: View {
         case .bypassPermissions: String(localized: "Bypass permissions")
         case .dontAsk: String(localized: "Don’t ask")
         }
+    }
+}
+
+extension ChatModel {
+    /// Whether ⇧⇥ in the field is for the agent's modes. Elsewhere it does nothing in a field of many lines.
+    var turnsModes: Bool { canTune && setup?.mode != nil }
+
+    /// ⇧⇥, as in the agents' own terminals: goes to the next mode of the menu. False when there is none, or the menu
+    /// couldn't change it now either; Claude Code takes one press after another.
+    func nextMode() async -> Bool {
+        let offers = await offers()
+        guard !busy, isClaude || !tuning, let setup,
+            let next = ChatSetupLine.turning(ChatSetupLine(model: self, setup: setup).modes(offers)).first(
+                where: \.isNext)
+        else { return false }
+        showsMode = true
+        next.act()
+        AccessibilityNotification.Announcement(next.title).post()
+        return true
     }
 }
 
@@ -170,7 +204,10 @@ private struct ContextShare: View {
 /// A word, with a second one in grey, whose menu opens over it. Its rows are asked for as it's clicked.
 struct ChoiceMenu: View {
     struct Row {
-        var title: String, now: Bool, act: @MainActor () -> Void
+        var title: String, now: Bool
+        /// ⇧⇥ in the field takes it.
+        var isNext = false
+        var act: @MainActor () -> Void
     }
     typealias Section = (heading: String?, rows: [Row])
     let title: String, second: String?, what: String
@@ -232,6 +269,7 @@ struct ChoiceMenu: View {
             for row in section.rows {
                 let item = menu.add(row.title, row.act)
                 if row.now { item.badge = NSMenuItemBadge(string: String(localized: "Now")) }
+                if row.isNext { (item.keyEquivalent, item.keyEquivalentModifierMask) = ("\t", .shift) }
             }
         }
         if menu.items.isEmpty {

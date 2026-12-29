@@ -5,7 +5,7 @@ import KelpKit
 import SwiftUI
 
 /// The word at the caret that a list over the field completes: a slash command at the start of the message, after "@" a
-/// file, a symbol, a chat, the problems, the changes or a terminal, or after "#" an issue or a pull request.
+/// file or folder, a symbol, a chat, the problems, the changes or a terminal, or after "#" an issue or a pull request.
 struct ChatPick: Equatable {
     enum Kind { case command, file, item }
     var kind: Kind, query: String
@@ -56,7 +56,22 @@ struct ChatPick: Equatable {
         return ranked.sorted { ($0.rank, $0.place) < ($1.rank, $1.place) }.prefix(most).map(\.row)
     }
 
-    /// The project's files that match, best first, as Quick Open ranks them.
+    /// The folders that `paths` are in, each with a "/" at its end.
+    static func folders(of paths: [String]) -> [String] {
+        var found: Set<Substring> = []
+        for path in paths {
+            var folder = path[...]
+            while let slash = folder.utf8.dropLast().lastIndex(of: UInt8(ascii: "/")) {
+                folder = folder[...slash]
+                guard found.insert(folder).inserted else { break }   // and so are those it is in
+            }
+        }
+        return found.map(String.init).sorted()
+    }
+    private static func isFolder(_ path: String) -> Bool { path.utf8.last == UInt8(ascii: "/") }
+
+    /// The project's files and folders that match, best first, as Quick Open ranks files. Until a "/" is typed, the
+    /// folders stand after the best files, so ↩ takes the file it always did.
     static func files(
         _ paths: [String], _ fuzzy: [ProjectFiles.FuzzyPath], _ query: String, to agent: String?
     ) -> [Row] {
@@ -64,8 +79,15 @@ struct ChatPick: Equatable {
         let found = fuzzy.enumerated().compactMap { place, path in
             ProjectFiles.fuzzyScore(path, query).map { (score: $0, place: place) }
         }
-        return found.sorted { ($0.score, $1.place) > ($1.score, $0.place) }.prefix(most).map { found in
-            let path = paths[found.place] as NSString
+        var best = found.sorted { ($0.score, $1.place) > ($1.score, $0.place) }.map { paths[$0.place] }
+        if !query.isEmpty, !query.contains("/") {
+            let folders = best.filter(isFolder)
+            best.removeAll(where: isFolder)
+            best.insert(contentsOf: folders.prefix(fewFolders), at: min(fewFiles - fewFolders, best.count))
+            best += folders.dropFirst(fewFolders)
+        }
+        return best.prefix(most).map { found in
+            let path = found as NSString
             if Bot.id(ofAgent: agent) != nil {   // it may see no file here, so its text goes along
                 let extra = ChatExtra(word: "@" + (path as String), kind: .file)
                 return Row(
@@ -74,7 +96,8 @@ struct ChatPick: Equatable {
             }
             return Row(
                 title: path.lastPathComponent, note: path.deletingLastPathComponent,
-                insert: ChatDraft.mention(path as String, to: agent) + " ", section: .files)
+                insert: ChatDraft.mention(found, to: agent) + " ", section: .files,
+                symbol: isFolder(found) ? "folder" : "doc")
         }
     }
 }
@@ -135,8 +158,11 @@ final class ChatPicker {
             if files == nil, let workspace = model.workspace {
                 var paths = model.app.latest(FilesEvent.self, workspace)?.paths ?? []
                 if paths.isEmpty { paths = await model.app.quiet(FilesList(id: workspace)) ?? [] }
-                let all = paths
-                files = (all, await Task.detached { all.map(ProjectFiles.FuzzyPath.init) }.value)
+                let listed = paths, isBot = model.isBot   // sent a file's text, and a folder has none
+                files = await Task.detached {
+                    let all = isBot ? listed : listed + ChatPick.folders(of: listed)
+                    return (all, all.map(ProjectFiles.FuzzyPath.init))
+                }.value
             }
             let agent = model.session?.agent, (paths, fuzzy) = files ?? ([], [])
             let found = await Task.detached { ChatPick.files(paths, fuzzy, pick.query, to: agent) }.value
