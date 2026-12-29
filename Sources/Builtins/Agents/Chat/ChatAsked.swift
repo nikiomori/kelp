@@ -63,8 +63,11 @@ extension ChatModel {
     /// to read, and asks no more. A plan from before it was started again takes words at once.
     var waitsToStart: Bool { conversation?.asksFirst == true && session?.status != .exited && !asksPlan }
     private var asksPlan: Bool { session?.summary == PlanAsk.question }
-    /// The same, with answers only its terminal has.
-    var asksFirst: Bool { waitsToStart && session?.choices == nil }
+    /// The same, with answers only its terminal has. The row of one just answered has none either, a moment before the
+    /// conversation is read again.
+    var asksFirst: Bool {
+        waitsToStart && session?.choices == nil && (session?.status == .waiting || session?.statusAt == readAt)
+    }
 
     /// What the empty field says: what words do while the agent asks something, and else that they are a message.
     var fieldSays: String {
