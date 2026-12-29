@@ -421,6 +421,9 @@ private let login = "Please login with your Factory account to continue."
     try #require(try await waitFor(15) { try await a.row()?.choices == ["The failed one", "The next one"] })
     #expect(try await a.row()?.choiceNotes == ["It keeps its place", ""])
     a.prompted()
+    // Only the agent's field takes a picture, so words with one are a message, sent once the question is closed.
+    let shown = SessionAnswer(id: a.id, answers: ["Which file goes first?": ["/tmp/kelp-1.png both"]])
+    #expect(try await !a.w.c.call(shown))
     #expect(try await a.w.c.call(SessionAnswer(id: a.id, answers: ["Which file goes first?": ["both"]])))
     #expect(try await waitFor(10) { a.pressed == "z;b;o;t;h;RET;" })
 }
