@@ -4,7 +4,8 @@ import DesignKit
 import WorkbenchKit
 
 extension SidebarCell {
-    /// Lays out the row: the screen's icon, which turns into ✕ under the pointer, and its name.
+    /// Lays out the row: the screen's icon, which turns into ✕ under the pointer, its name, and how
+    /// much there needs the user.
     func layoutScreen(_ uri: String) {
         icon.image = app.extensions.ownScreen(uri)?.icon
         icon.symbolConfiguration = .chrome()
@@ -12,7 +13,7 @@ extension SidebarCell {
         fillSlot(icon)
         action.image = .symbol("xmark", String(localized: "Close"))
         action.toolTip = String(localized: "Close")
-        layout(row: [slot, title])
+        layout(row: [slot, title, trailing])
     }
 
     /// The name says how the chat that Agents Overview talks through is doing, as a chat's own row would.
@@ -20,6 +21,11 @@ extension SidebarCell {
         title.stringValue = app.extensions.ownScreen(uri)?.title ?? ""
         let chat = uri == TabURI.overview ? app.workbench.overviewChat : nil
         showFolded([chat].compactMap { $0 })
-        say([title.stringValue] + (chat.map { [$0.statusWords] } ?? []))
+        let count = uri == TabURI.overview ? OverviewNeed.all(app).count : 0
+        trailing.stringValue = count > 0 ? CountCapsule.text(count) : ""
+        trailing.textColor = .textOrange
+        say(
+            [title.stringValue] + (chat.map { [$0.statusWords] } ?? [])
+                + (count > 0 ? [String(localized: "\(count) need you")] : []))
     }
 }

@@ -51,6 +51,20 @@ private func printed(_ files: [String: String], tools: [String]) -> String {
     #expect(Runnables.parse("cut short\u{1E}./Makefile\u{1F}a:\n").tools == nil)
 }
 
+/// A long word in a Python file (a key, encoded data) was read again from each of its letters, looking for the app's
+/// name: 9,600 took 4 s for FastAPI, and as much again for Flask.
+@Test(arguments: [
+    ("api = FastAPI()", "uvicorn main:api --reload"), ("app = Flask(__name__)", "flask --app main run --debug")
+])
+func aLongWordInAPythonFileTakesNoTime(app: String, command: String) {
+    let text = "KEY = \"" + String(repeating: "x", count: 9_600) + "\"\n" + app + "\n"
+    let took = ContinuousClock().measure {
+        let found = Runnables.parse(printed(["main.py": text], tools: ["python3"]))
+        #expect(Runnables.options(found).map(\.command) == [command])
+    }
+    #expect(took < .seconds(2))
+}
+
 /// run.detect reads the workspace's files; run.start runs what it listed, in the folder it came from.
 @Test func detectAndStartARun() async throws {
     let (d, c, _) = try daemon()
