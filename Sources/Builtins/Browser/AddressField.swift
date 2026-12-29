@@ -43,7 +43,7 @@ final class AddressField: NSTextField {
         super.textDidEndEditing(notification)
         onTyping(false)
     }
-    override func abortEditing() -> Bool {
+    @discardableResult override func abortEditing() -> Bool {
         defer { onTyping(false) }
         return super.abortEditing()
     }

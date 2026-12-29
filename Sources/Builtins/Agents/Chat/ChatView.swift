@@ -187,6 +187,11 @@ struct ChatView: View {
                                     }
                                     return
                                 }
+                                if !now.away {
+                                    model.leftPages = [:]
+                                } else if !away {
+                                    model.leftPages = model.drawnPages
+                                }
                                 away = now.away
                                 if !away { model.holds = false }
                             }

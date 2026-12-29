@@ -14,6 +14,13 @@ final class AddressSuggestions {
         case chat(ListedChat), tell(ListedChat, String), start(repo: String, name: String, String)
         var isTab: Bool { if case .tab = self { true } else { false } }
         var isVisited: Bool { if case .visited = self { true } else { false } }
+        /// Whether it leads to a chat, not to a page.
+        var isChat: Bool {
+            switch self {
+            case .chat, .tell, .start: true
+            case .tab, .visited, .search, .suggested, .site: false
+            }
+        }
         /// Something to do with the words typed, not something found by them.
         var isDeed: Bool {
             switch self {
@@ -23,6 +30,8 @@ final class AddressSuggestions {
         }
     }
     private(set) var rows: [Row] = []
+    /// Whether an empty tab goes to what was picked in it: until it's there the words stay, without the list.
+    var leaves = false
     /// What the one line lists first.
     var first = PlaceCommand.First.pages
     /// The row the arrows are on. nil: Return takes what is typed.
@@ -313,8 +322,6 @@ struct SuggestionsView: View {
 }
 
 extension BrowserPlace {
-    func startPage(isPrivate: Bool) -> NSView { PlaceStart.view(self, isPrivate: isPrivate) }
-
     /// Goes to an address from the user's tab in front, which comes in sight: out of sight it may have no page to go
     /// from.
     func go(_ address: String) {
@@ -344,9 +351,9 @@ extension BrowserPlace {
         suggestions?.close()
         suggestions = nil
     }
-    func pick(_ row: AddressSuggestions.Row) {
-        // The page whose address is typed, which can be one over the tab in front, or in a small window.
-        let under = suggestions?.under ?? frontPage
+    /// From the page whose address is typed, which can be one over the tab in front, or in a small window.
+    func pick(_ row: AddressSuggestions.Row) { pick(row, in: suggestions?.under ?? frontPage) }
+    func pick(_ row: AddressSuggestions.Row, in under: BrowserTab?) {
         func go(_ address: String) { under.map { self.go(address, in: $0) } }
         switch row {
         case .tab(let page):
@@ -355,7 +362,9 @@ extension BrowserPlace {
             let left = tabs.front
             view.window?.makeFirstResponder(nil)   // the field shows its page's address again
             bring(page.id)
-            if let left, tabs[left]?.address == PlaceTabs.blank { tabs.close(left) }   // it was opened to get here
+            // It was opened to get here, maybe to a tab of another space.
+            guard let left, let space = all.space(of: left) else { return }
+            if all.spaces[space].tabs[left]?.address == PlaceTabs.blank { all.spaces[space].tabs.close(left) }
         case .visited(let address, _): go(address)
         case .search(let words): go(BrowserHistory.address(for: words))
         case .suggested(let words): go(BrowserTab.search(words, with: app.settings[SettingKeys.search]))

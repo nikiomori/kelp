@@ -14,6 +14,9 @@ enum ChatItem: Equatable, Identifiable {
         }
     }
 
+    /// Its id in its part, which has one piece of work: that stays the same once it is over, and with it its pages.
+    var inPart: String { if case .fold = self { "work" } else { id } }
+
     /// The turn it is, or nil for work.
     var turn: SessionConversation.Turn? { if case .turn(let turn) = self { turn } else { nil } }
     /// The first turn of it.

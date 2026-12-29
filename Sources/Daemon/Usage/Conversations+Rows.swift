@@ -23,31 +23,77 @@ extension Conversations {
         return chats
     }
 
-    /// The file the chat view and the phone read `session`'s conversation from: `conversationFile`, and the ones only
-    /// `ChatLines` can read (Grok's updates, Copilot's events, Droid's and Qwen Code's lines, and the databases of
-    /// Antigravity, OpenCode, Kilo, Crush, Cursor and OpenBot).
+    /// The file `session`'s agent keeps its conversation in. Claude Code, pi and Grok start with its id, and others say
+    /// which it is as they run (a file they hold open, a hook) or in their argv (`named`). When nothing says it, it is
+    /// the first begun in its folder since it started that no other chat names.
     func chatFile(of session: Session, live: LiveSession?) -> URL? {
+        func file(_ pick: Pick?) -> URL? { self.file(of: session, live: live, pick) }
+        guard Self.named(session) == nil else { return file(nil) }
+        let goesOn = AgentManifest.presets.first { $0.id == session.agent }?.goesOn(session.argv) == true
+        if goesOn, live != nil { return file(.latest()) }   // it opened that one, whichever chat's it is
+        let said = !session.title.isEmpty || live?.state.withLock { !$0.lastSent.isEmpty } == true
+        guard said else { return file(nil) }   // what began in its folder since it started is another chat's
+        let others = others(session), named = Set(others.compactMap(Self.named))
+        // One that an older Kelp restarted (`was`) went on with one from before it.
+        if !goesOn || session.was == nil {
+            // The terminal an agent was typed into is older than the agent.
+            let typed = session.typed == nil ? nil : live?.state.withLock { $0.started }
+            let first = file(.first(since: typed ?? session.conversationSince, but: named))
+            if first != nil || !goesOn { return first }
+        }
+        // What another chat would take by that rule stays that one's.
+        let beside = others.filter {
+            $0.cwd == session.cwd && Self.named($0) == nil && !$0.title.isEmpty && $0.was == nil
+        }
+        let theirs = beside.compactMap { chat in
+            self.file(of: chat, live: nil, .first(since: chat.conversationSince, but: named))
+                .flatMap { Self.id(of: $0, chat.agent) }
+        }
+        return file(.latest(but: named.union(theirs)))
+    }
+
+    /// Which of its agent's conversations in its folder a chat takes when nothing names its own: none of `but`.
+    enum Pick {
+        /// The first begun since then: a chat's own begins with its first message.
+        case first(since: Date, but: Set<String> = [])
+        /// The one last written to: "the latest here", for a chat told to go on with that.
+        case latest(but: Set<String> = [])
+    }
+
+    /// The other chats of its agent, when that isn't told whose conversation is whose.
+    private func others(_ session: Session) -> [Session] {
+        guard let agent = session.agent, Self.found.contains(agent) else { return [] }
+        let all = store.look("\(agent)'s chats") { try $0.sessions(of: agent) } ?? []
+        return all.filter { $0.id != session.id }
+    }
+
+    private func file(of session: Session, live: LiveSession?, _ pick: Pick?) -> URL? {
         switch session.agent {
+        case Session.claudeAgent: live.flatMap(transcript(of:)) ?? transcript(of: session)
+        case Session.codexAgent: codexFile(of: session, live: live, pick)
         case "grok": Self.grokFile(of: session, root: UsageFormat.grok.defaultRoot)
         case "antigravity":
-            Self.antigravityFile(of: session, open: live.map { _ in Self.openDatabases(pid: session.pid) })
-        case "copilot": Self.copilotFile(of: session, held: live.map { _ in Self.heldChats(pid: session.pid) })
+            Self.antigravityFile(of: session, open: live.map { _ in Self.openDatabases(pid: session.pid) }, pick)
+        case "copilot": Self.copilotFile(of: session, held: live.map { _ in Self.heldChats(pid: session.pid) }, pick)
         case "opencode", "kilo":
             // Kilo has a database for each release channel, and the one it uses is written to.
             AgentDatabases.files(session.agent ?? "", changedSince: .distantPast).max {
                 Self.written($0) < Self.written($1)
             }
-            .flatMap { Self.openCodeChat(of: session, shown: live?.transcriptPath, in: $0) }
+            .flatMap { Self.openCodeChat(of: session, shown: live?.transcriptPath, pick, in: $0) }
         case "droid", "qwen":
             live?.transcriptPath.map { URL(fileURLWithPath: $0) }
-                ?? Self.newestChat(of: session, root: Self.chatRoot(session.agent))
-        case "crush": Self.crushChat(of: session, named: Self.named(session))
-        case "cursor": Self.cursorFile(of: session, open: live.map { _ in Self.openCursorChats(pid: session.pid) })
+                ?? Self.projectChat(of: session, pick, root: Self.chatRoot(session.agent))
+        case "crush": Self.crushChat(of: session, pick)
+        case "cursor":
+            Self.cursorFile(of: session, open: live.map { _ in Self.openCursorChats(pid: session.pid) }, pick)
         default:
             if let bot = session.bot {
                 botChat(bot, of: session)
             } else {
-                conversationFile(of: session, live: live)
+                Self.piFile(
+                    of: session, runs: live != nil, pick,
+                    root: session.agent.flatMap(UsageFormat.init).flatMap(\.defaultRoot))
             }
         }
     }
@@ -76,19 +122,21 @@ extension Conversations {
         case Session.codexAgent: file = Self.openRollout(pid: session.pid)
         case "qwen", "droid", "opencode", "kilo": file = live.transcriptPath.map { URL(fileURLWithPath: $0) }
         case "pi", "omp", "antigravity", "copilot", "cursor": file = chatFile(of: session, live: live)
-        case "crush": file = Self.crushChat(of: session, named: nil)
+        case "crush":
+            let database = CrushChat.database(cwd: session.cwd, root: CrushChat.root)
+            file = CrushChat.newest(since: session.createdAt, in: database)
         default: return nil
         }
         return file.flatMap { Self.id(of: $0, session.agent) } ?? Self.named(session)
     }
 
-    /// The conversation a chat that sleeps was in: the one it names, or else the newest in its folder since it started.
+    /// The conversation a chat that sleeps was in.
     func conversation(leftBy session: Session) -> String? {
         Self.named(session) ?? chatFile(of: session, live: nil).flatMap { Self.id(of: $0, session.agent) }
     }
 
     /// What an agent's own option calls the conversation in `file`.
-    private static func id(of file: URL, _ agent: String?) -> String? {
+    static func id(of file: URL, _ agent: String?) -> String? {
         let name = file.deletingPathExtension().lastPathComponent
         return switch agent {
         case Session.codexAgent: UUID(uuidString: String(name.suffix(36)))?.uuidString.lowercased()
@@ -107,20 +155,51 @@ extension Conversations {
             ? UsageFormat.qwen.defaultRoot : AgentHome.dir("droid")?.appendingPathComponent("sessions")
     }
 
-    /// The one its argv names, else the newest Droid or Qwen Code wrote in the session's folder since it started, for
-    /// one whose hooks haven't named its file. They keep a folder for each project, and Qwen Code its chats in one
-    /// inside.
-    static func newestChat(of session: Session, root: URL?) -> URL? {
+    /// Which of `files`, an agent's chats each in a file of its own, was `session`'s: the one its argv names, or else
+    /// what `pick` says of those begun in its `folder`. There may be thousands, so they are listed only when needed.
+    static func left(
+        by session: Session, _ files: @autoclosure () -> [URL], _ pick: Pick?,
+        begun: (URL) -> Date? = { FileManager.default.created($0.path) }, folder: (URL) -> String?
+    ) -> URL? {
+        func real(_ path: String) -> String { Paths.real(path) ?? path }
+        func id(_ file: URL) -> String { Self.id(of: file, session.agent) ?? "" }
+        let cwd = real(session.cwd)
+        func isHere(_ file: URL) -> Bool { folder(file).map(real) == cwd }
+        if let named = named(session) { return files().first { id($0) == named && isHere($0) } }
+        switch pick {
+        case .first(let since, let others)?:
+            let free = files().filter { !others.contains(id($0)) }.map { (file: $0, at: begun($0) ?? .distantPast) }
+            // Codex says to the second when one began.
+            return free.filter { $0.at > since - 1 }.sorted { $0.at < $1.at }.first { isHere($0.file) }?.file
+        case .latest(let others)?:
+            let free = files().filter { !others.contains(id($0)) }.map { (file: $0, at: written($0)) }
+            return free.sorted { $0.at > $1.at }.first { isHere($0.file) }?.file
+        case nil: return nil
+        }
+    }
+
+    /// The conversation a running Codex has open, or else the one it left.
+    private func codexFile(of session: Session, live: LiveSession?, _ pick: Pick?) -> URL? {
+        if live != nil, let open = Self.openRollout(pid: session.pid) { return open }
+        let named = Self.named(session)
+        for root in roots().codex {
+            let file =
+                named.map { CodexHistory.rollout(id: $0, root: root) }
+                ?? Self.left(by: session, CodexHistory.rollouts(root), pick, begun: CodexHistory.begun) {
+                    CodexHistory.info($0)?.cwd
+                }
+            if let file { return file }
+        }
+        return nil
+    }
+
+    /// The chat of a Droid or a Qwen Code whose hooks haven't named its file. They keep a folder for each project, and
+    /// Qwen Code its chats in one inside.
+    static func projectChat(of session: Session, _ pick: Pick?, root: URL?) -> URL? {
         guard let root else { return nil }
-        let fm = FileManager.default, cwd = Paths.real(session.cwd) ?? session.cwd
-        return fm.items(in: root).flatMap { fm.items(in: $0) + fm.items(in: $0.appendingPathComponent("chats")) }
-            .filter { $0.pathExtension == "jsonl" }
-            .filter { file in
-                named(session).map { file.deletingPathExtension().lastPathComponent == $0 }
-                    ?? (written(file) >= session.createdAt)
-            }
-            .sorted { written($0) > written($1) }
-            .first { DroidChat.folder($0).map { Paths.real($0) ?? $0 } == cwd }
+        let fm = FileManager.default
+        let all = fm.items(in: root).flatMap { fm.items(in: $0) + fm.items(in: $0.appendingPathComponent("chats")) }
+        return left(by: session, all.filter { $0.pathExtension == "jsonl" }, pick, folder: DroidChat.folder)
     }
 
     /// The one with the id Grok was started with, else the newest written in its folder since it started.
@@ -130,80 +209,74 @@ extension Conversations {
         return PiHistory.newestGrok(cwd: session.cwd, since: session.createdAt, root: root)
     }
 
-    /// Antigravity isn't told an id. It holds its chat's database open, and its subagents' too. One that has ended
-    /// (`open` is nil) left the one its argv names, else the newest written in its folder since it started.
+    /// Antigravity isn't told an id. It holds its chat's database open, and its subagents' too. `open` is nil for one
+    /// that has ended.
     static func antigravityFile(
-        of session: Session, open: [URL]?,
+        of session: Session, open: [URL]?, _ pick: Pick? = nil,
         all: @autoclosure () -> [URL] = AgentDatabases.files("antigravity", changedSince: .distantPast)
     ) -> URL? {
-        let named = named(session)
-        let own =
-            open
-            ?? all().filter { url in
-                named.map { url.deletingPathExtension().lastPathComponent == $0 } ?? (written(url) >= session.createdAt)
-            }
-        return own.sorted { written($0) > written($1) }.first {
-            AntigravityChat.isMain($0, cwd: open == nil && named == nil ? session.cwd : nil)
-        }
+        if let open { return open.sorted { written($0) > written($1) }.first { AntigravityChat.isMain($0) } }
+        let place = named(session) == nil ? session.cwd : nil
+        return left(by: session, all(), pick) { AntigravityChat.isMain($0, cwd: place) ? session.cwd : nil }
     }
 
     private static func openDatabases(pid: Int32) -> [URL] {
         openFiles(pid: pid) { $0.contains("/antigravity-cli/conversations/") && $0.hasSuffix(".db") }
     }
 
-    /// Copilot holds a file of its own open in its chat's folder. One that has ended (`held` is nil) left the one its
-    /// argv names, else the newest written in its folder since it started.
-    static func copilotFile(of session: Session, held: [URL]?, root: URL? = AgentHome.dir("copilot")) -> URL? {
+    /// Copilot holds a file of its own open in its chat's folder. `held` is nil for one that has ended.
+    static func copilotFile(
+        of session: Session, held: [URL]?, _ pick: Pick? = nil, root: URL? = AgentHome.dir("copilot")
+    ) -> URL? {
         if let held {
             let file = held.first?.deletingLastPathComponent().appendingPathComponent(CopilotChat.file)
             return file.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
         }
-        func written(_ url: URL) -> Date { FileManager.default.modified(url.path) ?? .distantPast }
-        func real(_ path: String) -> String { Paths.real(path) ?? path }
         let chats = root.map { FileManager.default.items(in: $0.appendingPathComponent("session-state")) } ?? []
-        let named = named(session)
-        return chats.filter { named == nil || $0.lastPathComponent == named }
-            .map { $0.appendingPathComponent(CopilotChat.file) }
-            .filter { named != nil || written($0) >= session.createdAt }.sorted { written($0) > written($1) }
-            .first { CopilotChat.folder($0).map(real) == real(session.cwd) }
+        return left(
+            by: session, chats.map { $0.appendingPathComponent(CopilotChat.file) }, pick, folder: CopilotChat.folder)
     }
 
     private static func heldChats(pid: Int32) -> [URL] {
         openFiles(pid: pid) { $0.contains("/session-state/") && $0.hasSuffix(".hold") }
     }
 
-    /// Cursor holds its chat's database open, and its subagents' too. One that has ended (`open` is nil) left the one
-    /// its argv names, else the newest written in its folder since it started.
+    /// Cursor holds its chat's database open, and its subagents' too. `open` is nil for one that has ended.
     static func cursorFile(
-        of session: Session, open: [URL]?, root: URL? = AgentHome.dir("cursor")?.appendingPathComponent("chats")
+        of session: Session, open: [URL]?, _ pick: Pick? = nil,
+        root: URL? = AgentHome.dir("cursor")?.appendingPathComponent("chats")
     ) -> URL? {
         if let open { return open.first(where: CursorChat.isMain) }
-        return root.flatMap {
-            CursorChat.newest(cwd: session.cwd, since: session.createdAt, named: named(session), in: $0)
-        }
+        let fm = FileManager.default, chats = root.map { fm.items(in: $0).flatMap(fm.items) } ?? []
+        return left(
+            by: session, chats.map { $0.appendingPathComponent(CursorChat.file) }, pick, folder: CursorChat.folder)
     }
 
     private static func openCursorChats(pid: Int32) -> [URL] {
         openFiles(pid: pid) { $0.contains("/chats/") && $0.hasSuffix("/" + CursorChat.file) }
     }
 
-    /// The chat OpenCode's window shows, which Kelp's plugin names at each turn. Before the first it is the one its
-    /// argv names, or the latest for one that goes on with that. A new one has none.
-    static func openCodeChat(of session: Session, shown: String?, in db: URL) -> URL? {
+    /// The chat OpenCode's window shows, which Kelp's plugin names at each turn.
+    static func openCodeChat(of session: Session, shown: String?, _ pick: Pick? = nil, in db: URL) -> URL? {
         if let shown = shown ?? named(session) { return OpenCodeChat.url(shown, in: db) }
-        let goesOn = !Set(session.argv).isDisjoint(with: ["--continue", "-c"])
-        return OpenCodeChat.newest(cwd: session.cwd, since: goesOn ? .distantPast : session.createdAt, in: db)
+        return switch pick {
+        case .first(let since, let others)?: OpenCodeChat.first(cwd: session.cwd, since: since, but: others, in: db)
+        case .latest(let others)?: OpenCodeChat.newest(cwd: session.cwd, but: others, in: db)
+        case nil: nil
+        }
     }
 
-    /// Crush doesn't say which chat it shows, so without a `named` one this is the one last written to in its project
-    /// since it started.
-    /// Limit: two in one project both show the newer chat until their first turn is over, and a chat opened inside Crush
-    /// shows once a turn in it is over.
-    static func crushChat(of session: Session, named: String?, root: URL = CrushChat.root) -> URL? {
+    /// Crush doesn't say which chat it shows.
+    /// Limit: beside another new one it may show that one's chat until its first turn is over, and a chat opened inside
+    /// Crush shows once a turn in it is over.
+    static func crushChat(of session: Session, _ pick: Pick?, root: URL = CrushChat.root) -> URL? {
         let database = CrushChat.database(cwd: session.cwd, root: root)
-        if let named { return CrushChat.url(named, in: database) }
-        let goesOn = !Set(session.argv).isDisjoint(with: ["--continue", "-C"])
-        return CrushChat.newest(since: goesOn ? .distantPast : session.createdAt, in: database)
+        if let named = named(session) { return CrushChat.url(named, in: database) }
+        return switch pick {
+        case .first(let since, let others)?: CrushChat.first(since: since, but: others, in: database)
+        case .latest(let others)?: CrushChat.newest(since: .distantPast, but: others, in: database)
+        case nil: nil
+        }
     }
 
     private static func grokID(_ session: Session) -> String? {

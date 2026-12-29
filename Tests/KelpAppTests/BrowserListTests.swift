@@ -277,7 +277,12 @@ func aDragDoesNotShakeTheList(id: String, but: String) {
     let place = try app.workbench.openBrowser(width: width)
     place.restore()
     var tabs = tabs
-    for index in tabs.pages.indices { tabs.pages[index].address = "about:blank#" + tabs.pages[index].id }
+    for index in tabs.pages.indices {
+        // Its own name, or it is an empty tab once its page is there.
+        (tabs.pages[index].address, tabs.pages[index].name) = (
+            "about:blank#" + tabs.pages[index].id, tabs.pages[index].id
+        )
+    }
     place.tabs = tabs
     #expect(try await waitFor(40) { place.side.row("z") != nil && !place.live.isEmpty })
     #expect(try await waitFor(40) { place.tabs.front.map { place.live[$0] != nil } == true })

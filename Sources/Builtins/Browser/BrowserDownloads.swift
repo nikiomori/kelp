@@ -30,7 +30,6 @@ extension BrowserTab: WKDownloadDelegate {
             noteLog("[blocked] \(url.absoluteString): a file on the Mac")
             return (.cancel, preferences)
         }
-        if opensAnyway(action) { return (.cancel, preferences) }
         // For mailto:, tel: or an app's own scheme, WebKit would show its error page over the page the link was on.
         if let url = action.request.url, !Self.inPage.contains(url.scheme?.lowercased() ?? "") {
             if agentAnswers {

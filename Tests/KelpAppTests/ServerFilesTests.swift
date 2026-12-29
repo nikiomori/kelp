@@ -18,8 +18,8 @@ private typealias Entry = HostListing.Entry
 
 // MARK: words
 
-/// What the page shows of a file: text whole, a long one its end, a picture as it is, and only words for an archive, a
-/// film too big to open, what isn't a file, and what the user can't read.
+/// What the page shows of a file: text whole, a long one its end, a picture or a font as it is, and only words for an
+/// archive, a film too big to open or that this Mac doesn't play, what isn't a file, and what the user can't read.
 @Test func aServersFileShowsWhatCanBeReadInIt() {
     let mb = 1 << 20
     let rows: [(Entry, HostFileWords.Shown)] = [
@@ -29,6 +29,9 @@ private typealias Entry = HostListing.Entry
         (Entry(name: "syslog.1", kind: .file, bytes: 6 * mb), .end),
         (Entry(name: "main.ts", kind: .file, bytes: 4000), .whole),
         (Entry(name: "logo.png", kind: .file, bytes: 8 * mb), .whole),
+        (Entry(name: "Arial.ttf", kind: .file, bytes: 8 * mb), .whole),
+        (Entry(name: "server.key", kind: .file, bytes: 1700), .whole),
+        (Entry(name: "tune.mid", kind: .file, bytes: 6 * mb), .nothing),
         (Entry(name: "talk.mp4", kind: .file, bytes: 900 * mb), .nothing),
         (Entry(name: "shop.tar.gz", kind: .file, bytes: 10), .nothing),
         (Entry(name: "log", kind: .other), .nothing),

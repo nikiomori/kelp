@@ -40,17 +40,19 @@ extension SessionSetup {
         return ls.update { if $0.argv == session.argv { $0.argv = argv } }.argv == argv
     }
 
-    /// The argv that wakes a chat whose agent wasn't told which conversation is its own: in the one it was in. One in
-    /// which nothing was said starts over: it has none, and some agents end when there is nothing to go on with.
-    /// Limit: one cut short in its first turn takes the newest written in its folder since it started.
+    /// The argv that wakes a chat whose agent wasn't told which conversation is its own: in the one it was in. One that
+    /// has none, as nothing was said in it or it was cut short before that was written, starts over: "the latest here"
+    /// is another chat's then, and some agents end when there is nothing to go on with.
+    /// Limit: one cut short in its first turn takes the first begun in its folder since that no other chat names.
     func ownConversation(_ rec: Session, _ manifest: AgentManifest) -> [String] {
         let conversations = agentUsage.conversations
         guard Conversations.found.contains(rec.agent ?? ""), conversations.host(of: rec) == nil,
             Conversations.named(rec) == nil
         else { return manifest.resuming(rec.argv) }
-        if rec.title.isEmpty, !manifest.resumes(rec.argv) { return rec.argv }
-        let left = conversations.conversation(leftBy: rec)
-        return left.flatMap { manifest.opening($0, rec.argv) } ?? manifest.resuming(rec.argv)
+        guard let left = conversations.conversation(leftBy: rec) else {
+            return manifest.goesOn(rec.argv) ? manifest.afresh(rec.argv) : rec.argv
+        }
+        return manifest.opening(left, rec.argv) ?? manifest.resuming(rec.argv)
     }
 }
 
@@ -69,6 +71,17 @@ extension AgentManifest {
             ?? afresh(argv) + [flag, conversation]
     }
 
+    /// Whether `argv` opens the latest conversation of its folder, whichever chat's that is.
+    func goesOn(_ argv: [String]) -> Bool {
+        let words = argv.prefix { $0 != "--" }
+        return !resumeArgs.isEmpty && resumeArgs.allSatisfy(words.contains) || short.map(words.contains) == true
+    }
+
+    /// The short form of `resumeArgs`, which a person may have typed.
+    private var short: String? {
+        ["opencode": "-c", "kilo": "-c", "omp": "-c", "pi": "-c", "qwen": "-c", "antigravity": "-c", "crush": "-C"][id]
+    }
+
     /// Returns `argv` naming no conversation, so it starts a new one with the same settings.
     func afresh(_ argv: [String]) -> [String] {
         if transcript == .codex { return Array(argv.prefix { $0 != "resume" && $0 != "fork" }) }
@@ -78,6 +91,6 @@ extension AgentManifest {
             let named = index + 1 < fresh.count && !fresh[index + 1].hasPrefix("-")
             fresh.removeSubrange(index...(named ? index + 1 : index))
         }
-        return fresh.filter { !resumeArgs.contains($0) }
+        return fresh.filter { !resumeArgs.contains($0) && $0 != short }
     }
 }

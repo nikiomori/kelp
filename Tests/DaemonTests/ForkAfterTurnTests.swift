@@ -93,7 +93,7 @@ private let copy = "11111111-2222-4333-8444-555555555555"
     defer { d.stop() }
     let sessions = dir.appendingPathComponent("sessions"), cwd = try #require(Paths.real(tmp().path))
     d.agentUsage.conversations.homes.withLock { $0 = (dir.appendingPathComponent("projects"), sessions) }
-    let chat = try await c.call(SessionCreate(cwd: cwd, agent: "codex"))
+    let chat = try await c.call(SessionCreate(cwd: cwd, agent: "codex", title: "Retries"))
     let thread = "01a29a98-da43-7d30-95df-0a108970ab59", now = Date()
     let stamp = DateFormatter()
     stamp.locale = Locale(identifier: "en_US_POSIX")
