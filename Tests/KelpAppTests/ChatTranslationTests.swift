@@ -323,6 +323,17 @@ private let second = Turn(id: "2", role: .agent, text: "Now all of the tests pas
     #expect(chat.model.translation(of: older) == nil)
 }
 
+/// Bold words are translated before the mark at their end is written.
+@MainActor @Test func wordsAreTranslatedBeforeTheirMarkIsClosed() async throws {
+    let chat = Reading([first]), text = "**The queue is fixed now. All the te"
+    chat.model.translate(all: true)
+    #expect(try await waitFor(5) { chat.shown(first) != nil && chat.model.translating == nil })
+    chat.app.land(ConversationEvent(session: "a", version: "1", saying: text))
+    chat.model.translateAll()
+    #expect(try await waitFor(5) { chat.model.translating == nil })
+    #expect(ChatMarkdown.source(chat.model.told(text, open: true)) == "**THE QUEUE IS FIXED NOW.**")
+}
+
 /// It can't translate: all shows as it was written, and it doesn't ask again and again.
 @MainActor @Test func aSwitchThatCannotTranslateShowsTheOriginals() async throws {
     let chat = Reading([first], fails: CocoaError(.featureUnsupported))

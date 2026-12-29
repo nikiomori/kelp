@@ -43,7 +43,7 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         "interruptArmed",
         "goalAsked",
         "stopKeyAt",
-        "steering", "answersDue", "updatedTo", "turnTree", "turnFolder", "turnResult", "turnStart", "inTurn",
+        "steering", "answersDue", "updatedTo", "turnTree", "turnFolder", "turnResult", "turnStart", "turnDrawn", "inTurn",
         "turnMark", "turnEndTree",
         "lastSent", "lastSentAt", "turnPrompt", "turnSent",
         "retries",   // its `continueAt` is the record's: an update only starts the count of retries again

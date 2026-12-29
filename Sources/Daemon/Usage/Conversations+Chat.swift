@@ -1,4 +1,5 @@
 import AgentData
+import Agents
 import Core
 import Foundation
 import os
@@ -52,6 +53,7 @@ final class ChatFile: Sendable {
     private let reader: WorkReader
     private var conversations: Conversations { reader.usage.conversations }
     private let found = OSAllocatedUnfairLock<(file: URL?, at: Date)?>(initialState: nil)
+    private let screen = SaidOnScreen()
 
     init(_ reader: WorkReader) { self.reader = reader }
 
@@ -67,9 +69,11 @@ final class ChatFile: Sendable {
                 let session = live.snapshot, here = conversations.host(of: session) == nil
                 let next: TimeInterval = here ? (session.status == .working ? 0.2 : 0.5) : 3
                 let running = try await offloads.run { live.printing() }
-                let said = live.saying
+                let isDrawn = DrawnWords.agents.contains(session.agent ?? "")
+                let said = isDrawn ? try await offloads.run { try self.screen.texts(of: live) } : live.saying
                 var event = ConversationEvent(session: key, version: version, saying: said.last, running: running)
                 event.earlier = said.count > 1 ? said.dropLast() : nil
+                event.drawn = isDrawn && !said.isEmpty ? true : nil
                 return (Watches.line(event), next)
             } catch {   // the daemon is stopping
                 return (nil, nil)
