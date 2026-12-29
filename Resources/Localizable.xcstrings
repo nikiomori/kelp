@@ -49623,6 +49623,74 @@
         }
       }
     },
+    "The chat wasn’t reopened: the agent’s terminal has text you didn’t send.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чат не открыт заново: в терминале агента есть неотправленный текст."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Chat wurde nicht neu geöffnet: Im Terminal des Agenten steht Text, den du nicht gesendet hast."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El chat no se reabrió: en la terminal del agente hay texto sin enviar."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チャットを開き直しませんでした。エージェントのターミナルに未送信のテキストがあります。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对话未重新打开：智能体的终端中有未发送的文本。"
+          }
+        }
+      }
+    },
+    "The chat wasn’t reopened: something the agent started still runs, and would end.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чат не открыт заново: запущенное агентом ещё работает и остановилось бы."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Chat wurde nicht neu geöffnet: Etwas, das der Agent gestartet hat, läuft noch und würde enden."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El chat no se reabrió: algo que inició el agente sigue en marcha y se detendría."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チャットを開き直しませんでした。エージェントが開始した処理がまだ動いていて、終了してしまいます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对话未重新打开：智能体启动的任务仍在运行，重新打开会将其终止。"
+          }
+        }
+      }
+    },
     "%@ didn’t take the change. Make it in the terminal, with /model or /effort.": {
       "localizations": {
         "ru": {
@@ -55282,40 +55350,6 @@
         }
       }
     },
-    "%@: it can change when the agent is done": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@: можно изменить, когда агент закончит"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@: änderbar, sobald der Agent fertig ist"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@: se puede cambiar cuando el agente termine"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@: エージェントの作業が終わると変更できます"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@：智能体完成后可更改"
-          }
-        }
-      }
-    },
     "Permission Mode": {
       "localizations": {
         "ru": {
@@ -55346,6 +55380,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "权限模式"
+          }
+        }
+      }
+    },
+    "%@: it can change once you answer the agent": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: можно изменить после ответа агенту"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: änderbar, sobald du dem Agenten geantwortet hast"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: se puede cambiar cuando respondas al agente"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: エージェントに回答すると変更できます"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：回答智能体后可更改"
           }
         }
       }
@@ -69857,6 +69925,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在用 %@ 重新打开此对话…"
+          }
+        }
+      }
+    },
+    "After this turn, the chat reopens with %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После этого хода чат откроется заново: %@."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach diesem Zug wird der Chat mit %@ neu geöffnet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Después de este turno, el chat se reabrirá con %@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このターンの後、チャットを%@で開き直します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本轮之后，对话将用 %@ 重新打开。"
           }
         }
       }

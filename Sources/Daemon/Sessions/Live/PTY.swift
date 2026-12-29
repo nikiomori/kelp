@@ -26,15 +26,14 @@ final class PTY: @unchecked Sendable {   // unchecked: phases are under `phase`,
     enum Terminal { case waiting, reading, handedOver, hungUp }
     /// The program: its pid is ours to signal until it's reaped (here), or handed over (reaped by the next kelpd).
     enum Program { case running, handedOver, reaped }
-    struct Phase {
-        var terminal = Terminal.waiting, program = Program.running
+    struct Phase {   // `stopped`: told to end (`terminate`), so its end isn't its own doing
+        var terminal = Terminal.waiting, program = Program.running, stopped = false
         var open: Bool { terminal == .waiting || terminal == .reading }
     }
     /// Every change of phase, and what must happen with one (closing the fd, a signal to the pid), is under this lock.
     private let phase = OSAllocatedUnfairLock(initialState: Phase())
     var phases: Phase { phase.withLock { $0 } }
-    /// Whether the output is still read here. It is false once the terminal is closed, or once the program let go of it
-    /// (EOF) and runs on.
+    /// Whether the output is still read here: not once the terminal is closed, or the program let go of it (EOF).
     var reading: Bool { phase.withLock { _ in source != nil } }
 
     /// Typing goes out on a queue of its own, from a copy of the terminal's fd that only this queue closes: a program that
@@ -340,6 +339,7 @@ final class PTY: @unchecked Sendable {   // unchecked: phases are under `phase`,
     @discardableResult
     func terminate(grace: TimeInterval = PTY.grace) -> [pid_t] {
         let all = tree()
+        phase.withLock { $0.stopped = true }
         kill()
         for child in all.dropFirst() {
             Darwin.kill(child, SIGHUP)

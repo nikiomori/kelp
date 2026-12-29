@@ -107,9 +107,17 @@ extension SessionConversation: Handled {
             }
         }
         var starting = chat?.turns.isEmpty != false   // nothing was said since it started
-        if let tuning = AgentTuning(agent: session.agent), let live, let last = chat?.turns.last?.at {
-            starting = live.state.withLock(\.started) > last
-            let setup = tuning.setup(chat?.setup, argv: session.argv, startedSince: starting)
+        if let tuning = AgentTuning(agent: session.agent), let live {
+            let started = live.state.withLock(\.started), turns = chat?.turns ?? []
+            if let last = turns.last?.at { starting = started > last }
+            let setup = tuning.setup(
+                chat?.setup, argv: session.argv, started: started,
+                answered: turns.contains { $0.role != .user && $0.at.map { $0 > started } != false },
+                shown: live.setupOnScreen(of: tuning))
+            // One opened again has words, though its agent may not have their file open yet.
+            if setup != nil, Conversations.named(session) == nil {
+                chat = chat ?? .init(turns: [], more: false, known: false)
+            }
             chat?.setup = setup
         }
         guard starting, live?.asksTheUser == true else { return chat }

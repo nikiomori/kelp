@@ -32,11 +32,11 @@ extension ChatModel {
         switch choice {
         case .model:
             if let model = models.first(where: { [$0.id, $0.name.lowercased()].contains(value) }) {
-                return tune(.init(id: id, model: model.id), model.name)
+                return tune(.init(id: id, model: model.id))
             }
         case .effort:
             if (setup?.runs(in: models) ?? models.first)?.efforts.contains(value) == true {
-                return tune(.init(id: id, effort: value), ChatSetupLine.effort(value))
+                return tune(.init(id: id, effort: value))
             }
         }
         menu = choice

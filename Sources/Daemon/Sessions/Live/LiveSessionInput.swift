@@ -50,9 +50,11 @@ extension LiveSession.State {
     /// Whether nothing on screen would take typed text's Enter as an answer: no question or numbered menu is open
     /// (their default is usually "Yes": trusting a project, its new MCP servers, a permission), no menu is being
     /// answered, and no unread draft is in the input box. For text that's sent (`submits`), the user must also have
-    /// nothing typed and unsent, because the Enter would send their half line.
+    /// nothing typed and unsent, because the Enter would send their half line. A resting agent about to be opened again
+    /// (`ChatReopening`) doesn't get it: it's for the one that comes.
     func readyForText(submits: Bool) -> Bool {
-        !kept.draftWaiting && !(submits && !kept.typing.isEmpty) && atPrompt
+        let opensAgain = record.due != nil && [.done, .idle, .error].contains(record.status)
+        return !kept.draftWaiting && !(submits && (opensAgain || !kept.typing.isEmpty)) && atPrompt
     }
 
     /// Whether the agent's prompt is what takes keys, with something typed in it or not.

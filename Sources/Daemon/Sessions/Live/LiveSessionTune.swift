@@ -1,4 +1,5 @@
 import AgentData
+import Agents
 import Core
 import Foundation
 
@@ -8,6 +9,16 @@ extension LiveSession {
         let (end, all) = state.withLock { st in (st.screen(256 << 10), start ? st.screen(Self.ringLimit) : "") }
         let opened = ClaudeScreens.start(all)
         return ChatSetup(model: opened?.model, effort: opened?.effort, mode: ClaudeScreens.mode(end))
+    }
+
+    /// What another agent runs with, as its screen says, or said before a menu was over it. nil while it starts, half
+    /// drawn.
+    func setupOnScreen(of tuning: AgentTuning) -> ChatSetup? {
+        let now = startedUp ? tuning.shown(on: shown()) : nil
+        return state.withLock { st in
+            st.runsWith = now ?? st.runsWith
+            return st.runsWith
+        }
     }
 
     /// Whether the agent asks the user something: a screen of its own that Kelp has open is a menu too.

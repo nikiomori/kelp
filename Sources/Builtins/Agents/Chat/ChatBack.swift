@@ -51,20 +51,14 @@ extension ChatModel {
                 back = (done, files.turn)
             }
         }
-        let count = back?.plan.files.count ?? 0
-        let went = await app.call(
-            SessionGoBack(id: id, after: point, answers: left(from: edit.turn).answers, files: count))
-        guard went == true else {
+        let count = back?.plan.files.count ?? 0, agent = app.catalog.name(session?.agent)
+        let went = await reopen(
+            SessionGoBack(id: id, after: point, answers: left(from: edit.turn).answers, files: count),
+            else: String(localized: "\(agent) didn’t start again. The chat is back as it was."))
+        guard went else {
             if let back { _ = await app.call(SessionTurnRedo(id: id, turn: back.turn, state: back.plan.state)) }
-            if went == false {
-                let agent = app.catalog.name(session?.agent)
-                Banner.show(
-                    String(localized: "\(agent) didn’t start again. The chat is back as it was."), style: .error)
-            }
-            if went != nil { reopened() }
             return
         }
-        reopened()
         sending = []
         await refresh()   // so what is sent next is told from what was there
         await say(text)

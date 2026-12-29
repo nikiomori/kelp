@@ -271,7 +271,8 @@ final class LiveSession: Sendable {
             st.endCommands(at: Date(), withBackground: true)
             st.record.progress = nil
             st.record.exitCode = Int((code & 0x7f) == 0 ? (code >> 8) & 0xff : 128 + (code & 0x7f))
-            emit(st.sync())
+            let changed = st.sync()
+            if !st.onTrial || pty.phases.stopped { emit(changed) }
         }
         if let log { Log.session.attempt("closing a history log") { try log.close() } }
     }
