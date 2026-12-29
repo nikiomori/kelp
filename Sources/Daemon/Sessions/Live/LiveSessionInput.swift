@@ -313,7 +313,8 @@ extension LiveSession {
             let isText = Self.ends(text, with: Self.field(now))
             if isQuick, isText { return true }
             // Something else than before is a part of the text, with more to come, or the text in the agent's own way.
-            return isTime && now != row && since.duration(to: .now) >= .seconds(isText ? 0.15 : 0.3)
+            // After a picture sent alone there is no text.
+            return isTime && (now != row || text.isEmpty) && since.duration(to: .now) >= .seconds(isText ? 0.15 : 0.3)
         }
     }
 
