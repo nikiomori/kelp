@@ -228,37 +228,23 @@ private func assistant(
     #expect(abs(Pricing.cost(model: "claude-haiku-5-5", tokens: atLimit) - haiku.cost(atLimit)) < 1e-12)
 }
 
-@Test func aCodexChatsLastReplyIsItsFolders() throws {
-    let root = tmp().appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let start = Date(), f = DateFormatter()
-    f.locale = Locale(identifier: "en_US_POSIX")
-    f.dateFormat = "yyyy/MM/dd"
-    let day = root.appendingPathComponent(f.string(from: start))
-    f.dateFormat = "yyyy-MM-dd'T'HH-mm-ss"
-    try FileManager.default.createDirectory(at: day, withIntermediateDirectories: true)
-    func rollout(after seconds: TimeInterval, cwd: String, replies: [String?]) throws {
-        func line(_ o: [String: Any]) throws -> String {
-            String(decoding: try JSONSerialization.data(withJSONObject: o), as: UTF8.self)
+/// A rollout says what Codex answered last, and its name when it was begun.
+@Test func aCodexRolloutSaysItsLastReply() throws {
+    let file = tmp().appendingPathComponent("rollout-2026-12-01T10-00-05-\(UUID().uuidString).jsonl")
+    func reply(_ replies: [String?]) throws -> String? {
+        let lines = try replies.map { reply -> String in
+            let payload: [String: Any] = ["type": "task_complete", "last_agent_message": reply ?? NSNull()]
+            let line: [String: Any] = ["type": "event_msg", "payload": payload]
+            return String(decoding: try JSONSerialization.data(withJSONObject: line), as: UTF8.self)
         }
-        let meta: [String: Any] = ["id": UUID().uuidString, "cwd": cwd]
-        var lines = [try line(["type": "session_meta", "payload": meta])]
-        for r in replies {
-            let said: Any = r ?? NSNull()
-            let payload: [String: Any] = ["type": "task_complete", "last_agent_message": said]
-            lines.append(try line(["type": "event_msg", "payload": payload]))
-        }
-        let name = "rollout-\(f.string(from: start.addingTimeInterval(seconds)))-\(UUID().uuidString).jsonl"
-        try lines.joined(separator: "\n").write(to: day.appendingPathComponent(name), atomically: true, encoding: .utf8)
+        try lines.joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8)
+        return CodexHistory.lastReply(rollout: file)
     }
-    try rollout(after: -5, cwd: "/work/a", replies: ["from before it started"])
-    try rollout(after: 0, cwd: "/work/a", replies: ["first", "second"])
-    try rollout(after: 1, cwd: "/work/b", replies: ["another folder"])
-    #expect(CodexHistory.lastReply(cwd: "/work/a", since: start, root: root) == "second")
-    try rollout(after: 2, cwd: "/work/a", replies: [nil])
-    #expect(
-        CodexHistory.lastReply(cwd: "/work/a", since: start, root: root) == "second", "a turn cut short says nothing")
-    #expect(CodexHistory.lastReply(cwd: "/work/none", since: start, root: root) == nil)
+    #expect(try reply(["first", "second"]) == "second")
+    #expect(try reply(["first", nil]) == nil, "a turn cut short says nothing")
+    let time = DateComponents(
+        calendar: Calendar(identifier: .gregorian), year: 2026, month: 12, day: 1, hour: 10, minute: 0, second: 5)
+    #expect(CodexHistory.begun(file) == time.date && CodexHistory.begun(file.deletingLastPathComponent()) == nil)
 }
 
 @Test func codexSessionsAndLimits() throws {

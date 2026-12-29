@@ -149,34 +149,14 @@ public enum CodexHistory {
         return nil
     }
 
-    /// Returns the last reply of a Codex chat that isn't running any more and that no open file names. It reads the
-    /// newest conversation begun in `cwd` since `since` that has a finished turn.
-    /// Limit: two Codex chats begun in one folder can read each other's here, and a resumed one, begun before `since`, reads none.
-    public static func lastReply(cwd: String, since: Date, now: Date = Date(), root: URL = defaultRoot) -> String? {
-        rollouts(cwd: cwd, since: since, now: now, root: root).compactMap(lastReply(rollout:)).first
-    }
-
-    /// The conversations begun in `cwd` since `since`, newest first (same limit as `lastReply(cwd:since:)`).
-    public static func rollouts(cwd: String, since: Date, now: Date = Date(), root: URL = defaultRoot)
-        -> LazyFilterSequence<[URL]>
-    {
-        let real = Paths.real(cwd) ?? cwd
-        return rollouts(root: root, since: since, now: now).lazy.filter {
-            parse($0).map { (Paths.real($0.cwd) ?? $0.cwd) == real } ?? false
-        }
-    }
-
-    /// Returns the rollouts begun since `since`, newest first. A file's name says when it began, in local time, as the
-    /// name of its folder does.
-    private static func rollouts(root: URL, since: Date, now: Date) -> [URL] {
+    /// When the conversation in `url` began, as its file's name says: in local time, to the second.
+    public static func begun(_ url: URL) -> Date? { stamp.date(from: String(url.lastPathComponent.prefix(27))) }
+    private static let stamp: DateFormatter = {
         let stamp = DateFormatter()
         stamp.locale = Locale(identifier: "en_US_POSIX")
-        stamp.dateFormat = "yyyy/MM/dd"
-        let found = Set([since, now].map(stamp.string)).flatMap { rollouts(root.appendingPathComponent($0)) }
-        stamp.dateFormat = "yyyy-MM-dd'T'HH-mm-ss"
-        let first = "rollout-" + stamp.string(from: since)
-        return found.filter { $0.lastPathComponent >= first }.sorted { $0.lastPathComponent > $1.lastPathComponent }
-    }
+        stamp.dateFormat = "'rollout-'yyyy-MM-dd'T'HH-mm-ss"
+        return stamp
+    }()
 
     /// The conversation with `id`, which ends its file's name.
     public static func rollout(id: String, root: URL) -> URL? {
@@ -184,7 +164,7 @@ public enum CodexHistory {
             .max { $0.lastPathComponent < $1.lastPathComponent }
     }
 
-    static func rollouts(_ root: URL) -> [URL] {
+    public static func rollouts(_ root: URL) -> [URL] {
         let all =
             FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.contentModificationDateKey])?
             .allObjects as? [URL] ?? []
@@ -274,20 +254,18 @@ public enum PiHistory {
         FileManager.default.items(in: root).filter { !$0.lastPathComponent.hasPrefix(".") }
     }
 
-    /// Returns the conversation in `cwd` that was written to last, if that was since `since`.
-    /// Limit: two pi chats in one folder read as the one written to last; oh-my-pi's in $TMPDIR (`-tmp-…`) aren't
-    /// found.
-    public static func newest(
-        cwd: String, since: Date, root: URL, home: String = FileManager.default.homeDirectoryForCurrentUser.path
-    ) -> URL? {
+    /// The files of the conversations in `cwd`.
+    /// Limit: oh-my-pi's in $TMPDIR (`-tmp-…`) aren't found.
+    public static func files(
+        cwd: String, root: URL, home: String = FileManager.default.homeDirectoryForCurrentUser.path
+    ) -> [URL] {
         let real = Paths.real(cwd) ?? cwd, ownHome = (Paths.real(home) ?? home) + "/"
         func dashed(_ path: Substring) -> String { String(path).replacing(/[\/:]/, with: "-") }
         var names = ["--" + dashed(real.dropFirst(real.hasPrefix("/") ? 1 : 0)) + "--"]
         if real.hasPrefix(ownHome) { names.append("-" + dashed(real.dropFirst(ownHome.count))) }
-        func modified(_ url: URL) -> Date { FileManager.default.modified(url.path) ?? .distantPast }
         // A missing folder means pi has no conversation here yet.
-        let files = names.flatMap { FileManager.default.items(in: root.appendingPathComponent($0)) }
-        return files.filter { $0.pathExtension == "jsonl" && modified($0) >= since }.max { modified($0) < modified($1) }
+        return names.flatMap { FileManager.default.items(in: root.appendingPathComponent($0)) }
+            .filter { $0.pathExtension == "jsonl" }
     }
 }
 

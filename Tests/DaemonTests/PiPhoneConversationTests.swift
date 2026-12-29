@@ -76,9 +76,9 @@ import Testing
     try Paths.ensure(folder)
     func write(_ id: String) throws { try Data("{}".utf8).write(to: folder.appendingPathComponent("1_\(id).jsonl")) }
     func file(_ argv: [String]) -> String? {
-        var session = Session(cwd: cwd.path, command: "pi", agent: "pi", argv: ["pi"] + argv)
-        session.createdAt = Date(timeIntervalSinceNow: -60)
-        return Conversations.piFile(of: session, runs: true, root: root)?.lastPathComponent
+        let session = Session(cwd: cwd.path, command: "pi", agent: "pi", argv: ["pi"] + argv)
+        let first = Conversations.Pick.first(since: Date(timeIntervalSinceNow: -60))
+        return Conversations.piFile(of: session, runs: true, first, root: root)?.lastPathComponent
     }
     try write(other)
     #expect(file(["--session-id", mine]) == nil && file(["--session", mine]) == nil)

@@ -56,7 +56,8 @@ final class AgentUsage: Sendable {
         let probes = OpenProbes()
         self.openProbes = probes
         self.conversations = Conversations(
-            history: root.appendingPathComponent("history"), settings: settings, openProbes: probes, remotes: remotes)
+            history: root.appendingPathComponent("history"), settings: settings, store: store, openProbes: probes,
+            remotes: remotes)
         // A parser or price change bumps the number in the name, so everything is read again.
         let others = Dictionary(
             uniqueKeysWithValues: UsageFormat.allCases.filter { $0 != .claude }.map {
