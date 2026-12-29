@@ -371,6 +371,129 @@ private let login = "Please login with your Factory account to continue."
     #expect(try await a.w.c.call(SessionAnswer(id: a.id, answers: ["Which file goes first?": ["both"]])))
     #expect(try await waitFor(10) { a.pressed == "z;b;o;t;h;RET;" })
 }
+/// Grok's plan over its field, whose frame says what its keys do.
+private func groksPlan(_ hint: String, field: String = "plan approval") -> String {
+    """
+      │3 1. Free the slot                                    │
+      │──────────────────────────────────────────────────────│
+      │ a approve  |  s request changes  |  c comment        │
+      ╰──────────────────────────────────────────────────────╯
+        ◆ Waiting for plan approval
+      ╭──────────────────────────────────────────────────────╮
+      │ ❯                                                    │
+      ╰───────────── Grok 4.7 · \(field) · auto-review ─╯
+      \(hint)
+    """
+}
+/// Grok's plan is asked as every agent's plan is, whatever its report says. Its letters answer it, and words go to its
+/// field for what to change: also in a chat that is gone on with (`amid` no turn), where another question would come
+/// first.
+@Test(
+    arguments: [
+        ("Approve", "a;", true), ("Quit plan", "q;", true), (nil, "\t;S;h;o;r;t;RET;", true),
+        (nil, "\t;S;h;o;r;t;RET;", false)
+    ] as [(String?, String, Bool)])
+func groksPlanIsAnsweredWithItsKeys(answer: String?, pressed: String, amid: Bool) async throws {
+    let agent = asker(
+        "asker", groksPlan("c:comment  │  a:approve"), reports: blocked(AgentMenu.groksPlanReport),
+        then: groksPlan("Tab:plan  │  Esc:back"), ends: answer.map { String($0.lowercased().prefix(1)) } ?? "RET")
+    let a = try await Asked(agent)
+    defer { a.w.d.stop() }
+    if amid { a.prompted() }
+    try #require(try await waitFor(15) { try await a.row()?.choices == ["Approve", "Quit plan"] })
+    #expect(try await a.row()?.summary == PlanAsk.question)
+    if let answer {
+        #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: answer, question: PlanAsk.question)))
+    } else {
+        #expect(try await a.w.c.call(SessionAnswer(id: a.id, answers: [PlanAsk.question: ["Short"]])))
+    }
+    #expect(try await waitFor(10) { a.pressed == pressed })
+    #expect(try await waitFor(10) { try await a.row()?.status == .working })
+}
+/// A letter would go into the comment that is written to a line of the plan. The row says what Grok reported meanwhile,
+/// so no card has an answer for it.
+@Test func groksPlanIsTheTerminalsWhileItIsCommented() async throws {
+    let commenting = groksPlan("Enter:save comment  │  Esc:cancel", field: "commenting L1")
+    let a = try await Asked(
+        asker(
+            "asker", groksPlan("c:comment  │  a:approve"), reports: blocked(AgentMenu.groksPlanReport),
+            then: commenting, ends: "a"))
+    defer { a.w.d.stop() }
+    a.prompted()
+    try #require(try await waitFor(15) { try await a.row()?.choices?.count == 2 })
+    try #require(a.w.d.sessions.existing(a.id)).userInput(Data("c".utf8))
+    #expect(try await waitFor(10) { try await a.row()?.choices == nil })
+    let row = try await a.row()
+    #expect(row?.status == .waiting && row?.summary == AgentMenu.groksPlanReport && row?.asksPermission == false)
+}
+/// Only Grok says that its plan is answered. Y copies it and the key for Stop does nothing to it, so it is asked on.
+/// Neither is a line being written: a command sent from the chat waits for the answer, whose letters are in it.
+@Test func groksPlanIsAskedUntilGrokGoesOn() async throws {
+    let a = try await Asked(
+        asker("asker", groksPlan("c:comment  │  a:approve"), reports: blocked(AgentMenu.groksPlanReport), ends: "a"))
+    defer { a.w.d.stop() }
+    a.prompted()
+    try #require(try await waitFor(15) { try await a.row()?.choices?.count == 2 })
+    let live = try #require(a.w.d.sessions.existing(a.id))
+    live.userInput(Data("y".utf8))
+    _ = try await a.w.c.call(SessionStop(id: a.id))
+    _ = try await a.w.c.call(SessionSend(id: a.id, text: "/plan it", enter: true))
+    #expect(live.snapshot.status == .waiting && live.state.withLock { $0.pendingPrompts.count } == 1)
+    live.userInput(Data("a".utf8))
+    #expect(try await waitFor(10) { try await a.row()?.status == .working })
+    #expect(try await waitFor(10) { a.pressed == "y;E;a;/;p;l;a;n; ;i;t;RET;" })
+}
+/// A look at the screen that began before the answer comes too late: the question would be back for a moment.
+@Test func anAnsweredQuestionStaysAnswered() async throws {
+    let a = try await Asked(asker("asker", command, reports: blocked("Write down the findings"), ends: "3"))
+    defer { a.w.d.stop() }
+    try #require(try await waitFor(15) { try await a.row()?.choices?.count == 2 })
+    let live = try #require(a.w.d.sessions.existing(a.id))
+    let (back, choices) = live.state.withLock { st in
+        let menu = st.dialog.menu
+        st.dialogAnswered()
+        return (st.show(menu, command: nil), st.record.choices)
+    }
+    #expect(!back && choices == nil)
+}
+/// Copilot's report says only that it asks, and its row for own words has no key: the cursor goes there, and up from
+/// there to an answer.
+@Test(arguments: [
+    ("seven", 1, 2, "E;[;B;s;e;v;e;n;RET;"), ("Three", 1, 0, "E;[;A;RET;"), ("Five", 2, 1, "E;[;A;RET;")
+])
+func copilotsFormIsAnswered(answer: String, from: Int, to: Int, pressed: String) async throws {
+    func form(_ cursor: Int) -> String {
+        let rows = ["Three", "Five", cursor == 2 ? "Other (type your answer below)" : "Other (type your answer)"]
+        let answers = rows.enumerated().map { ($0.offset == cursor ? " ❯ " : "   ") + $0.element }
+        let line = String(repeating: "─", count: 56),
+            field = cursor == 2 ? "\n\(line)\n❯ Type your answer...\n\(line)" : ""
+        return """
+            \(line)
+             Copilot needs information.
+             Which limit should the queue use?
+
+             Limit:
+            \(answers.joined(separator: "\n"))
+
+             ↑/↓ select · enter accept · ctrl+d decline · esc cancel
+            \(line)\(field)
+            """
+    }
+    let says = blocked(try #require(ProgramStatus.ask("question")), kind: "question")
+    let a = try await Asked(asker("asker", form(from), reports: says, then: form(to), ends: "RET"))
+    defer { a.w.d.stop() }
+    try #require(try await waitFor(15) { try await a.row()?.choices == ["Three", "Five"] })
+    let asked = "Which limit should the queue use?"
+    #expect(try await a.row()?.summary == asked)
+    #expect(try await a.row()?.asksNote == "Limit:")
+    a.prompted()
+    if to == 2 {
+        #expect(try await a.w.c.call(SessionAnswer(id: a.id, answers: [asked: [answer]])))
+    } else {
+        #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: answer, question: asked)))
+    }
+    #expect(try await waitFor(10) { a.pressed == pressed })
+}
 @Test func ownWordsFollowTheNo() async throws {
     let a = try await Asked(asker("asker", command, reports: blocked("Write down the findings"), ends: "3"))
     defer { a.w.d.stop() }

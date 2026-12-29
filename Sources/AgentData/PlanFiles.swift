@@ -66,10 +66,12 @@ struct GrokPlan {
         ((output?["PlanReady"] as? [String: Any])?["plan_content"] as? String).map { ("exit_plan_mode", ["plan": $0]) }
     }
 
-    /// What the user wants changed in it, which they typed at the plan and not as a prompt.
+    /// What the user wants changed in it, typed at the plan and not as a prompt: it is what came of the call, or a
+    /// prompt Grok wrote.
     static func changes(_ update: [String: Any]) -> String? {
-        let blocks = (update["content"] as? [[String: Any]] ?? []).compactMap { $0["content"] as? [String: Any] }
+        let came = (update["content"] as? [[String: Any]])?.compactMap { $0["content"] as? [String: Any] }
         let start = "The user wants to revise the plan. The user said:\n"
-        return JSONL.texts(blocks).first { $0.hasPrefix(start) }.map { String($0.dropFirst(start.count)) }
+        return JSONL.texts(came ?? [update["content"] as? [String: Any] ?? [:]]).first { $0.hasPrefix(start) }
+            .map { String($0.dropFirst(start.count)) }
     }
 }

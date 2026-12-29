@@ -152,3 +152,19 @@ extension OneAtATime {
         #expect(try await waitFor(5) { (scroll()?.frame.height ?? before) < before - 100 && abs(left()) < 1 })
     }
 }
+
+/// The field says what words do there: a plan is changed by them, whether its answers are Kelp's or the agent's own.
+@Test(
+    arguments: [
+        (PlanAsk.question, ["Approve", "Quit plan"], "Or say what to change"),
+        (PlanAsk.question, nil, "Or say what to change"),
+        ("Allow ls?", nil, "Or tell it what to do instead"),
+        ("Which limit?", ["Three", "Five"], "Or type another answer")
+    ] as [(String, [String]?, String)])
+@MainActor private func theFieldSaysWhatWordsDo(summary: String, choices: [String]?, says: String) {
+    let app = BareApp().app
+    var s = Session(id: "a", worktreeId: "w", cwd: "/p", command: "grok", agent: "grok", status: .waiting)
+    (s.summary, s.choices) = (summary, choices)
+    app.sessions = [s]
+    #expect(ChatModel(id: "a", app: app).fieldSays == says)
+}
