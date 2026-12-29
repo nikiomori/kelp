@@ -24,6 +24,17 @@ extension LiveSession.State {
             || lastSentAt > lastInputAt ?? .distantPast && Date().timeIntervalSince(lastOutputAt ?? started) > 1
     }
 
+    /// Whether words wait that would go in now if Crush's field had the keys: the user took them to its chat or its
+    /// sidebar, and presses none now.
+    var isFieldLeft: Bool {
+        guard record.agent == "crush", !waits, !letGo, steering == nil, !tuning, inputsInFlight == 0,
+            kept.typing.isEmpty, !kept.draftWaiting, Date().timeIntervalSince(lastInputAt ?? .distantPast) > 2
+        else { return false }
+        let hasNext = turnEnded && (record.next?.count ?? 0) > (record.nextHeld ?? 0)
+        let rests = [.idle, .done, .error].contains(record.status) && (kept.boxEmpty || !typedYet)
+        return (!pendingPrompts.isEmpty || rests && (hasNext || !reports.isEmpty)) && isAway
+    }
+
     /// Whether `state`, which Crush reports as its turn ends and as its terminal gets the focus, changes nothing yet:
     /// what only its screen shows stands until that ends it.
     mutating func restsBehindDialog(_ state: String) -> Bool {
@@ -36,16 +47,44 @@ extension LiveSession.State {
 }
 
 extension LiveSession {
-    /// What is over Crush's field now without its telling, and would take what is typed.
-    func overCrushsField() -> AgentMenu? {
+    private func crushsScreen() -> String? {
         let drawn = state.withLock { state in
             state.record.agent == "crush" ? state.size.map { (state.drawn, $0) } : nil
         }
         guard let (drawn, size) = drawn else { return nil }
-        let screen = Log.session.attempt("reading what is over Crush's field") {
+        return Log.session.attempt("reading Crush's screen") {
             try Screen.text(of: drawn, cols: size.cols, rows: size.rows)
         }
-        return screen.flatMap(AgentMenu.crushs(untold:))
+    }
+
+    /// What is over Crush's field now without its telling, and would take what is typed.
+    func overCrushsField() -> AgentMenu? { crushsScreen().flatMap(AgentMenu.crushs(untold:)) }
+
+    /// Gives Crush's field the keys back once words wait for it. When that doesn't help they wait until the user does
+    /// something there.
+    func giveFieldBack() {
+        let isLeft = state.withLock { state in
+            if state.dialog.way != nil, !state.isAway { state.dialog.way = nil }
+            return state.isFieldLeft
+        }
+        guard isLeft, let way = crushsScreen().flatMap(AgentMenu.wayToCrushsField) else { return }
+        state.withLock { state in
+            guard state.isFieldLeft, state.dialog.way != way else { return }
+            state.dialog.way = way
+            write(Data(way.utf8))
+        }
+    }
+
+    /// Whether Crush's field takes what is typed now: nothing that it doesn't tell of is over it. A terminal that its
+    /// agent works in has a cursor too, and drops all that is typed there: the field gets the keys first.
+    func crushTakes() -> Bool {
+        guard let screen = crushsScreen() else { return true }
+        guard AgentMenu.crushs(untold: screen) == nil else { return false }
+        let isInTerminal = { self.beforeCursor().contains(/^\ ?│/) }
+        guard isInTerminal(), let way = AgentMenu.wayToCrushsField(on: screen) else { return true }
+        pty.write(Data(way.utf8))
+        look(atMost: 1) { _ in !isInTerminal() }
+        return true
     }
 
     /// Waits after a command's Enter until Crush has drawn what that opens: what is typed next would go into it.

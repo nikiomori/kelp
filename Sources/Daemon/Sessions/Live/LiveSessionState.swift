@@ -314,8 +314,8 @@ extension LiveSession {
         mutating func noteTyping(_ data: Data) -> String? {
             let text = String(decoding: data, as: UTF8.self)
             // A stop puts nothing in the box, so it doesn't count as filling it; otherwise a report waiting for an
-            // empty box would wait for the next Return.
-            if !LiveSession.isStopKey(data) { kept.boxEmpty = false }
+            // empty box would wait for the next Return. Nor does Crush's Tab, which takes the keys to its chat.
+            if !LiveSession.isStopKey(data), record.agent != "crush" || text != "\t" { kept.boxEmpty = false }
             if kept.pasting || text.contains("\u{1B}[200~") || text.contains("\u{1B}[201~") { return notePaste(text) }
             if let kitty = LiveSession.kittyKey(text) {
                 switch (kitty.key, kitty.mods) {

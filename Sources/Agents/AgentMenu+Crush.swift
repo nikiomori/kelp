@@ -225,6 +225,19 @@ extension AgentMenu {
         return newFolder(rows) ?? dialog(rows) ?? atRest(rows)
     }
 
+    /// What gives the field on Crush's `screen` the keys again, which the user took to its chat, its sidebar or a
+    /// terminal in it: a click there. In a narrow window ⌃D first closes the details, beside which the field has no
+    /// cursor. nil while it asks something.
+    /// Limit: in a window so low that a terminal covers the field there is none to click.
+    public static func wayToCrushsField(on screen: String) -> String? {
+        let rows = screen.split(separator: "\n", omittingEmptySubsequences: false)
+        guard crushs(untold: screen) == nil, permission(rows) == nil,
+            let at = rows.lastIndex(where: { $0.contains(/^\ *:::/) }), let mark = rows[at].firstRange(of: ":::")
+        else { return nil }
+        let hasDetails = rows.contains { $0.contains(/CRUSH\ ╱.*ctrl\+d\ close\ *$/) }
+        return hasDetails ? "\u{04}" : click(rows[at][mark], of: rows[at], at: at + 1)
+    }
+
     /// A dialog of its own over the field, which only its terminal answers, by its title: "/compact" opens two, one
     /// after the other. The menu of modes has its title in the frame, and what ⌃C asks has none. A permission is
     /// reported.

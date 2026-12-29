@@ -153,7 +153,8 @@ func crushsPermissionIsRead(
     // The box may show less of a command than there is, with nothing to say so.
     #expect(menu.command == command && menu.isCut == (command != nil))
     #expect(menu.option(for: "allow")?.key == "a" && menu.option(for: "deny")?.key == "d")
-    #expect(AgentMenu.crushs(untold: screen) == nil)
+    // It is reported, and nothing is pressed over it.
+    #expect(AgentMenu.crushs(untold: screen) == nil && AgentMenu.wayToCrushsField(on: screen + "\n :::") == nil)
 }
 
 @Test func whatCrushAsksInANewFolderIsRead() throws {

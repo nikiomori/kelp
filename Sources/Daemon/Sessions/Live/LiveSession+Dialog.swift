@@ -39,6 +39,8 @@ extension LiveSession.State {
         var leftover: String?
         /// How often in a row a text that was typed already was kept back for a question (`keepBack`).
         var holds = 0
+        /// What was to give Crush's field the keys back (`giveFieldBack`). It is done once.
+        var way: String?
 
         /// Whether `keys` pick one of its answers at once.
         func takes(_ keys: Data) -> Bool { menu?.options.contains { $0.key.map { Data($0.utf8) } == keys } == true }
@@ -251,6 +253,7 @@ extension LiveSession {
     /// Looks at the screen for a question, on every tick, or moves on to the answer picked for it.
     func readDialog() {
         state.withLock { if $0.holdForAnswer() { emit($0.record) } }
+        giveFieldBack()
         guard let size = pty.size,
             let (drawn, told) = state.withLock({ st in st.dialogDue().map { ($0, st.menusWords) } })
         else { return }

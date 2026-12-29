@@ -9,19 +9,25 @@ import Testing
 // What Crush has of its own over its field. Only its screen tells of it.
 
 /// A stand-in for Crush. A "/" in its field opens the list of commands, and Return there a dialog that asks for more, a
-/// moment later. Esc closes both. At a "w" it works, and its turn is over at an "f", whatever it shows.
+/// moment later. Esc closes both. Tab (I) takes the keys to its chat, where ⌃D (D) opens and closes the details, and a
+/// "p" opens a terminal its agent works in, which has them then. A click on the field gives it the keys, unless an "x"
+/// came before. At a "w" it works, and at an "f" its turn is over, whatever it shows.
 private func crush() async throws -> (Asked, LiveSession) {
     let script = """
         stty -icanon -echo; at=field; got=
         says() { printf '\\033]7501;state=%s:app=crush\\007' "$1"; }
-        draw() { printf '\\033[2J\\033[H%s\\n   > Ready...\\n ::: \\n ::: \\033[?25h\\033[?2026l' "$1"; }
+        draw() { printf '\\033[2J\\033[H%s\\n   > Ready...\\n ::: \\n ::: \\033[?25%s\\033[?2026l' "$1" "${2-h}"; }
         box() { draw "   ╭──────────────────────────────╮
            │ $1 ╱╱╱ │
            │ > Type something             │"; }
+        works() { draw ' ╭────────────────────────────────────╮
+         │ $ make  '"$1"' ● running  │
+         │ Your name:                         │
+         ╰────────────────────────────────────╯'; printf '\\033[3;15H\\033[?2026l'; }
         printf '\\033[?2004h'; says idle; draw
         while IFS= read -rsn1 k; do
           if [ -z "$k" ]; then k=RET; fi
-          k=$(printf '%s' "$k" | tr '\\033' 'E'); printf '%s' "$k" >> "$KEYS"; got=$got$k
+          k=$(printf '%s' "$k" | tr '\\033\\011\\004' 'EID'); printf '%s' "$k" >> "$KEYS"; got=$got$k
           case "$at:$got" in
           *:*w) got=; says working ;;
           *:*f) got=; says 'done' ;;
@@ -29,6 +35,11 @@ private func crush() async throws -> (Asked, LiveSession) {
           field:*RET) got= ;;
           list:*RET) at=dialog; got=; sleep 0.1; box 'Compact (Preview First)' ;;
           list:*E|dialog:*E) at=field; got=; draw ;;
+          field:*I|details:*D) at=chat; got=; draw '' l ;;
+          chat:*D) at=details; got=; draw '   CRUSH ╱╱╱  main • ctrl+d close' l ;;
+          field:p) at=terminal; got=; works agent ;;
+          chat:*x*|details:*x*) ;;
+          chat:*'<0;2;4m'|terminal:*'<0;2;7m') at=field; got=; draw ;;
           esac
         done
         """
@@ -146,4 +157,47 @@ func aDialogOfCrushsTakesNoMessage(isSent: String) async throws {
     #expect(!mayAsk())
     gate.signal()
     #expect(try await waitFor(10) { mayAsk() })
+}
+
+private func click(_ row: Int) -> String { "E[<0;2;\(row)ME[<0;2;\(row)m" }
+
+/// The user took the keys to Crush's chat, or to a terminal in it, and nothing is asked. Words that come then go into
+/// its field all the same, which gets the keys back: at rest, in a turn, and at its end for a message held until then.
+@Test(arguments: [
+    ("", "I", click(4)), ("", "ID", "D" + click(4)), ("w", "I", click(4)), ("w", "I held", "f" + click(4)),
+    ("p", "", click(7)), ("wp", "", click(7))
+])
+func crushsFieldGetsTheKeysBackForWords(before: String, keys: String, way: String) async throws {
+    let (a, live) = try await crush(), isHeld = keys.hasSuffix("held")
+    defer { a.w.d.stop() }
+    live.write(Data(before.utf8))
+    #expect(try await waitFor(10) { live.snapshot.status == (before.first == "w" ? .working : .idle) })
+    live.state.withLock { $0.kept.boxEmpty = true }   // as after a message
+    for key in keys.prefix(while: { $0 != " " }) {
+        live.userInput(Data((key == "I" ? "\t" : "\u{04}").utf8))
+        #expect(try await waitFor(10) { live.state.withLock(\.isAway) })
+    }
+    let pressed = before + keys.replacing(" held", with: "")
+    #expect(try await waitFor(10) { a.pressed ?? "" == pressed })
+    if isHeld {
+        _ = try await a.w.c.call(SessionNext(id: a.id, add: next))
+        live.write(Data("f".utf8))
+    } else {
+        try await a.send(next)
+    }
+    #expect(try await waitFor(20) { a.pressed == pressed + way + pasted })
+}
+
+/// A click that doesn't help isn't repeated until the user does something there.
+@Test func crushsFieldIsClickedOnce() async throws {
+    let (a, live) = try await crush()
+    defer { a.w.d.stop() }
+    live.write(Data("\tx".utf8))
+    #expect(try await waitFor(10) { a.pressed == "Ix" && live.state.withLock(\.isAway) })
+    try await a.send(next)
+    #expect(try await waitFor(10) { a.pressed == "Ix" + click(4) })
+    for _ in 0..<3 { _ = live.tick() }
+    live.userInput(Data("j".utf8))
+    #expect(try await waitFor(10) { a.pressed == "Ix\(click(4))j\(click(4))" })
+    #expect(live.state.withLock { $0.pendingPrompts.map(\.text) } == [next])
 }

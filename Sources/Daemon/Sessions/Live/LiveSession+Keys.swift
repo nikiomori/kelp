@@ -62,7 +62,7 @@ extension LiveSession {
                 ofPlan || st.trustQuestionOpen() || st.menuOpen()
                 || (st.waits && keys.count == 1 && (0x31...0x39).contains(keys[0]))
             st.typedYet = true
-            st.lastInputAt = Date()
+            (st.lastInputAt, st.dialog.way) = (Date(), nil)
             // Moving through "trust this folder?" doesn't answer it: a launch prompt typed then would land its Enter on
             // whichever option the cursor reached ("No, exit"), and its text would be lost.
             if !(st.trustQuestionOpen() && Self.movesInMenu(keys)) { st.dialogSettled = true }
