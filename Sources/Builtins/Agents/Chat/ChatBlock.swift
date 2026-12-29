@@ -17,7 +17,7 @@ struct ChatBlock: View {
         }
     }
 
-    static func isPicture(_ file: URL) -> Bool { TerminalPaths.images.contains(file.pathExtension.lowercased()) }
+    static func isPicture(_ file: URL) -> Bool { FilePreviews.pictures.contains(file.pathExtension.lowercased()) }
 
     @ViewBuilder private var drawn: some View {
         switch block {

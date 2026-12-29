@@ -1,6 +1,7 @@
 import Core
 import DesignKit
 import Foundation
+import KelpKit
 import UniformTypeIdentifiers
 
 /// What a server's page says of a file there, and how much of it it shows.
@@ -25,7 +26,7 @@ enum HostFileWords {
         guard entry.kind == .file else { return .nothing }
         let kind = type(entry)
         // Too big to open anywhere in Kelp: a film is then only named, and a text shown from its end.
-        if previews(kind) { return entry.bytes <= Unopenable.openLimit ? .whole : .nothing }
+        if previews(entry) { return entry.bytes <= Unopenable.openLimit ? .whole : .nothing }
         if binary(kind) { return .nothing }
         return entry.bytes > long ? .end : .whole
     }
@@ -34,16 +35,14 @@ enum HostFileWords {
         let ending = (entry.name as NSString).pathExtension.lowercased()
         return ending == "bin" ? nil : UTType(filenameExtension: ending)   // macOS takes it for an old Mac archive
     }
+    /// What there is nothing to read in: an archive, or a film this Mac doesn't play. (A 3D scene may be both film and
+    /// text.)
     private static func binary(_ type: UTType?) -> Bool {
-        [.archive, .diskImage, .database].contains { type?.conforms(to: $0) == true }
+        type?.conforms(to: .text) != true
+            && [.archive, .diskImage, .database, .audiovisualContent].contains { type?.conforms(to: $0) == true }
     }
-    /// Whether a file of this kind shows as it is though it isn't text: a picture, a PDF, a film, a document.
-    private static func previews(_ type: UTType?) -> Bool {
-        [.image, .pdf, .audiovisualContent, .compositeContent, .presentation, .spreadsheet].contains {
-            type?.conforms(to: $0) == true
-        }
-    }
-    static func previews(_ entry: HostListing.Entry) -> Bool { previews(type(entry)) }
+    /// Whether a file shows as it is though it isn't text: a picture, a PDF, a film, a document.
+    static func previews(_ entry: HostListing.Entry) -> Bool { FilePreviews.kind(entry.name) != nil }
 
     // MARK: words
 
