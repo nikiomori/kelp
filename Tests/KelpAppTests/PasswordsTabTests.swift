@@ -1,4 +1,6 @@
 import AppKit
+import DesignKit
+import SwiftUI
 import TestSupport
 import Testing
 
@@ -56,6 +58,49 @@ private func entry(_ site: String, _ user: String, _ rule: BrowserPasswords.Rule
     #expect(list.current.isEmpty)
     list.needle = "b."   // the chosen one isn't listed
     #expect(on() == "b")
+}
+
+/// A login goes to another group as the user decides on it. It is lit there while it is on show, and no longer.
+@MainActor @Test func aRowThatChangedItsGroupIsLitOnlyWhileItIsOnShow() async throws {
+    _ = TestIsolation.root
+    let app = AppModel(), store = UUID(), vault = BrowserPasswords(store: store), size = NSSize(width: 700, height: 400)
+    let logins = try ["a.example", "b.example", "c.example"].map { try #require(Login(site: $0, username: "sam")) }
+    for login in logins { try await vault.save("secret", for: login) }
+    let window = NSWindow(
+        contentRect: NSRect(origin: .zero, size: size), styleMask: [], backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false
+    let page = NSHostingView(rootView: PasswordsPage(app: app, store: store))
+    window.contentView = page
+    window.orderFront(nil)
+    defer { window.close() }
+    /// Where a row's plate is drawn, from the top, by a line of pixels between its edge and its tile.
+    func lit() -> [ClosedRange<Int>] {
+        guard let rep = page.bitmapImageRepForCachingDisplay(in: page.bounds) else { return [] }
+        page.cacheDisplay(in: page.bounds, to: rep)
+        let scale = rep.pixelsHigh / Int(size.height), x = Int(Metrics.rowPlateInset + 4) * scale
+        let below = Int(TextSize.of(Metrics.rowTwoLine))   // under the search field, which has an edge there
+        let on = (below..<Int(size.height)).filter { (rep.colorAt(x: x, y: $0 * scale)?.alphaComponent ?? 0) > 0.02 }
+        return IndexSet(on).rangeView.map { $0.lowerBound...($0.upperBound - 1) }
+    }
+    func click(_ y: Int) {
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = NSEvent.mouseEvent(
+                with: type, location: NSPoint(x: 150, y: Int(size.height) - y), modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+            event.map(window.sendEvent)
+        }
+    }
+    #expect(try await waitFor { lit().count == 1 })
+    let first = try #require(lit().first), row = first.count + Int(Metrics.lineGap), middle = first.lowerBound + row / 2
+    click(middle + 2 * row)
+    #expect(try await waitFor { lit().first?.contains(middle + 2 * row) == true })
+    await app.part { PasswordBook() }.change(store) { try await $0.set(.use, for: [logins[2]]) }
+    #expect(try await waitFor { lit().first?.contains(middle) == true })   // the one in the group on top
+    let heading = Int(TextSize.of(Metrics.rowSection) + Metrics.gapTight + Metrics.lineGap)
+    click(middle + row + heading)
+    #expect(try await waitFor { lit().contains { $0.contains(middle + row + heading) } })
+    #expect(try await waitFor { lit().count == 1 }, "\(lit())")
+    try await vault.removeAll()
 }
 
 /// What the sheet says before anything is saved: the new ones, those Kelp has already, what stays behind.

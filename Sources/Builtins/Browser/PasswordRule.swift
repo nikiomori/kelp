@@ -3,7 +3,7 @@ import DesignKit
 import SwiftUI
 
 extension BrowserPasswords.Rule {
-    /// As the choice for logins the user hasn't decided on: "Ask me first".
+    /// As a choice where little else says what it is about, in Settings and the key's card: "Ask me first".
     var title: String {
         switch self {
         case .use: String(localized: "Agents may use")
@@ -11,7 +11,7 @@ extension BrowserPasswords.Rule {
         case .hidden: String(localized: "Agents don’t know")
         }
     }
-    /// Over the logins it holds for, and in the key's card: "Agents ask you first".
+    /// Over the logins it holds for: "Agents ask you first".
     var heading: String { self == .ask ? String(localized: "Agents ask you first") : title }
     /// Beside "Agents" on a login's page: "May use it without asking".
     var choice: String {

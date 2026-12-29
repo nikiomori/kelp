@@ -51,6 +51,20 @@ struct PasswordList {
             .filter { !$0.entries.isEmpty }
     }
     var shown: [BrowserPasswords.Entry] { groups.flatMap(\.entries) }
+    /// The groups as one list, headings among the logins: a login that goes to another group stays the same row, where
+    /// SwiftUI would go on drawing one of a list in a list as it was when it moved.
+    var rows: [Row] {
+        groups.flatMap { group in [.heading(group.rule, group.entries.count)] + group.entries.map(Row.login) }
+    }
+    enum Row: Identifiable {
+        case heading(BrowserPasswords.Rule, Int), login(BrowserPasswords.Entry)
+        var id: AnyHashable {
+            switch self {
+            case .heading(let rule, _): rule
+            case .login(let entry): entry.login
+            }
+        }
+    }
     /// The logins on show: the chosen ones while they are listed, else the first.
     var current: [BrowserPasswords.Entry] {
         let rows = shown, on = rows.filter { chosen.contains($0.login) }
@@ -188,9 +202,11 @@ struct PasswordsPage: View {
         return ScrollViewReader { scroll in
             ScrollView {
                 LazyVStack(spacing: Metrics.lineGap) {
-                    ForEach(list.groups, id: \.rule) { group in
-                        heading(group.rule.heading, group.entries.count)
-                        ForEach(group.entries) { row($0, on: current.contains($0.login)) }
+                    ForEach(list.rows) { one in
+                        switch one {
+                        case .heading(let rule, let count): heading(rule.heading, count)
+                        case .login(let entry): row(entry, on: current.contains(entry.login))
+                        }
                     }
                 }
                 .padding(.horizontal, Metrics.rowPlateInset).padding(.bottom, Metrics.gapWide)
@@ -199,7 +215,7 @@ struct PasswordsPage: View {
             .onMoveCommand { direction in
                 guard direction == .up || direction == .down else { return }
                 self.list?.move(by: direction == .up ? -1 : 1)
-                scroll.scrollTo(self.list?.anchor)
+                self.list?.anchor.map { scroll.scrollTo(AnyHashable($0)) }
             }
         }
     }

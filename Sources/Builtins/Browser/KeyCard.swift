@@ -99,7 +99,7 @@ struct KeyCardView: View {
                         Button(label) { pick(entry) }.buttonStyle(BarButtonStyle())
                     }
                 } else {
-                    RuleMenu(rule: entry.rule, name: \.heading) { rule(entry, $0) }
+                    RuleMenu(rule: entry.rule, name: \.title) { rule(entry, $0) }
                 }
             }
             .fixedSize().layoutPriority(1)
