@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import TestSupport
 import Testing
+import WebKit
 
 @testable import BuiltinBrowser
 @testable import KelpApp
