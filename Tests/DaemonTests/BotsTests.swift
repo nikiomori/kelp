@@ -217,6 +217,14 @@ struct BotRig {
 @Test(.timeLimit(minutes: 1)) func aBotTurnedOffLeaves() async throws {
     let rig = try await BotRig()
     defer { rig.d.stop() }
+    // The test takes the ticker's turn to look: a look begun before a change could end after the test's own and undo it.
+    let isOurs = try await waitFor {
+        rig.d.sessions.bots.state.withLock { state in
+            defer { state.looking = true }
+            return !state.looking
+        }
+    }
+    #expect(isOurs)
     _ = try await rig.c.call(SessionCreate(agent: "openbot:ada"))
     try rig.openbot.run("ALTER TABLE projection_deliveries RENAME TO away")
     try await rig.look()
