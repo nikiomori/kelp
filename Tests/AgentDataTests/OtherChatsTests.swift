@@ -493,10 +493,10 @@ private func crush(_ messages: [(role: String, parts: [(type: String, data: [Str
         return "'" + String(decoding: data, as: UTF8.self).replacing("'", with: "''") + "'"
     }
     var sql = """
-        CREATE TABLE sessions (id TEXT, parent_session_id TEXT, updated_at INTEGER);
+        CREATE TABLE sessions (id TEXT, parent_session_id TEXT, created_at INTEGER, updated_at INTEGER);
         CREATE TABLE messages (session_id TEXT, role TEXT, parts TEXT, model TEXT, created_at INTEGER,
           is_summary_message INTEGER DEFAULT 0);
-        INSERT INTO sessions VALUES ('\(crushID)', NULL, 5000), ('m$$call', '\(crushID)', 9000);
+        INSERT INTO sessions VALUES ('\(crushID)', NULL, 3000, 5000), ('m$$call', '\(crushID)', 8000, 9000);
         INSERT INTO messages VALUES ('\(crushID)', 'assistant', '[]', 'glm-5', 1, 1);
 
         """
@@ -551,6 +551,9 @@ private func crushTurns(_ chat: URL) throws -> SessionConversation.Conversation 
     let chat = try #require(CrushChat.newest(since: Date(timeIntervalSince1970: 4000), in: db))
     #expect(chat.fragment == crushID)
     #expect(CrushChat.newest(since: Date(timeIntervalSince1970: 6000), in: db) == nil, "a subagent's isn't the chat")
+    #expect(CrushChat.first(since: Date(timeIntervalSince1970: 3000), in: db) == chat)
+    #expect(CrushChat.first(since: Date(timeIntervalSince1970: 4000), in: db) == nil, "it was begun before")
+    #expect(CrushChat.first(since: .distantPast, but: [crushID], in: db) == nil, "it is another chat's")
     let read = try crushTurns(chat), run = read.turns[2]
     #expect(read.turns.map(\.role) == [.user, .agent, .did, .agent] && read.setup?.model == "glm-5")
     #expect(read.turns[1].thought?.text == "Look first." && run.steps?.map(\.tool) == ["Bash", "Edit", "Write"])

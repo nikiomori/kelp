@@ -545,30 +545,33 @@ final class NoteBox: @unchecked Sendable {
     #expect(pi?.resuming(["pi", "--session-id", "x"]) == ["pi", "--session", "x"])   // pinned: that one
 }
 
-/// pi keeps a folder's conversations under its real path with "/" as "-": the newest written since the session began.
+/// pi keeps a folder's conversations under its real path with "/" as "-". One nothing names is the first begun since
+/// the session was, and not another chat's.
 @Test func piConversationOfAFolder() throws {
     let root = tmp(), cwd = tmp()
     let real = try #require(Paths.real(cwd.path))
     let dir = root.appendingPathComponent("--" + real.dropFirst().replacing("/", with: "-") + "--")
     try Paths.ensure(dir)
-    let old = dir.appendingPathComponent("a.jsonl"), new = dir.appendingPathComponent("b.jsonl")
-    try "{}".write(to: old, atomically: true, encoding: .utf8)
-    try "{}".write(to: new, atomically: true, encoding: .utf8)
-    try FileManager.default.setAttributes(
-        [.modificationDate: Date(timeIntervalSinceNow: -3600)], ofItemAtPath: old.path)
-    #expect(
-        PiHistory.newest(cwd: cwd.path, since: Date(timeIntervalSinceNow: -60), root: root)?.lastPathComponent
-            == "b.jsonl")
-    #expect(PiHistory.newest(cwd: cwd.path, since: Date(timeIntervalSinceNow: 60), root: root) == nil)
+    for (name, age) in [("a", 3600.0), ("b", 30), ("c", 10)] {
+        let file = dir.appendingPathComponent(name + ".jsonl")
+        try "{}".write(to: file, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.creationDate: Date() - age], ofItemAtPath: file.path)
+    }
+    func file(since age: Double, but others: Set<String> = []) -> URL? {
+        let session = Session(cwd: cwd.path, command: "omp", agent: "omp", argv: ["omp"])
+        let first = Conversations.Pick.first(since: Date() - age, but: others)
+        return Conversations.piFile(of: session, runs: false, first, root: root)
+    }
+    let first = try #require(file(since: 60))
+    #expect(first.lastPathComponent == "b.jsonl" && file(since: 5) == nil)
+    #expect(file(since: 60, but: [first.path])?.lastPathComponent == "c.jsonl")
     // oh-my-pi's: a folder in the home folder by its path from there.
     let home = try #require(Paths.real(cwd.deletingLastPathComponent().path))
     let omp = root.appendingPathComponent("-" + cwd.lastPathComponent)
     try Paths.ensure(omp)
-    try "{}".write(to: omp.appendingPathComponent("c.jsonl"), atomically: true, encoding: .utf8)
-    try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -30)], ofItemAtPath: new.path)
-    #expect(
-        PiHistory.newest(cwd: cwd.path, since: Date(timeIntervalSinceNow: -60), root: root, home: home)?
-            .lastPathComponent == "c.jsonl")
+    try "{}".write(to: omp.appendingPathComponent("d.jsonl"), atomically: true, encoding: .utf8)
+    let all = PiHistory.files(cwd: cwd.path, root: root, home: home).map(\.lastPathComponent)
+    #expect(Set(all) == ["a.jsonl", "b.jsonl", "c.jsonl", "d.jsonl"])
     // pi's own id (`--session-id`): its file, in whichever folder; none before its first message.
     try "{}".write(
         to: dir.appendingPathComponent("2026-11-13T00-00-00-000Z_ab-12.jsonl"), atomically: true, encoding: .utf8)

@@ -11,6 +11,7 @@ import os
 final class Conversations: Sendable {
     let history: URL
     let settings: SettingsStore
+    let store: Store
     let remotes: Remotes   // which session folders stand for a folder on a host
     /// The usage probes running now (shared with `AgentUsage`). Codex's import runs as one, so it ends when the daemon
     /// ends.
@@ -32,9 +33,10 @@ final class Conversations: Sendable {
     /// The jobs agents gave the bots, by which a job's chat shows only its own part.
     let botJobs = OSAllocatedUnfairLock<[OpenBot.Job]>(initialState: [])
 
-    init(history: URL, settings: SettingsStore, openProbes: OpenProbes, remotes: Remotes) {
+    init(history: URL, settings: SettingsStore, store: Store, openProbes: OpenProbes, remotes: Remotes) {
         self.history = history
         self.settings = settings
+        self.store = store
         self.remotes = remotes
         self.openProbes = openProbes
     }
@@ -84,11 +86,7 @@ final class Conversations: Sendable {
         guard session.agent == Session.codexAgent else {
             return transcript(of: ls).flatMap(ClaudeHistory.lastReply(transcript:))
         }
-        if let open = Self.openRollout(pid: session.pid) { return CodexHistory.lastReply(rollout: open) }
-        return roots().codex.lazy.compactMap {
-            CodexHistory.lastReply(cwd: session.cwd, since: session.conversationSince, root: $0)
-        }
-        .first
+        return chatFile(of: session, live: ls).flatMap(CodexHistory.lastReply(rollout:))
     }
 
     private static func lastReply(in tail: Data, of session: Session) -> String? {
@@ -265,26 +263,10 @@ final class Conversations: Sendable {
             .filter { $0.hasPrefix("n") && fits($0) }.map { URL(fileURLWithPath: String($0.dropFirst())) }
     }
 
-    /// The file `session`'s agent keeps its conversation in, for the agents whose files Kelp can tell apart: Claude Code,
-    /// Codex (the rollout it has open, else the one its argv names, else the newest begun here since it started), pi
-    /// and oh-my-pi (the one a hand-off opened it with, its pinned id's or the one it has open, else the newest written
-    /// here since it started).
+    /// `chatFile` for the agents whose files say what they did as they are (`WorkLog`): Claude Code, Codex, pi and
+    /// oh-my-pi.
     func conversationFile(of session: Session, live: LiveSession?) -> URL? {
-        switch session.agent {
-        case Session.claudeAgent: return live.flatMap(transcript(of:)) ?? transcript(of: session)
-        case Session.codexAgent:
-            if live != nil, let open = Self.openRollout(pid: session.pid) { return open }
-            let named = Self.named(session)
-            return roots().codex.lazy.compactMap { root in
-                named.map { CodexHistory.rollout(id: $0, root: root) }
-                    ?? CodexHistory.rollouts(cwd: session.cwd, since: session.conversationSince, root: root).first
-            }
-            .first
-        case let agent?:
-            return Self.piFile(
-                of: session, runs: live != nil, root: UsageFormat(rawValue: agent).flatMap(\.defaultRoot))
-        case nil: return nil
-        }
+        Self.rewritten(session) ? nil : chatFile(of: session, live: live)
     }
 
     /// The Codex thread a Claude Code transcript becomes, imported by Codex itself (its app server's

@@ -4,9 +4,9 @@ import Core
 import Foundation
 
 extension Conversations {
-    /// The file of a pi or an oh-my-pi here. Another chat in the same folder may be writing the newest one, so that is
-    /// taken only when nothing says which is this session's.
-    static func piFile(of session: Session, runs: Bool, root: URL?) -> URL? {
+    /// The file of a pi or an oh-my-pi here. Only when nothing says which is this session's is one looked for in its
+    /// folder (`left`).
+    static func piFile(of session: Session, runs: Bool, _ pick: Pick? = nil, root: URL?) -> URL? {
         let argv = session.argv
         func given(_ flags: [String]) -> String? {
             argv.lastIndex(where: flags.contains).flatMap { $0 + 1 < argv.count ? argv[$0 + 1] : nil }
@@ -18,7 +18,7 @@ extension Conversations {
         guard let root else { return nil }
         // Nil until its first prompt, which makes the file.
         if let id = given(["--session-id", "--session"]) { return PiHistory.file(id: id, root: root) }
-        return PiHistory.newest(cwd: session.cwd, since: session.createdAt, root: root)
+        return left(by: session, PiHistory.files(cwd: session.cwd, root: root), pick) { _ in session.cwd }
     }
 
     /// pi launches with a pinned ID; OMP normally has no such flag, but holds its JSONL file open. Never use the

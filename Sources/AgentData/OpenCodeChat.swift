@@ -11,20 +11,31 @@ public enum OpenCodeChat {
     }
 
     /// The chat last written to that someone started in `cwd`, and not a subagent's.
-    public static func newest(cwd: String, since: Date, in db: URL) -> URL? {
+    public static func newest(cwd: String, but others: Set<String> = [], in db: URL) -> URL? {
+        find(by: "time_updated DESC", cwd, .distantPast, but: others, in: db)
+    }
+
+    /// The first chat someone started in `cwd` since `since`, and not a subagent's.
+    public static func first(cwd: String, since: Date, but others: Set<String> = [], in db: URL) -> URL? {
+        find(by: "time_created", cwd, since, but: others, in: db)
+    }
+
+    private static func find(
+        by order: String, _ cwd: String, _ since: Date, but others: Set<String>, in db: URL
+    ) -> URL? {
         AgentDatabases.copied(db) { copy in
             var found: String?
             let folder = Paths.real(cwd) ?? cwd
             func sql(_ table: String) -> String {
                 """
-                SELECT id, directory FROM \(table) WHERE parent_id IS NULL AND time_updated >= ?
-                ORDER BY time_updated DESC
+                SELECT id, directory FROM \(table) WHERE parent_id IS NULL AND time_created >= ?
+                ORDER BY \(order)
                 """
             }
             let from = Int64(since.timeIntervalSince1970 * 1000)
             let row = { (st: OpaquePointer) in
-                let started = AgentDatabases.text(st, 1)
-                if found == nil, (Paths.real(started) ?? started) == folder { found = AgentDatabases.text(st, 0) }
+                let id = AgentDatabases.text(st, 0), started = AgentDatabases.text(st, 1)
+                if found == nil, !others.contains(id), (Paths.real(started) ?? started) == folder { found = id }
             }
             if !AgentDatabases.query(copy, sql("session_v2"), from, row: row) {
                 AgentDatabases.query(copy, sql("session"), from, row: row)
