@@ -61,7 +61,10 @@ struct ChatReopening {
         let conversation = sessions.agentUsage.conversations.conversation(of: old, live: ls)
         let leaves = tuning.keepsPlanning(due) && plans(ls, tuning)
         // Nothing said: it starts over as it did. A /plan alone is nothing said either.
-        let unsaid = ls.state.withLock { !$0.typedYet || leaves && $0.turnStart == nil && $0.record.title.isEmpty }
+        let unsaid = ls.state.withLock { st in
+            let commanded = st.lastSent.isEmpty || LiveSession.State.isCommand(st.lastSent)
+            return !st.typedYet || leaves && commanded && st.record.title.isEmpty
+        }
         guard conversation != nil || unsaid else {
             throw RPCError.invalidParams("Not changed: the chat has nothing to go on with yet. Send a message first.")
         }

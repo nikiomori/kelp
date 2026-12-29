@@ -126,9 +126,9 @@ extension LiveSession {
 }
 
 extension LiveSession.State {
-    /// `line` when it is the first of 8 characters or more, once. A command by itself says nothing of the work.
+    /// `line` when it is the first of 8 characters or more, once.
     mutating func firstPrompt(_ line: String) -> String? {
-        guard !sawFirstPrompt, line.count >= 8, !line.hasPrefix("/") || line.contains(" ") else { return nil }
+        guard !sawFirstPrompt, line.count >= 8, !Self.isCommand(line) else { return nil }
         sawFirstPrompt = true
         return line
     }

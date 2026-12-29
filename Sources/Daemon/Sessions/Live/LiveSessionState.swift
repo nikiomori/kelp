@@ -385,7 +385,7 @@ extension LiveSession {
             kept.typing = ""
             kept.boxEmpty = true
             if !line.isEmpty {
-                expectHook()
+                expectHook(after: line)
                 sent(line)
             }
             return firstPrompt(line)
