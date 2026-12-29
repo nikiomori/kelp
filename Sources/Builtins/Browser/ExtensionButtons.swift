@@ -151,8 +151,9 @@ extension BrowserTab {
     func followExtensions(_ box: BrowserBox) {
         guard home != nil, !isPrivate else { return }
         let all = WebExtensions.of(app)
-        asked.extensionPage = URL(string: start).flatMap { url in
-            all.controller.extensionContext(for: url).flatMap { _ in url.host }
+        if let url = URL(string: start), let context = all.controller.extensionContext(for: url) {
+            asked.extensionPage = url.host
+            all.hold(web, of: context)
         }
         track(owner: self) { [weak self] in
             Values(all.changes, all.added, Set(all.running.keys), self?.page.url)

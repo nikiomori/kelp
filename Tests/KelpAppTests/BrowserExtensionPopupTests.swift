@@ -61,6 +61,7 @@ extension OneAtATime {
                 """
                 {"manifest_version": 3, "name": "Made for a test", "short_name": "Made", "version": "1",
                  "background": {"service_worker": "back.js"}, "permissions": ["tabs"],
+                 "action": {"default_popup": "pop.html"},
                  "host_permissions": ["*://*/*"], "content_scripts": [{"matches": ["*://*/*"], "js": ["say.js"]}]}
                 """, Self.files)
             let rig = try AskRig(), id = "7E57-POPUP", all = WebExtensions.of(rig.app)
@@ -140,6 +141,75 @@ extension OneAtATime {
                 }
                 #expect(isRight)
             }
+        }
+
+        /// Turned off with a page of its own open, in its window, in a tab or under its button, and on again: its
+        /// background answers, and the tab has its page again. On macOS 27.3.1 WebKit starts none after one that went
+        /// before its last page.
+        @Test(.timeLimit(minutes: 1), arguments: ["window", "tab", "button"])
+        func anExtensionStartsAgain(page: String) async throws {
+            guard #available(macOS 15.4, *) else { return }
+            try await asked(by: "https://a.example") { rig, all, one in
+                let hasOpened = try await waitFor(20) { all.popups.first?.page.web.title == "Passkeys" }
+                try #require(hasOpened)
+                @MainActor func own() -> BrowserTab? {
+                    rig.place.live.values.first { $0.web.url?.path == "/pop.html" && $0.web.title == "Passkeys" }
+                }
+                if page != "window" { all.popups.first?.close() }
+                if page == "tab" {
+                    rig.place.open("webkit-extension://\(one.id.lowercased())/pop.html", inPrivate: false)
+                    let isThere = try await waitFor(20) { own() != nil }
+                    try #require(isThere)
+                }
+                if page == "button" {
+                    let context = try #require(all.running[one.id])
+                    context.performAction(for: rig.tab)
+                    let isHeld = try await waitFor(20) {
+                        guard let action = context.action(for: rig.tab), action.popupPopover?.isShown == true else {
+                            return false
+                        }
+                        return all.ownPages.object(forKey: action.popupWebView) === context
+                    }
+                    try #require(isHeld)
+                }
+                let first = own()
+                all.turn(one.id, on: false)
+                let isOff = try await waitFor { all.running.isEmpty && all.popups.isEmpty }
+                try #require(isOff)
+                all.turn(one.id, on: true)
+                let isOn = try await waitFor(20) { all.running[one.id] != nil }
+                try #require(isOn)
+                rig.tab.web.loadHTMLString("<p>hello</p>", baseURL: URL(string: "https://a.example"))
+                let opensAgain = try await waitFor(20) { all.popups.first?.page.web.title == "Passkeys" }
+                #expect(opensAgain)
+                let hasItsTab = try await waitFor(20) { page != "tab" || own().map { $0 !== first } == true }
+                #expect(hasItsTab)
+            }
+        }
+
+        /// While a page of its own is open its background is asked for again and again, so it never idles away under the
+        /// page; not once the page is gone.
+        @Test(.timeLimit(minutes: 1)) func aBackgroundStaysForItsPages() async throws {
+            guard #available(macOS 15.4, *) else { return }
+            final class Asked: WKWebExtensionContext {
+                var times = 0
+                override var isLoaded: Bool { true }
+                override func loadBackgroundContent(completionHandler: @escaping ((any Swift.Error)?) -> Void) {
+                    times += 1
+                }
+            }
+            let folder = try extensionFolder(
+                """
+                {"manifest_version": 3, "name": "Made", "version": "1", "background": {"service_worker": "back.js"}}
+                """, ["back.js": ""])
+            let context = Asked(for: try await WKWebExtension(resourceBaseURL: folder)), all = WebExtensions(AppModel())
+            all.awakeEvery = .milliseconds(20)
+            var page: WKWebView? = WKWebView()
+            let held = all.hold(try #require(page), of: context)
+            let isKept = try await waitFor { context.times > 3 }
+            #expect(isKept)
+            page = nil
+            try await held?.value   // it ends with the page
         }
 
         /// The window doesn't say where its page is from, so a site never shows in it, and it goes with its extension.
