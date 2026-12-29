@@ -135,6 +135,11 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         text.setSelectedRange(NSRange(location: (text.string as NSString).length, length: 0))
     }
 
+    /// Its own steps for ⌘Z, which go with it: the window would keep them, and the step of a field that is gone ends the
+    /// app.
+    private let steps = UndoManager()
+    package func undoManager(for view: NSTextView) -> UndoManager? { steps }
+
     package func textDidChange(_ notification: Notification) { changed() }
 
     private func changed() {
