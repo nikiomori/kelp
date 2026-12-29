@@ -34,7 +34,9 @@ enum WhereTyped: CaseIterable { case startPage, message, changedMessage, commitM
 @MainActor @Test(arguments: WhereTyped.allCases)
 func whatIsTypedIsTakenBackInItsFieldAlone(place: WhereTyped) async throws {
     _ = testHome
-    let app = AppModel(builtins: []), model = ChatModel(id: "s", app: app)
+    let known = KnownPages(["claude"]), app = AppModel(builtins: []), model = ChatModel(id: "s", app: app)
+    #expect(app.catalog.installed.contains { $0.id == "claude" })   // read here; the start page's field is for it
+    known.end()
     let commit = CommitMessageTab(uri: CommitMessageTab.uri("w"), app: app)
     let view: NSView =
         switch place {
