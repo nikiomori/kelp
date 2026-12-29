@@ -1,6 +1,15 @@
 import Foundation
 import Testing
 
+/// An update replaces kelpd in place, and macOS waits until each of its threads has had a turn to end
+/// (`Handover.exec`). On a busy Mac one of background quality gets none for minutes, while every terminal stands still.
+@Test func nothingInTheDaemonRunsAtBackgroundQuality() throws {
+    let found = try matches(
+        #"\b(?:qos|priority|qualityOfService)\s*[:=]\s*\.background\b|\bQOS_CLASS_BACKGROUND\b"#,
+        in: daemonDirs + ["Sources/kelpd"])
+    #expect(found == [], "use .utility: an update waits for these threads")
+}
+
 /// The daemon runs programs in its slots (`theDaemonRunsProgramsThroughItsSlots`), its async functions too.
 @Test func theDaemonsAsyncFunctionsRunNoProgramOnThePool() throws {
     // Straight in an async function, a program runs on one of Swift's few pool threads (a sync handler is offloaded
@@ -87,11 +96,7 @@ func closing(_ text: String, from start: String.Index) -> String.Index {
 /// daemons in one process (tests) shared those, and the one set last won. (GitKit runs git on a remote project's host
 /// only when it's given the daemon's `Remotes`: no GitKit function has a default for it, so the compiler checks that.)
 @Test func theDaemonKeepsNoProcessGlobals() throws {
-    let modules = [
-        "Sources/Daemon", "Sources/Core", "Sources/GitKit", "Sources/LSPKit", "Sources/Agents", "Sources/AgentData",
-        "Sources/Integrations"
-    ]
-    let files = sources(modules).map { (path: $0.path, code: codeOnly($0.text)) }
+    let files = sources(daemonDirs).map { (path: $0.path, code: codeOnly($0.text)) }
     func found(_ pattern: String, in files: [(path: String, code: String)]) throws -> [(
         path: String, code: String, at: Range<String.Index>
     )] {
