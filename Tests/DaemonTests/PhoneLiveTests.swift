@@ -63,6 +63,7 @@ struct TellingClaude {
         f = try await PairedChat()
         page = PhonePage(f.w.d.sessions.phone, f.id)
         try Data().write(to: file)
+        try live.state.withLock { $0.startedUp = true }   // its start has the chat read again
     }
     var live: LiveSession { get throws { try #require(f.w.d.sessions.existing(f.id)) } }
 
