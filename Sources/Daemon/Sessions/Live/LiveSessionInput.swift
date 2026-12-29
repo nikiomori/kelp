@@ -185,8 +185,8 @@ extension LiveSession {
             if text == Session.goOnText, state.pendingPrompts.contains(where: { !$0.draft }) { return }
             // A dialog of the user's over an agent at work is no question of its turn: words wait for that to end, as
             // they do without the dialog.
-            if enter, state.dialog.before == .working, state.dialog.menu?.wayOut != nil,
-                ClaudeCommands.parse(text) == nil
+            if enter, state.dialog.before == .working, let menu = state.dialog.menu, menu.wayOut != nil,
+                !menu.isProgram, ClaudeCommands.parse(text) == nil
             {
                 state.record.next = (state.record.next ?? []) + [text]
                 return emit(state.record)

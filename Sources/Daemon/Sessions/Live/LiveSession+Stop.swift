@@ -38,7 +38,10 @@ extension LiveSession {
             if looks { st.tuning = true }
             let wayOut = [over?.wayOut].compactMap(\.self)
             guard st.waits else { return (wayOut + st.agent.stopKeys, looks) }
-            if st.isCrushsUntold { return (wayOut, looks) }   // the turn that a dialog is over goes on
+            // The turn that a dialog is over goes on. The one that waits for a program is stopped.
+            if st.isCrushsUntold {
+                return (wayOut + (over?.isProgram == true && st.isAtWork ? st.agent.stopKeys : []), looks)
+            }
             let times = st.agent.id == "omp" && !st.record.asksPermission ? 2 : 1
             return (st.agent.stopKeys.prefix(1).flatMap { Array(repeating: $0, count: times) }, looks)
         }

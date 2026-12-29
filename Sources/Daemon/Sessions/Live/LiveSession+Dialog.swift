@@ -41,6 +41,8 @@ extension LiveSession.State {
         var holds = 0
         /// What was to give Crush's field the keys back (`giveFieldBack`). It is done once.
         var way: String?
+        /// How much was printed as Crush last drew a program's title (`noteDrawn`), until none is on its screen.
+        var program: Int?
 
         /// Whether `keys` pick one of its answers at once.
         func takes(_ keys: Data) -> Bool { menu?.options.contains { $0.key.map { Data($0.utf8) } == keys } == true }
@@ -140,7 +142,8 @@ extension LiveSession.State {
             else { return nil }
         }
         dialog.read = logSize
-        dialog.next = now.addingTimeInterval(dialog.goal != nil ? 0.2 : dialog.menu == nil ? 0.3 : 1)
+        dialog.next = now.addingTimeInterval(
+            dialog.goal != nil ? 0.2 : dialog.menu == nil && dialog.program == nil ? 0.3 : 1)
         return drawn
     }
 
@@ -231,8 +234,8 @@ extension LiveSession.State {
         guard dialog.menu != nil || dialog.before != nil || dialog.goal != nil || dialog.answered != nil || told || left
         else { return }
         dialog = Dialog(
-            saysSignIn: dialog.saysSignIn, held: dialog.held, isForSignIn: dialog.isForSignIn, leftover: dialog.leftover
-        )
+            saysSignIn: dialog.saysSignIn, held: dialog.held, isForSignIn: dialog.isForSignIn,
+            leftover: dialog.leftover, program: dialog.program)
         (record.choices, record.choiceNotes, record.choiceKeys, record.choiceAt) = (nil, nil, nil, nil)
         (record.asksWhole, record.asksNote) = (nil, nil)
     }
@@ -271,14 +274,20 @@ extension LiveSession {
     }
 
     private func menu(_ drawn: Data, _ size: (cols: UInt16, rows: UInt16), _ told: [ToldAsk]?) -> AgentMenu? {
-        let (start, isClaudes, isUntold) = state.withLock {
-            ($0.dialog.saysSignIn ? ($0.agent.id, $0.typedYet) : nil, $0.asksOfClaudesOwn, $0.isCrushsUntold)
+        let (start, isClaudes, isUntold, atWork) = state.withLock {
+            (
+                $0.dialog.saysSignIn ? ($0.agent.id, $0.typedYet) : nil, $0.asksOfClaudesOwn, $0.isCrushsUntold,
+                $0.isAtWork
+            )
         }
         return Log.session.attempt("reading a question off the screen") {
             let screen = try Screen.text(of: drawn, cols: size.cols, rows: size.rows)
             if let told { return AgentMenu.read(screen, told: told) }
             let signIn = start.flatMap { StartupQuestion.signIn(on: screen, agent: $0, typed: $1) }
-            if isUntold { return signIn ?? AgentMenu.crushs(untold: screen) }
+            if isUntold {
+                if !AgentMenu.hasProgram(on: screen) { state.withLock { $0.programEnded() } }
+                return signIn ?? AgentMenu.crushs(untold: screen, atWork: atWork)
+            }
             return signIn
                 ?? AgentMenu.crushsForm(on: screen) { callbacks.chatFile(self).map(OpenCall.questions) ?? [] }
                 ?? AgentMenu.read(screen) ?? (isClaudes ? AgentMenu.claudes(screen) : nil)

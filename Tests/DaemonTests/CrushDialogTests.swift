@@ -10,8 +10,10 @@ import Testing
 
 /// A stand-in for Crush. A "/" in its field opens the list of commands, and Return there a dialog that asks for more, a
 /// moment later. Esc closes both. Tab (I) takes the keys to its chat, where ⌃D (D) opens and closes the details, and a
-/// "p" opens a terminal its agent works in, which has them then. A click on the field gives it the keys, unless an "x"
-/// came before. At a "w" it works, and at an "f" its turn is over, whatever it shows.
+/// "p" opens a program its agent works in, which has them then. So has one for the user, at a "u", or as the message
+/// after an "o" is typed: a "q" ends that, and an "a" gives it to the agent. A click on the field gives it the keys,
+/// unless an "x" came before. At a "w" it works, at Esc twice in the field it is stopped, and at an "f" its turn is
+/// over, whatever it shows.
 private func crush() async throws -> (Asked, LiveSession) {
     let script = """
         stty -icanon -echo; at=field; got=
@@ -20,10 +22,10 @@ private func crush() async throws -> (Asked, LiveSession) {
         box() { draw "   ╭──────────────────────────────╮
            │ $1 ╱╱╱ │
            │ > Type something             │"; }
-        works() { draw ' ╭────────────────────────────────────╮
+        runs() { draw ' ╭────────────────────────────────────╮
          │ $ make  '"$1"' ● running  │
-         │ Your name:                         │
-         ╰────────────────────────────────────╯'; printf '\\033[3;15H\\033[?2026l'; }
+         │ '"${3-Your name:}"'                         │
+         ╰────────────────────────────────────╯'; printf '\\033[%s\\033[?2026l' "${2-3;15H}"; }
         printf '\\033[?2004h'; says idle; draw
         while IFS= read -rsn1 k; do
           if [ -z "$k" ]; then k=RET; fi
@@ -37,9 +39,13 @@ private func crush() async throws -> (Asked, LiveSession) {
           list:*E|dialog:*E) at=field; got=; draw ;;
           field:*I|details:*D) at=chat; got=; draw '' l ;;
           chat:*D) at=details; got=; draw '   CRUSH ╱╱╱  main • ctrl+d close' l ;;
-          field:p) at=terminal; got=; works agent ;;
+          field:p|program:a) at=terminal; got=; runs agent ;;
+          field:u) at=program; got=; runs user ;;
+          field:o*'[201~') at=program; got=; runs user '3;12H' 'And this' ;;
+          program:*'<0;2;7m') at=field; got=; runs user '5;14H' ;;
           chat:*x*|details:*x*) ;;
-          chat:*'<0;2;4m'|terminal:*'<0;2;7m') at=field; got=; draw ;;
+          program:q|chat:*'<0;2;4m'|terminal:*'<0;2;7m') at=field; got=; draw ;;
+          field:*EE) got=; says idle ;;
           esac
         done
         """
@@ -200,4 +206,55 @@ func crushsFieldGetsTheKeysBackForWords(before: String, keys: String, way: Strin
     live.userInput(Data("j".utf8))
     #expect(try await waitFor(10) { a.pressed == "Ix\(click(4))j\(click(4))" })
     #expect(live.state.withLock { $0.pendingPrompts.map(\.text) } == [next])
+}
+
+/// While its agent waits for the user of a program, the row says so, by the command. Words sent meanwhile don't go to
+/// that: they wait over the chat's field until it is given back, or ends. Send Now and a phone send them like this too.
+@Test(arguments: [("a", true), ("q", false)])
+func aProgramOfCrushsTakesNoMessage(ends: String, isTold: Bool) async throws {
+    let (a, live) = try await crush()
+    defer { a.w.d.stop() }
+    live.write(Data("wu".utf8))
+    #expect(try await waitFor(10) { try await a.shows("user ● running") })
+    if isTold { #expect(try await waitFor(10) { live.snapshot.status == .waiting }) }
+    try await a.send(next)
+    #expect(try await waitFor(10) { live.snapshot.status == .waiting && live.snapshot.next == [next] })
+    let row = live.snapshot
+    #expect(row.summary == "make" && row.choices == nil && row.asksWhole == nil && a.pressed == "wu")
+    live.userInput(Data("n".utf8))   // for the program, so no line in the field
+    live.userInput(Data(ends.utf8))
+    #expect(try await waitFor(20) { a.pressed == "wun\(ends == "a" ? "a" + click(7) : "q")\(pasted)" })
+    #expect(live.snapshot.status == .working)
+}
+
+/// One that opens just as a message is typed gets no Return, though it prints the words: they are typed again after it.
+@Test func aProgramThatOpensUnderAMessageGetsNoReturn() async throws {
+    let (a, live) = try await crush(), typed = pasted.replacing("RET", with: "")
+    defer { a.w.d.stop() }
+    live.write(Data("wo".utf8))
+    #expect(try await waitFor(10) { a.pressed == "wo" && live.snapshot.status == .working })
+    try await a.send(next)
+    #expect(try await waitFor(10) { live.snapshot.status == .waiting && live.snapshot.next == [next] })
+    #expect(a.pressed == "wo\(typed)")
+    live.userInput(Data("q".utf8))
+    #expect(try await waitFor(20) { a.pressed == "wo\(typed)q\(pasted)" })
+}
+
+/// A Stop, or words of the chat's, take the keys from the program, which runs on, and stop the turn that waits for it.
+/// Nor does one wait that ends by itself. The next message goes into the field either way.
+@Test(arguments: ["Stop", "words", "the end"]) func aTurnOfCrushsEndsBesideItsProgram(by: String) async throws {
+    let (a, live) = try await crush(), stops = by != "the end"
+    defer { a.w.d.stop() }
+    live.write(Data("wu".utf8))
+    #expect(try await waitFor(10) { live.snapshot.status == .waiting })
+    if stops { _ = try await a.w.c.call(SessionStop(id: a.id, takes: true)) } else { live.write(Data("f".utf8)) }
+    let ended = "wu" + (stops ? click(7) + "EE" : "f")
+    if by != "words" {
+        #expect(try await waitFor(10) { a.pressed == ended && live.snapshot.status == (stops ? .idle : .done) })
+        for _ in 0..<3 { _ = live.tick() }
+        #expect(live.snapshot.status != .waiting)
+    }
+    try await a.send(next)
+    #expect(try await waitFor(20) { a.pressed == ended + (stops ? "" : click(7)) + pasted })
+    #expect(try await a.shows("user ● running"))
 }

@@ -83,6 +83,19 @@ private enum Dialog {
          :::
          :::
         """
+    /// A program in a terminal over the field, which is the user's to type in.
+    static let program = """
+           ● Terminal Start make release
+         ╭──────────────────────────────────────────────────────────╮  None
+         │ $ make release                          user ● running  │
+         │ Your name:                                               │  LSPs ───────────
+         ╰──────────────────────────────────────────────────────────╯
+           > Thinking...
+         :::
+         :::
+        """
+    /// The same in a window so low that it covers the field, or over the whole of any.
+    static let lowProgram = String(program.prefix { $0 != ">" })
 }
 
 /// It is told by its title, and left to the terminal, where Esc closes it.
@@ -103,4 +116,26 @@ func aDialogOfCrushsIsToldByItsTitle(_ screen: String, title: String?) {
 ])
 func crushsFieldGetsTheKeysBack(_ screen: String, way: String?) {
     #expect(AgentMenu.wayToCrushsField(on: screen) == way)
+}
+
+/// A program that is the user's to type in is told by its command, or the title it has given itself, while the agent
+/// waits for it. A turn that is over waits for nothing: a click on the field gives that the keys again, where there is
+/// one to click.
+@Test(
+    arguments: [
+        (Dialog.program, true, "make release", "\u{1B}[<0;2;8M\u{1B}[<0;2;8m"), (Dialog.program, false, nil, nil),
+        (
+            Dialog.program.replacing("$ make release    ", with: "Names").replacing("user", with: "user TUI"), true,
+            "Names",
+            "\u{1B}[<0;2;8M\u{1B}[<0;2;8m"
+        ),
+        (Dialog.lowProgram, true, "make release", "\t"), (Dialog.lowProgram, false, "make release", "\t"),
+        (Dialog.program.replacing("user", with: "agent"), true, nil, nil)
+    ] as [(String, Bool, String?, String?)])
+func aProgramOfCrushsIsToldByItsTitle(_ screen: String, atWork: Bool, title: String?, wayOut: String?) throws {
+    let menu = AgentMenu.crushs(untold: screen, atWork: atWork)
+    #expect(menu?.question == title && menu?.wayOut == wayOut && menu?.isTerminals != false && menu?.isProgram != false)
+    #expect(AgentMenu.hasProgram(on: screen))
+    let ended = screen.replacing("● running", with: "exited 0 ")
+    #expect(AgentMenu.crushs(untold: ended, atWork: atWork) == nil && !AgentMenu.hasProgram(on: ended))
 }

@@ -169,8 +169,10 @@ extension LiveSession {
 
     /// Whether `text` went into the agent's field. It didn't when that is away, or was since `size` bytes were printed,
     /// and the text isn't there a moment after it is back, or once the question is told, unless more stands there than
-    /// before (`row`). nil when the screen doesn't say.
+    /// before (`row`). nil when the screen doesn't say. What Crush doesn't tell of has a cursor too, and a program that
+    /// it opened just then prints what it gets, but the list that a command opens is what takes its Enter.
     func isInField(_ text: String, over row: String, since size: Int) -> Bool? {
+        if !State.isCommand(text), overCrushsField() != nil { return false }
         let isThere = { Self.ends(text, with: self.field()) }
         if isThere() { return true }
         guard state.withLock({ $0.isAway || $0.wasAway(since: size) }) else { return nil }

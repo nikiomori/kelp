@@ -219,23 +219,46 @@ extension AgentMenu {
             forWords: "What should the next one do differently?", limit: 2000)
     ]
 
-    /// What Crush asks on `screen` that it doesn't report. One not known here is its terminal's.
-    public static func crushs(untold screen: String) -> AgentMenu? {
+    /// What Crush asks on `screen` that it doesn't report. One not known here is its terminal's. `atWork`: its turn
+    /// isn't over, so it may wait for the user of a program.
+    public static func crushs(untold screen: String, atWork: Bool = false) -> AgentMenu? {
         let rows = screen.split(separator: "\n", omittingEmptySubsequences: false)
-        return newFolder(rows) ?? dialog(rows) ?? atRest(rows)
+        return newFolder(rows) ?? dialog(rows) ?? program(rows, atWork: atWork) ?? atRest(rows)
     }
 
     /// What gives the field on Crush's `screen` the keys again, which the user took to its chat, its sidebar or a
     /// terminal in it: a click there. In a narrow window ⌃D first closes the details, beside which the field has no
     /// cursor. nil while it asks something.
     /// Limit: in a window so low that a terminal covers the field there is none to click.
-    public static func wayToCrushsField(on screen: String) -> String? {
+    public static func wayToCrushsField(on screen: String, atWork: Bool = false) -> String? {
         let rows = screen.split(separator: "\n", omittingEmptySubsequences: false)
-        guard crushs(untold: screen) == nil, permission(rows) == nil,
-            let at = rows.lastIndex(where: { $0.contains(/^\ *:::/) }), let mark = rows[at].firstRange(of: ":::")
-        else { return nil }
+        guard crushs(untold: screen, atWork: atWork) == nil, permission(rows) == nil else { return nil }
         let hasDetails = rows.contains { $0.contains(/CRUSH\ ╱.*ctrl\+d\ close\ *$/) }
-        return hasDetails ? "\u{04}" : click(rows[at][mark], of: rows[at], at: at + 1)
+        return hasDetails ? "\u{04}" : clickOnField(rows)
+    }
+
+    private static func clickOnField(_ rows: [Substring]) -> String? {
+        guard let at = rows.lastIndex(where: { $0.contains(/^\ {0,2}:::/) }),
+            let mark = rows[at].firstRange(of: ":::")
+        else { return nil }
+        return click(rows[at][mark], of: rows[at], at: at + 1)
+    }
+
+    /// Whether a program runs in a terminal on Crush's `screen`, its agent's to type in or the user's.
+    public static func hasProgram(on screen: String) -> Bool { screen.contains(/●\ running\ +│/) }
+
+    /// A program in a terminal of Crush's that is the user's to type in, by its command or the title it gives itself.
+    /// Its agent waits until that ends or is handed back. Once the turn is over nothing waits for it, and the field can
+    /// have the keys, but for a low window, where the terminal covers that.
+    private static func program(_ rows: [Substring], atWork: Bool) -> AgentMenu? {
+        let titles = zip(rows, rows.dropFirst()).compactMap { frame, row in
+            frame.contains("╭─")
+                ? row.firstMatch(of: /│\ (?:\$\ )?(\S.*?)\ +(?:user|private)\ (?:TUI\ )?●\ running\ +│/)?.1 : nil
+        }
+        let click = clickOnField(rows)
+        guard let title = titles.last, atWork || click == nil else { return nil }
+        // Where the field isn't shown, Tab goes on to the chat, and out of the whole window.
+        return AgentMenu(options: [], question: String(title), wayOut: click ?? "\t", isProgram: true)
     }
 
     /// A dialog of its own over the field, which only its terminal answers, by its title: "/compact" opens two, one
