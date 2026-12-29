@@ -104,6 +104,7 @@ extension Sessions {
         ls.giveBackOwed(from: store)
         publish(ls)
         ls.start()
+        if argv == nil { ChatReopening(sessions: self).waitAgain(ls) }
         return ls
     }
 

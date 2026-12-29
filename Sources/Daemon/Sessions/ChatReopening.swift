@@ -59,7 +59,10 @@ struct ChatReopening {
         let old = ls.snapshot
         guard let tuning = AgentTuning(agent: old.agent) else { return false }
         let conversation = sessions.agentUsage.conversations.conversation(of: old, live: ls)
-        guard conversation != nil || !ls.state.withLock(\.typedYet) else {   // nothing said: it starts over as it did
+        let leaves = tuning.keepsPlanning(due) && plans(ls, tuning)
+        // Nothing said: it starts over as it did. A /plan alone is nothing said either.
+        let unsaid = ls.state.withLock { !$0.typedYet || leaves && $0.turnStart == nil && $0.record.title.isEmpty }
+        guard conversation != nil || unsaid else {
             throw RPCError.invalidParams("Not changed: the chat has nothing to go on with yet. Send a message first.")
         }
         var asked = AgentTuning.Change(due)
@@ -68,10 +71,39 @@ struct ChatReopening {
                 .newer(than: model, sessions.setup)
         }
         guard ls.snapshot.due == due else { throw Busy() }   // more was chosen meanwhile, and goes with it
+        if leaves { try leavePlan(ls, tuning) }
         return try startAgain(
             ls, tuning.argv(old.argv, conversation: conversation, asked),
             orBack: tuning.argv(old.argv, conversation: conversation),
             change: { if $0.chosen == due { $0.chosen = nil } }, started: { $0.transcriptPath = $1 })
+    }
+
+    /// Whether the agent is in its plan mode: its file says it, or its screen, which comes first for Grok.
+    private func plans(_ ls: LiveSession, _ tuning: AgentTuning) -> Bool {
+        let read = sessions.agentUsage.conversations.chat(of: ls.snapshot, live: ls, limit: nil)?.setup
+        let shown = ls.setupOnScreen(of: tuning)
+        return tuning.setup(read, argv: [], started: Date(), answered: read?.mode != nil, shown: shown)?.mode == .plan
+    }
+
+    /// Takes the resting agent out of its plan mode, with ⇧⇥ as in its terminal (`AgentTuning.keepsPlanning`). Pressed
+    /// once more, as for another choice on its way, it would be back in it, so one presses at a time.
+    /// Limit: an agent whose user has another key for that stays in it.
+    private func leavePlan(_ ls: LiveSession, _ tuning: AgentTuning) throws {
+        try ls.state.withLock { st in
+            guard st.rests else { throw Busy() }
+            if let lost = st.loses { throw lost }
+            st.tuning = true
+        }
+        defer { ls.state.withLock { $0.tuning = false } }
+        guard plans(ls, tuning) else { return }
+        ls.write(Data("\u{1B}[Z".utf8))
+        let end = Date().addingTimeInterval(5)
+        while plans(ls, tuning) {
+            guard Date() < end else {
+                throw RPCError.invalidParams("Not changed: the agent stays in its plan mode. End that in its terminal.")
+            }
+            usleep(100_000)
+        }
     }
 
     /// Takes the chat back to the end of the turn `back` names (`SessionGoBack`). False when the agent didn't come up

@@ -211,22 +211,27 @@ func whoACodexAsksIsRead(approval: String, reviewer: String, sandbox: String, mo
     #expect(chat.setup == ChatSetup(model: "gpt-5", mode: mode))
 }
 
-/// Codex plans from its command on, given between two turns, until it is told to build. Then it asks whom it did before.
+/// Codex plans from its command on, given between two turns, until it is told to build. Then it asks whom it did
+/// before. Each of the two modes has an effort of its own, and a model may be chosen between two turns as well.
 @Test(arguments: [
-    (["turn default", "set plan"], ChatSetup.Mode.plan), (["turn plan"], .plan),
-    (["turn plan", "turn default"], .manual),
-    (["turn default", "set plan", "set default"], .manual)
+    (["turn default a high", "set plan a medium"], "a medium plan"), (["turn plan a medium"], "a medium plan"),
+    (["turn plan a medium", "turn default a high"], "a high manual"),
+    (["turn default a high", "set plan a medium", "set default a high"], "a high manual"),
+    (["turn default a high", "set default b low"], "b low manual")
 ])
-func whetherACodexPlansIsRead(lines: [String], mode: ChatSetup.Mode) throws {
+func whetherACodexPlansIsRead(lines: [String], runs: String) throws {
     let entries = lines.map { line -> [String: Any] in
+        let words = line.split(separator: " ").map(String.init)
         let settings: [String: Any] = [
-            "approval_policy": "on-request", "collaboration_mode": ["mode": String(line.split(separator: " ")[1])]
+            "approval_policy": "on-request", "collaboration_mode": ["mode": words[1]], "model": words[2],
+            words[0] == "turn" ? "effort" : "reasoning_effort": words[3]
         ]
-        return line.hasPrefix("turn")
+        return words[0] == "turn"
             ? ["type": "turn_context", "payload": settings]
             : ["type": "event_msg", "payload": ["type": "thread_settings_applied", "thread_settings": settings]]
     }
-    #expect(ConversationTurns.chat(inTail: try data(entries), cut: false).setup?.mode == mode)
+    let setup = ConversationTurns.chat(inTail: try data(entries), cut: false).setup
+    #expect([setup?.model, setup?.effort, setup?.mode?.rawValue] == runs.split(separator: " ").map(String.init))
 }
 
 /// A run names each artifact page once, with what was last done there. A failed call, and a page Kelp doesn't know,
