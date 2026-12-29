@@ -170,6 +170,20 @@ func whatAQuestionLeftInTheFieldGoesOnce(agent: String, asks: String, leftover: 
     #expect(all.contains("heard \(words);") && !all.contains("RAN"))
 }
 
+/// The next message isn't glued to one that is still in the field: that gets its Enter first, also when nobody has
+/// looked there yet.
+@Test func theNextMessageGoesBehindOneLeftInTheField() async throws {
+    let chat = try await Asking("crush", asks: "")
+    defer { chat.w.d.stop() }
+    try chat.isOver()   // nothing is asked
+    chat.live.write(Data("\u{1B}[200~\(words)\u{1B}[201~".utf8))
+    #expect(try await waitFor(10) { try await chat.shows("\u{203A} \(words)") })
+    chat.live.state.withLock { $0.dialog.entered = (words, Date(timeIntervalSinceNow: -2)) }
+    try chat.live.submit("And this", enter: true)
+    #expect(try await waitFor(20) { try await chat.shows("heard And this;") })
+    #expect(try await chat.w.c.call(SessionRead(id: chat.id)).contains("heard \(words);"))
+}
+
 /// What the user types behind them there is theirs: nothing is taken out or typed until they sent or cleared it.
 @Test func whatTheUserTypesBehindALeftoverStays() async throws {
     let chat = try await Asking("codex", asks: menu, leftover: "is there"), gate = DispatchSemaphore(value: 0)
