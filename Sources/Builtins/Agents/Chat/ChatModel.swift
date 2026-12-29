@@ -14,6 +14,8 @@ final class ChatModel {
     @ObservationIgnored let app: AppModel
     private(set) var conversation: SessionConversation.Conversation?
     private(set) var loaded = false
+    /// Since when the agent was in the status it had as the conversation was read last.
+    @ObservationIgnored private(set) var readAt: Date?
     /// Why the conversation can't be read now, in the daemon's words.
     private(set) var failed: String?
     /// The most text read, which grows as the user scrolls up.
@@ -29,10 +31,10 @@ final class ChatModel {
     /// The question whose answers take clicks: a new one's do only after a moment, so a click or ↩ meant for something
     /// else can't answer it.
     private(set) var armed: String?
-    /// The answer the arrows went to.
-    private var moved: Int?
+    /// The answer the arrows went to, or the one whose number was typed.
+    var moved: Int?
     /// The answer ↩ picks while the field is empty.
-    var chosen: Int? { moved ?? session?.choices.flatMap(AgentMenu.start) }
+    var chosen: Int? { moved ?? session?.choices.flatMap { AgentMenu.start($0, marked: session?.choiceAt) } }
     /// The answers to a dialog of several questions, as far as given.
     var sheet: ChatSheet?
     /// The change the agent asked to make last (`asking`), and how high the chat is, which bounds it.
@@ -166,6 +168,8 @@ final class ChatModel {
 
     /// The agent asks something the arrows and digits answer.
     var waitsForAnswer: Bool { if case .choices? = asks { true } else { sheet != nil } }
+    /// The agent asks something that words answer too, or only they do (an empty list of answers).
+    private var takesWords: Bool { if case .choices? = asks { true } else { asks == .look && session?.choices != nil } }
     /// The user's messages, oldest first.
     var prompts: [Turn] { turns.filter { $0.role == .user } }
     /// The messages with a mark at the edge: none in a short chat.
@@ -224,17 +228,21 @@ final class ChatModel {
     func show(_ read: SessionConversation.Conversation) {
         let before = turns.last, opens = conversation == nil && !loaded
         conversation = read.after(conversation)
+        readAt = session?.statusAt
         if !opens { translateNew(after: before) }
         let asked = prompts
-        // Each message the file has more of is the first of those sent. Its pictures are drawn already.
         let new = asked.suffix(from: asked.lastIndex { $0.id == heard }.map { $0 + 1 } ?? 0)
         if !opens, !new.isEmpty { (past, stepOver) = (sayingAll, nil) }
-        for (turn, sent) in zip(new, sending) where turn.words == PromptBand.split(sent).words {
+        // Each message the file has more of is the one sent with its words, whose pictures are drawn already, or the
+        // first of those sent, which the agent has in other words. One it never heard stays.
+        for turn in new where !sending.isEmpty {
+            let same = sending.firstIndex { PromptBand.split($0).words == turn.words }
+            let sent = sending.remove(at: same ?? 0)
+            guard same != nil else { continue }
             for (recorded, file) in zip(ChatPicture.all(turn.steps), ChatPicture.split(sent).pictures) {
                 thumbnails[recorded] = thumbnails[file]
             }
         }
-        sending.removeFirst(min(sending.count, new.count))
         if sending.isEmpty { sending = read.waiting ?? [] }   // sent before, and its agent stopped before it began
         heard = asked.last?.id
     }
@@ -267,8 +275,8 @@ final class ChatModel {
             return true
         }
         if !comments.isEmpty, !command { return await sendWithComments(text) }
-        // An answer of the user's own to a question with answers to pick, for the hook that waits for it.
-        if case .choices? = asks, !command, !waitsToStart, let asked = session?.oneQuestion,
+        // An answer of the user's own to a question that takes one, for the hook or the menu that waits for it.
+        if takesWords, !command, !waitsToStart, let asked = session?.oneQuestion,
             await app.call(SessionAnswer(id: id, answers: [asked: [text]])) == true
         {
             return true

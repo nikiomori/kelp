@@ -18,7 +18,7 @@ struct OverviewRules {
     static let follows = SessionFollow.name
     /// What it may do with a tree of tasks (`TaskTree`), in any turn: nothing it adds or rewrites starts before the
     /// user's OK, whoever's words it came from.
-    static let tree: Set<String> = [TreePut.name, TreeDrop.name, TreeAsk.name, TreeTell.name]
+    static let tree: Set<String> = [TreePut.name, TreeDrop.name, TreeAsk.name, TreeTell.name, TreeName.name]
 
     /// Whether this agent, and no other, may call the user's own method `name`.
     static func opens(_ name: String) -> Bool { asks.contains(name) || name == follows || tree.contains(name) }

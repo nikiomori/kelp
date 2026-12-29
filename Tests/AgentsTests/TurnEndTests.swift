@@ -108,3 +108,11 @@ func aTurnAsksWhenItsLastParagraphDoes(reply: String, asks: Bool) {
     var older = try JSONDecoder().decode(TurnEnd.self, from: Data(#"{"shells":{"a":"npm test"}}"#.utf8))
     #expect(older.nextAwaited() == nil && older.ended(["a"]) == ["npm test"])
 }
+
+/// The row and the chat say why a request failed in its own words. Qwen Code has them in brackets.
+@Test(arguments: [
+    ("API Error: 500 Overloaded", "API Error: 500 Overloaded"), ("[API Error: 401 Wrong key.]", "401 Wrong key.")
+])
+func aFailureIsSaidInItsWords(message: String, said: String) {
+    #expect(Hooks.failure(.obj(["notification_type": "stop_failure", "message": .string(message)])) == said)
+}
