@@ -72,7 +72,9 @@ private func page(_ kind: Artifacts.Kind, _ files: [String: String]) throws -> A
         slug: "p", type: kind.rawValue, title: "P", created: 0, target: folder.appendingPathComponent(kind.file).path)
 }
 
-private let red = "<style>body{margin:0;height:200px;background:rgb(255,0,0)}</style>"
+private func red(_ tall: Int) -> String {
+    "<style>body{margin:0;height:\(tall)px;background:rgb(255,0,0)}</style>"
+}
 /// Its scene begins halfway, and comes in.
 private let stage = """
     <html><body data-width="1920" data-height="1080" data-duration="4" style="margin:0"><style>
@@ -81,15 +83,16 @@ private let stage = """
     """
 
 /// A dashboard of views this wide.
-private func dashboard(_ views: Int...) -> [String: String] {
+private func dashboard(_ views: Int..., tall: Int = 200) -> [String: String] {
     let boards = views.enumerated().map { #"{"file":"boards/\#($0).html","row":"Views","w":\#($1)}"# }
         .joined(separator: ",")
-    let files = views.indices.map { ("boards/\($0).html", red) }
+    let files = views.indices.map { ("boards/\($0).html", red(tall)) }
     return Dictionary(uniqueKeysWithValues: files + [("canvas.json", #"{"boards":[\#(boards)]}"#)])
 }
 private let kinds: [(Artifacts.Kind, [String: String], Double)] = [
     (.dashboard, dashboard(600), 200), (.dashboard, dashboard(1200), 100), (.dashboard, dashboard(600, 600), 400),
-    (.motion, ["motion.html": stage], 338), (.doc, ["doc.md": String(repeating: "Line\n\n", count: 60)], 400)
+    (.dashboard, dashboard(600, tall: 900), 400), (.motion, ["motion.html": stage], 338),
+    (.doc, ["doc.md": String(repeating: "Line\n\n", count: 60)], 400)
 ]
 
 /// What is drawn is the page: a canvas is its boards and not the list of them, as large as the chat's words are wide,
@@ -105,20 +108,15 @@ func aPagesPictureIsItsPage(kind: Artifacts.Kind, files: [String: String], tall:
     if kind != .doc { #expect(try isRed(image)) }
 }
 
-/// Whether a picture is red in its middle, as what is on the pages here.
+/// Whether a picture is red in its middle and to its right edge, as what is on the pages here. A Mac that always shows
+/// scroll bars, as CI's do, would keep room for one there (here: `-AppleShowScrollBars Always` after the test's
+/// arguments).
 @MainActor private func isRed(_ image: NSImage) throws -> Bool {
     let bits = NSBitmapImageRep(cgImage: try #require(image.cgImage(forProposedRect: nil, context: nil, hints: nil)))
-    let middle = try #require(bits.colorAt(x: bits.pixelsWide / 2, y: bits.pixelsHigh / 2)?.usingColorSpace(.deviceRGB))
-    return middle.redComponent > 0.8 && middle.greenComponent < 0.3
-}
-
-/// A page too tall for its picture has no scroll bar in it. Without `noScrollBar` this fails on a Mac that always shows
-/// them, as CI's do; on another with `-AppleShowScrollBars Always` after the test's arguments.
-@MainActor @Test func aTallPagesPictureHasNoScrollBar() async throws {
-    let page = try page(.doc, ["doc.md": String(repeating: "Line\n\n", count: 60)])
-    let image = try #require(try await ChatPageShots(folder: tmp(), wait: 60).picture(page, width: 600, dark: false))
-    let bits = NSBitmapImageRep(cgImage: try #require(image.cgImage(forProposedRect: nil, context: nil, hints: nil)))
-    #expect(bits.colorAt(x: bits.pixelsWide - 9, y: 9) == bits.colorAt(x: 9, y: 9))
+    return try [bits.pixelsWide / 2, bits.pixelsWide - 9].allSatisfy { x in
+        let seen = try #require(bits.colorAt(x: x, y: bits.pixelsHigh / 2)?.usingColorSpace(.deviceRGB))
+        return seen.redComponent > 0.8 && seen.greenComponent < 0.3
+    }
 }
 
 /// On a card of the overview a canvas is its boards too, and not the text of its file.
