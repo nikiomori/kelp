@@ -546,8 +546,8 @@ func copilotsFormIsAnswered(answer: String, from: Int, to: Int, pressed: String)
     }
     #expect(try await waitFor(10) { a.pressed == pressed })
 }
-/// Copilot says that it works once a page of its form is answered. One of which several may be ticked is still asked
-/// then, but answered in its terminal: Return there sent the page with nothing ticked.
+/// Copilot says nothing between two pages of its form. One of which several may be ticked is asked like the others, but
+/// answered in its terminal: Return there sent the page with nothing ticked.
 @Test func aPageToTickIsAskedInItsTerminal() async throws {
     let form = """
          Copilot needs information.
@@ -559,7 +559,7 @@ func copilotsFormIsAnswered(answer: String, from: Int, to: Int, pressed: String)
         """
     let script = """
         stty -icanon -echo; printf '%s\\033[2J\\033[H%s' "$2" "$0"
-        IFS= read -rsn1 k; printf '\\033[2J\\033[H%s\\033]7501;state=working\\007' "$1"; sleep 30
+        IFS= read -rsn1 k; printf '\\033[2J\\033[H%s' "$1"; sleep 30
         """
     let says = blocked(try #require(ProgramStatus.ask("question")), kind: "question")
     let pages = [
