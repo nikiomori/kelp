@@ -180,6 +180,19 @@ func wordsWaitForAFormThatEscLeavesOpen(then: String) async throws {
     #expect(chat.live.snapshot.next == nil && chat.live.snapshot.nextHeld == nil)
 }
 
+/// A letter that answers in the terminal (Crush's "a") is no line begun there, for which each message from the chat would
+/// be refused. One begun before the question still is.
+@Test(arguments: ["", "half"])
+func aLetterThatAnswersIsNoLineBegun(_ line: String) async throws {
+    let chat = try await Asking("crush", asks: says("blocked") + buttons)
+    defer { chat.w.d.stop() }
+    try Data().write(to: chat.told)
+    if line.isEmpty { chat.live.write(Data("x".utf8)) } else { chat.live.userInput(Data(line.utf8)) }
+    #expect(try await waitFor(10) { chat.live.snapshot.status == .waiting })
+    chat.live.userInput(Data("a".utf8))
+    #expect(chat.live.state.withLock(\.kept.typing) == line)
+}
+
 /// What was held for a sign-in stays the user's to send, also once a later question held something for its answer.
 @Test func whatASignInHeldStaysTheUsers() {
     var state = hooked()
