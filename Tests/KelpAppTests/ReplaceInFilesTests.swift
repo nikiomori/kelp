@@ -2,6 +2,7 @@ import AppKit
 import Core
 import EditorKit
 import Foundation
+import TestSupport
 import Testing
 
 @testable import BuiltinFiles
@@ -45,6 +46,27 @@ extension AppOfItsOwn {
         #expect(try String(contentsOfFile: a, encoding: .utf8) == "old new\n")
         #expect(try Data(contentsOf: URL(fileURLWithPath: c)) == Data("new\r\nkeep ä 🌊\r\nnew old".utf8))
         #expect(try String(contentsOfFile: b, encoding: .utf8) == "changed\n")
+    }
+}
+
+/// Banners are the process's one stack: this runs with nothing beside it that shows one.
+extension OneAtATime {
+    /// Replace All with a pattern that isn't one, or is too slow, says which it is and changes nothing.
+    @Test(arguments: [("(", "Not a valid pattern"), ("(\\w+\\s?)+;", "Pattern too slow")])
+    func replaceAllSaysWhyAPatternWontDo(query: String, words: String) async throws {
+        let text = "one;\n" + String(repeating: "a", count: 26)
+        let rig = try await AppRig(files: ["a.txt": text])
+        defer { rig.done() }
+        let panel = FilesPanel(app: rig.app)
+        rig.show(panel, 300, 500)
+        panel.view.window?.orderFrontRegardless()   // a banner shows in a window on screen
+        defer { panel.view.window?.orderOut(nil) }
+        panel.search.stringValue = query
+        panel.searchOptions.regex = true
+        panel.results.show([SearchMatch(path: "a.txt", line: 1, text: "one;")])
+        panel.replaceAll()
+        #expect(try await waitFor { bannerWords().contains(words) })
+        #expect(try String(contentsOfFile: rig.repo + "/a.txt", encoding: .utf8) == text)
     }
 }
 
