@@ -93,7 +93,10 @@ struct PlaceLine<Rest: View>: View {
                 }
                 .onKeyPress(.downArrow) { move(1) }
                 .onKeyPress(.upArrow) { move(-1) }
-                .onKeyPress(.tab) { offered.map { search($0) } ?? .ignored }
+                .onKeyPress(.tab) {
+                    follow()
+                    return offered.map { search($0) } ?? .ignored
+                }
                 .onKeyPress(keys: [.delete, "\u{7F}"]) { _ in   // the second is what the key itself sends
                     site != nil && words.isEmpty ? search(nil) : .ignored
                 }
