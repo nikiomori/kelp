@@ -41,16 +41,15 @@ struct ChatPageRow: View {
 /// in its place. A click on the name opens it, as on a page's row.
 struct ChatPageCard: View {
     let page: SessionConversation.Page, model: ChatModel
-    @State private var sight = ListedPages.Sight.still
-    /// The page as it was before the agent began on it again: its picture doesn't change with every save.
-    @State private var settled: ArtifactItem?
+    @State private var sight = ListedPages.Sight.empty
 
     var body: some View {
         if sight == .missing {
             ChatPageRow(page: page, now: false, model: model)
         } else {
             VStack(alignment: .leading, spacing: Metrics.gapTight) {
-                model.pages?.view(settled ?? page.item, workspace, $sight).overlay { if sight == .still { menu } }
+                model.pages?.view(page.item, workspace, place?.rests != false, seen)
+                    .overlay { if sight != .live { menu } }
                 HStack(spacing: 0) {
                     Button(action: open) {
                         HStack(spacing: Metrics.gapWide) {
@@ -69,9 +68,19 @@ struct ChatPageCard: View {
                 }
                 .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.row)).foregroundStyle(.secondary)
             }
-            .onChange(of: page.item, initial: true) { _, item in
-                if settled == nil || !model.isAtWork(on: item.target) { settled = item }
-            }
+            .onChange(of: sight) { model.stoodPages[page.item.target] = place?.run }
+        }
+    }
+
+    private var place: ChatPages.Place? { model.drawnPages[page.item.target] }
+    /// The chat is told of a click into the page, and of the way out of it, as they happen: a click into the next page
+    /// leaves this one first.
+    private var seen: Binding<ListedPages.Sight> {
+        Binding {
+            sight
+        } set: {
+            if $0 == .live || sight == .live { model.works(inPage: $0 == .live) }
+            sight = $0
         }
     }
 
@@ -82,27 +91,49 @@ struct ChatPageCard: View {
 }
 
 extension ChatModel {
-    /// The run of tools each page is drawn at, by what opens the page: the last that changed it. While the agent works
-    /// on a page it stays where it was, and what happens to it now is a line (`ChatPageRow`).
-    var drawnPages: [String: String] { ChatPages.places(turns, isOn: isOn, now: session?.page?.target) }
+    /// What opens the artifact page the agent works on now. nil while it works on none.
+    var pageNow: String? { working ? session?.page?.target : nil }
+    /// What the rows of the pages it used do.
+    var pages: ListedPages? { app.extensions.all.pages }
 
-    /// Whether the agent works on the page now: its hook said so, or this turn changed it and it isn't drawn there yet.
-    func isAtWork(on page: String) -> Bool {
-        let last = ChatPages.places(turns, isOn: false, now: nil)[page]
-        return isOn && session?.page?.target == page || drawnPages[page] != last
+    /// Where each page is drawn, by what opens the page. What happens to one the agent works on is a line
+    /// (`ChatPageRow`).
+    var drawnPages: [String: ChatPages.Place] {
+        // What its hook said is kept after its turn, while the agent waits for a command of its own.
+        let over = turns.last { $0.over == true }?.ended ?? .distantPast
+        let now = session?.page.flatMap { $0.at > over ? $0 : nil }
+        return ChatPages.places(turns, isOn: isOn, now: now, stood: stoodPages)
+    }
+
+    /// The pages stay where they are drawn now until the user is back at the chat's end (`leftPages`).
+    func keepPages() { leftPages.merge(drawnPages.compactMapValues(\.run)) { left, _ in left } }
+
+    /// The user goes into a page, or leaves it. Nothing moves or takes away the page they are in.
+    func works(inPage isIn: Bool) {
+        (isInPage, holds) = (isIn, isIn)
+        if isIn { keepPages() }
     }
 }
 
 enum ChatPages {
+    /// The run of tools a page is drawn at, the last that changed it. One the agent works on isn't at rest: it stays
+    /// where its picture stood before, and without one it isn't drawn.
+    struct Place: Equatable { var run: String?, rests = true }
+
     /// `now` is the page the agent works on in a turn that is on. Until its hook has said which, and with an agent that
-    /// has none, that may be any the turn changed.
-    static func places(_ turns: [SessionConversation.Turn], isOn: Bool, now: String?) -> [String: String] {
-        let asked = turns.lastIndex { $0.role == .user && $0.amid != true } ?? 0
-        var places: [String: String] = [:]
+    /// has none, that may be any the turn changed. An agent that goes on by itself after an answer works on all it
+    /// changed since: once it is done they have another place (`ChatItem.all`).
+    static func places(
+        _ turns: [SessionConversation.Turn], isOn: Bool, now: SessionPage?, stood: [String: String]
+    ) -> [String: Place] {
+        let began = turns.lastIndex { $0.role == .user && $0.amid != true || $0.over == true }
+        let goesOn = began.map { turns[$0].over == true } == true
+        var places: [String: Place] = [:]
         for (index, turn) in turns.enumerated() {
             for page in turn.pages ?? [] where page.doing == .editing && page.item.url == nil {
-                let target = page.item.target
-                if index < asked || !isOn || target != now ?? target { places[target] = turn.id }
+                let target = page.item.target, isNow = now?.target == target
+                let works = index < (began ?? 0) ? isNow && now?.doing == .editing : goesOn || now == nil || isNow
+                places[target] = isOn && works ? .init(run: stood[target], rests: false) : .init(run: turn.id)
             }
         }
         return places

@@ -1,0 +1,131 @@
+import Agents
+import Core
+import Foundation
+import TestSupport
+import Testing
+import os
+
+@testable import Daemon
+
+/// A Codex that shows and writes down what the test says.
+private struct Codex {
+    let agent: DrawingAgent, file: URL
+    var live: LiveSession { agent.live }
+
+    init() async throws {
+        let id = UUID().uuidString.lowercased(), homes = tmp(), folder = homes.appending(path: "2026/12/01")
+        agent = try await DrawingAgent(Session.codexAgent, args: ["resume", id])
+        agent.w.d.agentUsage.conversations.homes.withLock { $0 = (tmp(), homes) }
+        try Paths.ensure(folder)
+        file = folder.appending(path: "rollout-2026-12-01T10-00-00-\(id).jsonl")
+        try Data().write(to: file)
+    }
+
+    /// Draws `rows` of a message, over its field.
+    func draw(_ rows: [String]) async throws {
+        let message = "\u{1B}[2m• \u{1B}[0m" + rows.joined(separator: "\r\n  ")
+        try await agent.print(DrawingAgent.begin + message + "\r\n\r\n› Ask Codex to do anything\u{1B}[?2026l")
+    }
+
+    func write(_ text: String, by role: String) throws {
+        let line = JSONValue.obj([
+            "timestamp": .string(Date().formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))),
+            "type": "response_item",
+            "payload": .obj([
+                "type": "message", "role": .string(role),
+                "content": .array([
+                    .obj(["type": role == "user" ? "input_text" : "output_text", "text": .string(text)])
+                ])
+            ])
+        ])
+        let handle = try FileHandle(forWritingTo: file)
+        defer { try? handle.close() }
+        try handle.seekToEnd()
+        try handle.write(contentsOf: JSONEncoder().encode(line) + Data("\n".utf8))
+    }
+
+    /// Its turn is over with this, right after the user pressed the key for it.
+    func stop() async throws {
+        live.state.withLock { $0.stopKeyAt = Date() }
+        _ = live.report(.init(state: "idle"))
+        try await waitFor(10) { live.turnStarted == nil }
+    }
+
+    func shown() async throws -> [String]? {
+        try await agent.w.c.call(SessionConversation(id: agent.id))?.turns.map(\.text)
+    }
+    func kept() throws -> [String] { try agent.w.d.store.stoppedWords(of: agent.id).map(\.text) }
+}
+
+/// Codex writes a message down only once it is finished. One it was stopped in is in the chat at once, and stays where
+/// it was written after the next prompt and once the agent was started again.
+@Test func whatAStoppedAgentWroteStaysInItsChat() async throws {
+    let codex = try await Codex(), agent = codex.agent, version = OSAllocatedUnfairLock<String?>(initialState: nil)
+    defer { agent.w.d.stop() }
+    agent.w.c.onNotification = { method, params in
+        guard method == ConversationEvent.name, let event = try? params.decode(ConversationEvent.self) else { return }
+        version.withLock { $0 = event.version }
+    }
+    agent.w.c.notify(WatchStart(.conversation, agent.id))
+    try await agent.turn("working")
+    try codex.write("Fix the queue", by: "user")
+    try await codex.draw(["I read the queue and its"])
+    #expect(try await waitFor(10) { version.withLock { $0 }?.hasPrefix(codex.file.lastPathComponent) == true })
+    let before = version.withLock { $0 }
+    try await codex.stop()
+    #expect(try await codex.shown() == ["Fix the queue", "I read the queue and its"])
+    #expect(try await waitFor(10) { version.withLock { $0 } != before })   // who watches it reads it again
+
+    try await agent.turn("working")
+    try codex.write("Go on", by: "user")
+    try await codex.draw(["Now the tests."])
+    try codex.write("Now the tests.", by: "assistant")
+    try await agent.turn("done")
+    #expect(try await codex.shown() == ["Fix the queue", "I read the queue and its", "Go on", "Now the tests."])
+
+    let again = try await agent.w.c.call(SessionRestart(id: agent.id))
+    #expect(try agent.w.d.store.stoppedWords(of: again.id).map(\.text) == ["I read the queue and its"])
+}
+
+/// One that dies has what was seen of the message it was in. A turn nobody saw has no words of the turn before.
+@Test(arguments: [true, false]) func whatADyingAgentWroteIsKept(seen: Bool) async throws {
+    let codex = try await Codex(), live = codex.live
+    defer { codex.agent.w.d.stop() }
+    try await codex.agent.turn("working")
+    try await codex.draw(["Fixed."])
+    #expect(try live.said.texts(of: live) == ["Fixed."])
+    try await codex.agent.turn("done")
+    #expect(try codex.kept().isEmpty)
+    try await codex.agent.turn("working")
+    try await codex.draw(["Now the"])
+    if seen { #expect(try live.said.texts(of: live) == ["Now the"]) }
+    kill(try #require(live.snapshot.pid), SIGKILL)
+    #expect(try await waitFor(10) { codex.agent.w.d.sessions.existing(codex.agent.id) == nil })
+    #expect(try codex.kept() == (seen ? ["Now the"] : []))
+}
+
+private let user = SessionConversation.Role.user, wrote = SessionConversation.Role.agent
+
+/// Where the words go, by what the agent's file has. They were written in a turn from 100 to 110.
+@Test(
+    arguments: [
+        (
+            [(user, 100, "Fix it"), (wrote, 105, "I look."), (user, 120, "Go on")],
+            ["Fix it", "I look.", "Now the *queue*", "Go on"]
+        ),
+        // Said meanwhile.
+        ([(user, 100, "Fix it"), (user, 104, "And this")], ["Fix it", "And this", "Now the *queue*"]),
+        // The file has them.
+        ([(user, 100, "Fix it"), (wrote, 111, "Now the _queue_ and more")], ["Fix it", "Now the _queue_ and more"]),
+        // The chat went back to before their prompt, or that isn't read.
+        ([(user, 60, "Before"), (wrote, 65, "Done."), (user, 120, "Fix that")], ["Before", "Done.", "Fix that"]),
+        ([(wrote, 118, "Done."), (user, 120, "Go on")], ["Done.", "Go on"])
+    ] as [([(SessionConversation.Role, Double, String)], [String])])
+func stoppedWordsGoUnderTheirPrompt(_ file: [(SessionConversation.Role, Double, String)], _ shown: [String]) {
+    let at = { Date(timeIntervalSince1970: $0) }
+    var chat = SessionConversation.Conversation(
+        turns: file.map { .init(id: $2, role: $0, text: $2, at: at($1)) }, more: false, known: true)
+    chat.add([.init(began: at(100), at: at(110), text: "Now the *queue*")])
+    #expect(chat.turns.map(\.text) == shown)
+    #expect(chat.turns.allSatisfy { ($0.over == false) == ($0.text == "Now the *queue*") })
+}

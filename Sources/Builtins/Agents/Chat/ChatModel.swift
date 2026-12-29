@@ -1,3 +1,4 @@
+import Agents
 import AppKit
 import Core
 import KelpKit
@@ -28,8 +29,10 @@ final class ChatModel {
     /// The question whose answers take clicks: a new one's do only after a moment, so a click or ↩ meant for something
     /// else can't answer it.
     private(set) var armed: String?
+    /// The answer the arrows went to.
+    private var moved: Int?
     /// The answer ↩ picks while the field is empty.
-    var chosen = 0
+    var chosen: Int? { moved ?? session?.choices.flatMap(AgentMenu.start) }
     /// The answers to a dialog of several questions, as far as given.
     var sheet: ChatSheet?
     /// The change the agent asked to make last (`asking`), and how high the chat is, which bounds it.
@@ -90,13 +93,11 @@ final class ChatModel {
     @ObservationIgnored var stepOver: String?
     var working: Bool { session?.status == .working }
 
-    /// What opens the artifact page the agent works on now. nil while it works on none.
-    var pageNow: String? { working ? session?.page?.target : nil }
-    /// What the rows of the pages it used do.
-    var pages: ListedPages? { app.extensions.all.pages }
     /// Where the pages were drawn (`drawnPages`) when the user scrolled up from the chat's end. They stay there too
     /// until the user is back: one that goes takes away its room, and the words under it would move as they are read.
     var leftPages: [String: String] = [:]
+    /// Where each page's picture stood last: it stays there while the agent works on the page.
+    @ObservationIgnored var stoodPages: [String: String] = [:]
     /// Small copies of the pictures shown (`thumbnail`).
     @ObservationIgnored var thumbnails: [ChatPicture: (image: NSImage, alone: Bool)] = [:]
     /// The pictures in its answers, and when each file was last changed.
@@ -105,6 +106,8 @@ final class ChatModel {
     /// Something on the page was opened by hand, so it grows downwards from there: what was clicked stays under the
     /// pointer. Back at its end, the page follows new words again.
     var holds = false
+    /// The user works in a page the agent made (`ListedPages.Sight.live`).
+    var isInPage = false
 
     /// The turn to scroll to, asked for from outside the page.
     var seeks: String?
@@ -232,6 +235,7 @@ final class ChatModel {
             }
         }
         sending.removeFirst(min(sending.count, new.count))
+        if sending.isEmpty { sending = read.waiting ?? [] }   // sent before, and its agent stopped before it began
         heard = asked.last?.id
     }
 
@@ -328,7 +332,7 @@ final class ChatModel {
     // MARK: Answering
 
     func arm(_ question: String?) async {
-        (armed, chosen) = (nil, 0)
+        (armed, moved) = (nil, nil)
         sheet = question != nil && asks == .look ? session?.questions.map(ChatSheet.init) : nil
         guard let question else { return }
         if await passed(StripCard.armAfter) { armed = question }
@@ -352,8 +356,8 @@ final class ChatModel {
         Notifications.answer(app, id, action, question: session.summary)
     }
 
-    func pick(_ index: Int) {
-        guard case .choices(let labels)? = asks, labels.indices.contains(index), isArmed else { return }
+    func pick(_ index: Int?) {
+        guard case .choices(let labels)? = asks, let index, labels.indices.contains(index), isArmed else { return }
         let question = session?.summary, whole = session?.asksWhole
         Task {
             // The question is gone, or its menu can't be read: the terminal has it.
@@ -380,7 +384,7 @@ final class ChatModel {
             return true
         }
         guard case .choices(let labels)? = asks else { return false }
-        chosen = (chosen + by + labels.count) % labels.count
+        moved = ((chosen ?? (by > 0 ? -1 : 0)) + by + labels.count) % labels.count
         return true
     }
 }

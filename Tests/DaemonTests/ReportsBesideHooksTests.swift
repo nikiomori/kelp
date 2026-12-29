@@ -66,7 +66,7 @@ func aQuestionWithNoHookIsReadFromTheReport(kind: String, line: String) {
 /// tells the rest.
 @Test func aReportedQuestionOutlastsHooksThatNeverCome() {
     var s = hooked()
-    s.expectHook()
+    s.expectHook(after: "Fix it")
     s.reports("state=blocked:kind=permission")
     s.hooksSilent(at: 1e9)
     #expect(s.sync()?.status ?? s.record.status == .waiting && s.asked)

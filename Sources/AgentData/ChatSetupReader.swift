@@ -77,7 +77,11 @@ struct ChatSetupReader: Sendable {
             }
             setup.mode = Self.plans(payload) ? .plan : asks
         case "event_msg" where payload?["type"] as? String == "thread_settings_applied":   // Codex, between two turns
-            setup.mode = Self.plans(payload?["thread_settings"]) ? .plan : asks
+            let settings = payload?["thread_settings"] as? [String: Any]
+            if let model = settings?["model"] as? String { setup.model = model }
+            // Its plan mode has an effort of its own, and the one from before is back after it.
+            if let effort = settings?["reasoning_effort"] as? String { setup.effort = effort }
+            setup.mode = Self.plans(settings) ? .plan : asks
         case "event_msg" where payload?["type"] as? String == "token_count":
             let info = payload?["info"] as? [String: Any], last = info?["last_token_usage"] as? [String: Any]
             if let used = last?["total_tokens"] as? Int,

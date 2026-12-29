@@ -258,10 +258,15 @@ extension LiveSession.State {
 
     static let noHooks = "No hooks from this agent: its status is read off the screen"
 
-    /// A line went in, and an agent with hooks answers that with a hook, if they run at all.
-    mutating func expectHook() {
-        if hooked, !kept.hooksSpoke, lineSentUp == nil { lineSentUp = ProcessInfo.processInfo.systemUptime }
+    /// `line` went in, and an agent with hooks answers that with a hook, if they run at all. A command it may answer
+    /// alone, as Codex does /plan.
+    mutating func expectHook(after line: String) {
+        guard hooked, !kept.hooksSpoke, lineSentUp == nil, !Self.isCommand(line) else { return }
+        lineSentUp = ProcessInfo.processInfo.systemUptime
     }
+
+    /// Whether `line` is a command by itself, which says nothing of the work.
+    static func isCommand(_ line: String) -> Bool { line.hasPrefix("/") && !line.contains(" ") }
 
     /// A hook came. Whatever the row said about them being off is over.
     mutating func spoke() {

@@ -36,12 +36,22 @@ public struct AgentMenu: Equatable, Sendable {
         switch answer {
         // The one for this time: "Yes, and don't ask again" is another answer.
         case "allow":
-            options.first { $0.label.contains(/^(Yes$|(Allow|Approve|Trust|Run)\b(?!.*(always|session)))/) }
+            options.first {
+                $0.label.contains(/^(Yes$|(Allow|Approve|Accept\ plan|Trust|Run)\b(?!.*(always|session)))/)
+            }
                 ?? options.first { $0.label.contains(Self.once) }
         case "deny":
             options.first { $0.label.contains(/^(No|Do not|Deny|Reject|Quit|Exit|Cancel)\b(?!.*in the future)/) }
         default: options.first { $0.label == answer }
         }
+    }
+    /// Which of `labels` ↩ takes: the first, unless that is a yes for more than this time, as Grok's "Always allow: git
+    /// tag" is. Then the yes to this time, and none without one.
+    public static func start(_ labels: [String]) -> Int? {
+        let lasting = /(?i)^(always|(yes|allow|approve|trust)\b.*\b(always|again|sessions?|future))\b/
+        guard labels.first?.contains(lasting) == true else { return 0 }
+        let once = AgentMenu(options: labels.map { .init(label: $0) }).option(for: "allow")
+        return once.flatMap { labels.firstIndex(of: $0.label) }
     }
 }
 
@@ -75,6 +85,8 @@ extension AgentMenu {
             // Copilot's has no key: the cursor goes down to it, a row at a time.
             (menu.ownWords, menu.isTyping) = ("\u{1B}[B", own.marked)
             menu.options.removeLast()
+        } else if menu.labels.contains(where: { $0.hasPrefix("Accept plan ") }) {
+            menu.readCopilotsPlan()
         }
         let labels = menu.labels
         guard labels.count > 1, Set(labels).count == labels.count else { return nil }
@@ -172,10 +184,11 @@ extension AgentMenu {
                 rest = ""
                 options.insert(option, at: 0)
                 pointers += option.marked ? 1 : 0
+                if kind == .numbers, rows[row].words.contains(/^(\W\ +)?1[.)]\ /) { break }   // the first of them
             } else if let other = plain(rows[row]), at == nil || (kind == .words && other.at == at) {
                 (at, first) = (other.at, row)   // words alone: the answers the cursor isn't on
                 options.insert(other.option, at: 0)
-            } else if kind == .numbers, let at, rows[row].indent > at {
+            } else if kind == .numbers, let at, rows[row].indent >= at {
                 rest = rows[row].words + (rest.isEmpty ? "" : " " + rest)   // a long answer's next line
                 restAt = rows[row].indent
             } else {

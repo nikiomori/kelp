@@ -112,6 +112,22 @@ private let trust = """
     #expect(live.asksSomething)
 }
 
+/// Grok that never heard that its reports are taken only says in its title that it asks. Its question is shown with its
+/// answers all the same, not as a finished turn.
+@Test func aQuestionOnlyTheTitleTellsIsAsked() async throws {
+    let asking = command + "\u{1B}]0;⚠ Action required - ⠧ - Write down the findings… - grok\u{07}"
+    let a = try await Asked(asker("asker", "ready", then: asking, ends: "2"))
+    defer { a.w.d.stop() }
+    _ = try await a.w.c.call(SessionSend(id: a.id, text: "x", enter: true))
+    try #require(try await waitFor(15) { !a.told.isEmpty })
+    let row = try #require(a.told.first)
+    #expect(row.choices == ["Yes, proceed", "No, reject"] && row.asksWhole == "touch notes.txt && ls")
+    #expect(
+        try await a.w.c.call(
+            SessionChoose(id: a.id, answer: "Yes, proceed", question: row.summary, whole: row.asksWhole)))
+    #expect(try await waitFor(10) { a.pressed == "x;RET;2;" })
+}
+
 /// One that is over before its answers were found was none for the user: a sign-in said at every start, until the agent
 /// has read its key.
 @Test func whatIsOverAtOnceIsntTold() async throws {
@@ -122,6 +138,27 @@ private let trust = """
     try #require(try await waitFor(15) { live.statusWhy.contains("reported by") && live.startedUp })
     #expect(a.told.isEmpty)
     #expect(try await a.row()?.status == .idle)
+}
+
+/// Claude Code says of a dialog of its own only that one is open. Its title is told with the question, and one with no
+/// answers but keys is its terminal's.
+@Test func aDialogWithKeysAloneIsToldByItsTitle() async throws {
+    let dialog = """
+        ⏺ I run them now.
+
+        ────────────────────────────────────────────────────────────
+          Auto mode can't check actions in this session
+
+          You can stay in auto mode and approve each action yourself.
+
+          enter to stay in auto mode · esc to cancel
+        """
+    var claude = asker("asker", dialog, reports: blocked(AgentMenu.claudesReport, kind: "none"), ends: "never")
+    claude.hooks = .settingsFlag("--settings")
+    let a = try await Asked(claude)
+    defer { a.w.d.stop() }
+    try #require(try await waitFor(15) { !a.told.isEmpty })
+    #expect(a.told.first?.summary == "Auto mode can't check actions in this session" && a.told.first?.choices == nil)
 }
 
 /// Text sent in the moment a question isn't told yet isn't typed into it, where its Return would be an answer.
@@ -493,6 +530,43 @@ func copilotsFormIsAnswered(answer: String, from: Int, to: Int, pressed: String)
         #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: answer, question: asked)))
     }
     #expect(try await waitFor(10) { a.pressed == pressed })
+}
+/// The row for words in the menu of Copilot's plan has a number, and Copilot prints words typed there alone, 0.6 s later
+/// on a busy Mac. Their Return waits for them.
+@Test func copilotsPlanTakesWhatToChange() async throws {
+    func plan(_ cursor: Int) -> String {
+        let answers = [
+            "Accept plan and continue in Interactive execution mode (Manual Approval\n   for this session)",
+            "Accept plan and continue in Autopilot execution mode", "Exit without running the plan", "Suggest changes"
+        ]
+        return "\n Plan Ready for Review\n Uploads that survive a lost connection\n\n"
+            + answers.enumerated().map { "\($0.offset == cursor ? " ❯" : "  ") \($0.offset + 1). \($0.element)" }
+            .joined(separator: "\n")
+    }
+    let script = """
+        stty -icanon -echo; printf '%s\\033[2J\\033[H%s' "$1" "$0"; at=; words=
+        while IFS= read -rsn1 k; do
+          printf '%s;' "$(printf '%s' "${k:-RET}" | tr '\\033' 'E')" >> "$KEYS"
+          case "$at$k" in
+          B) at=there:; printf '\\033[2J\\033[H%s\\033[15D' "$2" ;;
+          there:) printf '\\033[2J\\033[Hgone\\n\\033]7501;state=working\\007' ;;
+          there:t) sleep 0.6; printf '\\033[K%s' "$words$k" ;;
+          there:*) words=$words$k ;;
+          esac
+        done
+        """
+    let says = blocked(try #require(ProgramStatus.ask("question")), kind: "question")
+    let a = try await Asked(
+        AgentManifest(
+            id: "asker", name: "Asker", command: "/bin/bash", args: ["-c", script, plan(2), says, plan(3)],
+            env: ["KEYS": tmp().path + "-keys"]))
+    defer { a.w.d.stop() }
+    try #require(try await waitFor(15) { try await a.row()?.choices?.count == 3 })
+    #expect(try await a.row()?.summary == PlanAsk.question)
+    a.prompted()
+    #expect(try await a.w.c.call(SessionAnswer(id: a.id, answers: [PlanAsk.question: ["Short"]])))
+    #expect(try await waitFor(10) { a.pressed == "E;[;B;S;h;o;r;t;RET;" })
+    #expect(try await waitFor(10) { try await a.row()?.status == .working })
 }
 @Test func ownWordsFollowTheNo() async throws {
     let a = try await Asked(asker("asker", command, reports: blocked("Write down the findings"), ends: "3"))

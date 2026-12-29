@@ -306,6 +306,37 @@ extension OneAtATime {
             #expect(try await waitFor(5) { abs(below()) < 2 })
         }
     }
+
+    /// Crush's words are in its conversation as they come. What more words may still make something else of, as the
+    /// first line of a table, isn't drawn while the agent writes on. Another's text is whole once it is there.
+    @Test(arguments: [("crush", AgentStatus.working, true), ("crush", .done, false), ("claude", .working, false)])
+    func whatTheAgentStillWritesShowsNoOpenMarks(agent: String, status: AgentStatus, hides: Bool) async throws {
+        func height(of end: String) throws -> () -> CGFloat {
+            let app = BareApp().app, model = ChatModel(id: "a", app: app)
+            app.sessions = [
+                Session(id: "a", worktreeId: "w", cwd: "/p", command: agent, agent: agent, status: status)
+            ]
+            let text = (0..<30).map { "Line \($0)\n\n" }.joined() + end   // higher than the window
+            model.show(.init(turns: [Turn(id: "t", role: .agent, text: text)], more: false, known: true))
+            let window = NSWindow(
+                contentRect: .init(x: 0, y: 0, width: 500, height: 400), styleMask: .titled, backing: .buffered,
+                defer: false)
+            window.isReleasedWhenClosed = false
+            let view = NSHostingView(
+                rootView: ChatView(model: model, watched: Watched(.conversation, in: app), field: ChatField.Handle()))
+            view.sizingOptions = []
+            window.contentView = view
+            view.layoutSubtreeIfNeeded()
+            let scroll = try #require(
+                view.allSubviews(of: NSScrollView.self).max { $0.frame.height < $1.frame.height })
+            return {
+                window.contentView?.layoutSubtreeIfNeeded()
+                return scroll.documentView?.frame.height ?? 0
+            }
+        }
+        let words = try height(of: ""), withTable = try height(of: "| File | Why |")
+        #expect(try await waitFor(5) { words() > 400 && (withTable() == words()) == hides })
+    }
 }
 
 /// A subagent's row names what it was started for as soon as its transcript says so, and its last step in words.

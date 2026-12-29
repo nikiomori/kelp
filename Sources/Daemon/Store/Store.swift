@@ -114,10 +114,15 @@ final class Store: Sendable {
         try db.read { try Session.filter(parents.contains(Column("parent"))).fetchAll($0) }
     }
     func owe(_ all: [OwedInput]) throws { try db.write { d in for input in all { try input.insert(d) } } }
+    /// The input owed to `session`, in the order it came.
+    func owed(_ session: String) throws -> [OwedInput] { try db.read { try OwedInput.of(session).fetchAll($0) } }
+    func forgetTyped(_ session: String) throws {
+        _ = try db.write { try OwedInput.of(session).filter(Column("typed") == true).deleteAll($0) }
+    }
     /// Returns the input owed to `session`, in the order it came, and removes it from the store.
     func takeOwed(_ session: String) throws -> [OwedInput] {
         try db.write { database in
-            let all = OwedInput.filter(Column("session") == session).order(Column("id"))
+            let all = OwedInput.of(session)
             let owed = try all.fetchAll(database)
             try all.deleteAll(database)
             return owed

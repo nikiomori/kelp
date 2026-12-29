@@ -61,19 +61,29 @@ private final class Page: NSView { override var isFlipped: Bool { true } }
 /// linked as Kelp is, which the tests' isn't.
 @MainActor private func page(_ blocks: [ChatMarkdown.Block]) -> (NSWindow, NSView, ChatSelectionView, [NSTextField]) {
     let frame = NSRect(x: 0, y: 0, width: 400, height: 500), host = Page(frame: frame)
+    let (area, fields) = put(blocks, in: host, frame)
+    let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    return (window, host, area, fields)
+}
+
+@MainActor private func put(
+    _ blocks: [ChatMarkdown.Block], in host: NSView, _ frame: NSRect
+) -> (ChatSelectionView, [NSTextField]) {
     let area = ChatSelectionView(frame: frame)
     host.addSubview(area)
     area.show(blocks, [])
     let fields = ChatMarkdown.texts(blocks) { _ in false }.enumerated().map { row, text in
         let field = NSTextField(wrappingLabelWithString: text)
-        field.frame = NSRect(x: 20, y: 20 + CGFloat(row) * 30, width: 360, height: 20)
+        field.frame = NSRect(x: 20, y: frame.minY + 20 + CGFloat(row) * 30, width: 360, height: 20)
         host.addSubview(field)
         return field
     }
-    let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
-    window.isReleasedWhenClosed = false
-    window.contentView = host
-    return (window, host, area, fields)
+    return (area, fields)
+}
+@MainActor private func left(_ field: NSTextField) -> NSPoint {
+    field.convert(NSPoint(x: 3, y: field.bounds.midY), to: nil)
 }
 
 @Test @MainActor func aDragGoesOnThroughTheAnswer() throws {
@@ -81,7 +91,6 @@ private final class Page: NSView { override var isFlipped: Bool { true } }
     let first = try #require(all.first { $0.stringValue == "Uploads" })
     let code = try #require(all.first { $0.stringValue == "retry()" })
     #expect(ChatSelectionView.field(of: first) === first && ChatSelectionView.field(of: host) == nil)
-    func left(_ field: NSTextField) -> NSPoint { field.convert(NSPoint(x: 3, y: field.bounds.midY), to: nil) }
     #expect(ChatDrag(on: host, at: left(first), in: host) == nil)
     let drag = try #require(ChatDrag(on: first, at: left(first), in: host))
     drag.end()
@@ -97,6 +106,19 @@ private final class Page: NSView { override var isFlipped: Bool { true } }
     #expect(!area.text.isEmpty)
     area.show(ChatMarkdown.blocks("Another."), [])
     #expect(area.text.isEmpty)
+    window.close()
+}
+
+/// A drag selects in the answer it began in, whatever stands over that one in the chat.
+@Test @MainActor func aDragSelectsInItsOwnAnswer() throws {
+    let (window, host, above, _) = page(ChatMarkdown.blocks("One\n\nTwo\n\nThree"))
+    above.frame.size.height = 200
+    let frame = NSRect(x: 0, y: 200, width: 400, height: 200)
+    let (area, all) = put(ChatMarkdown.blocks("Four\n\nFive\n\nSix"), in: host, frame)
+    #expect(ChatDrag.area(at: left(all[0]), in: host) === area)
+    try #require(ChatDrag(on: all[0], at: left(all[0]), in: host)).end()
+    area.select(from: try #require(area.spot(at: left(all[0]))), to: try #require(area.spot(at: left(all[2]))))
+    #expect(area.text == "Four\n\nFive")
     window.close()
 }
 
