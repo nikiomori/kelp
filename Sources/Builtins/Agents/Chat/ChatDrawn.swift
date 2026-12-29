@@ -118,9 +118,9 @@ struct ChatScroll: NSViewRepresentable {
         fileprivate var arrive: (() -> Void)?
         /// The user goes up from the chat's end, however slowly. What is said meanwhile doesn't hold them there.
         fileprivate(set) var leaves = false
-        /// What stays where it is, until the chat's new layout is in place: its end, or the words from the page's top
-        /// on, of all there were.
-        private enum Kept { case end, words([Words], of: Set<NSView>) }
+        /// What stays where it is, until the chat's new layout is in place: its end, of a page that started there, or
+        /// the words from the page's top on, of all there were.
+        private enum Kept { case end(CGFloat), words([Words], of: Set<NSView>) }
         private var kept: Kept?
 
         /// The page slides to a message: nothing comes over it until it rests, and then `arrive` sends it there again
@@ -141,13 +141,14 @@ struct ChatScroll: NSViewRepresentable {
         /// In Kelp it is a text field (`ChatSelection`).
         private static let later: AnyClass? = NSClassFromString("SwiftUI.AppKitTextInteractionView")
 
-        /// The chat's words, in a tab that is shown.
+        /// The chat's words, in a tab that is shown. Those in the box of a message the user changes stand where the
+        /// message's did.
         /// Limit: in views SwiftUI may have later there are none, and the page stays as far from the chat's start.
         private var words: [Words] {
             guard let view, view.window != nil, let page = view.superview?.superview else { return [] }
             return page.subviews.compactMap { box in
                 var text: NSView? = box
-                while let view = text, !(view is NSTextField), type(of: view) != Self.later {
+                while let view = text, !(view is NSTextField || view is NSTextView), type(of: view) != Self.later {
                     text = view.subviews.first
                 }
                 return text.map { Words(text: $0, box: box) }
@@ -172,7 +173,7 @@ struct ChatScroll: NSViewRepresentable {
                 words.at = frame.minY + words.part * frame.height - page.minY
                 return words.at < -2 * Metrics.chatGap ? nil : words
             }
-            kept = atEnd ? .end : .words(near, of: Set(all.map(\.text)))
+            kept = atEnd ? .end(page.minY) : .words(near, of: Set(all.map(\.text)))
             view?.needsLayout = true
         }
 
@@ -182,7 +183,11 @@ struct ChatScroll: NSViewRepresentable {
             self.kept = nil
             var place = page.bounds
             switch kept {
-            case .end: place.origin.y = page.documentRect.maxY - place.height
+            case .end(let start):
+                // The box of a message the user changes isn't pushed off the page.
+                let box = words.first { $0.text is NSTextView && $0.box.frame.minY >= start }?.box.frame.minY
+                place.origin.y = min(
+                    page.documentRect.maxY - place.height, box.map { $0 - Metrics.pageInset } ?? .infinity)
             case .words(let near, let known):
                 guard let top = top(near, known, place.height) else { return }
                 place.origin.y = top

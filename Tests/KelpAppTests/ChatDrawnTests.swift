@@ -409,6 +409,29 @@ extension OneAtATime {
         #expect(change == .foldsAll ? now > 0 && now < 200 : abs(now - place) < 1, "\(change): \(place) to \(now)")
     }
 
+    /// A message at the page's top is changed there, one the user went to or one they see at the chat's end: its box
+    /// doesn't open over the page. The box left, the message is where it was.
+    @Test(arguments: [false, true]) func aMessageIsChangedInSight(atEnd: Bool) async throws {
+        let chat = try await longChat(20), model = chat.model,
+            (turn, words) = atEnd ? ("q18", "Do 18") : ("q10", "Do 10")
+        if atEnd {
+            let place = try #require(chat.field(words))
+            chat.window.setContentSize(NSSize(width: 500, height: 400 + 30 - place))
+        } else {
+            model.seeks = turn
+        }
+        #expect(try await waitFor(5) { (0..<50).contains(chat.field(words) ?? -1) })
+        try await chat.rest()
+        let place = try #require(chat.field(words)), drawn = chat.now.drawn
+        model.editing = ChatEdit(turn: turn, place: .start, draft: ChatDraft(text: words), rest: nil)
+        #expect(try await waitFor(5) { chat.inUse != nil && chat.now.drawn > drawn + place })
+        let box = try #require(chat.field(words))
+        #expect(box >= 0 && box < place + 1, "\(place), then \(box)")
+        model.editing = nil
+        #expect(try await waitFor(5) { chat.now.drawn == drawn })
+        #expect(abs((chat.field(words) ?? 0) - place) < 1)
+    }
+
     /// In the middle of a long text the line at the page's top stays there as the pane gets narrower. The page stands on
     /// whole pixels: between two, the text would be blurred, and creep with each thing said.
     @Test func theLineAtTheTopStays() async throws {
